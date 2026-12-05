@@ -141,6 +141,9 @@ pub(crate) fn int_float(name: &str, args: &[Value]) -> Option<R<Value>> {
     let (op, ty) = name.rsplit_once('_')?;
     Some(match (op, args) {
         ("to_f64", [Value::BigInt(a)]) => Ok(Value::Float(yan_rt::bigint::to_f64_of(a))),
+        ("to_f64", [Value::U128(a)]) if ty == "u128" => {
+            Ok(Value::Float(yan_rt::num::f64_of_u128(*a)))
+        }
         ("to_f64", [Value::Int(a)]) => {
             int_range(ty)?;
             Ok(Value::Float(yan_rt::num::f64_of_int(*a)))
@@ -151,6 +154,10 @@ pub(crate) fn int_float(name: &str, args: &[Value]) -> Option<R<Value>> {
                 None => panic(yan_rt::num::FLOAT_TO_INT),
             }
         }
+        ("trunc_f64", [Value::Float(f)]) if ty == "u128" => match yan_rt::num::trunc_u128(*f) {
+            Some(u) => Ok(Value::U128(u)),
+            None => panic(yan_rt::num::FLOAT_TO_INT),
+        },
         ("trunc_f64", [Value::Float(f)]) => {
             let (lo, hi) = int_range(ty)?;
             match yan_rt::num::trunc_in(*f, lo, hi) {

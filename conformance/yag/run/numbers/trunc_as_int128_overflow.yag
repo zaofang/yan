@@ -1,0 +1,11 @@
+# spec: 3.4, 11.1
+# rows: R1408
+# note: 2^127 is outside int128, so trunc_as[int128] panics with kind overflow (R1384); the same value fits uint128 (#2911)
+# stdout:
+# 170141183460469231731687303715884105728
+# exit: 101
+
+def main() uses io:
+    z = 170141183460469231731687303715884105728.0
+    io.print(f"{trunc_as[uint128](z)}")
+    io.print(f"{trunc_as[int128](z)}")

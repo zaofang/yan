@@ -187,6 +187,26 @@ pub fn op(code: i64, a: u128, b: u128) -> Result<u128, Fail> {
     }
 }
 
+/// `float(x)` of an `int128` (`unsigned` false) or `uint128` with pattern `a`: rounded once to
+/// binary64, ties to even (IEEE 754 convertFromInt, R1396).
+pub fn to_f64(unsigned: bool, a: u128) -> f64 {
+    if unsigned {
+        crate::num::f64_of_u128(a)
+    } else {
+        crate::num::f64_of_int(a as i128)
+    }
+}
+
+/// `trunc_as[int128]` (`unsigned` false) or `trunc_as[uint128]` of `f` as a pattern; `None` when
+/// `f` is NaN or the result is outside the type (IEEE 754 convertToIntegerTowardZero, R1397).
+pub fn trunc_f64(unsigned: bool, f: f64) -> Option<u128> {
+    if unsigned {
+        crate::num::trunc_u128(f)
+    } else {
+        crate::num::trunc_in(f, i128::MIN, i128::MAX).map(|t| t as u128)
+    }
+}
+
 thread_local! {
     static OUT: Cell<[i64; 2]> = const { Cell::new([0; 2]) };
 }
@@ -217,6 +237,30 @@ pub unsafe extern "C" fn yan_rt_wide(
             set_panic_fields(f.fields);
             panic_with(f.kind, &f.message)
         }
+    }
+}
+
+/// [`to_f64`] of the words `hi`, `lo`.
+///
+/// # Safety
+/// Safe to call with any arguments; `unsafe` only for the C ABI.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_wide_to_f64(unsigned: i64, hi: i64, lo: i64) -> f64 {
+    to_f64(unsigned != 0, join_u128(hi, lo))
+}
+
+/// [`trunc_f64`]; returns `[hi, lo]`, valid until the next call, or panics with kind `overflow`.
+///
+/// # Safety
+/// Safe to call with any arguments; `unsafe` only for the C ABI.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_wide_trunc_f64(unsigned: i64, f: f64) -> *const i64 {
+    match trunc_f64(unsigned != 0, f) {
+        Some(r) => OUT.with(|c| {
+            c.set(words(r));
+            c.as_ptr().cast::<i64>().cast_const()
+        }),
+        None => crate::abi::panic(crate::num::FLOAT_TO_INT),
     }
 }
 
@@ -289,6 +333,21 @@ mod tests {
         assert_eq!(run("bit_width_i128", i(-1), 0).ok(), Some(128));
         assert_eq!(run("is_power_of_two_i128", i(i128::MIN), 0).ok(), Some(0));
         assert_eq!(run("is_power_of_two_u128", 1 << 127, 0).ok(), Some(1));
+    }
+
+    #[test]
+    fn float_conversions_round_once_and_check_the_range() {
+        assert_eq!(to_f64(true, u128::MAX), 2f64.powi(128));
+        assert_eq!(to_f64(false, i(i128::MIN)), -(2f64.powi(127)));
+        // 2**64 + 1 rounds to 2**64, ties to even at 2**53 granularity.
+        assert_eq!(to_f64(true, (1 << 64) + 1), 2f64.powi(64));
+        assert_eq!(trunc_f64(true, 2f64.powi(128)), None);
+        assert_eq!(trunc_f64(true, 2f64.powi(127)), Some(1 << 127));
+        assert_eq!(trunc_f64(true, -0.9), Some(0));
+        assert_eq!(trunc_f64(true, -1.0), None);
+        assert_eq!(trunc_f64(false, -(2f64.powi(127))), Some(i(i128::MIN)));
+        assert_eq!(trunc_f64(false, 2f64.powi(127)), None);
+        assert_eq!(trunc_f64(false, f64::NAN), None);
     }
 
     #[test]
