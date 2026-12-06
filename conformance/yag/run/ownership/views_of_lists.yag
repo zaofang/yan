@@ -1,0 +1,29 @@
+# spec: 4.5
+# rows: R1410
+# note: a list where a View is expected is a view of it, copying nothing: slices of a view are clamped, `copy` is an owned list, and a view compares, sums and sorts by its elements (#2446)
+# stdout:
+# 15 [1, 4, 2] 3 1 [1, 4] []
+# [[1, 4, 2], [5, 1]] [1, 4, 2]
+# [1, 4, 2, 9] [5, 1, 4, 2, 3]
+# True True True 7 [1, 2, 4]
+
+def total(xs: View[int]) -> int:
+    n = 0
+    for x in xs:
+        n += x
+    return n
+
+def mid(xs: View[int]) -> View[int] from xs:
+    return xs[1:-1]
+
+pub def main() uses io:
+    xs = [5, 1, 4, 2, 3]
+    v: View[int] = xs
+    m = mid(xs)
+    io.print(f"{total(xs)} {m} {len(m)} {m[0]} {m[-10:2]} {m[3:1]}")
+    kept = [m, v[:2]]
+    io.print(f"{kept} {m}")
+    c = m.copy()
+    c.append(9)
+    io.print(f"{c} {xs}")
+    io.print(f"{m == [1, 4, 2]} {v[1:3] == m[0:2]} {m < v} {sum(m)} {sorted(m)}")

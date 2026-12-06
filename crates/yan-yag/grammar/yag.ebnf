@@ -88,8 +88,8 @@ unary     = ("-" | "+" | "~") unary | power ;
 power     = postfix ["**" unary] ;
 postfix   = atom {"." (NAME | TYPENAME) | "(" [args] ")" | "[" (expr | slice) "]" | "?"} ;
 args      = arg {"," arg} [","] ;
-arg       = expr | "&" place | "become" postfix
-          | (NAME | TYPENAME) "=" ("&" place | "become" postfix | expr) ;
+arg       = expr | "&" place ["[" slice "]"] | "become" postfix
+          | (NAME | TYPENAME) "=" ("&" place ["[" slice "]"] | "become" postfix | expr) ;
 place     = NAME {"." NAME | "[" expr "]"} ;
 atom      = literal | fstring | NAME | TYPENAME | "_" | "..." | "(" expr ")" | "(" expr "," [expr {"," expr} [","]] ")"
           | "[" [expr {"," expr} [","]] "]" | "{" [kv {"," kv} [","]] "}" | "{" expr {"," expr} [","] "}"
