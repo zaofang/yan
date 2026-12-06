@@ -321,14 +321,26 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// E402 for a value that moves a local out: a plain name of a type that is not copied,
-    /// bound or assigned (`ys2 = ys`) or passed to a `take` parameter.
+    /// E402 for a `take` receiver (`ys.into_iter()`): a plain name moves out.
     pub(super) fn move_exclusive(&mut self, value: &j::Expr, within: Span) {
-        let j::ExprKind::Name(n) = &value.kind else {
-            return;
-        };
-        if self.locals.get(n).is_some_and(|l| !l.ty.is_copy()) {
-            self.source_exclusive(n, value.span, within, Access::Move);
+        if let j::ExprKind::Name(n) = &value.kind {
+            self.moved_source(n, value.span, within);
+        }
+    }
+
+    /// E402 for a read of `n` at `at` that moves it out, as `implicit_copy` decides for every
+    /// value that leaves (R769, R1070): bound or assigned (`ys2 = ys`), passed to a `take`
+    /// parameter or a constructor field, or put in a list, set or tuple display, an
+    /// `Ok`/`Err`/`Some`, a conditional arm or a fallback (#3005, #3008). A borrowed parameter
+    /// leaves by copy, so it never moves.
+    pub(super) fn moved_source(&mut self, n: &str, at: Span, within: Span) {
+        let borrowed = self
+            .sig
+            .params
+            .iter()
+            .any(|p| p.name == n && p.conv != Conv::Sink);
+        if !borrowed && self.locals.get(n).is_some_and(|l| !l.ty.is_copy()) {
+            self.source_exclusive(n, at, within, Access::Move);
         }
     }
 
