@@ -1,0 +1,16 @@
+# spec: 4.5
+# rows: R2
+# note: a view of a call's result (a temporary) kept in a record that outlives the loop iteration outlives what it borrows; native code read freed memory (#3000)
+# expect: E414 at 14:22
+
+class Tok:
+    text: View[int]
+    kind: int
+
+def mk(n: int) -> list[int]:
+    return [n, n + 1]
+
+pub def main() uses io:
+    toks = [Tok(text=mk(i), kind=i) for i in range(3)]
+    for t in toks:
+        print(f"{t.kind}:{t.text}")
