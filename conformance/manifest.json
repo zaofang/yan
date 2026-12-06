@@ -5300,6 +5300,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e201_bytes_mut_view.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1413"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e201_view_slice_step.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5610,6 +5629,25 @@
     {
      "code": "E403",
      "line": 5,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e403_bytes_view_write.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1413"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 9,
      "col": 5
     }
    ]
@@ -14221,6 +14259,21 @@
    "flags": [],
    "expect": [],
    "stdout": "[1, 2, 3] 3 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/views_of_bytes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1413"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 2 2\n7 97 [98, 32, 99] [97, 32, 98]\nTrue True False True True\n[97, 32, 98, 32, 99, 32, 100] True False [98, 32, 97]\n2 4 [97, 98, 99, 122]\n0:97\n1:32\n",
    "exit": 0
   },
   {

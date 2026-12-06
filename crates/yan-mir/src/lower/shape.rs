@@ -21,7 +21,9 @@ pub enum Shape {
     Char,
     List(Box<Shape>),
     /// A `View[T]` (4.5): the list block it borrows, the index of its first element and its
-    /// length. It owns nothing: copying it copies the three words, and it has no drop glue.
+    /// length. It owns nothing: copying it copies its words, and it has no drop glue. A
+    /// `View[u8]` has a fourth word, 1 when the block is a `bytes` block (one byte an element)
+    /// and 0 for a list block (one word an element): see [`Shape::byte_elems`].
     View(Box<Shape>),
     /// A `StrView` (4.5): the `Str` block it borrows, the byte offset of its first byte and its
     /// length in bytes, both on char boundaries. Like a `View`, it owns nothing.
@@ -99,6 +101,18 @@ impl std::fmt::Debug for Knot {
 }
 
 impl Shape {
+    /// Whether a `View` of this element borrows a `bytes` block as well as a list block (4.5):
+    /// `u8`, as a `bytes` is a `View[u8]`. Such a view carries its block's kind in a fourth slot.
+    pub fn byte_elems(&self) -> bool {
+        matches!(
+            self,
+            Shape::Scalar(Ty::Int(IntTy {
+                bits: 8,
+                signed: false
+            }))
+        )
+    }
+
     pub(super) fn slots(&self, out: &mut Vec<Ty>) {
         match self {
             Shape::Scalar(t) => out.push(*t),
@@ -125,7 +139,13 @@ impl Shape {
             | Shape::Set(_)
             | Shape::Boxed(_) => out.push(Ty::Ptr),
             Shape::Fn(..) => out.extend([Ty::Ptr, Ty::Ptr]),
-            Shape::View(_) | Shape::StrView => out.extend([Ty::Ptr, I64, I64]),
+            Shape::View(e) => {
+                out.extend([Ty::Ptr, I64, I64]);
+                if e.byte_elems() {
+                    out.push(I64);
+                }
+            }
+            Shape::StrView => out.extend([Ty::Ptr, I64, I64]),
             Shape::Ptr => out.extend([I64, I64]),
             Shape::Rec(_, fs) => fs.iter().for_each(|(_, s)| s.slots(out)),
             Shape::Tuple(ss) => ss.iter().for_each(|s| s.slots(out)),

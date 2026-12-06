@@ -18,6 +18,14 @@ impl Lower<'_, '_, '_> {
             let c = call("std.text.view", vec![], vec![let_arg(s)], at);
             return (Rhs::Call(c), Ty::StrView);
         }
+        // A `bytes` where a `View[u8]` is expected is a view of all its bytes.
+        if let (Some(Ty::View(we)), Ty::Coll("bytes", _)) = (want, &t)
+            && Ty::Fixed("u8").fits(we)
+        {
+            let b = self.tmp(&t, r, at);
+            let c = call("std.encoding.view", vec![], vec![let_arg(b)], at);
+            return (Rhs::Call(c), Ty::View(Box::new(Ty::Fixed("u8"))));
+        }
         let (Some(Ty::View(we)), Ty::List(e) | Ty::MutView(e)) = (want, &t) else {
             return (r, t);
         };
@@ -61,6 +69,12 @@ impl Lower<'_, '_, '_> {
                 let c = call("std.text.view", vec![], vec![let_arg(xs.clone())], at);
                 let v = self.tmp(&Ty::StrView, Rhs::Call(c), at);
                 self.str_view_slice(v, bounds, at).map(Some)
+            }
+            (Some(Ty::View(we)), Ty::Coll("bytes", _)) if Ty::Fixed("u8").fits(we) => {
+                let u8 = Ty::Fixed("u8");
+                let c = call("std.encoding.view", vec![], vec![let_arg(xs.clone())], at);
+                let v = self.tmp(&Ty::View(Box::new(u8.clone())), Rhs::Call(c), at);
+                self.view_slice(v, &u8, false, bounds, at).map(Some)
             }
             (Some(Ty::View(we)), Ty::List(e)) if e.fits(we) => {
                 let vt = Ty::View(e.clone());

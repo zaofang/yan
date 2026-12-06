@@ -362,15 +362,16 @@ impl<'a, 'm> Fn<'a, 'm> {
         key: Option<&(Vec<Operand>, Shape)>,
     ) -> R<Operand> {
         let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
-        self.bisect_in(name, l, (Operand::Int(0), n), e, x, right, key)
+        self.bisect_in(name, &[l], (Operand::Int(0), n), e, x, right, key)
     }
 
-    /// `bisect` over the slots `from..to` of the list block `l`; the position is the block's.
+    /// `bisect` over the slots `from..to` of the block `src` (a list block, or a view's
+    /// [`Self::view_src`]); the position is the block's.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn bisect_in(
         &mut self,
         name: &str,
-        l: Operand,
+        src: &[Operand],
         (from, to): (Operand, Operand),
         e: &Shape,
         x: Vec<Operand>,
@@ -402,10 +403,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             vec![Operand::Local(lo), Operand::Local(hi)],
         );
         let mid = self.scalar_op(ScalarOp::FloorDiv, I64, vec![sum, Operand::Int(2)]);
-        let at = At::Mem(
-            self.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), mid.clone()]),
-            0,
-        );
+        let at = At::Mem(self.run_at(src, mid.clone()), 0);
         let el = self.read(&at, e);
         let m = match key {
             None => el,
