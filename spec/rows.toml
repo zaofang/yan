@@ -3631,7 +3631,7 @@ sections = "4.5"
 [[entry]]
 rows = "R1411"
 topic = "`&xs` and `&xs[a:b]` where a `MutView[T]` is expected lend the list or a run of it for writing (without `&`, E404 with a fix); writes land in the list through any slice of the view and a `from` return; a `MutView` reads as a `View`; two `MutView` arguments of one call over overlapping runs of one list are E402 (decision #3012, #2446)"
-sections = "4.5"
+sections = "4.5, 13.2"
 
 [[entry]]
 rows = "R1412"

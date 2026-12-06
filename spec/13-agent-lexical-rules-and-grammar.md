@@ -117,8 +117,8 @@ unary     = ("-" | "+" | "~") unary | power
 power     = postfix ["**" unary]
 postfix   = atom {"." (NAME | TYPENAME) | "(" [args] ")" | "[" (expr | slice) "]" | "?"}   # qualified names are field accesses here, resolved by name lookup
 args      = arg {"," arg} [","]
-arg       = expr | "&" place | "become" postfix               # become in a constructor (R456; E143 elsewhere)
-          | NAME "=" ("&" place | "become" postfix | expr)   # keyword inout argument (R282)
+arg       = expr | "&" place ["[" slice "]"] | "become" postfix   # become in a constructor (R456; E143 elsewhere); a lent run (R1411)
+          | NAME "=" ("&" place ["[" slice "]"] | "become" postfix | expr)   # keyword inout argument (R282)
 atom      = literal | fstring | NAME | TYPENAME | "_" | "..." | "(" expr ")" | "(" expr "," [expr {"," expr}] ")"
           | "[" [expr {"," expr}] "]" | "{" [kv {"," kv}] "}" | "{" expr {"," expr} "}"
           | comprehension | "par" ["concurrent"] comprehension
