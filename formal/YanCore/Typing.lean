@@ -17,7 +17,9 @@ Restrictions beyond 3.5, each a choice of this model:
 - `become` needs a function of the module (not a closure) with the same parameters and return type;
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
-- the one capability type is `Io` and the string type is `Str`;
+- the one capability type is `Io`, the string type is `Str` and the one view type is `StrView`,
+  a view of a `Str` read as its chars; a slice bound is an `Option[i64]`, which has no values
+  here, so a typed module does not slice;
 - a closure's type is the `Fn` type of its own parameters, result and failure (R1200); its
   captures are not part of it. So a closure that fails is bound or passed only at a `Fn` type
   with that `fail`, and a call through a `Fn` parameter fails only with the parameter's `fail`:
@@ -65,7 +67,7 @@ def isCapTy (t : String) : Bool := t == "Io"
 
 /-- Type names that are not records or sums. -/
 def builtinTy (t : String) : Bool :=
-  (intRange t).isSome || t == "f64" || t == "bool" || t == "Str" || t == "Unit" || t == "Result" ||
+  (intRange t).isSome || t == "f64" || t == "bool" || t == "Str" || t == "StrView" || t == "Unit" || t == "Result" ||
     isCapTy t
 
 /-- A record or variant with no fields: its bare name is a value, not a variable. -/
@@ -82,6 +84,8 @@ inductive VTy (S : Shapes) : Value → Ty → Prop
   | float : VTy S (.float x) (tyName "f64")
   | bool : VTy S (.bool b) (tyName "bool")
   | str : VTy S (.str s) (tyName "Str")
+  /-- a view of a `Str` is its chars (4.5) -/
+  | strView : VTy S (.str s) (tyName "StrView")
   | unit : VTy S .unit (tyName "Unit")
   | cap : isCapTy t → VTy S (.cap c) (tyName t)
   | data : S[n]? = some sh → builtinTy (sh.sum.getD n) = false → FTy S fs sh.fields →
@@ -115,11 +119,21 @@ theorem fnParams_map : ∀ ps : List (Conv × Ty), Ty.fnParams? (ps.map fun (k, 
 theorem fnSig_fn (ps : List (Conv × Ty)) (r : Ty) (fs : List Ty) : Ty.fnSig? (.fn ps r fs) = some (ps, r, fs) := by
   simp [Ty.fn, Ty.fnSig?, fnParams_map]
 
+/-- Argument and result types of a std function on string views (4.5). A slice bound is an
+`Option[i64]`, a type the checker gives no value, so a typed module does not slice. -/
+def strSig (name : String) : List Ty × Ty :=
+  if name == "std.str_slices.char_count" then ([tyName "StrView"], tyName "i64")
+  else if name == "std.str_slices.slice_clamped" then
+    ([tyName "StrView", .named "Option" [tyName "i64"], .named "Option" [tyName "i64"]], tyName "StrView")
+  else if name == "std.text.view" then ([tyName "Str"], tyName "StrView")
+  else ([tyName "StrView"], tyName "Str")
+
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
 `exclusive_check` has none. -/
 def intrinsicSig (name : String) : Option (List Ty × Ty) :=
   if name == "exclusive_check" then none
-  else if name == "not_bool" then some ([tyName "bool"], tyName "bool") else
+  else if name == "not_bool" then some ([tyName "bool"], tyName "bool")
+  else if strName name then some (strSig name) else
   match name.splitOn "_" |>.reverse with
   | [] => none
   | ty :: rest =>

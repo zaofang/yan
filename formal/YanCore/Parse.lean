@@ -476,9 +476,10 @@ def fnItem : P Fn := do
   let ps ← sepBy ")" param
   sym "->"
   let ret ← ty
+  let mut from_ := #[]
   if ← eatKw "from" then
-    let _ ← ident
-    while ← eatSym "," do let _ ← ident
+    from_ := from_.push (← ident)
+    while ← eatSym "," do from_ := from_.push (← ident)
   let fails ← if ← eatKw "fail" then failTys else pure []
   let mut req := #[]
   let mut ens := #[]
@@ -498,7 +499,7 @@ def fnItem : P Fn := do
   let b ← block
   let toks ← read
   let inv := (toks.extract start (← get).pos).any (·.tok == .ident "invariant")
-  return { name, params := ps, ret, fails, requires := req.toList, ensures := ens.toList, body := b,
+  return { name, params := ps, ret, from_ := from_.toList, fails, requires := req.toList, ensures := ens.toList, body := b,
            decreases := dec, contractual := ex || inv }
 
 def moduleP : P Module := do
@@ -534,7 +535,12 @@ def moduleP : P Module := do
       shapes := shapes ++ vs.toArray
     | .ident k => fail s!"not supported yet: `{k}` items"
     | _ => fail "expected an item"
-  return ⟨name, fns.toList, shapes.toList⟩
+  -- the std sum `Option`, which a view's slice bounds use (4.5), unless the module declares one
+  let opt : List Shape :=
+    [{ name := "Some", fields := [("value", .named "T" [])], sum := some "Option" },
+     { name := "None", fields := [], sum := some "Option" }]
+  let opt := opt.filter fun o => !shapes.any (·.name == o.name)
+  return ⟨name, fns.toList, shapes.toList ++ opt⟩
 
 /-! ## Closures (RFC 0121)
 

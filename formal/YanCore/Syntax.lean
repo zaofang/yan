@@ -146,6 +146,8 @@ structure Fn where
   params : List Param
   /-- the return type -/
   ret : Ty
+  /-- the parameters a returned view borrows, `-> T from a, b` (4.5) -/
+  from_ : List String := []
   /-- the failure types, `fail A | B`; empty when the function cannot fail -/
   fails : List Ty := []
   requires : List Rhs

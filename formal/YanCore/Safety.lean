@@ -200,21 +200,22 @@ theorem map_fst_zip : ∀ (xs : List α) (ys : List β), xs.length ≤ ys.length
 
 theorem vty_named_inv (h : VTy S v (.named t [])) :
     (∃ n, v = .int n ∧ (intRange t).isSome) ∨ (∃ x, v = .float x ∧ t = "f64") ∨
-    (∃ b, v = .bool b ∧ t = "bool") ∨ (∃ s, v = .str s ∧ t = "Str") ∨ (v = .unit ∧ t = "Unit") ∨
+    (∃ b, v = .bool b ∧ t = "bool") ∨ (∃ s, v = .str s ∧ (t = "Str" ∨ t = "StrView")) ∨ (v = .unit ∧ t = "Unit") ∨
     (∃ k, v = .cap k ∧ isCapTy t) ∨
     (∃ n fs sh, v = .data n fs ∧ S[n]? = some sh ∧ t = sh.sum.getD n ∧ builtinTy t = false ∧ FTy S fs sh.fields) := by
   cases h with
   | int h => exact .inl ⟨_, rfl, h⟩
   | float => exact .inr (.inl ⟨_, rfl, rfl⟩)
   | bool => exact .inr (.inr (.inl ⟨_, rfl, rfl⟩))
-  | str => exact .inr (.inr (.inr (.inl ⟨_, rfl, rfl⟩)))
+  | str => exact .inr (.inr (.inr (.inl ⟨_, rfl, .inl rfl⟩)))
+  | strView => exact .inr (.inr (.inr (.inl ⟨_, rfl, .inr rfl⟩)))
   | unit => exact .inr (.inr (.inr (.inr (.inl ⟨rfl, rfl⟩))))
   | cap h => exact .inr (.inr (.inr (.inr (.inr (.inl ⟨_, rfl, h⟩)))))
   | data h1 h2 h3 => exact .inr (.inr (.inr (.inr (.inr (.inr ⟨_, _, _, rfl, h1, rfl, h2, h3⟩)))))
 
 theorem vty_builtin_inv (h : VTy S v (tyName t)) (hb : builtinTy t = true) :
     (∃ n, v = .int n ∧ (intRange t).isSome) ∨ (∃ x, v = .float x ∧ t = "f64") ∨
-    (∃ b, v = .bool b ∧ t = "bool") ∨ (∃ s, v = .str s ∧ t = "Str") ∨ (v = .unit ∧ t = "Unit") ∨
+    (∃ b, v = .bool b ∧ t = "bool") ∨ (∃ s, v = .str s ∧ (t = "Str" ∨ t = "StrView")) ∨ (v = .unit ∧ t = "Unit") ∨
     (∃ k, v = .cap k ∧ isCapTy t) := by
   rcases vty_named_inv h with h | h | h | h | h | h | ⟨_, _, _, _, _, ht, hb', _⟩
   all_goals first
@@ -224,7 +225,7 @@ theorem vty_builtin_inv (h : VTy S v (tyName t)) (hb : builtinTy t = true) :
     | (subst ht; simp_all)
 
 theorem vty_bool (h : VTy S v (tyName "bool")) : ∃ b, v = .bool b := by
-  rcases vty_builtin_inv h (by decide) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨b, rfl, _⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩
+  rcases vty_builtin_inv h (by decide) with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨b, rfl, _⟩ | ⟨_, _, h | h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩
   all_goals first | exact ⟨b, rfl⟩ | exact absurd h (by decide) | (simp [isCapTy] at h)
 
 /-! ## Atoms and arguments -/
@@ -437,9 +438,10 @@ theorem lookup_of_nodup : ∀ {l : List (String × β)}, (l.map (·.1)).Nodup �
 /-- A value of a record type is that record. -/
 theorem vty_record (hp : ProgOk c.p c.S) (h : VTy c.S v (.named n [])) (hsh : c.S[n]? = some sh)
     (hb : builtinTy n = false) : ∃ fs, v = .data n fs ∧ FTy c.S fs sh.fields := by
-  rcases vty_named_inv h with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩ |
+  rcases vty_named_inv h with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1 | h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩ |
     ⟨m, fs, shm, rfl, hm, hn, _, hf⟩
   · simp [builtinTy, h1] at hb
+  · subst h1; exact absurd hb (by decide)
   · subst h1; exact absurd hb (by decide)
   · subst h1; exact absurd hb (by decide)
   · subst h1; exact absurd hb (by decide)
@@ -610,15 +612,33 @@ theorem intrOk_ite {c : Prop} [Decidable c] (ha : IntrOk S a r) (hb : IntrOk S b
     IntrOk S (if c then a else b) r := by split <;> assumption
 
 theorem vty_int (h : VTy S v (tyName t)) (ht : (intRange t).isSome = true) : ∃ a, v = .int a := by
-  rcases vty_builtin_inv h (by simp [builtinTy, ht]) with ⟨a, rfl, _⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
+  rcases vty_builtin_inv h (by simp [builtinTy, ht]) with ⟨a, rfl, _⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1 | h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
   · exact ⟨a, rfl⟩
   all_goals first | (subst h1; exact absurd ht (by decide)) | (simp only [isCapTy, beq_iff_eq] at h1; subst h1; exact absurd ht (by decide))
 
 theorem vty_float (h : VTy S v (tyName "f64")) : ∃ a, v = .float a := by
-  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨a, rfl, _⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
+  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨a, rfl, _⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1 | h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
   · exact absurd h1 (by decide)
   · exact ⟨a, rfl⟩
   all_goals first | exact absurd h1 (by decide) | simp [isCapTy] at h1
+
+theorem vty_str (h : VTy S v (tyName "Str")) : ∃ x, v = .str x := by
+  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨x, rfl, _⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
+  · exact absurd h1 (by decide)
+  · exact absurd h1 (by decide)
+  · exact absurd h1 (by decide)
+  · exact ⟨x, rfl⟩
+  · exact absurd h1 (by decide)
+  · simp [isCapTy] at h1
+
+theorem vty_strView (h : VTy S v (tyName "StrView")) : ∃ x, v = .str x := by
+  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨x, rfl, _⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
+  · exact absurd h1 (by decide)
+  · exact absurd h1 (by decide)
+  · exact absurd h1 (by decide)
+  · exact ⟨x, rfl⟩
+  · exact absurd h1 (by decide)
+  · simp [isCapTy] at h1
 
 theorem vtys_two (h : VTys S vs [t1, t2]) : ∃ v1 v2, vs = [v1, v2] ∧ VTy S v1 t1 ∧ VTy S v2 t2 := by
   match vs, h with
@@ -627,6 +647,42 @@ theorem vtys_two (h : VTys S vs [t1, t2]) : ∃ v1 v2, vs = [v1, v2] ∧ VTy S v
 theorem vtys_one (h : VTys S vs [t1]) : ∃ v1, vs = [v1] ∧ VTy S v1 t1 := by
   match vs, h with
   | [v1], ⟨h1, _⟩ => exact ⟨v1, rfl, h1⟩
+
+theorem vtys_three (h : VTys S vs [t1, t2, t3]) :
+    ∃ v1 v2 v3, vs = [v1, v2, v3] ∧ VTy S v1 t1 ∧ VTy S v2 t2 ∧ VTy S v3 t3 := by
+  match vs, h with
+  | [v1, v2, v3], ⟨h1, h2, h3, _⟩ => exact ⟨v1, v2, v3, rfl, h1, h2, h3⟩
+
+/-- No value has type `Option[T]`: the checker types no `Some` or `None`. -/
+theorem vty_option (h : VTy S v (.named "Option" [t])) : False := by
+  generalize hT : Ty.named "Option" [t] = T at h
+  cases h <;> simp_all [tyName, Ty.fn]
+
+/-- A std function on string views, given values of its argument types, returns a value of its
+result type. -/
+theorem strOp_ok (hv : VTys S vs (strSig name).1) : IntrOk S (strOp name vs) (strSig name).2 := by
+  unfold strSig at hv ⊢
+  unfold strOp
+  by_cases h1 : (name == "std.str_slices.char_count") = true
+  · simp only [h1, if_true] at hv ⊢
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨x, rfl⟩ := vty_strView hv1
+    exact intrOk_pure (.int (by decide))
+  simp only [h1, if_false, Bool.false_eq_true] at hv ⊢
+  by_cases h2 : (name == "std.str_slices.slice_clamped") = true
+  · simp only [h2, if_true] at hv
+    obtain ⟨_, _, _, _, _, hv2, _⟩ := vtys_three hv
+    exact (vty_option hv2).elim
+  simp only [h2, if_false, Bool.false_eq_true] at hv ⊢
+  by_cases h3 : (name == "std.text.view") = true
+  · simp only [h3, if_true] at hv ⊢
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨x, rfl⟩ := vty_str hv1
+    exact intrOk_pure .strView
+  · simp only [h3, if_false, Bool.false_eq_true] at hv ⊢
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨x, rfl⟩ := vty_strView hv1
+    exact intrOk_pure .str
 
 theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) :
     ∃ act, intrinsic name vs = some act ∧ IntrOk S act r := by
@@ -643,6 +699,14 @@ theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) 
     rw [if_pos hn]; exact ⟨_, rfl, intrOk_pure .bool⟩
   rename_i hn
   rw [if_neg hn]
+  split at h
+  · rename_i hs
+    have h' : strSig name = (ts, r) := Option.some.inj h
+    have hok := strOp_ok (S := S) (name := name) (vs := vs) (by rw [h']; exact hv)
+    rw [h'] at hok
+    rw [if_pos hs]; exact ⟨_, rfl, hok⟩
+  rename_i hs
+  rw [if_neg hs]
   generalize (name.splitOn "_").reverse = L at h ⊢
   cases L with
   | nil => cases h
@@ -696,8 +760,11 @@ theorem intrinsic_none (hx : ¬(name == "exclusive_check") = true) (h : intrinsi
   split at h
   · cases h
   rename_i hn
+  split at h
+  · cases h
+  rename_i hs
   unfold intrinsic
-  rw [if_neg hx, if_neg hn]
+  rw [if_neg hx, if_neg hn, if_neg hs]
   generalize (name.splitOn "_").reverse = L at h ⊢
   cases L with
   | nil => rfl
@@ -1213,17 +1280,10 @@ theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope s
     simp only [Ctx.rhsOk, Ctx.rhsTy, beq_iff_eq] at h
     exact closTy_ok hp he hs h
 
-theorem vty_str (h : VTy S v (tyName "Str")) : ∃ x, v = .str x := by
-  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨x, rfl, _⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩
-  · exact absurd h1 (by decide)
-  · exact absurd h1 (by decide)
-  · exact absurd h1 (by decide)
-  · exact ⟨x, rfl⟩
-  · exact absurd h1 (by decide)
-  · simp [isCapTy] at h1
 
 theorem vty_io (h : VTy S v (tyName "Io")) : ∃ k, v = .cap k := by
-  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, h1⟩ | ⟨k, rfl, _⟩
+  rcases vty_builtin_inv h (by decide) with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1⟩ | ⟨_, _, h1 | h1⟩ | ⟨_, h1⟩ | ⟨k, rfl, _⟩
+  · exact absurd h1 (by decide)
   · exact absurd h1 (by decide)
   · exact absurd h1 (by decide)
   · exact absurd h1 (by decide)

@@ -12,12 +12,13 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Step.lean` | one step of each interpreter function, in the form the rules use |
 | `YanCore/Equiv.lean` | the semantics equals the interpreter (`invokeLoop_equiv`, `runsTo_of_runMainN`, `runMainN_of_runsTo`) and is deterministic (`RunsTo.det`) |
 | `YanCore/Check.lean` | the E602 check: recursion needs `decreases` in a module with contracts |
+| `YanCore/Views.lean` | the view rules of 4.5 (E414): `from` names `let` parameters, a returned view borrows only what its `from` clause names, and no view is stored where it escapes |
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment |
 | `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
-| `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker |
+| `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker and the view rules |
 | `drt.py` | differential testing against `yan run` |
 
 ## Use
@@ -34,7 +35,11 @@ uv run python formal/drt.py gen --count 300 --seed 1 --typecheck   # programs th
 join points, loops, `par`, asserts, `requires` (a failed one is a `contract` panic), and recursive
 functions, self or mutual, with `decreases` (E602 when it is left out of a module that has contracts, R940;
 contract-free modules recurse without it). The model checks E602 before it runs, as `yan run` does (R901).
-`ensures` clauses are emitted by default; `--no-ensures` turns them off. Each prints branch markers and residues of its values, so
+`ensures` clauses are emitted by default; `--no-ensures` turns them off. Each program also makes
+string views: a `Str`, views of it, slices of them with `std.str_slices.slice_clamped`, a choice
+between two views returned `from` both, and the chosen view's chars and their count. Under
+`--typecheck` the programs slice nothing, since the checker gives a slice bound (`Option[i64]`) no
+type. Each prints branch markers and residues of its values, so
 two runs agree only if they took the same path and computed the same numbers. A program either side
 reports as unsupported (exit 2) is skipped. Any difference is a bug in one implementation or a gap
 in the spec, and `--keep` saves the program.
@@ -84,5 +89,17 @@ callee keeps (no part of the callee binds, assigns, passes `inout`, captures by 
 `become`s it), its by-reference captures are not nullary variants, and each is named once among
 all the call's arguments (the law of exclusivity, RFC 0121 D2, E402). A call through a closure
 variable and a `become` still pass only closures that capture by copy. Each rule is a check on
-syntax. Then views with `from`; phases 3 and 4 add T3 to T5 of the study. A proof
-with `sorry` never merges.
+syntax. Views with `from` (4.5) come next, in two steps. The first is in: `StrView`, the view of a
+`Str`, with the std functions the elaborator calls on it (`std.text.view`, `std.text.of_view`,
+`std.str_slices.slice_clamped` and `std.str_slices.char_count`), and `from` on a function. Both
+semantics read a view as its chars, as the elaborator once copied it, so T1 and T2 hold with views
+in. The reader declares the std sum `Option` (`Some { value }`, `None`) for slice bounds when the
+module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer reading needs, as
+`yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView`, a
+function that returns a view has a `from` clause and returns only views whose sources it names
+(found once per function from its bindings), and no failure type, field or closure capture is a
+view. The second step is the pointer reading: in `YanCore.Ref` a view is a location and a range of
+its source, read when the view is read, and T2 for views says the copy and the pointer agree on
+every module whose view sources are not written while a view of them is live (the borrow `from`
+gives the caller, 4.5, with exclusivity, 4.3). Then phases 3 and 4 add T3 to T5 of the study. A
+proof with `sorry` never merges.

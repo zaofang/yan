@@ -112,13 +112,38 @@ fn emit(cap io: Io, let x: i64) -> Unit {
 }
 """
 
+VIEWS = """\
+fn pick(let s: StrView, let u: StrView, let b: bool) -> StrView from s, u {
+    if b { ret s }
+    ret u
+}
+
+fn whole(let t: Str) -> StrView from t {
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+"""
+
+CUT = """\
+fn cut(let s: StrView, let a: i64, let b: i64) -> StrView from s {
+    let lo: Option[i64] = Some { value: a }
+    let hi: Option[i64] = Some { value: b }
+    let r: StrView = std.str_slices.slice_clamped(let s, let lo, let hi)
+    ret r
+}
+"""
+
+WORDS = ["", "a", "abcdef", "héllo", "naïve café", "日本語"]
+
 
 class Gen:
     """Random well-typed Yan Core-K programs over i64, a sum, a failure record and `inout`."""
 
-    def __init__(self, rng: random.Random, ensures: bool = False) -> None:
+    def __init__(self, rng: random.Random, ensures: bool = False, slices: bool = True) -> None:
         self.rng = rng
         self.ensures = ensures
+        # a slice bound is an `Option[i64]`, which the T1 checker does not type
+        self.slices = slices
         self.n = 0
         self.fns: list[str] = []
         self.rec: list[str] = []
@@ -172,6 +197,7 @@ class Gen:
                 "jp",
                 "emit",
                 "assert",
+                "view",
             ]
         )
         sub = ind + "    "
@@ -299,11 +325,45 @@ class Gen:
             ]
         if k == "assert" and r.random() < 0.3:
             return [f"{ind}assert le_i64(let {self.atom(ints)}, let {self.atom(ints)})"]
+        if k == "view":
+            return self.view(ind, ints)
         if k == "emit" and ints:
             return [f"{ind}emit(cap io, let {r.choice(ints)})"]
         x, e = self.fresh("x"), self.atom(ints)
         ints.append(x)
         return [f"{ind}let {x}: i64 = {e}"]
+
+    def view(self, ind: str, ints: list[str]) -> list[str]:
+        """A `Str`, views of it made, sliced, chosen and passed back through `from` (4.5), and
+        the chosen view's chars and their count."""
+        r = self.rng
+        t, v, w, c, u = (self.fresh(p) for p in "tvwcu")
+        n, o = self.fresh("n"), self.fresh("o")
+        word = r.choice(WORDS)
+        make = r.choice(["whole(let {t})", "std.text.view(let {t})"]).format(t=t)
+        lines = [f'{ind}let {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
+        if self.slices and r.random() < 0.7:
+            lo, hi = r.randint(-8, 8), r.randint(-8, 8)
+            if r.random() < 0.5:
+                lines.append(f"{ind}let {w}: StrView = cut(let {v}, let {lo}, let {hi})")
+            else:
+                b = self.fresh("b")
+                lines += [
+                    f"{ind}let {b}: Option[i64] = Some {{ value: {lo} }}",
+                    f"{ind}let {w}: StrView ="
+                    f" std.str_slices.slice_clamped(let {v}, let {b}, let None)",
+                ]
+        else:
+            lines.append(f"{ind}let {w}: StrView = {v}")
+        lines += [
+            f"{ind}let {c}: bool = lt_i64(let {self.atom(ints)}, let {self.atom(ints)})",
+            f"{ind}let {u}: StrView = pick(let {v}, let {w}, let {c})",
+            f"{ind}let {n}: i64 = std.str_slices.char_count(let {u})",
+            f"{ind}let {o}: Str = std.text.of_view(let {u})",
+            f"{ind}std.io.print(cap io, let {o})",
+        ]
+        ints.append(n)
+        return lines
 
     def function(self, name: str) -> list[str]:
         w = self.fresh("w")
@@ -371,6 +431,8 @@ class Gen:
             "record Bad { code: i64 }",
             "",
             EMIT,
+            VIEWS,
+            *([CUT] if self.slices else []),
         ]
         for i in range(self.rng.randint(1, 4)):
             lines += self.function(f"f{i}")
@@ -381,6 +443,8 @@ class Gen:
             lines += self.recursive("r0", "r1") + self.recursive("r1", "r0")
         v = self.fresh("v")
         body = [f"    var {v}: i64 = {self.lit()}"]
+        for _ in range(self.rng.randint(1, 3)):
+            body += self.view("    ", [v])
         for f in self.rec:
             body.append(
                 f"    let q_{f}: i64 = {f}(cap io, let {self.rng.choice([-1, 0, 1, 2, 5, 8])})"
@@ -429,7 +493,8 @@ def main() -> int:
         files = []
         for i in range(a.count):
             p = Path(d) / f"g{a.seed}_{i}.yir"
-            p.write_text(Gen(random.Random(a.seed * 1_000_003 + i), a.ensures).program(f"g{i}"))
+            rng = random.Random(a.seed * 1_000_003 + i)
+            p.write_text(Gen(rng, a.ensures, slices=not a.typecheck).program(f"g{i}"))
             files.append(p)
         if a.typecheck:
             return typecheck(files, a.yancore)
