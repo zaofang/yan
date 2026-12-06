@@ -1,0 +1,12 @@
+# spec: 4.5
+# rows: R1410
+# note: a View is read-only: writing through one is E403; write through a MutView, or the list (#2446)
+# expect: E403 at 7:5
+
+def zero(xs: View[int]) -> None:
+    xs[0] = 0
+
+pub def main() uses io:
+    xs = [1, 2]
+    zero(xs)
+    io.print(f"{xs}")

@@ -1,0 +1,12 @@
+# spec: 4.5
+# rows: R1411
+# note: two MutView arguments of one call over overlapping runs of one list break exclusivity (#2446)
+# expect: E402 at 11:24
+
+def both(a: MutView[int], b: MutView[int]) -> int:
+    return len(a) + len(b)
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    n = both(&xs[0:2], &xs[1:3])
+    io.print(f"{n} {xs}")

@@ -1,0 +1,10 @@
+# spec: 4.5
+# rows: R1412
+# note: a StrView is contiguous, so a slice of one has no step (decision #3002)
+# expect: N50 at 10:17
+# expect: E201 at 10:21
+
+pub def main() uses io:
+    s = "abcd"
+    v: StrView = s
+    io.print(f"{v[::2]}")

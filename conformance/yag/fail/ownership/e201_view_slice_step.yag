@@ -1,0 +1,9 @@
+# spec: 4.5
+# rows: R1410
+# note: a view is contiguous, so a slice of one has no step: slice `copy` of the view for a stepped list (#2446)
+# expect: E201 at 9:21
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    v: View[int] = xs
+    io.print(f"{v[::2]}")
