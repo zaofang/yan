@@ -711,15 +711,15 @@ impl Globals {
                 }
                 Ty::Foreign(ffi::FOREIGN[k], a)
             }
-            // A view is a borrowed list: a `let` parameter already borrows, and the escape
-            // rules (E406, E414) are checked from the written types (4.5).
+            // A view borrows a contiguous run of a list's elements (4.5); the escape rules
+            // (E406, E414) are checked from the written types.
             j::Type::Named { path, args }
                 if path.len() == 1 && path[0] == "View" && args.len() == 1 =>
             {
                 let j::TArg::Type(t) = &args[0] else {
                     return unsupported(yan_diag::message("E017.value_type_arguments", &[]));
                 };
-                Ty::List(Box::new(self.ty(t, cx, span)?))
+                Ty::View(Box::new(self.ty(t, cx, span)?))
             }
             j::Type::Named { path, args } if path.len() == 1 && path[0] == "Array" => {
                 let Some((j::TArg::Type(elem), axes)) = args.split_last() else {

@@ -22,6 +22,7 @@ impl Lower<'_, '_, '_> {
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
+                    ("len", Ty::View(e)) => ("std.view.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Dict(k, v)) => ("std.dict.len", vec![k.targ(), v.targ()], Ty::Int),
                     ("len", Ty::Coll(..)) => {

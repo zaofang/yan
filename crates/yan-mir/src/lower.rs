@@ -56,6 +56,7 @@ mod sync;
 mod time;
 mod unwind;
 mod values;
+mod view;
 mod wide;
 
 pub use shape::Shape;

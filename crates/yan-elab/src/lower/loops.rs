@@ -153,6 +153,11 @@ impl Lower<'_, '_, '_> {
             let mut len_path = "std.list.len".to_owned();
             let e = match &t {
                 Ty::List(e) => (**e).clone(),
+                // A view iterates its elements in place, by index (4.5).
+                Ty::View(e) => {
+                    len_path = "std.view.len".to_owned();
+                    (**e).clone()
+                }
                 Ty::Coll("heap", _) => {
                     self.err(
                         "E201",

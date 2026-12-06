@@ -289,7 +289,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// `yes` when `cond`, else `no`.
-    fn pick(&mut self, cond: Operand, yes: Operand, no: Operand) -> Operand {
+    pub(super) fn pick(&mut self, cond: Operand, yes: Operand, no: Operand) -> Operand {
         let r = self.local(I64);
         let (t, f) = self.branch(cond);
         let join = self.block_new();

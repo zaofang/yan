@@ -1946,6 +1946,15 @@ impl<'o> Vm<'o> {
                         None => return out_of_range(*i, len),
                     }
                 }
+                (Proj_::Index(i), Value::View(run)) => {
+                    let Value::Int(i) = self.val(code, base, *i) else {
+                        return unsupported("non-integer index");
+                    };
+                    match usize::try_from(*i).ok().and_then(|k| run.elems().get(k)) {
+                        Some(v) => v,
+                        None => return out_of_range(*i, run.len),
+                    }
+                }
                 (Proj_::Index(i), Value::Bytes(b)) => {
                     return index_byte(b, self.val(code, base, *i));
                 }

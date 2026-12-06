@@ -20,6 +20,9 @@ pub enum Shape {
     /// A `char`: its code point in one word.
     Char,
     List(Box<Shape>),
+    /// A `View[T]` (4.5): the list block it borrows, the index of its first element and its
+    /// length. It owns nothing: copying it copies the three words, and it has no drop glue.
+    View(Box<Shape>),
     /// A `dict`: a block of entries in insertion order (`yan_rt::map`).
     Map(Box<Shape>, Box<Shape>),
     /// A `heap`: a list block kept as a min-heap (`yan_rt::pq`).
@@ -119,6 +122,7 @@ impl Shape {
             | Shape::Set(_)
             | Shape::Boxed(_) => out.push(Ty::Ptr),
             Shape::Fn(..) => out.extend([Ty::Ptr, Ty::Ptr]),
+            Shape::View(_) => out.extend([Ty::Ptr, I64, I64]),
             Shape::Ptr => out.extend([I64, I64]),
             Shape::Rec(_, fs) => fs.iter().for_each(|(_, s)| s.slots(out)),
             Shape::Tuple(ss) => ss.iter().for_each(|s| s.slots(out)),
@@ -430,6 +434,9 @@ impl Types<'_> {
                     // No lazy adapters natively: an `iter` from `std.itertools` is its list.
                     ("List" | "Iter", [y::TArg::Type(e)]) => {
                         return Ok(Shape::List(Box::new(self.shape_in(e, stack)?)));
+                    }
+                    ("View", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
+                        return Ok(Shape::View(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Map", [y::TArg::Type(k), y::TArg::Type(v)]) => {
                         return Ok(Shape::Map(

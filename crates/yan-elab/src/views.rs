@@ -1,6 +1,6 @@
 //! Which declared types hold a view (4.5): "any type that contains a view (tuple, `Option`,
 //! `List`, sum, record, closure, iterator adapter) is second-class and carries the view's
-//! sources". Read from the written types, since a `View[T]` elaborates as a list.
+//! sources". Read from the written types, so a holder is known before its fields are typed.
 
 use std::collections::{HashMap, HashSet};
 

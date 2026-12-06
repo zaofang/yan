@@ -12,6 +12,16 @@ pub fn insert_at(index: i128, len: usize) -> usize {
 
 /// The indices Python's `xs[start:stop:step]` takes from a sequence of `len`, clamped as
 /// `slice.indices` does. `step` is not 0.
+/// `[start:stop]` of a sequence of `len` elements with step 1, as clamped by [`slice_indices`]: the
+/// first index and the count.
+pub fn slice_run(len: usize, start: Option<i128>, stop: Option<i128>) -> (usize, usize) {
+    let n = len as i128;
+    let clamp = |i: i128| if i < 0 { (i + n).max(0) } else { i.min(n) };
+    let lo = start.map_or(0, clamp);
+    let hi = stop.map_or(n, clamp);
+    (lo as usize, (hi - lo).max(0) as usize)
+}
+
 pub fn slice_indices(
     len: usize,
     start: Option<i128>,

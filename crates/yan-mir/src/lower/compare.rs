@@ -90,6 +90,23 @@ impl Fn<'_, '_> {
                     })
                 })?;
             }
+            Shape::View(e) => {
+                // Equal lengths, then the elements pairwise from each view's start (4.5).
+                let same = self.scalar_op(ScalarOp::Eq, I64, vec![a[2].clone(), b[2].clone()]);
+                set(self, same);
+                self.each(a[2].clone(), |me, i| {
+                    me.when(Operand::Local(r), |me| {
+                        let ia =
+                            me.scalar_op(ScalarOp::AddChecked, I64, vec![a[1].clone(), i.clone()]);
+                        let ib = me.scalar_op(ScalarOp::AddChecked, I64, vec![b[1].clone(), i]);
+                        let x = me.borrowed_element(&a[0], ia, e);
+                        let y = me.borrowed_element(&b[0], ib, e);
+                        let v = me.eq_value(e, &x, &y)?;
+                        set(me, v);
+                        Ok(())
+                    })
+                })?;
+            }
             _ => return unsupported("`==` on this type"),
         }
         Ok(Operand::Local(r))

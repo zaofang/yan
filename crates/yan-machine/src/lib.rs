@@ -244,6 +244,29 @@ fn decode(t: Ty, w: u64) -> Val {
 impl Machine<'_> {
     /// A failed `requires` of an `unsafe fn` under `--ub`: 6.7 item 16, naming the function and
     /// the clause by its position among its `requires` and `ensures` (R882).
+    /// A panic at site `key` whose message names its integer and bool operands (R796), as
+    /// native code's does.
+    fn panic_fields(
+        &mut self,
+        fr: &Frame,
+        f: &Func,
+        key: &str,
+        fields: &[(Operand, Operand)],
+    ) -> Result<Stop, Stop> {
+        let mut out = Vec::new();
+        for (k, v) in fields {
+            let Operand::Str(k) = k else { continue };
+            let v = match self.eval(fr, v, f)? {
+                Val::I(i) => yan_rt::abi::PanicOperand::Int(i),
+                Val::B(b) => yan_rt::abi::PanicOperand::Bool(b),
+                Val::F(x) => yan_rt::abi::PanicOperand::Float(x),
+                Val::U => continue,
+            };
+            out.push((self.prog.strings[*k as usize].as_str(), v));
+        }
+        Ok(Stop::panic_fields(key, &out))
+    }
+
     fn precondition_ub(&self, f: &Func, fields: &[(Operand, Operand)]) -> Stop {
         let clause = fields.iter().find_map(|(k, v)| match (k, v) {
             (Operand::Str(k), Operand::Int(c)) if self.prog.strings[*k as usize] == "clause" => {
@@ -660,7 +683,7 @@ impl Machine<'_> {
                     Term::PanicFields { kind, fields } => {
                         return Err(match self.ub && f.unsafe_fn && *kind == "contract" {
                             true => self.precondition_ub(f, fields),
-                            false => Stop::panic(kind),
+                            false => self.panic_fields(&fr, f, kind, fields)?,
                         });
                     }
                     Term::Par { .. }
