@@ -1,0 +1,65 @@
+//! `&` of a field or element (R903): the call takes a temporary standing for the place, `inout`,
+//! and the temporary is stored back into the place right after the statement that makes the
+//! call. That is the one copy-back point (#2995): an argument (`f(&xs[i])`) and a method
+//! receiver (`xs[i].append(x)`) both register here, and `emit` stores back when it emits the
+//! call. A call in a `while` condition or on the right of `and`/`or` is emitted where it runs,
+//! so its copy-back runs exactly when the call does.
+
+use super::*;
+
+impl Lower<'_, '_, '_> {
+    /// A temporary for the place `p` of type `t`, for a call to take `inout`. It aliases the
+    /// place (a projection moves nothing), and the call's statement stores it back.
+    pub(super) fn lend_place(&mut self, p: Place, t: &Ty, at: Span) -> Atom {
+        let n = self.fresh("w");
+        self.bind(&n, true, t, Rhs::Proj(p.clone()), at, at);
+        self.writeback.push((n.clone(), p, at));
+        Atom::Name(n, at)
+    }
+
+    /// After `emit` pushed a statement: the copy-back of each lent temporary its call takes
+    /// `inout`.
+    pub(super) fn copy_back(&mut self) {
+        if self.writeback.is_empty() {
+            return;
+        }
+        let Some(last) = self.out.last() else { return };
+        let call = match &last.kind {
+            StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
+                match rhs {
+                    Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => c,
+                    _ => return,
+                }
+            }
+            _ => return,
+        };
+        let lent: Vec<String> = call
+            .args
+            .iter()
+            .filter_map(|a| match a {
+                Arg::Value(Conv::Inout, Atom::Name(n, _), _) => Some(n.clone()),
+                _ => None,
+            })
+            .collect();
+        for n in lent {
+            let Some(k) = self.writeback.iter().position(|(t, ..)| *t == n) else {
+                continue;
+            };
+            let (t, place, at) = self.writeback.remove(k);
+            self.emit(
+                StmtKind::Assign {
+                    place,
+                    // The temp aliases the place: a projection moves nothing, so the place keeps
+                    // its owner and nothing is dropped or double-owned.
+                    rhs: Rhs::Proj(Place {
+                        root: t,
+                        root_span: at,
+                        projs: Vec::new(),
+                    }),
+                    rhs_span: at,
+                },
+                at,
+            );
+        }
+    }
+}
