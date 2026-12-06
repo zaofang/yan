@@ -738,6 +738,8 @@
 "E414" = "the option `try_lock` returns is second-class; match it where it is called"
 "E414.mutexguard_passed_returned" = "a `MutexGuard` cannot be passed, returned or stored; use its methods in the scope that locked"
 "E414.value_borrows_from" = "this value borrows from the local `{root}`, which ends with the function"
+"E414.borrows_temporary" = "`{n}` would keep a view of this temporary, which ends with its statement; bind it to a name first and view that"
+"E414.returns_temporary" = "the returned value would keep a view of this temporary, which ends with its statement; return a view of a parameter, or an owned value"
 "E415.closure_captures_value" = "this closure captures a value that is not Send, so it cannot cross to another task"
 "E415.not_send" = "this value is not Send (it holds an `Rc` or a `MutexGuard`), so it cannot cross to another task"
 "E415.thread_affine_actor" = "the actor handler `{m}` uses `{cap}`, the capability of a `@thread_affine` library, which only the root task holds"

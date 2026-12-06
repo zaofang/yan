@@ -29,6 +29,21 @@ impl Holders {
         }
     }
 
+    /// Whether written type `t` is itself a view, or an `Option` of one: a list or `str` bound
+    /// to it is viewed, not held.
+    pub fn is_view(t: &j::Type) -> bool {
+        let j::Type::Named { path, args } = t else {
+            return false;
+        };
+        match path.last().map(String::as_str) {
+            Some("View" | "MutView" | "StrView") => true,
+            Some("Option") => args
+                .iter()
+                .any(|a| matches!(a, j::TArg::Type(t) if Self::is_view(t))),
+            _ => false,
+        }
+    }
+
     /// Adds the records and sums of `items` that hold a view, through each other in any order.
     pub fn collect(&mut self, items: &[j::Item]) {
         let mut ctors: Vec<(&str, &str, &[j::Field])> = Vec::new();

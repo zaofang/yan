@@ -761,6 +761,9 @@ impl Lower<'_, '_, '_> {
             K::Comp { .. } => self.comprehension(e, want)?,
             K::Slice(b, bounds, _) => {
                 let (xs, t) = self.atom(b, None)?;
+                if let Some(r) = self.slice_as_view(&xs, &t, bounds, want, at)? {
+                    return Ok(r);
+                }
                 let et = match &t {
                     Ty::List(e) => (**e).clone(),
                     Ty::View(e) => return self.view_slice(xs, e, false, bounds, at),

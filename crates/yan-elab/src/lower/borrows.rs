@@ -3,6 +3,35 @@
 
 use super::*;
 
+/// The mark that starts the source of a view of a temporary: a call's result, a list display
+/// or another value that is no place, which ends with its statement (4.5). The source is the
+/// mark and the temporary's span; it stands in a source set beside the names of locals and
+/// parameters, which never start with it, so the one analysis below carries it.
+const TEMPORARY: char = '\u{1}';
+
+/// The source of a view of the temporary at `at`.
+fn temporary_source(at: Span) -> String {
+    format!(
+        "{TEMPORARY}{}:{}:{}:{}",
+        at.line, at.col, at.end_line, at.end_col
+    )
+}
+
+/// The span of the temporary that the source `s` names, if it names one.
+pub(super) fn temporary_at(s: &str) -> Option<Span> {
+    let mut n = s
+        .strip_prefix(TEMPORARY)?
+        .split(':')
+        .map(|x| x.parse().ok());
+    let mut next = || n.next().flatten();
+    Some(Span {
+        line: next()?,
+        col: next()?,
+        end_line: next()?,
+        end_col: next()?,
+    })
+}
+
 impl Lower<'_, '_, '_> {
     /// The locals and parameters `value` borrows from when a local is bound to it, with written
     /// type `ty` if any: a view or `Ref` named directly, a std method whose result is `from self`,
@@ -12,11 +41,16 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.sources(value) {
             return Some(s);
         }
-        let j::ExprKind::Name(y) = &value.kind else {
-            return None;
-        };
-        ty.is_some_and(|t| self.g.views.holds(t))
-            .then(|| vec![y.clone()])
+        match &value.kind {
+            j::ExprKind::Name(y) => ty
+                .is_some_and(|t| self.g.views.holds(t))
+                .then(|| vec![y.clone()]),
+            // A temporary bound to a view type is viewed, and the view outlives it.
+            _ if ty.is_some_and(crate::views::Holders::is_view) && temporary(value) => {
+                Some(vec![temporary_source(value.span)])
+            }
+            _ => None,
+        }
     }
 
     /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
@@ -45,6 +79,25 @@ impl Lower<'_, '_, '_> {
             }
             // A slice is a view of its base place, so it borrows what the place does (#2524).
             j::ExprKind::Slice(b, ..) => self.lent_by(b),
+            // A list, set, dict or tuple holds what its elements borrow, and a comprehension
+            // what its element does (4.5: a type that contains a view carries its sources).
+            j::ExprKind::List(xs) | j::ExprKind::Set(xs) | j::ExprKind::Tuple(xs) => xs
+                .iter()
+                .flat_map(|x| self.sources(x).unwrap_or_default())
+                .collect(),
+            j::ExprKind::Dict(kvs) => kvs
+                .iter()
+                .flat_map(|(k, v)| [self.sources(k), self.sources(v)])
+                .flatten()
+                .flatten()
+                .collect(),
+            j::ExprKind::Comp { elem, value, .. } => {
+                let mut out = self.sources(elem).unwrap_or_default();
+                if let Some(v) = value {
+                    out.extend(self.sources(v).unwrap_or_default());
+                }
+                out
+            }
             // A field that holds a view lends what its record does: `w.xs` of a parameter `w`
             // borrows from `w` (#2524).
             j::ExprKind::Attr(b, f, _) => {
@@ -92,14 +145,20 @@ impl Lower<'_, '_, '_> {
     }
 
     /// What a place or an argument passed to a borrowed parameter or a view field lends: its
-    /// sources, or the local or parameter at the root of the place if it is owned (`xs`,
-    /// `r.inner`, `r.items[i]`).
+    /// sources, the local or parameter at the root of the place if it is owned (`xs`,
+    /// `r.inner`, `r.items[i]`), or the temporary itself for a value that is no place.
     fn lent_by(&self, x: &j::Expr) -> Vec<String> {
         self.sources(x).unwrap_or_else(|| match &x.kind {
             j::ExprKind::Name(y) => vec![y.clone()],
             j::ExprKind::Attr(b, ..) | j::ExprKind::Index(b, _) | j::ExprKind::Slice(b, ..) => {
                 self.lent_by(b)
             }
+            j::ExprKind::Cond { then, els, .. } => {
+                let mut out = self.lent_by(then);
+                out.extend(self.lent_by(els));
+                out
+            }
+            _ if temporary(x) => vec![temporary_source(x.span)],
             _ => Vec::new(),
         })
     }
@@ -127,14 +186,24 @@ impl Lower<'_, '_, '_> {
     }
 
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
-    /// borrows nothing.
+    /// borrows nothing. A local that borrows a temporary outlives it: E414 at the temporary (4.5).
     pub(super) fn note_borrow(&mut self, n: &str, from: Option<Vec<String>>) {
         let copied = self
             .locals
             .get(n)
             .is_some_and(|l| l.ty.is_copy() && !l.ty.borrows());
         match from {
-            Some(from) if !copied => self.borrows.insert(n.to_owned(), from),
+            Some(mut from) if !copied => {
+                if let Some(t) = from.iter().find_map(|s| temporary_at(s)) {
+                    self.err(
+                        "E414",
+                        t,
+                        yan_diag::message("E414.borrows_temporary", &[("n", n)]),
+                    );
+                    from.retain(|s| temporary_at(s).is_none());
+                }
+                self.borrows.insert(n.to_owned(), from)
+            }
             _ => self.borrows.remove(n),
         };
     }
@@ -222,4 +291,22 @@ impl Lower<'_, '_, '_> {
 struct Lent {
     positional: Vec<String>,
     lent: Vec<String>,
+}
+
+/// Whether `e` makes a new value that is no place: it lives only until the end of its
+/// statement, so a view of it may not be kept (4.5). A string literal is static, and a name,
+/// field, element or slice is a place.
+fn temporary(e: &j::Expr) -> bool {
+    matches!(
+        e.kind,
+        j::ExprKind::Call(..)
+            | j::ExprKind::List(_)
+            | j::ExprKind::Set(_)
+            | j::ExprKind::Dict(_)
+            | j::ExprKind::Tuple(_)
+            | j::ExprKind::Comp { .. }
+            | j::ExprKind::FStr { .. }
+            | j::ExprKind::Binary(..)
+            | j::ExprKind::Unary(..)
+    )
 }

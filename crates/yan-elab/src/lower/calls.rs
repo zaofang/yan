@@ -672,11 +672,14 @@ impl Lower<'_, '_, '_> {
             _ => None,
         });
         if let Some(root) = sources.and_then(|s| self.root_of(&s)) {
-            self.err(
-                "E414",
-                e.span,
-                yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
-            );
+            match super::borrows::temporary_at(&root) {
+                Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
+                None => self.err(
+                    "E414",
+                    e.span,
+                    yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
+                ),
+            }
         }
     }
 

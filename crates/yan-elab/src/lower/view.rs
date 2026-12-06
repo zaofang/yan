@@ -28,6 +28,38 @@ impl Lower<'_, '_, '_> {
         (Rhs::Call(c), Ty::View(Box::new(e)))
     }
 
+    /// `xs[a:b]` of the list `xs` where a `View[T]` is expected: the view of `xs`, sliced, so it
+    /// borrows `xs` as the source analysis says (`borrows.rs`) and copies nothing. A slice with
+    /// a step, or one where no view is expected, is a new list as before.
+    pub(super) fn slice_as_view(
+        &mut self,
+        xs: &Atom,
+        t: &Ty,
+        bounds: &[Option<Box<j::Expr>>; 3],
+        want: Option<&Ty>,
+        at: Span,
+    ) -> R<Option<(Rhs, Ty)>> {
+        let mut want = want;
+        while let Some(Ty::Option(inner)) = want {
+            want = Some(inner);
+        }
+        let (Some(Ty::View(we)), Ty::List(e), None) = (want, t, &bounds[2]) else {
+            return Ok(None);
+        };
+        if !e.fits(we) {
+            return Ok(None);
+        }
+        let vt = Ty::View(e.clone());
+        let c = call(
+            "std.list.view",
+            vec![e.targ()],
+            vec![let_arg(xs.clone())],
+            at,
+        );
+        let v = self.tmp(&vt, Rhs::Call(c), at);
+        self.view_slice(v, e, false, bounds, at).map(Some)
+    }
+
     /// `xs[start:stop]` of the view `xs` with elements `et`, a `MutView` when `mutable`. A view is
     /// contiguous (4.5), so a step is E201: `copy` the view to a list and slice that.
     pub(super) fn view_slice(
