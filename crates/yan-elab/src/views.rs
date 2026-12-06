@@ -6,6 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use yan_hir as j;
 
+use crate::ty::Ty;
+
 /// The records and sums that hold a view, and the fields of each constructor that do.
 #[derive(Default)]
 pub(crate) struct Holders {
@@ -25,6 +27,20 @@ impl Holders {
                         .iter()
                         .any(|a| matches!(a, j::TArg::Type(t) if self.holds(t)))
             }
+            _ => false,
+        }
+    }
+
+    /// Whether a value of type `t` holds a view or `Ref`: one itself, or a container, tuple,
+    /// record or sum that holds one (the typed form of [`Holders::holds`]).
+    pub fn holds_ty(&self, t: &Ty) -> bool {
+        match t {
+            Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Coll("Ref", _) => true,
+            Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.holds_ty(e),
+            Ty::Dict(k, v) | Ty::Result(k, v) => self.holds_ty(k) || self.holds_ty(v),
+            Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => ts.iter().any(|t| self.holds_ty(t)),
+            Ty::Data(n) => self.types.contains(n),
+            Ty::Inst(n, ts) => self.types.contains(n) || ts.iter().any(|t| self.holds_ty(t)),
             _ => false,
         }
     }

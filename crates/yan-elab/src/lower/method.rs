@@ -603,6 +603,9 @@ impl Lower<'_, '_, '_> {
             if root(b).is_none() {
                 self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
             }
+            if let Some((r, sp)) = super::borrows::root_name(b) {
+                self.source_exclusive(&r, sp, at, super::borrows::Access::Write);
+            }
             if p.projs.is_empty() {
                 Arg::Value(Conv::Inout, Atom::Name(p.root, p.root_span), b.span)
             } else {
@@ -612,6 +615,7 @@ impl Lower<'_, '_, '_> {
                 Arg::Value(Conv::Inout, w, b.span)
             }
         } else if take {
+            self.move_exclusive(b, at);
             if !p.projs.is_empty() {
                 return unsupported(yan_diag::message(
                     "E017.consuming_place_inside",
