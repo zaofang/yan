@@ -11581,6 +11581,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/fail_scalar_member_panics_contract.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.1",
+    "8.3",
+    "9.4"
+   ],
+   "rows": [
+    "R1111"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "start\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/failure/fail_union_member.yag",
    "kind": "run",
    "milestone": "M1",
@@ -11592,6 +11609,23 @@
    "expect": [],
    "stdout": "2 -1\n1\n-1\n-1\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/failure/generic_fail_param_panics_contract.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.1",
+    "8.3",
+    "9.4"
+   ],
+   "rows": [
+    "R1111"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "first Timeout -1\nouter Timeout -2\n",
+   "exit": 101
   },
   {
    "path": "yag/run/failure/main_fails.yag",
@@ -25832,6 +25866,35 @@
    ]
   },
   {
+   "path": "yir/fail/e221_float_key_in_core.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.7"
+   ],
+   "rows": [
+    "R1382"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 12,
+     "col": 4
+    },
+    {
+     "code": "E221",
+     "line": 13,
+     "col": 5
+    },
+    {
+     "code": "E221",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e271_become_method.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -26702,6 +26765,21 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yir/run/f32_literal_argument.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "11.1"
+   ],
+   "rows": [
+    "R1383"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0.3\n16777216.0\n(16777216.0, 0.2)\n",
+   "exit": 0
   },
   {
    "path": "yir/run/failure_propagation.yir",

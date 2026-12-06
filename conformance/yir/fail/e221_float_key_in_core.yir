@@ -1,0 +1,17 @@
+-- spec: 7.7
+-- rows: R1382
+-- note: hand-written Yan Core is checked for float keys as Yan Agent is: a `Map` key or `Set` element type that holds a float, through a tuple, a record field or a newtype, is E221 where the type is written; a float `Map` value is fine (#2894 item 1)
+-- expect: E221 at 12:4
+-- expect: E221 at 13:5
+-- expect: E221 at 14:5
+
+module conf.e221_float_key_in_core
+
+record K { x: f64 }
+newtype W = f32
+fn take(let m: Map[W, i64]) -> Unit {
+    let d: Map[f64, i64] = std.dict.new[f64, i64]()
+    let s: Set[Tuple(i64, K)] = std.set.new[Tuple(i64, K)]()
+    let v: Map[i64, f64] = std.dict.new[i64, f64]()
+    ret ()
+}
