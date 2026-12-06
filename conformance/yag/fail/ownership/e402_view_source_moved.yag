@@ -1,0 +1,13 @@
+# spec: 4.5
+# rows: R2
+# note: moving a list into a `take` parameter while a view of it is read later freed it under the view; native code read freed memory (#3005)
+# expect: E402 at 12:13
+
+def eat(take xs: list[int]) -> int:
+    return len(xs)
+
+pub def main() uses io:
+    ys = [1, 2, 3]
+    v: View[int] = ys
+    n = eat(ys)
+    print(f"{v} {n}")
