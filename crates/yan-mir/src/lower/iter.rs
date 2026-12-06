@@ -357,8 +357,19 @@ impl<'a, 'm> Fn<'a, 'm> {
                     set(self, vec![r]);
                     return Ok(());
                 }
+                if matches!(&e, Shape::Scalar(t) if *t == I64) {
+                    let acc = self.int_sum_start();
+                    self.each(rem, |me, i| {
+                        let x = item(me, i)?;
+                        me.int_sum_add(acc, x[0].clone());
+                        Ok(())
+                    })?;
+                    advance(self);
+                    let total = self.int_sum_total(acc);
+                    set(self, vec![total]);
+                    return Ok(());
+                }
                 let (zero, op, ty) = match &e {
-                    Shape::Scalar(t) if *t == I64 => (Operand::Int(0), ScalarOp::AddChecked, I64),
                     Shape::Scalar(Ty::F64) => (Operand::F64(0.0), ScalarOp::Add, Ty::F64),
                     _ => return unsupported(format!("call of `{name}` on this type")),
                 };
