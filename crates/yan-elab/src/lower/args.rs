@@ -227,10 +227,8 @@ impl Lower<'_, '_, '_> {
                         }
                         elems.push((pl.root.clone(), i.clone()));
                     }
-                    let n = self.fresh("w");
-                    self.bind(&n, true, &t, Rhs::Proj(pl.clone()), sp, sp);
-                    self.writeback.push((n.clone(), pl, sp));
-                    *out = Some(Arg::Value(Conv::Inout, Atom::Name(n, sp), sp));
+                    let w = self.lend_place(pl, &t, sp);
+                    *out = Some(Arg::Value(Conv::Inout, w, sp));
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
                     let (a, t, src) = self.mut_view_arg(e, &p.ty, sp)?;

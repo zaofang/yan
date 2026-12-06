@@ -1,0 +1,45 @@
+# `&` of an element or field (R903, #2995): the place is stored back right after the call that
+# takes it, so a call in a `while` condition or on the right of `and`/`or` writes the place
+# each time it runs and never when it does not. Covers a list element, a record field, a
+# nested element, `or`, a method on an element in a loop condition, and a call in `return`.
+
+class Box:
+    n: int
+
+def bump(var x: int) -> bool:
+    x += 1
+    return x < 3
+
+def first_bump(var xs: list[int]) -> bool:
+    return bump(&xs[0])
+
+pub def main() uses io:
+    xs = [0, 0]
+    n = 0
+    while bump(&xs[0]) and n < 5:
+        n += 1
+    print(f"{xs} {n}")
+    c = False
+    if c and bump(&xs[1]):
+        print("not run")
+    print(xs)
+    if True or bump(&xs[1]):
+        print(xs)
+    if c or bump(&xs[1]):
+        print(xs)
+    b = Box(n=0)
+    k = 0
+    while bump(&b.n):
+        k += 1
+    print(f"{b.n} {k}")
+    grid = [[0, 0], [0, 0]]
+    while bump(&grid[1][0]):
+        pass
+    print(grid)
+    ys = [[1, 2, 3], [4]]
+    m = 0
+    while ys[0].pop() > 1 and m < 9:
+        m += 1
+    print(f"{ys} {m}")
+    zs = [5]
+    print(f"{first_bump(&zs)} {zs}")

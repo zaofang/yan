@@ -592,7 +592,7 @@ impl Lower<'_, '_, '_> {
             ));
         };
         let targs: Vec<_> = targs.iter().map(Ty::targ).collect();
-        let mut writeback = None;
+        let mut lent = false;
         let recv = if inout {
             if self.view_write(b) {
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
@@ -603,11 +603,10 @@ impl Lower<'_, '_, '_> {
             if p.projs.is_empty() {
                 Arg::Value(Conv::Inout, Atom::Name(p.root, p.root_span), b.span)
             } else {
-                // The method runs on a copy that is stored back.
-                let v = self.fresh("t");
-                self.bind(&v, true, &t, Rhs::Copy(p.clone()), b.span, b.span);
-                writeback = Some((p, v.clone()));
-                Arg::Value(Conv::Inout, Atom::Name(v, b.span), b.span)
+                // The method runs on a temporary its statement stores back (`copyback`).
+                lent = true;
+                let w = self.lend_place(p, &t, b.span);
+                Arg::Value(Conv::Inout, w, b.span)
             }
         } else if take {
             if !p.projs.is_empty() {
@@ -657,29 +656,18 @@ impl Lower<'_, '_, '_> {
             out.push(let_arg(a));
         }
         let rhs = Rhs::Call(call(&path, targs, out, at));
-        if writeback.is_none() && (!inout || stores.is_empty()) {
-            return Ok((rhs, ret, fail));
-        }
-        if fail.is_some() {
+        let stored = inout && !stores.is_empty();
+        if (lent || stored) && fail.is_some() {
             return unsupported(yan_diag::message(
                 "E017.fallible_field_element",
                 &[("m", m)],
             ));
         }
+        if !stored {
+            return Ok((rhs, ret, fail));
+        }
         let r = self.tmp(&ret, rhs, at);
-        if let Some((place, v)) = writeback {
-            self.emit(
-                StmtKind::Assign {
-                    place,
-                    rhs: Rhs::Atom(Atom::Name(v, at)),
-                    rhs_span: at,
-                },
-                at,
-            );
-        }
-        if inout {
-            self.store_dict_places(mem::take(&mut stores), at);
-        }
+        self.store_dict_places(mem::take(&mut stores), at);
         Ok((Rhs::Atom(r), ret, None))
     }
 
