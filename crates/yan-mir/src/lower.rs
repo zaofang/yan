@@ -24,6 +24,7 @@ mod error;
 mod extern_call;
 mod fault;
 mod hook;
+mod int_sum;
 mod iter;
 mod jsonvalue;
 mod knot;

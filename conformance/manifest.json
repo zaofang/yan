@@ -16164,6 +16164,21 @@
    "exit": 101
   },
   {
+   "path": "yag/run/std/sum_int_exact_total.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1409"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9223372036854775807 9223372036854775807 9223372036854775807\n-9223372036854775808\nbefore\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/std/sum_sized_int_range.yag",
    "kind": "run",
    "milestone": "M1",

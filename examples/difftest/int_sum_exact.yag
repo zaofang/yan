@@ -1,0 +1,13 @@
+# An int sum is exact and checked once (R1409): a running total past int that comes back is
+# fine on every backend, through `sum`, `iter().sum()` and a pipeline (#2954 item 2).
+#
+# stdout:
+# 9223372036854775807 9223372036854775807 9223372036854775807
+# -9223372036854775808 0 3
+
+pub def main() uses io:
+    xs = [9223372036854775807, 1, -1]
+    io.print(f"{sum(xs)} {xs.iter().sum()} {xs.iter().map(lambda x: x).sum()}")
+    ys = [-9223372036854775807, -1, -1, 1]
+    e: list[int] = []
+    io.print(f"{sum(ys)} {sum(e)} {sum(range(3))}")
