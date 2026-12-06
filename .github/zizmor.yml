@@ -8,7 +8,7 @@ rules:
   github-env:
     ignore:
       # Writes a path under the runner tool cache, derived from a fixed version, not from untrusted input.
-      - site-inputs.yml:45
+      - site-inputs.yml:43
   artipacked:
     ignore:
       # progress-report pushes a branch with the checkout credentials.
