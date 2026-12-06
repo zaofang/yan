@@ -31,6 +31,7 @@ mod calls;
 mod cluster;
 mod consume;
 mod conv;
+mod copyback;
 mod failing;
 mod fallback;
 mod field_vis;
@@ -127,7 +128,8 @@ struct Lower<'a, 'c, 's> {
     bound: Vec<(String, Span)>,
     /// What each index expression indexes, for the bounds solver.
     sites: HashMap<Span, Site>,
-    /// `&` of a field or element passes a copy; it is stored back after the statement.
+    /// `&` of a field or element passes a temporary, stored back after the call's statement
+    /// (`copyback`).
     writeback: Vec<(String, Place, Span)>,
     /// The parameter type, argument type and span of each argument `args` lowered.
     arg_tys: Vec<(Ty, Ty, Span)>,
@@ -1415,6 +1417,7 @@ impl Lower<'_, '_, '_> {
     fn emit(&mut self, kind: StmtKind, span: Span) {
         self.failing_emit(&kind);
         self.out.push(y::Stmt { kind, span });
+        self.copy_back();
     }
 
     /// `t` as the module's surface spells it.
@@ -1703,26 +1706,10 @@ impl Lower<'_, '_, '_> {
             if self.stage_jump.is_some() {
                 return Ok(());
             }
+            // Each lent place is stored back by the call that took it (`copyback`); one left
+            // is a call no statement made, as a tail call (`become`).
             if self.writeback.len() > start {
-                if ends(std::slice::from_ref(s)) {
-                    return unsupported(yan_diag::message("E017.field_element_statement", &[]));
-                }
-                for (t, place, at) in self.writeback.split_off(start) {
-                    self.emit(
-                        StmtKind::Assign {
-                            place,
-                            // The temp aliases the place: a projection moves nothing, so the
-                            // place keeps its owner and nothing is dropped or double-owned.
-                            rhs: Rhs::Proj(Place {
-                                root: t,
-                                root_span: at,
-                                projs: Vec::new(),
-                            }),
-                            rhs_span: at,
-                        },
-                        at,
-                    );
-                }
+                return unsupported(yan_diag::message("E017.field_element_statement", &[]));
             }
         }
         Ok(())

@@ -93,7 +93,7 @@
 "E017.fallible_field_element" = "a fallible `{m}` on a field or element"
 "E017.fallible_handler_call" = "a fallible handler call that is not a plain call"
 "E017.fetch" = "`{url}`: {why}"
-"E017.field_element_statement" = "`&` of a field or element in a statement that exits"
+"E017.field_element_statement" = "`&` of a field or element in a call that does not return here (a tail call)"
 "E017.field_variant_wire" = "a field or variant `@wire` other than `@wire(name: \"...\")`"
 "E017.fixed_width_type" = "`as` to a fixed-width type"
 "E017.float" = "`{op}` on `float`"
