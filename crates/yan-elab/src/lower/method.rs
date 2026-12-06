@@ -213,6 +213,26 @@ impl Lower<'_, '_, '_> {
             };
             return self.method(&recv, m, name_at, args, at);
         }
+        if let Some(Ty::StrView) = self.ty_of_local(b)
+            && crate::stdlib::decl(&format!("std.str_slices.{m}")).is_none()
+            && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
+        {
+            // `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads
+            // that copy.
+            let (a, t) = self.atom(b, None)?;
+            let (a, t) = self.str_of_view(&Ty::Str, a, t, b.span);
+            if m == "copy" && args.is_empty() {
+                return Ok((Rhs::Atom(a), t, None));
+            }
+            let n = self.fresh("t");
+            self.bind(&n, false, &t, Rhs::Atom(a), b.span, b.span);
+            let recv = j::Expr {
+                kind: j::ExprKind::Name(n),
+                span: b.span,
+                paren: false,
+            };
+            return self.method(&recv, m, name_at, args, at);
+        }
         if m == "copy" && args.is_empty() {
             let (p, t) = self.place(b)?;
             if let Ty::View(e) = &t {

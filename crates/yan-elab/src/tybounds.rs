@@ -174,6 +174,8 @@ impl Globals {
                 ts.iter().all(|t| self.implements(t, b, scope))
             }
             Ty::List(t) | Ty::View(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b, scope),
+            // A `StrView` compares by its chars, as a `str` does; a view is no key (4.5).
+            Ty::StrView => matches!(b, "Eq" | "Ord"),
             Ty::Coll("bytes", _) => matches!(b, "Eq" | "Ord" | "Hash"),
             Ty::Coll("bytearray", _) => b == "Eq",
             Ty::Coll("Secret", ts) if b == "Eq" => self.implements(&ts[0], b, scope),

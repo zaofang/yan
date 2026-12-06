@@ -87,6 +87,7 @@ mod std_parity;
 #[cfg(test)]
 mod std_selftest;
 mod stdin;
+mod strview;
 mod supervise;
 mod sync;
 mod time;
@@ -147,6 +148,8 @@ pub(crate) enum Value {
         start: usize,
         len: usize,
     },
+    /// A `StrView` (4.5): the bytes of a `str` it borrows.
+    StrView(strview::Text),
     /// Insertion-ordered; removal keeps the order of the rest (std.dict).
     Dict(IndexMap<Key, Value, BuildHasherDefault<Fnv>>),
     Set(IndexSet<Key, BuildHasherDefault<Fnv>>),

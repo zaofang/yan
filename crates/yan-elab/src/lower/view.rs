@@ -12,6 +12,12 @@ impl Lower<'_, '_, '_> {
         while let Some(Ty::Option(inner)) = want {
             want = Some(inner);
         }
+        // A `str` where a `StrView` is expected is a view of all its chars.
+        if let (Some(Ty::StrView), Ty::Str) = (want, &t) {
+            let s = self.tmp(&t, r, at);
+            let c = call("std.text.view", vec![], vec![let_arg(s)], at);
+            return (Rhs::Call(c), Ty::StrView);
+        }
         let (Some(Ty::View(we)), Ty::List(e) | Ty::MutView(e)) = (want, &t) else {
             return (r, t);
         };
@@ -28,9 +34,10 @@ impl Lower<'_, '_, '_> {
         (Rhs::Call(c), Ty::View(Box::new(e)))
     }
 
-    /// `xs[a:b]` of the list `xs` where a `View[T]` is expected: the view of `xs`, sliced, so it
-    /// borrows `xs` as the source analysis says (`borrows.rs`) and copies nothing. A slice with
-    /// a step, or one where no view is expected, is a new list as before.
+    /// `xs[a:b]` of the list `xs` where a `View[T]` is expected, or of the `str` `xs` where a
+    /// `StrView` is: the view of `xs`, sliced, so it borrows `xs` as the source analysis says
+    /// (`borrows.rs`) and copies nothing (#3000). A slice with a step, or one where no view is
+    /// expected, is a new list or `str` as before.
     pub(super) fn slice_as_view(
         &mut self,
         xs: &Atom,
@@ -43,25 +50,31 @@ impl Lower<'_, '_, '_> {
         while let Some(Ty::Option(inner)) = want {
             want = Some(inner);
         }
-        let (Some(Ty::View(we)), Ty::List(e), None) = (want, t, &bounds[2]) else {
-            return Ok(None);
-        };
-        if !e.fits(we) {
+        if bounds[2].is_some() {
             return Ok(None);
         }
-        let vt = Ty::View(e.clone());
-        let c = call(
-            "std.list.view",
-            vec![e.targ()],
-            vec![let_arg(xs.clone())],
-            at,
-        );
-        let v = self.tmp(&vt, Rhs::Call(c), at);
-        self.view_slice(v, e, false, bounds, at).map(Some)
+        match (want, t) {
+            (Some(Ty::StrView), Ty::Str) => {
+                let c = call("std.text.view", vec![], vec![let_arg(xs.clone())], at);
+                let v = self.tmp(&Ty::StrView, Rhs::Call(c), at);
+                self.str_view_slice(v, bounds, at).map(Some)
+            }
+            (Some(Ty::View(we)), Ty::List(e)) if e.fits(we) => {
+                let vt = Ty::View(e.clone());
+                let c = call(
+                    "std.list.view",
+                    vec![e.targ()],
+                    vec![let_arg(xs.clone())],
+                    at,
+                );
+                let v = self.tmp(&vt, Rhs::Call(c), at);
+                self.view_slice(v, e, false, bounds, at).map(Some)
+            }
+            _ => Ok(None),
+        }
     }
 
-    /// `xs[start:stop]` of the view `xs` with elements `et`, a `MutView` when `mutable`. A view is
-    /// contiguous (4.5), so a step is E201: `copy` the view to a list and slice that.
+    /// `xs[start:stop]` of the view `xs` with elements `et`, a `MutView` when `mutable`.
     pub(super) fn view_slice(
         &mut self,
         xs: Atom,
@@ -76,13 +89,29 @@ impl Lower<'_, '_, '_> {
         } else {
             (Ty::View(Box::new(et.clone())), "std.slices.slice_clamped")
         };
+        let Some(args) = self.view_bounds(xs.clone(), bounds, at)? else {
+            return Ok((Rhs::Atom(xs), Ty::Err));
+        };
+        let c = call(path, vec![et.targ()], args, at);
+        Ok((Rhs::Call(c), t))
+    }
+
+    /// The arguments of a view's `slice_clamped`: the view `xs` and its bounds, each `int |
+    /// None`. A view is contiguous (4.5), so a step is E201 and `None`: `copy` the view and
+    /// slice that.
+    fn view_bounds(
+        &mut self,
+        xs: Atom,
+        bounds: &[Option<Box<j::Expr>>; 3],
+        at: Span,
+    ) -> R<Option<Vec<Arg>>> {
         if let Some(step) = &bounds[2] {
             self.err(
                 "E201",
                 step.span,
                 yan_diag::message("E201.slice_view_step", &[]),
             );
-            return Ok((Rhs::Atom(xs), Ty::Err));
+            return Ok(None);
         }
         let opt = Ty::Option(Box::new(Ty::Int));
         let mut args = vec![let_arg(xs)];
@@ -97,8 +126,7 @@ impl Lower<'_, '_, '_> {
             };
             args.push(let_arg(a));
         }
-        let c = call(path, vec![et.targ()], args, at);
-        Ok((Rhs::Call(c), t))
+        Ok(Some(args))
     }
 
     /// A view `a` passed to a std function where a `list[T]` is expected (`sum`, `enumerate`,
@@ -114,6 +142,32 @@ impl Lower<'_, '_, '_> {
         let c = call("std.list.of_view", vec![e.targ()], vec![let_arg(a)], at);
         let lt = Ty::List(Box::new(e));
         (self.tmp(&lt, Rhs::Call(c), at), lt)
+    }
+
+    /// A `StrView` `a` where `want`, a type that is no `StrView` and no type parameter, is
+    /// expected (a std function's `str`, `show`, `in`, `for`, a `str` method): its copy, a `str`
+    /// of the same chars. A user function's `str` takes no view, as its `list[T]` takes none.
+    pub(super) fn str_of_view(&mut self, want: &Ty, a: Atom, t: Ty, at: Span) -> (Atom, Ty) {
+        if t != Ty::StrView || matches!(want, Ty::StrView | Ty::Param(_)) {
+            return (a, t);
+        }
+        let c = call("std.text.of_view", vec![], vec![let_arg(a)], at);
+        (self.tmp(&Ty::Str, Rhs::Call(c), at), Ty::Str)
+    }
+
+    /// `v[start:stop]` of the `StrView` `v`: a view of the same `str`, its bounds counted in
+    /// chars and clamped as `s[a:b]`'s are (N50).
+    pub(super) fn str_view_slice(
+        &mut self,
+        v: Atom,
+        bounds: &[Option<Box<j::Expr>>; 3],
+        at: Span,
+    ) -> R<(Rhs, Ty)> {
+        let Some(args) = self.view_bounds(v.clone(), bounds, at)? else {
+            return Ok((Rhs::Atom(v), Ty::Err));
+        };
+        let c = call("std.str_slices.slice_clamped", vec![], args, at);
+        Ok((Rhs::Call(c), Ty::StrView))
     }
 
     /// A `MutView` `a` passed to a std function whose parameter `want` is no `MutView`: the

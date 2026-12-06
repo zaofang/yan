@@ -108,6 +108,7 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
         (Bool(x), Bool(y)) => x.cmp(y),
         (Char(x), Char(y)) => x.cmp(y),
         (Str(x), Str(y)) => x.cmp(y),
+        (StrView(x), StrView(y)) => x.as_str().cmp(y.as_str()),
         (Bytes(x), Bytes(y)) => x.cmp(y),
         (Path(_), Path(_)) | (WindowsPath(_), WindowsPath(_)) => super::path::order(a, b),
         (Duration(x), Duration(y)) | (Instant(x), Instant(y)) | (Mono(x), Mono(y)) => x.cmp(y),

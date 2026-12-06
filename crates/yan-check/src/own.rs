@@ -7,9 +7,14 @@ use yan_core::intrinsics;
 
 const COPY_SCALARS: [&str; 6] = ["bool", "char", "Unit", "f32", "f64", "dec128"];
 
-/// Values of a copy type are never owned resources: nothing consumes or drops them.
+/// The views (4.5): borrows that own nothing, so copying one copies where it points.
+const VIEWS: [&str; 3] = ["View", "MutView", "StrView"];
+
+/// Values of a copy type are never owned resources: nothing consumes or drops them. A view is
+/// one (4.2 rule 2, 4.5), as the elaborator's `Ty::is_copy` says.
 pub fn is_copy(t: &Type) -> bool {
     match t {
+        Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()) => true,
         Type::Named(n) => n
             .path
             .last()

@@ -734,6 +734,13 @@ pub enum RtFn {
     ListReverse,
     /// `(Str, 3 x (tag, value)) -> Str`: the chars picked by a slice (N50).
     StrSlice,
+    /// `(Str, i64 start, i64 len) -> i64`: the chars in a `StrView` (4.5).
+    StrViewCount,
+    /// `(Str, i64 start, i64 len, i64 k) -> i64`: the byte offset in a `StrView` of its char
+    /// `k`, or its byte length when `k` is past its last char.
+    StrViewByte,
+    /// `(Str, i64 start, i64 len) -> Str`: a new `Str` of a `StrView`'s bytes (`copy v`).
+    StrViewCopy,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -1011,6 +1018,9 @@ impl RtFn {
                 | GraphemeCount
                 | StrPartition
                 | CharCount
+                | StrViewCount
+                | StrViewByte
+                | StrViewCopy
                 | ByteLen
                 | IntOf
                 | FloatOf
@@ -1197,6 +1207,7 @@ impl RtFn {
                 | RtFn::ShowBool
                 | RtFn::Repr
                 | RtFn::ListSliceExact
+                | RtFn::StrViewCopy
                 | RtFn::Base64
                 | RtFn::Base64Decode
                 | RtFn::EncodingErrorShow

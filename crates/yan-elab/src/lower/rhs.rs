@@ -492,12 +492,13 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
-                    None if t == Ty::Str && !self.cx.strict => {
+                    None if matches!(t, Ty::Str | Ty::StrView) && !self.cx.strict => {
                         let item = self.item.clone();
                         self.cx
                             .note("N12", at, &item, yan_diag::message("N12", &[]));
                         self.mark_call(at, yan_surface::Mark::Lenient("N12".into()));
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
+                        let (s, _) = self.str_of_view(&Ty::Str, s, t, b.span);
                         let (ia, ity) = self.atom(k, Some(&Ty::Int))?;
                         self.expect(&ity, &Ty::Int, k.span);
                         let c = call(
@@ -768,6 +769,20 @@ impl Lower<'_, '_, '_> {
                     Ty::List(e) => (**e).clone(),
                     Ty::View(e) => return self.view_slice(xs, e, false, bounds, at),
                     Ty::MutView(e) => return self.view_slice(xs, e, true, bounds, at),
+                    Ty::StrView if self.cx.strict => {
+                        let s = self.cx.text(b.span);
+                        self.err(
+                            "E504",
+                            at,
+                            yan_diag::message("E504.slice_str_use", &[("s", s)]),
+                        );
+                        return Ok((Rhs::Atom(xs), Ty::Err));
+                    }
+                    Ty::StrView => {
+                        self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
+                        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+                        return self.str_view_slice(xs, bounds, at);
+                    }
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
                     Ty::Str if self.cx.strict => {
                         let s = self.cx.text(b.span);

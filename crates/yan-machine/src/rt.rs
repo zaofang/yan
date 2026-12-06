@@ -327,6 +327,19 @@ impl Machine<'_> {
         a
     }
 
+    /// The bytes of the `StrView` `(Str, start, len)` in `a`; a fault when they are not a run
+    /// of whole chars of the block, which no view made by the program is.
+    fn str_view(&self, a: &[Val]) -> Result<String, Stop> {
+        let s = self.str_of(a[0].addr())?;
+        let (start, len) = (a[1].int(), a[2].int());
+        usize::try_from(start)
+            .ok()
+            .zip(usize::try_from(len).ok())
+            .and_then(|(i, n)| s.get(i..i.checked_add(n)?))
+            .map(str::to_owned)
+            .ok_or_else(|| Stop::Fault(format!("StrView {start}+{len} is outside its Str")))
+    }
+
     fn str_of(&self, addr: u64) -> Result<String, Stop> {
         let n = self
             .mem
@@ -767,6 +780,10 @@ impl Machine<'_> {
                 self.str_of(a[0].addr())?
                     .ends_with(&self.str_of(a[1].addr())?),
             ),
+            RtFn::StrContains => Val::B(
+                self.str_of(a[0].addr())?
+                    .contains(&self.str_of(a[1].addr())?),
+            ),
             RtFn::NextUp => Val::F(yan_rt::nan::next_up(a[0].float())),
             RtFn::NextDown => Val::F(yan_rt::nan::next_down(a[0].float())),
             RtFn::Ldexp => Val::F(yan_rt::math::ldexp(
@@ -846,6 +863,15 @@ impl Machine<'_> {
                 let out =
                     yan_rt::slice::str_slice(&s, b(1), b(3), b(5)).ok_or(Stop::panic("value"))?;
                 Val::I(i128::from(self.new_str(&out)))
+            }
+            RtFn::StrViewCount => Val::I(i128::from(yan_rt::strview::count(&self.str_view(a)?))),
+            RtFn::StrViewByte => {
+                let v = self.str_view(a)?;
+                Val::I(i128::from(yan_rt::strview::byte_of(&v, a[3].int() as i64)))
+            }
+            RtFn::StrViewCopy => {
+                let v = self.str_view(a)?;
+                Val::I(i128::from(self.new_str(&v)))
             }
             RtFn::ReadLine => match yan_rt::abi::read_line() {
                 Ok(Some(l)) => Val::I(i128::from(self.new_str(&l))),

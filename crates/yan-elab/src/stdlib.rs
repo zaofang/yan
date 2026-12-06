@@ -896,6 +896,7 @@ fn shape(t: &Ty) -> Option<(&'static str, Vec<&Ty>)> {
         Ty::List(x) => ("List", vec![x]),
         Ty::View(x) => ("View", vec![x]),
         Ty::MutView(x) => ("MutView", vec![x]),
+        Ty::StrView => ("StrView", vec![]),
         Ty::Set(x) => ("Set", vec![x]),
         Ty::Dict(k, v) => ("Map", vec![k, v]),
         Ty::Option(x) => ("Option", vec![x]),

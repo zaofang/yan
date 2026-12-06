@@ -13511,6 +13511,36 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/inout_element_short_circuit.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.3"
+   ],
+   "rows": [
+    "R903"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[0, 0]\n[0, 1]\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/inout_element_while_cond.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.3"
+   ],
+   "rows": [
+    "R903"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[3, 0]\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/inout_list_field.yag",
    "kind": "run",
    "milestone": "M1",

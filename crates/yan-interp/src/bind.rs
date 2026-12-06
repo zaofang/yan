@@ -64,6 +64,7 @@ static TABLE: LazyLock<Vec<Option<Bind>>> = LazyLock::new(|| {
         .chain(crate::sync::BINDS)
         .chain(crate::cluster::BINDS)
         .chain(crate::mutview::BINDS)
+        .chain(crate::strview::BINDS)
         .chain(crate::simcheck::BINDS)
         .chain(crate::supervise::BINDS)
         .chain(crate::scope::BINDS)
