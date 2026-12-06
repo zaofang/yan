@@ -1,0 +1,11 @@
+# spec: 3.4, 9.3
+# rows: R6 R382
+# note: an int8 sum past int8 panics with kind overflow, though the total is an int (#2939)
+# stdout:
+# before
+# exit: 101
+
+pub def main() uses io:
+    b: list[int8] = [100, 28]
+    io.print("before")
+    io.print(sum(b))

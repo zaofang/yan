@@ -1676,7 +1676,7 @@ impl<'o> Vm<'o> {
             (Err(e), Mode::Propagate(via, own)) => {
                 let e = self.via(via, e)?;
                 let e = if s.shield { self.leave_shield(e) } else { e };
-                crate::fails::check(own.as_deref(), &e)?;
+                crate::fails::check(own, &self.stack[base..], &e)?;
                 return Ok(Some(Err(e)));
             }
             (Err(_), Mode::Contract) => {
