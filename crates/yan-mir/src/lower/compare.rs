@@ -82,8 +82,8 @@ impl Fn<'_, '_> {
                 set(self, same);
                 self.each(na, |me, i| {
                     me.when(Operand::Local(r), |me| {
-                        let x = me.borrowed_element(&la, i.clone(), e);
-                        let y = me.borrowed_element(&lb, i, e);
+                        let x = me.borrowed_element(std::slice::from_ref(&la), i.clone(), e);
+                        let y = me.borrowed_element(std::slice::from_ref(&lb), i, e);
                         let v = me.eq_value(e, &x, &y)?;
                         set(me, v);
                         Ok(())
@@ -111,8 +111,8 @@ impl Fn<'_, '_> {
                         let ia =
                             me.scalar_op(ScalarOp::AddChecked, I64, vec![a[1].clone(), i.clone()]);
                         let ib = me.scalar_op(ScalarOp::AddChecked, I64, vec![b[1].clone(), i]);
-                        let x = me.borrowed_element(&a[0], ia, e);
-                        let y = me.borrowed_element(&b[0], ib, e);
+                        let x = me.borrowed_element(&Self::view_src(a), ia, e);
+                        let y = me.borrowed_element(&Self::view_src(b), ib, e);
                         let v = me.eq_value(e, &x, &y)?;
                         set(me, v);
                         Ok(())
@@ -202,10 +202,10 @@ impl Fn<'_, '_> {
             // Lexicographic; a view is the run of its list block from its start (4.5).
             Shape::List(e) | Shape::View(e) => {
                 let run = |me: &mut Self, v: &[Operand]| match s {
-                    Shape::View(_) => (v[0].clone(), v[1].clone(), v[2].clone()),
+                    Shape::View(_) => (Self::view_src(v), v[1].clone(), v[2].clone()),
                     _ => {
                         let n = me.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
-                        (v[0].clone(), Operand::Int(0), n)
+                        (vec![v[0].clone()], Operand::Int(0), n)
                     }
                 };
                 let (la, oa, na) = run(self, a);
@@ -339,8 +339,8 @@ impl Fn<'_, '_> {
     }
 
     /// Element `i` of the list block `l`, which keeps it.
-    fn borrowed_element(&mut self, l: &Operand, i: Operand, e: &Shape) -> Vec<Operand> {
-        let at = self.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]);
+    fn borrowed_element(&mut self, src: &[Operand], i: Operand, e: &Shape) -> Vec<Operand> {
+        let at = self.run_at(src, i);
         self.read(&At::Mem(at, 0), e)
     }
 }

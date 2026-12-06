@@ -1,0 +1,10 @@
+# spec: 4.5
+# rows: R1413
+# note: a View[uint8] of a bytes value is read-only, as every View is (#2446)
+# expect: E403 at 9:5
+
+pub def main() uses io:
+    raw = b"abc"
+    v: View[uint8] = raw
+    v[0] = 1
+    io.print(f"{v}")

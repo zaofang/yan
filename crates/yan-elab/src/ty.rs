@@ -311,6 +311,8 @@ impl Ty {
             (Ty::List(a) | Ty::View(a) | Ty::MutView(a), Ty::View(b)) => a.fits(b),
             // A `str` is a view of all its chars (4.5).
             (Ty::Str | Ty::StrView, Ty::StrView) => true,
+            // A `bytes` is a view of all its bytes (4.5).
+            (Ty::Coll("bytes", _), Ty::View(b)) => Ty::Fixed("u8").fits(b),
             // A `MutView` is written through, so its element type is invariant.
             (Ty::MutView(a), Ty::MutView(b)) => a.fits(b) && b.fits(a),
             // A level is never added or dropped without `Some` (R794); `inject` adds it.

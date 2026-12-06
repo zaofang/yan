@@ -3637,3 +3637,8 @@ sections = "4.5, 13.2"
 rows = "R1412"
 topic = "a `str` where a `StrView` is expected, and `s[a:b]` of a `str` where one is, view the `str` itself and copy no char; positions are chars (`v[a:b]` clamps as `s[a:b]`, N50, E504 under `--strict`; a step is E201; `len` counts chars, `byte_len()` bytes); `str` methods, std `str` functions, `in`, `for`, `==`, `<` and printing read the view as its `str`, `copy v` is an owned `str`, a user `str` parameter takes no `StrView` (E201); `StrView` is `Eq` and `Ord`, not `Hash` (decisions #3002, #3012, #2446)"
 sections = "4.5"
+
+[[entry]]
+rows = "R1413"
+topic = "a `bytes` where a `View[u8]` is expected, and `b[a:b]` of one where one is, view the `bytes` itself and copy no byte in native code; the view reads as any `View[u8]` (R1410), so a `View[u8]` parameter takes `bytes` and `List[u8]` alike; `&b` where a `MutView[u8]` is expected is E201 (decision #3014, #2446)"
+sections = "4.5"
