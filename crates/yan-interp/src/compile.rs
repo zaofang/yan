@@ -831,6 +831,9 @@ struct FnC<'g, 'm> {
     guards: Vec<Name>,
     /// The declared fail type of the function or closure being compiled.
     fail: Option<Type>,
+    /// The declared result type of the function or closure being compiled: a literal `ret`
+    /// takes it (`crate::literal_at`).
+    ret: Option<Type>,
     /// The failure names `fail` admits, once a `?` asked (`crate::fails::admitted`).
     own: Option<Option<Rc<[Name]>>>,
 }
@@ -852,6 +855,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             senders: Vec::new(),
             guards: Vec::new(),
             fail: None,
+            ret: None,
             own: None,
         };
         for p in params {
@@ -882,6 +886,7 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn item(g: &'g mut Globals<'m>, name: Name, f: &FnDef, item: Option<[u8; 32]>) -> Code {
         let mut c = FnC::new(g, &f.params, f.body.as_ref(), &[]);
         c.fail = f.fail.clone();
+        c.ret = Some(f.ret.clone());
         c.code.name = name;
         c.code.decl = f.name_span;
         c.at = f.name_span;
@@ -983,7 +988,8 @@ impl<'g, 'm> FnC<'g, 'm> {
     }
 
     fn ret(&mut self, a: &Atom) {
-        let o = match self.atom(a) {
+        let ty = self.ret.clone();
+        let o = match self.typed_atom(a, ty.as_ref()) {
             Ok(o) => o,
             Err(m) => return self.unsupported(m),
         };
@@ -1018,6 +1024,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         let outer = self.tys.clone();
         let mut c = FnC::new(self.g, &k.params, Some(&k.body), names);
         c.fail = k.fail.clone();
+        c.ret = Some(k.ret.clone());
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);
         }
@@ -1165,6 +1172,40 @@ impl<'g, 'm> FnC<'g, 'm> {
         xs.iter().map(|a| self.atom(a)).collect()
     }
 
+    /// [`Self::atom`], a literal written where type `ty` is declared taking that type
+    /// ([`typed_of`], #2894 item 8).
+    fn typed_atom(&mut self, a: &Atom, ty: Option<&Type>) -> Result<Opnd, String> {
+        if let (Atom::Lit(l, _), Some(t)) = (a, ty)
+            && let Some(v) = typed_of(l, t)
+        {
+            return Ok(self.konst(v));
+        }
+        self.atom(a)
+    }
+
+    /// A tuple of `xs`, each element a literal takes its type in `tys` where that has one.
+    fn tuple(&mut self, xs: &[Atom], tys: &[Type], dst: Reg) {
+        let xs: Result<Vec<_>, String> = (xs.iter().enumerate())
+            .map(|(i, a)| self.typed_atom(a, tys.get(i)))
+            .collect();
+        match xs {
+            Ok(xs) => {
+                self.code.lists.push(xs);
+                let list = self.code.lists.len() as u32 - 1;
+                self.emit(Op::Tuple { dst, list });
+            }
+            Err(m) => self.unsupported(m),
+        }
+    }
+
+    /// The module's records, sums and newtypes, built at the first use.
+    fn decls(&mut self) -> &std::collections::HashMap<String, yan_core::facts::Decl> {
+        let m = self.g.module;
+        self.g
+            .decls
+            .get_or_insert_with(|| crate::fails::decls(&m.items))
+    }
+
     /// Emit a move of `a` into `dst`, or the op that fails as reading it would.
     fn atom_into(&mut self, a: &Atom, dst: Reg) {
         match self.atom(a) {
@@ -1253,6 +1294,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                         _ if let Some(v) = typed_literal(rhs, ty) => {
                             let src = self.konst(v);
                             self.emit(Op::Move { dst, src });
+                        }
+                        Rhs::Ctor(Ctor::Tuple(xs)) if let Type::Tuple(ts) = ty => {
+                            self.tuple(xs, ts, dst)
                         }
                         _ => self.rhs(rhs, dst),
                     }
@@ -1833,18 +1877,21 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let own = self.own_fail();
                 self.call(call, Mode::Propagate(via, own), dst);
             }
-            Rhs::Ctor(Ctor::Tuple(xs)) => match self.atoms(xs) {
-                Ok(xs) => {
-                    self.code.lists.push(xs);
-                    let list = self.code.lists.len() as u32 - 1;
-                    self.emit(Op::Tuple { dst, list });
-                }
-                Err(m) => self.unsupported(m),
-            },
-            Rhs::Ctor(Ctor::Named { path, fields, .. }) => {
+            Rhs::Ctor(Ctor::Tuple(xs)) => self.tuple(xs, &[], dst),
+            Rhs::Ctor(Ctor::Named {
+                path,
+                fields,
+                targs,
+            }) => {
+                let tys = if fields.iter().any(|(_, a)| matches!(a, Atom::Lit(..))) {
+                    crate::literal_at::fields(self.decls(), path, targs)
+                } else {
+                    Vec::new()
+                };
+                let ty = |n: &Name| tys.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone());
                 let fs: Result<Vec<_>, String> = fields
                     .iter()
-                    .map(|(n, a)| Ok((n.clone(), self.atom(a)?)))
+                    .map(|(n, a)| Ok((n.clone(), self.typed_atom(a, ty(n).as_ref())?)))
                     .collect();
                 match fs {
                     Ok(fields) => {
@@ -1949,9 +1996,21 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// Add a call site, or emit the op that fails as evaluating its arguments would.
     fn site(&mut self, c: &Call, mode: Mode) -> Option<u32> {
         let mut args = Vec::with_capacity(c.args.len());
+        let declared = self.g.fns.contains_key(&instance_key(&c.path, &c.targs))
+            || self.g.fns.contains_key(&c.path.join("."));
         let foreign = !self.g.fns.contains_key(&c.path.join("."))
             && self.g.externs.contains_key(&c.path.join("."));
-        for a in &c.args {
+        // A literal argument takes the type its parameter declares (#2894 item 8).
+        let want = if c
+            .args
+            .iter()
+            .any(|a| matches!(a, Arg::Value(_, Atom::Lit(..), _)))
+        {
+            crate::literal_at::args(self.g.module, c, declared)
+        } else {
+            Vec::new()
+        };
+        for (i, a) in c.args.iter().enumerate() {
             // A library capability only gates the call (12.2); the foreign function never sees it.
             if foreign && matches!(a, Arg::Cap(..)) {
                 continue;
@@ -1965,7 +2024,10 @@ impl<'g, 'm> FnC<'g, 'm> {
                         ArgC::Val(o)
                     }
                 }),
-                Arg::Value(_, a, _) => self.atom(a).map(ArgC::Val),
+                Arg::Value(_, a, _) => {
+                    let ty = want.get(i).and_then(Option::as_ref);
+                    self.typed_atom(a, ty).map(ArgC::Val)
+                }
                 Arg::Cap(n, _) => self.lookup(n).map(ArgC::Val),
             };
             match r {

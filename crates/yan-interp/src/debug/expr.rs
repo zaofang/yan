@@ -437,25 +437,57 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
                 "*" => x.checked_mul(*y),
                 "//" if *y != 0 => yan_rt::num::floor_div(*x, *y),
                 "%" if *y != 0 => Some(yan_rt::num::floor_mod(*x, *y)),
-                "/" if *y != 0 => return Ok(Float(*x as f64 / *y as f64)),
+                // Correctly rounded (3.4): never through two binary64 conversions.
+                "/" if *y != 0 => return Ok(Float(yan_rt::num::div_i128(*x, *y))),
                 _ => return Err("division by zero".into()),
             };
             Int(r.ok_or("overflow")?)
         }
-        // Two `f32` values stay binary32, each result rounded once (#2892 item 2).
-        (_, F32(x), F32(y)) if let Some(r) = yan_rt::num::f32_arith(op_name(op), *x, *y) => F32(r),
+        // `f32` values stay binary32, each result rounded once (#2892 item 2); an `int`, as a
+        // literal beside them is, is that `f32`, rounded once from its value (#2894 item 10).
+        (_, F32(_), F32(_) | Int(_)) | (_, Int(_), F32(_)) => {
+            let single = |v: &Value| match v {
+                F32(x) => *x,
+                Int(n) => *n as f32,
+                _ => unreachable!("matched above"),
+            };
+            match yan_rt::num::f32_arith(op_name(op), single(&a), single(&b)) {
+                Some(r) => F32(r),
+                None => return Err(floored(op, "float32")),
+            }
+        }
+        // Yan widens no float implicitly: binary32 beside binary64 is refused, as in the
+        // language, rather than computed in binary64 (#2894 item 10).
+        (_, F32(_), Float(_)) | (_, Float(_), F32(_)) => {
+            let ty = |v: &Value| {
+                if matches!(v, F32(_)) {
+                    "float32"
+                } else {
+                    "float"
+                }
+            };
+            let (tx, ty) = (ty(&a), ty(&b));
+            return Err(yan_diag::message(
+                "E201.between",
+                &[("op", op), ("tx", tx), ("ty", ty)],
+            ));
+        }
+        // Each result is the canonical NaN where it is a NaN (R1387).
         _ => match float(&a).zip(float(&b)) {
-            Some((x, y)) => Float(match op {
-                "+" => x + y,
-                "-" => x - y,
-                "*" => x * y,
-                "/" => x / y,
-                "//" => (x / y).floor(),
-                _ => x - y * (x / y).floor(),
-            }),
+            Some((x, y)) => match yan_rt::nan::arith(op_name(op), x, y) {
+                Some(r) => Float(r),
+                None => return Err(floored(op, "float")),
+            },
             None => return Err(format!("`{op}` of {} and {}", kind(&a), kind(&b))),
         },
     })
+}
+
+/// `%` and `//` are integer operations: on floats the language refuses them (R1391) and names
+/// the `math` function that gives the floored result.
+fn floored(op: &str, t: &str) -> String {
+    let f = if op == "//" { "floor_div" } else { "floor_mod" };
+    yan_diag::message("E201.floored", &[("op", op), ("t", t), ("f", f)])
 }
 
 /// The intrinsic name of arithmetic operator `op`, as [`yan_rt::num::f32_arith`] takes it.
@@ -496,6 +528,37 @@ mod tests {
         );
         assert!(run(r#""\q""#).unwrap_err().contains("unknown escape"));
         assert!(run(r#""\012""#).unwrap_err().contains("octal"));
+    }
+
+    /// `f32` arithmetic stays binary32 with an int beside it; binary32 beside binary64 and a
+    /// floored operator on floats are refused, as in the language; a NaN result is canonical
+    /// (#2894 item 10).
+    #[test]
+    fn float_widths_do_not_mix() {
+        let at = |a: Value, op: &str, b: Value| binary(op, a, b);
+        let tenth = Value::F32(0.1);
+        assert_eq!(at(tenth.clone(), "+", Value::Int(1)), Ok(Value::F32(1.1)));
+        assert_eq!(at(Value::Int(1), "-", tenth.clone()), Ok(Value::F32(0.9)));
+        let mixed = at(tenth.clone(), "+", Value::Float(0.1)).unwrap_err();
+        assert!(
+            mixed.contains("float32") && mixed.contains("`float`"),
+            "{mixed}"
+        );
+        let floor = at(Value::Float(7.0), "//", Value::Float(2.0)).unwrap_err();
+        assert!(floor.contains("math.floor_div"), "{floor}");
+        let rem = at(tenth, "%", Value::Int(2)).unwrap_err();
+        assert!(rem.contains("math.floor_mod"), "{rem}");
+        let nan = at(
+            Value::Float(f64::INFINITY),
+            "-",
+            Value::Float(f64::INFINITY),
+        );
+        assert!(matches!(nan, Ok(Value::Float(x)) if x.to_bits() == yan_rt::nan::F64_BITS));
+        let big = (1i128 << 62) + 1;
+        assert_eq!(
+            at(Value::Int(big), "/", Value::Int(3)),
+            Ok(Value::Float(yan_rt::num::div_i128(big, 3)))
+        );
     }
 
     #[test]
