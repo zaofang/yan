@@ -101,6 +101,10 @@ impl Lower<'_, '_, '_> {
                 let borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
+                if borrowed.is_none() {
+                    self.move_exclusive(value, at);
+                }
+                self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
                 match &target.kind {
                     j::ExprKind::Name(n) => self.note_borrow(n, borrowed),
@@ -130,6 +134,9 @@ impl Lower<'_, '_, '_> {
                 };
                 let borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
+                if borrowed.is_none() {
+                    self.move_exclusive(value, at);
+                }
                 if !target
                     .strip_prefix('_')
                     .is_some_and(|t| t.starts_with(super::matching::TRY_LOCK_TMP))
@@ -165,6 +172,7 @@ impl Lower<'_, '_, '_> {
                 {
                     self.insert_default(d, k, &kt, &vt, at)?;
                 }
+                self.target_exclusive(target, true, at);
                 self.assign(target, None, &bin, at)?;
             }
             K::Return(e) => {

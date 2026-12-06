@@ -203,8 +203,9 @@ impl Lower<'_, '_, '_> {
     }
 
     /// A `var` std method stores each argument it takes (`xs.append(v)`, `d.insert(k, v)`) in
-    /// its receiver, which outlives the statement: an argument that borrows a temporary, or a
-    /// temporary taken where a view is expected, is E414 at the temporary (4.5, #3000).
+    /// its receiver, which outlives the statement and from then on borrows what the argument
+    /// does: an argument that borrows a temporary, or a temporary taken where a view is
+    /// expected, is E414 at the temporary (4.5, #3000).
     pub(super) fn note_store(&mut self, recv: &j::Expr, args: &[j::Arg], params: &[(bool, Ty)]) {
         let Some(n) = super::root(recv) else {
             return;
@@ -218,10 +219,12 @@ impl Lower<'_, '_, '_> {
                 continue;
             }
             let mut from = self.sources(x).unwrap_or_default();
-            if matches!(pt, Ty::View(_) | Ty::MutView(_) | Ty::StrView) && temporary(x) {
-                from.push(temporary_source(x.span));
+            // A list or `str` taken where a view is expected is viewed, so it lends itself.
+            if matches!(pt, Ty::View(_) | Ty::MutView(_) | Ty::StrView) && from.is_empty() {
+                from = self.lent_by(x);
             }
             self.keeps_temporary(&n, &from);
+            self.holds_sources(&n, from);
         }
     }
 
@@ -231,6 +234,22 @@ impl Lower<'_, '_, '_> {
         if let (Some(n), Some(from)) = (super::root(place), from) {
             let n = n.to_owned();
             self.keeps_temporary(&n, &from);
+            self.holds_sources(&n, from);
+        }
+    }
+
+    /// The local `n` now holds a value that borrows `from` as well as what it held: its source
+    /// set grows, so a later write to one of `from` while `n` is used is E402 (#3005).
+    fn holds_sources(&mut self, n: &str, mut from: Vec<String>) {
+        from.retain(|s| temporary_at(s).is_none() && s != n);
+        if from.is_empty() || !self.locals.contains_key(n) {
+            return;
+        }
+        let held = self.borrows.entry(n.to_owned()).or_default();
+        for s in from {
+            if !held.contains(&s) {
+                held.push(s);
+            }
         }
     }
 
@@ -242,6 +261,74 @@ impl Lower<'_, '_, '_> {
                 t,
                 yan_diag::message("E414.borrows_temporary", &[("n", n)]),
             );
+        }
+    }
+
+    /// E402: the local `n`, read or assigned at `at` in the statement or call `within`, is
+    /// assigned, written or moved while a local that holds a view of it is read later. A view
+    /// borrows its sources until its last use (4.5), so its source stays put and unchanged
+    /// until then; native code would otherwise read a freed or moved block (#3005).
+    pub(super) fn source_exclusive(&mut self, n: &str, at: Span, within: Span, access: Access) {
+        let mut viewers: Vec<String> = self
+            .borrows
+            .iter()
+            .filter(|(v, from)| {
+                *v != n
+                    && from.iter().any(|s| s == n)
+                    && self
+                        .locals
+                        .get(*v)
+                        .is_some_and(|l| self.g.views.holds_ty(&l.ty))
+            })
+            .map(|(v, _)| v.clone())
+            .collect();
+        viewers.sort();
+        for v in viewers {
+            if let Some(later) = self.use_after(&v, at, within) {
+                let key = match access {
+                    Access::Assign => "E402.source_assigned",
+                    Access::Write => "E402.source_written",
+                    Access::Move => "E402.source_moved",
+                };
+                self.err("E402", at, yan_diag::message(key, &[("n", n), ("v", &v)]));
+                self.cx
+                    .label(later, &yan_diag::message("E402.label_view_used_here", &[]));
+                return;
+            }
+        }
+    }
+
+    /// E402 for the target of an assignment in the statement `within`: `x = v` assigns `x`;
+    /// `x.f = v`, `x[i] = v` and `x += v` write it, except a field of a copy type.
+    pub(super) fn target_exclusive(&mut self, target: &j::Expr, aug: bool, within: Span) {
+        match &target.kind {
+            j::ExprKind::Name(n) if !aug => {
+                self.source_exclusive(n, target.span, within, Access::Assign)
+            }
+            j::ExprKind::Tuple(ts) => {
+                for t in ts {
+                    self.target_exclusive(t, aug, within);
+                }
+            }
+            // A field of a copy type (a scalar, or a view, which owns nothing) holds nothing a
+            // view can point into, so writing it frees and changes nothing a view reads.
+            j::ExprKind::Attr(..) if self.ty_of_local(target).is_some_and(|t| t.is_copy()) => {}
+            _ => {
+                if let Some(r) = root_name(target) {
+                    self.source_exclusive(&r.0, r.1, within, Access::Write);
+                }
+            }
+        }
+    }
+
+    /// E402 for a value that moves a local out: a plain name of a type that is not copied,
+    /// bound or assigned (`ys2 = ys`) or passed to a `take` parameter.
+    pub(super) fn move_exclusive(&mut self, value: &j::Expr, within: Span) {
+        let j::ExprKind::Name(n) = &value.kind else {
+            return;
+        };
+        if self.locals.get(n).is_some_and(|l| !l.ty.is_copy()) {
+            self.source_exclusive(n, value.span, within, Access::Move);
         }
     }
 
@@ -321,6 +408,25 @@ impl Lower<'_, '_, '_> {
             at = u;
         }
         None
+    }
+}
+
+/// What a statement does to a view's source, for E402's message.
+#[derive(Clone, Copy)]
+pub(super) enum Access {
+    Assign,
+    Write,
+    Move,
+}
+
+/// The local at the root of a place (`x`, `x.f`, `x[i].g`) and where that name is read.
+pub(super) fn root_name(e: &j::Expr) -> Option<(String, Span)> {
+    match &e.kind {
+        j::ExprKind::Name(n) => Some((n.clone(), e.span)),
+        j::ExprKind::Attr(b, ..) | j::ExprKind::Index(b, _) | j::ExprKind::Slice(b, ..) => {
+            root_name(b)
+        }
+        _ => None,
     }
 }
 

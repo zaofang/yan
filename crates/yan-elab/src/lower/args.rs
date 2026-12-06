@@ -178,6 +178,9 @@ impl Lower<'_, '_, '_> {
                     if root(e).is_none() {
                         self.err("E403", sp, temporary_receiver("this call"));
                     }
+                    if let Some((r, rs)) = super::borrows::root_name(e) {
+                        self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
+                    }
                     let (pl, t) = self.place(e)?;
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
@@ -231,6 +234,9 @@ impl Lower<'_, '_, '_> {
                     *out = Some(Arg::Value(Conv::Inout, w, sp));
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
+                    if let Some((r, rs)) = super::borrows::root_name(e) {
+                        self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
+                    }
                     let (a, t, src) = self.mut_view_arg(e, &p.ty, sp)?;
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
@@ -260,6 +266,10 @@ impl Lower<'_, '_, '_> {
                     );
                 }
                 (conv, false) => {
+                    // A list taken where a view is expected is viewed, not moved.
+                    if conv == Conv::Sink && !p.ty.borrows() {
+                        self.move_exclusive(e, at);
+                    }
                     let mut map = Vec::new();
                     for (w, t, _) in &self.arg_tys {
                         w.unify(t, &mut map);

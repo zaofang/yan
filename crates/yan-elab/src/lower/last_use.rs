@@ -59,8 +59,8 @@ impl LastUse {
         self.read.insert(n.to_owned());
     }
 
-    /// The first read of `n` reachable from the read that starts at `at`, before `n` is
-    /// reassigned.
+    /// The first read of `n` reachable from the read that starts at `at`, or from the end of
+    /// the assignment whose plain name target starts there, before `n` is reassigned.
     pub(super) fn next_use(&self, n: &str, at: Span) -> Option<Span> {
         let b = *self.names.get(n)?;
         let p = *self.after.get(&(at.line, at.col))?;
@@ -125,6 +125,15 @@ fn targets(target: &j::Expr) -> Vec<&str> {
                 _ => None,
             })
             .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The spans of the plain names a target assigns.
+fn name_targets(target: &j::Expr) -> Vec<Span> {
+    match &target.kind {
+        j::ExprKind::Name(_) => vec![target.span],
+        j::ExprKind::Tuple(ts) => ts.iter().flat_map(name_targets).collect(),
         _ => Vec::new(),
     }
 }
@@ -336,6 +345,13 @@ impl<'a> Build<'a> {
             K::Unsafe(b) => self.stmts(b),
             K::Assign { target, .. } | K::AugAssign { target, .. } => {
                 self.read_all(reads(s));
+                // The point after the statement's reads, keyed by where a plain name target
+                // starts, which is no read: the place a view of the old value is used again
+                // from (E402, #3005).
+                for t in name_targets(target) {
+                    let p = self.cfg.end(self.cur);
+                    self.after.entry((t.line, t.col)).or_insert(p);
+                }
                 for n in targets(target) {
                     self.def(n);
                 }
