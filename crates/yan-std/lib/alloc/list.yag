@@ -78,6 +78,11 @@ pub def slice_exact[T](self: list[T], start: int, stop: int) -> list[T]: ...
 @since("1.0")
 pub def view[T](self: list[T]) -> View[T] from self: ...
 
+# A mutable view of every element (4.5): `&xs` where a `MutView[T]` is expected.
+@intrinsic
+@since("1.0")
+pub def mut_view[T](var self: list[T]) -> MutView[T] from self: ...
+
 # `copy v` of a view (4.2): a new list of copies of its elements.
 @intrinsic
 @since("1.0")

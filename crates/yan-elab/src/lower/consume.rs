@@ -233,6 +233,8 @@ impl Lower<'_, '_, '_> {
                 let (c, ct) = self.atom(b, None)?;
                 (x, xt, c, ct)
             };
+            // `x in m` of a `MutView` reads the `View` of its run.
+            let (c, ct) = self.mut_as_view(&Ty::Err, c, ct, at);
             if let Some(e) = view_or_in_elem(&ct) {
                 self.expect(&xt, &e, a.span);
             }

@@ -178,6 +178,8 @@ impl Lower<'_, '_, '_> {
         if matches!(t, Ty::Str) {
             return a;
         }
+        // A `MutView` shows as the `View` of its run.
+        let (a, t) = self.mut_as_view(&Ty::Err, a, t.clone(), at);
         let c = call("std.fmt.show", vec![t.targ()], vec![let_arg(a)], at);
         self.tmp(&Ty::Str, Rhs::Call(c), at)
     }

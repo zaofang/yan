@@ -197,6 +197,22 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
+        if let Some(Ty::MutView(_)) = self.ty_of_local(b)
+            && crate::stdlib::decl(&format!("std.mut_slices.{m}")).is_none()
+            && (m == "copy" || crate::stdlib::decl(&format!("std.slices.{m}")).is_some())
+        {
+            // A `MutView` reads as the `View` of its run (`std.slices`).
+            let (a, t) = self.atom(b, None)?;
+            let (a, t) = self.mut_as_view(&Ty::Err, a, t, b.span);
+            let n = self.fresh("t");
+            self.bind(&n, false, &t, Rhs::Atom(a), b.span, b.span);
+            let recv = j::Expr {
+                kind: j::ExprKind::Name(n),
+                span: b.span,
+                paren: false,
+            };
+            return self.method(&recv, m, name_at, args, at);
+        }
         if m == "copy" && args.is_empty() {
             let (p, t) = self.place(b)?;
             if let Ty::View(e) = &t {

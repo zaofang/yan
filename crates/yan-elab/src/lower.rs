@@ -663,7 +663,7 @@ fn mutables(
                 if let j::ExprKind::Call(f, args) = &e.kind {
                     for a in args {
                         if let j::ArgKind::Ref(x) = &a.kind
-                            && let Some(r) = root(x)
+                            && let Some(r) = view::ref_root(x)
                         {
                             out.insert(r.to_owned());
                         }
