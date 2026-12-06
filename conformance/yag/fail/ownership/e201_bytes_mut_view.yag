@@ -1,0 +1,12 @@
+# spec: 4.5
+# rows: R1413
+# note: a bytes value is immutable, so it is never lent as a MutView[uint8] (#2446)
+# expect: E201 at 11:14
+
+def size(m: MutView[uint8]) -> int:
+    return len(m)
+
+pub def main() uses io:
+    raw = b"abc"
+    n = size(&raw)
+    io.print(f"{n}")

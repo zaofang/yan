@@ -1,6 +1,7 @@
 //! `View[T]` (4.5) in native code: the list block it borrows, the index of its first element and
 //! its length, three slots. Reading an element checks it against the view's length and reads the
-//! list's slot; making, slicing and passing a view copy no element.
+//! list's slot; making, slicing and passing a view copy no element. A `View[u8]` may borrow a
+//! `bytes` block instead, so it has a fourth slot saying which (decision #3014).
 
 use super::*;
 
@@ -8,7 +9,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// The slots of element `i` of the view `v`; a `bounds` panic with the view's length when
     /// there is none.
     pub(super) fn view_elem(&mut self, v: &[Operand], i: Operand) -> At {
-        let (block, start, len) = (v[0].clone(), v[1].clone(), v[2].clone());
+        let (start, len) = (v[1].clone(), v[2].clone());
         let fields = |me: &mut Self| {
             let (index, length) = (me.lit("index"), me.lit("length"));
             vec![(index, i.clone()), (length, len.clone())]
@@ -20,18 +21,74 @@ impl<'a, 'm> Fn<'a, 'm> {
         let f = fields(self);
         self.check_fields(high, "bounds", f);
         let k = self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i]);
-        At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![block, k]), 0)
+        At::Mem(self.run_at(&Self::view_src(v), k), 0)
+    }
+
+    /// The block a view `v` borrows, then the fourth slot of a `View[u8]` when it has one: the
+    /// `src` of [`Self::run_at`].
+    pub(super) fn view_src(v: &[Operand]) -> Vec<Operand> {
+        let mut src = vec![v[0].clone()];
+        src.extend(v.get(3).cloned());
+        src
+    }
+
+    /// The address of element `k` of the block `src[0]` that a view borrows, counted from the
+    /// block's start. `src[1]`, a `View[u8]`'s fourth slot, is 1 for a `bytes` block, whose byte
+    /// is read as a word, and 0 for a list block.
+    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand) -> Operand {
+        let Some(kind) = src.get(1) else {
+            return self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]);
+        };
+        let p = self.local(Ty::Ptr);
+        let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
+        let (yes, no) = self.branch(bytes);
+        let join = self.block_new();
+        for (blk, f) in [(yes, RtFn::BytesIndex), (no, RtFn::ListAt)] {
+            self.cur = blk;
+            let a = self.rt(f, Ty::Ptr, vec![src[0].clone(), k.clone()]);
+            self.emit(Inst::Copy { dst: p, src: a });
+            self.goto(join);
+        }
+        self.cur = join;
+        Operand::Local(p)
     }
 
     /// A new list block holding the view's element slots, shallow: its elements stay owned by
-    /// the view's source, so it is freed with `ListFree` alone.
+    /// the view's source, so it is freed with `ListFree` alone. A view of a `bytes` block gives
+    /// the list of its bytes.
     pub(super) fn view_list(&mut self, v: &[Operand]) -> Operand {
         let end = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), v[2].clone()]);
-        self.rt(
+        let Some(kind) = v.get(3) else {
+            return self.rt(
+                RtFn::ListSliceExact,
+                Ty::Ptr,
+                vec![v[0].clone(), v[1].clone(), end],
+            );
+        };
+        let l = self.local(Ty::Ptr);
+        let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
+        let (yes, no) = self.branch(bytes);
+        let join = self.block_new();
+        self.cur = yes;
+        let b = self.rt(
+            RtFn::BytesSlice,
+            Ty::Ptr,
+            vec![v[0].clone(), v[1].clone(), end.clone()],
+        );
+        let a = self.rt(RtFn::BytesToList, Ty::Ptr, vec![b.clone()]);
+        self.free(RtFn::BytesFree, b);
+        self.emit(Inst::Copy { dst: l, src: a });
+        self.goto(join);
+        self.cur = no;
+        let a = self.rt(
             RtFn::ListSliceExact,
             Ty::Ptr,
             vec![v[0].clone(), v[1].clone(), end],
-        )
+        );
+        self.emit(Inst::Copy { dst: l, src: a });
+        self.goto(join);
+        self.cur = join;
+        Operand::Local(l)
     }
 
     /// Lowers the std calls on views; false for any other call.
@@ -45,6 +102,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_LIST_VIEW,
             id::STD_LIST_MUT_VIEW,
             id::STD_LIST_OF_VIEW,
+            id::STD_ENCODING_VIEW,
             id::STD_MUT_SLICES_LEN,
             id::STD_MUT_SLICES_SLICE_CLAMPED,
             id::STD_MUT_SLICES_VIEW,
@@ -63,9 +121,18 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (v, s) = self.atom_any(args[0].1)?;
         let out = match (id, &s) {
             // A `MutView` of a list writes its elements where they are: the same three slots.
-            (id::STD_LIST_VIEW | id::STD_LIST_MUT_VIEW, Shape::List(_)) => {
+            (id::STD_LIST_VIEW | id::STD_LIST_MUT_VIEW, Shape::List(e)) => {
                 let n = self.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
-                vec![v[0].clone(), Operand::Int(0), n]
+                let mut out = vec![v[0].clone(), Operand::Int(0), n];
+                if e.byte_elems() {
+                    out.push(Operand::Int(0));
+                }
+                out
+            }
+            // A `bytes` where a `View[u8]` is expected: the block's bytes, in place.
+            (id::STD_ENCODING_VIEW, Shape::Bytes) => {
+                let n = self.rt(RtFn::BytesLen, I64, vec![v[0].clone()]);
+                vec![v[0].clone(), Operand::Int(0), n, Operand::Int(1)]
             }
             (id::STD_LIST_OF_VIEW | id::STD_SLICES_ITER, Shape::View(e)) => {
                 let l = self.view_list(&v);
@@ -102,7 +169,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let empty = self.scalar_op(ScalarOp::Lt, I64, vec![n.clone(), Operand::Int(0)]);
                 let n = self.pick(empty, Operand::Int(0), n);
                 let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), lo]);
-                vec![v[0].clone(), start, n]
+                let mut out = vec![v[0].clone(), start, n];
+                out.extend(v.get(3).cloned());
+                out
             }
             // R499 over a view: `0 <= start <= stop <= len`, or a `bounds` panic.
             (id::STD_SLICES_SLICE_EXACT, Shape::View(_)) => {
@@ -124,7 +193,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 let n = self.scalar_op(ScalarOp::SubChecked, I64, vec![j.clone(), i.clone()]);
                 let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), i]);
-                vec![v[0].clone(), start, n]
+                let mut out = vec![v[0].clone(), start, n];
+                out.extend(v.get(3).cloned());
+                out
             }
             // A position counts from the view's start (R494).
             (id::STD_SLICES_BISECT_LEFT | id::STD_SLICES_BISECT_RIGHT, Shape::View(e)) => {
@@ -137,7 +208,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let end =
                     self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), v[2].clone()]);
                 let range = (v[1].clone(), end);
-                let at = self.bisect_in(&name, v[0].clone(), range, e, x, right, kf.as_ref())?;
+                let src = Self::view_src(&v);
+                let at = self.bisect_in(&name, &src, range, e, x, right, kf.as_ref())?;
                 vec![self.scalar_op(ScalarOp::SubChecked, I64, vec![at, v[1].clone()])]
             }
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),

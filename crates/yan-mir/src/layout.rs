@@ -267,6 +267,7 @@ pub fn layout(s: &Shape) -> Layout {
         | Shape::Set(_)
         | Shape::Boxed(_) => plain(8, 8),
         Shape::Fn(..) | Shape::Ptr => plain(16, 8),
+        Shape::View(e) if e.byte_elems() => plain(32, 8),
         Shape::View(_) | Shape::StrView => plain(24, 8),
         Shape::Named(k) => layout(k.get()),
         Shape::Tuple(ss) => aggregate(&ss.iter().map(layout).collect::<Vec<_>>()),

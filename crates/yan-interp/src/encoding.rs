@@ -109,6 +109,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     }),
     f!(STD_ENCODING_CONCAT, |a| { [Bytes(x), Bytes(y)] => bytes([&x[..], &y[..]].concat()) }),
     f!(STD_ENCODING_TO_LIST, |a| { [Bytes(b)] => List(b.iter().map(|c| Int(*c as i128)).collect()) }),
+    // A `bytes` where a `View[u8]` is expected (4.5). The interpreter's view is a run of
+    // values, so it holds the bytes as `int`s; native code borrows the block (#3014).
+    f!(STD_ENCODING_VIEW, |a| {
+        [Bytes(b)] => View(crate::Run {
+            items: std::rc::Rc::new(b.iter().map(|c| Int(*c as i128)).collect()),
+            start: 0,
+            len: b.len(),
+        })
+    }),
     f!(STD_ENCODING_STARTS_WITH, |a| { [Bytes(b), Bytes(p)] => Bool(b.starts_with(p)) }),
     f!(STD_ENCODING_ENDS_WITH, |a| { [Bytes(b), Bytes(p)] => Bool(b.ends_with(p)) }),
     f!(STD_ENCODING_FIND, |a| {

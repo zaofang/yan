@@ -1,0 +1,42 @@
+# spec: 4.5
+# rows: R1413
+# note: a bytes value where a View[uint8] is expected is a view of its bytes, and a View[uint8] parameter takes bytes and a list[uint8] alike: slices, equality, order, `in`, bisect, `copy` and printing read the bytes in place (#2446)
+# stdout:
+# 3 2 2
+# 7 97 [98, 32, 99] [97, 32, 98]
+# True True False True True
+# [97, 32, 98, 32, 99, 32, 100] True False [98, 32, 97]
+# 2 4 [97, 98, 99, 122]
+# 0:97
+# 1:32
+
+def spaces(b: View[uint8]) -> int:
+    n = 0
+    for x in b:
+        if x == 32:
+            n += 1
+    return n
+
+def head(b: View[uint8]) -> View[uint8] from b:
+    return b[:3]
+
+pub def main() uses io:
+    s = "a b c d"
+    raw = s.bytes()
+    xs: list[uint8] = [32, 1, 32]
+    io.print(f"{spaces(raw)} {spaces(xs)} {spaces(raw[1:4])}")
+    v: View[uint8] = raw
+    w: View[uint8] = xs
+    io.print(f"{len(v)} {v[0]} {v[2:5]} {head(v)}")
+    io.print(f"{v == v} {v[1:2] == w[0:1]} {v < w} {w < v} {head(v) == raw[0:3]}")
+    sp: uint8 = 32
+    hi: uint8 = 200
+    c = v.copy()
+    io.print(f"{c} {sp in v} {hi in v} {list(reversed(v[0:3]))}")
+    letters = b"abcz"
+    u: View[uint8] = letters
+    q: uint8 = 99
+    z: uint8 = 122
+    io.print(f"{u.bisect_left(q)} {u.bisect_right(z)} {u}")
+    for i, x in enumerate(v[0:2]):
+        io.print(f"{i}:{x}")
