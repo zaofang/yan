@@ -272,6 +272,9 @@ fn call(f: &Expr, a: &[Arg]) -> R<String> {
                     return expr(e);
                 }
             }
+            // An integer of magnitude 2^1024 - 2^970 or more converts to an infinity of its
+            // sign (R1396), where CPython's `float(int)` raises (#2968 item 1).
+            ("float", [_]) => return Ok(format!("float_({})", args(a)?)),
             _ => {}
         }
     }

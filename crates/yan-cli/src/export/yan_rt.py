@@ -525,6 +525,15 @@ def trunc_as(x: float, bits: int | None, signed: bool) -> int:
     return t if bits is None else checked_as(t, bits, signed)
 
 
+# `float(x)` (R1396): an integer converts correctly rounded, and one too large for binary64 to
+# an infinity of its sign, where CPython's `float(int)` raises.
+def float_(x: float) -> float:
+    try:
+        return float(x)
+    except OverflowError:
+        return _m.inf if x > 0 else -_m.inf
+
+
 def raise_(e: BaseException) -> NoReturn:
     raise e
 
