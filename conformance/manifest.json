@@ -5300,6 +5300,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e201_view_slice_step.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1410"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 21
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e401_part_move_in_loop.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5353,6 +5372,25 @@
      "code": "E401",
      "line": 16,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_mut_views_overlap.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1411"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 11,
+     "col": 24
     }
    ]
   },
@@ -5425,6 +5463,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e403_view_write.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1410"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 7,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e404_missing_ampersand.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5437,6 +5494,25 @@
     {
      "code": "E404",
      "line": 9,
+     "col": 10
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e404_mut_view_without_ref.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1411"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E404",
+     "line": 12,
      "col": 10
     }
    ]
@@ -7636,6 +7712,49 @@
      "code": "E201",
      "line": 7,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/strings/e201_str_view_slice_step.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1412"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N50",
+     "line": 10,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 21
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/strings/e201_str_view_to_user_str.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1412"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 12,
+     "col": 20
     }
    ]
   },
@@ -13706,6 +13825,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/mut_views_write_through.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1411"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[1, 0, 0, 4, 5]\n[7, 7, 7, 7, 7]\n[7, 8, 7, 7, 7] 4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/par_return_flagged_local.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13919,6 +14053,36 @@
    "flags": [],
    "expect": [],
    "stdout": "20\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/views_of_lists.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1410"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "15 [1, 4, 2] 3 1 [1, 4] []\n[[1, 4, 2], [5, 1]] [1, 4, 2]\n[1, 4, 2, 9] [5, 1, 4, 2, 3]\nTrue True True 7 [1, 2, 4]\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/views_of_slices.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1410"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0:[1, 2]\n1:[2, 3]\n2:[3, 4]\n1:[7]\n2:[7, 8]\n9:[4, 5]\n[8, 9] [2, 3, 4, 5] 4\n0:na\u00ef|\n1:a\u00efv|\n2:\u00efve|\n3:ve |\ncaf\u00e9 4\n",
    "exit": 0
   },
   {
@@ -16708,6 +16872,21 @@
    "flags": [],
    "expect": [],
    "stdout": "LOVELACE\n3\nada\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_views_count_chars.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1412"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "h\u00e9llo 5 6 rld | \u00f6\nW\u00d6RLD True 3 True True\n['h\u00e9llo', 'w\u00f6rld'] w\u00f6rld! h\u00e9llo\n",
    "exit": 0
   },
   {

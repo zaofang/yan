@@ -1,0 +1,13 @@
+# spec: 4.5
+# rows: R1411
+# note: a list where a MutView is expected is lent with &, which the fix inserts (#2446)
+# expect: E404 at 12:10
+
+def fill(m: MutView[int], x: int) -> None:
+    for i in range(len(m)):
+        m[i] = x
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    fill(xs, 0)
+    io.print(f"{xs}")

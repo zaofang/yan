@@ -3622,3 +3622,18 @@ sections = "11.1"
 rows = "R1409"
 topic = "an integer `sum` (`sum` and `iter.sum` of integers) is exact: the terms are added without overflow and the total is checked once against the element type, panicking `overflow` outside it, so overflow depends on the total alone, never on R382's order or a lane width; the interpreter's rule since #2939, now on every backend (decision #2980, #2954 item 2)"
 sections = "9.3"
+
+[[entry]]
+rows = "R1410"
+topic = "a `List[T]` where a `View[T]` is expected, and `xs[a:b]` of a list where one is, view the list itself and copy no element on every backend; `v[a:b]` clamps as a list slice does and a step is E201; a write through a `View` is E403; `copy v` is an owned list; `len`, indexing, `for`, `in`, `==`, `<`, printing and std `List[T]` functions read the elements, a user `List[T]` parameter takes no view (E201) (decision #3012, #2446)"
+sections = "4.5"
+
+[[entry]]
+rows = "R1411"
+topic = "`&xs` and `&xs[a:b]` where a `MutView[T]` is expected lend the list or a run of it for writing (without `&`, E404 with a fix); writes land in the list through any slice of the view and a `from` return; a `MutView` reads as a `View`; two `MutView` arguments of one call over overlapping runs of one list are E402 (decision #3012, #2446)"
+sections = "4.5"
+
+[[entry]]
+rows = "R1412"
+topic = "a `str` where a `StrView` is expected, and `s[a:b]` of a `str` where one is, view the `str` itself and copy no char; positions are chars (`v[a:b]` clamps as `s[a:b]`, N50, E504 under `--strict`; a step is E201; `len` counts chars, `byte_len()` bytes); `str` methods, std `str` functions, `in`, `for`, `==`, `<` and printing read the view as its `str`, `copy v` is an owned `str`, a user `str` parameter takes no `StrView` (E201); `StrView` is `Eq` and `Ord`, not `Hash` (decisions #3002, #3012, #2446)"
+sections = "4.5"

@@ -1,0 +1,12 @@
+# spec: 4.5
+# rows: R1412
+# note: a user function's str parameter takes no StrView, as a user list[T] takes no View[T]; copy the view (decision #3002)
+# expect: E201 at 12:20
+
+def shout(s: str) -> str:
+    return s.upper()
+
+pub def main() uses io:
+    s = "abcd"
+    v: StrView = s
+    io.print(shout(v))

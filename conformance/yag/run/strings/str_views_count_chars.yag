@@ -1,0 +1,21 @@
+# spec: 4.5
+# rows: R1412
+# note: a StrView counts chars: slices clamp as str slices do, len is char_count, byte_len counts bytes, str methods, in, == and < read the view as its str, and copy is an owned str (decision #3002)
+# stdout:
+# héllo 5 6 rld | ö
+# WÖRLD True 3 True True
+# ['héllo', 'wörld'] wörld! héllo
+
+def word(s: StrView, k: int) -> StrView from s:
+    return s[:k]
+
+pub def main() uses io:
+    s = "héllo wörld"
+    v: StrView = s
+    w = word(s, 5)
+    t = v[6:]
+    io.print(f"{w} {len(w)} {w.byte_len()} {t[-3:]} {t[100:]}| {t[1]}")
+    io.print(f"{t.upper()} {'rl' in t} {t.find('l')} {t == 'wörld'} {w < t}")
+    kept = [w, t]
+    c = t.copy()
+    io.print(f"{kept} {c + '!'} {w}")
