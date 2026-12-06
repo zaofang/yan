@@ -26,16 +26,17 @@ def main (args : List String) : IO UInt32 := do
       | .panicked k => IO.eprintln s!"panic: {k}"; return 101
       | .unsupported w => IO.eprintln s!"yancore: not supported yet: {w}"; return 2
   | ["check", file] =>
-    -- T1's checker and the view rules (4.5): exit 0 if the module passes both, 1 if not, 2 if
-    -- it does not parse
+    -- T1's checker, the view rules (4.5) and the caller's borrow (4.5 with 4.3): exit 0 if the
+    -- module passes all three, 1 if not, 2 if it does not parse
     match parse (← IO.FS.readFile file) with
     | .error e => IO.eprintln s!"yancore: not supported yet: {e}"; return 2
     | .ok m =>
-      if m.typeOk && m.viewsOk then return 0
+      if m.typeOk && m.viewsOk && m.borrowOk then return 0
       let p := Prog.ofModule m
       let S := Shapes.ofModule m
       for f in m.fns do
         if !fnOk p S (gamma S f) f then IO.eprintln s!"ill-typed: fn `{f.name}`"
       for (n, e) in m.viewErrors do IO.eprintln s!"error[E414]: `{n}` {e}"
+      for (n, e) in m.borrowErrors do IO.eprintln s!"error[E402]: `{n}` {e}"
       return 1
   | _ => IO.eprintln usage; return 2

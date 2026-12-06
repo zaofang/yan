@@ -4,11 +4,14 @@
     uv run python formal/drt.py gen --count N [--seed S] [--keep DIR] [--yan CMD] [--yancore CMD]
     uv run python formal/drt.py {cases,gen} --typecheck [--count N] [--seed S]
 
-`cases` runs every conformance/yir/run case on both. `gen` writes N random Yan-K programs
-and runs each on both. A run is compared on stdout, exit status and panic kind. Exit status 2
-from either side means "not supported yet" and skips the program. Any other difference is a
-bug in one implementation or a gap in the spec; the program is kept for a report.
-`--typecheck` runs only the model's T1 checker (`yancore check`) and counts the programs it accepts.
+`cases` runs every conformance/yir/run case on both, then the borrow probes: small programs that
+write a view's source before or after the view's last use, each run on both and checked with
+`yancore check`, which must report E402 exactly for those that write it while the view is in use
+(4.5 with 4.3). `gen` writes N random Yan-K programs and runs each on both. A run is compared
+on stdout, exit status and panic kind. Exit status 2 from either side means "not supported yet"
+and skips the program. Any other difference is a bug in one implementation or a gap in the spec;
+the program is kept for a report. `--typecheck` runs only the model's checker (`yancore check`:
+T1's checker, the view rules and the caller's borrow) and counts the programs it accepts.
 """
 
 import argparse
@@ -80,6 +83,249 @@ def compare(files: list[Path], yan: str, yancore: str, keep: Path | None) -> int
     print(f"{agree} agree, {len(differ)} differ, {skipped} skipped (unsupported on one side)")
     print("agreed outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
     return 1 if differ else 0
+
+
+BORROW_FNS = """\
+fn whole(let t: Str) -> StrView from t {
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+
+fn pick(let s: StrView, let u: StrView, let b: bool) -> StrView from s, u {
+    if b { ret s }
+    ret u
+}
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn put(let v: StrView, inout t: Str) -> Unit {
+    t = std.text.of_view(let v)
+    ret ()
+}
+
+fn eat(sink t: Str) -> Unit {
+    ret ()
+}
+"""
+
+# (name, E402 expected, body of `main`): writes of a view's source before or after the view's
+# last use (4.5 with 4.3)
+BORROW = [
+    (
+        "from_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+show(cap io, let v)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "from_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+t = "bye"
+show(cap io, let v)""",
+    ),
+    (
+        "view_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+t = "bye"
+show(cap io, let v)""",
+    ),
+    (
+        "copy_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let w: StrView = v
+t = "bye"
+show(cap io, let w)""",
+    ),
+    (
+        "pick_in_use",
+        True,
+        """var t: Str = "hello"
+let s: Str = "x"
+let v: StrView = whole(let t)
+let k: StrView = whole(let s)
+let u: StrView = pick(let v, let k, let true)
+t = "bye"
+show(cap io, let u)""",
+    ),
+    (
+        "pick_after_last_use",
+        False,
+        """var t: Str = "hello"
+var s: Str = "x"
+let v: StrView = whole(let t)
+let k: StrView = whole(let s)
+let u: StrView = pick(let v, let k, let false)
+show(cap io, let u)
+t = "bye"
+s = "y"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "assign_from_last_read",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+t = std.text.of_view(let v)
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "inout_with_view",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+put(let v, inout t)
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "sink_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+eat(sink t)
+show(cap io, let v)""",
+    ),
+    (
+        "branch_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let c: bool = true
+if c {
+    show(cap io, let v)
+    t = "x"
+} else {
+    t = "y"
+}
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "branch_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let c: bool = true
+if c {
+    t = "x"
+} else {
+    t = "y"
+}
+show(cap io, let v)""",
+    ),
+    (
+        "loop_view_per_iteration",
+        False,
+        """var t: Str = "a"
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    let v: StrView = std.text.view(let t)
+    show(cap io, let v)
+    t = "b"
+    i = add_checked_i64(let i, let 1)
+}""",
+    ),
+    (
+        "loop_branch_per_iteration",
+        False,
+        """var t: Str = "a"
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    let d: bool = true
+    if d {
+        let v: StrView = std.text.view(let t)
+        show(cap io, let v)
+        t = "b"
+    }
+    i = add_checked_i64(let i, let 1)
+}""",
+    ),
+    (
+        "loop_read_before_remade",
+        True,
+        """var t: Str = "a"
+let s: Str = "z"
+let v: StrView = std.text.view(let s)
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    show(cap io, let v)
+    let v: StrView = std.text.view(let t)
+    t = "b"
+    i = add_checked_i64(let i, let 1)
+}""",
+    ),
+    (
+        "jp_in_use",
+        True,
+        """var t: Str = "a"
+let v: StrView = std.text.view(let t)
+jp k(let r: i64) {
+    t = "b"
+}
+let c: bool = true
+if c { jump k(1) } else { jump k(2) }
+show(cap io, let v)""",
+    ),
+    (
+        "loop_view_before",
+        True,
+        """var t: Str = "a"
+let v: StrView = std.text.view(let t)
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    show(cap io, let v)
+    t = "b"
+    i = add_checked_i64(let i, let 1)
+}""",
+    ),
+]
+
+
+def borrow_programs(d: Path) -> list[tuple[Path, bool]]:
+    out = []
+    for name, bad, body in BORROW:
+        f = d / f"borrow_{name}.yir"
+        main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
+        f.write_text(
+            f"module drt.{name}\n\n{BORROW_FNS}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n"
+        )
+        out.append((f, bad))
+    return out
+
+
+def borrow_check(probes: list[tuple[Path, bool]], yancore: str) -> int:
+    """`yancore check` reports E402 exactly on the probes that break the caller's borrow."""
+    wrong = 0
+    for f, bad in probes:
+        p = subprocess.run([*shlex.split(yancore), "check", str(f)], capture_output=True, text=True)
+        lines = p.stderr.splitlines()
+        e402 = bool(lines) and all(ln.startswith("error[E402]") for ln in lines)
+        if e402 != bad or p.returncode != (1 if bad else 0):
+            wrong += 1
+            want = "E402" if bad else "no error"
+            print(f"BORROW {f.name}: expected {want}, got exit {p.returncode}")
+            print(f"  {p.stderr.strip()[:300]}")
+    print(f"{len(probes) - wrong} borrow probes as expected, {wrong} not")
+    return 1 if wrong else 0
 
 
 SMALL = [0, 1, 2, 3, -1, -2, 5, 7, 10, -7, 100]
@@ -356,13 +602,19 @@ class Gen:
         after the store has changed (#3026). A view may be passed to `look`, which reads it
         after statements of its own and passes it on, through the entry the call records
         (#3031). A view `whole`, `cut` or `pick` returns `from` a parameter is read after
-        other statements too, through the entry the call hands back (#3032)."""
+        other statements too, through the entry the call hands back (#3032). Half the time
+        the source is written after the views' last use, which the caller's borrow allows
+        (#3028)."""
         r = self.rng
         t, v, w, c, u = (self.fresh(p) for p in "tvwcu")
         n, o, k = self.fresh("n"), self.fresh("o"), self.fresh("n")
         word = r.choice(WORDS)
         make = r.choice(["whole(let {t})", "std.text.view(let {t})"]).format(t=t)
-        lines = [f'{ind}let {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
+        # half the time the source is a `var` written after the views' last use, which the
+        # caller's borrow allows (4.5): a view borrows its source until its last use
+        rewrite = r.random() < 0.5
+        kw = "var" if rewrite else "let"
+        lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
         if self.slices and r.random() < 0.7:
             lo, hi = r.randint(-8, 8), r.randint(-8, 8)
             if r.random() < 0.5:
@@ -402,6 +654,11 @@ class Gen:
             f"{ind}let {o}: Str = std.text.of_view(let {u})",
             f"{ind}std.io.print(cap io, let {o})",
         ]
+        if rewrite:
+            lines += [
+                f'{ind}{t} = "{r.choice(WORDS)}"',
+                f"{ind}std.io.print(cap io, let {t})",
+            ]
         ints.append(n)
         return lines
 
@@ -528,7 +785,12 @@ def main() -> int:
         files = sorted((ROOT / "conformance/yir/run").glob("*.yir"))
         if a.typecheck:
             return typecheck(files, a.yancore)
-        return compare(files, a.yan, a.yancore, a.keep)
+        rc = compare(files, a.yan, a.yancore, a.keep)
+        with tempfile.TemporaryDirectory() as d:
+            probes = borrow_programs(Path(d))
+            rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep)
+            rc |= borrow_check(probes, a.yancore)
+        return rc
     with tempfile.TemporaryDirectory() as d:
         files = []
         for i in range(a.count):

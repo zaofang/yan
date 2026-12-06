@@ -151,4 +151,145 @@ def Module.viewErrors (m : Module) : List (String × String) :=
 
 def Module.viewsOk (m : Module) : Bool := m.viewErrors.isEmpty
 
+/-! ### The caller's borrow (E402)
+
+`yancore check` reports E402 where a source is written or moved while a view of it is in use
+(`Block.borrowKeeps`, 4.5 with 4.3). A view of a variable that is itself a view borrows that
+view's sources, which the view's own borrow already covers, so only a variable that is not a view
+is a source here. Join points run after a jump from any later statement, so a variable they read
+is read later, and a source they write or move is kept by none. In a loop body, what runs before
+a view is made runs again before the next iteration makes it again, so a variable read there is
+read later too. The check assumes the module is well typed: a variable is read only in its scope. -/
+
+section
+variable (p : Prog) (Γ : List (String × Ty))
+
+/-- The borrows a statement makes, each a view it binds with a source that is not a view. -/
+def Stmt.borrows : Stmt → List (String × String)
+  | .let_ _ (.bind x) _ r =>
+    ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
+  | _ => []
+
+/-- Join point bodies' variables: what a jump may read later. -/
+def jpsNames (jps : List (String × (List String × Block))) : List String :=
+  jps.flatMap fun j => Block.names j.2.2
+
+mutual
+/-- The borrows broken inside a statement's blocks, as source and view. `later` are the names
+read after the statement; in a loop body (`wrap`), `pre` are those read before it, which run
+again in the next iteration. -/
+def Stmt.borrowBad (later : List String) (wrap : Bool) (pre : List String) : Stmt → List (String × String)
+  | .if_ _ t e =>
+    Block.borrowBadAt later wrap (blockJps t) pre t ++ Block.borrowBadAt later wrap (blockJps e) pre e
+  | .match_ _ arms => Stmt.borrowBadArms later wrap pre arms
+  | .loop _ b => Block.borrowBadAt later true (blockJps b) (if wrap then pre else []) b
+  | .jp _ _ b => Block.borrowBadAt later wrap (blockJps b) pre b
+  | .par bs => Stmt.borrowBadBranches later wrap pre bs
+  | _ => []
+
+/-- The borrows broken in a block with join points `jps`, from the statement after `pre`; `after`
+are the names read after the block, and `wrap` says the block is in a loop body, whose
+statements before the view run again before the next iteration makes it again. -/
+def Block.borrowBadAt (after : List String) (wrap : Bool) (jps : List (String × (List String × Block)))
+    (pre : List String) : Block → List (String × String)
+  | [] => []
+  | s :: ss =>
+    let later := after ++ jpsNames jps ++ (if wrap then pre else [])
+    ((Stmt.borrows p Γ s).filter fun (x, y) =>
+        !(Block.borrowKeeps p later [x] y ss &&
+          (!(Block.names ss ++ later).contains x || jpsKeepSrc y jps))).map (fun (x, y) => (y, x)) ++
+      Stmt.borrowBad (Block.names ss ++ after ++ jpsNames jps) wrap pre s ++
+      Block.borrowBadAt after wrap jps (pre ++ Stmt.names s) ss
+
+def Stmt.borrowBadArms (later : List String) (wrap : Bool) (pre : List String) :
+    List (Pat × Block) → List (String × String)
+  | [] => []
+  | (_, b) :: rest => Block.borrowBadAt later wrap (blockJps b) pre b ++ Stmt.borrowBadArms later wrap pre rest
+
+def Stmt.borrowBadBranches (later : List String) (wrap : Bool) (pre : List String) :
+    List Block → List (String × String)
+  | [] => []
+  | b :: bs => Block.borrowBadAt later wrap (blockJps b) pre b ++ Stmt.borrowBadBranches later wrap pre bs
+end
+
+end
+
+/-- The E402 problems of `f`, each a line of text. -/
+def Fn.borrowErrors (p : Prog) (S : Shapes) (f : Fn) : List String :=
+  (Block.borrowBadAt p (gamma S f) [] false (blockJps f.body) [] f.body).eraseDups.map fun (y, x) =>
+    s!"writes or moves `{y}` while `{x}`, a view of it, is in use"
+
+/-- E402 (4.5 with 4.3): sources written or moved while a view of them is in use. -/
+def Module.borrowErrors (m : Module) : List (String × String) :=
+  let p := Prog.ofModule m
+  let S := Shapes.ofModule m
+  m.fns.flatMap fun f => (f.borrowErrors p S).map (f.name, ·)
+
+def Module.borrowOk (m : Module) : Bool := m.borrowErrors.isEmpty
+
+/-! A block that never writes or moves `y` keeps every borrow of it: the rule for views within a
+frame (`Block.clean`), which writes no source once a view of it is made, passes the caller's
+borrow wherever it moves no source either. -/
+
+section
+variable {p : Prog} {later : List String} {y : String}
+
+mutual
+theorem borrowKeeps_of_keeps : ∀ (b : Block) (C : List String), Block.noWrite y b = true →
+    Block.noMove y b = true → Block.borrowKeeps p later C y b = true
+  | [], _, _, _ => by simp [Block.borrowKeeps]
+  | t :: ts, C, hw, hm => by
+    simp only [Block.noWrite, Block.noMove, Bool.and_eq_true] at hw hm
+    rw [Block.borrowKeeps]
+    split
+    · simp only [Stmt.keepsSrc, hw.1, hm.1, Bool.and_self, borrowKeeps_of_keeps ts _ hw.2 hm.2]
+    · exact borrowLast_of_keeps t C hw.1 hm.1
+
+theorem borrowLast_of_keeps : ∀ (s : Stmt) (C : List String), Stmt.noWrite y s = true →
+    Stmt.noMove y s = true → Stmt.borrowLast p later C y s = true
+  | .if_ a t e, C, hw, hm => by
+    have hk : Stmt.keepsSrc y (.if_ a t e) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
+    simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
+    simp only [Stmt.borrowLast]
+    split
+    · exact hk
+    · simp only [borrowKeeps_of_keeps t C hw.1 hm.1, borrowKeeps_of_keeps e C hw.2 hm.2, Bool.and_self]
+  | .match_ a arms, C, hw, hm => by
+    have hk : Stmt.keepsSrc y (.match_ a arms) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
+    simp only [Stmt.noWrite, Stmt.noMove] at hw hm
+    simp only [Stmt.borrowLast]
+    split
+    · exact hk
+    · exact borrowLastArms_of_keeps arms C hw hm
+  | .let_ m pat t r, C, hw, hm => by
+    have hk : Stmt.keepsSrc y (.let_ m pat t r) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
+    simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
+    simp only [Stmt.borrowLast]
+    split
+    · simp only [hw.2, hm, Bool.and_self]
+    · simp only [hk, Bool.or_true]
+  | .assign pl r, C, hw, hm => by
+    have hk : Stmt.keepsSrc y (.assign pl r) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
+    simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
+    simp only [Stmt.borrowLast]
+    split
+    · exact hk
+    · simp only [hw.2, hm, Bool.and_self, Bool.or_true]
+  | .loop l b, C, hw, hm | .break_ l v, C, hw, hm | .continue_ l, C, hw, hm | .jp k ps b, C, hw, hm
+  | .jump k as, C, hw, hm | .ret a, C, hw, hm | .fail a, C, hw, hm | .become c, C, hw, hm
+  | .par bs, C, hw, hm | .assert r, C, hw, hm | .unreachable, C, hw, hm | .rhs r, C, hw, hm => by
+    simp only [Stmt.borrowLast, Stmt.keepsSrc, hw, hm, Bool.and_self, Bool.or_true]
+
+theorem borrowLastArms_of_keeps : ∀ (arms : List (Pat × Block)) (C : List String),
+    Stmt.noWriteArms y arms = true → Stmt.noMoveArms y arms = true →
+    Stmt.borrowLastArms p later C y arms = true
+  | [], _, _, _ => by simp [Stmt.borrowLastArms]
+  | (q, b) :: rest, C, hw, hm => by
+    simp only [Stmt.noWriteArms, Stmt.noMoveArms, Bool.and_eq_true] at hw hm
+    simp only [Stmt.borrowLastArms, hw.1.1, borrowKeeps_of_keeps b C hw.1.2 hm.1,
+      borrowLastArms_of_keeps rest C hw.2 hm.2, Bool.and_self]
+end
+
+end
+
 end YanCore
