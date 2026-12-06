@@ -161,6 +161,11 @@ impl Globals {
                 let a = yan_core::auto_traits::auto_traits(&|n| self.decl(n), &t.core());
                 if b == "Send" { a.send } else { a.sync }
             }
+            // A std record has `Eq` and `Hash` by its fields, as `OsStr` does (R1347, #3018).
+            Ty::Data(n) if matches!(b, "Eq" | "Hash") && self.std_records.contains(n) => self
+                .records
+                .get(n)
+                .is_some_and(|fs| fs.iter().all(|f| self.implements(&f.ty, b, scope))),
             // A std capability's handler type is its trait's opaque type, `pool() -> Sched` (7.2).
             Ty::Data(n) if n == b && yan_std::registry::is_capability(n) => true,
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Fixed(_) if b == "Num" => true,
