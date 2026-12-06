@@ -1,0 +1,14 @@
+# spec: 4.5
+# rows: R2
+# note: assigning a new list to a local while a view of it is read later dropped the old list under the view; native code read freed memory (#3005)
+# expect: E402 at 13:5
+
+class Tok:
+    text: View[int]
+    kind: int
+
+pub def main() uses io:
+    ys = [1, 2, 3]
+    t = Tok(text=ys, kind=0)
+    ys = [4]
+    print(f"{t.text} {ys}")

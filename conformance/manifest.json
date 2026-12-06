@@ -5429,6 +5429,44 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_view_source_assigned.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 13,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_source_moved.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 12,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e403_assign_field_of_let_param.yag",
    "kind": "fail",
    "milestone": "M1",
