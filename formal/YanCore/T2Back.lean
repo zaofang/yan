@@ -49,14 +49,14 @@ def BRhs (p : Prog) (G : St) (rhs' : Rhs) (r' : Res Value) : Prop :=
 
 def BBlock (p : Prog) (G : St) (b' : Block) (r' : Res Unit) : Prop :=
   ∀ ρ st b io, b' = Block.ren p ρ b → Good p → Rel p ρ st G → Kept p ρ G (fun x => Block.noWrite x b) →
-    Block.clean p io b = true → Block.jpsKeep b = true →
+    Block.clean p io b = true → Block.jpsKeep p b = true →
     ∃ r, YanCore.ExecBlock p st b r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BSeq (p : Prog) (jps' : List (String × (List String × Block))) (G : St) (ss' : List Stmt)
     (r' : Res Unit) : Prop :=
   ∀ ρ st jps ss io, jps' = jpsRen p ρ jps → ss' = Block.ren p ρ ss → Good p → Rel p ρ st G →
     Kept p ρ G (fun x => Block.noWrite x ss && jpsNoWrite x jps) →
-    Block.clean p io ss = true → (∀ x ∈ vnames (Block.vlets ss), jpsNoWrite x jps = true) → JpsOk p io jps →
+    Block.clean p io ss = true → (∀ x ∈ vnames (Block.vlets p ss), jpsNoWrite x jps = true) → JpsOk p io jps →
     ∃ r, YanCore.ExecSeq p jps st ss r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BJp (p : Prog) (jps' : List (String × (List String × Block))) (G : St) (k : String)
@@ -72,12 +72,12 @@ def BStmt (p : Prog) (G : St) (s' : Stmt) (r' : Res Unit) : Prop :=
 
 def BLoop (p : Prog) (G : St) (l : String) (body' : Block) (r' : Res Unit) : Prop :=
   ∀ ρ st body io, body' = Block.ren p ρ body → Good p → Rel p ρ st G → Kept p ρ G (fun x => Block.noWrite x body) →
-    Block.clean p io body = true → Block.vlets body = [] →
+    Block.clean p io body = true → Block.vlets p body = [] →
     ∃ r, YanCore.LoopIter p st l body r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BPar (p : Prog) (G : St) (bs' : List Block) (r' : Res Unit) : Prop :=
   ∀ ρ st bs io, bs' = Stmt.renBranches p ρ bs → Good p → Rel p ρ st G → Kept p ρ G (fun x => Stmt.noWriteBranches x bs) →
-    Stmt.cleanBranches p io bs = true → Stmt.vletsBranches bs = [] →
+    Stmt.cleanBranches p io bs = true → Stmt.vletsBranches p bs = [] →
     ∃ r, YanCore.ExecPar p st bs r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 /-! ## Results read backwards -/
@@ -426,7 +426,7 @@ theorem back_invokeLoop_body
   have hv1 : VCall (enter f tgt args G) s := views_checkAll h1r hp
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ _ rfl hp hrt ((hK.imp fun x hx => Fn.keeps_body hx).call hmt hr.inv hv1)
     hbody (Fn.clean_views hf).2.2.1
-  have hv2 : FStep ((Block.vlets f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
+  have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
     have := views_execBlock h2r hp; rwa [vlets_ren_block] at this
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r0, h3, hcr⟩ := ih3 saved rb.st G rb.sig rfl hp hf ht.conv ht.nodup hsig hout
@@ -581,7 +581,7 @@ theorem back_runJp_done (h1 : jps.lookup k = some (ps, body))
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
   obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
-  have hbv : Block.vlets b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
+  have hbv : Block.vlets p b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
   obtain ⟨hk1, hk2⟩ := hk.jp e1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r0, h2, hs, hb⟩ := ih ρ _ b0 io rfl hp hr (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc (jpsKeep_of_nil hbv)
@@ -594,7 +594,7 @@ theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
   obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
-  have hbv : Block.vlets b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
+  have hbv : Block.vlets p b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
   obtain ⟨hk1, hk2⟩ := hk.jp e1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ _ b0 io rfl hp hr (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc (jpsKeep_of_nil hbv)

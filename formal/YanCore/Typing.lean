@@ -46,8 +46,14 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   its source; no loop, join point or `par` body makes a view, and no view is a parameter
   (`Block.clean`, `Block.jpsKeep`, `Fn.viewsClean`);
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
-  `StrView`, so a view a direct call passes it stays in sync with its source while the callee
-  runs (`Param.viewLet`, `Fn.viewsClean`).
+  `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
+  call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
+  `Fn.viewsClean`);
+- views returned `from` a parameter (4.5): a `let` of a direct call of a function of the module
+  that returns a view makes a view of each variable the call passes in the callee's `from`
+  positions (`Rhs.viewSrcs`), so the rules for views within a frame keep those variables
+  unwritten while the view is in use, and keep such a `let` out of a loop, join point or `par`
+  body.
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
@@ -625,44 +631,80 @@ def Rhs.viewSrc? : Rhs → Option String
     else none
   | _ => none
 
+/-- A `let` parameter of type `Str` that `f` names in its `from` clause: a view `f` returns may
+cover it (4.5). -/
+def Fn.strFrom (f : Fn) (q : Param) : Bool :=
+  q.conv == .let_ && q.ty == tyName "Str" && f.from_.contains q.name
+
+/-- A parameter a direct call of `f` passes as a view of its argument in `YanCore.Ref` (4.5): a
+`let` parameter of view type, or a `let` parameter of type `Str` in the `from` clause. -/
+def Fn.borrows (f : Fn) (q : Param) : Bool := q.viewLet || f.strFrom q
+
+/-- The variables a call passes at the positions `f`'s `from` clause names. -/
+def Fn.fromVars (f : Fn) (args : List Arg) : List String :=
+  (f.params.zip args).filterMap fun (q, a) =>
+    if f.from_.contains q.name then
+      match a with
+      | .val _ (.var y) => some y
+      | _ => none
+    else none
+
+/-- The variables a right-hand side makes a view of, where the reference semantics reads that
+view as a pointer (4.5): the variable of `Rhs.viewSrc?`, or, for a direct call of a function of
+the module that returns a view, the variables it passes in the callee's `from` positions, as
+`Fn.viewSrcs` reads such a call. -/
+def Rhs.viewSrcs (p : Prog) (r : Rhs) : List String :=
+  match r.viewSrc? with
+  | some y => [y]
+  | none =>
+    match r with
+    | .call c =>
+      if c.viaVar then []
+      else
+        match p.fns[c.callee]? with
+        | some f => if f.ret == tyName "StrView" then f.fromVars c.args else []
+        | none => []
+    | _ => []
+
 mutual
-/-- The views a statement makes, nested blocks included: each view variable with the variable
+/-- The views a statement makes, nested blocks included: each view variable with each variable
 it views. -/
-def Stmt.vlets : Stmt → List (String × String)
-  | .let_ _ (.bind x) _ r => (r.viewSrc?).toList.map (x, ·)
-  | .if_ _ t e => Block.vlets t ++ Block.vlets e
-  | .match_ _ arms => Stmt.vletsArms arms
-  | .loop _ b => Block.vlets b
-  | .jp _ _ b => Block.vlets b
-  | .par bs => Stmt.vletsBranches bs
+def Stmt.vlets (p : Prog) : Stmt → List (String × String)
+  | .let_ _ (.bind x) _ r => (Rhs.viewSrcs p r).map (x, ·)
+  | .if_ _ t e => Block.vlets p t ++ Block.vlets p e
+  | .match_ _ arms => Stmt.vletsArms p arms
+  | .loop _ b => Block.vlets p b
+  | .jp _ _ b => Block.vlets p b
+  | .par bs => Stmt.vletsBranches p bs
   | _ => []
 
-def Block.vlets : Block → List (String × String)
+def Block.vlets (p : Prog) : Block → List (String × String)
   | [] => []
-  | s :: ss => Stmt.vlets s ++ Block.vlets ss
+  | s :: ss => Stmt.vlets p s ++ Block.vlets p ss
 
-def Stmt.vletsArms : List (Pat × Block) → List (String × String)
+def Stmt.vletsArms (p : Prog) : List (Pat × Block) → List (String × String)
   | [] => []
-  | (_, b) :: rest => Block.vlets b ++ Stmt.vletsArms rest
+  | (_, b) :: rest => Block.vlets p b ++ Stmt.vletsArms p rest
 
-def Stmt.vletsBranches : List Block → List (String × String)
+def Stmt.vletsBranches (p : Prog) : List Block → List (String × String)
   | [] => []
-  | b :: bs => Block.vlets b ++ Stmt.vletsBranches bs
+  | b :: bs => Block.vlets p b ++ Stmt.vletsBranches p bs
 end
 
 /-- The variables of some views: each view and what it views. -/
 def vnames (l : List (String × String)) : List String := l.flatMap fun (x, y) => [x, y]
 
 /-- A view `let` the reference semantics records binds a name that is not a nullary variant, not
-`out` and not the name it views, which is not `out` or a nullary variant either. -/
+`out` and not a name it views, which is not `out` or a nullary variant either. -/
 def vletOk (p : Prog) (pat : Pat) (r : Rhs) : Bool :=
-  match pat, r.viewSrc? with
-  | .bind x, some y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
-  | _, _ => true
+  match pat with
+  | .bind x => (Rhs.viewSrcs p r).all fun y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
+  | _ => true
 
 /-- No join point of the block writes a variable of a view the block makes: a jump may run one
 after the view is made. -/
-def Block.jpsKeep (b : Block) : Bool := (vnames (Block.vlets b)).all fun x => jpsNoWrite x (blockJps b)
+def Block.jpsKeep (p : Prog) (b : Block) : Bool :=
+  (vnames (Block.vlets p b)).all fun x => jpsNoWrite x (blockJps b)
 
 /-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
 is passed on only to a parameter its callee keeps, so the closure stays the one passed and its
@@ -695,23 +737,23 @@ mutual
 def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .let_ _ pat _ r => r.clean p && vletOk p pat r
   | .assign _ r | .assert r | .rhs r => r.clean p
-  | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep t && Block.jpsKeep e
+  | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ _ arms => Stmt.cleanArms p io arms
-  | .loop _ b => Block.clean p io b && (Block.vlets b).isEmpty
-  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets b).isEmpty
+  | .loop _ b => Block.clean p io b && (Block.vlets p b).isEmpty
+  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
-  | .par bs => Stmt.cleanBranches p io bs && (Stmt.vletsBranches bs).isEmpty
+  | .par bs => Stmt.cleanBranches p io bs && (Stmt.vletsBranches p bs).isEmpty
   | _ => true
 
 /-- A clean block: clean statements, and once a statement makes a view, no later statement writes
 the view or what it views (4.5). -/
 def Block.clean (p : Prog) (io : List (Option String)) : Block → Bool
   | [] => true
-  | s :: ss => Stmt.clean p io s && Block.clean p io ss && (vnames (Stmt.vlets s)).all fun x => Block.noWrite x ss
+  | s :: ss => Stmt.clean p io s && Block.clean p io ss && (vnames (Stmt.vlets p s)).all fun x => Block.noWrite x ss
 
 def Stmt.cleanArms (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
   | [] => true
-  | (_, b) :: rest => Block.clean p io b && Block.jpsKeep b && Stmt.cleanArms p io rest
+  | (_, b) :: rest => Block.clean p io b && Block.jpsKeep p b && Stmt.cleanArms p io rest
 
 def Stmt.cleanBranches (p : Prog) (io : List (Option String)) : List Block → Bool
   | [] => true
@@ -722,16 +764,18 @@ def Fn.inouts (f : Fn) : List (Option String) :=
   f.params.map fun q => if q.conv == .inout then some q.name else none
 
 /-- The views a function makes are of its own: no view variable is a parameter, and no `ensures`
-clause writes a view or what it views. A `let` parameter of view type, which a direct call may
-pass a view's entry, is kept: nothing in the function writes it (4.5). -/
-def Fn.viewsClean (f : Fn) : Bool :=
-  Block.jpsKeep f.body && (Block.vlets f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
-    (vnames (Block.vlets f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
-    f.params.all fun q => !q.viewLet || f.keeps q.name
+clause writes a view or what it views. A parameter a direct call passes as a view of its argument
+(`Fn.borrows`: a `let` parameter of view type, or of type `Str` in the `from` clause) is kept:
+nothing in the function writes it, so a view it returns `from` that parameter covers the
+caller's argument (4.5). -/
+def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
+  Block.jpsKeep p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
+    (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
+    f.params.all fun q => !f.borrows q || f.keeps q.name
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
-    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body && f.viewsClean
+    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body && f.viewsClean p
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
 field or has a name starting with NUL, every function checks and names its parameters once, and
