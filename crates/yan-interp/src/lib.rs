@@ -53,6 +53,7 @@ mod json;
 mod jsonwire;
 mod keyed;
 mod lend;
+mod literal_at;
 mod log;
 mod math;
 mod meta;
@@ -1565,6 +1566,42 @@ mod selftest {
         assert_eq!(
             intrinsic("add_f32", &[Value::Float(0.1), Value::F32(0.2)]).map(|r| r.is_err()),
             Some(true)
+        );
+    }
+
+    /// A literal written straight into an `f32` or `u128` position of hand-written Yan Core
+    /// takes that type, rounded once (#2894 item 8): an operand of an `f32` operation, an
+    /// argument of a declared function or of a `std` one at its type parameter, a `ret`, a
+    /// record field and a tuple element.
+    #[test]
+    fn a_literal_takes_the_type_of_its_position() {
+        let src = "\nrecord P { x: f32 }\n\
+                   fn g(let x: f32) -> f32 {\n    let y: f32 = add_f32(let x, let x)\n    ret y\n}\n\
+                   fn h() -> f32 {\n    ret 0.1\n}\n\
+                   fn id[T: Type](let x: T) -> T {\n    ret x\n}\n\
+                   fn main(cap io: Io) -> Unit {\n    let a: f32 = 0.1\n\
+                   \x20   let c: f32 = add_f32(let a, let 0.2)\n\
+                   \x20   let d: f32 = g(let 0.1)\n\
+                   \x20   let e: f32 = h()\n    let f: f32 = add_f32(let e, let a)\n\
+                   \x20   let p: P = P { x: 0.1 }\n    let q: f32 = p.x\n    let r: f32 = add_f32(let q, let a)\n\
+                   \x20   let v: f32 = id[f32](let 16777217.0)\n\
+                   \x20   let w: u128 = id[u128](let 170141183460469231731687303715884105728)\n\
+                   \x20   let t: Tuple(f32, f32, f32, f32, f32, u128) = (c, d, f, r, v, w)\n\
+                   \x20   let s: Str = std.fmt.show[Tuple(f32, f32, f32, f32, f32, u128)](let t)\n\
+                   \x20   std.io.print(cap io, let s)\n\
+                   \x20   let u: Tuple(f32, i64) = (16777217.0, 1)\n\
+                   \x20   let s2: Str = std.fmt.show[Tuple(f32, i64)](let u)\n\
+                   \x20   std.io.print(cap io, let s2)\n\
+                   \x20   let s3: Str = std.fmt.show[f32](let 16777217.0)\n\
+                   \x20   std.io.print(cap io, let s3)\n    ret ()\n}\n";
+        assert_eq!(
+            run_src(src),
+            (
+                0,
+                "(0.3, 0.2, 0.2, 0.2, 16777216.0, 170141183460469231731687303715884105728)\n\
+                 (16777216.0, 1)\n16777216.0\n"
+                    .into()
+            )
         );
     }
 

@@ -94,7 +94,7 @@ fn attr_spans(src: &str, start: Span, n: usize) -> Vec<Span> {
 }
 
 /// The name of an item, as a diagnostic names it.
-fn name(k: &ItemKind) -> String {
+pub(crate) fn name(k: &ItemKind) -> String {
     match k {
         ItemKind::Fn(f) | ItemKind::Gen(f) | ItemKind::Inst(yan_core::ast::Inst { def: f, .. }) => {
             f.path.join(".")

@@ -7,6 +7,7 @@ mod attrs;
 mod ex_panics;
 mod failing_escape;
 mod flags;
+mod float_keys;
 mod flow;
 mod inst;
 mod methods;
@@ -91,6 +92,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     let g = Globals::new(m);
     let mut diags = Vec::new();
     attrs::check(file, src, m, &mut diags);
+    float_keys::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
     let module = m.path.join(".");
     let has_invariant = std::cell::Cell::new(false);
@@ -2733,6 +2735,24 @@ mod selftest {
         // `c"..."` lowers to Yan Core's one string literal, bound at `CStr` (12.1, #2823).
         let src = "fn f() -> Unit {\n    let s: CStr = \"abc\"\n    let t: Str = \"abc\"\n    let n: i64 = \"abc\"\n    ret ()\n}\n";
         assert_eq!(codes(src), [("E201".into(), 5, 18)]);
+    }
+
+    #[test]
+    fn a_map_key_or_set_element_that_holds_a_float_is_e221() {
+        // Floats are not `Hash` (7.7, R344), nor is a type holding one (#2894 item 1).
+        let src = "record K { x: f64 }\n\
+                   record J { n: i64 }\n\
+                   newtype W = f32\n\
+                   fn f(let m: Map[W, i64]) -> Unit {\n\
+                   \x20   let d: Map[f64, i64] = std.dict.new[f64, i64]()\n\
+                   \x20   let s: Set[Tuple(i64, f32)] = std.set.new[Tuple(i64, f32)]()\n\
+                   \x20   let k: Map[K, List[Set[Option[f16]]]] = std.dict.new[K, List[Set[Option[f16]]]]()\n\
+                   \x20   let ok: Map[J, f64] = std.dict.new[J, f64]()\n\
+                   \x20   let o: SortedMap[f64, i64] = std.sorted_dict.new[f64, i64]()\n\
+                   \x20   ret ()\n}\n";
+        let got: Vec<_> = codes(src).into_iter().filter(|c| c.0 == "E221").collect();
+        let at = |l: u32, c: u32| ("E221".to_string(), l, c);
+        assert_eq!(got, [at(5, 4), at(6, 5), at(7, 5), at(8, 5), at(8, 5)]);
     }
 
     #[test]
