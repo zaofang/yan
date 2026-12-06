@@ -579,11 +579,17 @@ theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
       (∀ x ∈ vnames (Block.vlets f.body), f.ensures.all (Rhs.noWrite x) = true) ∧
       "out" ∉ vnames (Block.vlets f.body) := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
-  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1, fun x hx => List.all_eq_true.2 (hf.2.2 x hx),
-    fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
+  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1.1,
+    fun x hx => List.all_eq_true.2 (hf.2.1.2 x hx), fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
   obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
-  have := hf.2.1.2 xy hxy q hq
+  have := hf.2.1.1.2 xy hxy q hq
   simp [e] at this
+
+/-- A clean function keeps its `let` parameters of view type. -/
+theorem Fn.clean_viewLet {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : q.viewLet = true) :
+    f.keeps q.name = true := by
+  simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
+  simpa [hv] using hf.2.2 q hq
 
 theorem frameRen_local {f : Fn} (h : x ∉ f.params.map (·.name)) : frameRen f tgt n x = key n x := by
   unfold frameRen
@@ -750,13 +756,60 @@ theorem record_step {R R' : Res Unit} (hE : letEntry p G pat r = some (k, e)) (h
       · simp only [Std.HashMap.getElem?_insert, beq_iff_eq, ek, ↓reduceIte] at he'
         exact .inl (by rw [← h0.keep (hk'.mono hn)]; exact he')
 
+/-! ### What a call records -/
+
+theorem addViews_get : ∀ (bs : List (String × (String × Nat × Nat))) (G : St) (k : String),
+    (addViews bs G).views[k]? = (bs.foldl (fun m b => m.insert b.1 b.2) G.views)[k]? := fun _ _ _ => rfl
+
+theorem foldl_insert_ne {β : Type} : ∀ (bs : List (String × β)) (m : Std.HashMap String β) (k : String),
+    (bs.foldl (fun m b => m.insert b.1 b.2) m)[k]? ≠ m[k]? → k ∈ bs.map Prod.fst
+  | [], _, _, h => (h rfl).elim
+  | (y, v) :: bs, m, k, h => by
+    simp only [List.foldl_cons] at h
+    simp only [List.map_cons, List.mem_cons]
+    by_cases hk : k = y
+    · exact .inl hk
+    · refine .inr (foldl_insert_ne bs (m.insert y v) k fun e => h ?_)
+      rw [e, Std.HashMap.getElem?_insert, if_neg (by simpa using Ne.symm hk)]
+
+/-- Recording entries changes the view table only at their keys. -/
+theorem addViews_step {bs : List (String × (String × Nat × Nat))} (h : ∀ k, k ∈ bs.map Prod.fst → S k) :
+    VStep S G (addViews bs G) :=
+  ⟨Nat.le_refl _, fun k hk => .inl (h k (foldl_insert_ne bs G.views k hk))⟩
+
+theorem binds_mem {β : Type} (h : Param → Arg → Option β) : ∀ (ps : List Param) (args : List Arg) {k : String} {e : β},
+    (k, e) ∈ (ps.zip args).filterMap (fun (q, a) => (h q a).map (key n q.name, ·)) →
+    ∃ (j : Nat) (q : Param) (a : Arg), ps[j]? = some q ∧ args[j]? = some a ∧ k = key n q.name ∧ h q a = some e
+  | [], _, _, _, hm => by simp at hm
+  | _ :: _, [], _, _, hm => by simp at hm
+  | q :: ps, a :: args, k, e, hm => by
+    simp only [List.zip_cons_cons, List.filterMap_cons] at hm
+    have hrest : (k, e) ∈ (ps.zip args).filterMap (fun (q, a) => (h q a).map (key n q.name, ·)) →
+        ∃ (j : Nat) (q' : Param) (a' : Arg), (q :: ps)[j]? = some q' ∧ (a :: args)[j]? = some a' ∧ k = key n q'.name ∧
+          h q' a' = some e := fun hm => by
+      obtain ⟨j, q', a', h1, h2, h3, h4⟩ := binds_mem h ps args hm
+      exact ⟨j + 1, q', a', h1, h2, h3, h4⟩
+    cases hpa : h q a with
+    | none => rw [hpa] at hm; exact hrest hm
+    | some e' =>
+      rw [hpa] at hm
+      simp only [Option.map_some, List.mem_cons, Prod.mk.injEq] at hm
+      rcases hm with ⟨rfl, rfl⟩ | hm
+      · exact ⟨0, q, a, rfl, rfl, rfl, hpa⟩
+      · exact hrest hm
+
+theorem viewBinds_key (h : k ∈ (viewBinds n f args G).map Prod.fst) : ∃ y, k = key n y := by
+  obtain ⟨⟨k', e⟩, hm, rfl⟩ := List.mem_map.1 h
+  obtain ⟨j, q, a, -, -, hk, -⟩ := binds_mem (n := n) (viewArgEnt G) f.params args hm
+  exact ⟨q.name, hk⟩
+
 /-! ### Every judgment -/
 
 /-- No entry of an older frame changes. -/
 abbrev VCall : St → St → Prop := VStep fun _ => False
 
 def AInvoke (p : Prog) (_ : List (Option String)) (f : Fn) (_ : List Value) (G : St) (r : Res Value) : Prop :=
-  Good p → f.clean p = true → VCall G r.st
+  Good p → f.clean p = true → VCall G r.st ∧ G.next < r.st.next
 def AAfter (p : Prog) (_ : List (Option String)) (_ : Fn) (_ : String → String) (_ : Option Sig) (G : St)
     (r : Res Value) : Prop := Good p → VCall G r.st
 def ACheck (p : Prog) (G : St) (_ : List Rhs) (r : Res Unit) : Prop := Good p → VCall G r.st
@@ -774,7 +827,8 @@ def APar (p : Prog) (G : St) (bs : List Block) (r : Res Unit) : Prop := Good p �
 
 theorem vs_requiresErr (_ : CheckAll p (enter f tgt args st) rs (.err e s))
     (ih : ACheck p (enter f tgt args st) rs (.err e s)) : AInvoke p tgt f args st (.err e.escape s) :=
-  fun hp _ => (VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (ih hp)
+  fun hp _ => ⟨(VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (ih hp),
+    Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (ih hp).1⟩
 
 theorem vs_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
     (_ : ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r)
@@ -786,6 +840,7 @@ theorem vs_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
   have h2 := (ih2 hp).1
   have h3 := ih3 hp
   have hlt : st.next + 1 ≤ r'.st.next := Nat.le_trans h1 (Nat.le_trans h2.1 h3.1)
+  refine ⟨?_, hlt⟩
   refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans ((ih1 hp).mono fun _ e => e.elim)).trans h2).trans
     (h3.mono fun _ e => e.elim)).drop fun k hk => ?_
   rw [vlets_ren_block, vkeys_map] at hk
@@ -797,7 +852,7 @@ theorem vs_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
 
 theorem vs_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
     (ih : AInvoke p tgt g' gargs st r) : AAfter p tgt f ρ (some (.become g gargs)) st r :=
-  fun hp => ih hp (hp.fns _ _ h1)
+  fun hp => (ih hp (hp.fns _ _ h1)).1
 
 theorem vs_becomeUnknown (_ : p.fns[g]? = none) :
     AAfter p tgt f ρ (some (.become g gargs)) st (.err (.unsupported w) st) := fun _ => VStep.refl
@@ -840,10 +895,16 @@ theorem vs_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar =
   fun _ => VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs
 
 theorem vs_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (_ : builtin c vs = none)
-    (hf : p.fns[c.callee]? = some f) (_ : InvokeLoop p tgt f vs (addPtrs bs s) r)
-    (ih : AInvoke p tgt f vs (addPtrs bs s) r) : ACall p st c r :=
-  fun hp => (VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
-    ((VStep.of_eq (G := s) (G' := addPtrs bs s) rfl (Nat.le_refl _)).trans (ih hp (hp.fns _ _ hf)))
+    (hf : p.fns[c.callee]? = some f)
+    (_ : InvokeLoop p tgt f vs (addViews (viewBinds s.next f c.args s) (addPtrs bs s)) r)
+    (ih : AInvoke p tgt f vs (addViews (viewBinds s.next f c.args s) (addPtrs bs s)) r) : ACall p st c r :=
+  fun hp => by
+  obtain ⟨h2, hlt⟩ := ih hp (hp.fns _ _ hf)
+  refine (VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
+    ((((VStep.of_eq (S := fun k => ∃ y, k = key s.next y) (G := s) (G' := addPtrs bs s) rfl (Nat.le_refl _)).trans
+      (addViews_step (fun k hk => viewBinds_key hk))).trans (h2.mono fun _ e => e.elim)).drop ?_)
+  rintro k ⟨y, rfl⟩
+  exact ⟨fun hk => hk.ne_key rfl, ⟨s.next, y, rfl, hlt⟩⟩
 
 theorem vs_callFn_closNone (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
     (_ : closAt s c.callee = none) : ACall p st c (.err (.unsupported w) s) :=
@@ -860,7 +921,7 @@ theorem vs_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = tr
     (ih : AInvoke p tgt f (cv ++ vs) (capAlloc f cv ls s) r) : ACall p st c (closEnd c.callee g tc r) :=
   fun hp => (((VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
     (VStep.of_eq (G := s) (G' := capAlloc f cv ls s) rfl (Nat.le_succ _))).trans
-    (ih hp (hp.fns _ _ (closFn_some hf).1))).trans (VStep.of_vk (closEnd_st _ _ _ r))
+    (ih hp (hp.fns _ _ (closFn_some hf).1)).1).trans (VStep.of_vk (closEnd_st _ _ _ r))
 
 theorem vs_evalRhs_call (_ : CallFn p st c r) (ih : ACall p st c r) : ARhs p st (.call c) r := ih
 

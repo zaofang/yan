@@ -27,10 +27,14 @@ values at the captured locations (`CallRel`, `PtrOuts`).
 
 A view `let` records an entry in the view table (`St.views`): the view's location, its source's
 location and a char range. The invariant keeps each entry's location holding the slice of its
-source's current value (`Inv.vsync`), with its source a variable of the frame (`Inv.vsrc`) and no
+source's current value (`Inv.vsync`), with its source a variable of the frame or a location of an
+older frame that no variable of the frame names or points at (`Inv.vsrc`, `Foreign`), and no
 capture location in the table (`Inv.pview`). A clean block writes neither a view nor its source
 once the view is made (`Block.clean`, `Fn.viewsClean`), so the statements still to run keep the
-entry (`VMark`, `Kept`). As a body ends, no target of the frame is a view and every view in use is
+entry (`VMark`, `Kept`). A direct call copies the entry of each view it passes to a `let`
+parameter of type `StrView` to the parameter's new location (`callSt`, `VEntOk`); the callee
+keeps that parameter, and its source is the caller's, which the callee cannot reach, so the entry
+holds for the whole call. As a body ends, no target of the frame is a view and every view in use is
 one the body makes (`VFrame`), so the caller's views are untouched. -/
 
 namespace YanCore.Ref
@@ -80,12 +84,18 @@ def VSyncAt (G : St) (k : String) : Prop :=
   ∀ e : String × Nat × Nat, G.views[k]? = some e → ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧
     e.2.2 ≤ s.length ∧ G.env[k]? = some (.str (sub s e.2.1 e.2.2))
 
+/-- A location the frame can neither name nor write: of a frame started before the store's next
+one, and no variable's location or capture location of a variable's entry. The source of a view
+a caller passed in is one (4.5). -/
+def Foreign (p : Prog) (ρ : String → String) (G : St) (z : String) : Prop :=
+  Keyed z G.next ∧ ∀ y, p.nul y = false → z ≠ ρ y ∧ ¬PtrAt G (ρ y) z
+
 /-- The renaming of a live frame: every variable to a location of a frame started before the
 store's next one, distinct variables to distinct locations; no location of a later frame used.
 A variable whose location has an entry holds a closure in sync with the entry's capture
 locations, which are distinct, and no variable's location. A variable whose location has a view
-entry holds the chars it covers of its source, which is a variable of the frame; no capture
-location has a view entry. -/
+entry holds the chars it covers of its source, which is a variable of the frame or a location the
+frame can neither name nor write; no capture location has a view entry. -/
 structure Inv (p : Prog) (ρ : String → String) (G : St) : Prop where
   range : ∀ x, p.nul x = false → Keyed (ρ x) G.next
   inj : ∀ x y, p.nul x = false → p.nul y = false → ρ x = ρ y → x = y
@@ -97,7 +107,7 @@ structure Inv (p : Prog) (ρ : String → String) (G : St) : Prop where
   pnodup : ∀ x g ls, p.nul x = false → G.ptrs[ρ x]? = some (g, ls) → (ls.filterMap id).Nodup
   vclean : ∀ k, (G.views[k]?).isSome → Keyed k G.next
   vsync : ∀ x, p.nul x = false → VSyncAt G (ρ x)
-  vsrc : ∀ x e, p.nul x = false → G.views[ρ x]? = some e → ∃ y, p.nul y = false ∧ e.1 = ρ y
+  vsrc : ∀ x e, p.nul x = false → G.views[ρ x]? = some e → (∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ G e.1
   pview : ∀ x z, p.nul x = false → PtrAt G (ρ x) z → G.views[z]? = none
 
 /-- A frame `st` of the copy semantics and the store `G`, seen through `ρ`. -/
@@ -199,6 +209,17 @@ theorem Mono.trans (h1 : Mono p ρ G G') (h2 : Mono p ρ G' G'') : Mono p ρ G G
       h1.keep z hz hr],
    fun k hk => by rw [h2.pkeep k (hk.mono h1.next), h1.pkeep k hk],
    fun x hx => by rw [h2.prho x hx, h1.prho x hx]⟩
+
+/-- A store that only grew and kept the frame's entries keeps what the frame cannot name. -/
+theorem Foreign.mono (h : Foreign p ρ G z) (hn : G.next ≤ G'.next)
+    (hq : ∀ y, p.nul y = false → G'.ptrs[ρ y]? = G.ptrs[ρ y]?) : Foreign p ρ G' z :=
+  ⟨h.1.mono hn, fun y hy => ⟨(h.2 y hy).1, fun hp => (h.2 y hy).2 (hp.of_eq (hq y hy).symm)⟩⟩
+
+theorem Mono.foreign (hm : Mono p ρ G G') (h : Foreign p ρ G z) : Foreign p ρ G' z := h.mono hm.next hm.prho
+
+/-- A view's source, where the frame does not write it: a variable that is not `x`'s location, or
+a location the frame cannot name. -/
+theorem Foreign.ne (h : Foreign p ρ G z) (hx : p.nul x = false) : z ≠ ρ x := (h.2 x hx).1
 
 /-- After a run within the frame that makes the views `L`, a view in use or a source is one
 already, or a name of `L`. -/
@@ -334,9 +355,9 @@ theorem Rel.insert (hp : Good p) (h : Rel p ρ st G) (hx : p.nul x = false) (v :
     exact h.nonul z hz
   inv := h.inv.insert hx hv hs
 
-/-- A view entry at `x`'s location covering the chars `lo` to `hi` of `y`'s string, which `x`
-holds. -/
-theorem Inv.view (h : Inv p ρ G) (hx : p.nul x = false) (hy : p.nul y = false) (he1 : e.1 = ρ y)
+/-- A view entry at `x`'s location covering the chars `lo` to `hi` of its source's string, which
+`x` holds. -/
+theorem Inv.view (h : Inv p ρ G) (hx : p.nul x = false) (hy : (∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ G e.1)
     (hs : G.env[e.1]? = some (.str s)) (hlo : e.2.1 ≤ e.2.2) (hhi : e.2.2 ≤ s.length)
     (hv : G.env[ρ x]? = some (.str (sub s e.2.1 e.2.2))) :
     Inv p ρ { G with views := G.views.insert (ρ x) e } where
@@ -364,7 +385,7 @@ theorem Inv.view (h : Inv p ρ G) (hx : p.nul x = false) (hy : p.nul y = false) 
     change (G.views.insert (ρ x) e)[ρ w]? = some e' at he'
     by_cases ew : ρ x = ρ w
     · rw [ew, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
-      subst he'; exact ⟨y, hy, he1⟩
+      subst he'; exact hy
     · rw [Std.HashMap.getElem?_insert, if_neg (by simpa using ew)] at he'
       exact h.vsrc w e' hw he'
   pview w z hw hz := by
@@ -1394,14 +1415,15 @@ theorem simpleStmt_bec (s : Stmt) (hc : Stmt.clean p io s = true) (hk : ∀ c, s
 /-! ## Calls: the caller's side -/
 
 /-- The callee's `inout` locations, by position: only for `inout` parameters, in older frames,
-holding the arguments, and distinct. -/
+holding the arguments, and distinct, with no entry and no view entry. View entries are at older
+frames' locations or at the callee's frame (`VEntOk`). -/
 structure TgtOk (f : Fn) (args : List Value) (tgt : List (Option String)) (G : St) : Prop where
   conv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt
   val : All2 (fun (a : Value) (t : Option String) => ∀ k, t = some k → Keyed k G.next ∧ G.env[k]? = some a)
     args tgt
   nodup : (tgt.filterMap id).Nodup
   noent : ∀ k, some k ∈ tgt → G.ptrs[k]? = none
-  vclean : ∀ k, (G.views[k]?).isSome → Keyed k G.next
+  vclean : ∀ k, (G.views[k]?).isSome → Keyed k (G.next + 1)
   vnoent : ∀ k, some k ∈ tgt → G.views[k]? = none
 
 def OutsOk (outs : List (Option Value)) (tgt : List (Option String)) (G : St) : Prop :=
@@ -1598,7 +1620,8 @@ theorem tgtOk_call {c : Call} {f : Fn} (hp : Good p) (h : Rel p ρ st G) (hc : c
   obtain ⟨-, hall⟩ := evalArgs_inv he
   obtain ⟨hargs, hex, -⟩ := Call.clean_fn hc hv hf
   have hcv := Call.clean_conv hc hv hf
-  refine ⟨?_, ?_, nodup_filterMap_map h.inv _ hargs ?_, fun k hm => ?_, h.inv.vclean, fun k hm => ?_⟩
+  refine ⟨?_, ?_, nodup_filterMap_map h.inv _ hargs ?_, fun k hm => ?_, fun k hk => (h.inv.vclean k hk).mono (Nat.le_succ _),
+    fun k hm => ?_⟩
   · exact tgt_conv hcv
   · exact tgt_val hp h hall hargs
   · simp only [exclusiveArgs, Bool.and_eq_true, decide_eq_true_eq] at hex; exact hex.1
@@ -1740,7 +1763,7 @@ theorem Step.inv (h : Inv p ρ G) (hs : Step ts G G') (hv : VCall G G')
     fun x y z hx hy h1 => h.pdisj x y z hx hy (hp x z hx h1),
     fun x y z hx hy h1 h2 => h.pinj x y z hx hy (hp x z hx h1) (hp y z hy h2),
     fun x g ls hx e => h.pnodup x g ls hx (by rw [← hm.prho x hx]; exact e), fun k hk => ?_,
-    fun y hy e he => ?_, fun x e hx he => h.vsrc x e hx (by rw [← hv.keep (h.range x hx)]; exact he),
+    fun y hy e he => ?_, fun x e hx he => (h.vsrc x e hx (by rw [← hv.keep (h.range x hx)]; exact he)).imp id hm.foreign,
     fun x z hx hz => by
       have hz' := hp x z hx hz
       rw [hv.keep (h.pclean.ptrs _ _ hz').1]; exact h.pview x z hx hz'⟩
@@ -1759,10 +1782,11 @@ theorem Step.inv (h : Inv p ρ G) (hs : Step ts G G') (hv : VCall G G')
       · exact h'.2
   · rw [hv.keep (h.range y hy)] at he
     obtain ⟨s, h1, h2, h3, h4⟩ := h.vsync y hy e he
-    obtain ⟨y', hy', e1⟩ := h.vsrc y e hy he
     refine ⟨s, ?_, h2, h3, ?_⟩
-    · rw [e1, hkeep _ (h.range y' hy') fun x hx ex hf => hf.2 (.inr ⟨y, e, hy, he, by rw [e1, ex]⟩), ← e1]
-      exact h1
+    · rcases h.vsrc y e hy he with ⟨y', hy', e1⟩ | hF
+      · rw [e1, hkeep _ (h.range y' hy') fun x hx ex hf => hf.2 (.inr ⟨y, e, hy, he, by rw [e1, ex]⟩), ← e1]
+        exact h1
+      · rw [hkeep _ hF.1 fun x hx ex _ => hF.ne hx ex]; exact h1
     · rw [hkeep _ (h.range y hy) fun x hx ex hf => hf.2 (.inl (by rw [← ex, he]; rfl))]; exact h4
 
 theorem wb_rel (hp : Good p) (h : Rel p ρ st G) {args : List Arg}
@@ -2297,9 +2321,67 @@ theorem EntOk.none (hc : PClean G G.next) : EntOk f args tgt G where
     obtain ⟨m, w, e', hm⟩ := hc.keys _ (by rw [e]; rfl); have := (key_inj e').1; omega
   vnone y z hp := (hc.nokey hp).elim
 
-/-- The store a direct call starts from. -/
+/-- The view entries a call records at its callee's frame `G.next` (4.5): at a `let` parameter of
+view type, not a target, passed the chars the entry covers of its source's current value. The
+source is a location of an older frame, no target, and no capture location of the frame's
+entries, so the callee can neither name nor write it. -/
+structure VEntOk (f : Fn) (args : List Value) (tgt : List (Option String)) (G : St) : Prop where
+  ent : ∀ y e, G.views[key G.next y]? = some e → ∃ (j : Nat) (q : Param), f.params[j]? = some q ∧ q.name = y ∧
+    q.viewLet = true ∧ tgt[j]? = some none ∧ ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧
+      e.2.2 ≤ s.length ∧ args[j]? = some (.str (sub s e.2.1 e.2.2))
+  src : ∀ y e, G.views[key G.next y]? = some e → Keyed e.1 G.next ∧ some e.1 ∉ tgt ∧
+    ∀ y', ¬PtrAt G (key G.next y') e.1
+
+/-- What a store with no view entries at the next frame satisfies. -/
+theorem VEntOk.none (h : ∀ k, (G.views[k]?).isSome → Keyed k G.next) : VEntOk f args tgt G where
+  ent y e he := ((h _ (by rw [he]; rfl)).ne_key rfl).elim
+  src y e he := ((h _ (by rw [he]; rfl)).ne_key rfl).elim
+
+/-- The store a direct call starts from: the entries of closures passed on by reference, and of
+views passed to `let` parameters of view type. -/
 abbrev callSt (p : Prog) (ρ : String → String) (G : St) (f : Fn) (c : Call) : St :=
-  addPtrs (ptrBinds G.next f (c.args.map (Arg.ren p ρ))) G
+  addViews (viewBinds G.next f (c.args.map (Arg.ren p ρ)) G) (addPtrs (ptrBinds G.next f (c.args.map (Arg.ren p ρ))) G)
+
+theorem viewBinds_keys {n : Nat} {f : Fn} {args : List Arg} {G : St} (hn : (f.params.map (·.name)).Nodup) :
+    ((viewBinds n f args G).map Prod.fst).Nodup := by
+  unfold viewBinds
+  generalize f.params = ps at hn
+  induction ps generalizing args with
+  | nil => simp
+  | cons q ps ih =>
+    cases args with
+    | nil => simp
+    | cons a args =>
+      simp only [List.map_cons, List.nodup_cons] at hn
+      simp only [List.zip_cons_cons, List.filterMap_cons]
+      cases viewArgEnt G q a with
+      | none => exact ih hn.2
+      | some e =>
+        simp only [Option.map_some, List.map_cons, List.nodup_cons]
+        refine ⟨fun hm => ?_, ih hn.2⟩
+        obtain ⟨⟨k, e'⟩, hm', e1⟩ := List.mem_map.1 hm
+        simp only at e1; subst e1
+        obtain ⟨j, q', a', hq', -, hk, -⟩ := binds_mem (n := n) (viewArgEnt G) ps args hm'
+        exact hn.1 (by rw [(key_inj hk).2]; exact List.mem_map.2 ⟨q', List.mem_of_getElem? hq', rfl⟩)
+
+theorem callSt_views (hn : (f.params.map (·.name)).Nodup) (k : String) :
+    (callSt p ρ G f c).views[k]? = ((viewBinds G.next f (c.args.map (Arg.ren p ρ)) G).lookup k).or G.views[k]? :=
+  foldl_insert_get _ _ (viewBinds_keys hn) k
+
+/-- A call from the store it starts from leaves the caller's views alone. -/
+theorem callSt_vcall (h : VCall (callSt p ρ G f c) G' ∧ (callSt p ρ G f c).next < G'.next) : VCall G G' := by
+  refine (((VStep.of_eq (S := fun k => ∃ y, k = key G.next y) (G := G)
+    (G' := addPtrs (ptrBinds G.next f (c.args.map (Arg.ren p ρ))) G) rfl (Nat.le_refl _)).trans
+    (addViews_step fun k hk => viewBinds_key hk)).trans (h.1.mono fun _ e => e.elim)).drop ?_
+  rintro k ⟨y, rfl⟩
+  exact ⟨fun hk => hk.ne_key rfl, ⟨G.next, y, rfl, h.2⟩⟩
+
+theorem callSt_views_old (hn : (f.params.map (·.name)).Nodup) (hk : Keyed k G.next) :
+    (callSt p ρ G f c).views[k]? = G.views[k]? := by
+  rw [callSt_views hn, lookup_none fun hm => by
+    obtain ⟨y, e⟩ := viewBinds_key hm
+    exact hk.ne_key e]
+  rfl
 
 theorem callSt_get (hn : (f.params.map (·.name)).Nodup) (k : String) :
     (callSt p ρ G f c).ptrs[k]? = ((ptrBinds G.next f (c.args.map (Arg.ren p ρ))).lookup k).or G.ptrs[k]? :=
@@ -2445,13 +2527,46 @@ theorem refCap_once {c : Call} (hcap : exclusiveCaps c.args = true) {j j' : Nat}
   simp only [beq_iff_eq] at h1
   exact names_once _ h1 ha ha' (refCap_names hx) hx'
 
+/-- A view entry of the call's store at the new frame: a variable's entry, passed at a position
+of a `let` parameter of view type. -/
+theorem callSt_vnew (hn : (f.params.map (·.name)).Nodup) (hcl : G.views[key G.next y]? = none)
+    (h : (callSt p ρ G f c).views[key G.next y]? = some e) :
+    ∃ (j : Nat) (q : Param) (k : Conv) (w : String), f.params[j]? = some q ∧ c.args[j]? = some (.val k (.var w)) ∧
+      q.name = y ∧ q.viewLet = true ∧ G.views[rn p ρ w]? = some e := by
+  rw [callSt_views hn, hcl] at h
+  cases hl : (viewBinds G.next f (c.args.map (Arg.ren p ρ)) G).lookup (key G.next y) with
+  | none => rw [hl] at h; cases h
+  | some e' =>
+    rw [hl] at h; cases h
+    obtain ⟨j, q, a', h1, h2, h3, h4⟩ := binds_mem (viewArgEnt G) f.params _ (lookup_mem hl)
+    rw [List.getElem?_map] at h2
+    cases ha : c.args[j]? with
+    | none => rw [ha] at h2; cases h2
+    | some a =>
+      rw [ha] at h2; cases h2
+      cases a with
+      | val k b =>
+        cases b with
+        | var w =>
+          simp only [Arg.ren, Atom.ren, viewArgEnt] at h4
+          split at h4
+          · exact ⟨j, q, k, w, h1, ha, (key_inj h3).2.symm, by assumption, h4⟩
+          · cases h4
+        | _ => simp [Arg.ren, Atom.ren, viewArgEnt] at h4
+      | _ => simp [Arg.ren, viewArgEnt] at h4
+
+/-- A view's source is no variable the frame may write. -/
+theorem Inv.src_ne (hw : p.nul w = false) (he : G.views[ρ w]? = some e) (hv : ¬VMark p ρ G x) : e.1 ≠ ρ x :=
+  fun ex => hv (.inr ⟨w, e, hw, he, ex⟩)
+
 /-- What a direct call's store holds before the callee is entered. -/
 theorem call_pre (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
     (hf : p.fns[c.callee]? = some f) (hk : Kept p ρ G (fun x => c.noWrite x))
     (he : evalArgs p c.args st = .ok vs st) :
     TgtOk f vs (c.args.map fun a => a.inoutVar?.map ρ) (callSt p ρ G f c) ∧
       PClean (callSt p ρ G f c) (G.next + 1) ∧
-      EntOk f vs (c.args.map fun a => a.inoutVar?.map ρ) (callSt p ρ G f c) := by
+      EntOk f vs (c.args.map fun a => a.inoutVar?.map ρ) (callSt p ρ G f c) ∧
+      VEntOk f vs (c.args.map fun a => a.inoutVar?.map ρ) (callSt p ρ G f c) := by
   obtain ⟨hargs, -, hcap, -, -⟩ := Call.clean_fn hc hv hf
   have hall := (evalArgs_inv he).2
   have hn := Fn.clean_nodup (hp.fns _ _ hf)
@@ -2469,10 +2584,38 @@ theorem call_pre (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = 
     cases he'
     obtain ⟨x, hx, rfl⟩ := capLocs_mem hm
     exact ⟨j, q, _, caps, x, hq, hy, ha, hx, rfl⟩
-  refine ⟨⟨ht.conv, ht.val, ht.nodup, fun k hm => ?_, ht.vclean, ht.vnoent⟩, ⟨fun k hk' => ?_, fun k z hpz => ?_⟩,
-    ⟨fun y g ls e => ?_, fun y z hpz hm => ?_, fun y y' z h1 h2 => ?_, fun y g ls e => ?_, fun y z hpz => ?_⟩⟩
+  have hvold : ∀ k, Keyed k G.next → (callSt p ρ G f c).views[k]? = G.views[k]? := fun k hk => callSt_views_old hn hk
+  have hvcl : ∀ y, G.views[key G.next y]? = none := fun y => by
+    cases e : G.views[key G.next y]?
+    · rfl
+    · exact ((h.inv.vclean _ (by rw [e]; rfl)).ne_key rfl).elim
+  -- a view entry of the new frame: a variable's entry, not a nullary variant
+  have hvn : ∀ y e, (callSt p ρ G f c).views[key G.next y]? = some e →
+      ∃ (j : Nat) (q : Param) (k : Conv) (w : String), f.params[j]? = some q ∧ c.args[j]? = some (.val k (.var w)) ∧
+        q.name = y ∧ q.viewLet = true ∧ p.nul w = false ∧ G.views[ρ w]? = some e := fun y e he => by
+    obtain ⟨j, q, k, w, hq, ha, hy, hvl, hw⟩ := callSt_vnew hn (hvcl y) he
+    cases hwn : p.nul w
+    · rw [rn_of hwn] at hw; exact ⟨j, q, k, w, hq, ha, hy, hvl, hwn, hw⟩
+    · rw [rn_nul hwn] at hw
+      have := (h.inv.vclean w (by rw [hw]; rfl)).nul hp; rw [hwn] at this; cases this
+  -- so its source is no variable the call writes
+  have hvw : ∀ y e, (callSt p ρ G f c).views[key G.next y]? = some e → ∀ x ∈ c.args.flatMap Arg.writes,
+      e.1 ≠ ρ x := fun y e he x hx => by
+    obtain ⟨j, q, k, w, -, -, -, -, hw, hwe⟩ := hvn y e he
+    exact Inv.src_ne hw hwe (hk.vnone (write_nnul hargs hx) (noWrite_writes hx))
+  refine ⟨⟨ht.conv, ht.val, ht.nodup, fun k hm => ?_, fun k hk' => ?_, fun k hm => ?_⟩, ⟨fun k hk' => ?_, fun k z hpz => ?_⟩,
+    ⟨fun y g ls e => ?_, fun y z hpz hm => ?_, fun y y' z h1 h2 => ?_, fun y g ls e => ?_, fun y z hpz => ?_⟩,
+    ⟨fun y e he => ?_, fun y e he => ?_⟩⟩
   · obtain ⟨x, hx, rfl⟩ := mem_tgt hm
     rw [hold _ (h.inv.range x (inoutVar_clean hargs hx))]; exact ht.noent _ hm
+  · rw [callSt_views hn] at hk'
+    cases hl : (viewBinds G.next f (c.args.map (Arg.ren p ρ)) G).lookup k with
+    | some e =>
+      obtain ⟨y, rfl⟩ := viewBinds_key (List.mem_map.2 ⟨_, lookup_mem hl, rfl⟩)
+      exact ⟨G.next, y, rfl, Nat.lt_succ_self _⟩
+    | none => rw [hl] at hk'; exact ht.vclean k (by simpa using hk')
+  · obtain ⟨x, hx, rfl⟩ := mem_tgt hm
+    rw [hvold _ (h.inv.range x (inoutVar_clean hargs hx))]; exact ht.vnoent _ hm
   · rw [callSt_get hn] at hk'
     cases hl : (ptrBinds G.next f (c.args.map (Arg.ren p ρ))).lookup k with
     | some e =>
@@ -2534,7 +2677,27 @@ theorem call_pre (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = 
       h.inv.inj x y (hrc _ (List.mem_of_getElem? ha) x hx).1 (hrc _ (List.mem_of_getElem? ha) y hy).1 e
   · obtain ⟨j, q, g, caps, x, -, -, ha, hx, rfl⟩ := hpt y z hpz
     have hxn := (hrc _ (List.mem_of_getElem? ha) x hx).1
+    rw [hvold _ (h.inv.range x hxn)]
     exact VMark.none (hk.vnone hxn (noWrite_writes (refCap_writes (List.mem_of_getElem? ha) hx)))
+  · obtain ⟨j, q, k, w, hq, ha, hy, hvl, hw, hwe⟩ := hvn y e he
+    obtain ⟨s, h1, h2, h3, h4⟩ := h.inv.vsync w hw e hwe
+    obtain ⟨v, hv1, hv2⟩ := All2.get hall ha
+    have hkq : k = q.conv := by
+      obtain ⟨q', hq', hh⟩ := All2.get (Call.clean_conv hc hv hf) ha
+      rw [hq] at hq'; cases hq'; simpa [Arg.convOk] using hh
+    have hlet : q.conv = .let_ := by simp only [Param.viewLet, Bool.and_eq_true, beq_iff_eq] at hvl; exact hvl.1
+    refine ⟨j, q, hq, hy, hvl, by simp [List.getElem?_map, ha, Arg.inoutVar?, hkq, hlet], s, h1, h2, h3, ?_⟩
+    rw [hv1]
+    have := atomValue_var_inv (show atomValue p (.var w) st = .ok v st from hv2) hw
+    rw [h.env w, rn_of hw, h4] at this
+    rw [Option.some.injEq] at this; rw [this]
+  · obtain ⟨j, q, k, w, -, -, -, -, hw, hwe⟩ := hvn y e he
+    obtain ⟨s, h1, -⟩ := h.inv.vsync w hw e hwe
+    refine ⟨h.inv.clean _ (by rw [h1]; rfl), fun hm => ?_, fun y' hpz => ?_⟩
+    · obtain ⟨x, hx, ex⟩ := mem_tgt hm
+      exact hvw y e he x (mem_writes hx) ex.symm
+    · obtain ⟨j, q, g, caps, x, -, -, ha, hx, ex⟩ := hpt y' e.1 hpz
+      exact hvw y e he x (refCap_writes (List.mem_of_getElem? ha) hx) ex
 
 /-- The caller's side of a direct call: given the final values the callee hands back, the
 write-back keeps the caller's frame related. -/
@@ -2817,28 +2980,46 @@ theorem nodup_get_inj : ∀ {l : List α} {i j : Nat} {a : α}, l.Nodup → l[i]
 theorem fr_none {ns : List String} {ts : List (Option String)} {j n : Nat} {y : String} (hn : ns.Nodup) (hj : ns[j]? = some y) (ht : ts[j]? = some none) : fr n ns ts y = key n y := by
   unfold fr; rw [zip_lookup_get hn hj, ht]; rfl
 
-/-- No variable of a frame just entered has a view entry. -/
-theorem enter_vnone (ht : TgtOk f args tgt G) (x : String) : G.views[frameRen f tgt G.next x]? = none := by
-  rw [frameRen_eq]
-  rcases fr_cases G.next (f.params.map (·.name)) tgt x with ⟨k, hm, e1, -⟩ | e1 <;> rw [e1]
-  · exact ht.vnoent k hm
-  · cases e : G.views[key G.next x]?
-    · rfl
-    · exact ((ht.vclean _ (by rw [e]; rfl)).ne_key rfl).elim
+/-- A variable of a frame just entered with a view entry is a `let` parameter of view type at a
+location of the frame's own: the entry is one the call recorded (4.5). -/
+theorem enter_view (ht : TgtOk f args tgt G) (hv : VEntOk f args tgt G)
+    (h : G.views[frameRen f tgt G.next x]? = some e) :
+    frameRen f tgt G.next x = key G.next x ∧ ∃ (j : Nat) (q : Param), f.params[j]? = some q ∧ q.name = x ∧
+      q.viewLet = true := by
+  rw [frameRen_eq] at h ⊢
+  rcases fr_cases G.next (f.params.map (·.name)) tgt x with ⟨k, hm, e1, -⟩ | e1 <;> rw [e1] at h ⊢
+  · rw [ht.vnoent k hm] at h; cases h
+  · obtain ⟨j, q, hq, hy, hvl, -⟩ := hv.ent x e h
+    exact ⟨rfl, j, q, hq, hy, hvl⟩
 
-/-- So none is a view in use or a source. -/
-theorem enter_nomark (ht : TgtOk f args tgt G) (x : String) :
-    ¬VMark p (frameRen f tgt G.next) (enter f tgt args G) x := by
-  rintro (h | ⟨y, e, -, he, -⟩)
-  · have : (enter f tgt args G).views[frameRen f tgt G.next x]? = none := enter_vnone ht x
-    rw [this] at h; cases h
-  · have : (enter f tgt args G).views[frameRen f tgt G.next y]? = none := enter_vnone ht y
-    rw [this] at he; cases he
+/-- Its source is no variable of the frame. -/
+theorem enter_src (ht : TgtOk f args tgt G) (hv : VEntOk f args tgt G)
+    (h : G.views[frameRen f tgt G.next x]? = some e) (y : String) : e.1 ≠ frameRen f tgt G.next y := by
+  obtain ⟨e1, -⟩ := enter_view ht hv h
+  rw [e1] at h
+  obtain ⟨hk, ht', -⟩ := hv.src x e h
+  rw [frameRen_eq]
+  rcases fr_cases G.next (f.params.map (·.name)) tgt y with ⟨k, hm, e2, -⟩ | e2 <;> rw [e2]
+  · exact fun e => ht' (e ▸ hm)
+  · exact hk.ne_key
+
+/-- So a variable of a frame just entered that is a view in use or a source is a `let` parameter
+of view type, which a clean function keeps; this holds while the frame's entries stay. -/
+theorem enter_mark (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hv : VEntOk f args tgt G)
+    (hG : ∀ y, p.nul y = false → G'.views[frameRen f tgt G.next y]? = G.views[frameRen f tgt G.next y]?)
+    (hx : p.nul x = false) (hm : VMark p (frameRen f tgt G.next) G' x) : f.keeps x = true := by
+  rcases hm with h | ⟨y, e, hy, he, e1⟩
+  · obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h
+    rw [hG x hx] at he
+    obtain ⟨-, j, q, hq, rfl, hvl⟩ := enter_view ht hv he
+    exact Fn.clean_viewLet hf (List.mem_of_getElem? hq) hvl
+  · rw [hG y hy] at he
+    exact (enter_src ht hv he x e1).elim
 
 /-- Entering a function: the copy semantics' fresh frame and the store with the new frame agree
 through the frame's renaming. -/
 theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hc : Clean G)
-    (hpc : PClean G (G.next + 1)) (hen : EntOk f args tgt G) (ho : st.out = G.out) :
+    (hpc : PClean G (G.next + 1)) (hen : EntOk f args tgt G) (hve : VEntOk f args tgt G) (ho : st.out = G.out) :
     Rel p (frameRen f tgt G.next) (frame f args st) (enter f tgt args G) := by
   have hnd := Fn.clean_nodup hf
   have hpos : ∀ x, x ∈ f.params.map (·.name) → p.nul x = false := fun x hx => by
@@ -2887,11 +3068,10 @@ theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G
     fun x z ⟨g, ls, e, hm⟩ => by
     have e' : G.ptrs[frameRen f tgt G.next x]? = some (g, ls) := e
     rw [hkey x _ e'] at e'; exact ⟨g, ls, e', hm⟩
-  have hvn := enter_vnone (args := args) ht
   refine ⟨ho, henv, hnul, ⟨fun x _ => ?_, fun x y _ _ e => ?_, fun z hz => ?_,
     ⟨fun k hk => hpc.keys k hk, fun k z hz => ?_⟩, fun x hx => ?_, fun x y z hx hy h1 => ?_,
-    fun x y z hx hy h1 h2 => ?_, fun x g ls hx e => ?_, fun k hk => (ht.vclean k hk).mono (Nat.le_succ _),
-    fun x _ e he => ?_, fun x e _ he => ?_, fun x z _ hz => hen.vnone x z (hpt x z hz)⟩⟩
+    fun x y z hx hy h1 h2 => ?_, fun x g ls hx e => ?_, ht.vclean,
+    fun x hx e he => ?_, fun x e _ he => ?_, fun x z _ hz => hen.vnone x z (hpt x z hz)⟩⟩
   · rw [frameRen_eq]
     show Keyed _ (G.next + 1)
     rcases fr_cases G.next (f.params.map (·.name)) tgt x with ⟨k, hm, e1, -⟩ | e1 <;> rw [e1]
@@ -2929,9 +3109,21 @@ theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G
     rw [hkey x _ e'] at e'
     exact hen.nodup x g ls e'
   · have he' : G.views[frameRen f tgt G.next x]? = some e := he
-    rw [hvn] at he'; cases he'
+    obtain ⟨e1, -⟩ := enter_view ht hve he'
+    rw [e1] at he'
+    obtain ⟨j, q, hq, hy, -, -, s, h1, h2, h3, h4⟩ := hve.ent x e he'
+    refine ⟨s, by rw [hold _ (hve.src x e he').1]; exact h1, h2, h3, ?_⟩
+    rw [← rn_of (p := p) (ρ := frameRen f tgt G.next) hx, ← henv x, hframe, ← hy,
+      zip_lookup_get (j := j) hnd (by simp [List.getElem?_map, hq]), h4]
   · have he' : G.views[frameRen f tgt G.next x]? = some e := he
-    rw [hvn] at he'; cases he'
+    refine .inr ⟨?_, fun y _ => ⟨enter_src ht hve he' y, fun hpz => ?_⟩⟩
+    · obtain ⟨e1, -⟩ := enter_view ht hve he'
+      rw [e1] at he'
+      exact (hve.src x e he').1.mono (Nat.le_succ _)
+    · have := hpt y _ hpz
+      obtain ⟨e1, -⟩ := enter_view ht hve he'
+      rw [e1] at he'
+      exact (hve.src x e he').2.2 y this
 
 /-! ## Calls: leaving the callee -/
 
@@ -2954,10 +3146,12 @@ structure Frame (f : Fn) (tgt : List (Option String)) (G0 G : St) : Prop where
     q.name = y ∧ q.conv = .inout ∧ tgt[j]? = some none ∧ f.keeps y = true
 
 /-- What the frame's views are as its body ends: no target is a view, and every variable that is
-a view in use or a source is a name of the views the body makes. -/
+a view in use or a source is a name of the views the body makes or a parameter the function keeps
+(a `let` parameter of view type passed a view, 4.5). -/
 structure VFrame (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 G : St) : Prop where
   tnone : ∀ k, some k ∈ tgt → G.views[k]? = none
-  mark : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x → x ∈ vnames (Block.vlets f.body)
+  mark : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x →
+    x ∈ vnames (Block.vlets f.body) ∨ f.keeps x = true
 
 theorem Frame.step (h : Frame f tgt G0 G) : Step tgt G0 G :=
   ⟨Nat.le_of_lt h.next, h.grow, h.keep, h.clean, h.pclean, fun k hk => h.pkeep k (hk.mono (Nat.le_succ _))⟩
@@ -2989,11 +3183,12 @@ theorem Frame.keeps (h : Frame f tgt G0 G) (he : (G.ptrs[frameRen f tgt G0.next 
     obtain ⟨j, q, -, rfl, -, -, hk⟩ := h.ent _ _ _ e
     exact hk
 
-/-- Where no variable is a view or a source, the frame's entries and views are kept by what keeps
-the parameters the function keeps. -/
-theorem Frame.kept (h : Frame f tgt G0 G) (hv : ∀ x, p.nul x = false → ¬VMark p (frameRen f tgt G0.next) G x) :
+/-- Where every view in use or source is a parameter the function keeps, the frame's entries and
+views are kept by what keeps the parameters the function keeps. -/
+theorem Frame.kept (h : Frame f tgt G0 G)
+    (hv : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x → f.keeps x = true) :
     Kept p (frameRen f tgt G0.next) G (fun x => f.keeps x) :=
-  fun x hx he => he.elim h.keeps fun he => (hv x hx he).elim
+  fun x hx he => he.elim h.keeps (hv x hx)
 
 /-- With no variable's location holding an entry, the frame has no entries. -/
 theorem Frame.noEnt (hf : f.clean p = true) (h : Frame f tgt G0 G) (hn : NoEnt p (frameRen f tgt G0.next) G) :
@@ -3022,10 +3217,10 @@ theorem frame_lookup : ∀ {ps : List Param} {as : List Value}, as.length = ps.l
   | _ :: _, [], hl, _ => by simp at hl
 
 theorem enter_frame (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hc : Clean G)
-    (hpc : PClean G (G.next + 1)) (hen : EntOk f args tgt G)
+    (hpc : PClean G (G.next + 1)) (hen : EntOk f args tgt G) (hve : VEntOk f args tgt G)
     (hl : args.length = f.params.length) (ho : st.out = G.out) :
     Frame f tgt G (enter f tgt args G) := by
-  have hr := enter_rel (st := st) hp hf ht hc hpc hen ho
+  have hr := enter_rel (st := st) hp hf ht hc hpc hen hve ho
   have hnd := Fn.clean_nodup hf
   have hk : ∀ k, some k ∈ tgt → Keyed k G.next := fun k hm => by
     obtain ⟨a, -, hr⟩ := All2.mem_right ht.val hm; exact (hr k rfl).1
@@ -3359,7 +3554,7 @@ def OStrong : Option Sig → Prop
 def MInvoke (p : Prog) (saved : Env) (f : Fn) (args : List Value) (st : St)
     (r : Res (Value × List (Option Value))) : Prop :=
   ∀ tgt G, Good p → f.clean p = true → TgtOk f args tgt G → Clean G → PClean G (G.next + 1) →
-    EntOk f args tgt G → st.out = G.out →
+    EntOk f args tgt G → VEntOk f args tgt G → st.out = G.out →
     ∃ r', Ref.InvokeLoop p tgt f args G r' ∧ CallRel saved (f.params.map (·.name)) tgt G r r'
 
 def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
@@ -4086,7 +4281,7 @@ theorem tgtOk_clos {f : Fn} {cv vs : List Value} {ls : List (Option String)} (hp
     · exact ((hL.loc i _ hi').1.ne_key hj').elim
     · exact ((hL.loc j _ hj').1.ne_key rfl).elim
     · exact take_names hfc hq hq' (key_inj hj').2
-  refine ⟨?_, ?_, ?_, ?_, fun k hk => (h.inv.vclean k hk).mono (Nat.le_succ _), ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, fun k hk => (h.inv.vclean k hk).mono (by show G.next ≤ G.next + 1 + 1; omega), ?_⟩
   · have hc1 : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) (f.params.take cv.length)
         (capTargets G.next f cv.length ls) := All2.of_get (htk.trans htl.symm) fun i q t hq ht hs => by
       cases t with
@@ -4263,7 +4458,7 @@ theorem Step.invEx {ex ts : List (Option String)} {x : String} {v : Value} (h : 
     fun y y' z hy hy' h1 => h.pdisj y y' z hy hy' (hp y z hy h1),
     fun y y' z hy hy' h1 h2 => h.pinj y y' z hy hy' (hp y z hy h1) (hp y' z hy' h2),
     fun y g ls hy e => h.pnodup y g ls hy (by rw [← hm.prho y hy]; exact e),
-    fun k hk => ?_, fun y hy e he => ?_, fun y e hy he => h.vsrc y e hy (by rw [← hv.keep (h.range y hy)]; exact he),
+    fun k hk => ?_, fun y hy e he => ?_, fun y e hy he => (h.vsrc y e hy (by rw [← hv.keep (h.range y hy)]; exact he)).imp id hm.foreign,
     fun y z hy hz => by
       have hz' := hp y z hy hz
       show G'.views[z]? = none
@@ -4293,13 +4488,14 @@ theorem Step.invEx {ex ts : List (Option String)} {x : String} {v : Value} (h : 
   · change G'.views[ρ y]? = some e at he
     rw [hv.keep (h.range y hy)] at he
     obtain ⟨s, h1, h2, h3, h4⟩ := h.vsync y hy e he
-    obtain ⟨y', hy', e1⟩ := h.vsrc y e hy he
     refine ⟨s, ?_, h2, h3, ?_⟩
     · show (G'.env.insert (ρ x) v)[e.1]? = _
-      rw [getElem?_insert_env, if_neg (fun e' => hxv (.inr ⟨y, e, hy, he, e'.symm⟩)), e1,
-        hkeep _ (h.range y' hy') (fun hpx => h.pdisj x y' (ρ y') hx hy' hpx rfl)
+      rw [getElem?_insert_env, if_neg (fun e' => hxv (.inr ⟨y, e, hy, he, e'.symm⟩))]
+      rcases h.vsrc y e hy he with ⟨y', hy', e1⟩ | hF
+      · rw [e1, hkeep _ (h.range y' hy') (fun hpx => h.pdisj x y' (ρ y') hx hy' hpx rfl)
           fun x' hx' ex hf => hf.2 (.inr ⟨y, e, hy, he, by rw [e1, ex]⟩), ← e1]
-      exact h1
+        exact h1
+      · rw [hkeep _ hF.1 (hF.2 x hx).2 fun x' hx' ex _ => hF.ne hx' ex]; exact h1
     · show (G'.env.insert (ρ x) v)[ρ y]? = _
       rw [getElem?_insert_env, if_neg (fun e' => hxv (.inl (by rw [e', he]; rfl))),
         hkeep _ (h.range y hy) (fun hpx => h.pdisj x y (ρ y) hx hy hpx rfl)
@@ -4571,10 +4767,11 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
     obtain ⟨r', h4, hr⟩ := ih _ (capAlloc f cv (ptrsAt G (ρ c.callee)) G) hp (hp.fns _ _ hf)
       (tgtOk_clos hp h hc hv hk (hp.fns _ _ hf) hL hl e1) h.inv.clean.capAlloc
       (h.inv.pclean.capAlloc (by show G.next ≤ G.next + 1 + 1; omega))
-      (EntOk.none (h.inv.pclean.capAlloc (Nat.le_succ _))) h.out
+      (EntOk.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
+      (VEntOk.none fun k hk => (h.inv.vclean k hk).mono (Nat.le_succ _)) h.out
     obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv hk hx hcl hl hr (g := g)
       (VStep.trans (VStep.of_eq (G := G) (G' := capAlloc f cv (ptrsAt G (ρ c.callee)) G) rfl (Nat.le_succ _))
-        (views_invokeLoop h4 hp (hp.fns _ _ hf)))
+        (views_invokeLoop h4 hp (hp.fns _ _ hf)).1)
     have h5 := Ref.CallFn.clos (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
       ((closFn_ren (p := p) (ρ := ρ) c.args).trans h3)
       (by rw [show (Call.ren p ρ c).args = c.args.map (Arg.ren p ρ) from rfl,
@@ -4589,11 +4786,11 @@ theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = fa
     MCall p st c (r.catchThen (failHandler c f) (callRet c)) := fun ρ G hp h hk hc => by
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
   · cases h1
-    obtain ⟨ht, hpc, hen⟩ := call_pre hp h hc hv h3 hk e1
-    obtain ⟨r', h4, hr⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen h.out
+    obtain ⟨ht, hpc, hen, hve⟩ := call_pre hp h hc hv h3 hk e1
+    obtain ⟨r', h4, hr⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen hve h.out
     refine ⟨r', .fn e2 hv (by rw [builtin_ren hv]; exact h2) (by rw [Call.ren_callee hv]; exact h3)
       (by rw [targets_eq hp hc hv h3]; exact h4),
-      call_sim hp h hc hv h3 hk e1 hr (VStep.trans (VStep.of_vk ⟨rfl, rfl⟩) (views_invokeLoop h4 hp (hp.fns _ _ h3))),
+      call_sim hp h hc hv h3 hk e1 hr (callSt_vcall (views_invokeLoop h4 hp (hp.fns _ _ h3))),
       callRes_noBec hr.noBec⟩
   · cases h1
 
@@ -4856,24 +5053,25 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p ρ st G)
             simp only [Rhs.ren] at h1
             obtain ⟨rfl, s0, hs0, hlo, hhi, rfl⟩ := view_val hz' (h.inv.nnul hp hzn) (h.inv.vsync z hzn)
               (fun vs he => viewArgs_eq hp h.inv he) h1 hE
-            obtain ⟨h1', -⟩ := hs
+            obtain ⟨h1', hmo⟩ := hs
             cases r1 with
             | err => simp only [RRel] at h1'
             | ok a st1 =>
               obtain ⟨rfl, hr⟩ := h1'
-              obtain ⟨y, hy, hyx, he1⟩ : ∃ y, p.nul y = false ∧ y ≠ x ∧ e1.1 = ρ y := by
+              have hmo := hmo trivial
+              obtain ⟨hy, hne⟩ : ((∃ y, p.nul y = false ∧ e1.1 = ρ y) ∨ Foreign p ρ t' e1.1) ∧ e1.1 ≠ ρ x := by
                 rcases viewEntry_src hz' hE with h' | ⟨e', h', h''⟩
-                · exact ⟨z, hzn, fun e => hxz e.symm, h'⟩
-                · obtain ⟨y', hy', hy1⟩ := h.inv.vsrc z e' hzn h'
-                  refine ⟨y', hy', fun e => hfx.2 (.inr ⟨z, e', hzn, h', ?_⟩), h''.symm.trans hy1⟩
-                  rw [hy1, e]
-              have hne : e1.1 ≠ ρ x := fun e => hyx (h.inv.inj y x hy hx (he1.symm.trans e))
+                · exact ⟨.inl ⟨z, hzn, h'⟩, fun e => hxz (h.inv.inj z x hzn hx (h'.symm.trans e)).symm⟩
+                · refine ⟨?_, fun e => hfx.2 (.inr ⟨z, e', hzn, h', h''.trans e⟩)⟩
+                  rcases h.inv.vsrc z e' hzn h' with ⟨y', hy', hy1⟩ | hF
+                  · exact .inl ⟨y', hy', h''.symm.trans hy1⟩
+                  · exact .inr (h'' ▸ hmo.foreign hF)
               have hl := letTail_sim hp hr (.bind x) (.str (sub s0 e1.2.1 e1.2.2)) fun y hy hyn =>
                 hk.free hy (hP y hyn)
               simp only [Pat.ren, rn_of hx, letTail_bind hx, letTail_bind (h.inv.nnul hp hx)] at hl
               simp only [Res.andThen, letTail_bind hx, letTail_bind (h.inv.nnul hp hx), Res.record]
               obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
-              have hi := hr2.inv.view (e := e1) hx hy he1 (s := s0)
+              have hi := hr2.inv.view (e := e1) hx hy (s := s0)
                 (by
                   show (Std.HashMap.insert _ (ρ x) _)[e1.1]? = _
                   rw [getElem?_insert_env, if_neg (fun e => hne e.symm)]; exact hs0) hlo hhi
@@ -5164,7 +5362,9 @@ theorem Frame.keptEns (hf : f.clean p = true) (h : Frame f tgt G0 G) (hv : VFram
     Kept p (frameRen f tgt G0.next) G (fun x => f.ensures.all (Rhs.noWrite x)) := fun x hx he => by
   rcases he with he | he
   · exact Fn.keeps_ens (h.keeps he)
-  · exact (Fn.clean_views hf).2.2.2.1 x (hv.mark x hx he)
+  · rcases hv.mark x hx he with h' | h'
+    · exact (Fn.clean_views hf).2.2.2.1 x h'
+    · exact Fn.keeps_ens h'
 
 /-- The arguments of a `become` sit at the targets of the call it replaces. -/
 theorem bec_tgt {s : St} {m : Nat} : ∀ (ps : List Param) (ts : List (Option String)) (gargs : List Value)
@@ -5198,7 +5398,8 @@ theorem bec_tgt {s : St} {m : Nat} : ∀ (ps : List Param) (ts : List (Option St
 
 /-- The frame's views as its body ends: the `requires` clauses make none and the body makes only
 its own. -/
-theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hi : Inv p (frameRen f tgt G.next) t)
+theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hve : VEntOk f args tgt G)
+    (hi : Inv p (frameRen f tgt G.next) t)
     (hie : Inv p (frameRen f tgt G.next) (enter f tgt args G)) (hv1 : VCall (enter f tgt args G) t)
     (hv2 : FStep ((Block.vlets f.body).map (rn2 p (frameRen f tgt G.next))) t G') : VFrame p f tgt G G' where
   tnone k hk := by
@@ -5217,20 +5418,17 @@ theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hi : Inv 
       · exact (hS.1 (hkk.mono (Nat.le_trans (Nat.le_succ _) hv1.1))).elim
   mark x hx hm := by
     rcases VMark.step hi hv2 (fun w hw => (Fn.clean_views hf).1 w hw) hx hm with h | h
-    · have hn : ∀ y, p.nul y = false → t.views[frameRen f tgt G.next y]? = none := fun y hy =>
-        (hv1.keep (hie.range y hy)).trans (enter_vnone ht y)
-      rcases h with h | ⟨y, e, hy, he, -⟩
-      · rw [hn x hx] at h; cases h
-      · rw [hn y hy] at he; cases he
-    · exact h
+    · exact .inr (enter_mark hf ht hve (fun y hy => hv1.keep (hie.range y hy)) hx h)
+    · exact .inl h
 
 theorem sim_invokeLoop_requiresErr (_ : YanCore.CheckAll p (frame f args st) f.requires (.err e s))
     (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args st (abort f saved e s) :=
-  fun tgt G hp hf ht hc hpc hen ho => by
+  fun tgt G hp hf ht hc hpc hen hve ho => by
   obtain ⟨hreq, -, -⟩ := fnClean_parts hf
-  have hr := enter_rel hp hf ht hc hpc hen ho
-  have hF := enter_frame hp hf ht hc hpc hen (ht.val.length.trans ht.conv.length.symm) ho
-  obtain ⟨r1, h1, hs1⟩ := ih _ _ hp hr ((hF.kept fun x _ => enter_nomark ht x).imp fun x hx => Fn.keeps_req hx) hreq
+  have hr := enter_rel hp hf ht hc hpc hen hve ho
+  have hF := enter_frame hp hf ht hc hpc hen hve (ht.val.length.trans ht.conv.length.symm) ho
+  obtain ⟨r1, h1, hs1⟩ := ih _ _ hp hr ((hF.kept fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx).imp
+    fun x hx => Fn.keeps_req hx) hreq
   obtain ⟨hsig, hout, hstr⟩ := hs1.parts
   cases r1 with
   | ok => exact hsig.elim
@@ -5242,11 +5440,11 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
     (_ : YanCore.ExecBlock p s f.body r) (_ : YanCore.AfterBody p saved f r.sig r.st r')
     (ih1 : MCheck p (frame f args st) f.requires (.ok () s)) (ih2 : MBlock p s f.body r)
     (ih3 : MAfter p saved f r.sig r.st r') : MInvoke p saved f args st r' :=
-  fun tgt G hp hf ht hc hpc hen ho => by
+  fun tgt G hp hf ht hc hpc hen hve ho => by
   obtain ⟨hreq, -, hbody⟩ := fnClean_parts hf
-  have hr := enter_rel hp hf ht hc hpc hen ho
-  have hF := enter_frame hp hf ht hc hpc hen (ht.val.length.trans ht.conv.length.symm) ho
-  have hK := hF.kept (p := p) fun x _ => enter_nomark ht x
+  have hr := enter_rel hp hf ht hc hpc hen hve ho
+  have hF := enter_frame hp hf ht hc hpc hen hve (ht.val.length.trans ht.conv.length.symm) ho
+  have hK := hF.kept (p := p) fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx
   obtain ⟨r1, h1, hs1⟩ := ih1 _ _ hp hr (hK.imp fun x hx => Fn.keeps_req hx) hreq
   obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv
   have hv1 : VCall (enter f tgt args G) t := views_checkAll h1 hp
@@ -5256,7 +5454,7 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
     have := views_execBlock h2 hp; rwa [vlets_ren_block] at this
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r'', h3, hcr⟩ := ih3 tgt G rb.st rb.sig hp hf ht.conv ht.nodup hsig hout
-    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hrt.inv hr.inv hv1 hv2⟩)
+    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv hr.inv hv1 hv2⟩)
     (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2)
   exact ⟨r'', .body h1 h2 h3, hcr⟩
 
@@ -5276,8 +5474,9 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
       (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
     have hne : ∀ k, some k ∈ tgt → G.ptrs[k]? = none := fun k hk => by
       rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
-    obtain ⟨r', h2, hcr⟩ := ih tgt G hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, hr.inv.vclean, hV.tnone⟩ hF.clean
-      (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) ho
+    obtain ⟨r', h2, hcr⟩ := ih tgt G hp (hp.fns g g' h1)
+      ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
+      (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
     exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK)⟩
 
 theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
@@ -5303,7 +5502,8 @@ theorem sim_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
   subst e1
   obtain ⟨hr, hF, hV⟩ := hst (by rcases h1 with rfl | ⟨v, rfl⟩ <;> simp [OStrong, Sig.weak])
   have hx := out_nnul hf
-  have hvo : ¬VMark p (frameRen f tgt G0.next) G "out" := fun hm => (Fn.clean_views hf).2.2.2.2 (hV.mark _ hx hm)
+  have hvo : ¬VMark p (frameRen f tgt G0.next) G "out" := fun hm => (hV.mark _ hx hm).elim
+    (Fn.clean_views hf).2.2.2.2 fun h' => by simp [Fn.keeps] at h'
   have hn : G.ptrs[frameRen f tgt G0.next "out"]? = none := by
     cases e : G.ptrs[frameRen f tgt G0.next "out"]?
     · rfl
@@ -5406,7 +5606,7 @@ theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', Runs
   | noMain hf => exact ⟨_, .noMain hf, OutcomeRel.refl _⟩
   | main hf h =>
     obtain ⟨r', h', hr⟩ := sim_invokeLoop h _ {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty pclean_empty
-      (EntOk.none pclean_empty) rfl
+      (EntOk.none pclean_empty) (VEntOk.none fun k hk => by simp at hk) rfl
     exact ⟨_, .main hf h', outcome_rel hr⟩
 
 theorem good_of_typeOk (h : m.typeOk = true) (hc : m.clean = true) : Good (Prog.ofModule m) := by

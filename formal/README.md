@@ -105,9 +105,13 @@ std.text.view(let t)` records x's entry, `slice_clamped` of a view composes its 
 `of_view`, `char_count` and `slice_clamped` read a view argument through the table, at the source's
 current value. `Fn.viewsClean` keeps a view and its source bound once, never written after the view
 is made (no assignment, `inout` or capture by reference, no rebinding by a pattern, join point or
-`become`), with no view made in a loop, join point or `par` body or named by a parameter. A
-function of the module is passed a view's chars, as the copy semantics passes them. T2 and `t2_equiv` hold on modules that pass it: `Inv.vsync` says
-each entry's location holds the slice of its source's current value. Next come views across calls
-and from returns, then the caller's borrow (`from`, 4.5, with exclusivity, 4.3). Then phases 3 and
+`become`), with no view made in a loop, join point or `par` body or named by a parameter.
+T2 and `t2_equiv` hold on modules that pass it: `Inv.vsync` says each entry's location holds the
+slice of its source's current value. The second part, views across calls, is in two steps (#3027).
+The first is in (#3031): a direct call that passes a view to a `let` parameter of type `StrView`
+records the view's entry at the parameter, so the callee reads the caller's source through the
+table; the callee keeps such a parameter (`Fn.viewsClean`), and `Inv.vsrc` admits a source in an
+older frame that the callee's variables cannot reach. Next come views returned through `from`
+(#3032), then the caller's borrow (#3028, `from`, 4.5, with exclusivity, 4.3). Then phases 3 and
 4 add T3 to T5 of the study. A
 proof with `sorry` never merges.
