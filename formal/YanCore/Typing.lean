@@ -44,7 +44,9 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   `out` or a nullary variant; once a view is made, no later statement, join point of its block or
   `ensures` clause binds, assigns, passes `inout`, captures by reference or `become`s the view or
   its source; no loop, join point or `par` body makes a view, and no view is a parameter
-  (`Block.clean`, `Block.jpsKeep`, `Fn.viewsClean`);
+  (`Block.clean`, `Block.jpsKeep`, `Fn.viewsClean`). This is stricter than the caller's borrow
+  (`Block.borrowKeeps`, E402), which lets a source be written after the last use of its views
+  (#3043); views made in a loop body are #3035;
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
@@ -795,5 +797,163 @@ reference; one that captures by reference goes only to a parameter its callee ke
 a function of the module, and its by-reference captures are named once among the call's
 arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
 def Module.clean (m : Module) : Bool := m.fns.all (·.clean (Prog.ofModule m))
+
+/-! ### The caller's borrow (4.5 with 4.3)
+
+A view borrows its sources until its last use: the caller of a function that returns a view
+`from` some parameters treats the variables it passed there as borrowed until the result's last
+use, and a view made by `std.text.view` or `slice_clamped` borrows its argument the same way. A
+source is not written, passed `inout` or `sink`, moved, or rebound while the view, or a view
+made from it or a copy of it, is still to be read (E402). After that last read it may be. The
+check is on syntax: `Block.borrowKeeps` reads "still to be read" as "named by a later statement",
+so a view named in a loop is in use for the whole loop. -/
+
+def Atom.names : Atom → List String
+  | .var x => [x]
+  | _ => []
+
+/-- The variables a place names: its root and its index variables. -/
+def Place.names (pl : Place) : List String :=
+  pl.root :: pl.path.flatMap fun
+    | .index a => Atom.names a
+    | _ => []
+
+/-- The variables a call names: the closure variable it calls through, and its arguments. -/
+def Call.names (c : Call) : List String :=
+  (if c.viaVar then [c.callee] else []) ++ c.args.flatMap Arg.names
+
+def Rhs.names : Rhs → List String
+  | .atom a => Atom.names a
+  | .call c | .prop c | .try_ c => Call.names c
+  | .ctor _ fs => fs.flatMap fun f => Atom.names f.2
+  | .tuple xs => xs.flatMap Atom.names
+  | .proj pl | .copy pl | .move pl => Place.names pl
+  | .closure _ caps => caps.map (·.2)
+
+mutual
+/-- Every variable a statement names, nested blocks included: read, written or bound. -/
+def Stmt.names : Stmt → List String
+  | .let_ _ pat _ r => Pat.names pat ++ Rhs.names r
+  | .assign pl r => Place.names pl ++ Rhs.names r
+  | .if_ c t e => Atom.names c ++ Block.names t ++ Block.names e
+  | .match_ a arms => Atom.names a ++ Stmt.namesArms arms
+  | .loop _ b => Block.names b
+  | .break_ _ v => (v.map Atom.names).getD []
+  | .jp _ ps b => ps.map (·.1) ++ Block.names b
+  | .jump _ as => as.flatMap Atom.names
+  | .ret a | .fail a => Atom.names a
+  | .become c => Call.names c
+  | .par bs => Stmt.namesBranches bs
+  | .assert r | .rhs r => Rhs.names r
+  | .continue_ _ | .unreachable => []
+
+def Block.names : Block → List String
+  | [] => []
+  | s :: ss => Stmt.names s ++ Block.names ss
+
+def Stmt.namesArms : List (Pat × Block) → List String
+  | [] => []
+  | (q, b) :: rest => Pat.names q ++ Block.names b ++ Stmt.namesArms rest
+
+def Stmt.namesBranches : List Block → List String
+  | [] => []
+  | b :: bs => Block.names b ++ Stmt.namesBranches bs
+end
+
+/-- The variable an argument passes `sink`, which leaves the caller. -/
+def Arg.sinkVar? : Arg → Option String
+  | .val .sink (.var x) => some x
+  | _ => none
+
+def Rhs.noMove (x : String) : Rhs → Bool
+  | .call c | .prop c | .try_ c => !(c.args.filterMap Arg.sinkVar?).contains x
+  | .move pl => pl.root != x
+  | _ => true
+
+mutual
+/-- No statement moves `x` out: by `move`, or by passing it `sink`. -/
+def Stmt.noMove (x : String) : Stmt → Bool
+  | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => Rhs.noMove x r
+  | .if_ _ t e => Block.noMove x t && Block.noMove x e
+  | .match_ _ arms => Stmt.noMoveArms x arms
+  | .loop _ b | .jp _ _ b => Block.noMove x b
+  | .become c => Rhs.noMove x (.call c)
+  | .par bs => Stmt.noMoveBranches x bs
+  | _ => true
+
+def Block.noMove (x : String) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.noMove x s && Block.noMove x ss
+
+def Stmt.noMoveArms (x : String) : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.noMove x b && Stmt.noMoveArms x rest
+
+def Stmt.noMoveBranches (x : String) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.noMove x b && Stmt.noMoveBranches x bs
+end
+
+/-- A statement that leaves `y` as it is: it neither writes `y` (`Stmt.noWrite`) nor moves it. -/
+def Stmt.keepsSrc (y : String) (s : Stmt) : Bool := Stmt.noWrite y s && Stmt.noMove y s
+
+/-- No join point writes or moves `y`. -/
+def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bool :=
+  jps.all fun j => j.2.1.all (· != y) && Block.noWrite y j.2.2 && Block.noMove y j.2.2
+
+/-- The variables the value of a right-hand side borrows (4.5): those of `Rhs.viewSrcs`, also
+through `?` and `try`, whose results carry the view. -/
+def Rhs.borrowSrcs (p : Prog) : Rhs → List String
+  | .prop c | .try_ c => Rhs.viewSrcs p (.call c)
+  | r => Rhs.viewSrcs p r
+
+/-- The variable a right-hand side copies whole, if any: a copy of a view borrows what the view
+borrows. -/
+def Rhs.copyOf? : Rhs → Option String
+  | .atom (.var v) | .proj ⟨v, []⟩ | .copy ⟨v, []⟩ | .move ⟨v, []⟩ => some v
+  | _ => none
+
+/-- The variables a statement binds or assigns to a value that carries a borrow of one of `C`:
+a view made from one of `C`, or a copy of one. -/
+def Stmt.carries (p : Prog) (C : List String) : Stmt → List String
+  | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
+    if (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList).any (· ∈ C) then [w] else []
+  | _ => []
+
+mutual
+/-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
+(views of `y`, and the views and copies made from them as `ss` runs) is still to be read by a
+later statement or by `later`, the names read after `ss`. The last statement that reads one of
+them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
+last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
+side, which reads the view, has run. -/
+def Block.borrowKeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
+  | [] => true
+  | t :: ts =>
+    if (Block.names ts ++ later).any (· ∈ C ++ Stmt.carries p C t) then
+      Stmt.keepsSrc y t && Block.borrowKeeps p later (C ++ Stmt.carries p C t) y ts
+    else Stmt.borrowLast p later C y t
+
+/-- The statement that reads a name of `C` last keeps `y` until its own last read. -/
+def Stmt.borrowLast (p : Prog) (later C : List String) (y : String) : Stmt → Bool
+  | .if_ a t e =>
+    if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.if_ a t e)
+    else Block.borrowKeeps p later C y t && Block.borrowKeeps p later C y e
+  | .match_ a arms =>
+    if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.match_ a arms)
+    else Stmt.borrowLastArms p later C y arms
+  | .let_ m pat t r =>
+    if (Rhs.names r).any (· ∈ C) then Rhs.noWrite y r && Rhs.noMove y r
+    else !(Pat.names pat).any (· ∈ C) || Stmt.keepsSrc y (.let_ m pat t r)
+  | .assign pl r =>
+    if (Place.names pl).any (· ∈ C) then Stmt.keepsSrc y (.assign pl r)
+    else !(Rhs.names r).any (· ∈ C) || (Rhs.noWrite y r && Rhs.noMove y r)
+  | s => !(Stmt.names s).any (· ∈ C) || Stmt.keepsSrc y s
+
+def Stmt.borrowLastArms (p : Prog) (later C : List String) (y : String) : List (Pat × Block) → Bool
+  | [] => true
+  | (q, b) :: rest =>
+    !(Pat.names q).contains y && Block.borrowKeeps p later C y b && Stmt.borrowLastArms p later C y rest
+end
 
 end YanCore

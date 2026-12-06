@@ -12,7 +12,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Step.lean` | one step of each interpreter function, in the form the rules use |
 | `YanCore/Equiv.lean` | the semantics equals the interpreter (`invokeLoop_equiv`, `runsTo_of_runMainN`, `runMainN_of_runsTo`) and is deterministic (`RunsTo.det`) |
 | `YanCore/Check.lean` | the E602 check: recursion needs `decreases` in a module with contracts |
-| `YanCore/Views.lean` | the view rules of 4.5 (E414): `from` names `let` parameters, a returned view borrows only what its `from` clause names, and no view is stored where it escapes |
+| `YanCore/Views.lean` | the view rules of 4.5 (E414): `from` names `let` parameters, a returned view borrows only what its `from` clause names, and no view is stored where it escapes; and the caller's borrow (E402, 4.5 with 4.3): no source is written or moved while a view of it is still to be read |
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment; a view is an entry of `St.views`, its source's location and a char range, read through the table |
@@ -20,7 +20,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/RefRet.lean` | the entry a `ret` hands back under each reference judgment: a body that ends with `ret` hands back the entry of a variable it returns, which holds the value (`rets_execBlock`) |
 | `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps, and `Fn.viewsClean` for views within a frame) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
-| `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker and the view rules |
+| `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker, the view rules and the caller's borrow |
 | `drt.py` | differential testing against `yan run` |
 
 ## Use
@@ -28,7 +28,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 ```
 cd formal && lake build                       # needs elan; lean-toolchain pins the version
 cargo build --release -p yan-cli
-uv run python formal/drt.py cases             # conformance/yir/run on both
+uv run python formal/drt.py cases             # conformance/yir/run on both, then the borrow probes
 uv run python formal/drt.py gen --count 1000 --seed 1 --keep /tmp/drt
 uv run python formal/drt.py gen --count 300 --seed 1 --typecheck   # programs the T1 checker accepts
 ```
@@ -39,7 +39,8 @@ functions, self or mutual, with `decreases` (E602 when it is left out of a modul
 contract-free modules recurse without it). The model checks E602 before it runs, as `yan run` does (R901).
 `ensures` clauses are emitted by default; `--no-ensures` turns them off. Each program also makes
 string views: a `Str`, views of it, slices of them with `std.str_slices.slice_clamped`, a choice
-between two views returned `from` both, and the chosen view's chars and their count. Under
+between two views returned `from` both, and the chosen view's chars and their count; half the
+time the `Str` is a `var` written after the views' last use, as the caller's borrow allows. Under
 `--typecheck` the programs slice nothing, since the checker gives a slice bound (`Option[i64]`) no
 type. Each prints branch markers and residues of its values, so
 two runs agree only if they took the same path and computed the same numbers. A program either side
@@ -121,6 +122,16 @@ returned view's entry with its value (`St.rview`), a direct call keeps it only w
 parameter borrows its source (`retEntry`), and the caller's `let` records it at `x` (`callEntry`).
 T2 shows the entry handed back is in sync: the returned variable holds the value (`RetIn`, from
 `YanCore.RefRet`), its source is the caller's, which the `ensures` clauses cannot write
-(`retSync_ret`), so `x` holds the slice of the source's current value (`let_call_sim`). Next comes
-the caller's borrow (#3028, `from`, 4.5, with exclusivity, 4.3). Then phases 3 and 4 add T3 to T5
-of the study. A proof with `sorry` never merges.
+(`retSync_ret`), so `x` holds the slice of the source's current value (`let_call_sim`). The third
+part is the caller's borrow (#3028, 4.5 with exclusivity, 4.3), in two steps. The first is in
+(#3042): a view borrows its sources until its last use, so no source is written, passed `inout`
+or `sink`, moved or rebound while the view, a view made from it or a copy of it is still to be
+read, and after that it may be (`Block.borrowKeeps`). The source of `let x = g(...)`, where `g`
+returns a view, is what the call passes at `g`'s `from` positions. `yancore check` reports a break
+as E402 (`Module.borrowOk`), and `drt.py cases` checks it on probes that write a source before
+and after its view's last use. A block that never writes or moves a source keeps every borrow of
+it (`borrowKeeps_of_keeps`), so `Module.clean`, which writes no source once a view of it is made,
+is the strict case. The second step (#3043) relaxes `Module.clean` to the borrow and proves T2 for
+it: once a source is written, the entries of its dead views are out of sync, so `Inv.vsync` will
+hold only for views still to be read. Views made in a loop body come after (#3035). Then phases 3
+and 4 add T3 to T5 of the study. A proof with `sorry` never merges.
