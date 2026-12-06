@@ -1,0 +1,42 @@
+# spec: 17.2
+# rows: R1399
+# note: `math.FpClass` and `math.Round` name the std sums through their module in a type annotation, and `case math.PositiveZero():` names a variant through its module in a pattern, as `math.NearestEven()` does in an expression; each was E017 (#2913 item 2)
+# stdout:
+# pz nz other 1 3
+def name(c: math.FpClass) -> str:
+    match c:
+        case math.PositiveZero():
+            return "pz"
+        case NegativeZero():
+            return "nz"
+        case math.SignalingNan():
+            return "nan"
+        case QuietNan():
+            return "nan"
+        case math.NegativeInfinity():
+            return "other"
+        case NegativeNormal():
+            return "other"
+        case math.NegativeSubnormal():
+            return "other"
+        case PositiveSubnormal():
+            return "other"
+        case math.PositiveNormal():
+            return "other"
+        case PositiveInfinity():
+            return "other"
+
+def mode(r: math.Round) -> int:
+    match r:
+        case math.NearestEven():
+            return 1
+        case Up():
+            return 2
+        case math.Down():
+            return 3
+        case TowardZero():
+            return 4
+
+pub def main() uses io:
+    k: math.FpClass = math.fp_class(-0.0)
+    io.print(f"{name(math.fp_class(0.0))} {name(k)} {name(math.fp_class(1.0))} {mode(math.NearestEven())} {mode(math.Down())}")

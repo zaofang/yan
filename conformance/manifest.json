@@ -15184,6 +15184,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/math_fp_class_qualified.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1399"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "pz nz other 1 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/math_fsum.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16133,6 +16148,39 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/sum_int8_overflow_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "9.3"
+   ],
+   "rows": [
+    "R6 R382"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "before\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/std/sum_sized_int_range.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "9.3",
+    "17.3"
+   ],
+   "rows": [
+    "R6 R382 R511 R936"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "18446744073709551001 18446744073709551001 18446744073709551001\n18446744073709551614\n127 127\n18446744073709551000 18446744073709551001\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/text_and_list_additions.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16436,6 +16484,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/c_string_local.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "12.1",
+    "13.1"
+   ],
+   "rows": [
+    "R1329"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/char_at_past_end_names_index.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16624,6 +16688,20 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/abs_unsigned.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "255 0 4294967295 18446744073709551615 340282366920938463463374607431768211455\n18446744073709551614 127\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/types/bits_layout_evolve.yag",
    "kind": "run",
    "milestone": "M1",
@@ -16717,6 +16795,19 @@
    "flags": [],
    "expect": [],
    "stdout": "1 4 16 8\n1 4 4 8\n12 4 4 8\n5 1 1\n16 16\n8 8\n16 8\n4 2\n8 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/match_sized_int_literal.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "five max other\nseven max\nmax zero\nmax five\nmax five other\n",
    "exit": 0
   },
   {
@@ -24686,6 +24777,22 @@
    "flags": [],
    "expect": [],
    "stdout": "c1\nc7\n12\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/c_string_locals.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "15.1"
+   ],
+   "rows": [
+    "R1329"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 5 -42\n0 7\n1 2\n",
    "exit": 0
   },
   {

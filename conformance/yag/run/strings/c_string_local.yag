@@ -1,0 +1,13 @@
+# spec: 12.1, 13.1
+# rows: R1329
+# note: a `c"..."` literal bound to a local, escapes included, is a `CStr` and runs; each was E201 `expected CStr, found Str` (#2823)
+# stdout:
+# ok
+def main() uses io:
+    s = c"abc"
+    t = c"a\tb\u{e9}"
+    u = c""
+    _ = s
+    _ = t
+    _ = u
+    io.print("ok")
