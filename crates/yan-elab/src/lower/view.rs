@@ -55,8 +55,51 @@ impl Lower<'_, '_, '_> {
             };
             args.push(let_arg(a));
         }
-        let c = call("std.view.slice_clamped", vec![et.targ()], args, at);
+        let c = call("std.slices.slice_clamped", vec![et.targ()], args, at);
         Ok((Rhs::Call(c), t))
+    }
+
+    /// A view `a` passed to a std function where a `list[T]` is expected (`sum`, `enumerate`,
+    /// `zip`, `reversed`, `list`) is passed as `copy` of the view (#2989): the std function only
+    /// reads the list or returns a new one, so it sees the same elements, as `.iter()` is
+    /// passed where an `iter[T]` is expected (R511). A user function's `list[T]` still takes no
+    /// view (#2986 D3).
+    pub(super) fn view_as_list(&mut self, want: &Ty, a: Atom, t: Ty, at: Span) -> (Atom, Ty) {
+        let (Ty::List(_), Ty::View(e)) = (want, &t) else {
+            return (a, t);
+        };
+        let e = (**e).clone();
+        let c = call("std.list.of_view", vec![e.targ()], vec![let_arg(a)], at);
+        let lt = Ty::List(Box::new(e));
+        (self.tmp(&lt, Rhs::Call(c), at), lt)
+    }
+
+    /// `x in v` of the view `v` (R494): the view's `contains`, a std body called as a method.
+    pub(super) fn view_contains(&mut self, v: Atom, x: Atom, xt: &Ty, at: Span) -> R<Rhs> {
+        let name = |me: &mut Self, a: Atom, t: &Ty| match a {
+            Atom::Name(n, _) => n,
+            a => {
+                let n = me.fresh("t");
+                me.bind(&n, false, t, Rhs::Atom(a), at, at);
+                n
+            }
+        };
+        let expr = |n: String| j::Expr {
+            kind: j::ExprKind::Name(n),
+            span: at,
+            paren: false,
+        };
+        let Atom::Name(vn, _) = v else {
+            unreachable!("a view is a name")
+        };
+        let xn = name(self, x, xt);
+        let arg = j::Arg {
+            name: None,
+            kind: j::ArgKind::Expr(expr(xn)),
+            span: at,
+        };
+        let (r, _, _) = self.method(&expr(vn), "contains", at, &[arg], at)?;
+        Ok(r)
     }
 
     /// `copy v` of the view at `p` with elements `e` (4.2): the owned list of copies.

@@ -155,7 +155,7 @@ impl Lower<'_, '_, '_> {
                 Ty::List(e) => (**e).clone(),
                 // A view iterates its elements in place, by index (4.5).
                 Ty::View(e) => {
-                    len_path = "std.view.len".to_owned();
+                    len_path = "std.slices.len".to_owned();
                     (**e).clone()
                 }
                 Ty::Coll("heap", _) => {

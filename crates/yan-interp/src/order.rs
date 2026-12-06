@@ -115,6 +115,7 @@ pub(crate) fn order(a: &Value, b: &Value) -> Result<Ordering, String> {
         (PlainTime(x), PlainTime(y)) => x.cmp(y),
         (PlainDateTime(x), PlainDateTime(y)) => x.cmp(y),
         (Tuple(xs), Tuple(ys)) | (List(xs), List(ys)) => return seq(xs, ys),
+        (View(xs), View(ys)) => return seq(xs.elems(), ys.elems()),
         // One record, or one variant: its fields in declaration order (Yan Core builds them so).
         (
             Data {

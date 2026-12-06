@@ -1,0 +1,22 @@
+# `std.slices` over `View[T]` (R494, #2989): `in` and `not in`, lexicographic `<` and `>` between
+# views at different starts, `index`, `bisect_left` and `bisect_right` (with and without `key=`,
+# positions counted from the view's start), `slice_exact`, `count`, `get`, `map`, `concat`,
+# `repeat`, and views passed to `sum`, `sorted`, `enumerate`, `min`, `max`, `zip`, `reversed`;
+# an exact slice past the view's own length panics `bounds` with the view's length.
+
+pub def main() uses io:
+    xs = [3, 1, 4, 1, 5, 9, 2, 6]
+    v: View[int] = xs
+    s = v[2:6]
+    print(f"{2 in v} {7 in v} {9 in s} {3 not in s}")
+    names = ["ann", "bo", "cy", "dee"]
+    w: View[str] = names
+    print(f"{'cy' in w} {'zz' in w[1:]} {w[1:3] < w[2:4]} {w[1:] > w} {w.index('dee')} {w[1:].index('dee')}")
+    srt = [1, 3, 3, 5, 8, 13]
+    u: View[int] = srt
+    print(f"{u.bisect_left(3)} {u.bisect_right(3)} {u[2:].bisect_left(5)} {u[2:].bisect_right(100)}")
+    print(f"{w.bisect_left(2, key=lambda t: len(t))} {w[1:].bisect_right(2, key=lambda t: len(t))}")
+    print(f"{s.slice_exact(1, 3)} {s.slice_exact(0, 0)} {sum(s)} {sorted(s)} {list(enumerate(s[1:3]))}")
+    print(f"{min(w)} {max(w)} {s.count(1)} {w.get(1)} {w.get(-1)} {w[1:].map(lambda t: len(t))}")
+    print(f"{s.concat(v[0:2])} {s[0:2].repeat(2)} {list(zip(s, w))} {reversed(w[0:2])}")
+    print(s.slice_exact(2, 5))

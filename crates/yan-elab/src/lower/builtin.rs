@@ -19,10 +19,15 @@ impl Lower<'_, '_, '_> {
                     self.mark_call(at, yan_surface::Mark::Function);
                 }
                 let (a, t) = self.atom(xs[0], None)?;
+                // `list(v)` and `sorted(v)` of a view are of the view's copy (#2989).
+                let (a, t) = match n {
+                    "list" | "sorted" => self.view_as_list(&Ty::List(Box::new(Ty::Err)), a, t, at),
+                    _ => (a, t),
+                };
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
-                    ("len", Ty::View(e)) => ("std.view.len", vec![e.targ()], Ty::Int),
+                    ("len", Ty::View(e)) => ("std.slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Dict(k, v)) => ("std.dict.len", vec![k.targ(), v.targ()], Ty::Int),
                     ("len", Ty::Coll(..)) => {

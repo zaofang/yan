@@ -200,8 +200,18 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_LIST_OF_VIEW, |a| {
         [View(run)] => List(run.elems().to_vec())
     }),
-    f!(STD_VIEW_LEN, |a| { [View(run)] => Int(run.len as i128) }),
-    f!(STD_VIEW_SLICE_CLAMPED, |a| {
+    f!(STD_SLICES_LEN, |a| { [View(run)] => Int(run.len as i128) }),
+    f!(STD_SLICES_SLICE_EXACT, |a| {
+        [View(run), Int(i), Int(j)] => match (usize::try_from(*i), usize::try_from(*j)) {
+            (Ok(i), Ok(j)) if i <= j && j <= run.len => View(crate::Run {
+                items: run.items.clone(),
+                start: run.start + i,
+                len: j - i,
+            }),
+            _ => return slice_out_of_range(*i, *j, run.len),
+        }
+    }),
+    f!(STD_SLICES_SLICE_CLAMPED, |a| {
         [View(run), lo, hi] => {
             let int = |v: &Value| match v {
                 Data { fields, .. } => match fields.first() {

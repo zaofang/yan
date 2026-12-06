@@ -285,9 +285,17 @@ pub fn describe(key: &str, fields: &[(&str, PanicOperand)]) -> (&'static str, St
         panic!("`{key}` is no panic kind of 8.3 and no site of yan_rt::panic_text::SITES");
     };
     let built = match kind {
-        "bounds" if key == kind => int(fields, "index")
-            .zip(int(fields, "length"))
-            .map(|(i, n)| index(i, n)),
+        // An index, or an exact slice's `start` and `stop` (R499).
+        "bounds" if key == kind => match int(fields, "index") {
+            Some(i) => int(fields, "length").map(|n| index(i, n)),
+            None => (|| {
+                Some(slice(
+                    int(fields, "start")?,
+                    int(fields, "stop")?,
+                    int(fields, "length")?,
+                ))
+            })(),
+        },
         "overflow" => Arith::of_key(key).and_then(|op| {
             let (a, b, t) = (int(fields, "left")?, int(fields, "right")?, ty(fields)?);
             Some(overflow(op, a, b, t))

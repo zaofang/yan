@@ -2,12 +2,13 @@ use super::*;
 
 impl Lower<'_, '_, '_> {
     /// Match arguments to parameters (14.1 Calls) and lower them in parameter order.
-    /// `None` when an arity error was reported.
+    /// `None` when an arity error was reported. `std` says the callee is a std function.
     pub(super) fn args(
         &mut self,
         ps: &[crate::P],
         recv: Option<&j::Expr>,
         args: &[j::Arg],
+        std: bool,
         at: Span,
     ) -> R<Option<Vec<Arg>>> {
         let mut slots: Vec<Option<Given>> = (0..ps.len()).map(|_| None).collect();
@@ -261,6 +262,11 @@ impl Lower<'_, '_, '_> {
                     .then_some(w);
                     let (a, t) = self.atom(e, w.as_ref())?;
                     let (a, t) = self.as_iter(&p.ty, a, t, sp)?;
+                    let (a, t) = if std {
+                        self.view_as_list(&p.ty, a, t, sp)
+                    } else {
+                        (a, t)
+                    };
                     let (r, t) = self.widen(Rhs::Atom(a), t, Some(&p.ty), sp)?;
                     let a = self.tmp(&t, r, sp);
                     self.expect(&t, &p.ty, sp);
@@ -333,8 +339,10 @@ impl Lower<'_, '_, '_> {
 
     /// A collection passed where `iter[T]` is wanted is passed as its `.iter()` (R511).
     pub(super) fn as_iter(&mut self, want: &Ty, a: Atom, t: Ty, sp: Span) -> R<(Atom, Ty)> {
-        let iterable = matches!(t, Ty::Str | Ty::List(_) | Ty::Set(_) | Ty::Dict(..))
-            || matches!(t, Ty::Coll(c, _) if c != "iter" && c != "heap");
+        let iterable = matches!(
+            t,
+            Ty::Str | Ty::List(_) | Ty::View(_) | Ty::Set(_) | Ty::Dict(..)
+        ) || matches!(t, Ty::Coll(c, _) if c != "iter" && c != "heap");
         let (Ty::Coll("iter", _), true, Atom::Name(n, _)) = (want, iterable, &a) else {
             return Ok((a, t));
         };

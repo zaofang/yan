@@ -144,7 +144,7 @@ impl Globals {
             match t {
                 t if t.is_float() => return true,
                 Ty::Tuple(ts) => return ts.iter().all(|t| self.implements(t, b, scope)),
-                Ty::List(e) => return self.implements(e, b, scope),
+                Ty::List(e) | Ty::View(e) => return self.implements(e, b, scope),
                 t if self.implements(t, "Ord", scope) => return true,
                 _ => {}
             }
@@ -173,7 +173,7 @@ impl Globals {
             Ty::Tuple(ts) if matches!(b, "Eq" | "Ord" | "Hash") => {
                 ts.iter().all(|t| self.implements(t, b, scope))
             }
-            Ty::List(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b, scope),
+            Ty::List(t) | Ty::View(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b, scope),
             Ty::Coll("bytes", _) => matches!(b, "Eq" | "Ord" | "Hash"),
             Ty::Coll("bytearray", _) => b == "Eq",
             Ty::Coll("Secret", ts) if b == "Eq" => self.implements(&ts[0], b, scope),

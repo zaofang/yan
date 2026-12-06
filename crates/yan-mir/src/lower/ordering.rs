@@ -361,6 +361,22 @@ impl<'a, 'm> Fn<'a, 'm> {
         right: bool,
         key: Option<&(Vec<Operand>, Shape)>,
     ) -> R<Operand> {
+        let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
+        self.bisect_in(name, l, (Operand::Int(0), n), e, x, right, key)
+    }
+
+    /// `bisect` over the slots `from..to` of the list block `l`; the position is the block's.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn bisect_in(
+        &mut self,
+        name: &str,
+        l: Operand,
+        (from, to): (Operand, Operand),
+        e: &Shape,
+        x: Vec<Operand>,
+        right: bool,
+        key: Option<&(Vec<Operand>, Shape)>,
+    ) -> R<Operand> {
         // `x` and the compared values have the key's shape when there is a key function.
         let ke = key.map_or(e, |(_, ks)| ks);
         let mut schema = String::new();
@@ -369,12 +385,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         let schema = self.lit(&schema);
         let (lo, hi) = (self.local(I64), self.local(I64));
-        self.emit(Inst::Copy {
-            dst: lo,
-            src: Operand::Int(0),
-        });
-        let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
-        self.emit(Inst::Copy { dst: hi, src: n });
+        self.emit(Inst::Copy { dst: lo, src: from });
+        self.emit(Inst::Copy { dst: hi, src: to });
         let head = self.block_new();
         self.goto(head);
         let done = self.scalar_op(

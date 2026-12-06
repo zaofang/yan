@@ -1,0 +1,107 @@
+"""std.slices: methods on `View[T]` (4.5, R494). A view is a read-only borrow of a contiguous run
+of a list's elements: it owns nothing, copying one copies where it points, and its elements stay
+in its source. `v[i]` reads element `i` and panics with kind `bounds` outside `0 <= i < v.len()`.
+The methods carry `list`'s names and meanings over the borrowed run; none copies the run unless
+it returns a list."""
+
+@intrinsic
+@since("1.0")
+pub def len[T](self: View[T]) -> int: ...
+
+# What `v[start:stop]` lowers to (R286). A view is contiguous, so it has no step.
+@intrinsic
+@since("1.0")
+pub def slice_clamped[T](self: View[T], start: int | None, stop: int | None) -> View[T] from self: ...
+
+# R499 over a view: panics with `bounds` unless `0 <= start <= stop <= len`.
+@intrinsic
+@since("1.0")
+pub def slice_exact[T](self: View[T], start: int, stop: int) -> View[T] from self: ...
+
+@intrinsic
+@since("1.0")
+pub def bisect_left[T, K: TotalOrd](self: View[T], x: K, key: Callable[[T], K] | None = None) -> int: ...
+
+@intrinsic
+@since("1.0")
+pub def bisect_right[T, K: TotalOrd](self: View[T], x: K, key: Callable[[T], K] | None = None) -> int: ...
+
+@since("1.0")
+pub def get[T](self: View[T], i: int) -> T | None:
+    """Element `i`, or `None` outside `0 <= i < len`."""
+    if i < 0 or i >= self.len():
+        return None
+    return self[i]
+
+@since("1.0")
+pub def index[T: Eq](self: View[T], x: T) -> int | None:
+    """The first position of an element equal to `x`, counted from the view's start."""
+    i = 0
+    for y in self:
+        if y == x:
+            return i
+        i += 1
+    return None
+
+@since("1.0")
+pub def contains[T: Eq](self: View[T], x: T) -> bool:
+    for y in self:
+        if y == x:
+            return True
+    return False
+
+@since("1.0")
+pub def count[T: Eq](self: View[T], x: T) -> int:
+    """How many elements equal `x` (Python's `list.count`)."""
+    n = 0
+    for y in self:
+        if y == x:
+            n += 1
+    return n
+
+@since("1.0")
+pub def map[T, U](self: View[T], f: Callable[[T], U]) -> list[U]:
+    out: list[U] = []
+    for x in self:
+        out.append(f(x))
+    return out
+
+@since("1.0")
+pub def filter[T](self: View[T], keep: Callable[[T], bool]) -> list[T]:
+    out: list[T] = []
+    for x in self:
+        if keep(x):
+            out.append(x.copy())
+    return out
+
+@since("1.0")
+pub def fold[T, A](self: View[T], init: A, f: Callable[[A, T], A]) -> A:
+    acc = init
+    for x in self:
+        acc = f(acc, x)
+    return acc
+
+@since("1.0")
+pub def concat[T](self: View[T], other: View[T]) -> list[T]:
+    """A new list of copies of this view's elements, then `other`'s."""
+    out = self.copy()
+    for x in other:
+        out.append(x.copy())
+    return out
+
+@since("1.0")
+pub def repeat[T](self: View[T], n: int) -> list[T]:
+    """A new list of `n` copies of the view's run, empty for `n <= 0`."""
+    out: list[T] = []
+    k = 0
+    while k < n:
+        for x in self:
+            out.append(x.copy())
+        k += 1
+    return out
+
+# An iterator over the elements, as `list.iter` over a borrowed list; `x` passed where an
+# `iter[T]` is expected is this call (R511).
+@intrinsic
+@since("1.0")
+pub def iter[T](self: View[T]) -> iter[T]: ...

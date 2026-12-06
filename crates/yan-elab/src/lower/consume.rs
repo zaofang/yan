@@ -226,18 +226,19 @@ impl Lower<'_, '_, '_> {
             // A one-character literal on the left takes the element type, so the container goes first.
             let (x, xt, c, ct) = if a_lit {
                 let (c, ct) = self.atom(b, None)?;
-                let (x, xt) = self.atom(a, in_elem(&ct).as_ref())?;
+                let (x, xt) = self.atom(a, view_or_in_elem(&ct).as_ref())?;
                 (x, xt, c, ct)
             } else {
                 let (x, xt) = self.atom(a, None)?;
                 let (c, ct) = self.atom(b, None)?;
                 (x, xt, c, ct)
             };
-            if let Some(e) = in_elem(&ct) {
+            if let Some(e) = view_or_in_elem(&ct) {
                 self.expect(&xt, &e, a.span);
             }
             let (path, targs) = match &ct {
                 Ty::List(e) => ("std.list.contains".to_owned(), vec![e.targ()]),
+                Ty::View(e) => ("std.slices.contains".to_owned(), vec![e.targ()]),
                 Ty::Set(e) => ("std.set.contains".to_owned(), vec![e.targ()]),
                 Ty::Dict(k, v) => ("std.dict.contains_key".to_owned(), vec![k.targ(), v.targ()]),
                 Ty::Coll(n, _) if *n != "heap" => {
@@ -260,7 +261,10 @@ impl Lower<'_, '_, '_> {
                     return Ok((Rhs::Atom(x), Ty::Err));
                 }
             };
-            let r = Rhs::Call(call(&path, targs, vec![let_arg(c), let_arg(x)], at));
+            let r = match &ct {
+                Ty::View(_) => self.view_contains(c, x, &xt, at)?,
+                _ => Rhs::Call(call(&path, targs, vec![let_arg(c), let_arg(x)], at)),
+            };
             if op == "in" {
                 return Ok((r, Ty::Bool));
             }
@@ -381,5 +385,13 @@ impl Lower<'_, '_, '_> {
             None => call(&format!("std.cmp.{name}"), vec![tx.targ()], args, at),
         };
         Ok((Rhs::Call(c), Ty::Bool))
+    }
+}
+
+/// The element type `x in c` compares with: a view's element, or `in_elem`'s.
+fn view_or_in_elem(ct: &Ty) -> Option<Ty> {
+    match ct {
+        Ty::View(e) => Some((**e).clone()),
+        t => in_elem(t),
     }
 }
