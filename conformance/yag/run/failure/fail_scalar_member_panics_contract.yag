@@ -1,0 +1,26 @@
+# spec: 8.1, 8.3, 9.4
+# rows: R1111
+# note: a `str` member of a fail type admits no record or variant, so the `Timeout` of `recv` is outside `Cancelled | str` and every backend panics contract; the interpreter let it pass (#2734 item 2, decision #2726)
+# stdout:
+# start
+# exit: 101
+
+def second(var rx: Receiver[int]) -> int fail Cancelled | str:
+    v = rx.recv()?
+    match v:
+        case Some(x):
+            return x
+        case None:
+            return 0
+
+def probe(var rx: Receiver[int]) -> str fail Timeout uses time:
+    with time = virtual(time.now()):
+        with timeout(1 * s):
+            r = second(&rx) else e -> -1
+            return f"second {r}"
+
+def main() uses io, time:
+    tx, rx = Channel[int](1)
+    print("start")
+    r = probe(&rx) else e -> "timeout"
+    print(r)
