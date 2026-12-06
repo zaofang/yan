@@ -1,0 +1,1310 @@
+import YanCore.Ref
+
+/-! Views in the reference semantics (formal core, phase 2, T2, 4.5).
+
+What `YanCore.T2` and `YanCore.T2Back` need of the view table `St.views`, proved of
+`YanCore.Ref` alone. A call changes no entry at a location of an older frame (`VStep`): the
+entries it records are at its own frame's locations, since no view of a clean function is a
+parameter. Within a frame, a run of some text changes only the entries at the views the text
+makes, and each entry it records points at a view or source of the text or at the source of an
+entry it found (`FStep`, `VNew`). -/
+
+namespace YanCore.Ref
+
+open M
+
+/-! ## The program -/
+
+/-- What T2 needs of a program: no nullary variant is named like a location, and every function
+is clean. -/
+structure Good (p : Prog) : Prop where
+  nul_head : ∀ x, p.nul x = true → x.data.head? ≠ some '\x00'
+  fns : ∀ (g : String) (f : Fn), p.fns[g]? = some f → f.clean p = true
+
+/-! ## Locations -/
+
+variable {p : Prog} {ρ : String → String} {st G G' G'' : St}
+
+theorem rep_inj : ∀ (m n : Nat) (a b : List Char),
+    List.replicate m 'a' ++ '\x00' :: a = List.replicate n 'a' ++ '\x00' :: b → m = n ∧ a = b
+  | 0, 0, _, _, h => by simp at h; exact ⟨rfl, h⟩
+  | 0, _ + 1, _, _, h => by simp [List.replicate_succ] at h
+  | _ + 1, 0, _, _, h => by simp [List.replicate_succ] at h
+  | m + 1, n + 1, a, b, h => by
+    simp only [List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
+    obtain ⟨h1, h2⟩ := rep_inj m n a b h
+    exact ⟨by rw [h1], h2⟩
+
+theorem key_inj (h : key m x = key n y) : m = n ∧ x = y := by
+  have h' := congrArg String.data h
+  simp only [key, List.cons.injEq, true_and] at h'
+  obtain ⟨h1, h2⟩ := rep_inj m n _ _ h'
+  refine ⟨h1, ?_⟩
+  cases x; cases y; simp_all
+
+theorem nul_key (hp : Good p) : p.nul (key m y) = false := by
+  cases h : p.nul (key m y)
+  · rfl
+  · exact absurd rfl (hp.nul_head _ h)
+
+def Keyed (z : String) (n : Nat) : Prop := ∃ m y, z = key m y ∧ m < n
+
+theorem Keyed.mono (h : Keyed z n) (hn : n ≤ n') : Keyed z n' :=
+  let ⟨m, y, e, hm⟩ := h; ⟨m, y, e, by omega⟩
+
+theorem Keyed.ne_key (h : Keyed z n) : z ≠ key n y := fun e => by
+  obtain ⟨m, y', rfl, hm⟩ := h
+  have := (key_inj e).1; omega
+
+theorem Keyed.nul (hp : Good p) (h : Keyed z n) : p.nul z = false := by
+  obtain ⟨m, y, rfl, -⟩ := h; exact nul_key hp
+
+theorem rn_nul (h : p.nul x = true) : rn p ρ x = x := by simp [rn, h]
+theorem rn_of (h : p.nul x = false) : rn p ρ x = ρ x := by simp [rn, h]
+
+theorem lookup_cons' (k x : String) (b : β) (l : List (String × β)) :
+    ((k, b) :: l).lookup x = if x = k then some b else l.lookup x := by
+  simp only [List.lookup]
+  cases h : x == k <;> simp_all
+
+theorem lookup_none : ∀ {l : List (String × β)} {x : String}, x ∉ l.map Prod.fst → l.lookup x = none
+  | [], _, _ => rfl
+  | (k, b) :: l, x, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [lookup_cons', if_neg h.1, lookup_none h.2]
+
+
+/-- A signal no rule catches. -/
+def _root_.YanCore.Sig.weak : Sig → Bool
+  | .panic _ | .unsupported _ | .outOfFuel => true
+  | _ => false
+
+/-- Both results come from states that agree on the output, and change nothing else. -/
+def ROut (r r' : Res α) (s t : St) : Prop :=
+  (∃ a o, r = .ok a { s with out := o } ∧ r' = .ok a { t with out := o }) ∨
+    (∃ e o, e.weak = true ∧ r = .err e { s with out := o } ∧ r' = .err e { t with out := o })
+
+/-- An action whose result and output depend on the output alone. -/
+def OutOnly (m : M α) : Prop := ∀ s t : St, s.out = t.out → ROut (m s) (m t) s t
+
+theorem OutOnly.pure (a : α) : OutOnly (Pure.pure a : M α) := fun s t h =>
+  .inl ⟨a, s.out, by simp, by simp [h]⟩
+
+theorem OutOnly.throw (e : Sig) (he : e.weak = true) : OutOnly (MonadExcept.throw e : M α) :=
+  fun s t h => .inr ⟨e, s.out, he, by simp, by simp [h]⟩
+
+theorem OutOnly.ite {c : Prop} [Decidable c] {a b : M α} (ha : OutOnly a) (hb : OutOnly b) :
+    OutOnly (if c then a else b) := by split <;> assumption
+
+theorem OutOnly.print (x : String) :
+    OutOnly (α := Value) (do
+      modify fun st : St => { st with out := st.out.push x }
+      return .unit) := fun s t h =>
+  .inl ⟨.unit, s.out.push x, by simp, by simp [h]⟩
+
+theorem strOp_outOnly : OutOnly (strOp name vs) := by
+  unfold strOp
+  repeat' split
+  all_goals (try dsimp only)
+  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
+
+theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
+  unfold intrinsic at h
+  dsimp only at h
+  by_cases hs : strName name = true
+  · repeat' split at h
+    all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
+    all_goals subst h
+    all_goals first | exact strOp_outOnly | (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
+  repeat' split at h
+  all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
+  all_goals subst h
+  all_goals (try dsimp only)
+  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
+
+theorem builtin_outOnly (h : builtin c vs = some act) : OutOnly act := by
+  unfold builtin at h
+  split at h
+  · simp only [Option.some.injEq] at h; subst h
+    split
+    · exact OutOnly.print _
+    · exact OutOnly.throw _ rfl
+  · exact intrinsic_outOnly h
+
+
+theorem lookup_mem : ∀ {l : List (String × β)} {x : String} {b : β}, l.lookup x = some b → (x, b) ∈ l
+  | [], _, _, h => by cases h
+  | (k, c) :: l, x, b, h => by
+    rw [lookup_cons'] at h
+    split at h
+    · cases h; subst_vars; simp
+    · exact List.mem_cons_of_mem _ (lookup_mem h)
+
+theorem closFn_some (h : closFn p g k args = some f) :
+    p.fns[g]? = some f ∧ k + args.length = f.params.length := by
+  unfold closFn at h
+  cases e : p.fns[g]? with
+  | none => rw [e] at h; cases h
+  | some f' =>
+    rw [e, Option.filter_some] at h
+    split at h
+    · cases h; rename_i hl; exact ⟨rfl, by simpa using hl⟩
+    · cases h
+
+/-! ## Actions that keep the view table -/
+
+/-- An action that leaves the view table and the frame counter as they were. -/
+def VK (m : M α) : Prop := ∀ s, (m s).st.views = s.views ∧ (m s).st.next = s.next
+
+theorem VK.pure (a : α) : VK (pure a : M α) := fun _ => ⟨rfl, rfl⟩
+
+theorem VK.throw (e : Sig) : VK (throw e : M α) := fun _ => ⟨rfl, rfl⟩
+
+theorem VK.unsupported (w : String) : VK (unsupported w : M α) := fun _ => ⟨rfl, rfl⟩
+
+theorem VK.panic (w : String) : VK (panic w : M α) := fun _ => ⟨rfl, rfl⟩
+
+theorem VK.get : VK (get : M St) := fun _ => ⟨rfl, rfl⟩
+
+theorem VK.modify {f : St → St} (h : ∀ s, (f s).views = s.views ∧ (f s).next = s.next) :
+    VK (modify f : M Unit) := fun s => h s
+
+theorem VK.bind {m : M α} {k : α → M β} (hm : VK m) (hk : ∀ a, VK (k a)) : VK (m >>= k) := by
+  intro s
+  simp only [bind_apply]
+  have h1 := hm s
+  cases h : m s with
+  | ok a s' => rw [h] at h1; have h2 := hk a s'; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+  | err e s' => rw [h] at h1; exact h1
+
+theorem VK.ite {c : Prop} [Decidable c] {a b : M α} (ha : VK a) (hb : VK b) : VK (if c then a else b) := by
+  split <;> assumption
+
+theorem VK.mapM_loop {f : α → M β} (hf : ∀ a, VK (f a)) :
+    ∀ (as : List α) (acc : List β), VK (List.mapM.loop f as acc)
+  | [], acc => by simp only [List.mapM.loop]; exact VK.pure _
+  | a :: as, acc => by
+    show VK (f a >>= fun b => List.mapM.loop f as (b :: acc))
+    exact VK.bind (hf a) fun b => VK.mapM_loop hf as _
+
+theorem VK.mapM {f : α → M β} (hf : ∀ a, VK (f a)) (as : List α) : VK (as.mapM f) := VK.mapM_loop hf as []
+
+theorem VK.andThen {k : α → M β} (hk : ∀ a, VK (k a)) (r : Res α) :
+    (r.andThen k).st.views = r.st.views ∧ (r.andThen k).st.next = r.st.next := by
+  cases r with
+  | ok a s => exact hk a s
+  | err e s => exact ⟨rfl, rfl⟩
+
+theorem vk_getVar : VK (getVar x) := by
+  unfold getVar
+  exact VK.bind VK.get fun s => by split <;> first | exact VK.pure _ | exact VK.throw _
+
+theorem vk_atomValue : VK (atomValue p a) := by
+  cases a with
+  | lit => exact VK.pure _
+  | var x =>
+    unfold atomValue
+    exact VK.bind VK.get fun s => by
+      split
+      · exact VK.pure _
+      · exact VK.ite (VK.pure _) (VK.unsupported _)
+
+theorem vk_asBool : VK (asBool v) := by
+  unfold asBool; split
+  · exact VK.pure _
+  · exact VK.unsupported _
+
+theorem vk_readPath (v : Value) (path : List Step) : VK (readPath v path) := by
+  induction path generalizing v with
+  | nil => intro s; cases v <;> exact ⟨rfl, rfl⟩
+  | cons stp rest ih =>
+    intro s
+    cases stp with
+    | field f =>
+      cases v <;> simp only [readPath]
+      all_goals first | exact ⟨rfl, rfl⟩ | skip
+      rename_i fs
+      cases fs.lookup f with
+      | some w => exact ih w s
+      | none => exact ⟨rfl, rfl⟩
+    | index a => cases v <;> exact ⟨rfl, rfl⟩
+
+theorem vk_writePath (v : Value) (path : List Step) (new : Value) : VK (writePath v path new) := by
+  induction path generalizing v with
+  | nil => intro s; cases v <;> exact ⟨rfl, rfl⟩
+  | cons stp rest ih =>
+    cases stp with
+    | field f =>
+      cases v
+      case data n fs =>
+        simp only [writePath]
+        exact VK.bind VK.get fun s => by
+          split
+          · exact VK.bind (ih _) fun _ => VK.pure _
+          · exact VK.unsupported _
+      all_goals exact fun s => ⟨rfl, rfl⟩
+    | index a => cases v <;> exact fun s => ⟨rfl, rfl⟩
+
+theorem vk_setVar : VK (setVar x v) := VK.modify fun _ => ⟨rfl, rfl⟩
+
+theorem vk_closValue : VK (closValue f caps) := by
+  unfold closValue
+  exact VK.bind (VK.mapM (fun _ => vk_getVar) _) fun _ => VK.pure _
+
+theorem vk_evalArgs : VK (evalArgs p args) := by
+  unfold evalArgs
+  exact VK.mapM (fun a => by split <;> first | exact vk_atomValue | exact vk_getVar | exact vk_closValue) _
+
+theorem vk_letTail : VK (letTail p pat v) := by
+  unfold letTail; split
+  · exact VK.modify fun _ => ⟨rfl, rfl⟩
+  · exact VK.panic _
+
+theorem vk_assignTail : VK (assignTail pl v) := by
+  unfold assignTail
+  exact VK.bind vk_getVar fun _ => VK.bind (vk_writePath _ _ _) fun _ => vk_setVar
+
+theorem vk_assertTail : VK (assertTail v) := by
+  unfold assertTail
+  exact VK.bind vk_asBool fun b => VK.ite (VK.pure _) (VK.panic _)
+
+theorem vk_simpleRhs : VK (simpleRhs p rhs) := by
+  cases rhs with
+  | atom => exact vk_atomValue
+  | ctor n fs =>
+    unfold simpleRhs
+    exact VK.bind (VK.mapM (fun _ => VK.bind vk_atomValue fun _ => VK.pure _) _) fun _ => VK.pure _
+  | tuple xs => unfold simpleRhs; exact VK.bind (VK.mapM (fun _ => vk_atomValue) _) fun _ => VK.pure _
+  | proj pl | copy pl | move pl => unfold simpleRhs; exact VK.bind vk_getVar fun _ => vk_readPath _ _
+  | closure => exact vk_closValue
+  | call | prop | try_ => exact VK.unsupported _
+
+theorem vk_simpleStmt : VK (simpleStmt p s) := by
+  cases s with
+  | break_ | continue_ => exact VK.throw _
+  | jump => unfold simpleStmt; exact VK.bind (VK.mapM (fun _ => vk_atomValue) _) fun _ => VK.throw _
+  | ret | fail => unfold simpleStmt; exact VK.bind vk_atomValue fun _ => VK.throw _
+  | become c =>
+    unfold simpleStmt
+    exact VK.ite (VK.bind vk_evalArgs fun _ => VK.throw _) (VK.unsupported _)
+  | unreachable => exact VK.panic _
+  | _ => exact VK.pure _
+
+theorem vk_updateCaps : VK (updateCaps x g outs) := by
+  unfold updateCaps
+  exact VK.bind VK.get fun s => by
+    split
+    · exact VK.ite vk_setVar (VK.pure _)
+    · exact VK.pure _
+
+theorem vk_loopHandler : VK (loopHandler l e) := by
+  unfold loopHandler; split
+  · exact VK.ite (VK.pure _) (VK.throw _)
+  · exact VK.ite (VK.pure _) (VK.throw _)
+  · exact VK.throw _
+
+theorem vk_tryHandler : VK (tryHandler e) := by
+  unfold tryHandler; split
+  · exact VK.pure _
+  · exact VK.throw _
+
+theorem VK.ofOutOnly {m : M α} (h : OutOnly m) : VK m := fun s => by
+  rcases h s s rfl with ⟨a, o, h1, -⟩ | ⟨e, o, -, h1, -⟩ <;> rw [h1] <;> exact ⟨rfl, rfl⟩
+
+theorem loopStep_st (l : String) (r : Res Unit) :
+    (loopStep l r).st.views = r.st.views ∧ (loopStep l r).st.next = r.st.next := by
+  cases r with
+  | ok => exact ⟨rfl, rfl⟩
+  | err e s => exact vk_loopHandler s
+
+theorem closEnd_st (x g : String) (tc : List (Option String)) (r : Res Value) :
+    (closEnd x g tc r).st.views = r.st.views ∧ (closEnd x g tc r).st.next = r.st.next := by
+  unfold closEnd
+  split
+  · exact VK.andThen (fun _ => VK.pure _) _ |>.imp (·.trans (vk_updateCaps _).1) (·.trans (vk_updateCaps _).2)
+  · exact VK.andThen (fun _ => VK.throw _) _ |>.imp (·.trans (vk_updateCaps _).1) (·.trans (vk_updateCaps _).2)
+  · exact ⟨rfl, rfl⟩
+
+theorem try_st (r : Res Value) :
+    ((r.map tryOk).catch tryHandler).st.views = r.st.views ∧ ((r.map tryOk).catch tryHandler).st.next = r.st.next := by
+  cases r with
+  | ok => exact ⟨rfl, rfl⟩
+  | err e s => exact vk_tryHandler s
+
+theorem VK.eq {m : M α} (h : VK m) (e : m s = r) : r.st.views = s.views ∧ r.st.next = s.next := by
+  rw [← e]; exact h s
+
+/-! ## The views a text makes -/
+
+/-- The view variables of some views. -/
+def vkeys (l : List (String × String)) : List String := l.map (·.1)
+
+theorem vnames_append (a b : List (String × String)) : vnames (a ++ b) = vnames a ++ vnames b := by
+  simp [vnames, List.flatMap_append]
+
+theorem mem_vnames {l : List (String × String)} : z ∈ vnames l ↔ ∃ xy ∈ l, z = xy.1 ∨ z = xy.2 := by
+  simp [vnames]
+
+theorem vkeys_vnames {l : List (String × String)} (h : k ∈ vkeys l) : k ∈ vnames l := by
+  obtain ⟨xy, hm, rfl⟩ := List.mem_map.1 h
+  exact mem_vnames.2 ⟨xy, hm, .inl rfl⟩
+
+theorem vkeys_mono {l l' : List (String × String)} (h : l ⊆ l') (hk : k ∈ vkeys l) : k ∈ vkeys l' := by
+  obtain ⟨xy, hm, rfl⟩ := List.mem_map.1 hk
+  exact List.mem_map.2 ⟨xy, h hm, rfl⟩
+
+theorem vnames_mono {l l' : List (String × String)} (h : l ⊆ l') (hz : z ∈ vnames l) : z ∈ vnames l' := by
+  obtain ⟨xy, hm, e⟩ := mem_vnames.1 hz
+  exact mem_vnames.2 ⟨xy, h hm, e⟩
+
+/-- The views the bodies of some join points make. -/
+def jpsVlets (jps : List (String × (List String × Block))) : List (String × String) :=
+  jps.flatMap fun j => Block.vlets j.2.2
+
+theorem vlets_mem : ∀ {b : Block} {s : Stmt}, s ∈ b → Stmt.vlets s ⊆ Block.vlets b
+  | s' :: ss, s, h => by
+    simp only [Block.vlets]
+    rcases List.mem_cons.1 h with rfl | h
+    · exact List.subset_append_left _ _
+    · exact (vlets_mem h).trans (List.subset_append_right _ _)
+
+theorem jpsVlets_block (b : Block) : jpsVlets (blockJps b) ⊆ Block.vlets b := by
+  intro xy h
+  obtain ⟨j, hj, hx⟩ := List.mem_flatMap.1 h
+  obtain ⟨s, hs, e⟩ := List.mem_filterMap.1 hj
+  cases s with
+  | jp n ps body =>
+    simp only [Option.some.injEq] at e; subst e
+    exact vlets_mem hs (by simpa [Stmt.vlets] using hx)
+  | _ => cases e
+
+theorem jpsVlets_lookup : ∀ {jps : List (String × (List String × Block))},
+    jps.lookup k = some (ps, body) → Block.vlets body ⊆ jpsVlets jps
+  | [], h => by cases h
+  | (k', j) :: jps, h => by
+    rw [lookup_cons'] at h
+    simp only [jpsVlets, List.flatMap_cons] at *
+    split at h
+    · cases h; exact List.subset_append_left _ _
+    · exact (jpsVlets_lookup h).trans (List.subset_append_right _ _)
+
+theorem selectArm_vlets : ∀ {arms : List (Pat × Block)}, selectArm p arms v = some (bs, b) →
+    Block.vlets b ⊆ Stmt.vletsArms arms
+  | [], h => by simp [selectArm] at h
+  | (q, b') :: arms, h => by
+    simp only [selectArm, List.findSome?_cons] at h
+    simp only [Stmt.vletsArms]
+    split at h
+    · rename_i e
+      cases hm : matchPat p q v <;> rw [hm] at e <;> simp at e
+      obtain ⟨-, rfl⟩ := e; cases h; exact List.subset_append_left _ _
+    · exact (selectArm_vlets h).trans (List.subset_append_right _ _)
+
+theorem viewSrc_ren : ∀ r : Rhs, (Rhs.ren p ρ r).viewSrc? = r.viewSrc?.map (rn p ρ)
+  | .call ⟨callee, args, viaVar⟩ => by
+    cases viaVar
+    · simp only [Rhs.ren, Call.ren, Rhs.viewSrc?, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+        Bool.true_and]
+      split
+      · rcases args with _ | ⟨a, as⟩
+        · rfl
+        · rcases a with ⟨k, a⟩ | n | ⟨g, caps⟩
+          · cases k <;> cases a <;> rfl
+          · rfl
+          · rfl
+      · rfl
+    · simp [Rhs.ren, Call.ren, Rhs.viewSrc?]
+  | .atom _ | .prop _ | .try_ _ | .ctor _ _ | .tuple _ | .proj _ | .copy _ | .move _ | .closure _ _ => rfl
+
+/-- A view `let`'s right-hand side: a std function on views of a variable it reads. -/
+theorem viewSrc_call {c : Call} (h : (Rhs.call c).viewSrc? = some z) : c.viaVar = false ∧
+    (c.callee = "std.text.view" ∨ c.callee = "std.str_slices.slice_clamped") ∧
+    ∃ rest, c.args = .val .let_ (.var z) :: rest := by
+  simp only [Rhs.viewSrc?] at h
+  by_cases hc : (!c.viaVar && (c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped")) = true
+  · rw [if_pos hc] at h
+    simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true, beq_iff_eq] at hc
+    refine ⟨hc.1, hc.2, ?_⟩
+    split at h
+    · rename_i rest hargs; cases h; exact ⟨rest, hargs⟩
+    · cases h
+  · rw [if_neg hc] at h; cases h
+
+/-! ### Chars of a string -/
+
+theorem sub_length {s : String} (h1 : lo ≤ hi) (h2 : hi ≤ s.length) : (sub s lo hi).length = hi - lo := by
+  simp only [sub, String.length, List.length_take, List.length_drop]
+  simp only [String.length] at h2
+  omega
+
+theorem sub_all (s : String) : sub s 0 s.length = s := by
+  simp [sub, String.length]
+
+theorem sub_sub {s : String} (h1 : lo ≤ hi) (h3 : a ≤ b) (h4 : b ≤ hi - lo) :
+    sub (sub s lo hi) a b = sub s (lo + a) (lo + b) := by
+  simp only [sub, List.drop_take, List.drop_drop, List.take_take]
+  congr 2 <;> omega
+
+theorem clampR_le (n : Nat) (a b : Option Int) : (clampR n a b).1 ≤ (clampR n a b).2 ∧ (clampR n a b).2 ≤ n := by
+  unfold clampR
+  cases a <;> cases b <;> simp only [Option.map_none, Option.map_some, Option.getD_none, Option.getD_some] <;>
+    (try split) <;> (try split) <;> omega
+
+theorem sliceClamped_eq (s : String) (a b : Option Int) :
+    sliceClamped s a b = sub s (clampR s.length a b).1 (clampR s.length a b).2 := by
+  unfold sliceClamped clampR sub
+  cases a <;> cases b <;> simp only [Option.map_none, Option.map_some, Option.getD_none, Option.getD_some] <;>
+    congr 2 <;> (try split) <;> (try split) <;> omega
+
+
+/-- A view's two names, renamed. -/
+abbrev rn2 (p : Prog) (ρ : String → String) (xy : String × String) : String × String := (rn p ρ xy.1, rn p ρ xy.2)
+
+mutual
+theorem vlets_ren_stmt : ∀ s : Stmt, Stmt.vlets (Stmt.ren p ρ s) = (Stmt.vlets s).map (rn2 p ρ)
+  | .let_ m pat t r => by
+    cases pat with
+    | bind x =>
+      simp only [Stmt.ren, Pat.ren, Stmt.vlets, viewSrc_ren]
+      cases r.viewSrc? <;> rfl
+    | _ => rfl
+  | .if_ c t e => by
+    simp only [Stmt.ren, Stmt.vlets, List.map_append, vlets_ren_block t, vlets_ren_block e]
+  | .match_ a arms => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_arms arms]
+  | .loop l b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block b]
+  | .jp k ps b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block b]
+  | .par bs => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_branches bs]
+  | .assign _ _ | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _ | .fail _ | .become _ | .assert _
+  | .unreachable | .rhs _ => rfl
+
+theorem vlets_ren_block : ∀ b : Block, Block.vlets (Block.ren p ρ b) = (Block.vlets b).map (rn2 p ρ)
+  | [] => rfl
+  | s :: ss => by simp only [Block.ren, Block.vlets, List.map_append, vlets_ren_stmt s, vlets_ren_block ss]
+
+theorem vlets_ren_arms : ∀ arms : List (Pat × Block),
+    Stmt.vletsArms (Stmt.renArms p ρ arms) = (Stmt.vletsArms arms).map (rn2 p ρ)
+  | [] => rfl
+  | (q, b) :: rest => by
+    simp only [Stmt.renArms, Stmt.vletsArms, List.map_append, vlets_ren_block b, vlets_ren_arms rest]
+
+theorem vlets_ren_branches : ∀ bs : List Block,
+    Stmt.vletsBranches (Stmt.renBranches p ρ bs) = (Stmt.vletsBranches bs).map (rn2 p ρ)
+  | [] => rfl
+  | b :: bs => by
+    simp only [Stmt.renBranches, Stmt.vletsBranches, List.map_append, vlets_ren_block b, vlets_ren_branches bs]
+end
+
+theorem vnames_map (l : List (String × String)) : vnames (l.map (rn2 p ρ)) = (vnames l).map (rn p ρ) := by
+  induction l with
+  | nil => rfl
+  | cons xy l ih => simp [vnames] at ih ⊢; exact ih
+
+theorem vkeys_map (l : List (String × String)) : vkeys (l.map (rn2 p ρ)) = (vkeys l).map (rn p ρ) := by
+  simp [vkeys]
+
+/-- A name of a view `let`: not a nullary variant, not `out`. -/
+def NoOut (p : Prog) (z : String) : Prop := p.nul z = false ∧ z ≠ "out"
+
+mutual
+theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈ vnames (Stmt.vlets s), NoOut p z
+  | .let_ m pat t r, hc, z, hz => by
+    simp only [Stmt.clean, Bool.and_eq_true] at hc
+    have hv := hc.2
+    cases pat with
+    | bind x =>
+      simp only [Stmt.vlets] at hz
+      simp only [vletOk] at hv
+      cases hy : r.viewSrc? with
+      | none => rw [hy] at hz; simp [vnames] at hz
+      | some y =>
+        rw [hy] at hz hv
+        simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hv
+        simp only [Option.toList, List.map_cons, List.map_nil, vnames, List.flatMap_cons, List.flatMap_nil,
+          List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hz
+        rcases hz with rfl | rfl
+        · exact ⟨hv.1.2, hv.1.1.1.2⟩
+        · exact ⟨hv.2, hv.1.1.2⟩
+    | _ => simp [Stmt.vlets, vnames] at hz
+  | .if_ c t e, hc, z, hz => by
+    simp only [Stmt.clean, Bool.and_eq_true] at hc
+    simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    · exact vlets_nonnul_block t hc.1.1.1 z hz
+    · exact vlets_nonnul_block e hc.1.1.2 z hz
+  | .match_ a arms, hc, z, hz => vlets_nonnul_arms arms hc z hz
+  | .loop l b, hc, z, hz => by
+    simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_block b hc.1 z hz
+  | .jp k ps b, hc, z, hz => by
+    simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_block b hc.1.2 z hz
+  | .par bs, hc, z, hz => by
+    simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_branches bs hc.1 z hz
+  | .assign _ _, _, z, hz | .break_ _ _, _, z, hz | .continue_ _, _, z, hz | .jump _ _, _, z, hz
+  | .ret _, _, z, hz | .fail _, _, z, hz | .become _, _, z, hz | .assert _, _, z, hz
+  | .unreachable, _, z, hz | .rhs _, _, z, hz => by simp [Stmt.vlets, vnames] at hz
+
+theorem vlets_nonnul_block : ∀ b : Block, Block.clean p io b = true → ∀ z ∈ vnames (Block.vlets b), NoOut p z
+  | [], _, z, hz => by simp [Block.vlets, vnames] at hz
+  | s :: ss, hc, z, hz => by
+    simp only [Block.clean, Bool.and_eq_true] at hc
+    simp only [Block.vlets, vnames_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    · exact vlets_nonnul_stmt s hc.1.1 z hz
+    · exact vlets_nonnul_block ss hc.1.2 z hz
+
+theorem vlets_nonnul_arms : ∀ arms : List (Pat × Block), Stmt.cleanArms p io arms = true →
+    ∀ z ∈ vnames (Stmt.vletsArms arms), NoOut p z
+  | [], _, z, hz => by simp [Stmt.vletsArms, vnames] at hz
+  | (q, b) :: rest, hc, z, hz => by
+    simp only [Stmt.cleanArms, Bool.and_eq_true] at hc
+    simp only [Stmt.vletsArms, vnames_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    · exact vlets_nonnul_block b hc.1.1 z hz
+    · exact vlets_nonnul_arms rest hc.2 z hz
+
+theorem vlets_nonnul_branches : ∀ bs : List Block, Stmt.cleanBranches p io bs = true →
+    ∀ z ∈ vnames (Stmt.vletsBranches bs), NoOut p z
+  | [], _, z, hz => by simp [Stmt.vletsBranches, vnames] at hz
+  | b :: bs, hc, z, hz => by
+    simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
+    simp only [Stmt.vletsBranches, vnames_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    · exact vlets_nonnul_block b hc.1 z hz
+    · exact vlets_nonnul_branches bs hc.2 z hz
+end
+
+/-- What `Fn.clean` says of the views a function makes. -/
+theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
+    (∀ z ∈ vnames (Block.vlets f.body), p.nul z = false) ∧
+      (∀ xy ∈ Block.vlets f.body, xy.1 ∉ f.params.map (·.name)) ∧ Block.jpsKeep f.body = true ∧
+      (∀ x ∈ vnames (Block.vlets f.body), f.ensures.all (Rhs.noWrite x) = true) ∧
+      "out" ∉ vnames (Block.vlets f.body) := by
+  simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
+  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1, fun x hx => List.all_eq_true.2 (hf.2.2 x hx),
+    fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
+  obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
+  have := hf.2.1.2 xy hxy q hq
+  simp [e] at this
+
+theorem frameRen_local {f : Fn} (h : x ∉ f.params.map (·.name)) : frameRen f tgt n x = key n x := by
+  unfold frameRen
+  rw [lookup_none (fun hm => h (by
+    obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 hm
+    exact (List.of_mem_zip hab).1))]
+  rfl
+
+/-! ## How a run changes the view table -/
+
+/-- From `G` to `G'` the frame counter only grows, and the view table changes only at locations
+`S` holds and at locations of frames started in between. -/
+def VStep (S : String → Prop) (G G' : St) : Prop :=
+  G.next ≤ G'.next ∧ ∀ k, G'.views[k]? ≠ G.views[k]? → S k ∨ (¬Keyed k G.next ∧ Keyed k G'.next)
+
+theorem VStep.refl : VStep S G G := ⟨Nat.le_refl _, fun _ h => (h rfl).elim⟩
+
+theorem VStep.of_eq (hv : G'.views = G.views) (hn : G.next ≤ G'.next) : VStep S G G' :=
+  ⟨hn, fun _ h => (h (by rw [hv])).elim⟩
+
+theorem VStep.of_vk (h : G'.views = G.views ∧ G'.next = G.next) : VStep S G G' :=
+  VStep.of_eq h.1 (Nat.le_of_eq h.2.symm)
+
+theorem VStep.trans (h1 : VStep S G G') (h2 : VStep S G' G'') : VStep S G G'' := by
+  refine ⟨Nat.le_trans h1.1 h2.1, fun k hk => ?_⟩
+  by_cases e : G'.views[k]? = G.views[k]?
+  · rcases h2.2 k (by rwa [e]) with h | ⟨h3, h4⟩
+    · exact .inl h
+    · exact .inr ⟨fun hk' => h3 (hk'.mono h1.1), h4⟩
+  · rcases h1.2 k e with h | ⟨h3, h4⟩
+    · exact .inl h
+    · exact .inr ⟨h3, h4.mono h2.1⟩
+
+theorem VStep.mono (h : VStep S G G') (hs : ∀ k, S k → S' k) : VStep S' G G' :=
+  ⟨h.1, fun k hk => (h.2 k hk).imp (hs k) id⟩
+
+theorem VStep.drop (h : VStep S G G') (hs : ∀ k, S k → ¬Keyed k G.next ∧ Keyed k G'.next) :
+    VStep (fun _ => False) G G' :=
+  ⟨h.1, fun k hk => (h.2 k hk).elim (fun h => .inr (hs k h)) .inr⟩
+
+theorem VStep.keep (h : VStep (fun _ => False) G G') (hk : Keyed k G.next) : G'.views[k]? = G.views[k]? :=
+  Classical.byContradiction fun e => by
+    rcases h.2 k e with h | ⟨h, -⟩
+    · exact h
+    · exact h hk
+
+theorem VStep.of_ok {m : M α} (e : m s = .ok a s') (h : VK m) : VStep S s s' :=
+  VStep.of_vk (by have := h s; rw [e] at this; exact this)
+
+theorem VStep.of_err {m : M α} (e : m s = .err x s') (h : VK m) : VStep S s s' :=
+  VStep.of_vk (by have := h s; rw [e] at this; exact this)
+
+/-- Within a frame: an entry at a location of the frames started before frame `n` is the one in
+`G`, or is at a name in `N` and points at a name in `N` or where an entry in `G` at a name in `N`
+points. -/
+def VNew (n : Nat) (N : List String) (G G' : St) : Prop :=
+  ∀ k e, Keyed k n → G'.views[k]? = some e → G.views[k]? = some e ∨
+    (k ∈ N ∧ (e.1 ∈ N ∨ ∃ k' ∈ N, ∃ e', G.views[k']? = some e' ∧ e'.1 = e.1))
+
+theorem VNew.of_keep (h : ∀ k, Keyed k n → G'.views[k]? = G.views[k]?) : VNew n N G G' :=
+  fun k e hk he => .inl (by rw [← h k hk]; exact he)
+
+theorem VNew.trans (hN : ∀ z ∈ N, Keyed z n) (h1 : VNew n N G G') (h2 : VNew n N G' G'') : VNew n N G G'' := by
+  intro k e hk he
+  rcases h2 k e hk he with h | ⟨hkN, h⟩
+  · exact h1 k e hk h
+  · refine .inr ⟨hkN, ?_⟩
+    rcases h with h | ⟨k', hk', e', he', he1⟩
+    · exact .inl h
+    · rcases h1 k' e' (hN k' hk') he' with h | ⟨-, h⟩
+      · exact .inr ⟨k', hk', e', h, he1⟩
+      · rw [← he1]; exact h
+
+/-- A run of text that makes the views `L`, within a frame. -/
+def FStep (L : List (String × String)) (G G' : St) : Prop :=
+  VStep (· ∈ vkeys L) G G' ∧
+    ∀ n N, n ≤ G.next → (∀ z ∈ N, Keyed z n) → (∀ z ∈ vnames L, z ∈ N) → VNew n N G G'
+
+theorem FStep.refl : FStep L G G := ⟨VStep.refl, fun _ _ _ _ _ => VNew.of_keep fun _ _ => rfl⟩
+
+theorem FStep.of_call (h : VStep (fun _ => False) G G') : FStep L G G' :=
+  ⟨h.mono fun _ e => e.elim, fun _ _ hn _ _ => VNew.of_keep fun _ hk => h.keep (hk.mono hn)⟩
+
+theorem FStep.of_vk (h : G'.views = G.views ∧ G'.next = G.next) : FStep L G G' := FStep.of_call (VStep.of_vk h)
+
+theorem FStep.mono (h : FStep L G G') (hl : L ⊆ L') : FStep L' G G' :=
+  ⟨h.1.mono fun _ hk => vkeys_mono hl hk, fun n N hn hN hL => h.2 n N hn hN fun z hz => hL z (vnames_mono hl hz)⟩
+
+theorem FStep.trans (h1 : FStep L G G') (h2 : FStep L G' G'') : FStep L G G'' :=
+  ⟨h1.1.trans h2.1, fun n N hn hN hL =>
+    (h1.2 n N hn hN hL).trans hN (h2.2 n N (Nat.le_trans hn h1.1.1) hN hL)⟩
+
+theorem FStep.call_l (h1 : VStep (fun _ => False) G G') (h2 : FStep L G' G'') : FStep L G G'' :=
+  (FStep.of_call h1).trans h2
+
+theorem FStep.call_r (h1 : FStep L G G') (h2 : VStep (fun _ => False) G' G'') : FStep L G G'' :=
+  h1.trans (FStep.of_call h2)
+
+/-! ### A view `let` -/
+
+theorem Res.record_none (r : Res Unit) : r.record none = r := by cases r <;> rfl
+
+theorem viewOf_src (h : viewOf st y = some e) : e.1 = y ∨ st.views[y]? = some e := by
+  unfold viewOf at h
+  split at h
+  · cases h; exact .inr (by assumption)
+  · split at h
+    · cases h; exact .inl rfl
+    · cases h
+
+theorem letEntry_some (h : letEntry p st pat r = some (k, e)) :
+    ∃ y, Stmt.vlets (.let_ m pat t r) = [(k, y)] ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
+  cases pat with
+  | bind x =>
+    cases r with
+    | call c =>
+      simp only [letEntry, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      obtain ⟨e0, h, rfl, rfl⟩ := h
+      unfold viewEntry at h
+      split at h
+      · cases h
+      · rename_i y hy
+        refine ⟨y, by simp [Stmt.vlets, hy], ?_⟩
+        split at h
+        · rcases viewOf_src h with h | h
+          · exact .inl h
+          · exact .inr ⟨_, h, rfl⟩
+        · repeat' split at h
+          all_goals (try cases h)
+          rename_i hv
+          rcases viewOf_src hv with h | h
+          · exact .inl h
+          · exact .inr ⟨_, h, rfl⟩
+    | _ => simp [letEntry] at h
+  | _ => simp [letEntry] at h
+
+theorem record_step {R R' : Res Unit} (hE : letEntry p G pat r = some (k, e)) (h0 : VStep (fun _ => False) G R.st)
+    (hrec : R' = R.record (some (k, e))) : FStep (Stmt.vlets (.let_ m pat t r)) G R'.st := by
+  obtain ⟨y, hl, hy⟩ := letEntry_some (m := m) (t := t) hE
+  rw [hl]
+  subst hrec
+  cases R with
+  | err => exact FStep.of_call h0
+  | ok u s =>
+    show FStep [(k, y)] G { s with views := s.views.insert k e }
+    refine ⟨⟨h0.1, fun k' hk' => ?_⟩, fun n N hn hN hL => ?_⟩
+    · by_cases e' : k = k'
+      · subst e'; exact .inl (by simp [vkeys])
+      · have : ({ s with views := s.views.insert k e } : St).views[k']? = s.views[k']? := by
+          simp [Std.HashMap.getElem?_insert, e']
+        rw [this] at hk'
+        exact (h0.2 k' hk').elim False.elim .inr
+    · intro k' e' hk' he'
+      by_cases ek : k = k'
+      · subst ek
+        simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
+        subst he'
+        have hkN : k ∈ N := hL k (by simp [vnames])
+        have hyN : y ∈ N := hL y (by simp [vnames])
+        refine .inr ⟨hkN, ?_⟩
+        rcases hy with h | ⟨e'', h, h'⟩
+        · exact .inl (by rw [h]; exact hyN)
+        · exact .inr ⟨y, hyN, e'', h, h'⟩
+      · simp only [Std.HashMap.getElem?_insert, beq_iff_eq, ek, ↓reduceIte] at he'
+        exact .inl (by rw [← h0.keep (hk'.mono hn)]; exact he')
+
+/-! ### Every judgment -/
+
+/-- No entry of an older frame changes. -/
+abbrev VCall : St → St → Prop := VStep fun _ => False
+
+def AInvoke (p : Prog) (_ : List (Option String)) (f : Fn) (_ : List Value) (G : St) (r : Res Value) : Prop :=
+  Good p → f.clean p = true → VCall G r.st
+def AAfter (p : Prog) (_ : List (Option String)) (_ : Fn) (_ : String → String) (_ : Option Sig) (G : St)
+    (r : Res Value) : Prop := Good p → VCall G r.st
+def ACheck (p : Prog) (G : St) (_ : List Rhs) (r : Res Unit) : Prop := Good p → VCall G r.st
+def ACall (p : Prog) (G : St) (_ : Call) (r : Res Value) : Prop := Good p → VCall G r.st
+def ARhs (p : Prog) (G : St) (_ : Rhs) (r : Res Value) : Prop := Good p → VCall G r.st
+def ABlock (p : Prog) (G : St) (b : Block) (r : Res Unit) : Prop := Good p → FStep (Block.vlets b) G r.st
+def ASeq (p : Prog) (jps : List (String × (List String × Block))) (G : St) (ss : List Stmt) (r : Res Unit) : Prop :=
+  Good p → FStep (Block.vlets ss ++ jpsVlets jps) G r.st
+def AJp (p : Prog) (jps : List (String × (List String × Block))) (G : St) (_ : String) (_ : List Value)
+    (r : Res Unit) : Prop := Good p → FStep (jpsVlets jps) G r.st
+def AStmt (p : Prog) (G : St) (s : Stmt) (r : Res Unit) : Prop := Good p → FStep (Stmt.vlets s) G r.st
+def ALoop (p : Prog) (G : St) (_ : String) (body : Block) (r : Res Unit) : Prop :=
+  Good p → FStep (Block.vlets body) G r.st
+def APar (p : Prog) (G : St) (bs : List Block) (r : Res Unit) : Prop := Good p → FStep (Stmt.vletsBranches bs) G r.st
+
+theorem vs_requiresErr (_ : CheckAll p (enter f tgt args st) rs (.err e s))
+    (ih : ACheck p (enter f tgt args st) rs (.err e s)) : AInvoke p tgt f args st (.err e.escape s) :=
+  fun hp _ => (VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (ih hp)
+
+theorem vs_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
+    (_ : ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r)
+    (_ : AfterBody p tgt f (frameRen f tgt st.next) r.sig r.st r')
+    (ih1 : ACheck p (enter f tgt args st) rs (.ok () s))
+    (ih2 : ABlock p s (Block.ren p (frameRen f tgt st.next) f.body) r)
+    (ih3 : AAfter p tgt f (frameRen f tgt st.next) r.sig r.st r') : AInvoke p tgt f args st r' := fun hp hf => by
+  have h1 : st.next + 1 ≤ s.next := (ih1 hp).1
+  have h2 := (ih2 hp).1
+  have h3 := ih3 hp
+  have hlt : st.next + 1 ≤ r'.st.next := Nat.le_trans h1 (Nat.le_trans h2.1 h3.1)
+  refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans ((ih1 hp).mono fun _ e => e.elim)).trans h2).trans
+    (h3.mono fun _ e => e.elim)).drop fun k hk => ?_
+  rw [vlets_ren_block, vkeys_map] at hk
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
+  obtain ⟨xy, hxy, rfl⟩ := List.mem_map.1 hx
+  obtain ⟨hn, hpar, -, -, -⟩ := Fn.clean_views hf
+  rw [rn_of (hn _ (mem_vnames.2 ⟨xy, hxy, .inl rfl⟩)), frameRen_local (hpar xy hxy)]
+  exact ⟨fun hk => hk.ne_key rfl, ⟨st.next, _, rfl, by omega⟩⟩
+
+theorem vs_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
+    (ih : AInvoke p tgt g' gargs st r) : AAfter p tgt f ρ (some (.become g gargs)) st r :=
+  fun hp => ih hp (hp.fns _ _ h1)
+
+theorem vs_becomeUnknown (_ : p.fns[g]? = none) :
+    AAfter p tgt f ρ (some (.become g gargs)) st (.err (.unsupported w) st) := fun _ => VStep.refl
+
+theorem vs_ret (_ : sig = none ∨ ∃ v, sig = some (.ret v)) (_ : CheckAll p { st with env := E } rs r)
+    (ih : ACheck p { st with env := E } rs r) :
+    AAfter p tgt f ρ sig st (r.elim (fun e => throw e.escape) fun _ => pure (retValue sig)) := fun hp => by
+  have h := (VStep.of_eq (G' := { st with env := E }) rfl (Nat.le_refl _)).trans (ih hp)
+  cases r <;> exact h
+
+theorem vs_abort (_ : s.plain) : AAfter p tgt f ρ (some s) st (.err s.escape st) := fun _ => VStep.refl
+
+theorem vs_checkAll_nil : ACheck p st [] (.ok () st) := fun _ => VStep.refl
+
+theorem vs_checkAll_err (_ : EvalRhs p st r (.err e s)) (ih : ARhs p st r (.err e s)) :
+    ACheck p st (r :: rs) (.err e s) := ih
+
+theorem vs_checkAll_notBool (_ : EvalRhs p st r (.ok v s)) (h : asBool v s = .err e s')
+    (ih : ARhs p st r (.ok v s)) : ACheck p st (r :: rs) (.err e s') :=
+  fun hp => (ih hp).trans (VStep.of_err (m := asBool v) h vk_asBool)
+
+theorem vs_checkAll_false (_ : EvalRhs p st r (.ok v s)) (h : asBool v s = .ok false s')
+    (ih : ARhs p st r (.ok v s)) : ACheck p st (r :: rs) (.err (.panic "contract") s') :=
+  fun hp => (ih hp).trans (VStep.of_ok (m := asBool v) h vk_asBool)
+
+theorem vs_checkAll_true (_ : EvalRhs p st r (.ok v s)) (h : asBool v s = .ok true s')
+    (_ : CheckAll p s' rs r') (ih1 : ARhs p st r (.ok v s)) (ih2 : ACheck p s' rs r') :
+    ACheck p st (r :: rs) r' :=
+  fun hp => ((ih1 hp).trans (VStep.of_ok (m := asBool v) h vk_asBool)).trans (ih2 hp)
+
+theorem vs_callFn_argsErr (h : evalArgs p c.args st = .err e s) : ACall p st c (.err e s) :=
+  fun _ => VStep.of_err (m := evalArgs p c.args) h vk_evalArgs
+
+theorem vs_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false)
+    (h3 : builtin c (viewArgs s c vs) = some act) : ACall p st c (act s) :=
+  fun _ => (VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans (VStep.of_vk (VK.ofOutOnly (builtin_outOnly h3) s))
+
+theorem vs_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false)
+    (_ : builtin c vs = none) (_ : p.fns[c.callee]? = none) : ACall p st c (.err (.unsupported w) s) :=
+  fun _ => VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs
+
+theorem vs_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (_ : builtin c vs = none)
+    (hf : p.fns[c.callee]? = some f) (_ : InvokeLoop p tgt f vs (addPtrs bs s) r)
+    (ih : AInvoke p tgt f vs (addPtrs bs s) r) : ACall p st c r :=
+  fun hp => (VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
+    ((VStep.of_eq (G := s) (G' := addPtrs bs s) rfl (Nat.le_refl _)).trans (ih hp (hp.fns _ _ hf)))
+
+theorem vs_callFn_closNone (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
+    (_ : closAt s c.callee = none) : ACall p st c (.err (.unsupported w) s) :=
+  fun _ => VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs
+
+theorem vs_callFn_closUnknown (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
+    (_ : closAt s c.callee = some (g, cv)) (_ : closFn p g cv.length c.args = none) :
+    ACall p st c (.err (.unsupported w) s) :=
+  fun _ => VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs
+
+theorem vs_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
+    (_ : closAt s c.callee = some (g, cv)) (hf : closFn p g cv.length c.args = some f)
+    (_ : InvokeLoop p tgt f (cv ++ vs) (capAlloc f cv ls s) r)
+    (ih : AInvoke p tgt f (cv ++ vs) (capAlloc f cv ls s) r) : ACall p st c (closEnd c.callee g tc r) :=
+  fun hp => (((VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
+    (VStep.of_eq (G := s) (G' := capAlloc f cv ls s) rfl (Nat.le_succ _))).trans
+    (ih hp (hp.fns _ _ (closFn_some hf).1))).trans (VStep.of_vk (closEnd_st _ _ _ r))
+
+theorem vs_evalRhs_call (_ : CallFn p st c r) (ih : ACall p st c r) : ARhs p st (.call c) r := ih
+
+theorem vs_evalRhs_prop (_ : CallFn p st c r) (ih : ACall p st c r) : ARhs p st (.prop c) r := ih
+
+theorem vs_evalRhs_try (_ : CallFn p st c r) (ih : ACall p st c r) :
+    ARhs p st (.try_ c) ((r.map tryOk).catch tryHandler) := fun hp => (ih hp).trans (VStep.of_vk (try_st r))
+
+theorem vs_evalRhs_simple (_ : rhs.calls = false) : ARhs p st rhs (simpleRhs p rhs st) :=
+  fun _ => VStep.of_vk (vk_simpleRhs st)
+
+theorem vs_execBlock_mk (_ : ExecSeq p (blockJps b) st b r) (ih : ASeq p (blockJps b) st b r) : ABlock p st b r :=
+  fun hp => (ih hp).mono (List.append_subset.2 ⟨List.Subset.refl _, jpsVlets_block b⟩)
+
+theorem seq_head : Stmt.vlets s ⊆ Block.vlets (s :: ss) ++ J := by
+  simp only [Block.vlets]; exact (List.subset_append_left _ _).trans (List.subset_append_left _ _)
+
+theorem seq_tail : Block.vlets ss ++ J ⊆ Block.vlets (s :: ss) ++ J := by
+  simp only [Block.vlets]; intro x hx; simp only [List.mem_append] at hx ⊢; rcases hx with h | h <;> simp [h]
+
+theorem seq_jps : J ⊆ Block.vlets ss ++ J := List.subset_append_right _ _
+
+theorem vs_execSeq_nil : ASeq p jps st [] (.ok () st) := fun _ => FStep.refl
+
+theorem vs_execSeq_jp (_ : s.isJp = true) (_ : ExecSeq p jps st ss r) (ih : ASeq p jps st ss r) :
+    ASeq p jps st (s :: ss) r := fun hp => (ih hp).mono seq_tail
+
+theorem vs_execSeq_ok (_ : s.isJp = false) (_ : ExecStmt p st s (.ok () s1)) (_ : ExecSeq p jps s1 ss r)
+    (ih1 : AStmt p st s (.ok () s1)) (ih2 : ASeq p jps s1 ss r) : ASeq p jps st (s :: ss) r :=
+  fun hp => ((ih1 hp).mono seq_head).trans ((ih2 hp).mono seq_tail)
+
+theorem vs_execSeq_err (_ : s.isJp = false) (_ : ExecStmt p st s (.err e s1)) (_ : ∀ k a, e ≠ .jump k a)
+    (ih : AStmt p st s (.err e s1)) : ASeq p jps st (s :: ss) (.err e s1) := fun hp => (ih hp).mono seq_head
+
+theorem vs_execSeq_jumpOk (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jump k args) s1))
+    (_ : RunJp p jps s1 k args (.ok () s2)) (_ : ExecSeq p jps s2 ss r)
+    (ih1 : AStmt p st s (.err (.jump k args) s1)) (ih2 : AJp p jps s1 k args (.ok () s2))
+    (ih3 : ASeq p jps s2 ss r) : ASeq p jps st (s :: ss) r :=
+  fun hp => (((ih1 hp).mono seq_head).trans ((ih2 hp).mono seq_jps)).trans ((ih3 hp).mono seq_tail)
+
+theorem vs_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jump k args) s1))
+    (_ : RunJp p jps s1 k args (.err e s2)) (ih1 : AStmt p st s (.err (.jump k args) s1))
+    (ih2 : AJp p jps s1 k args (.err e s2)) : ASeq p jps st (s :: ss) (.err e s2) :=
+  fun hp => ((ih1 hp).mono seq_head).trans ((ih2 hp).mono seq_jps)
+
+theorem vs_runJp_unknown (_ : jps.lookup k = none) : AJp p jps st k args (.err (.jump k args) st) :=
+  fun _ => FStep.refl
+
+theorem vs_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindSt (ps.zip args) st) body r)
+    (_ : r.jump? = none) (ih : ABlock p (bindSt (ps.zip args) st) body r) : AJp p jps st k args r :=
+  fun hp => (FStep.of_vk ⟨rfl, rfl⟩).trans ((ih hp).mono (jpsVlets_lookup h1))
+
+theorem vs_runJp_jump (h1 : jps.lookup k = some (ps, body))
+    (_ : ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
+    (ih1 : ABlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : AJp p jps s k' a' r) :
+    AJp p jps st k args r :=
+  fun hp => ((FStep.of_vk ⟨rfl, rfl⟩).trans ((ih1 hp).mono (jpsVlets_lookup h1))).trans (ih2 hp)
+
+theorem vs_execStmt_let (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.let_ m pat t r) ((r1.andThen (letTail p pat)).record (letEntry p st pat r)) := fun hp => by
+  have h0 : VCall st (r1.andThen (letTail p pat)).st :=
+    (ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_letTail) r1))
+  cases hE : letEntry p st pat r with
+  | none => rw [Res.record_none]; exact FStep.of_call h0
+  | some ke => obtain ⟨k, e⟩ := ke; exact record_step hE h0 rfl
+
+theorem vs_execStmt_assign (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.assign pl r) (r1.andThen (assignTail pl)) :=
+  fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assignTail) r1)))
+
+theorem vs_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : AStmt p st (.if_ c t el) (.err e s) :=
+  fun _ => FStep.of_call (VStep.of_err h (VK.bind vk_atomValue fun _ => vk_asBool))
+
+theorem vs_execStmt_ifTrue (h : (atomValue p c >>= asBool) st = .ok true s) (_ : ExecBlock p s t r)
+    (ih : ABlock p s t r) : AStmt p st (.if_ c t el) r :=
+  fun hp => (FStep.of_call (VStep.of_ok h (VK.bind vk_atomValue fun _ => vk_asBool))).trans
+    ((ih hp).mono (by simp only [Stmt.vlets]; exact List.subset_append_left _ _))
+
+theorem vs_execStmt_ifFalse (h : (atomValue p c >>= asBool) st = .ok false s) (_ : ExecBlock p s el r)
+    (ih : ABlock p s el r) : AStmt p st (.if_ c t el) r :=
+  fun hp => (FStep.of_call (VStep.of_ok h (VK.bind vk_atomValue fun _ => vk_asBool))).trans
+    ((ih hp).mono (by simp only [Stmt.vlets]; exact List.subset_append_right _ _))
+
+theorem vs_execStmt_matchErr (h : atomValue p a st = .err e s) : AStmt p st (.match_ a arms) (.err e s) :=
+  fun _ => FStep.of_call (VStep.of_err h vk_atomValue)
+
+theorem vs_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
+    (_ : ExecBlock p (bindSt bs s) b r) (ih : ABlock p (bindSt bs s) b r) : AStmt p st (.match_ a arms) r :=
+  fun hp => (FStep.of_call (VStep.of_ok h1 vk_atomValue)).trans ((FStep.of_vk ⟨rfl, rfl⟩).trans
+    ((ih hp).mono (by simp only [Stmt.vlets]; exact selectArm_vlets h2)))
+
+theorem vs_execStmt_matchNone (h1 : atomValue p a st = .ok v s) (_ : selectArm p arms v = none) :
+    AStmt p st (.match_ a arms) (.err (.panic "unreachable") s) :=
+  fun _ => FStep.of_call (VStep.of_ok h1 vk_atomValue)
+
+theorem vs_execStmt_loop (_ : LoopIter p st l body r) (ih : ALoop p st l body r) : AStmt p st (.loop l body) r :=
+  fun hp => (ih hp).mono (by simp only [Stmt.vlets]; exact List.Subset.refl _)
+
+theorem vs_execStmt_par (_ : ExecPar p st bs r) (ih : APar p st bs r) : AStmt p st (.par bs) r :=
+  fun hp => (ih hp).mono (by simp only [Stmt.vlets]; exact List.Subset.refl _)
+
+theorem vs_execStmt_assert (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.assert r) (r1.andThen assertTail) :=
+  fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assertTail) r1)))
+
+theorem vs_execStmt_rhs (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.rhs r) (r1.andThen fun _ => pure ()) :=
+  fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => VK.pure _) r1)))
+
+theorem vs_execStmt_simple (_ : s.compound = false) : AStmt p st s (simpleStmt p s st) :=
+  fun _ => FStep.of_vk (vk_simpleStmt st)
+
+theorem loopStep_eq (h : loopStep l r = r') : r'.st.views = r.st.views ∧ r'.st.next = r.st.next := by
+  rw [← h]; exact loopStep_st l r
+
+theorem vs_loopIter_again (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
+    (_ : LoopIter p s l body r) (ih1 : ABlock p st body r1) (ih2 : ALoop p s l body r) : ALoop p st l body r :=
+  fun hp => ((ih1 hp).trans (FStep.of_vk (loopStep_eq h2))).trans (ih2 hp)
+
+theorem vs_loopIter_exit (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
+    (ih1 : ABlock p st body r1) : ALoop p st l body (.ok () s) :=
+  fun hp => (ih1 hp).trans (FStep.of_vk (loopStep_eq h2))
+
+theorem vs_loopIter_err (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .err e s)
+    (ih1 : ABlock p st body r1) : ALoop p st l body (.err e s) :=
+  fun hp => (ih1 hp).trans (FStep.of_vk (loopStep_eq h2))
+
+theorem vs_execPar_nil : APar p st [] (.ok () st) := fun _ => FStep.refl
+
+theorem vs_execPar_err (_ : ExecBlock p st b (.err e s)) (ih : ABlock p st b (.err e s)) :
+    APar p st (b :: bs) (.err e s) :=
+  fun hp => (ih hp).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_left _ _)
+
+theorem vs_execPar_ok (_ : ExecBlock p st b (.ok () s)) (_ : ExecPar p s bs r) (ih1 : ABlock p st b (.ok () s))
+    (ih2 : APar p s bs r) : APar p st (b :: bs) r :=
+  fun hp => ((ih1 hp).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_left _ _)).trans
+    ((ih2 hp).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_right _ _))
+
+theorem views_invokeLoop (h : InvokeLoop p tgt f args st r) : AInvoke p tgt f args st r :=
+  InvokeLoop.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_afterBody (h : AfterBody p tgt f ρ sig st r) : AAfter p tgt f ρ sig st r :=
+  AfterBody.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_checkAll (h : CheckAll p st rs r) : ACheck p st rs r :=
+  CheckAll.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_callFn (h : CallFn p st c r) : ACall p st c r :=
+  CallFn.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_evalRhs (h : EvalRhs p st rhs r) : ARhs p st rhs r :=
+  EvalRhs.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_execBlock (h : ExecBlock p st b r) : ABlock p st b r :=
+  ExecBlock.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_execSeq (h : ExecSeq p jps st ss r) : ASeq p jps st ss r :=
+  ExecSeq.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_runJp (h : RunJp p jps st k args r) : AJp p jps st k args r :=
+  RunJp.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_execStmt (h : ExecStmt p st s r) : AStmt p st s r :=
+  ExecStmt.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_loopIter (h : LoopIter p st l body r) : ALoop p st l body r :=
+  LoopIter.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+theorem views_execPar (h : ExecPar p st bs r) : APar p st bs r :=
+  ExecPar.rec
+    (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
+    (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
+    (motive_3 := fun p G rs r _ => ACheck p G rs r)
+    (motive_4 := fun p G c r _ => ACall p G c r)
+    (motive_5 := fun p G rhs r _ => ARhs p G rhs r)
+    (motive_6 := fun p G b r _ => ABlock p G b r)
+    (motive_7 := fun p jps G ss r _ => ASeq p jps G ss r)
+    (motive_8 := fun p jps G k args r _ => AJp p jps G k args r)
+    (motive_9 := fun p G s r _ => AStmt p G s r)
+    (motive_10 := fun p G l body r _ => ALoop p G l body r)
+    (motive_11 := fun p G bs r _ => APar p G bs r)
+    vs_requiresErr vs_body vs_become vs_becomeUnknown vs_ret vs_abort
+    vs_checkAll_nil vs_checkAll_err vs_checkAll_notBool vs_checkAll_false vs_checkAll_true
+    vs_callFn_argsErr vs_callFn_builtin vs_callFn_unknown vs_callFn_fn
+    vs_callFn_closNone vs_callFn_closUnknown vs_callFn_clos
+    vs_evalRhs_call vs_evalRhs_prop vs_evalRhs_try vs_evalRhs_simple
+    vs_execBlock_mk
+    vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
+    vs_runJp_unknown vs_runJp_done vs_runJp_jump
+    vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
+    vs_loopIter_again vs_loopIter_exit vs_loopIter_err
+    vs_execPar_nil vs_execPar_err vs_execPar_ok
+    h
+
+end YanCore.Ref

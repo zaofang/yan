@@ -15,8 +15,9 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Views.lean` | the view rules of 4.5 (E414): `from` names `let` parameters, a returned view borrows only what its `from` clause names, and no view is stored where it escapes |
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
-| `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment |
-| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
+| `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment; a view is an entry of `St.views`, its source's location and a char range, read through the table |
+| `YanCore/RefViews.lean` | facts about the view table under each reference judgment: which steps add entries and which leave them alone |
+| `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps, and `Fn.viewsClean` for views within a frame) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker and the view rules |
 | `drt.py` | differential testing against `yan run` |
@@ -98,8 +99,15 @@ module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer r
 `yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView`, a
 function that returns a view has a `from` clause and returns only views whose sources it names
 (found once per function from its bindings), and no failure type, field or closure capture is a
-view. The second step is the pointer reading: in `YanCore.Ref` a view is a location and a range of
-its source, read when the view is read, and T2 for views says the copy and the pointer agree on
-every module whose view sources are not written while a view of them is live (the borrow `from`
-gives the caller, 4.5, with exclusivity, 4.3). Then phases 3 and 4 add T3 to T5 of the study. A
+view. The second step is the pointer reading, in three parts. The first is in: in `YanCore.Ref`
+`St.views` maps a view's location to its source's location and a char range. `let x =
+std.text.view(let t)` records x's entry, `slice_clamped` of a view composes its entry, and
+`of_view`, `char_count` and `slice_clamped` read a view argument through the table, at the source's
+current value. `Fn.viewsClean` keeps a view and its source bound once, never written after the view
+is made (no assignment, `inout` or capture by reference, no rebinding by a pattern, join point or
+`become`), with no view made in a loop, join point or `par` body or named by a parameter. A
+function of the module is passed a view's chars, as the copy semantics passes them. T2 and `t2_equiv` hold on modules that pass it: `Inv.vsync` says
+each entry's location holds the slice of its source's current value. Next come views across calls
+and from returns, then the caller's borrow (`from`, 4.5, with exclusivity, 4.3). Then phases 3 and
+4 add T3 to T5 of the study. A
 proof with `sorry` never merges.

@@ -214,6 +214,80 @@ def closEnd (x g : String) (tc : List (Option String)) : Res Value → Res Value
   | .err (.fail v) s => (updateCaps x g (capOuts tc s) s).andThen fun _ => throw (.fail v)
   | r => r
 
+/-! ### Views read as pointers (4.5)
+
+A view `let` that makes a view of a variable (`Rhs.viewSrc?`) records, at the location it binds,
+the location of the view's source and the char range the view covers (`St.views`). A view of a
+variable with no entry covers all of it; a slice of a view composes the view's entry, so every
+entry points at a variable that is not a view. The std functions on views read each view argument
+with an entry through the table, as the chars of its source's current value (`viewArgs`). The
+location still holds the chars the call returned, as in `YanCore.Sem`: `YanCore.T2` proves that a
+clean module never writes a view or its source while the view is in use, so the two readings
+agree. -/
+
+/-- The chars of `s` from position `lo` to position `hi`. -/
+def sub (s : String) (lo hi : Nat) : String := String.mk ((s.data.drop lo).take (hi - lo))
+
+/-- The positions `slice_clamped` takes of a string of `n` chars (`sliceClamped`). -/
+def clampR (n : Nat) (a b : Option Int) : Nat × Nat :=
+  let norm := fun (i : Int) => if i < 0 then max 0 ((n : Int) + i) else min i n
+  let lo := (a.map norm).getD 0
+  let hi := (b.map norm).getD n
+  (lo.toNat, (max lo hi).toNat)
+
+/-- What a view of `y` covers: `y`'s entry, or all of `y` when it has none. -/
+def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
+  match st.views[y]? with
+  | some e => some e
+  | none =>
+    match st.env[y]? with
+    | some (.str s) => some (y, 0, s.length)
+    | _ => none
+
+/-- The entry a view `let` with right-hand side `.call c` records, from the store it starts in. -/
+def viewEntry (p : Prog) (st : St) (c : Call) : Option (String × Nat × Nat) :=
+  match (Rhs.call c).viewSrc? with
+  | none => none
+  | some y =>
+    if c.callee == "std.text.view" then viewOf st y
+    else
+      match c.args with
+      | [_, .val _ a, .val _ b] =>
+        match atomValue p a st, atomValue p b st with
+        | .ok va _, .ok vb _ =>
+          match optInt? va, optInt? vb, viewOf st y with
+          | some a, some b, some (src, lo, hi) => some (src, lo + (clampR (hi - lo) a b).1, lo + (clampR (hi - lo) a b).2)
+          | _, _, _ => none
+        | _, _ => none
+      | _ => none
+
+/-- The entry a `let` records, at the location it binds. -/
+def letEntry (p : Prog) (st : St) : Pat → Rhs → Option (String × (String × Nat × Nat))
+  | .bind x, .call c => (viewEntry p st c).map (x, ·)
+  | _, _ => none
+
+/-- A `let` that ended normally records its entry. -/
+def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
+  | some (k, e), .ok u s => .ok u { s with views := s.views.insert k e }
+  | _, r => r
+
+/-- An argument read through the table: a variable with an entry is the chars of its source. A
+variable whose source holds no string, which no clean run reaches, is read as it is. -/
+def viewArg (st : St) : Arg → Value → Value
+  | .val _ (.var y), v =>
+    match st.views[y]? with
+    | some (src, lo, hi) =>
+      match st.env[src]? with
+      | some (.str s) => .str (sub s lo hi)
+      | _ => v
+    | none => v
+  | _, v => v
+
+/-- The arguments a built-in takes: a std function on views reads its view arguments through the
+table. -/
+def viewArgs (st : St) (c : Call) (vs : List Value) : List Value :=
+  if strName c.callee then (c.args.zip vs).map fun (a, v) => viewArg st a v else vs
+
 mutual
 
 inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
@@ -249,7 +323,7 @@ inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
 
 inductive CallFn : Prog → St → Call → Res Value → Prop
   | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
-  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = some act →
+  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c (viewArgs s c vs) = some act →
       CallFn p st c (act s)
   | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
@@ -298,7 +372,8 @@ inductive RunJp : Prog → List (String × (List String × Block)) → St → St
       RunJp p jps s k' a' r → RunJp p jps st k args r
 
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
-  | let_ : EvalRhs p st r r1 → ExecStmt p st (.let_ m pat t r) (r1.andThen (letTail p pat))
+  | let_ : EvalRhs p st r r1 →
+      ExecStmt p st (.let_ m pat t r) ((r1.andThen (letTail p pat)).record (letEntry p st pat r))
   | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTail pl))
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →
