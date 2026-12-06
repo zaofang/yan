@@ -111,7 +111,13 @@ slice of its source's current value. The second part, views across calls, is in 
 The first is in (#3031): a direct call that passes a view to a `let` parameter of type `StrView`
 records the view's entry at the parameter, so the callee reads the caller's source through the
 table; the callee keeps such a parameter (`Fn.viewsClean`), and `Inv.vsrc` admits a source in an
-older frame that the callee's variables cannot reach. Next come views returned through `from`
-(#3032), then the caller's borrow (#3028, `from`, 4.5, with exclusivity, 4.3). Then phases 3 and
+older frame that the callee's variables cannot reach. Views returned through `from` are in two
+steps (#3032). The first is in (#3036): a `let` parameter of type `Str` that the `from` clause
+names borrows the caller's string the same way, so a view the callee makes of it has the caller's
+source; the callee keeps every parameter it borrows (`Fn.borrows`), `let x = g(...)` of a function
+that returns a view counts as a view of the variables at `g`'s `from` positions (`Rhs.viewSrcs`),
+and `ret` hands back the returned view's entry with its value (`St.rview`). Next the caller's
+`let` records that entry (#3037), then the caller's borrow (#3028, `from`, 4.5, with exclusivity,
+4.3). Then phases 3 and
 4 add T3 to T5 of the study. A
 proof with `sorry` never merges.

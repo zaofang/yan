@@ -203,18 +203,58 @@ def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × L
 def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
   { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
-/-- The entry an argument passes to parameter `q`: a variable's entry, where `q` is a `let`
-parameter of view type. -/
-def viewArgEnt (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
-  | .val _ (.var y) => if q.viewLet then st.views[y]? else none
+/-- What a view of `y` covers: `y`'s entry, or all of `y` when it has none. -/
+def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
+  match st.views[y]? with
+  | some e => some e
+  | none =>
+    match st.env[y]? with
+    | some (.str s) => some (y, 0, s.length)
+    | _ => none
+
+/-- The entry an argument passes to parameter `q` of `f`: a variable's entry, where `q` is a `let`
+parameter of view type; what a view of the variable covers, where `q` is a `let` parameter of
+type `Str` in `f`'s `from` clause (`Fn.strFrom`). -/
+def viewArgEnt (f : Fn) (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
+  | .val _ (.var y) => if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y else none
   | _ => none
 
 /-- What a call of `f` on `args` records in the view table (4.5): each `let` parameter of view
-type passed a variable whose location has an entry gets that entry, at its location in frame `n`.
-The callee then reads the view through the table, at its source's current value, which is a
-location of an older frame. -/
+type passed a variable whose location has an entry gets that entry, and each `let` parameter of
+type `Str` in the `from` clause passed a string variable gets an entry covering it, at its
+location in frame `n`. The callee then reads the parameter through the table, at its source's
+current value, which is a location of an older frame: it borrows the caller's string. -/
 def viewBinds (n : Nat) (f : Fn) (args : List Arg) (st : St) : List (String × (String × Nat × Nat)) :=
-  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt st q a).map (key n q.name, ·)
+  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt f st q a).map (key n q.name, ·)
+
+/-- The sources of the entries a call of `f` on `args` records at the parameters `f`'s `from`
+clause names: what a view `f` returns may cover, in the caller's store. -/
+def fromSrcs (f : Fn) (args : List Arg) (st : St) : List String :=
+  (f.params.zip args).filterMap fun (q, a) =>
+    if f.from_.contains q.name then (viewArgEnt f st q a).map (·.1) else none
+
+/-- The entry a direct call of `f` hands back with its value (4.5): the entry of the view `f`
+returned, where `f` returns a view and the entry's source is one of the caller's that a `from`
+parameter borrows; else none, and the caller holds a copy. -/
+def retEntry (f : Fn) (args : List Arg) (st : St) (e : Option (String × Nat × Nat)) :
+    Option (String × Nat × Nat) :=
+  if f.ret == tyName "StrView" then e.filter fun e => (fromSrcs f args st).contains e.1 else none
+
+/-- A result with the entry `e` handed back. -/
+def _root_.YanCore.Res.setRview (e : Option (String × Nat × Nat)) : Res α → Res α
+  | .ok a s => .ok a { s with rview := e }
+  | .err x s => .err x { s with rview := e }
+
+/-- The entry a `ret` hands back: the entry of the variable it returns. -/
+def retView (st : St) : Atom → Option (String × Nat × Nat)
+  | .var x => st.views[x]?
+  | _ => none
+
+/-- A `ret` hands back the returned variable's entry with its value; the other simple statements
+leave the store as they found it. -/
+def _root_.YanCore.Res.retMark : Stmt → Res Unit → Res Unit
+  | .ret a, .err e s => .err e { s with rview := retView s a }
+  | _, r => r
 
 def addViews (bs : List (String × (String × Nat × Nat))) (st : St) : St :=
   { st with views := bs.foldl (fun m b => m.insert b.1 b.2) st.views }
@@ -253,15 +293,6 @@ def clampR (n : Nat) (a b : Option Int) : Nat × Nat :=
   let lo := (a.map norm).getD 0
   let hi := (b.map norm).getD n
   (lo.toNat, (max lo hi).toNat)
-
-/-- What a view of `y` covers: `y`'s entry, or all of `y` when it has none. -/
-def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
-  match st.views[y]? with
-  | some e => some e
-  | none =>
-    match st.env[y]? with
-    | some (.str s) => some (y, 0, s.length)
-    | _ => none
 
 /-- The entry a view `let` with right-hand side `.call c` records, from the store it starts in. -/
 def viewEntry (p : Prog) (st : St) (c : Call) : Option (String × Nat × Nat) :=
@@ -327,7 +358,8 @@ inductive AfterBody : Prog → List (Option String) → Fn → (String → Strin
   | ret : (sig = none ∨ ∃ v, sig = some (.ret v)) →
       CheckAll p { st with env := st.env.insert (rn p ρ "out") (retValue sig) }
         (f.ensures.map (Rhs.ren p ρ)) r →
-      AfterBody p tgt f ρ sig st (r.elim (fun e => throw e.escape) fun _ => pure (retValue sig))
+      AfterBody p tgt f ρ sig st ((r.elim (fun e => throw e.escape) fun _ => pure (retValue sig)).setRview
+        (if sig.isSome then st.rview else none))
   | abort : s.plain → AfterBody p tgt f ρ (some s) st (.err s.escape st)
 
 inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
@@ -343,13 +375,13 @@ inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
 inductive CallFn : Prog → St → Call → Res Value → Prop
   | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
   | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c (viewArgs s c vs) = some act →
-      CallFn p st c (act s)
+      CallFn p st c (act { s with rview := none })
   | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
   | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = some f →
       InvokeLoop p (targets c f) f vs (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
-      CallFn p st c r
+      CallFn p st c (r.setRview (retEntry f c.args s r.st.rview))
   | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
       CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)
   | closUnknown : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
@@ -409,7 +441,7 @@ inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | par : ExecPar p st bs r → ExecStmt p st (.par bs) r
   | assert : EvalRhs p st r r1 → ExecStmt p st (.assert r) (r1.andThen assertTail)
   | rhs : EvalRhs p st r r1 → ExecStmt p st (.rhs r) (r1.andThen fun _ => pure ())
-  | simple : s.compound = false → ExecStmt p st s (simpleStmt p s st)
+  | simple : s.compound = false → ExecStmt p st s ((simpleStmt p s st).retMark s)
 
 inductive LoopIter : Prog → St → String → Block → Res Unit → Prop
   | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p s l body r →

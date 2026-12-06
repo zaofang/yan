@@ -49,14 +49,14 @@ def BRhs (p : Prog) (G : St) (rhs' : Rhs) (r' : Res Value) : Prop :=
 
 def BBlock (p : Prog) (G : St) (b' : Block) (r' : Res Unit) : Prop :=
   ∀ ρ st b io, b' = Block.ren p ρ b → Good p → Rel p ρ st G → Kept p ρ G (fun x => Block.noWrite x b) →
-    Block.clean p io b = true → Block.jpsKeep b = true →
+    Block.clean p io b = true → Block.jpsKeep p b = true →
     ∃ r, YanCore.ExecBlock p st b r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BSeq (p : Prog) (jps' : List (String × (List String × Block))) (G : St) (ss' : List Stmt)
     (r' : Res Unit) : Prop :=
   ∀ ρ st jps ss io, jps' = jpsRen p ρ jps → ss' = Block.ren p ρ ss → Good p → Rel p ρ st G →
     Kept p ρ G (fun x => Block.noWrite x ss && jpsNoWrite x jps) →
-    Block.clean p io ss = true → (∀ x ∈ vnames (Block.vlets ss), jpsNoWrite x jps = true) → JpsOk p io jps →
+    Block.clean p io ss = true → (∀ x ∈ vnames (Block.vlets p ss), jpsNoWrite x jps = true) → JpsOk p io jps →
     ∃ r, YanCore.ExecSeq p jps st ss r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BJp (p : Prog) (jps' : List (String × (List String × Block))) (G : St) (k : String)
@@ -72,12 +72,12 @@ def BStmt (p : Prog) (G : St) (s' : Stmt) (r' : Res Unit) : Prop :=
 
 def BLoop (p : Prog) (G : St) (l : String) (body' : Block) (r' : Res Unit) : Prop :=
   ∀ ρ st body io, body' = Block.ren p ρ body → Good p → Rel p ρ st G → Kept p ρ G (fun x => Block.noWrite x body) →
-    Block.clean p io body = true → Block.vlets body = [] →
+    Block.clean p io body = true → Block.vlets p body = [] →
     ∃ r, YanCore.LoopIter p st l body r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BPar (p : Prog) (G : St) (bs' : List Block) (r' : Res Unit) : Prop :=
   ∀ ρ st bs io, bs' = Stmt.renBranches p ρ bs → Good p → Rel p ρ st G → Kept p ρ G (fun x => Stmt.noWriteBranches x bs) →
-    Stmt.cleanBranches p io bs = true → Stmt.vletsBranches bs = [] →
+    Stmt.cleanBranches p io bs = true → Stmt.vletsBranches p bs = [] →
     ∃ r, YanCore.ExecPar p st bs r ∧ Sim p ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 /-! ## Results read backwards -/
@@ -290,14 +290,14 @@ theorem back_callFn_argsErr (h1 : evalArgs p c.args G = .err e s) : BCall p G c 
 
 theorem back_callFn_builtin (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
     (h2 : builtin c (viewArgs s c vs) = some act) :
-    BCall p G c (act s) := fun ρ st c0 he hp h hk hc => by
+    BCall p G c (act { s with rview := none }) := fun ρ st c0 he hp h hk hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
     have h2' : builtin c0 vs = some act := by rwa [viewArgs_eq hp h.inv e2, builtin_ren (c := c0) hv] at h2
     have hm := builtin_outOnly h2'
-    exact ⟨_, .builtin e1 hv h2', hm.sim h, hm.noBec _⟩
+    exact ⟨_, .builtin e1 hv h2', hm.sim h none, hm.noBec _⟩
   · cases h1'
 
 theorem back_callFn_unknown (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
@@ -319,7 +319,8 @@ theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = fa
     (h4r : InvokeLoop p (targets c f) f vs
       (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r)
     (ih : BInvoke p (targets c f) f vs
-      (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r) : BCall p G c r := fun ρ st c0 he hp h hk hc => by
+      (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r) :
+    BCall p G c (r.setRview (retEntry f c.args s r.st.rview)) := fun ρ st c0 he hp h hk hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
@@ -329,8 +330,8 @@ theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = fa
     rw [targets_eq hp hc hv h3'] at ih
     obtain ⟨ht, hpc, hen, hve⟩ := call_pre hp h hc hv h3' hk e1
     obtain ⟨r0, h4, hr⟩ := ih st.env st hp (hp.fns _ _ h3') ht h.inv.clean hpc hen hve h.out
-    exact ⟨_, .fn e1 hv h2' h3' h4, call_sim hp h hc hv h3' hk e1 hr
-      (callSt_vcall (views_invokeLoop h4r hp (hp.fns _ _ h3'))), callRes_noBec hr.noBec⟩
+    exact ⟨_, .fn e1 hv h2' h3' h4, (call_sim hp h hc hv h3' hk e1 hr
+      (callSt_vcall (views_invokeLoop h4r hp (hp.fns _ _ h3')))).setRview _, callRes_noBec hr.noBec⟩
   · cases h1'
 
 theorem back_callFn_closNone (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = true)
@@ -426,7 +427,7 @@ theorem back_invokeLoop_body
   have hv1 : VCall (enter f tgt args G) s := views_checkAll h1r hp
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ _ rfl hp hrt ((hK.imp fun x hx => Fn.keeps_body hx).call hmt hr.inv hv1)
     hbody (Fn.clean_views hf).2.2.1
-  have hv2 : FStep ((Block.vlets f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
+  have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
     have := views_execBlock h2r hp; rwa [vlets_ren_block] at this
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r0, h3, hcr⟩ := ih3 saved rb.st G rb.sig rfl hp hf ht.conv ht.nodup hsig hout
@@ -462,7 +463,8 @@ theorem back_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
       (f.ensures.map (Rhs.ren p ρ)) r)
     (ih : BCheck p { G with env := G.env.insert (rn p ρ "out") (retValue sig) }
       (f.ensures.map (Rhs.ren p ρ)) r) :
-    BAfter p tgt f ρ sig G (r.elim (fun e => throw e.escape) fun _ => pure (retValue sig)) :=
+    BAfter p tgt f ρ sig G ((r.elim (fun e => throw e.escape) fun _ => pure (retValue sig)).setRview
+      (if sig.isSome then G.rview else none)) :=
   fun saved st G0 sig0 hρ hp hf hconv _ hsig _ hst _ => by
   subst hρ
   obtain rfl := OSigRel.ret_eq h1 hsig
@@ -477,7 +479,7 @@ theorem back_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
     · rfl
     · have := hF.keeps (x := "out") (by rw [e]; rfl); simp [Fn.keeps] at this
   obtain ⟨r0, h2, hs⟩ := ih _ _ _ rfl hp (hr.insert hp hx _ hvo (SyncAt.of_none hn)) ((hF.keptEns hf hV).env _) hens
-  exact ⟨_, .ret h1 h2, ret_call hf hconv hr hF hvo hn _ hs⟩
+  exact ⟨_, .ret h1 h2, (ret_call hf hconv hr hF hvo hn _ hs).setRview _⟩
 
 theorem back_afterBody_abort (h1 : s.plain = true) : BAfter p tgt f ρ (some s) G (.err s.escape G) :=
   fun saved st G0 sig hρ _ hf hconv _ hsig ho hst _ => by
@@ -581,7 +583,7 @@ theorem back_runJp_done (h1 : jps.lookup k = some (ps, body))
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
   obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
-  have hbv : Block.vlets b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
+  have hbv : Block.vlets p b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
   obtain ⟨hk1, hk2⟩ := hk.jp e1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r0, h2, hs, hb⟩ := ih ρ _ b0 io rfl hp hr (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc (jpsKeep_of_nil hbv)
@@ -594,7 +596,7 @@ theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
   obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
-  have hbv : Block.vlets b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
+  have hbv : Block.vlets p b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
   obtain ⟨hk1, hk2⟩ := hk.jp e1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ _ b0 io rfl hp hr (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc (jpsKeep_of_nil hbv)
@@ -732,11 +734,11 @@ theorem back_execStmt_par (_ : ExecPar p G bs r) (ih : BPar p G bs r) :
     hc.1 hc.2
   exact ⟨r0, .par h1, hs, hb⟩
 
-theorem back_execStmt_simple (hc : s.compound = false) : BStmt p G s (simpleStmt p s G) :=
+theorem back_execStmt_simple (hc : s.compound = false) : BStmt p G s ((simpleStmt p s G).retMark s) :=
   fun ρ st s0 io he hp h hk hcl => by
   subst he
   have hc' := (compound_ren s0).symm.trans hc
-  exact ⟨_, .simple hc', simpleStmt_sim hp h s0 hc', simpleStmt_bec s0 hcl fun c e => by
+  exact ⟨_, .simple hc', (simpleStmt_sim hp h s0 hc').retMark _, simpleStmt_bec s0 hcl fun c e => by
     subst e; exact (hk.imp fun x hx => by simp [Stmt.noWrite] at hx).noEnt⟩
 
 theorem back_loopIter_again (h1r : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok true s)
