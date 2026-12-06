@@ -540,7 +540,7 @@ impl Lower<'_, '_, '_> {
                 _ => None,
             },
             j::ExprKind::Index(b, _) => match self.ty_of_local(b)? {
-                Ty::List(t) | Ty::View(t) => Some(*t),
+                Ty::List(t) | Ty::View(t) | Ty::MutView(t) => Some(*t),
                 Ty::Dict(_, v) => Some(*v),
                 _ => None,
             },
@@ -748,7 +748,10 @@ impl Lower<'_, '_, '_> {
                 }
                 self.array_place(i, p, &t)
             }
-            Ty::List(_) | Ty::View(_) | Ty::Coll("deque" | "bytes" | "bytearray", _) => {
+            Ty::List(_)
+            | Ty::View(_)
+            | Ty::MutView(_)
+            | Ty::Coll("deque" | "bytes" | "bytearray", _) => {
                 let et = match t {
                     Ty::Coll("bytes" | "bytearray", _) => Ty::Fixed("u8"),
                     _ => t.elem().cloned().expect("an element type"),

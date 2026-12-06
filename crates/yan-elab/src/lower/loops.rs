@@ -158,6 +158,10 @@ impl Lower<'_, '_, '_> {
                     len_path = "std.slices.len".to_owned();
                     (**e).clone()
                 }
+                Ty::MutView(e) => {
+                    len_path = "std.mut_slices.len".to_owned();
+                    (**e).clone()
+                }
                 Ty::Coll("heap", _) => {
                     self.err(
                         "E201",

@@ -43,7 +43,11 @@ impl<'a, 'm> Fn<'a, 'm> {
     ) -> R<bool> {
         if ![
             id::STD_LIST_VIEW,
+            id::STD_LIST_MUT_VIEW,
             id::STD_LIST_OF_VIEW,
+            id::STD_MUT_SLICES_LEN,
+            id::STD_MUT_SLICES_SLICE_CLAMPED,
+            id::STD_MUT_SLICES_VIEW,
             id::STD_SLICES_LEN,
             id::STD_SLICES_SLICE_CLAMPED,
             id::STD_SLICES_SLICE_EXACT,
@@ -58,7 +62,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         let args = Self::value_args(c)?;
         let (v, s) = self.atom_any(args[0].1)?;
         let out = match (id, &s) {
-            (id::STD_LIST_VIEW, Shape::List(_)) => {
+            // A `MutView` of a list writes its elements where they are: the same three slots.
+            (id::STD_LIST_VIEW | id::STD_LIST_MUT_VIEW, Shape::List(_)) => {
                 let n = self.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
                 vec![v[0].clone(), Operand::Int(0), n]
             }
@@ -84,8 +89,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 vec![l]
             }
-            (id::STD_SLICES_LEN, Shape::View(_)) => vec![v[2].clone()],
-            (id::STD_SLICES_SLICE_CLAMPED, Shape::View(_)) => {
+            (id::STD_SLICES_LEN | id::STD_MUT_SLICES_LEN, Shape::View(_)) => vec![v[2].clone()],
+            (id::STD_MUT_SLICES_VIEW, Shape::View(_)) => v.clone(),
+            (id::STD_SLICES_SLICE_CLAMPED | id::STD_MUT_SLICES_SLICE_CLAMPED, Shape::View(_)) => {
                 let opt = option(Shape::Scalar(I64));
                 let lo = self.atom(args[1].1, &opt)?;
                 let hi = self.atom(args[2].1, &opt)?;

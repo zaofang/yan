@@ -1,0 +1,19 @@
+"""std.mut_slices: `MutView[T]` (4.5). A mutable view borrows a contiguous run of a list's
+elements for reading and writing: `m[i] = x` writes the list's element, and nothing is copied.
+It is made from `&xs` where a `MutView[T]` parameter is expected, and it stands where a
+`View[T]` is expected, so the `std.slices` methods read it. `m[i]` panics with kind `bounds`
+outside `0 <= i < m.len()`."""
+
+@intrinsic
+@since("1.0")
+pub def len[T](self: MutView[T]) -> int: ...
+
+# What `m[start:stop]` lowers to (R286). A view is contiguous, so it has no step.
+@intrinsic
+@since("1.0")
+pub def slice_clamped[T](self: MutView[T], start: int | None, stop: int | None) -> MutView[T] from self: ...
+
+# A `MutView[T]` where a `View[T]` is expected: the same run, read-only.
+@intrinsic
+@since("1.0")
+pub def view[T](self: MutView[T]) -> View[T] from self: ...

@@ -59,6 +59,7 @@ mod math;
 mod meta;
 pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
 mod metrics;
+mod mutview;
 mod native;
 mod net;
 mod once;
@@ -138,6 +139,14 @@ pub(crate) enum Value {
     List(Vec<Value>),
     /// A `View[T]` (4.5): the run of elements it borrows.
     View(Run),
+    /// A `MutView[T]` (4.5): `len` elements from `start` of the list in stack slot `at`, the
+    /// place it borrows. That place outlives the view and keeps its list in that slot while the
+    /// view lives (4.3, E402), so the view reads and writes the elements there, copying none.
+    MutView {
+        at: usize,
+        start: usize,
+        len: usize,
+    },
     /// Insertion-ordered; removal keeps the order of the rest (std.dict).
     Dict(IndexMap<Key, Value, BuildHasherDefault<Fnv>>),
     Set(IndexSet<Key, BuildHasherDefault<Fnv>>),

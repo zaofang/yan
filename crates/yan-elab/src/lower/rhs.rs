@@ -763,7 +763,8 @@ impl Lower<'_, '_, '_> {
                 let (xs, t) = self.atom(b, None)?;
                 let et = match &t {
                     Ty::List(e) => (**e).clone(),
-                    Ty::View(e) => return self.view_slice(xs, e, bounds, at),
+                    Ty::View(e) => return self.view_slice(xs, e, false, bounds, at),
+                    Ty::MutView(e) => return self.view_slice(xs, e, true, bounds, at),
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
                     Ty::Str if self.cx.strict => {
                         let s = self.cx.text(b.span);
