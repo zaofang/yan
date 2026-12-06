@@ -1,6 +1,7 @@
-# The integer and float conversions: float(x) of sized integers, int(x), wrap_as, sat_as,
-# checked_as and trunc_as into narrow, wide and arbitrary-precision targets. The view prints each
-# as written, not as its intrinsic, and the Python export runs it to the same output (#2911).
+# The integer and float conversions: float(x) of sized integers and of a bigint past binary64's
+# range (an infinity of its sign, R1396), int(x), wrap_as, sat_as, checked_as and trunc_as into
+# narrow, wide and arbitrary-precision targets. The view prints each as written, not as its
+# intrinsic, and the Python export runs it to the same output (#2911, #2968 item 1).
 #
 # stdout:
 # -300.0 1.8446744073709552e+19 -5.0 200.0
@@ -17,6 +18,7 @@
 # 0 0 0 0
 # True
 # -1.7014118346046923e+38
+# inf -inf True
 
 
 def conv(a: int32, b: uint64, c: int128, d: uint8) uses io:
@@ -37,3 +39,5 @@ pub def main() uses io:
     io.print(trunc_as[bigint](1e300) > 0)
     m: int128 = -170141183460469231731687303715884105728
     io.print(float(m))
+    b: bigint = trunc_as[bigint](1e300)
+    io.print(f"{float(b * b)} {float(-(b * b))} {float(b) == 1e300}")
