@@ -1,0 +1,37 @@
+-- spec: 11.1
+-- rows: R1383
+-- note: a literal written straight into an `f32` position (an operand, a declared or `std` parameter, a `ret`, a field, a tuple element) is its decimal value rounded once to binary32, as at a typed `let`; `16777217` rounds to `16777216` (#2894 item 8)
+-- stdout:
+-- 0.3
+-- 16777216.0
+-- (16777216.0, 0.2)
+
+module conf.f32_literal_argument
+
+record P { x: f32 }
+
+fn twice(let x: f32) -> f32 {
+    let y: f32 = add_f32(let x, let x)
+    ret y
+}
+
+fn tenth() -> f32 {
+    ret 0.1
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: f32 = 0.1
+    let c: f32 = add_f32(let a, let 0.2)
+    let s: Str = std.fmt.show[f32](let c)
+    std.io.print(cap io, let s)
+    let s2: Str = std.fmt.show[f32](let 16777217.0)
+    std.io.print(cap io, let s2)
+    let p: P = P { x: 16777217.0 }
+    let x: f32 = p.x
+    let e: f32 = tenth()
+    let d: f32 = twice(let e)
+    let t: Tuple(f32, f32) = (x, d)
+    let s3: Str = std.fmt.show[Tuple(f32, f32)](let t)
+    std.io.print(cap io, let s3)
+    ret ()
+}
