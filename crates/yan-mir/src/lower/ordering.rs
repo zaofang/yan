@@ -462,7 +462,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("a sort of a non-list");
         };
         let mut schema = String::new();
-        Self::key_schema(e, &mut schema)?;
+        if Self::key_schema(e, &mut schema).is_err() {
+            return self.sort_by_cmp(list, e, reverse);
+        }
         let schema = self.lit(&schema);
         self.emit(Inst::Rt {
             dst: None,
@@ -477,5 +479,52 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
         }
         Ok(())
+    }
+
+    /// Sorts the list block `l` of elements `e` in place, stably, by [`Self::cmp_value`]: an
+    /// insertion sort for elements that have no key schema, such as views and lists (#3001
+    /// item 5). `reverse` sorts in descending order and keeps equal elements in their order, as
+    /// Python's `reverse=True` does. It moves slots and copies no element.
+    fn sort_by_cmp(&mut self, l: Operand, e: &Shape, reverse: bool) -> R<()> {
+        let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
+        let slot = |me: &mut Self, k: Operand| {
+            At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), k]), 0)
+        };
+        self.each(n, |me, i| {
+            let at = slot(me, i.clone());
+            let x = me.read(&at, e);
+            let j = me.local(I64);
+            me.emit(Inst::Copy { dst: j, src: i });
+            let head = me.block_new();
+            me.goto(head);
+            let more = me.scalar_op(ScalarOp::Gt, I64, vec![Operand::Local(j), Operand::Int(0)]);
+            let (body, exit) = me.branch(more);
+            me.cur = body;
+            let before = me.scalar_op(
+                ScalarOp::SubChecked,
+                I64,
+                vec![Operand::Local(j), Operand::Int(1)],
+            );
+            let at = slot(me, before.clone());
+            let prev = me.read(&at, e);
+            let c = me.cmp_value(e, &prev, &x)?;
+            let op = if reverse { ScalarOp::Lt } else { ScalarOp::Gt };
+            let after = me.scalar_op(op, I64, vec![c, Operand::Int(0)]);
+            let (shift, stop) = me.branch(after);
+            me.cur = shift;
+            let at = slot(me, Operand::Local(j));
+            me.write(&at, prev);
+            me.emit(Inst::Copy {
+                dst: j,
+                src: before,
+            });
+            me.goto(head);
+            me.cur = stop;
+            me.goto(exit);
+            me.cur = exit;
+            let at = slot(me, Operand::Local(j));
+            me.write(&at, x);
+            Ok(())
+        })
     }
 }

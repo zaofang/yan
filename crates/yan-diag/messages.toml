@@ -553,6 +553,7 @@
 "E221" = "`{t}` does not implement `{b}`"
 "E221.does_implement_ord" = "`{tx}` does not implement `Ord`"
 "E221.note_total_cmp" = "floats are not `Ord`; `total_cmp(a, b)` compares in the total order of `TotalOrd` (7.7)"
+"E221.note_view_key" = "a view borrows its source and is not `Hash`, so it is never a `dict` key or `set` element (4.5); key by `copy v`, an owned value"
 "E221.note_float_key" = "floats are not `Hash`, so a float is never a `dict` key or `set` element (7.7); `sorted_dict` and `sorted_set` take float keys, ordered by `total_cmp`"
 "E221.does_implement_which" = "`{a}` does not implement `{tr}`, which `{ty}` requires of its type argument"
 "E230" = "`out` is the result in `post`; rename this parameter"

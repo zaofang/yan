@@ -5,6 +5,8 @@
 //! their elements, `@derive(Hash)` by its fields, E282). This module is the one check, used
 //! wherever a `dict` or `set` type is formed: annotations, signatures and fields (through
 //! [`crate::tybounds`]), literals and comprehensions, and the type a generic call returns.
+//! A view is not `Hash` either (4.5, R1410, R1412): it borrows its source, so the same check
+//! refuses a key or element that holds one (#3001 item 5).
 
 use std::collections::HashSet;
 
@@ -53,7 +55,27 @@ fn fields(g: &Globals, n: &str, map: &[(String, Ty)], seen: &mut HashSet<String>
         .any(|f| holds(g, &f.ty.subst(map), seen))
 }
 
-/// Each `dict` key type and `set` element type inside `t` that holds a float, outermost first.
+/// Whether a value of `t` holds a view: `View`, `MutView` or `StrView` itself, an element, or a
+/// record or sum that holds one ([`crate::views::Holders`]).
+fn holds_view(g: &Globals, t: &Ty) -> bool {
+    match t {
+        Ty::View(_) | Ty::MutView(_) | Ty::StrView => true,
+        Ty::List(e) | Ty::Set(e) | Ty::Option(e) | Ty::Array(_, e) => holds_view(g, e),
+        Ty::Dict(k, v) | Ty::Result(k, v) => holds_view(g, k) || holds_view(g, v),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => ts.iter().any(|t| holds_view(g, t)),
+        Ty::Data(n) => g.views.types.contains(n),
+        Ty::Inst(n, ts) => g.views.types.contains(n) || ts.iter().any(|t| holds_view(g, t)),
+        _ => false,
+    }
+}
+
+/// Whether a `dict` key or `set` element of type `t` is refused: it holds a float or a view.
+fn unhashed(g: &Globals, t: &Ty) -> bool {
+    holds_float(g, t) || holds_view(g, t)
+}
+
+/// Each `dict` key type and `set` element type inside `t` that holds a float or a view,
+/// outermost first.
 /// A record or sum named in `t` is not entered: its fields are checked where it is declared.
 pub(crate) fn offenders(g: &Globals, t: &Ty) -> Vec<Ty> {
     let mut out = Vec::new();
@@ -64,14 +86,14 @@ pub(crate) fn offenders(g: &Globals, t: &Ty) -> Vec<Ty> {
 fn walk(g: &Globals, t: &Ty, out: &mut Vec<Ty>) {
     match t {
         Ty::Dict(k, v) => {
-            if holds_float(g, k) {
+            if unhashed(g, k) {
                 out.push((**k).clone());
             }
             walk(g, k, out);
             walk(g, v, out);
         }
         Ty::Set(e) => {
-            if holds_float(g, e) {
+            if unhashed(g, e) {
                 out.push((**e).clone());
             }
             walk(g, e, out);
@@ -92,15 +114,20 @@ fn walk(g: &Globals, t: &Ty, out: &mut Vec<Ty>) {
     }
 }
 
-/// E221 at `at` for each `dict` key or `set` element type inside `t` that holds a float, with a
-/// note naming the containers that do take floats. A type both written and built on one line
-/// (`d: dict[float, int] = {}`) is reported once. Returns whether `t` has such a type.
+/// E221 at `at` for each `dict` key or `set` element type inside `t` that holds a float or a
+/// view, with a note: for a float, the containers that do take floats; for a view, its `copy`.
+/// A type both written and built on one line (`d: dict[float, int] = {}`) is reported once.
+/// Returns whether `t` has such a type.
 pub(crate) fn check(g: &Globals, t: &Ty, at: Span, item: &str, cx: &mut Cx) -> bool {
     let bad = offenders(g, t);
     for k in &bad {
+        let note = if holds_float(g, k) {
+            yan_diag::message("E221.note_float_key", &[])
+        } else {
+            yan_diag::message("E221.note_view_key", &[])
+        };
         let k = if cx.yn { k.yn() } else { k.to_string() };
         let message = yan_diag::message("E221", &[("t", &k), ("b", "Hash")]);
-        let note = yan_diag::message("E221.note_float_key", &[]);
         let said = cx.diags.iter().any(|d| {
             d.code == "E221"
                 && d.item == item
