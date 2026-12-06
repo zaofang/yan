@@ -1278,7 +1278,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 match l {
                     Literal::Int(_) => "{int}",
                     Literal::Float(_) => "{float}",
-                    Literal::Str(_) => "Str",
+                    Literal::Str(_) => "{str}",
                     Literal::Char(_) => "char",
                     Literal::Bool(_) => "bool",
                     Literal::Unit => "Unit",
@@ -1921,11 +1921,17 @@ impl<'g, 'm> Cx<'g, 'm> {
         let ok = match got.as_str() {
             "{int}" => !NON_NUMERIC.contains(&d.as_str()),
             "{float}" => !NON_NUMERIC.contains(&d.as_str()) && !intrinsics::is_int(&d),
+            // A string literal is a `Str`, or a `CStr` where one is declared: Yan Core has one
+            // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
+            "{str}" => d == "Str" || d == "CStr",
             "Never" => true,
             g => g == d,
         };
         if !ok {
-            let got = got.trim_matches(|c| c == '{' || c == '}');
+            let got = match got.as_str() {
+                "{str}" => "Str",
+                g => g.trim_matches(|c| c == '{' || c == '}'),
+            };
             self.err(
                 "E201",
                 at,
@@ -2720,6 +2726,13 @@ mod selftest {
                    lazy t.TABLE: i64 = t.table\n\
                    fn f() -> i64 {\n    let v: View[i64] = t.TABLE()\n    ret 0\n}\n";
         assert_eq!(codes(src), [("E017".into(), 5, 1)]);
+    }
+
+    #[test]
+    fn a_string_literal_binds_at_str_or_cstr_only() {
+        // `c"..."` lowers to Yan Core's one string literal, bound at `CStr` (12.1, #2823).
+        let src = "fn f() -> Unit {\n    let s: CStr = \"abc\"\n    let t: Str = \"abc\"\n    let n: i64 = \"abc\"\n    ret ()\n}\n";
+        assert_eq!(codes(src), [("E201".into(), 5, 18)]);
     }
 
     #[test]
