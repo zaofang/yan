@@ -23,6 +23,9 @@ pub enum Shape {
     /// A `View[T]` (4.5): the list block it borrows, the index of its first element and its
     /// length. It owns nothing: copying it copies the three words, and it has no drop glue.
     View(Box<Shape>),
+    /// A `StrView` (4.5): the `Str` block it borrows, the byte offset of its first byte and its
+    /// length in bytes, both on char boundaries. Like a `View`, it owns nothing.
+    StrView,
     /// A `dict`: a block of entries in insertion order (`yan_rt::map`).
     Map(Box<Shape>, Box<Shape>),
     /// A `heap`: a list block kept as a min-heap (`yan_rt::pq`).
@@ -122,7 +125,7 @@ impl Shape {
             | Shape::Set(_)
             | Shape::Boxed(_) => out.push(Ty::Ptr),
             Shape::Fn(..) => out.extend([Ty::Ptr, Ty::Ptr]),
-            Shape::View(_) => out.extend([Ty::Ptr, I64, I64]),
+            Shape::View(_) | Shape::StrView => out.extend([Ty::Ptr, I64, I64]),
             Shape::Ptr => out.extend([I64, I64]),
             Shape::Rec(_, fs) => fs.iter().for_each(|(_, s)| s.slots(out)),
             Shape::Tuple(ss) => ss.iter().for_each(|s| s.slots(out)),
@@ -425,6 +428,7 @@ impl Types<'_> {
                         return Ok(Shape::Guard(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("char", []) => return Ok(Shape::Char),
+                    ("StrView", []) if !self.recs.contains_key(name) => return Ok(Shape::StrView),
                     ("Secret", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
                         return Ok(Shape::Rec(
                             "Secret".into(),

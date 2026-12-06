@@ -90,6 +90,18 @@ impl Fn<'_, '_> {
                     })
                 })?;
             }
+            // Two `StrView`s are equal when their bytes are (3.3).
+            Shape::StrView => {
+                let (x, y) = (self.str_view_copy(a), self.str_view_copy(b));
+                let e = self.eq_value(
+                    &Shape::Str,
+                    std::slice::from_ref(&x),
+                    std::slice::from_ref(&y),
+                )?;
+                set(self, e);
+                self.free(RtFn::StrFree, x);
+                self.free(RtFn::StrFree, y);
+            }
             Shape::View(e) => {
                 // Equal lengths, then the elements pairwise from each view's start (4.5).
                 let same = self.scalar_op(ScalarOp::Eq, I64, vec![a[2].clone(), b[2].clone()]);
@@ -174,6 +186,18 @@ impl Fn<'_, '_> {
                         Ok(())
                     })
                 })?;
+            }
+            // `StrView`s order by their bytes, as `Str`s do (3.3).
+            Shape::StrView => {
+                let (x, y) = (self.str_view_copy(a), self.str_view_copy(b));
+                let c = self.cmp_value(
+                    &Shape::Str,
+                    std::slice::from_ref(&x),
+                    std::slice::from_ref(&y),
+                )?;
+                set(self, c);
+                self.free(RtFn::StrFree, x);
+                self.free(RtFn::StrFree, y);
             }
             // Lexicographic; a view is the run of its list block from its start (4.5).
             Shape::List(e) | Shape::View(e) => {

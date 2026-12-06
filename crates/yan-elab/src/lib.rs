@@ -728,6 +728,11 @@ impl Globals {
                     Ty::MutView(t)
                 }
             }
+            j::Type::Named { path, args }
+                if path.len() == 1 && path[0] == "StrView" && args.is_empty() =>
+            {
+                Ty::StrView
+            }
             j::Type::Named { path, args } if path.len() == 1 && path[0] == "Array" => {
                 let Some((j::TArg::Type(elem), axes)) = args.split_last() else {
                     return unsupported(yan_diag::message("E017.array_without_element", &[]));

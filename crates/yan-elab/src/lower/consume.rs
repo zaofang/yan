@@ -233,8 +233,11 @@ impl Lower<'_, '_, '_> {
                 let (c, ct) = self.atom(b, None)?;
                 (x, xt, c, ct)
             };
-            // `x in m` of a `MutView` reads the `View` of its run.
+            // `x in m` of a `MutView` reads the `View` of its run, and a `StrView` on either
+            // side is its `str`.
             let (c, ct) = self.mut_as_view(&Ty::Err, c, ct, at);
+            let (c, ct) = self.str_of_view(&Ty::Str, c, ct, at);
+            let (x, xt) = self.str_of_view(&Ty::Str, x, xt, at);
             if let Some(e) = view_or_in_elem(&ct) {
                 self.expect(&xt, &e, a.span);
             }
@@ -330,6 +333,9 @@ impl Lower<'_, '_, '_> {
         if matches!(tx, Ty::Err) || matches!(ty, Ty::Err) {
             return Ok((Rhs::Atom(x), Ty::Bool));
         }
+        // A `StrView` compares as the `str` of its chars (3.3).
+        let (x, tx) = self.str_of_view(&Ty::Str, x, tx, a.span);
+        let (y_, ty) = self.str_of_view(&Ty::Str, y_, ty, b.span);
         // A multi-character literal never equals a `char`, so it stays E201 (R802).
         let lit = |e: &j::Expr| matches!(e.kind, j::ExprKind::Lit(_));
         let (x, tx) = if lit(b) {

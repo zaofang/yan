@@ -145,7 +145,9 @@ impl Lower<'_, '_, '_> {
             );
             (None, stop, step)
         } else {
-            let (mut xs, t) = self.atom(iter, None)?;
+            let (xs, t) = self.atom(iter, None)?;
+            // A `StrView` iterates the chars of its `str`.
+            let (mut xs, t) = self.str_of_view(&Ty::Str, xs, t, iter.span);
             if let Ty::Coll("iter", ts) = &t {
                 let e = ts[0].clone();
                 return self.for_iter(label, name, target, xs, e, iter.span, at, body);

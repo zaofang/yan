@@ -184,6 +184,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.view_call(id, c, dst.as_ref())? {
             return Ok(());
         }
+        if self.str_view_call(id, c, dst.as_ref())? {
+            return Ok(());
+        }
         if self.time_call(id, c, dst.clone())? {
             return Ok(());
         }

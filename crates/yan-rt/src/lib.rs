@@ -89,6 +89,8 @@ pub mod signal;
 #[allow(unsafe_code)]
 pub mod slice;
 pub mod sort;
+#[allow(unsafe_code)]
+pub mod strview;
 pub mod text;
 pub mod time;
 #[allow(unsafe_code)]
