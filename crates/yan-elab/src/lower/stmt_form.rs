@@ -102,8 +102,9 @@ impl Lower<'_, '_, '_> {
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.assign(target, ty.as_ref(), value, at)?;
-                if let j::ExprKind::Name(n) = &target.kind {
-                    self.note_borrow(n, borrowed);
+                match &target.kind {
+                    j::ExprKind::Name(n) => self.note_borrow(n, borrowed),
+                    _ => self.note_place_store(target, borrowed),
                 }
             }
             K::Bind {

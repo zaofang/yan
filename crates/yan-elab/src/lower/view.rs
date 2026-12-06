@@ -34,6 +34,49 @@ impl Lower<'_, '_, '_> {
         (Rhs::Call(c), Ty::View(Box::new(e)))
     }
 
+    /// `xs[a:b]` of the list `xs` where a `View[T]` is expected, or of the `str` `xs` where a
+    /// `StrView` is: the view of `xs`, sliced, so it borrows `xs` as the source analysis says
+    /// (`borrows.rs`) and copies nothing (#3000). A slice with a step, or one where no view is
+    /// expected, is a new list or `str` as before.
+    pub(super) fn slice_as_view(
+        &mut self,
+        xs: &Atom,
+        t: &Ty,
+        bounds: &[Option<Box<j::Expr>>; 3],
+        want: Option<&Ty>,
+        at: Span,
+    ) -> R<Option<(Rhs, Ty)>> {
+        let mut want = want;
+        while let Some(Ty::Option(inner)) = want {
+            want = Some(inner);
+        }
+        if bounds[2].is_some() {
+            return Ok(None);
+        }
+        match (want, t) {
+            // Strict code keeps E504 for `s[a:b]` (the `Ty::Str` arm of the caller).
+            (Some(Ty::StrView), Ty::Str) if !self.cx.strict => {
+                self.lenient("N50", at, &yan_diag::message("N50.str_as_view", &[]));
+                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+                let c = call("std.text.view", vec![], vec![let_arg(xs.clone())], at);
+                let v = self.tmp(&Ty::StrView, Rhs::Call(c), at);
+                self.str_view_slice(v, bounds, at).map(Some)
+            }
+            (Some(Ty::View(we)), Ty::List(e)) if e.fits(we) => {
+                let vt = Ty::View(e.clone());
+                let c = call(
+                    "std.list.view",
+                    vec![e.targ()],
+                    vec![let_arg(xs.clone())],
+                    at,
+                );
+                let v = self.tmp(&vt, Rhs::Call(c), at);
+                self.view_slice(v, e, false, bounds, at).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// `xs[start:stop]` of the view `xs` with elements `et`, a `MutView` when `mutable`.
     pub(super) fn view_slice(
         &mut self,
