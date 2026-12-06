@@ -1,0 +1,23 @@
+-- spec: 12.1, 15.1
+-- rows: R1329
+-- note: `c"..."` literals bound to locals and returned from a function are `CStr` values an extern call reads, escapes included (`\u{e9}` is two UTF-8 bytes); a bound one was E201 `expected CStr, found Str` (#2823)
+-- stdout:
+-- 3 5 -42
+-- 0 7
+-- 1 2
+
+unsafe extern "C" lib c link "c"
+  safe strlen(s: CStr) -> c_size uses none
+  safe atoi(s: CStr) -> c_int uses none
+
+pick(b: bool) -> CStr =
+  if b then c"1" else c"2"
+
+main() uses io, c =
+  let s = c"abc"
+  let t = c"a\tb\u{e9}"
+  let n = c"-42"
+  io.print("\(strlen(s)) \(strlen(t)) \(atoi(n))")
+  io.print("\(strlen(c"")) \(atoi(c"7"))")
+  let p = pick(True)
+  io.print("\(atoi(p)) \(atoi(pick(False)))")

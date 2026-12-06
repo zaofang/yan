@@ -1,0 +1,23 @@
+# spec: 3.4, 9.3, 17.3
+# rows: R6 R382 R511 R936
+# note: a sum of a sized-integer list is checked against the element type's range, not int's (#2939); native backends refuse these sums (E017)
+# stdout:
+# 18446744073709551001 18446744073709551001 18446744073709551001
+# 18446744073709551614
+# 127 127
+# 18446744073709551000 18446744073709551001
+
+def total[T: Num](xs: list[T]) -> T:
+    return sum(xs)
+
+pub def main() uses io:
+    u: list[uint64] = [18446744073709551000, 1]
+    io.print(f"{sum(u)} {u.iter().sum()} {total(u)}")
+    w: list[int128] = [9223372036854775807, 9223372036854775807]
+    io.print(sum(w))
+    b: list[int8] = [100, 27]
+    io.print(f"{sum(b)} {total(b)}")
+    s = ""
+    for x in itertools.accumulate(u):
+        s = s + f"{x} "
+    io.print(s.strip())

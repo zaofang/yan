@@ -1,0 +1,16 @@
+# spec: 3.4, 17.2
+# note: abs of an unsigned integer is the value itself, since abs[T: Num] admits every unsigned type; it was E201 (#2946)
+# stdout:
+# 255 0 4294967295 18446744073709551615 340282366920938463463374607431768211455
+# 18446744073709551614 127
+
+pub def main() uses io:
+    a: uint8 = 255
+    b: uint16 = 0
+    c: uint32 = 4294967295
+    d: uint64 = 18446744073709551615
+    e: uint128 = 340282366920938463463374607431768211455
+    io.print(f"{abs(a)} {abs(b)} {abs(c)} {abs(d)} {abs(e)}")
+    f: uint64 = abs(d) - 1
+    g: uint8 = abs(a) // 2
+    io.print(f"{f} {g}")
