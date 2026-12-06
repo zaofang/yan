@@ -764,9 +764,20 @@ theorem OutOnly.print (x : String) :
       return .unit) := fun s t h =>
   .inl ⟨.unit, s.out.push x, by simp, by simp [h]⟩
 
+theorem strOp_outOnly : OutOnly (strOp name vs) := by
+  unfold strOp
+  repeat' split
+  all_goals (try dsimp only)
+  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
+
 theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
   unfold intrinsic at h
   dsimp only at h
+  by_cases hs : strName name = true
+  · repeat' split at h
+    all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
+    all_goals subst h
+    all_goals first | exact strOp_outOnly | (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
   repeat' split at h
   all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
   all_goals subst h

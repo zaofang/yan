@@ -142,6 +142,51 @@ def divRound (a b : Int) : Float :=
 def floorDiv (a b : Int) : Int := Int.fdiv a b
 def floorMod (a b : Int) : Int := Int.fmod a b
 
+/-! ### String views (4.5)
+
+A `StrView` is read as its chars: `view` of a `Str` is its chars, a slice is the chars it
+covers, and `of_view` (`copy v`) is the same chars as a `Str`. So a view is a value here, the
+copy the elaborator once made; `from` says which parameters a returned view borrows, and
+`YanCore.Views` checks it. Positions count chars, and `slice_clamped` clamps as a `Str` slice does
+(R1412): a negative bound counts from the end, a missing one is the start or the end. -/
+
+/-- The std functions on string views, by their Yan Core names. -/
+def strName (name : String) : Bool :=
+  name == "std.text.view" || name == "std.text.of_view" || name == "std.str_slices.char_count" ||
+    name == "std.str_slices.slice_clamped"
+
+/-- A slice bound: `Some { value: i }` or `None`. -/
+def optInt? : Value → Option (Option Int)
+  | .data "Some" [("value", .int i)] => some (some i)
+  | .data "None" [] => some none
+  | _ => none
+
+/-- The chars of `s` from `a` to `b`, clamped as `s[a:b]` is. -/
+def sliceClamped (s : String) (a b : Option Int) : String :=
+  let n : Int := s.length
+  let norm := fun (i : Int) => if i < 0 then max 0 (n + i) else min i n
+  let lo := (a.map norm).getD 0
+  let hi := (b.map norm).getD n
+  String.mk ((s.data.drop lo.toNat).take (hi - lo).toNat)
+
+/-- A std function on string views, applied. -/
+def strOp (name : String) (args : List Value) : M Value :=
+  if name == "std.str_slices.char_count" then
+    match args with
+    | [.str s] => pure (.int s.length)
+    | _ => unsupported s!"{name} arguments"
+  else if name == "std.str_slices.slice_clamped" then
+    match args with
+    | [.str s, a, b] =>
+      match optInt? a, optInt? b with
+      | some a, some b => pure (.str (sliceClamped s a b))
+      | _, _ => unsupported s!"{name} bounds"
+    | _ => unsupported s!"{name} arguments"
+  else
+    match args with
+    | [.str s] => pure (.str s)
+    | _ => unsupported s!"{name} arguments"
+
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=
   if name == "exclusive_check" then
     some (match args with
@@ -151,6 +196,7 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
     match args with
     | [.bool a] => some (pure (.bool !a))
     | _ => none
+  else if strName name then some (strOp name args)
   else
   match name.splitOn "_" |>.reverse with
   | [] => none
