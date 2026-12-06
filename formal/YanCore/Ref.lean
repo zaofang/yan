@@ -316,6 +316,13 @@ def letEntry (p : Prog) (st : St) : Pat → Rhs → Option (String × (String ×
   | .bind x, .call c => (viewEntry p st c).map (x, ·)
   | _, _ => none
 
+/-- The entry a `let` of a direct call records, from the result's store: the entry the call handed
+back (`retEntry`), at the location it binds. -/
+def callEntry (pat : Pat) (r : Rhs) (s : St) : Option (String × (String × Nat × Nat)) :=
+  match pat, r with
+  | .bind x, .call c => if c.viaVar then none else s.rview.map (x, ·)
+  | _, _ => none
+
 /-- A `let` that ended normally records its entry. -/
 def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
   | some (k, e), .ok u s => .ok u { s with views := s.views.insert k e }
@@ -425,7 +432,8 @@ inductive RunJp : Prog → List (String × (List String × Block)) → St → St
 
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | let_ : EvalRhs p st r r1 →
-      ExecStmt p st (.let_ m pat t r) ((r1.andThen (letTail p pat)).record (letEntry p st pat r))
+      ExecStmt p st (.let_ m pat t r)
+        ((r1.andThen (letTail p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st)))
   | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTail pl))
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →

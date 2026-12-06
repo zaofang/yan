@@ -17,6 +17,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment; a view is an entry of `St.views`, its source's location and a char range, read through the table |
 | `YanCore/RefViews.lean` | facts about the view table under each reference judgment: which steps add entries and which leave them alone |
+| `YanCore/RefRet.lean` | the entry a `ret` hands back under each reference judgment: a body that ends with `ret` hands back the entry of a variable it returns, which holds the value (`rets_execBlock`) |
 | `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps, and `Fn.viewsClean` for views within a frame) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker and the view rules |
@@ -111,13 +112,15 @@ slice of its source's current value. The second part, views across calls, is in 
 The first is in (#3031): a direct call that passes a view to a `let` parameter of type `StrView`
 records the view's entry at the parameter, so the callee reads the caller's source through the
 table; the callee keeps such a parameter (`Fn.viewsClean`), and `Inv.vsrc` admits a source in an
-older frame that the callee's variables cannot reach. Views returned through `from` are in two
-steps (#3032). The first is in (#3036): a `let` parameter of type `Str` that the `from` clause
-names borrows the caller's string the same way, so a view the callee makes of it has the caller's
-source; the callee keeps every parameter it borrows (`Fn.borrows`), `let x = g(...)` of a function
-that returns a view counts as a view of the variables at `g`'s `from` positions (`Rhs.viewSrcs`),
-and `ret` hands back the returned view's entry with its value (`St.rview`). Next the caller's
-`let` records that entry (#3037), then the caller's borrow (#3028, `from`, 4.5, with exclusivity,
-4.3). Then phases 3 and
-4 add T3 to T5 of the study. A
-proof with `sorry` never merges.
+older frame that the callee's variables cannot reach. The second is in (#3032): views returned
+through `from`. A `let` parameter of type `Str` that the `from` clause names borrows the caller's
+string the same way, so a view the callee makes of it has the caller's source; the callee keeps
+every parameter it borrows (`Fn.borrows`), and `let x = g(...)` of a function that returns a view
+counts as a view of the variables at `g`'s `from` positions (`Rhs.viewSrcs`). `ret` hands back the
+returned view's entry with its value (`St.rview`), a direct call keeps it only when a `from`
+parameter borrows its source (`retEntry`), and the caller's `let` records it at `x` (`callEntry`).
+T2 shows the entry handed back is in sync: the returned variable holds the value (`RetIn`, from
+`YanCore.RefRet`), its source is the caller's, which the `ensures` clauses cannot write
+(`retSync_ret`), so `x` holds the slice of the source's current value (`let_call_sim`). Next comes
+the caller's borrow (#3028, `from`, 4.5, with exclusivity, 4.3). Then phases 3 and 4 add T3 to T5
+of the study. A proof with `sorry` never merges.

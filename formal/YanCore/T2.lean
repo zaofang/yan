@@ -1,4 +1,4 @@
-import YanCore.RefViews
+import YanCore.RefRet
 import YanCore.Safety
 
 /-! T2, no observable aliasing (formal core, phase 2).
@@ -35,9 +35,17 @@ entry (`VMark`, `Kept`). A direct call copies the entry of each view it passes t
 parameter of type `StrView`, and records what a view of each string it passes to a `let`
 parameter of type `Str` in the `from` clause covers, at the parameter's new location (`callSt`,
 `VEntOk`); the callee keeps such a parameter (`Fn.borrows`), and its source is the caller's,
-which the callee cannot reach, so the entry holds for the whole call. The entry a `ret` hands
-back with its value (`St.rview`) is no part of `Rel` (`Rel.rview`, `CallRel.setRview`). As a body ends, no target of the frame is a view and every view in use is
-one the body makes (`VFrame`), so the caller's views are untouched. -/
+which the callee cannot reach, so the entry holds for the whole call. As a body ends, no target
+of the frame is a view and every view in use is one the body makes (`VFrame`), so the caller's
+views are untouched.
+
+A `ret` hands back the returned variable's entry with its value (`St.rview`), which is no part of
+`Rel` (`Rel.rview`, `CallRel.setRview`). Where that entry's source is a location of an older
+frame and no target, the frame can neither name nor write it, so the `ensures` clauses leave it,
+and the call ends with the entry in sync with its value (`RetIn`, `retSync_ret`, `RetSync`). A
+direct call keeps only an entry whose source a `from` parameter borrows (`retEntry`), which is
+such a location (`VEntOk`), so its value is the chars the entry covers (`retOk_fn`, `RetOk`), and
+`let x = g(...)` records the entry at `x` in sync (`callEntry`, `let_call_sim`). -/
 
 namespace YanCore.Ref
 
@@ -1108,24 +1116,6 @@ theorem mapM_loop_uerr {f : α → M β} (hf : ∀ a, UErr (f a)) :
     cases hb : f a st with
     | err e' s' => rw [hb] at h; cases h; exact hf a _ _ _ hb
     | ok b s' => rw [hb] at h; exact mapM_loop_uerr hf as _ _ _ _ h
-
-theorem atomValue_cases (p : Prog) (a : Atom) (st : St) :
-    (∃ v, atomValue p a st = .ok v st) ∨ ∃ w, atomValue p a st = .err (.unsupported w) st := by
-  cases a with
-  | lit => exact .inl ⟨_, rfl⟩
-  | var x =>
-    simp only [atomValue, bind_apply, get_apply]
-    cases st.env[x]? with
-    | some v => exact .inl ⟨v, rfl⟩
-    | none =>
-      simp only
-      split
-      · exact .inl ⟨_, rfl⟩
-      · exact .inr ⟨_, rfl⟩
-
-theorem atomValue_st (h : atomValue p a st = .ok v s) : s = st := by
-  rcases atomValue_cases p a st with ⟨w, e⟩ | ⟨w, e⟩ <;> rw [e] at h <;> cases h
-  all_goals rfl
 
 theorem atomValue_uerr : UErr (atomValue p a) := fun st e s h => by
   rcases atomValue_cases p a st with ⟨w, e'⟩ | ⟨w, e'⟩ <;> rw [e'] at h <;> cases h; exact ⟨w, rfl⟩
@@ -2644,6 +2634,105 @@ theorem let_ne_write {c : Call} {j : Nat} (hex : exclusiveArgs c.args = true) (h
 theorem Inv.src_ne (hw : p.nul w = false) (he : G.views[ρ w]? = some e) (hv : ¬VMark p ρ G x) : e.1 ≠ ρ x :=
   fun ex => hv (.inr ⟨w, e, hw, he, ex⟩)
 
+/-! ### The entry a call hands back (4.5) -/
+
+/-- The entry handed back with value `v` in store `G`, where its source is a location of a frame
+started before frame `n` and no target: its source holds a string, and `v` is the chars the entry
+covers of it. -/
+def RSync (n : Nat) (tgt : List (Option String)) (v : Value) (G : St) : Prop :=
+  ∀ e : String × Nat × Nat, G.rview = some e → Keyed e.1 n → some e.1 ∉ tgt →
+    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v = .str (sub s e.2.1 e.2.2)
+
+/-- A call of frame `n` with targets `tgt` that ends normally hands back an entry in sync (`RSync`). -/
+def RetSync (n : Nat) (tgt : List (Option String)) (r : Res Value) : Prop :=
+  ∀ v G', r = .ok v G' → RSync n tgt v G'
+
+/-- A direct call that ends normally hands back an entry whose source holds a string, and its value
+is the chars the entry covers of it. -/
+def RetOk (r : Res Value) : Prop :=
+  ∀ v G' (e : String × Nat × Nat), r = .ok v G' → G'.rview = some e →
+    ∃ s, G'.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v = .str (sub s e.2.1 e.2.2)
+
+/-- A body that ends with `ret v` in store `G` hands back the entry of a variable that holds `v`. -/
+def RetIn (p : Prog) (ρ : String → String) (sig : Option Sig) (G : St) : Prop :=
+  ∀ v e, sig = some (.ret v) → G.rview = some e →
+    ∃ y, atomValue p (.var (rn p ρ y)) G = .ok v G ∧ G.views[rn p ρ y]? = some e
+
+theorem RetSync.err : RetSync n tgt (.err e s) := fun _ _ h => by cases h
+
+theorem RetSync.mono (h : RetSync n tgt r) (hn : m ≤ n) : RetSync m tgt r :=
+  fun v G' hr e he hk ht => h v G' hr e he (hk.mono hn) ht
+
+theorem RetOk.err : RetOk (.err e s : Res Value) := fun _ _ _ h => by cases h
+
+/-- What a body hands back: the entry of a variable one of its `ret`s returns (`rets_execBlock`). -/
+theorem retIn_body (h : Ref.ExecBlock p s (Block.ren p ρ b) r) : RetIn p ρ r.sig r.st := by
+  intro v e hs he
+  cases r with
+  | ok => cases hs
+  | err e0 t =>
+    simp only [Res.sig, Option.some.injEq] at hs
+    subst hs
+    obtain ⟨x, hx, h1, h2⟩ := rets_execBlock h v t e rfl he
+    rw [rets_ren_block] at hx
+    obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx
+    exact ⟨y, h1, h2⟩
+
+theorem lookup_of_mem : ∀ {l : List (String × β)} {k : String} {b : β}, (l.map Prod.fst).Nodup → (k, b) ∈ l →
+    l.lookup k = some b
+  | [], _, _, _, hm => by cases hm
+  | (k', b') :: l, k, b, hn, hm => by
+    rw [lookup_cons']
+    simp only [List.map_cons, List.nodup_cons] at hn
+    rcases List.mem_cons.1 hm with e | hm
+    · cases e; simp
+    · have : k ≠ k' := fun e => hn.1 (e ▸ List.mem_map.2 ⟨_, hm, rfl⟩)
+      rw [if_neg this]; exact lookup_of_mem hn.2 hm
+
+/-- A source a `from` parameter borrows is the source of the entry the call records at it. -/
+theorem fromSrcs_callSt (hn : (f.params.map (·.name)).Nodup)
+    (h : z ∈ fromSrcs f (c.args.map (Arg.ren p ρ)) G) :
+    ∃ y e, (callSt p ρ G f c).views[key G.next y]? = some e ∧ e.1 = z := by
+  unfold fromSrcs at h
+  obtain ⟨⟨q, a⟩, hm, he⟩ := List.mem_filterMap.1 h
+  simp only at he
+  split at he
+  · obtain ⟨e, he1, rfl⟩ := Option.map_eq_some_iff.1 he
+    refine ⟨q.name, e, ?_, rfl⟩
+    rw [callSt_views hn]
+    have hb : (key G.next q.name, e) ∈ viewBinds G.next f (c.args.map (Arg.ren p ρ)) G :=
+      List.mem_filterMap.2 ⟨(q, a), hm, by simp [he1]⟩
+    rw [lookup_of_mem (viewBinds_keys hn) hb]; rfl
+  · cases he
+
+/-- A direct call hands back only an entry whose source a `from` parameter borrows: a location of
+the caller's that is no target (`VEntOk`), so the callee handed it back in sync. -/
+theorem retOk_fn (hn : (f.params.map (·.name)).Nodup) (hve : VEntOk f vs tgt (callSt p ρ G f c))
+    (hr : RetSync G.next tgt r) : RetOk (r.setRview (retEntry f (c.args.map (Arg.ren p ρ)) G r.st.rview)) := by
+  intro v G' e he1 he2
+  cases r with
+  | err => cases he1
+  | ok v0 t =>
+    simp only [Res.setRview, Res.ok.injEq] at he1
+    obtain ⟨rfl, rfl⟩ := he1
+    simp only [Res.st] at he2
+    unfold retEntry at he2
+    split at he2
+    · rw [Option.filter_eq_some_iff] at he2
+      obtain ⟨y, e', hy, he'⟩ := fromSrcs_callSt hn (List.contains_iff_mem.1 he2.2)
+      obtain ⟨hk, ht, -⟩ := hve.src y e' hy
+      rw [he'] at hk ht
+      exact hr v0 t rfl e he2.1 hk ht
+    · cases he2
+
+/-- A built-in hands back no entry. -/
+theorem retOk_builtin (h : builtin c vs = some act) (s : St) : RetOk (act { s with rview := none }) :=
+  fun v G' e he1 he2 => by
+    have := builtin_rview h s
+    rw [he1] at this
+    have h' : G'.rview = none := this
+    rw [h'] at he2; cases he2
+
 /-- What a direct call's store holds before the callee is entered. -/
 theorem call_pre (hp : Good p) (h : Rel p ρ st G) {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
     (hf : p.fns[c.callee]? = some f) (hk : Kept p ρ G (fun x => c.noWrite x))
@@ -3653,7 +3742,8 @@ def MInvoke (p : Prog) (saved : Env) (f : Fn) (args : List Value) (st : St)
     (r : Res (Value × List (Option Value))) : Prop :=
   ∀ tgt G, Good p → f.clean p = true → TgtOk f args tgt G → Clean G → PClean G (G.next + 1) →
     EntOk f args tgt G → VEntOk f args tgt G → st.out = G.out →
-    ∃ r', Ref.InvokeLoop p tgt f args G r' ∧ CallRel saved (f.params.map (·.name)) tgt G r r'
+    ∃ r', Ref.InvokeLoop p tgt f args G r' ∧ CallRel saved (f.params.map (·.name)) tgt G r r' ∧
+      RetSync G.next tgt r'
 
 def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
     (r : Res (Value × List (Option Value))) : Prop :=
@@ -3663,8 +3753,9 @@ def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
     (OStrong sig → Rel p (frameRen f tgt G0.next) st G ∧ Frame f tgt G0 G ∧ VFrame p f tgt G0 G) →
     (∀ g ga, sig = some (.become g ga) →
       BecOk p f.inouts (NoEnt p (frameRen f tgt G0.next) G) (.err (.become g ga) st : Res Unit)) →
+    RetIn p (frameRen f tgt G0.next) sig' G →
     ∃ r', Ref.AfterBody p tgt f (frameRen f tgt G0.next) sig' G r' ∧
-      CallRel saved (f.params.map (·.name)) tgt G0 r r'
+      CallRel saved (f.params.map (·.name)) tgt G0 r r' ∧ RetSync G0.next tgt r'
 
 def MCheck (p : Prog) (st : St) (rs : List Rhs) (r : Res Unit) : Prop :=
   ∀ ρ G, Good p → Rel p ρ st G → Kept p ρ G (fun x => rs.all (Rhs.noWrite x)) → rs.all (Rhs.clean p) = true →
@@ -3672,11 +3763,12 @@ def MCheck (p : Prog) (st : St) (rs : List Rhs) (r : Res Unit) : Prop :=
 
 def MCall (p : Prog) (st : St) (c : Call) (r : Res Value) : Prop :=
   ∀ ρ G, Good p → Rel p ρ st G → Kept p ρ G (fun x => c.noWrite x) → c.clean p = true →
-    ∃ r', Ref.CallFn p G (Call.ren p ρ c) r' ∧ Sim p ρ G r r' ∧ NoBec r
+    ∃ r', Ref.CallFn p G (Call.ren p ρ c) r' ∧ Sim p ρ G r r' ∧ NoBec r ∧ (c.viaVar = false → RetOk r')
 
 def MRhs (p : Prog) (st : St) (rhs : Rhs) (r : Res Value) : Prop :=
   ∀ ρ G, Good p → Rel p ρ st G → Kept p ρ G (fun x => Rhs.noWrite x rhs) → rhs.clean p = true →
-    ∃ r', Ref.EvalRhs p G (Rhs.ren p ρ rhs) r' ∧ Sim p ρ G r r' ∧ NoBec r
+    ∃ r', Ref.EvalRhs p G (Rhs.ren p ρ rhs) r' ∧ Sim p ρ G r r' ∧ NoBec r ∧
+      ∀ c, rhs = .call c → c.viaVar = false → RetOk r'
 
 theorem jpsNoWrite_block : ∀ b : Block, Block.noWrite x b = true → jpsNoWrite x (blockJps b) = true
   | [], _ => rfl
@@ -3794,15 +3886,19 @@ theorem sim_checkAll_true (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v 
 /-! ## The simulation: right-hand sides and calls -/
 
 theorem sim_evalRhs_call (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) : MRhs p st (.call c) r :=
-  fun ρ G hp h hk hc => let ⟨r', h1, hs, hn⟩ := ih ρ G hp h hk hc; ⟨r', .call h1, hs, hn⟩
+  fun ρ G hp h hk hc => by
+    obtain ⟨r', h1, hs, hn, hro⟩ := ih ρ G hp h hk hc
+    exact ⟨r', .call h1, hs, hn, fun c' e hv => by cases e; exact hro hv⟩
 
 theorem sim_evalRhs_prop (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) : MRhs p st (.prop c) r :=
-  fun ρ G hp h hk hc => let ⟨r', h1, hs, hn⟩ := ih ρ G hp h hk hc; ⟨r', .prop h1, hs, hn⟩
+  fun ρ G hp h hk hc => by
+    obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G hp h hk hc
+    exact ⟨r', .prop h1, hs, hn, fun _ e => by cases e⟩
 
 theorem sim_evalRhs_try (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) :
     MRhs p st (.try_ c) ((r.map tryOk).catch tryHandler) := fun ρ G hp h hk hc => by
-  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h hk hc
-  refine ⟨_, .try_ h1, try_sim hs, fun g a s e => ?_⟩
+  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G hp h hk hc
+  refine ⟨_, .try_ h1, try_sim hs, fun g a s e => ?_, fun _ e => by cases e⟩
   cases r with
   | ok => cases e
   | err e' s' =>
@@ -3815,14 +3911,15 @@ theorem sim_evalRhs_try (_ : YanCore.CallFn p st c r) (ih : MCall p st c r) :
 theorem sim_evalRhs_simple (hc : rhs.calls = false) : MRhs p st rhs (simpleRhs p rhs st) :=
   fun ρ G hp h _ _ => by
     have ho := simpleRhs_ren hp h rhs hc
-    exact ⟨_, .simple ((calls_ren rhs).trans hc), ho.sim h, ho.noBec⟩
+    refine ⟨_, .simple ((calls_ren rhs).trans hc), ho.sim h, ho.noBec, fun c e => ?_⟩
+    subst e; simp [Rhs.calls] at hc
 
 theorem sim_callFn_argsErr (h1 : evalArgs p c.args st = .err e s) : MCall p st c (.err e s) :=
   fun ρ G hp h _ _ => by
     rcases evalArgs_ren hp h c.args with ⟨v, e1, -⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
     · cases h1
     · cases h1
-      exact ⟨_, .argsErr e2, Sim.weakErr rfl ⟨w', rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+      exact ⟨_, .argsErr e2, Sim.weakErr rfl ⟨w', rfl⟩ h.out, (fun _ _ _ e => by cases e), fun _ => RetOk.err⟩
 
 theorem sim_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = false)
     (h2 : builtin c vs = some act) :
@@ -3830,7 +3927,9 @@ theorem sim_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
   · cases h1
     have hm := builtin_outOnly h2
-    exact ⟨_, .builtin e2 hv (by rw [viewArgs_eq hp h.inv e2, builtin_ren hv]; exact h2), hm.sim h none, hm.noBec _⟩
+    have hb : builtin (Call.ren p ρ c) (viewArgs G (Call.ren p ρ c) vs) = some act := by
+      rw [viewArgs_eq hp h.inv e2, builtin_ren hv]; exact h2
+    exact ⟨_, .builtin e2 hv hb, hm.sim h none, hm.noBec _, fun _ => retOk_builtin hb _⟩
   · cases h1
 
 theorem sim_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = false) (h2 : builtin c vs = none)
@@ -3839,7 +3938,7 @@ theorem sim_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
   · cases h1
     exact ⟨_, .unknown e2 hv (by rw [builtin_ren hv]; exact h2) (by rw [Call.ren_callee hv]; exact h3),
-      Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+      Sim.weakErr rfl ⟨_, rfl⟩ h.out, (fun _ _ _ e => by cases e), fun _ => RetOk.err⟩
   · cases h1
 
 theorem CallRel.noBec (h : CallRel saved ns tgt G r r') : NoBec r := fun g a s e => by
@@ -4829,7 +4928,7 @@ theorem sim_callFn_closNone (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVa
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
   · cases h1
     exact ⟨_, .closNone e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2),
-      Sim.weakErr rfl ⟨_, rfl⟩ h.out, fun _ _ _ e => by cases e⟩
+      Sim.weakErr rfl ⟨_, rfl⟩ h.out, (fun _ _ _ e => by cases e), fun _ => RetOk.err⟩
   · cases h1
 
 theorem sim_callFn_closUnknown (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
@@ -4839,7 +4938,7 @@ theorem sim_callFn_closUnknown (h1 : evalArgs p c.args st = .ok vs s) (hv : c.vi
   · cases h1
     exact ⟨_, .closUnknown e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
       ((closFn_ren (p := p) (ρ := ρ) c.args).trans h3), Sim.weakErr rfl ⟨_, rfl⟩ h.out,
-      fun _ _ _ e => by cases e⟩
+      (fun _ _ _ e => by cases e), fun _ => RetOk.err⟩
   · cases h1
 
 theorem closAt_some {x g : String} {cv : List Value} (h : closAt st x = some (g, cv)) : st.env[x]? = some (.clos g cv) := by
@@ -4862,7 +4961,7 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
       · rfl
       · rw [h.nonul _ e] at hcl; cases hcl
     have hL := locsOk h hx hcl
-    obtain ⟨r', h4, hr⟩ := ih _ (capAlloc f cv (ptrsAt G (ρ c.callee)) G) hp (hp.fns _ _ hf)
+    obtain ⟨r', h4, hr, -⟩ := ih _ (capAlloc f cv (ptrsAt G (ρ c.callee)) G) hp (hp.fns _ _ hf)
       (tgtOk_clos hp h hc hv hk (hp.fns _ _ hf) hL hl e1) h.inv.clean.capAlloc
       (h.inv.pclean.capAlloc (by show G.next ≤ G.next + 1 + 1; omega))
       (EntOk.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
@@ -4875,7 +4974,7 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
       (by rw [show (Call.ren p ρ c).args = c.args.map (Arg.ren p ρ) from rfl,
         viaTargets_ren (Call.clean_via hc hv).1, Call.ren_via hv, rn_of hx]; exact h4)
     rw [Call.ren_via hv, rn_of hx] at h5
-    exact ⟨_, h5, hs, hnb⟩
+    exact ⟨_, h5, hs, hnb, fun e => by rw [hv] at e; cases e⟩
   · cases h1
 
 theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = false) (h2 : builtin c vs = none)
@@ -4885,11 +4984,11 @@ theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = fa
   rcases evalArgs_ren hp h c.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h1
   · cases h1
     obtain ⟨ht, hpc, hen, hve⟩ := call_pre hp h hc hv h3 hk e1
-    obtain ⟨r', h4, hr⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen hve h.out
+    obtain ⟨r', h4, hr, hrs⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen hve h.out
     refine ⟨_, .fn e2 hv (by rw [builtin_ren hv]; exact h2) (by rw [Call.ren_callee hv]; exact h3)
       (by rw [targets_eq hp hc hv h3]; exact h4),
       (call_sim hp h hc hv h3 hk e1 hr (callSt_vcall (views_invokeLoop h4 hp (hp.fns _ _ h3)))).setRview _,
-      callRes_noBec hr.noBec⟩
+      callRes_noBec hr.noBec, fun _ => retOk_fn (Fn.clean_nodup (hp.fns _ _ h3)) hve hrs⟩
   · cases h1
 
 /-! ## The simulation: blocks, join points, statements -/
@@ -5106,20 +5205,93 @@ theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
   exact ⟨r', .jump (by rw [lookup_jpsRen, h1]; rfl) h2 h3, hs.mono (hm.trans hm1),
     hb.mono fun hn => hn.back (hm.trans hm1)⟩
 
+/-- A `let` that records the entry a direct call handed back: its source is a variable passed in a
+`from` position or that variable's source, which the frame does not write, and the value bound is
+the chars the entry covers (`RetOk`). -/
+theorem let_call_sim {c : Call} {r1 r' : Res Value} (hp : Good p) (h : Rel p ρ st G)
+    (hk : Kept p ρ G (fun y => Stmt.noWrite y (.let_ m (.bind x) t (.call c))))
+    (hc2 : vletOk p (.bind x) (.call c) = true)
+    (h1 : Ref.EvalRhs p G (Rhs.ren p ρ (.call c)) r') (hs : Sim p ρ G r1 r') (hro : c.viaVar = false → RetOk r')
+    (hC : callEntry (Pat.ren p ρ (.bind x)) (Rhs.ren p ρ (.call c)) r'.st = some (k, e))
+    (hsim : Sim p ρ G (r1.andThen (letTail p (.bind x))) (r'.andThen (letTail p (Pat.ren p ρ (.bind x))))) :
+    Sim p ρ G (r1.andThen (letTail p (.bind x)))
+      ((r'.andThen (letTail p (Pat.ren p ρ (.bind x)))).record (some (k, e))) := by
+  have hP : ∀ y, y ∈ Pat.names (.bind x) → Stmt.noWrite y (.let_ m (.bind x) t (.call c)) = false := fun y hyn => by
+    simp [Stmt.noWrite, List.contains_iff_mem, hyn]
+  simp only [callEntry, Pat.ren, Rhs.ren, Call.ren] at hC
+  split at hC
+  · cases hC
+  · rename_i hv
+    simp only [Bool.not_eq_true] at hv
+    obtain ⟨e0, hrv, he0⟩ := Option.map_eq_some_iff.1 hC
+    simp only [Prod.mk.injEq] at he0
+    obtain ⟨rfl, rfl⟩ := he0
+    cases r' with
+    | err e2 s2 => exact hsim
+    | ok v t' =>
+      obtain ⟨s0, hs0, hlo, hhi, rfl⟩ := hro hv _ _ _ rfl hrv
+      obtain ⟨z0, hz0, hsrc⟩ := evalRhs_rsrc (c := Call.ren p ρ c) h1 hv rfl hrv
+      have hz0' : z0 ∈ Rhs.viewSrcs p (Rhs.ren p ρ (.call c)) := hz0
+      rw [viewSrcs_ren] at hz0'
+      obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hz0'
+      have hok := List.all_eq_true.1 hc2 z hz
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at hok
+      obtain ⟨⟨⟨⟨hxz, -⟩, -⟩, hx⟩, hzn⟩ := hok
+      have hfx := hk.free hx (hP x (by simp [Pat.names]))
+      simp only [Pat.ren, rn_of hx, rn_of hzn] at hsim hsrc ⊢
+      obtain ⟨h1', hmo⟩ := hs
+      cases r1 with
+      | err => simp only [RRel] at h1'
+      | ok a st1 =>
+        obtain ⟨rfl, hr⟩ := h1'
+        have hmo := hmo trivial
+        obtain ⟨hy, hne⟩ : ((∃ y, p.nul y = false ∧ e0.1 = ρ y) ∨ Foreign p ρ t' e0.1) ∧ e0.1 ≠ ρ x := by
+          rcases hsrc with h' | ⟨e', h', h''⟩
+          · exact ⟨.inl ⟨z, hzn, h'⟩, fun e => hxz (h.inv.inj z x hzn hx (h'.symm.trans e)).symm⟩
+          · refine ⟨?_, fun e => hfx.2 (.inr ⟨z, e', hzn, h', h''.trans e⟩)⟩
+            rcases h.inv.vsrc z e' hzn h' with ⟨y', hy', hy1⟩ | hF
+            · exact .inl ⟨y', hy', h''.symm.trans hy1⟩
+            · exact .inr (h'' ▸ hmo.foreign hF)
+        have hl := letTail_sim hp hr (.bind x) (.str (sub s0 e0.2.1 e0.2.2)) fun y hy hyn =>
+          (hk.call hmo h.inv (views_evalRhs h1 hp)).free hy (hP y hyn)
+        simp only [Pat.ren, rn_of hx, letTail_bind hx, letTail_bind (h.inv.nnul hp hx)] at hl
+        simp only [Res.andThen, letTail_bind hx, letTail_bind (h.inv.nnul hp hx), Res.record]
+        obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
+        have hi := hr2.inv.view (e := e0) hx hy (s := s0)
+          (by
+            show (Std.HashMap.insert _ (ρ x) _)[e0.1]? = _
+            rw [getElem?_insert_env, if_neg (fun e => hne e.symm)]; exact hs0) hlo hhi
+          (by show (Std.HashMap.insert _ (ρ x) _)[ρ x]? = _; rw [getElem?_insert_env, if_pos rfl])
+        exact ⟨⟨rfl, hr2.view hi⟩, fun _ => hmo.trans (hm2 trivial).view⟩
+
 /-- A `let`, simulated: a view `let` records its entry, which `Inv.view` keeps in sync. -/
 theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p ρ st G)
     (hk : Kept p ρ G (fun x => Stmt.noWrite x (.let_ m pat t r))) (hc2 : vletOk p pat r = true)
-    (h1 : Ref.EvalRhs p G (Rhs.ren p ρ r) r') (hs : Sim p ρ G r1 r') :
+    (h1 : Ref.EvalRhs p G (Rhs.ren p ρ r) r') (hs : Sim p ρ G r1 r')
+    (hro : ∀ c, r = .call c → c.viaVar = false → RetOk r') :
     Sim p ρ G (r1.andThen (letTail p pat))
-      ((r'.andThen (letTail p (Pat.ren p ρ pat))).record (letEntry p G (Pat.ren p ρ pat) (Rhs.ren p ρ r))) := by
+      ((r'.andThen (letTail p (Pat.ren p ρ pat))).record
+        ((letEntry p G (Pat.ren p ρ pat) (Rhs.ren p ρ r)).or (callEntry (Pat.ren p ρ pat) (Rhs.ren p ρ r) r'.st))) := by
   have hP : ∀ y, y ∈ Pat.names pat → Stmt.noWrite y (.let_ m pat t r) = false := fun y hyn => by
     simp [Stmt.noWrite, List.contains_iff_mem, hyn]
   have hsim : Sim p ρ G (r1.andThen (letTail p pat)) (r'.andThen (letTail p (Pat.ren p ρ pat))) :=
     hs.andThenOk fun a _ t' he hr hm => letTail_sim hp hr pat a fun y hy hyn =>
       (hk.call hm h.inv (by have := views_evalRhs h1 hp; rw [he] at this; exact this)).free hy (hP y hyn)
   cases hE : letEntry p G (Pat.ren p ρ pat) (Rhs.ren p ρ r) with
-  | none => rw [Res.record_none]; exact hsim
+  | none =>
+    rw [Option.none_or]
+    cases hC : callEntry (Pat.ren p ρ pat) (Rhs.ren p ρ r) r'.st with
+    | none => rw [Res.record_none]; exact hsim
+    | some ke =>
+      obtain ⟨k, e⟩ := ke
+      cases pat with
+      | bind x =>
+        cases r with
+        | call c => exact let_call_sim hp h hk hc2 h1 hs (hro c rfl) hC hsim
+        | _ => simp [callEntry, Rhs.ren] at hC
+      | _ => simp [callEntry, Pat.ren] at hC
   | some ke =>
+    rw [Option.some_or]
     obtain ⟨k, e0⟩ := ke
     cases pat with
     | bind x =>
@@ -5183,13 +5355,13 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p ρ st G)
 theorem sim_execStmt_let (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.let_ m pat t r) (r1.andThen (letTail p pat)) := fun ρ G io hp h hk hc => by
   simp only [Stmt.clean, Bool.and_eq_true] at hc
-  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h
+  obtain ⟨r', h1, hs, hn, hro⟩ := ih ρ G hp h
     (hk.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2) hc.1
-  exact ⟨_, .let_ h1, let_sim hp h hk hc.2 h1 hs, BecOk.of_err (hn.andThen fun a s => letTail_noBec pat a s)⟩
+  exact ⟨_, .let_ h1, let_sim hp h hk hc.2 h1 hs hro, BecOk.of_err (hn.andThen fun a s => letTail_noBec pat a s)⟩
 
 theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.assign pl r) (r1.andThen (assignTail pl)) := fun ρ G io hp h hk hc => by
-  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h
+  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G hp h
     (hk.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2) hc
   exact ⟨_, .assign h1, hs.andThenOk fun a _ _ he hr hm => assignTail_sim hp hr pl a fun hx =>
     (hk.call hm h.inv (by have := views_evalRhs h1 hp; rw [he] at this; exact this)).free hx
@@ -5198,13 +5370,13 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
 
 theorem sim_execStmt_assert (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.assert r) (r1.andThen assertTail) := fun ρ G io hp h hk hc => by
-  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx) hc
+  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G hp h (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx) hc
   exact ⟨_, .assert h1, hs.andThen fun a _ _ hr _ => assertTail_sim hr a,
     BecOk.of_err (hn.andThen fun a s => assertTail_noBec a s)⟩
 
 theorem sim_execStmt_rhs (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.rhs r) (r1.andThen fun _ => pure ()) := fun ρ G io hp h hk hc => by
-  obtain ⟨r', h1, hs, hn⟩ := ih ρ G hp h (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx) hc
+  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G hp h (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx) hc
   exact ⟨_, .rhs h1, hs.andThen fun _ _ _ hr _ => Sim.ok hr Mono.refl,
     BecOk.of_err (hn.andThen fun _ _ => noBec_ok)⟩
 
@@ -5533,8 +5705,8 @@ theorem sim_invokeLoop_requiresErr (_ : YanCore.CheckAll p (frame f args st) f.r
   cases r1 with
   | ok => exact hsig.elim
   | err e' t =>
-    exact ⟨_, .requiresErr h1, abort_call hf ht.conv hout hsig fun hw =>
-      let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv⟩⟩
+    exact ⟨_, .requiresErr h1, abort_call hf ht.conv hout hsig (fun hw =>
+      let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv⟩), RetSync.err⟩
 
 theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires (.ok () s))
     (_ : YanCore.ExecBlock p s f.body r) (_ : YanCore.AfterBody p saved f r.sig r.st r')
@@ -5553,14 +5725,14 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t rb.st := by
     have := views_execBlock h2 hp; rwa [vlets_ren_block] at this
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
-  obtain ⟨r'', h3, hcr⟩ := ih3 tgt G rb.st rb.sig hp hf ht.conv ht.nodup hsig hout
+  obtain ⟨r'', h3, hcr, hrs⟩ := ih3 tgt G rb.st rb.sig hp hf ht.conv ht.nodup hsig hout
     (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv hr.inv hv1 hv2⟩)
-    (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2)
-  exact ⟨r'', .body h1 h2 h3, hcr⟩
+    (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2) (retIn_body h2)
+  exact ⟨r'', .body h1 h2 h3, hcr, hrs⟩
 
 theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop p saved g' gargs st r)
     (ih : MInvoke p saved g' gargs st r) : MAfter p saved f (some (.become g gargs)) st r :=
-  fun tgt G0 G sig' hp hf hconv hnd hsig ho hst hbec => by
+  fun tgt G0 G sig' hp hf hconv hnd hsig ho hst hbec _ => by
   cases sig' with
   | none => exact hsig.elim
   | some e' =>
@@ -5574,27 +5746,74 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
       (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
     have hne : ∀ k, some k ∈ tgt → G.ptrs[k]? = none := fun k hk => by
       rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
-    obtain ⟨r', h2, hcr⟩ := ih tgt G hp (hp.fns g g' h1)
+    obtain ⟨r', h2, hcr, hrs⟩ := ih tgt G hp (hp.fns g g' h1)
       ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
-    exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK)⟩
+    exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next)⟩
 
 theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
     MAfter p saved f (some (.become g gargs)) st
       (.err (.unsupported s!"become to `{g}`") (withEnv saved st)) :=
-  fun tgt G0 G sig' _ _ _ _ hsig ho _ _ => by
+  fun tgt G0 G sig' _ _ _ _ hsig ho _ _ _ => by
   cases sig' with
   | none => exact hsig.elim
   | some e' =>
     simp only [OSigRel, SigRel] at hsig
     subst hsig
-    exact ⟨_, .becomeUnknown h1, ho, by simp [Sig.weak, SigRel]⟩
+    exact ⟨_, .becomeUnknown h1, ⟨ho, by simp [Sig.weak, SigRel]⟩, RetSync.err⟩
+
+/-- A frame that returns hands back the entry of the variable it returns. Where that entry's source
+is a location of an older frame and no target, it is one the frame can neither name nor write
+(`Inv.vsrc`), so the `ensures` clauses leave it as it was and the entry stays in sync. -/
+theorem retSync_ret {G0 : St} {r : Res Unit} {r' : Res Unit} (hp : Good p) (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
+    (hi : Inv p (frameRen f tgt G0.next) G) (hR : RetIn p (frameRen f tgt G0.next) sig G)
+    (hx : p.nul "out" = false)
+    (hs : Sim p (frameRen f tgt G0.next) { G with env := G.env.insert (frameRen f tgt G0.next "out") w } r r') :
+    RetSync G0.next tgt ((r'.elim (fun e => throw e.escape) fun _ => pure (retValue sig)).setRview
+      (if sig.isSome then G.rview else none)) := by
+  intro v G' hr e he hk ht
+  cases r' with
+  | err e' s' => simp [Res.elim, throw_apply, Res.setRview] at hr
+  | ok u t =>
+    simp only [Res.elim, pure_apply, Res.setRview, Res.ok.injEq] at hr
+    obtain ⟨rfl, rfl⟩ := hr
+    rcases h1 with rfl | ⟨v0, rfl⟩
+    · simp at he
+    · simp only [Option.isSome_some, if_true] at he
+      obtain ⟨y, hy1, hy2⟩ := hR v0 e rfl he
+      have hyn : p.nul y = false := by
+        cases hn : p.nul y
+        · rfl
+        · rw [rn_nul hn] at hy2
+          have := (hi.vclean y (by rw [hy2]; rfl)).nul hp
+          rw [hn] at this; cases this
+      rw [rn_of hyn] at hy1 hy2
+      have hv := atomValue_var_inv hy1 (hi.nnul hp hyn)
+      obtain ⟨s, hs1, hlo, hhi, hs4⟩ := hi.vsync y hyn e hy2
+      rw [hv] at hs4
+      have hF : Foreign p (frameRen f tgt G0.next) G e.1 := by
+        rcases hi.vsrc y e hyn hy2 with ⟨z, -, ez⟩ | hF
+        · exfalso
+          rw [frameRen_eq] at ez
+          rcases fr_cases G0.next _ tgt z with ⟨k, hk', e2, -⟩ | e2
+          · rw [e2] at ez; rw [ez] at ht; exact ht hk'
+          · rw [e2] at ez; exact hk.ne_key ez
+        · exact hF
+      obtain ⟨h1', h2'⟩ := hs
+      cases r with
+      | err => simp [RRel] at h1'
+      | ok a s0 =>
+        have hkeep : t.env[e.1]? = (G.env.insert (frameRen f tgt G0.next "out") w)[e.1]? :=
+          (h2' trivial).keep e.1 hF.1 hF.2
+        refine ⟨s, ?_, hlo, hhi, by cases hs4; rfl⟩
+        show t.env[e.1]? = _
+        rw [hkeep, getElem?_insert_env, if_neg (fun e' => hF.ne hx e'.symm)]; exact hs1
 
 theorem sim_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
     (_ : YanCore.CheckAll p (setOut (retValue sig) st) f.ensures r)
     (ih : MCheck p (setOut (retValue sig) st) f.ensures r) :
     MAfter p saved f sig st (r.elim (abort f saved) fun _ => leave f saved (retValue sig)) :=
-  fun tgt G0 G sig' hp hf hconv _ hsig _ hst _ => by
+  fun tgt G0 G sig' hp hf hconv _ hsig _ hst _ hR => by
   obtain ⟨-, hens, -⟩ := fnClean_parts hf
   have e1 : sig' = sig := by
     rcases h1 with rfl | ⟨v, rfl⟩ <;> cases sig' <;> simp only [OSigRel, SigRel] at hsig <;>
@@ -5609,14 +5828,15 @@ theorem sim_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
     · rfl
     · have := hF.keeps (x := "out") (by rw [e]; rfl); simp [Fn.keeps] at this
   obtain ⟨r', h2, hs⟩ := ih _ _ hp (hr.insert hp hx _ hvo (SyncAt.of_none hn)) ((hF.keptEns hf hV).env _) hens
-  exact ⟨_, .ret h1 (by rw [rn_of hx]; exact h2), (ret_call hf hconv hr hF hvo hn _ hs).setRview _⟩
+  exact ⟨_, .ret h1 (by rw [rn_of hx]; exact h2), (ret_call hf hconv hr hF hvo hn _ hs).setRview _,
+    retSync_ret hp h1 hr.inv hR hx hs⟩
 
 theorem sim_afterBody_abort (h1 : s.plain = true) : MAfter p saved f (some s) st (abort f saved s st) :=
-  fun tgt G0 G sig' _ hf hconv _ hsig ho hst _ => by
+  fun tgt G0 G sig' _ hf hconv _ hsig ho hst _ _ => by
   cases sig' with
   | none => exact hsig.elim
-  | some e' => exact ⟨_, .abort (hsig.plain h1), abort_call hf hconv ho hsig fun hw =>
-    let ⟨a, b, _⟩ := hst hw; ⟨a, b⟩⟩
+  | some e' => exact ⟨_, .abort (hsig.plain h1), abort_call hf hconv ho hsig (fun hw =>
+    let ⟨a, b, _⟩ := hst hw; ⟨a, b⟩), RetSync.err⟩
 
 /-! ## The theorem -/
 
@@ -5707,7 +5927,7 @@ theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', Runs
   | main hf h =>
     obtain ⟨r', h', hr⟩ := sim_invokeLoop h _ {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty pclean_empty
       (EntOk.none pclean_empty) (VEntOk.none fun k hk => by simp at hk) rfl
-    exact ⟨_, .main hf h', outcome_rel hr⟩
+    exact ⟨_, .main hf h', outcome_rel hr.1⟩
 
 theorem good_of_typeOk (h : m.typeOk = true) (hc : m.clean = true) : Good (Prog.ofModule m) := by
   simp only [Module.typeOk, Bool.and_eq_true, List.all_eq_true] at h
