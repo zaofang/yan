@@ -1,0 +1,13 @@
+# spec: 4.5, 4.6
+# rows: R2
+# note: a closure captures a viewed list by borrow, not by move, so the view stays valid after the closure is replaced (#3008)
+# stdout:
+# [1, 2, 3] 3 0
+
+pub def main() uses io:
+    ys = [1, 2, 3]
+    v: View[int] = ys
+    f: Callable[[], int] = lambda: len(ys)
+    n = f()
+    f = lambda: 0
+    print(f"{v} {n} {f()}")

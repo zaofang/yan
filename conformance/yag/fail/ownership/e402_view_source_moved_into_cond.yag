@@ -1,0 +1,14 @@
+# spec: 4.5
+# rows: R2
+# note: a viewed list moved out through a conditional-expression arm while the view is read later; native code read freed memory once the new owner was dropped (#3008)
+# expect: E402 at 12:9
+
+def pick(c: bool) -> int:
+    return 1 if c else 0
+
+pub def main() uses io:
+    ys = [1, 2, 3]
+    v: View[int] = ys
+    w = ys if pick(True) == 1 else [0]
+    w = [5]
+    print(f"{v} {w}")

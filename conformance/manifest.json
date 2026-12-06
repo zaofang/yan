@@ -5467,6 +5467,120 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_view_source_moved_into_cond.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 12,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_source_moved_into_fallback.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 23
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_source_moved_into_list.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 9,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_source_moved_into_ok.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 9,
+     "col": 36
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_source_moved_into_some.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 9,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_source_moved_into_tuple.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 9,
+     "col": 10
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e403_assign_field_of_let_param.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14091,6 +14205,22 @@
    "flags": [],
    "expect": [],
    "stdout": "20\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/view_source_captured_by_closure.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[1, 2, 3] 3 0\n",
    "exit": 0
   },
   {
