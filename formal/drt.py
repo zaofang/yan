@@ -355,7 +355,8 @@ class Gen:
         views and reading them, so the reference semantics reads them through its view table
         after the store has changed (#3026). A view may be passed to `look`, which reads it
         after statements of its own and passes it on, through the entry the call records
-        (#3031)."""
+        (#3031). A view `whole`, `cut` or `pick` returns `from` a parameter is read after
+        other statements too, through the entry the call hands back (#3032)."""
         r = self.rng
         t, v, w, c, u = (self.fresh(p) for p in "tvwcu")
         n, o, k = self.fresh("n"), self.fresh("o"), self.fresh("n")
@@ -379,6 +380,11 @@ class Gen:
             lines += self.block(ind, ints, vs, depth - 1, can_fail, r.randint(1, 3))
             lines.append(f"{ind}let {k}: i64 = std.str_slices.char_count(let {w})")
             ints.append(k)
+            q = self.fresh("o")
+            lines += [
+                f"{ind}let {q}: Str = std.text.of_view(let {v})",
+                f"{ind}std.io.print(cap io, let {q})",
+            ]
         if r.random() < 0.5:
             m = self.fresh("n")
             lines.append(
@@ -388,6 +394,10 @@ class Gen:
         lines += [
             f"{ind}let {c}: bool = lt_i64(let {self.atom(ints)}, let {self.atom(ints)})",
             f"{ind}let {u}: StrView = pick(let {v}, let {w}, let {c})",
+        ]
+        if depth > 0 and r.random() < 0.5:
+            lines += self.block(ind, ints, vs, depth - 1, can_fail, r.randint(1, 2))
+        lines += [
             f"{ind}let {n}: i64 = std.str_slices.char_count(let {u})",
             f"{ind}let {o}: Str = std.text.of_view(let {u})",
             f"{ind}std.io.print(cap io, let {o})",

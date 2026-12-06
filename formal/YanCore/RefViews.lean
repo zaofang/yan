@@ -794,12 +794,102 @@ theorem builtin_str {c : Call} (hn : strName c.callee = true) : builtin c vs = s
   simp only [strName, Bool.or_eq_true, beq_iff_eq] at hn
   rcases hn with ((h | h) | h) | h <;> simp [builtin, intrinsic, strName, h]
 
+/-- A view `let` of a std function on views calls a built-in. -/
+theorem viewSrc_builtin {c : Call} (h : (Rhs.call c).viewSrc? = some z) : builtin c vs ≠ none := by
+  obtain ⟨-, hname, -⟩ := viewSrc_call h
+  have hstr : strName c.callee = true := by rcases hname with h | h <;> simp [strName, h]
+  rw [builtin_str hstr]; exact fun h => by cases h
+
+/-- A source of the entries a call records at its callee's `from` parameters: a variable passed
+in a `from` position, or where that variable's entry points. -/
+theorem fromSrcs_mem (h : z ∈ fromSrcs f args st) :
+    ∃ y ∈ f.fromVars args, z = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = z := by
+  unfold fromSrcs at h
+  obtain ⟨⟨q, a⟩, hm, he⟩ := List.mem_filterMap.1 h
+  simp only at he
+  split at he
+  · rename_i hq
+    rcases a with ⟨k, a⟩ | n | ⟨g, caps⟩
+    · cases a with
+      | var y =>
+        refine ⟨y, List.mem_filterMap.2 ⟨(q, .val k (.var y)), hm, by simp only [hq, ↓reduceIte]⟩, ?_⟩
+        simp only [viewArgEnt, Option.map_eq_some_iff] at he
+        obtain ⟨e', he', rfl⟩ := he
+        split at he'
+        · exact .inr ⟨e', he', rfl⟩
+        · split at he'
+          · rcases viewOf_src he' with h | h
+            · exact .inl h
+            · exact .inr ⟨e', h, rfl⟩
+          · cases he'
+      | _ => simp [viewArgEnt] at he
+    · simp [viewArgEnt] at he
+    · simp [viewArgEnt] at he
+  · cases he
+
+theorem retEntry_src (h : retEntry f args st e0 = some e) :
+    f.ret = tyName "StrView" ∧ e0 = some e ∧ ∃ y ∈ f.fromVars args, e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
+  unfold retEntry at h
+  split at h
+  · rename_i hr
+    rw [Option.filter_eq_some_iff] at h
+    obtain ⟨y, hy, hs⟩ := fromSrcs_mem (List.contains_iff_mem.1 h.2)
+    exact ⟨by simpa using hr, h.1, y, hy, hs⟩
+  · cases h
+
 theorem Res.setRview_st (r : Res α) (e : Option (String × Nat × Nat)) :
     (r.setRview e).st = { r.st with rview := e } := by cases r <;> rfl
 
 theorem Res.retMark_vk (r : Res Unit) (s : Stmt) :
     (r.retMark s).st.views = r.st.views ∧ (r.retMark s).st.next = r.st.next := by
   unfold Res.retMark; split <;> exact ⟨rfl, rfl⟩
+
+/-- What a built-in leaves as the entry handed back: none, from a store that hands back none. -/
+theorem builtin_rview (h : builtin c vs = some act) (s : St) : (act { s with rview := none }).st.rview = none := by
+  rcases builtin_outOnly h { s with rview := none } { s with rview := none } rfl with ⟨a, o, e1, -⟩ | ⟨x, o, -, e1, -⟩ <;>
+    rw [e1] <;> rfl
+
+/-- A direct call hands back only an entry at a variable it passes in a `from` position of a
+function of the module that returns a view, or where that variable's entry points. -/
+theorem callFn_rsrc (h : CallFn p st c r) (hv : c.viaVar = false) (hr : r = .ok v t) (he : t.rview = some e) :
+    ∃ y ∈ Rhs.viewSrcs p (.call c), e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
+  cases h with
+  | argsErr _ => cases hr
+  | builtin h1 h1' h3 =>
+    rename_i vs s act
+    have := builtin_rview h3 s
+    rw [hr] at this
+    have h' : t.rview = none := this
+    rw [h'] at he; cases he
+  | unknown _ _ _ _ => cases hr
+  | fn h1 h1' h2 h3 h4 =>
+    rename_i vs s f r'
+    have hvk := vk_evalArgs (p := p) (args := c.args) st
+    rw [h1] at hvk
+    have ht : t.rview = retEntry f c.args s r'.st.rview := by
+      have := congrArg (fun r => r.st.rview) hr
+      simp only [Res.setRview_st] at this
+      exact this.symm
+    rw [he] at ht
+    obtain ⟨hret, -, y, hy, hs⟩ := retEntry_src ht.symm
+    have hns : (Rhs.call c).viewSrc? = none := by
+      cases hz : (Rhs.call c).viewSrc? with
+      | none => rfl
+      | some z => exact absurd h2 (viewSrc_builtin hz)
+    refine ⟨y, ?_, ?_⟩
+    · unfold Rhs.viewSrcs; rw [hns]; simp [hv, h3, hret, hy]
+    · rcases hs with hs | ⟨e', h', h''⟩
+      · exact .inl hs
+      · exact .inr ⟨e', by rw [← hvk.1]; exact h', h''⟩
+  | closNone _ hv' _ => rw [hv] at hv'; cases hv'
+  | closUnknown _ hv' _ _ => rw [hv] at hv'; cases hv'
+  | clos _ hv' _ _ _ => rw [hv] at hv'; cases hv'
+
+theorem evalRhs_rsrc (h : EvalRhs p st (.call c) r) (hv : c.viaVar = false) (hr : r = .ok v t) (he : t.rview = some e) :
+    ∃ y ∈ Rhs.viewSrcs p (.call c), e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
+  cases h with
+  | call h => exact callFn_rsrc h hv hr he
+  | simple hc => simp [Rhs.calls] at hc
 
 /-! ### What a call records -/
 
@@ -1028,16 +1118,51 @@ theorem vs_runJp_jump (h1 : jps.lookup k = some (ps, body))
     AJp p jps st k args r :=
   fun hp => ((FStep.of_vk ⟨rfl, rfl⟩).trans ((ih1 hp).mono (jpsVlets_lookup h1))).trans (ih2 hp)
 
-theorem vs_execStmt_let (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
-    AStmt p st (.let_ m pat t r) ((r1.andThen (letTail p pat)).record (letEntry p st pat r)) := fun hp => by
+/-- The entry a `let` of a direct call records: at the variable it binds, pointing at a variable
+of a `from` position or where that variable's entry points. -/
+theorem callEntry_some (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 = some (k, e)) :
+    ∃ y, (k, y) ∈ Stmt.vlets p (.let_ m pat t r) ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
+  cases pat with
+  | bind x =>
+    cases r with
+    | call c =>
+      simp only [callEntry] at h
+      split at h
+      · cases h
+      · rename_i hv
+        simp only [Bool.not_eq_true] at hv
+        simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+        obtain ⟨e0, h, rfl, rfl⟩ := h
+        obtain ⟨y, hy, hs⟩ := evalRhs_rsrc h1 hv rfl h
+        exact ⟨y, by simp [Stmt.vlets, hy], hs⟩
+    | _ => simp [callEntry] at h
+  | _ => simp [callEntry] at h
+
+theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.let_ m pat t r)
+      ((r1.andThen (letTail p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) := fun hp => by
   have h0 : VCall st (r1.andThen (letTail p pat)).st :=
     (ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_letTail) r1))
   cases hE : letEntry p st pat r with
-  | none => rw [Res.record_none]; exact FStep.of_call h0
   | some ke =>
     obtain ⟨k, e⟩ := ke
     obtain ⟨y, hl, hy⟩ := letEntry_some (m := m) (t := t) hE
     exact record_step hl hy h0 rfl
+  | none =>
+    rw [Option.none_or]
+    cases r1 with
+    | err x s1 =>
+      have : ∀ o, ((Res.err x s1 : Res Value).andThen (letTail p pat)).record o = .err x s1 := fun o => by
+        rcases o with _ | ⟨k, e⟩ <;> rfl
+      rw [this]; exact FStep.of_call h0
+    | ok v t0 =>
+      rw [show (Res.ok v t0 : Res Value).st = t0 from rfl]
+      cases hC : callEntry pat r t0 with
+      | none => rw [Res.record_none]; exact FStep.of_call h0
+      | some ke =>
+        obtain ⟨k, e⟩ := ke
+        obtain ⟨y, hl, hy⟩ := callEntry_some (m := m) (t := t) h1 hC
+        exact record_step hl hy h0 rfl
 
 theorem vs_execStmt_assign (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.assign pl r) (r1.andThen (assignTail pl)) :=
