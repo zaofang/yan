@@ -1,0 +1,72 @@
+# spec: 3.4
+# note: an integer literal pattern takes the sized integer type of its scrutinee and compares at that type; it was E201 for every type but int (#2937); negative literal patterns are in difftest program sized_literal_patterns.yag
+# stdout:
+# five max other
+# seven max
+# max zero
+# max five
+# max five other
+
+def name8(x: uint8) -> str:
+    match x:
+        case 5:
+            return "five"
+        case 255:
+            return "max"
+        case _:
+            return "other"
+
+def name32(x: int32) -> str:
+    match x:
+        case 7:
+            return "seven"
+        case 2147483647:
+            return "max"
+        case _:
+            return "other"
+
+def name64(x: uint64) -> str:
+    match x:
+        case 18446744073709551615:
+            return "max"
+        case 0:
+            return "zero"
+        case _:
+            return "other"
+
+def name128(x: int128) -> str:
+    match x:
+        case 170141183460469231731687303715884105727:
+            return "max"
+        case 5:
+            return "five"
+        case _:
+            return "other"
+
+def nameu(x: uint128) -> str:
+    match x:
+        case 340282366920938463463374607431768211455:
+            return "max"
+        case 5:
+            return "five"
+        case _:
+            return "other"
+
+pub def main() uses io:
+    a: uint8 = 5
+    b: uint8 = 255
+    c: uint8 = 6
+    io.print(f"{name8(a)} {name8(b)} {name8(c)}")
+    d: int32 = 7
+    e: int32 = 2147483647
+    io.print(f"{name32(d)} {name32(e)}")
+    f: uint64 = 18446744073709551615
+    g: uint64 = 0
+    io.print(f"{name64(f)} {name64(g)}")
+    h: int128 = 170141183460469231731687303715884105727
+    i: int128 = 5
+    io.print(f"{name128(h)} {name128(i)}")
+    j: uint128 = 340282366920938463463374607431768211455
+    k: uint128 = 5
+    l: uint128 = 6
+    io.print(f"{nameu(j)} {nameu(k)} {nameu(l)}")

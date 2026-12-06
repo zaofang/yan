@@ -1,0 +1,35 @@
+# A `?` in a generic function whose fail type is its type parameter `E` (#2734 item 1): the
+# failure must be in the instance's `E`, directly and through a generic caller that passes its own
+# `E` on. `Timeout` passes up where `E` is `Timeout`; where it is `Cancelled` every backend panics
+# `contract` (R1111, decision #2726). The interpreter let it pass.
+
+def first[E](var rx: Receiver[int], tag: E) -> int fail E:
+    v = rx.recv()?
+    match v:
+        case Some(x):
+            return x
+        case None:
+            return 0
+
+def outer[E](var rx: Receiver[int], tag: E) -> int fail E:
+    return first(&rx, tag)?
+
+def probe(var rx: Receiver[int], which: int) -> str fail Timeout uses time:
+    with time = virtual(time.now()):
+        with timeout(1 * s):
+            if which == 0:
+                r = first(&rx, Timeout()) else e -> -1
+                return f"first Timeout {r}"
+            if which == 1:
+                r = outer(&rx, Timeout()) else e -> -2
+                return f"outer Timeout {r}"
+            if which == 2:
+                r = outer(&rx, Cancelled()) else e -> -4
+                return f"outer Cancelled {r}"
+            return "unreached"
+
+pub def main() uses io, time:
+    tx, rx = Channel[int](1)
+    for i in range(3):
+        r = probe(&rx, i) else e -> "timeout"
+        print(r)
