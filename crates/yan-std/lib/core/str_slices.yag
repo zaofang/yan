@@ -1,0 +1,18 @@
+"""std.str_slices: `StrView` (4.5). A string view borrows a contiguous run of a `str`'s chars and
+copies none of them. A `str` becomes one where a `StrView` is expected, `v[a:b]` is a view of the
+same string, and `copy v` (`v.copy()`) is the owned `str`. Any other method of `str` reads a view
+through its copy."""
+
+@intrinsic
+@since("1.0")
+pub def char_count(self: StrView) -> int: ...
+
+@intrinsic
+@since("1.0")
+pub def byte_len(self: StrView) -> int: ...
+
+# What `v[start:stop]` lowers to: Python's clamped slice over chars (N50). A view is contiguous,
+# so it has no step.
+@intrinsic
+@since("1.0")
+pub def slice_clamped(self: StrView, start: int | None, stop: int | None) -> StrView from self: ...

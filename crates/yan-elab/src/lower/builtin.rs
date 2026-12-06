@@ -39,7 +39,7 @@ impl Lower<'_, '_, '_> {
                         let c = call(&path, coll_targs(&t), vec![let_arg(a)], at);
                         return Ok((Rhs::Call(c), Ty::Int));
                     }
-                    ("len", Ty::Str) if self.cx.strict => {
+                    ("len", Ty::Str | Ty::StrView) if self.cx.strict => {
                         let s = self.cx.text(xs[0].span);
                         self.err(
                             "E504",
@@ -48,11 +48,15 @@ impl Lower<'_, '_, '_> {
                         );
                         return Ok(err);
                     }
-                    ("len", Ty::Str) => {
+                    ("len", Ty::Str | Ty::StrView) => {
                         let item = self.item.clone();
                         self.cx
                             .note("N21", at, &item, yan_diag::message("N21", &[]));
-                        ("std.text.char_count", vec![], Ty::Int)
+                        let path = match t {
+                            Ty::Str => "std.text.char_count",
+                            _ => "std.str_slices.char_count",
+                        };
+                        (path, vec![], Ty::Int)
                     }
                     ("sorted", Ty::List(e)) => ("std.prelude.sorted", vec![e.targ()], t.clone()),
                     ("list", Ty::List(e)) => {

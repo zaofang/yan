@@ -119,7 +119,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Actor(_)
             | Shape::Ptr
             | Shape::Ref(_)
-            | Shape::View(_) => false,
+            | Shape::View(_)
+            | Shape::StrView => false,
             Shape::Atomic(_)
             | Shape::Mutex(_)
             | Shape::Once(_)
@@ -189,7 +190,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Actor(_)
             | Shape::Ptr
             | Shape::Ref(_)
-            | Shape::View(_) => {}
+            | Shape::View(_)
+            | Shape::StrView => {}
             Shape::Arena => self.free(RtFn::ArenaFree, v[0].clone()),
             Shape::Atomic(_) => self.free(RtFn::EnvFree, v[0].clone()),
             Shape::Mutex(inner) => self.mutex_glue(inner, v[0].clone()),

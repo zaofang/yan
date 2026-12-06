@@ -264,3 +264,13 @@ pub def is_space(self: char) -> bool: ...
 @since("1.0")
 pub def to_str(self: char) -> str:
     return str(self)
+
+# A view of the whole string (4.5): where a `StrView` is expected, a `str` is this call.
+@intrinsic
+@since("1.0")
+pub def view(self: str) -> StrView from self: ...
+
+# `copy v` of a `StrView` (4.2): a new `str` of its chars.
+@intrinsic
+@since("1.0")
+pub def of_view(v: StrView) -> str: ...

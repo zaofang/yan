@@ -292,7 +292,8 @@ impl Lower<'_, '_, '_> {
                         view_args.push(k);
                     }
                     let (a, t) = if std {
-                        self.mut_as_view(&p.ty, a, t, sp)
+                        let (a, t) = self.mut_as_view(&p.ty, a, t, sp);
+                        self.str_of_view(&p.ty, a, t, sp)
                     } else {
                         (a, t)
                     };

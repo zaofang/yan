@@ -227,6 +227,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let close = self.lit(")");
                 self.concat2(head, close)
             }
+            // A `StrView` shows as the `Str` of its bytes.
+            Shape::StrView => {
+                let s = self.str_view_copy(v);
+                let r = self.show(std::slice::from_ref(&s), &Shape::Str, nested)?;
+                self.free(RtFn::StrFree, s);
+                r
+            }
             // A view shows as the list of the elements it borrows.
             Shape::View(e) => {
                 let l = self.view_list(v);
@@ -407,7 +414,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(v);
         }
         Ok(match s {
-            Shape::Scalar(_) | Shape::Char | Shape::Ptr | Shape::Ref(_) | Shape::View(_) => v,
+            Shape::Scalar(_)
+            | Shape::Char
+            | Shape::Ptr
+            | Shape::Ref(_)
+            | Shape::View(_)
+            | Shape::StrView => v,
             Shape::Str | Shape::Path | Shape::WinPath => {
                 let empty = self.lit("");
                 vec![self.rt(RtFn::Concat, Ty::Ptr, vec![v[0].clone(), empty])]

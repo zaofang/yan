@@ -36,7 +36,6 @@ use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
-const COPY_SCALARS: [&str; 6] = ["bool", "char", "Unit", "f32", "f64", "dec128"];
 /// Types an integer or float literal can never have.
 const NON_NUMERIC: [&str; 6] = ["Str", "Bytes", "bool", "char", "Unit", "Never"];
 
@@ -386,8 +385,7 @@ fn base(t: &Type) -> Option<&str> {
 }
 
 fn is_copy(t: Option<&Type>) -> bool {
-    t.and_then(base)
-        .is_some_and(|b| intrinsics::is_int(b) || COPY_SCALARS.contains(&b))
+    t.is_some_and(own::is_copy)
 }
 
 fn conv_text(c: Conv) -> &'static str {

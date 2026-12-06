@@ -150,7 +150,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// A slice bound `b` (an `int | None` of shape `opt`) clamped to `0..=len` as a list slice
     /// clamps it (R286): `None` is `default`, a negative bound counts from the end.
-    fn slice_bound(
+    pub(super) fn slice_bound(
         &mut self,
         opt: &Shape,
         b: &[Operand],

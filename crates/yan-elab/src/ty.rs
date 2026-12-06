@@ -31,6 +31,9 @@ pub enum Ty {
     /// writing, made from `&xs` where one is expected. Copying one copies where it points; two in
     /// one call over one source are E402.
     MutView(Box<Ty>),
+    /// `StrView` (4.5): a read-only borrow of a contiguous run of a `str`'s chars. Like a
+    /// `View`, it owns nothing and is trivially copyable; a `str` coerces to it.
+    StrView,
     Dict(Box<Ty>, Box<Ty>),
     Set(Box<Ty>),
     /// A std.collections type by its Yan Agent name (see [`COLLECTIONS`]), with its arguments.
@@ -141,6 +144,7 @@ pub fn builtin(n: &str, a: &[Ty]) -> Option<Ty> {
         ("List", [t]) => Ty::List(Box::new(t.clone())),
         ("View", [t]) => Ty::View(Box::new(t.clone())),
         ("MutView", [t]) => Ty::MutView(Box::new(t.clone())),
+        ("StrView", []) => Ty::StrView,
         ("Set", [t]) => Ty::Set(Box::new(t.clone())),
         ("Map", [k, v]) => Ty::Dict(Box::new(k.clone()), Box::new(v.clone())),
         ("tuple", ts) => Ty::Tuple(ts.to_vec()),
@@ -200,6 +204,7 @@ impl Ty {
             Ty::List(t) => named("List", vec![t.core()]),
             Ty::View(t) => named("View", vec![t.core()]),
             Ty::MutView(t) => named("MutView", vec![t.core()]),
+            Ty::StrView => named("StrView", vec![]),
             Ty::Dict(k, v) => named("Map", vec![k.core(), v.core()]),
             Ty::Set(t) => named("Set", vec![t.core()]),
             // Dimensions are checked during elaboration; Yan Core holds the number (11.4).
@@ -268,7 +273,7 @@ impl Ty {
             | Ty::Never
             | Ty::Err => true,
             // A view is a borrow: copying it copies where it points, never the elements (4.2).
-            Ty::View(_) | Ty::MutView(_) => true,
+            Ty::View(_) | Ty::MutView(_) | Ty::StrView => true,
             Ty::Tuple(ts) => ts.iter().all(Ty::is_copy),
             Ty::Coll("Quantity", ts) => ts[0].is_copy(),
             _ => false,
@@ -279,7 +284,7 @@ impl Ty {
     /// borrows what the original does.
     pub fn borrows(&self) -> bool {
         match self {
-            Ty::View(_) | Ty::MutView(_) | Ty::Coll("Ref", _) => true,
+            Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Coll("Ref", _) => true,
             Ty::Tuple(ts) => ts.iter().any(Ty::borrows),
             Ty::Option(t) => t.borrows(),
             _ => false,
@@ -304,6 +309,8 @@ impl Ty {
             // A list is a view of all its elements; `View` is read-only, so its element type is
             // covariant as a list's is (4.5, conformance assumption A2).
             (Ty::List(a) | Ty::View(a) | Ty::MutView(a), Ty::View(b)) => a.fits(b),
+            // A `str` is a view of all its chars (4.5).
+            (Ty::Str | Ty::StrView, Ty::StrView) => true,
             // A `MutView` is written through, so its element type is invariant.
             (Ty::MutView(a), Ty::MutView(b)) => a.fits(b) && b.fits(a),
             // A level is never added or dropped without `Some` (R794); `inject` adds it.
@@ -371,6 +378,7 @@ impl Ty {
             Ty::List(_) => Some("list"),
             Ty::View(_) => Some("slices"),
             Ty::MutView(_) => Some("mut_slices"),
+            Ty::StrView => Some("str_slices"),
             Ty::Dict(..) => Some("dict"),
             Ty::Set(_) => Some("set"),
             Ty::Coll("deque", _) => Some("collections.deque"),
@@ -594,6 +602,7 @@ impl std::fmt::Display for Ty {
             Ty::List(t) => write!(f, "list[{t}]"),
             Ty::View(t) => write!(f, "View[{t}]"),
             Ty::MutView(t) => write!(f, "MutView[{t}]"),
+            Ty::StrView => write!(f, "StrView"),
             Ty::Dict(k, v) => write!(f, "dict[{k}, {v}]"),
             Ty::Set(t) => write!(f, "set[{t}]"),
             Ty::Foreign(n, ts) | Ty::Coll(n, ts) if ts.is_empty() => write!(f, "{n}"),

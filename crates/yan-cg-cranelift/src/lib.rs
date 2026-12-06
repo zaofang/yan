@@ -29,7 +29,7 @@ use yan_mir::{
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
     fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
-    slice, timeabi,
+    slice, strview, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -915,6 +915,9 @@ const RT: &[RtFn] = &[
     RtFn::KeyEq,
     RtFn::ListReverse,
     RtFn::StrSlice,
+    RtFn::StrViewCount,
+    RtFn::StrViewByte,
+    RtFn::StrViewCopy,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -2320,6 +2323,24 @@ fn rt_fn(
             "yan_rt_str_slice",
             slice::yan_rt_str_slice as *const u8,
             &[I64, I64, I64, I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrViewCount => (
+            "yan_rt_str_view_count",
+            strview::yan_rt_str_view_count as *const u8,
+            &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrViewByte => (
+            "yan_rt_str_view_byte",
+            strview::yan_rt_str_view_byte as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrViewCopy => (
+            "yan_rt_str_view_copy",
+            strview::yan_rt_str_view_copy as *const u8,
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::ListSlice => (

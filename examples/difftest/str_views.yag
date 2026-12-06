@@ -1,0 +1,54 @@
+# `StrView` over a `str` (4.5, #2446): a `str` passed, bound and stored where a view is expected,
+# slices of a view in chars (clamped, negative, empty, past the end) over multi-byte chars,
+# `len`, `byte_len`, `char_count`, indexing, `for`, `copy` back to a `str`, `str` methods and
+# `in` read through the copy, `==` and `<` between views of different starts, printing alone
+# and inside a tuple, a list and an option, views kept in records and a list (a view is copied,
+# never moved), and views returned with `from`.
+
+class Tok:
+    text: StrView
+    kind: int
+
+def first_word(s: StrView) -> StrView from s:
+    i = s.find(" ")
+    if i < 0:
+        return s
+    return s[:i]
+
+def pair(s: StrView) -> tuple[StrView, StrView] from s:
+    return (s[:2], s[2:])
+
+def prefix(s: StrView, k: int) -> StrView | None from s:
+    if k > 0:
+        return s[:k]
+    return None
+
+def count_a(v: StrView) -> int:
+    n = 0
+    for c in v:
+        if c == "a":
+            n += 1
+    return n
+
+pub def main() uses io:
+    s = "héllo wörld, a banana"
+    w = first_word(s)
+    print(f"{w} {len(w)} {w.byte_len()} {w.char_count()}")
+    v: StrView = s
+    tail = v[6:]
+    print(f"{tail} {len(tail)} {tail.byte_len()}")
+    print(f"{tail[-6:]}|{tail[100:]}|{tail[3:1]}|{tail[-100:2]}|{tail[1:-9]}")
+    print(f"{count_a(tail)} {tail[1]}")
+    print(f"{tail.upper()} {'ban' in tail} {tail.startswith('wö')} {tail.find('a')}")
+    print(f"{tail == 'wörld, a banana'} {w < tail} {tail[0:1] == v[6:7]} {v[0:2] == v[6:8]}")
+    c = tail.copy()
+    print(c + "!")
+    print(f"{w}|{tail[:5]}|")
+    t = Tok(text=s, kind=0)
+    u = Tok(text=v[0:5], kind=1)
+    print(f"{t.kind}:{t.text} {u.kind}:{u.text} {t == u} {Tok(text=v[0:5], kind=1) == u}")
+    toks = [Tok(text=v[i:i + 2], kind=i) for i in range(0, 6, 2)]
+    for k in toks:
+        print(f"{k.kind}:{k.text}")
+    kept = [w]
+    print(f"{kept} {w} {pair(w)} {prefix(w, 3)} {prefix(w, 0)}")
