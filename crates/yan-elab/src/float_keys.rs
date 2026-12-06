@@ -69,13 +69,28 @@ fn holds_view(g: &Globals, t: &Ty) -> bool {
     }
 }
 
-/// Whether a `dict` key or `set` element of type `t` is refused: it holds a float or a view.
+/// Whether a `dict` key or `set` element of type `t` is refused: it holds a float or a view, or
+/// it does not implement `Hash` (#3018), the bound a generic call such as `set([p])` checks. A
+/// type parameter is checked by its call's bounds where it is instantiated, so it passes here.
 fn unhashed(g: &Globals, t: &Ty) -> bool {
-    holds_float(g, t) || holds_view(g, t)
+    holds_float(g, t) || holds_view(g, t) || (!has_param(t) && !g.implements(t, "Hash", &[]))
 }
 
-/// Each `dict` key type and `set` element type inside `t` that holds a float or a view,
-/// outermost first.
+/// Whether `t` names a type parameter anywhere.
+fn has_param(t: &Ty) -> bool {
+    match t {
+        Ty::Param(_) => true,
+        Ty::List(e) | Ty::Set(e) | Ty::Option(e) | Ty::Array(_, e) => has_param(e),
+        Ty::Dict(k, v) | Ty::Result(k, v) => has_param(k) || has_param(v),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
+            ts.iter().any(has_param)
+        }
+        _ => false,
+    }
+}
+
+/// Each `dict` key type and `set` element type inside `t` that is not `Hash` (a float or a view
+/// inside it, or no `Hash` impl), outermost first.
 /// A record or sum named in `t` is not entered: its fields are checked where it is declared.
 pub(crate) fn offenders(g: &Globals, t: &Ty) -> Vec<Ty> {
     let mut out = Vec::new();
@@ -114,17 +129,19 @@ fn walk(g: &Globals, t: &Ty, out: &mut Vec<Ty>) {
     }
 }
 
-/// E221 at `at` for each `dict` key or `set` element type inside `t` that holds a float or a
-/// view, with a note: for a float, the containers that do take floats; for a view, its `copy`.
+/// E221 at `at` for each `dict` key or `set` element type inside `t` that is not `Hash`, with a
+/// note for a float (the containers that do take floats) or a view (its `copy`).
 /// A type both written and built on one line (`d: dict[float, int] = {}`) is reported once.
 /// Returns whether `t` has such a type.
 pub(crate) fn check(g: &Globals, t: &Ty, at: Span, item: &str, cx: &mut Cx) -> bool {
     let bad = offenders(g, t);
     for k in &bad {
         let note = if holds_float(g, k) {
-            yan_diag::message("E221.note_float_key", &[])
+            Some(yan_diag::message("E221.note_float_key", &[]))
+        } else if holds_view(g, k) {
+            Some(yan_diag::message("E221.note_view_key", &[]))
         } else {
-            yan_diag::message("E221.note_view_key", &[])
+            None
         };
         let k = if cx.yn { k.yn() } else { k.to_string() };
         let message = yan_diag::message("E221", &[("t", &k), ("b", "Hash")]);
@@ -133,14 +150,14 @@ pub(crate) fn check(g: &Globals, t: &Ty, at: Span, item: &str, cx: &mut Cx) -> b
                 && d.item == item
                 && d.span.line == at.line
                 && d.message == message
-                && d.notes.contains(&note)
+                && note.as_ref().is_none_or(|n| d.notes.contains(n))
         });
         if said {
             continue;
         }
         cx.err("E221", at, item, message);
         if let Some(d) = cx.diags.last_mut() {
-            d.notes.push(note);
+            d.notes.extend(note);
         }
     }
     !bad.is_empty()
