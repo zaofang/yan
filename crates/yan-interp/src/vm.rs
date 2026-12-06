@@ -1792,6 +1792,20 @@ impl<'o> Vm<'o> {
                 }
                 return Ok(self.finish_code_call(base, s, new_base, r, rebox));
             }
+            // `&xs` where a `MutView[T]` is expected (4.5): the view names the slot `xs` goes
+            // back to when the call returns, and the list stays there while the view lives.
+            Target::Native if s.id == Some(yan_std::registry::id::STD_LIST_MUT_VIEW) => {
+                let Some(ArgC::Inout(r)) = s.args.first() else {
+                    return unsupported("`std.list.mut_view` of a value that is no place");
+                };
+                let at = base + *r as usize;
+                let len = match &self.stack[new_base] {
+                    Value::List(xs) => xs.len(),
+                    v => return unsupported(format!("a `MutView` of {v:?}")),
+                };
+                self.stack[at] = mem::take(&mut self.stack[new_base]);
+                Ok(Value::MutView { at, start: 0, len })
+            }
             Target::Native
                 if let Some((id, b)) = s.id.and_then(|id| Some((id, bind::get(id)?))) =>
             {
@@ -1946,6 +1960,16 @@ impl<'o> Vm<'o> {
                         None => return out_of_range(*i, len),
                     }
                 }
+                (Proj_::Index(i), Value::MutView { at, start, len }) => {
+                    let Value::Int(i) = self.val(code, base, *i) else {
+                        return unsupported("non-integer index");
+                    };
+                    let run = self.mut_view_run(*at, *start, *len)?;
+                    match usize::try_from(*i).ok().and_then(|k| run.get(k)) {
+                        Some(v) => v,
+                        None => return out_of_range(*i, *len),
+                    }
+                }
                 (Proj_::Index(i), Value::View(run)) => {
                     let Value::Int(i) = self.val(code, base, *i) else {
                         return unsupported("non-integer index");
@@ -1975,6 +1999,15 @@ impl<'o> Vm<'o> {
             {
                 return unsupported("non-integer index");
             }
+        }
+        if let (Some(Proj_::Index(i)), Value::MutView { at, start, len }) =
+            (p.projs.first(), &self.stack[base + p.root as usize])
+        {
+            let (at, start, len) = (*at, *start, *len);
+            let Value::Int(i) = *self.val(code, base, *i) else {
+                unreachable!("checked")
+            };
+            return self.write_through(code, base, (at, start, len), i, &p.projs[1..], v);
         }
         // Through a guard the walk starts at the protected value, which moves out of its mutex.
         let guard = match (p.projs.first(), &self.stack[base + p.root as usize]) {
@@ -2020,6 +2053,44 @@ impl<'o> Vm<'o> {
             Some(m) => self.it.mutexes[m].0 = root,
             None => self.stack[base + p.root as usize] = root,
         }
+        r
+    }
+}
+
+impl Vm<'_> {
+    /// The elements a `MutView` borrows: `len` from `start` of the list in slot `at`.
+    pub(crate) fn mut_view_run(&self, at: usize, start: usize, len: usize) -> R<&[Value]> {
+        match self.stack.get(at) {
+            Some(Value::List(xs)) if start + len <= xs.len() => Ok(&xs[start..start + len]),
+            v => unsupported(format!("a `MutView` whose list is gone: {v:?}")),
+        }
+    }
+
+    /// Store `v` at element `i` of the `MutView` over `(at, start, len)`, then down `rest`.
+    fn write_through(
+        &mut self,
+        code: &Code,
+        base: usize,
+        (at, start, len): (usize, usize, usize),
+        i: i128,
+        rest: &[Proj_],
+        v: Value,
+    ) -> R<()> {
+        let Some(k) = usize::try_from(i).ok().filter(|k| *k < len) else {
+            return out_of_range(i, len);
+        };
+        let mut list = mem::take(&mut self.stack[at]);
+        let r = match &mut list {
+            Value::List(xs) if start + len <= xs.len() => {
+                let index = |o: &Opnd| match o.konst() {
+                    Some(c) => &code.consts[c],
+                    None => &self.stack[base + o.idx()],
+                };
+                walk_mut(&mut xs[start + k], rest, index).map(|slot| *slot = v)
+            }
+            l => unsupported(format!("a `MutView` whose list is gone: {l:?}")),
+        };
+        self.stack[at] = list;
         r
     }
 }

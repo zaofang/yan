@@ -1553,8 +1553,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.failing_assign(&place.root, !place.projs.is_empty(), n, *sp);
                 }
                 let got = self.rhs(rhs, *rhs_span);
+                // An element of a `MutView` is written through the view, not the binding (4.5).
+                let through_view = matches!(place.projs.first(), Some(Proj::Index(_)))
+                    && self.env.get(&place.root).is_some_and(|b| {
+                        matches!(&b.ty, Some(Type::Named(n)) if n.path.len() == 1 && n.path[0] == "MutView")
+                    });
                 if let Some(Kind::Let | Kind::Cap | Kind::Param(Conv::Let | Conv::Sink)) =
                     self.env.get(&place.root).map(|b| b.kind)
+                    && !through_view
                 {
                     self.err(
                         "E403",

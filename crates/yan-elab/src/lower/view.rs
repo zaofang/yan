@@ -12,28 +12,38 @@ impl Lower<'_, '_, '_> {
         while let Some(Ty::Option(inner)) = want {
             want = Some(inner);
         }
-        let (Some(Ty::View(we)), Ty::List(e)) = (want, &t) else {
+        let (Some(Ty::View(we)), Ty::List(e) | Ty::MutView(e)) = (want, &t) else {
             return (r, t);
         };
         if !e.fits(we) {
             return (r, t);
         }
+        let path = match t {
+            Ty::List(_) => "std.list.view",
+            _ => "std.mut_slices.view",
+        };
         let e = (**e).clone();
         let xs = self.tmp(&t, r, at);
-        let c = call("std.list.view", vec![e.targ()], vec![let_arg(xs)], at);
+        let c = call(path, vec![e.targ()], vec![let_arg(xs)], at);
         (Rhs::Call(c), Ty::View(Box::new(e)))
     }
 
-    /// `xs[start:stop]` of the view `xs` with elements `et`. A view is contiguous (4.5), so a step
-    /// is E201: `copy` the view to a list and slice that.
+    /// `xs[start:stop]` of the view `xs` with elements `et`, a `MutView` when `mutable`. A view is
+    /// contiguous (4.5), so a step is E201: `copy` the view to a list and slice that.
     pub(super) fn view_slice(
         &mut self,
         xs: Atom,
         et: &Ty,
+        mutable: bool,
         bounds: &[Option<Box<j::Expr>>; 3],
         at: Span,
     ) -> R<(Rhs, Ty)> {
-        let t = Ty::View(Box::new(et.clone()));
+        let (t, path) = if mutable {
+            let t = Ty::MutView(Box::new(et.clone()));
+            (t, "std.mut_slices.slice_clamped")
+        } else {
+            (Ty::View(Box::new(et.clone())), "std.slices.slice_clamped")
+        };
         if let Some(step) = &bounds[2] {
             self.err(
                 "E201",
@@ -55,7 +65,7 @@ impl Lower<'_, '_, '_> {
             };
             args.push(let_arg(a));
         }
-        let c = call("std.slices.slice_clamped", vec![et.targ()], args, at);
+        let c = call(path, vec![et.targ()], args, at);
         Ok((Rhs::Call(c), t))
     }
 
@@ -72,6 +82,64 @@ impl Lower<'_, '_, '_> {
         let c = call("std.list.of_view", vec![e.targ()], vec![let_arg(a)], at);
         let lt = Ty::List(Box::new(e));
         (self.tmp(&lt, Rhs::Call(c), at), lt)
+    }
+
+    /// A `MutView` `a` passed to a std function whose parameter `want` is no `MutView`: the
+    /// read-only view of the same run (`std.mut_slices.view`), which `view_as_list` and `as_iter`
+    /// then take as they take any view.
+    pub(super) fn mut_as_view(&mut self, want: &Ty, a: Atom, t: Ty, at: Span) -> (Atom, Ty) {
+        let (Ty::MutView(e), false) = (&t, matches!(want, Ty::MutView(_))) else {
+            return (a, t);
+        };
+        let e = (**e).clone();
+        let c = call("std.mut_slices.view", vec![e.targ()], vec![let_arg(a)], at);
+        let vt = Ty::View(Box::new(e));
+        (self.tmp(&vt, Rhs::Call(c), at), vt)
+    }
+
+    /// `&e` where the parameter type `want` is a `MutView[T]` (4.5): the list `xs` becomes
+    /// `std.list.mut_view(inout xs)`, a view of every element that writes them in place, and
+    /// `&xs[a:b]` that view's slice; a `MutView` passes as itself. Also the source the view
+    /// borrows, for E402. A list's field or element as the source is E017 (#2446 gap).
+    pub(super) fn mut_view_arg(
+        &mut self,
+        e: &j::Expr,
+        want: &Ty,
+        sp: Span,
+    ) -> R<(Atom, Ty, Option<String>)> {
+        let (base, bounds) = match &e.kind {
+            j::ExprKind::Slice(b, bounds, _) => (&**b, Some(bounds)),
+            _ => (e, None),
+        };
+        let (pl, t) = self.place(base)?;
+        let src = Some(pl.root.clone());
+        let (a, t) = match &t {
+            Ty::MutView(_) => (self.tmp(&t, Rhs::Proj(pl), sp), t),
+            Ty::List(el) => {
+                if !pl.projs.is_empty() {
+                    return unsupported(yan_diag::message("E017.mut_view_of_place", &[]));
+                }
+                let xs = Atom::Name(pl.root, pl.root_span);
+                let c = call(
+                    "std.list.mut_view",
+                    vec![el.targ()],
+                    vec![Arg::Value(Conv::Inout, xs, sp)],
+                    sp,
+                );
+                let mt = Ty::MutView(el.clone());
+                (self.tmp(&mt, Rhs::Call(c), sp), mt)
+            }
+            _ => {
+                self.expect(&t, want, sp);
+                return Ok((Atom::Lit(Literal::Unit, sp), Ty::Err, None));
+            }
+        };
+        let Some(bounds) = bounds else {
+            return Ok((a, t, src));
+        };
+        let el = t.elem().cloned().expect("a view has elements");
+        let (r, t) = self.view_slice(a, &el, true, bounds, sp)?;
+        Ok((self.tmp(&t, r, sp), t, src))
     }
 
     /// `x in v` of the view `v` (R494): the view's `contains`, a std body called as a method.
@@ -122,5 +190,14 @@ impl Lower<'_, '_, '_> {
             e = b;
         }
         false
+    }
+}
+
+/// The variable an `&` argument writes: the root of its place, and of `xs` in `&xs[a:b]`, a
+/// `MutView` of `xs` (4.5).
+pub(super) fn ref_root(x: &j::Expr) -> Option<&str> {
+    match &x.kind {
+        j::ExprKind::Slice(b, ..) => root(b),
+        _ => root(x),
     }
 }

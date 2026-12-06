@@ -435,7 +435,8 @@ impl Types<'_> {
                     ("List" | "Iter", [y::TArg::Type(e)]) => {
                         return Ok(Shape::List(Box::new(self.shape_in(e, stack)?)));
                     }
-                    ("View", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
+                    // A `MutView` is laid out as a `View`; only the checks differ (4.5).
+                    ("View" | "MutView", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
                         return Ok(Shape::View(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Map", [y::TArg::Type(k), y::TArg::Type(v)]) => {

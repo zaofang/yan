@@ -120,6 +120,9 @@ impl Lower<'_, '_, '_> {
         let mut order: Vec<usize> = (0..ps.len()).filter(|&k| !lambda(&slots[k])).collect();
         order.extend((0..ps.len()).filter(|&k| lambda(&slots[k])));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
+        // The sources of the `MutView` arguments, for E402.
+        let mut views: Vec<String> = Vec::new();
+        let mut view_args: Vec<usize> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -229,6 +232,16 @@ impl Lower<'_, '_, '_> {
                     self.writeback.push((n.clone(), pl, sp));
                     *out = Some(Arg::Value(Conv::Inout, Atom::Name(n, sp), sp));
                 }
+                (_, true) if matches!(p.ty, Ty::MutView(_)) => {
+                    let (a, t, src) = self.mut_view_arg(e, &p.ty, sp)?;
+                    self.expect(&t, &p.ty, sp);
+                    self.arg_tys.push((p.ty.clone(), t.clone(), sp));
+                    if let Some(src) = src {
+                        self.mut_view_overlap(&mut views, src, sp);
+                    }
+                    view_args.push(k);
+                    *out = Some(Arg::Value(p.conv, a, sp));
+                }
                 (Conv::Inout, false) => {
                     self.err("E404", sp, yan_diag::message("E404", &[("name", &p.name)]));
                     let marked = format!("&{}", self.cx.text(sp));
@@ -261,6 +274,28 @@ impl Lower<'_, '_, '_> {
                         && (lambda || !self.unbound_param(&w)))
                     .then_some(w);
                     let (a, t) = self.atom(e, w.as_ref())?;
+                    // A list where a `MutView` is expected is lent with `&` (4.5).
+                    if let (Ty::MutView(_), Ty::List(_)) = (&p.ty, &t) {
+                        let msg = yan_diag::message("E404.mut_view", &[("name", &p.name)]);
+                        self.err("E404", sp, msg);
+                        let marked = format!("&{}", self.cx.text(sp));
+                        self.cx.fix(
+                            Applicability::Auto,
+                            &yan_diag::message("E404.fix_pass", &[]),
+                            sp,
+                            &marked,
+                        );
+                        continue;
+                    }
+                    if let (Ty::MutView(_), Some(src)) = (&t, root(e)) {
+                        self.mut_view_overlap(&mut views, src.to_owned(), sp);
+                        view_args.push(k);
+                    }
+                    let (a, t) = if std {
+                        self.mut_as_view(&p.ty, a, t, sp)
+                    } else {
+                        (a, t)
+                    };
                     let (a, t) = self.as_iter(&p.ty, a, t, sp)?;
                     let (a, t) = if std {
                         self.view_as_list(&p.ty, a, t, sp)
@@ -279,7 +314,28 @@ impl Lower<'_, '_, '_> {
                 }
             }
         }
+        // E402: a `MutView`'s source passed again in the call (4.5, 4.3).
+        for (k, a) in done.iter().enumerate() {
+            if let Some(Arg::Value(_, Atom::Name(n, sp), _)) = a
+                && views.contains(n)
+                && !view_args.contains(&k)
+            {
+                let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", n)]);
+                self.err("E402", *sp, msg);
+            }
+        }
         Ok(Some(done.into_iter().flatten().collect()))
+    }
+
+    /// E402: two `MutView` arguments of one call borrowing one source (4.5); else `src` joins
+    /// `views`.
+    fn mut_view_overlap(&mut self, views: &mut Vec<String>, src: String, sp: Span) {
+        if views.contains(&src) {
+            let msg = yan_diag::message("E402.place_overlaps_another", &[("root", &src)]);
+            self.err("E402", sp, msg);
+        } else {
+            views.push(src);
+        }
     }
 
     /// `guard_escape` for a bound value: a guard name, or one held directly by a list, set,

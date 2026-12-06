@@ -714,12 +714,19 @@ impl Globals {
             // A view borrows a contiguous run of a list's elements (4.5); the escape rules
             // (E406, E414) are checked from the written types.
             j::Type::Named { path, args }
-                if path.len() == 1 && path[0] == "View" && args.len() == 1 =>
+                if path.len() == 1
+                    && matches!(path[0].as_str(), "View" | "MutView")
+                    && args.len() == 1 =>
             {
                 let j::TArg::Type(t) = &args[0] else {
                     return unsupported(yan_diag::message("E017.value_type_arguments", &[]));
                 };
-                Ty::View(Box::new(self.ty(t, cx, span)?))
+                let t = Box::new(self.ty(t, cx, span)?);
+                if path[0] == "View" {
+                    Ty::View(t)
+                } else {
+                    Ty::MutView(t)
+                }
             }
             j::Type::Named { path, args } if path.len() == 1 && path[0] == "Array" => {
                 let Some((j::TArg::Type(elem), axes)) = args.split_last() else {
