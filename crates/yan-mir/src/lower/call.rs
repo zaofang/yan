@@ -181,6 +181,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.prop_call(id, c)? {
             return Ok(());
         }
+        if self.view_call(id, c, dst.as_ref())? {
+            return Ok(());
+        }
         if self.time_call(id, c, dst.clone())? {
             return Ok(());
         }

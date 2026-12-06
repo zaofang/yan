@@ -199,6 +199,10 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         if m == "copy" && args.is_empty() {
             let (p, t) = self.place(b)?;
+            if let Ty::View(e) = &t {
+                let (r, t) = self.copy_view(p, e, at);
+                return Ok((r, t, None));
+            }
             return Ok((Rhs::Copy(p), t, None));
         }
         if m == "get"
@@ -554,6 +558,9 @@ impl Lower<'_, '_, '_> {
         let targs: Vec<_> = targs.iter().map(Ty::targ).collect();
         let mut writeback = None;
         let recv = if inout {
+            if self.view_write(b) {
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
             if root(b).is_none() {
                 self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
             }

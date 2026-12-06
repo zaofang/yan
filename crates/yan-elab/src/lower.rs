@@ -61,6 +61,7 @@ pub(crate) mod signature;
 mod std_calls;
 mod stmt_form;
 pub(crate) mod subscript;
+mod view;
 mod widen;
 
 /// List and dict methods whose receiver is `var` (R421).

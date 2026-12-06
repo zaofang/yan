@@ -187,6 +187,37 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             _ => return slice_out_of_range(*i, *j, xs.len()),
         }
     }),
+    f!(STD_LIST_VIEW, |a| {
+        [List(xs)] => {
+            let n = xs.len();
+            View(crate::Run {
+                items: std::rc::Rc::new(mem::take(xs)),
+                start: 0,
+                len: n,
+            })
+        }
+    }),
+    f!(STD_LIST_OF_VIEW, |a| {
+        [View(run)] => List(run.elems().to_vec())
+    }),
+    f!(STD_VIEW_LEN, |a| { [View(run)] => Int(run.len as i128) }),
+    f!(STD_VIEW_SLICE_CLAMPED, |a| {
+        [View(run), lo, hi] => {
+            let int = |v: &Value| match v {
+                Data { fields, .. } => match fields.first() {
+                    Some((_, Int(i))) => Some(*i),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let (from, n) = list::slice_run(run.len, int(lo), int(hi));
+            View(crate::Run {
+                items: run.items.clone(),
+                start: run.start + from,
+                len: n,
+            })
+        }
+    }),
     f!(STD_PRELUDE_INT, |a| {
         [Float(x)] => match num::trunc_i64(*x) {
             Some(i) => Int(i.into()),
@@ -271,6 +302,7 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         Tuple(xs) if xs.len() == 1 => format!("({},)", show(&xs[0], true)),
         Tuple(xs) => format!("({})", join(xs)),
         List(xs) => format!("[{}]", join(xs)),
+        View(run) => format!("[{}]", join(run.elems())),
         Dict(d) => {
             let kvs: Vec<String> = d
                 .iter()

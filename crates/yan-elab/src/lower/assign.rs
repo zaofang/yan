@@ -220,6 +220,13 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.unreflect(target) {
             return self.store(&a, ann, r, t, at);
         }
+        // A list stored where a view is expected is borrowed, not consumed (4.5).
+        let declared = match &target.kind {
+            j::ExprKind::Name(n) if ann.is_none() => self.locals.get(n).map(|l| l.ty.clone()),
+            j::ExprKind::Name(_) => ann.clone(),
+            _ => None,
+        };
+        let (r, t) = self.view_of(r, t, declared.as_ref(), at);
         let r = match &target.kind {
             j::ExprKind::Name(n) => {
                 // Reassigning a local from a projection moves the projection out through a
@@ -380,6 +387,9 @@ impl Lower<'_, '_, '_> {
                     );
                     return Ok(());
                 }
+                if self.view_write(target) {
+                    return Ok(());
+                }
                 self.dict_places.clear();
                 let (p, pt) = match &target.kind {
                     j::ExprKind::Attr(b, f, fsp) => {
@@ -526,10 +536,11 @@ impl Lower<'_, '_, '_> {
                         .find(|fd| fd.name == *f)
                         .map(|fd| fd.ty.subst(&map))
                 }
+                Ty::Tuple(ts) => f.parse::<usize>().ok().and_then(|i| ts.get(i).cloned()),
                 _ => None,
             },
             j::ExprKind::Index(b, _) => match self.ty_of_local(b)? {
-                Ty::List(t) => Some(*t),
+                Ty::List(t) | Ty::View(t) => Some(*t),
                 Ty::Dict(_, v) => Some(*v),
                 _ => None,
             },
@@ -737,7 +748,7 @@ impl Lower<'_, '_, '_> {
                 }
                 self.array_place(i, p, &t)
             }
-            Ty::List(_) | Ty::Coll("deque" | "bytes" | "bytearray", _) => {
+            Ty::List(_) | Ty::View(_) | Ty::Coll("deque" | "bytes" | "bytearray", _) => {
                 let et = match t {
                     Ty::Coll("bytes" | "bytearray", _) => Ty::Fixed("u8"),
                     _ => t.elem().cloned().expect("an element type"),

@@ -227,6 +227,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let close = self.lit(")");
                 self.concat2(head, close)
             }
+            // A view shows as the list of the elements it borrows.
+            Shape::View(e) => {
+                let l = self.view_list(v);
+                let inner = self.show(std::slice::from_ref(&l), &Shape::List(e.clone()), nested)?;
+                self.free(RtFn::ListFree, l);
+                inner
+            }
             Shape::Deque(e) => {
                 let l = self.rt(RtFn::ListCopy, Ty::Ptr, v.to_vec());
                 let inner = self.show(std::slice::from_ref(&l), &Shape::List(e.clone()), nested)?;
@@ -400,7 +407,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(v);
         }
         Ok(match s {
-            Shape::Scalar(_) | Shape::Char | Shape::Ptr | Shape::Ref(_) => v,
+            Shape::Scalar(_) | Shape::Char | Shape::Ptr | Shape::Ref(_) | Shape::View(_) => v,
             Shape::Str | Shape::Path | Shape::WinPath => {
                 let empty = self.lit("");
                 vec![self.rt(RtFn::Concat, Ty::Ptr, vec![v[0].clone(), empty])]

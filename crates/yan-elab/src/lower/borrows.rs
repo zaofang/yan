@@ -132,7 +132,7 @@ impl Lower<'_, '_, '_> {
         let copied = self
             .locals
             .get(n)
-            .is_some_and(|l| l.ty.is_copy() && !matches!(l.ty, Ty::Coll("Ref", _)));
+            .is_some_and(|l| l.ty.is_copy() && !l.ty.borrows());
         match from {
             Some(from) if !copied => self.borrows.insert(n.to_owned(), from),
             _ => self.borrows.remove(n),

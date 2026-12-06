@@ -220,6 +220,7 @@ impl Lower<'_, '_, '_> {
     /// A `U` where `U | None` is expected is `Some` of it, once, even when `U` is optional
     /// (R794).
     pub(super) fn inject(&mut self, r: Rhs, t: Ty, want: Option<&Ty>, at: Span) -> (Rhs, Ty) {
+        let (r, t) = self.view_of(r, t, want, at);
         let Some(Ty::Option(inner)) = want else {
             return (r, t);
         };

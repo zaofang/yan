@@ -73,6 +73,16 @@ pub def slice_clamped[T](self: list[T], start: int | None, stop: int | None, ste
 @since("1.0")
 pub def slice_exact[T](self: list[T], start: int, stop: int) -> list[T]: ...
 
+# A view of every element (4.5): where a `View[T]` is expected, a `list[T]` is this call.
+@intrinsic
+@since("1.0")
+pub def view[T](self: list[T]) -> View[T] from self: ...
+
+# `copy v` of a view (4.2): a new list of copies of its elements.
+@intrinsic
+@since("1.0")
+pub def of_view[T](v: View[T]) -> list[T]: ...
+
 @since("1.0")
 pub def extend[T](var self: list[T], other: list[T]) -> None:
     for x in other:

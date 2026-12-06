@@ -97,6 +97,29 @@ mod widen;
 pub const EXIT_FAILURE: i32 = 1;
 pub const EXIT_PANIC: i32 = 101;
 
+/// The elements a `View[T]` borrows (4.5): `len` of `items` from `start`. Slicing and passing a
+/// view share `items`; making one of a list takes that list's elements once, as lists are not
+/// shared. Two runs are equal when their elements are, wherever they start.
+#[derive(Clone, Debug)]
+pub(crate) struct Run {
+    pub(crate) items: Rc<Vec<Value>>,
+    pub(crate) start: usize,
+    pub(crate) len: usize,
+}
+
+impl Run {
+    /// The borrowed elements.
+    pub(crate) fn elems(&self) -> &[Value] {
+        &self.items[self.start..self.start + self.len]
+    }
+}
+
+impl PartialEq for Run {
+    fn eq(&self, o: &Self) -> bool {
+        self.elems() == o.elems()
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Value {
     #[default]
@@ -113,6 +136,8 @@ pub(crate) enum Value {
     Str(Rc<str>),
     Tuple(Vec<Value>),
     List(Vec<Value>),
+    /// A `View[T]` (4.5): the run of elements it borrows.
+    View(Run),
     /// Insertion-ordered; removal keeps the order of the rest (std.dict).
     Dict(IndexMap<Key, Value, BuildHasherDefault<Fnv>>),
     Set(IndexSet<Key, BuildHasherDefault<Fnv>>),

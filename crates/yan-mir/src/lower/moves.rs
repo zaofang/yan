@@ -7,7 +7,7 @@ use yan_check::own;
 /// Aggregates of these are copy; everything else is an owned value.
 fn is_copy(s: &Shape) -> bool {
     match s {
-        Shape::Scalar(_) | Shape::Char | Shape::Ref(_) => true,
+        Shape::Scalar(_) | Shape::Char | Shape::Ref(_) | Shape::View(_) => true,
         Shape::Tuple(ts) => ts.iter().all(is_copy),
         _ => false,
     }

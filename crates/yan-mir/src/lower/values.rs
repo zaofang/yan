@@ -91,6 +91,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     {
                         shape = inner.clone();
                     }
+                    if let Shape::View(e) = &shape {
+                        let e = (**e).clone();
+                        let v = self.read(&at, &shape);
+                        let i = self.scalar1(i)?;
+                        at = self.view_elem(&v, i);
+                        shape = e;
+                        continue;
+                    }
                     let (Shape::List(e) | Shape::Deque(e)) = shape.clone() else {
                         return unsupported("indexing a non-list");
                     };
@@ -106,7 +114,12 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     pub(super) fn has_heap(s: &Shape) -> bool {
         match s {
-            Shape::Scalar(_) | Shape::Char | Shape::Actor(_) | Shape::Ptr | Shape::Ref(_) => false,
+            Shape::Scalar(_)
+            | Shape::Char
+            | Shape::Actor(_)
+            | Shape::Ptr
+            | Shape::Ref(_)
+            | Shape::View(_) => false,
             Shape::Atomic(_)
             | Shape::Mutex(_)
             | Shape::Once(_)
@@ -171,7 +184,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             return;
         }
         match s {
-            Shape::Scalar(_) | Shape::Char | Shape::Actor(_) | Shape::Ptr | Shape::Ref(_) => {}
+            Shape::Scalar(_)
+            | Shape::Char
+            | Shape::Actor(_)
+            | Shape::Ptr
+            | Shape::Ref(_)
+            | Shape::View(_) => {}
             Shape::Arena => self.free(RtFn::ArenaFree, v[0].clone()),
             Shape::Atomic(_) => self.free(RtFn::EnvFree, v[0].clone()),
             Shape::Mutex(inner) => self.mutex_glue(inner, v[0].clone()),
