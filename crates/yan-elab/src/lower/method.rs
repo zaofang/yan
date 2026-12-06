@@ -541,6 +541,9 @@ impl Lower<'_, '_, '_> {
         {
             self.mark_call(at, yan_surface::Mark::Method);
         }
+        if let Some(stored) = d.method(&t).filter(|s| s.inout) {
+            self.note_store(b, args, &stored.params);
+        }
         if !d.intrinsic || d.typed_at_call() {
             // A receiver that is not a place was lowered into `p.root` above; naming it keeps
             // `user_call` from lowering it a second time.

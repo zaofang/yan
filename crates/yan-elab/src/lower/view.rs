@@ -54,7 +54,10 @@ impl Lower<'_, '_, '_> {
             return Ok(None);
         }
         match (want, t) {
-            (Some(Ty::StrView), Ty::Str) => {
+            // Strict code keeps E504 for `s[a:b]` (the `Ty::Str` arm of the caller).
+            (Some(Ty::StrView), Ty::Str) if !self.cx.strict => {
+                self.lenient("N50", at, &yan_diag::message("N50.str_as_view", &[]));
+                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
                 let c = call("std.text.view", vec![], vec![let_arg(xs.clone())], at);
                 let v = self.tmp(&Ty::StrView, Rhs::Call(c), at);
                 self.str_view_slice(v, bounds, at).map(Some)

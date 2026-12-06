@@ -956,6 +956,7 @@
 "N48" = "bare annotation moved to the first assignment"
 "N49" = "positional arguments for parameters that share a type normalized to keywords"
 "N50" = "`s[a:b]` slices chars, normalized to `std.text.slice_clamped`"
+"N50.str_as_view" = "`s[a:b]` where a `StrView` is expected slices chars, normalized to `std.str_slices.slice_clamped` of `std.text.view(s)`"
 "N50.str_view" = "`v[a:b]` of a `StrView` slices chars, normalized to `std.str_slices.slice_clamped`"
 "N51" = "`int(s)` normalized to `std.text.int_of(s)`"
 "N51.float_s_normalized" = "`float(s)` normalized to `std.text.float_of(s)`"

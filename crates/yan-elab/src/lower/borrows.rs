@@ -194,18 +194,55 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|l| l.ty.is_copy() && !l.ty.borrows());
         match from {
             Some(mut from) if !copied => {
-                if let Some(t) = from.iter().find_map(|s| temporary_at(s)) {
-                    self.err(
-                        "E414",
-                        t,
-                        yan_diag::message("E414.borrows_temporary", &[("n", n)]),
-                    );
-                    from.retain(|s| temporary_at(s).is_none());
-                }
+                self.keeps_temporary(n, &from);
+                from.retain(|s| temporary_at(s).is_none());
                 self.borrows.insert(n.to_owned(), from)
             }
             _ => self.borrows.remove(n),
         };
+    }
+
+    /// A `var` std method stores each argument it takes (`xs.append(v)`, `d.insert(k, v)`) in
+    /// its receiver, which outlives the statement: an argument that borrows a temporary, or a
+    /// temporary taken where a view is expected, is E414 at the temporary (4.5, #3000).
+    pub(super) fn note_store(&mut self, recv: &j::Expr, args: &[j::Arg], params: &[(bool, Ty)]) {
+        let Some(n) = super::root(recv) else {
+            return;
+        };
+        let n = n.to_owned();
+        for (a, (take, pt)) in args.iter().zip(params) {
+            let j::ArgKind::Expr(x) = &a.kind else {
+                continue;
+            };
+            if !take || a.name.is_some() {
+                continue;
+            }
+            let mut from = self.sources(x).unwrap_or_default();
+            if matches!(pt, Ty::View(_) | Ty::MutView(_) | Ty::StrView) && temporary(x) {
+                from.push(temporary_source(x.span));
+            }
+            self.keeps_temporary(&n, &from);
+        }
+    }
+
+    /// A value stored in a field or element of a local (`r.f = v`, `xs[i] = v`) outlives the
+    /// statement too: a temporary it borrows is E414.
+    pub(super) fn note_place_store(&mut self, place: &j::Expr, from: Option<Vec<String>>) {
+        if let (Some(n), Some(from)) = (super::root(place), from) {
+            let n = n.to_owned();
+            self.keeps_temporary(&n, &from);
+        }
+    }
+
+    /// E414 at the first temporary of `from` that the local `n` would keep (4.5).
+    fn keeps_temporary(&mut self, n: &str, from: &[String]) {
+        if let Some(t) = from.iter().find_map(|s| temporary_at(s)) {
+            self.err(
+                "E414",
+                t,
+                yan_diag::message("E414.borrows_temporary", &[("n", n)]),
+            );
+        }
     }
 
     /// `x` and everything it borrows from.
