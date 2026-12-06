@@ -1,0 +1,25 @@
+# spec: 17.3
+# rows: R1347
+# note: an OsStr is Hash as a std record is, by its bytes, so it is a set element and a dict key (#3018)
+# stdout:
+# 22 11
+# True False 1
+
+def os(s: str) -> OsStr:
+    return OsStr(bytes=s.bytes())
+
+def keys(o: OsStr, p: OsStr) -> int:
+    s = set([o.copy(), p.copy(), o.copy()])
+    d = {o.copy(): 1, p: 2}
+    d[o] = 3
+    return len(s) * 10 + len(d)
+
+pub def main() uses io:
+    two = keys(os("a"), OsStr(bytes=b"\xff"))
+    one = keys(os("a"), os("a"))
+    io.print(f"{two} {one}")
+    m: dict[OsStr, str] = {os("a"): "x"}
+    hit = os("a") in m
+    miss = os("b") in m
+    n = len(set([os("a"), os("a")]))
+    io.print(f"{hit} {miss} {n}")

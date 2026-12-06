@@ -9265,6 +9265,30 @@
    ]
   },
   {
+   "path": "yag/fail/types/e221_key_not_hash.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.7"
+   ],
+   "rows": [
+    "R585"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 13,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e221_missing_trait.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15940,6 +15964,21 @@
    "flags": [],
    "expect": [],
    "stdout": "OsStr(bytes=b'caf\\xe9')\nTrue False\nnot UTF-8 at 3\ncaf\u00e9\ncaf\ufffd\n2 1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/os_str_keys.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1347"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "22 11\nTrue False 1\n",
    "exit": 0
   },
   {
