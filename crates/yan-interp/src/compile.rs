@@ -298,7 +298,7 @@ pub(crate) enum Mode {
     Try,
     /// `?`: the failure goes through `Via` and leaves the function, which panics unless the
     /// function's declared fail type admits it (`crate::fails`).
-    Propagate(Via, Option<Rc<[Name]>>),
+    Propagate(Via, crate::fails::Own),
     /// In a contract or assertion, where a failure is unsupported.
     Contract,
     Become,
@@ -482,6 +482,8 @@ struct Globals<'m> {
     traits: yan_core::trait_call::Traits,
     /// The module's records, sums and newtypes, built at the first `?` (`crate::fails`).
     decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
+    /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
+    generics: Map<usize, Rc<crate::fails::Generic>>,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -540,6 +542,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .collect(),
         traits: yan_core::trait_call::Traits::of(m),
         decls: None,
+        generics: Map::default(),
     };
     for (ix, item) in m.items.iter().enumerate() {
         let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
@@ -613,11 +616,24 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             }
         }
     }
+    // A generic function whose fail type names a type parameter takes its instance's failure
+    // names from each caller (`crate::fails::generics`).
+    if m.items
+        .iter()
+        .any(|i| matches!(&i.kind, ItemKind::Fn(f) if !f.tparams.is_empty() && f.fail.is_some()))
+    {
+        let decls = g.decls.get_or_insert_with(|| crate::fails::decls(&m.items));
+        for (name, generic) in crate::fails::generics(decls, &m.items) {
+            if let Some(id) = g.fns.get(&name) {
+                g.generics.insert(*id, Rc::new(generic));
+            }
+        }
+    }
     // A later item of the same name replaces an earlier one; compile only the live ones.
     let live: HashSet<usize> = g.fns.values().chain(g.methods.values()).copied().collect();
     for (id, name, f, ih) in std::mem::take(&mut g.pending) {
         if live.contains(&id) {
-            let code = FnC::item(&mut g, name, f, ih);
+            let code = FnC::item(&mut g, id, name, f, ih);
             g.codes[id] = Some(code);
         }
     }
@@ -831,12 +847,21 @@ struct FnC<'g, 'm> {
     guards: Vec<Name>,
     /// The declared fail type of the function or closure being compiled.
     fail: Option<Type>,
-    /// The failure names `fail` admits, once a `?` asked (`crate::fails::admitted`).
-    own: Option<Option<Rc<[Name]>>>,
+    /// What a `?` compares a failure with, once one asked (`crate::fails::Own`).
+    own: Option<crate::fails::Own>,
+    /// The hidden parameters that hold the failure names of the function's type parameters
+    /// (`crate::fails::Generic`).
+    fail_regs: Vec<(Name, Reg)>,
 }
 
 impl<'g, 'm> FnC<'g, 'm> {
-    fn new(g: &'g mut Globals<'m>, params: &[Param], body: Option<&Block>, extra: &[Name]) -> Self {
+    fn new(
+        g: &'g mut Globals<'m>,
+        params: &[Param],
+        hidden: &[Name],
+        body: Option<&Block>,
+        extra: &[Name],
+    ) -> Self {
         let mut c = FnC {
             g,
             code: Code::default(),
@@ -853,6 +878,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             guards: Vec::new(),
             fail: None,
             own: None,
+            fail_regs: Vec::new(),
         };
         for p in params {
             if let Param::Value { name, ty, .. } = p {
@@ -868,6 +894,10 @@ impl<'g, 'm> FnC<'g, 'm> {
                 c.code.names.push((param_name(p).clone(), r));
             }
         }
+        for t in hidden {
+            let r = c.temp();
+            c.fail_regs.push((t.clone(), r));
+        }
         c.code.nparams = c.code.nregs;
         let mut names = extra.to_vec();
         if let Some(b) = body {
@@ -879,8 +909,19 @@ impl<'g, 'm> FnC<'g, 'm> {
         c
     }
 
-    fn item(g: &'g mut Globals<'m>, name: Name, f: &FnDef, item: Option<[u8; 32]>) -> Code {
-        let mut c = FnC::new(g, &f.params, f.body.as_ref(), &[]);
+    fn item(
+        g: &'g mut Globals<'m>,
+        id: usize,
+        name: Name,
+        f: &FnDef,
+        item: Option<[u8; 32]>,
+    ) -> Code {
+        let hidden = g
+            .generics
+            .get(&id)
+            .map(|p| p.hidden.clone())
+            .unwrap_or_default();
+        let mut c = FnC::new(g, &f.params, &hidden, f.body.as_ref(), &[]);
         c.fail = f.fail.clone();
         c.code.name = name;
         c.code.decl = f.name_span;
@@ -949,21 +990,66 @@ impl<'g, 'm> FnC<'g, 'm> {
         c.code
     }
 
-    /// The failure names this function's declared fail type admits, for a `?` (`crate::fails`).
-    fn own_fail(&mut self) -> Option<Rc<[Name]>> {
+    /// What a `?` compares a failure with: the names this function's declared fail type admits,
+    /// with those its type parameters' instances admit (`crate::fails`).
+    fn own_fail(&mut self) -> crate::fails::Own {
         if let Some(own) = &self.own {
             return own.clone();
         }
-        let own = self.fail.as_ref().and_then(|t| {
-            let m = self.g.module;
-            let decls = self
-                .g
-                .decls
-                .get_or_insert_with(|| crate::fails::decls(&m.items));
-            crate::fails::admitted(decls, t)
-        });
+        let own = match &self.fail {
+            Some(t) => {
+                let m = self.g.module;
+                let decls = self
+                    .g
+                    .decls
+                    .get_or_insert_with(|| crate::fails::decls(&m.items));
+                crate::fails::Own::of(decls, t, &self.fail_regs)
+            }
+            None => crate::fails::Own::Unchecked,
+        };
         self.own = Some(own.clone());
         own
+    }
+
+    /// The hidden arguments of a call `c` of the generic function `g` (`crate::fails::Generic`):
+    /// for each type parameter it compares failures with, the names its instance admits, a
+    /// list as a constant or the caller's own hidden parameter, or `Unit` when not known.
+    fn fail_args(&mut self, c: &Call, g: &crate::fails::Generic) -> Vec<ArgC> {
+        let mine: Vec<Name> = self.fail_regs.iter().map(|(n, _)| n.clone()).collect();
+        let m = self.g.module;
+        let mut out = Vec::new();
+        for q in &g.hidden {
+            let t = g
+                .tparams
+                .iter()
+                .position(|t| t == q)
+                .and_then(|i| c.targs.get(i));
+            let admits = match t {
+                Some(TArg::Type(t)) => {
+                    let decls = self
+                        .g
+                        .decls
+                        .get_or_insert_with(|| crate::fails::decls(&m.items));
+                    crate::fails::admits(decls, t, &mine)
+                }
+                _ => None,
+            };
+            let arg = match admits {
+                Some(a) if a.params.is_empty() => {
+                    ArgC::Val(self.konst(crate::fails::names_value(&a.names)))
+                }
+                Some(a) if a.names.is_empty() && a.params.len() == 1 => {
+                    let r = self.fail_regs.iter().find(|(n, _)| *n == a.params[0]);
+                    match r {
+                        Some((_, r)) => ArgC::Val(Opnd::reg(*r)),
+                        None => ArgC::Val(self.konst(Value::Unit)),
+                    }
+                }
+                _ => ArgC::Val(self.konst(Value::Unit)),
+            };
+            out.push(arg);
+        }
+        out
     }
 
     /// Snapshot each parameter `p` that `e` reads as `old_p` (its entry value) before the body runs.
@@ -1016,7 +1102,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         let id = self.g.codes.len();
         self.g.codes.push(None);
         let outer = self.tys.clone();
-        let mut c = FnC::new(self.g, &k.params, Some(&k.body), names);
+        let mut c = FnC::new(self.g, &k.params, &[], Some(&k.body), names);
         c.fail = k.fail.clone();
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);
@@ -2068,6 +2154,15 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         };
+        // A generic callee that compares failures by its type parameters takes their names
+        // after its declared arguments (#2734).
+        if let Callee::Item(f) = &callee
+            && let Some(g) = self.g.generics.get(f).cloned()
+            && args.len() == g.arity
+        {
+            let hidden = self.fail_args(c, &g);
+            args.extend(hidden);
+        }
         // A register the call reads twice, or picks its callee by, is copied, never lent; so is
         // an argument past the 64th.
         let local = match &callee {

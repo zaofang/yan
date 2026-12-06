@@ -1,0 +1,23 @@
+# A `?` whose fail type has a scalar member (#2734 item 2): a `str` failure carries no name, so
+# the `Timeout` of `recv` is still outside `Cancelled | str` and every backend panics `contract`
+# (R1111, decision #2726). The interpreter let it pass.
+
+def second(var rx: Receiver[int]) -> int fail Cancelled | str:
+    v = rx.recv()?
+    match v:
+        case Some(x):
+            return x
+        case None:
+            return 0
+
+def probe(var rx: Receiver[int]) -> str fail Timeout uses time:
+    with time = virtual(time.now()):
+        with timeout(1 * s):
+            r = second(&rx) else e -> -1
+            return f"second {r}"
+
+pub def main() uses io, time:
+    tx, rx = Channel[int](1)
+    print("start")
+    r = probe(&rx) else e -> "timeout"
+    print(r)
