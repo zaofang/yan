@@ -44,8 +44,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         if ![
             id::STD_LIST_VIEW,
             id::STD_LIST_OF_VIEW,
-            id::STD_VIEW_LEN,
-            id::STD_VIEW_SLICE_CLAMPED,
+            id::STD_SLICES_LEN,
+            id::STD_SLICES_SLICE_CLAMPED,
+            id::STD_SLICES_SLICE_EXACT,
+            id::STD_SLICES_BISECT_LEFT,
+            id::STD_SLICES_BISECT_RIGHT,
+            id::STD_SLICES_ITER,
         ]
         .contains(&id)
         {
@@ -58,7 +62,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let n = self.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
                 vec![v[0].clone(), Operand::Int(0), n]
             }
-            (id::STD_LIST_OF_VIEW, Shape::View(e)) => {
+            (id::STD_LIST_OF_VIEW | id::STD_SLICES_ITER, Shape::View(e)) => {
                 let l = self.view_list(&v);
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
@@ -70,10 +74,18 @@ impl<'a, 'm> Fn<'a, 'm> {
                         Ok(())
                     })?;
                 }
+                // An `iter` is an owned list, its cursor in the `limit` slot (`std.list.iter`).
+                if id == id::STD_SLICES_ITER {
+                    self.emit(Inst::Rt {
+                        dst: None,
+                        f: RtFn::DqLimit,
+                        args: vec![l.clone(), Operand::Int(0)],
+                    });
+                }
                 vec![l]
             }
-            (id::STD_VIEW_LEN, Shape::View(_)) => vec![v[2].clone()],
-            (id::STD_VIEW_SLICE_CLAMPED, Shape::View(_)) => {
+            (id::STD_SLICES_LEN, Shape::View(_)) => vec![v[2].clone()],
+            (id::STD_SLICES_SLICE_CLAMPED, Shape::View(_)) => {
                 let opt = option(Shape::Scalar(I64));
                 let lo = self.atom(args[1].1, &opt)?;
                 let hi = self.atom(args[2].1, &opt)?;
@@ -85,6 +97,42 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let n = self.pick(empty, Operand::Int(0), n);
                 let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), lo]);
                 vec![v[0].clone(), start, n]
+            }
+            // R499 over a view: `0 <= start <= stop <= len`, or a `bounds` panic.
+            (id::STD_SLICES_SLICE_EXACT, Shape::View(_)) => {
+                let i = self.atom(args[1].1, &Shape::Scalar(I64))?[0].clone();
+                let j = self.atom(args[2].1, &Shape::Scalar(I64))?[0].clone();
+                let len = v[2].clone();
+                let fields = |me: &mut Self| {
+                    let (s, t, n) = (me.lit("start"), me.lit("stop"), me.lit("length"));
+                    vec![(s, i.clone()), (t, j.clone()), (n, len.clone())]
+                };
+                for (op, a, b) in [
+                    (ScalarOp::Ge, i.clone(), Operand::Int(0)),
+                    (ScalarOp::Le, i.clone(), j.clone()),
+                    (ScalarOp::Le, j.clone(), len.clone()),
+                ] {
+                    let ok = self.scalar_op(op, I64, vec![a, b]);
+                    let f = fields(self);
+                    self.check_fields(ok, "bounds", f);
+                }
+                let n = self.scalar_op(ScalarOp::SubChecked, I64, vec![j.clone(), i.clone()]);
+                let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), i]);
+                vec![v[0].clone(), start, n]
+            }
+            // A position counts from the view's start (R494).
+            (id::STD_SLICES_BISECT_LEFT | id::STD_SLICES_BISECT_RIGHT, Shape::View(e)) => {
+                let right = id == id::STD_SLICES_BISECT_RIGHT;
+                let name = c.path.join(".");
+                let key = args[2].1;
+                let keyed = !matches!(key, y::Atom::Name(n, _) if n == "None");
+                let kf = if keyed { Some(self.key_fn(key)?) } else { None };
+                let x = self.atom(args[1].1, kf.as_ref().map_or(&**e, |k| &k.1))?;
+                let end =
+                    self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), v[2].clone()]);
+                let range = (v[1].clone(), end);
+                let at = self.bisect_in(&name, v[0].clone(), range, e, x, right, kf.as_ref())?;
+                vec![self.scalar_op(ScalarOp::SubChecked, I64, vec![at, v[1].clone()])]
             }
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),
         };

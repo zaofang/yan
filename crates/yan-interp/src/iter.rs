@@ -342,6 +342,7 @@ impl Vm<'_> {
         };
         Ok(Ok(match (id, &*args) {
             (STD_LIST_ITER, [List(xs)]) => items(xs.clone()),
+            (STD_SLICES_ITER, [View(run)]) => items(run.elems().to_vec()),
             (STD_TEXT_ITER | STD_TEXT_CHARS, [Str(s)]) => {
                 items(s.chars().map(Char).collect::<Vec<_>>())
             }
@@ -666,6 +667,7 @@ pub(crate) const IDS: &[Id] = &[
     STD_PRELUDE_DICT,
     STD_PRELUDE_SET,
     STD_SET_ITER,
+    STD_SLICES_ITER,
     STD_TEXT_CHARS,
     STD_TEXT_ITER,
 ];

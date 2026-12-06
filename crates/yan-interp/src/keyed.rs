@@ -130,6 +130,11 @@ impl Vm<'_> {
             (STD_LIST_BISECT_LEFT | STD_LIST_BISECT_RIGHT, [List(xs), x]) => {
                 Int(passed!(self.bisect(xs, x, &key, id == STD_LIST_BISECT_RIGHT)) as i128)
             }
+            // Over a view, positions count from the view's start (R494).
+            (STD_SLICES_BISECT_LEFT | STD_SLICES_BISECT_RIGHT, [View(run), x]) => {
+                let right = id == STD_SLICES_BISECT_RIGHT;
+                Int(passed!(self.bisect(run.elems(), x, &key, right)) as i128)
+            }
             (STD_LIST_INSORT, [List(xs), x]) => {
                 let k = passed!(self.key(&key, x));
                 let at = passed!(self.bisect(xs, &k, &key, true));
@@ -161,4 +166,6 @@ pub(crate) const IDS: &[Id] = &[
     STD_PRELUDE_MAX,
     STD_PRELUDE_MIN,
     STD_PRELUDE_SORTED,
+    STD_SLICES_BISECT_LEFT,
+    STD_SLICES_BISECT_RIGHT,
 ];

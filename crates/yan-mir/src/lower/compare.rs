@@ -175,10 +175,17 @@ impl Fn<'_, '_> {
                     })
                 })?;
             }
-            Shape::List(e) => {
-                let (la, lb) = (a[0].clone(), b[0].clone());
-                let na = self.rt(RtFn::ListLen, I64, vec![la.clone()]);
-                let nb = self.rt(RtFn::ListLen, I64, vec![lb.clone()]);
+            // Lexicographic; a view is the run of its list block from its start (4.5).
+            Shape::List(e) | Shape::View(e) => {
+                let run = |me: &mut Self, v: &[Operand]| match s {
+                    Shape::View(_) => (v[0].clone(), v[1].clone(), v[2].clone()),
+                    _ => {
+                        let n = me.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
+                        (v[0].clone(), Operand::Int(0), n)
+                    }
+                };
+                let (la, oa, na) = run(self, a);
+                let (lb, ob, nb) = run(self, b);
                 let shorter = self.scalar_op(ScalarOp::Le, I64, vec![na.clone(), nb.clone()]);
                 let n = self.local(I64);
                 let (ta, tb) = self.branch(shorter);
@@ -191,8 +198,14 @@ impl Fn<'_, '_> {
                 self.each(Operand::Local(n), |me, i| {
                     let t = tied(me);
                     me.when(t, |me| {
-                        let x = me.borrowed_element(&la, i.clone(), e);
-                        let y = me.borrowed_element(&lb, i, e);
+                        // A list's run starts at 0, so its position is `i` itself.
+                        let mut at = |o: &Operand, i: Operand| match o {
+                            Operand::Int(0) => i,
+                            o => me.scalar_op(ScalarOp::AddChecked, I64, vec![o.clone(), i]),
+                        };
+                        let (ia, ib) = (at(&oa, i.clone()), at(&ob, i));
+                        let x = me.borrowed_element(&la, ia, e);
+                        let y = me.borrowed_element(&lb, ib, e);
                         let c = me.cmp_value(e, &x, &y)?;
                         set(me, c);
                         Ok(())

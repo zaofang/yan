@@ -361,7 +361,7 @@ impl Ty {
         match self {
             Ty::Str | Ty::Char => Some("text"),
             Ty::List(_) => Some("list"),
-            Ty::View(_) => Some("view"),
+            Ty::View(_) => Some("slices"),
             Ty::Dict(..) => Some("dict"),
             Ty::Set(_) => Some("set"),
             Ty::Coll("deque", _) => Some("collections.deque"),

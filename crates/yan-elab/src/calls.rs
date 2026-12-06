@@ -57,6 +57,10 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
             out.insert("fmt_radix".into());
             out.insert("fmt_cut".into());
         }
+        // `x in v` of a view is the view's `contains` (R494).
+        if matches!(e.kind, j::ExprKind::Compare("in" | "not in", ..)) {
+            out.insert("contains".into());
+        }
         if let j::ExprKind::Call(f, args) = &e.kind {
             match &f.kind {
                 j::ExprKind::Name(n) | j::ExprKind::Attr(_, n, _) => {
