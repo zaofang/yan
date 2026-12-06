@@ -669,18 +669,27 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if id == id::STD_ITER_OPS_SUM && e != Shape::Scalar(I64) {
                     return unsupported("`sum` of a pipeline of this element");
                 }
+                if id == id::STD_ITER_OPS_SUM {
+                    // Exact, and checked once at the end (`int_sum`).
+                    let acc = self.int_sum_start();
+                    self.goto(head);
+                    self.cur = head;
+                    let x = self.pull(&lazy.pipe, &e, exhausted)?;
+                    self.int_sum_add(acc, x[0].clone());
+                    self.goto(head);
+                    self.cur = exhausted;
+                    return Ok(Some(vec![self.int_sum_total(acc)]));
+                }
                 let acc = self.counter(Operand::Int(0));
                 self.goto(head);
                 self.cur = head;
                 let x = self.pull(&lazy.pipe, &e, exhausted)?;
-                let add = if id == id::STD_ITER_OPS_SUM {
-                    x[0].clone()
-                } else {
-                    self.glue(&e, &x);
-                    Operand::Int(1)
-                };
-                let next =
-                    self.scalar_op(ScalarOp::AddChecked, I64, vec![Operand::Local(acc), add]);
+                self.glue(&e, &x);
+                let next = self.scalar_op(
+                    ScalarOp::AddChecked,
+                    I64,
+                    vec![Operand::Local(acc), Operand::Int(1)],
+                );
                 self.emit(Inst::Copy {
                     dst: acc,
                     src: next,

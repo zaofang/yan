@@ -1,0 +1,17 @@
+# spec: 9.3
+# rows: R1409
+# note: an int sum is exact and checked once: [MAX, 1, -1] sums to MAX whatever the order of its additions, through sum, iter().sum() and a pipeline; a total outside int panics overflow (#2954 item 2)
+# stdout:
+# 9223372036854775807 9223372036854775807 9223372036854775807
+# -9223372036854775808
+# before
+# exit: 101
+
+pub def main() uses io:
+    xs = [9223372036854775807, 1, -1]
+    io.print(f"{sum(xs)} {xs.iter().sum()} {xs.iter().map(lambda x: x).sum()}")
+    ys = [-9223372036854775807, -1, -1, 1]
+    io.print(sum(ys))
+    zs = [9223372036854775807, 1]
+    io.print("before")
+    io.print(sum(zs))

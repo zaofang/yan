@@ -3617,3 +3617,8 @@ sections = "11.1, 17.2"
 rows = "R1408"
 topic = "`float(x)` and `trunc_as[T](x)` take `int128` and `uint128` over their whole ranges on every backend, as R1396 and R1397 define them: one rounding to binary64, ties to even (`float` of the `uint128` 2^128 - 1 is 2^128), and one range check, `trunc_as[uint128](-0.9)` being `0`; amends R1396 and R1397, whose E017 waited for correct native 128-bit integers (decision #2950, #2911 item 1)"
 sections = "11.1"
+
+[[entry]]
+rows = "R1409"
+topic = "an integer `sum` (`sum` and `iter.sum` of integers) is exact: the terms are added without overflow and the total is checked once against the element type, panicking `overflow` outside it, so overflow depends on the total alone, never on R382's order or a lane width; the interpreter's rule since #2939, now on every backend (decision #2980, #2954 item 2)"
+sections = "9.3"

@@ -23,6 +23,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
@@ -48,6 +49,7 @@ jobs:
   guard:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,6 +69,7 @@ jobs:
 
   canary:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,6 +91,7 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,6 +115,7 @@ jobs:
   # Dependency policy (deny.toml) and RustSec advisories. Advisories change daily, so the nightly run is the one that catches new ones.
   deny:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,6 +129,7 @@ jobs:
   # Workflow lint. zizmor runs offline: online audits need a token and flake on API limits.
   workflows:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,6 +149,7 @@ jobs:
   # Editor shell (plan E1): grammar snapshot tests and the packaged .vsix. Never publishes.
   editors:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,6 +166,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,10 +204,14 @@ jobs:
       - run: uv run python formal/drt.py gen --count 300 --seed 1
 
   # Rust checks and conformance share one checkout and one build cache.
+  # On pull_request (#2984): fmt, clippy, the release build and the blocking gates on the yan binary, about
+  # 5 minutes. Unit tests and doctests run for the PR in the `native` job, in parallel. The merge queue, main
+  # and the nightly run the whole job; the steps marked `if: github.event_name != 'pull_request'` run there only.
   rust:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
@@ -211,23 +223,29 @@ jobs:
           python-version: "3.12"
       - run: python3 --version
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-      # Dependencies are cached from main; PRs restore and never save.
+      # Dependencies are cached from main; PRs restore and never save. The `native` job restores the same
+      # cache (shared-key), since it builds the same dev-profile test targets on pull requests.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # v1: caches before #1962 hold core-math-sys objects built with -march=native; cargo does not rebuild them when TARGET_CPU changes.
           prefix-key: v1-rust
+          shared-key: rust
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+      - if: github.event_name != 'pull_request'
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: cargo-nextest@0.9.100
       # nextest builds only test targets; yan-cli's build tests need libyan_rt.a (a plain cargo test builds it as a side effect).
-      - run: cargo build --locked -p yan-rt
+      - if: github.event_name != 'pull_request'
+        run: cargo build --locked -p yan-rt
       # nextest does not run doctests.
-      # The native build test is one serial test of about 5 minutes: it runs in the `native` job, in parallel.
-      - run: cargo nextest run --locked --no-fail-fast -E 'not test(=built_programs_match_the_interpreter)'
-      - run: cargo test --locked --doc
+      # The native build test is one serial test of about 10 minutes: it runs in the `native` job, in parallel.
+      - if: github.event_name != 'pull_request'
+        run: cargo nextest run --locked --no-fail-fast -E 'not test(=built_programs_match_the_interpreter)'
+      - if: github.event_name != 'pull_request'
+        run: cargo test --locked --doc
       - run: uv sync --locked
       - run: uv run python tools/third_party.py --check
       - run: cargo build --locked --release -p yan-cli
@@ -235,8 +253,9 @@ jobs:
       - run: >-
           uv run python tools/conform.py --json conformance-summary.json
           --expected-failures tools/conform_xfail.toml --executor interp=${{ github.workspace }}/target/release/yan
-      # Round-trip laws 3 and 4 (16.5): reported, not gated, until M3 (R564).
-      - run: >-
+      # Round-trip laws 3 and 4 (16.5): reported, not gated, until M3 (R564). Not on pull requests.
+      - if: github.event_name != 'pull_request'
+        run: >-
           uv run python tools/conform.py --laws --json laws-summary.json
           --executor interp=${{ github.workspace }}/target/release/yan
       # DL5 differential run: blocking. Divergences go in tools/difftest_allow.toml with an issue.
@@ -263,8 +282,9 @@ jobs:
           uv run python -m tools.mirsweep
           --yan ${{ github.workspace }}/target/release/yan
       # Thread-count matrix (RFC 0086 D6, #1584): stdout, exit status and diagnostics identical at 1, 2, 4, 8 and 16 threads.
-      # No allowlist: a divergence is a pool bug.
-      - run: >-
+      # No allowlist: a divergence is a pool bug. Not on pull requests; the merge queue gates it.
+      - if: github.event_name != 'pull_request'
+        run: >-
           uv run python -m tools.threadmatrix
           --yan ${{ github.workspace }}/target/release/yan
       # Valgrind sweep (#1583): every program built natively and run under valgrind; nightly only (about 2 min on 4 cores).
@@ -285,11 +305,14 @@ jobs:
             difftest-summary.json
 
   # The one slow test of the rust job (every run case built natively and compared with the interpreter), alone so it
-  # overlaps the rest. Same checks as before, split for wall time.
+  # overlaps the rest. Same checks as before, split for wall time. On pull_request this job runs the rest of the
+  # unit tests and the doctests instead (#2984), so a PR gets every unit test in about 5 minutes; the slow test
+  # runs in the merge queue, on main and nightly.
   native:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
@@ -300,22 +323,30 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 --version
+      # Restores the `rust` job's cache, which holds every dev-profile dependency; only `rust` saves it.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
           # v1: caches before #1962 hold core-math-sys objects built with -march=native; cargo does not rebuild them when TARGET_CPU changes.
           prefix-key: v1-rust
+          shared-key: rust
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: cargo-nextest@0.9.100
       - run: cargo build --locked -p yan-rt
-      - run: cargo nextest run --locked -p yan-cli --test build -E 'test(=built_programs_match_the_interpreter)'
+      - if: github.event_name == 'pull_request'
+        run: cargo nextest run --locked --no-fail-fast -E 'not test(=built_programs_match_the_interpreter)'
+      - if: github.event_name == 'pull_request'
+        run: cargo test --locked --doc
+      - if: github.event_name != 'pull_request'
+        run: cargo nextest run --locked -p yan-cli --test build -E 'test(=built_programs_match_the_interpreter)'
 
   # One run per program: checks that every benchmark still computes its result; times are indicative.
   # Main pushes and the nightly run only.
   bench:
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -344,6 +375,7 @@ jobs:
   status:
     needs: [rust, bench]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
