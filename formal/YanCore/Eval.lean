@@ -56,6 +56,9 @@ structure St where
   /-- where a variable holds a view read as a pointer: the location of its source and the char
   range it covers; only `YanCore.Ref` uses it -/
   views : Std.HashMap String (String × Nat × Nat) := {}
+  /-- the view entry a `ret` or a direct call hands back with the value it returns: what a view
+  returned `from` a parameter covers of its source; only `YanCore.Ref` uses it -/
+  rview : Option (String × Nat × Nat) := none
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where
