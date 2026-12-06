@@ -1,0 +1,15 @@
+# spec: 7.7
+# rows: R585
+# note: a dict key type that is not Hash is E221 where the dict is formed, as a generic call already says; a literal and an annotation took it (#3018)
+# expect: E221 at 13:9
+# expect: E221 at 14:5
+
+class P:
+    x: int
+
+def f() -> int:
+    p = P(x=1)
+    a = bytearray()
+    d = {a: 1}
+    t: dict[P, int] = {p: 1}
+    return len(d) + len(t)
