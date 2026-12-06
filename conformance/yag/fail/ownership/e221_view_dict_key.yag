@@ -1,0 +1,15 @@
+# spec: 4.5
+# rows: R1410, R1412
+# note: a view borrows its source and is not Hash, so a dict key or set element that is a view is E221 wherever the type is formed; the elaborator and interpreter accepted it (#3001 item 5)
+# expect: E221 at 8:9
+# expect: E221 at 9:9
+
+def keys(v: StrView, w: View[int]) -> int:
+    d = {v: 1}
+    e = {w: 2}
+    return len(d) + len(e)
+
+pub def main() uses io:
+    s = "ab"
+    xs = [1, 2]
+    io.print(f"{keys(s, xs)}")
