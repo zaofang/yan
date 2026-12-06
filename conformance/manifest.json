@@ -6054,6 +6054,44 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e414_view_of_temporary_appended.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 16,
+     "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_view_of_temporary_in_loop.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 14,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e415_arc_of_cell_over_channel.yag",
    "kind": "fail",
    "milestone": "M1",
