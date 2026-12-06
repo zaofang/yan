@@ -66,7 +66,7 @@ impl Lower<'_, '_, '_> {
     /// implicit copy, because `a` names a list element or is read again later. Returns whether
     /// it fired; the fix inserts `.copy()`.
     pub(super) fn implicit_copy(&mut self, a: &Atom, t: &Ty, sp: Span) -> bool {
-        let Atom::Name(n, _) = a else {
+        let Atom::Name(n, read) = a else {
             return false;
         };
         if t.is_copy() {
@@ -90,6 +90,8 @@ impl Lower<'_, '_, '_> {
             self.err("E413", sp, yan_diag::message("E413", &[("n", n)]));
             Some(later)
         } else {
+            // The value leaves by `move`: a view of it must not be read later (E402).
+            self.moved_source(n, *read, sp);
             return false;
         };
         let copied = format!("{}.copy()", self.cx.text(sp));

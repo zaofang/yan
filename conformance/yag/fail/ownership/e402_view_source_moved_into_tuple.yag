@@ -1,0 +1,11 @@
+# spec: 4.5
+# rows: R2
+# note: a viewed list moved into a tuple while the view is read later; native code read freed memory once the new owner was dropped (#3008)
+# expect: E402 at 9:10
+
+pub def main() uses io:
+    ys = [1, 2, 3]
+    v: View[int] = ys
+    p = (ys, 1)
+    q = p
+    print(f"{v} {q}")
