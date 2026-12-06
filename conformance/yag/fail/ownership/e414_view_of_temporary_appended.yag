@@ -1,0 +1,18 @@
+# spec: 4.5
+# rows: R2
+# note: a view of a call's result (a temporary) stored by `append` in a list that outlives the loop iteration; native code read freed memory (#3000)
+# expect: E414 at 16:30
+
+class Tok:
+    text: View[int]
+    kind: int
+
+def mk(n: int) -> list[int]:
+    return [n, n + 1]
+
+pub def main() uses io:
+    toks: list[Tok] = []
+    for i in range(3):
+        toks.append(Tok(text=mk(i), kind=i))
+    for t in toks:
+        print(f"{t.kind}:{t.text}")
