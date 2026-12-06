@@ -1,0 +1,31 @@
+# spec: 4.5
+# rows: R1410, R1412
+# note: sorted and list.sort order views and lists by their elements on every backend, reverse=True included; native code refused them as dict keys (#3001 item 5)
+# stdout:
+# ['apple', 'fig', 'pear'] ['pear', 'fig', 'apple']
+# ['apple', 'apple', 'fig', 'pear']
+# [[1], [1, 2], [3, 1]] [[3, 1], [1, 2], [1]]
+# [[1], [1, 2], [3, 1]] [[], [1, 0], [2]]
+# []
+
+pub def main() uses io:
+    s = "pear"
+    t = "apple"
+    u = "fig"
+    a: StrView = s
+    b: StrView = t
+    c: StrView = u
+    io.print(f"{sorted([a, b, c])} {sorted([a, b, c], reverse=True)}")
+    vs = [a, b, c, b]
+    vs.sort()
+    io.print(f"{vs}")
+    xs = [3, 1]
+    ys = [1, 2]
+    zs = [1]
+    p: View[int] = xs
+    q: View[int] = ys
+    r: View[int] = zs
+    io.print(f"{sorted([p, q, r])} {sorted([p, q, r], reverse=True)}")
+    io.print(f"{sorted([xs, ys, zs])} {sorted([[2], [], [1, 0]])}")
+    e: list[list[int]] = []
+    io.print(f"{sorted(e)}")

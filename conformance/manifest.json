@@ -5338,6 +5338,31 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e221_view_dict_key.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1410",
+    "R1412"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 8,
+     "col": 9
+    },
+    {
+     "code": "E221",
+     "line": 9,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e401_part_move_in_loop.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14304,6 +14329,22 @@
    "flags": [],
    "expect": [],
    "stdout": "0:[1, 2]\n1:[2, 3]\n2:[3, 4]\n1:[7]\n2:[7, 8]\n9:[4, 5]\n[8, 9] [2, 3, 4, 5] 4\n0:na\u00ef|\n1:a\u00efv|\n2:\u00efve|\n3:ve |\ncaf\u00e9 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/views_sorted.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1410",
+    "R1412"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['apple', 'fig', 'pear'] ['pear', 'fig', 'apple']\n['apple', 'apple', 'fig', 'pear']\n[[1], [1, 2], [3, 1]] [[3, 1], [1, 2], [1]]\n[[1], [1, 2], [3, 1]] [[], [1, 0], [2]]\n[]\n",
    "exit": 0
   },
   {
