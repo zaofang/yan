@@ -266,10 +266,6 @@ impl Lower<'_, '_, '_> {
                     );
                 }
                 (conv, false) => {
-                    // A list taken where a view is expected is viewed, not moved.
-                    if conv == Conv::Sink && !p.ty.borrows() {
-                        self.move_exclusive(e, at);
-                    }
                     let mut map = Vec::new();
                     for (w, t, _) in &self.arg_tys {
                         w.unify(t, &mut map);
