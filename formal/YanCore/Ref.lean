@@ -203,6 +203,22 @@ def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × L
 def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
   { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
+/-- The entry an argument passes to parameter `q`: a variable's entry, where `q` is a `let`
+parameter of view type. -/
+def viewArgEnt (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
+  | .val _ (.var y) => if q.viewLet then st.views[y]? else none
+  | _ => none
+
+/-- What a call of `f` on `args` records in the view table (4.5): each `let` parameter of view
+type passed a variable whose location has an entry gets that entry, at its location in frame `n`.
+The callee then reads the view through the table, at its source's current value, which is a
+location of an older frame. -/
+def viewBinds (n : Nat) (f : Fn) (args : List Arg) (st : St) : List (String × (String × Nat × Nat)) :=
+  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt st q a).map (key n q.name, ·)
+
+def addViews (bs : List (String × (String × Nat × Nat))) (st : St) : St :=
+  { st with views := bs.foldl (fun m b => m.insert b.1 b.2) st.views }
+
 /-- The final values of a closure call's `inout` captures. -/
 def capOuts (tc : List (Option String)) (st : St) : List (Option Value) :=
   tc.map (·.bind fun t => st.env[t]?)
@@ -219,8 +235,11 @@ def closEnd (x g : String) (tc : List (Option String)) : Res Value → Res Value
 A view `let` that makes a view of a variable (`Rhs.viewSrc?`) records, at the location it binds,
 the location of the view's source and the char range the view covers (`St.views`). A view of a
 variable with no entry covers all of it; a slice of a view composes the view's entry, so every
-entry points at a variable that is not a view. The std functions on views read each view argument
-with an entry through the table, as the chars of its source's current value (`viewArgs`). The
+entry points at a variable that is not a view. A direct call that passes a view with an entry to
+a `let` parameter of type `StrView` records that entry at the parameter's new location
+(`viewBinds`), so the callee reads the caller's source too. The std functions on views read each
+view argument with an entry through the table, as the chars of its source's current value
+(`viewArgs`). The
 location still holds the chars the call returned, as in `YanCore.Sem`: `YanCore.T2` proves that a
 clean module never writes a view or its source while the view is in use, so the two readings
 agree. -/
@@ -328,7 +347,8 @@ inductive CallFn : Prog → St → Call → Res Value → Prop
   | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
   | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
-      p.fns[c.callee]? = some f → InvokeLoop p (targets c f) f vs (addPtrs (ptrBinds s.next f c.args) s) r →
+      p.fns[c.callee]? = some f →
+      InvokeLoop p (targets c f) f vs (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
       CallFn p st c r
   | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
       CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)

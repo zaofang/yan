@@ -44,7 +44,10 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   `out` or a nullary variant; once a view is made, no later statement, join point of its block or
   `ensures` clause binds, assigns, passes `inout`, captures by reference or `become`s the view or
   its source; no loop, join point or `par` body makes a view, and no view is a parameter
-  (`Block.clean`, `Block.jpsKeep`, `Fn.viewsClean`).
+  (`Block.clean`, `Block.jpsKeep`, `Fn.viewsClean`);
+- views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
+  `StrView`, so a view a direct call passes it stays in sync with its source while the callee
+  runs (`Param.viewLet`, `Fn.viewsClean`).
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
@@ -607,6 +610,10 @@ end
 def jpsNoWrite (x : String) (jps : List (String × (List String × Block))) : Bool :=
   jps.all fun j => j.2.1.all (· != x) && Block.noWrite x j.2.2
 
+/-- A `let` parameter of view type: a direct call that passes it a view passes the view's entry
+in `YanCore.Ref` (4.5). -/
+def Param.viewLet (q : Param) : Bool := q.conv == .let_ && q.ty == tyName "StrView"
+
 /-- The variable a right-hand side makes a view of, where the reference semantics reads that view
 as a pointer (4.5): `std.text.view(let y)` or `std.str_slices.slice_clamped(let y, a, b)`. -/
 def Rhs.viewSrc? : Rhs → Option String
@@ -715,10 +722,12 @@ def Fn.inouts (f : Fn) : List (Option String) :=
   f.params.map fun q => if q.conv == .inout then some q.name else none
 
 /-- The views a function makes are of its own: no view variable is a parameter, and no `ensures`
-clause writes a view or what it views. -/
+clause writes a view or what it views. A `let` parameter of view type, which a direct call may
+pass a view's entry, is kept: nothing in the function writes it (4.5). -/
 def Fn.viewsClean (f : Fn) : Bool :=
   Block.jpsKeep f.body && (Block.vlets f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
-    (vnames (Block.vlets f.body)).all fun x => f.ensures.all (Rhs.noWrite x)
+    (vnames (Block.vlets f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
+    f.params.all fun q => !q.viewLet || f.keeps q.name
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&

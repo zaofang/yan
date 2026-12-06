@@ -122,6 +122,20 @@ fn whole(let t: Str) -> StrView from t {
     let v: StrView = std.text.view(let t)
     ret v
 }
+
+fn look(cap io: Io, let s: StrView, let a: i64) -> i64 {
+    var z: i64 = a
+    let t: Str = "zz"
+    let k: StrView = std.text.view(let t)
+    z = add_checked_i64(let z, let 1)
+    emit(cap io, let z)
+    let n: i64 = std.str_slices.char_count(let s)
+    let b: bool = lt_i64(let a, let n)
+    let u: StrView = pick(let s, let k, let b)
+    let o: Str = std.text.of_view(let u)
+    std.io.print(cap io, let o)
+    ret n
+}
 """
 
 CUT = """\
@@ -339,7 +353,9 @@ class Gen:
         """A `Str`, views of it made, sliced, chosen and passed back through `from` (4.5), and
         the chosen view's chars and their count. Other statements may run between making the
         views and reading them, so the reference semantics reads them through its view table
-        after the store has changed (#3026)."""
+        after the store has changed (#3026). A view may be passed to `look`, which reads it
+        after statements of its own and passes it on, through the entry the call records
+        (#3031)."""
         r = self.rng
         t, v, w, c, u = (self.fresh(p) for p in "tvwcu")
         n, o, k = self.fresh("n"), self.fresh("o"), self.fresh("n")
@@ -363,6 +379,12 @@ class Gen:
             lines += self.block(ind, ints, vs, depth - 1, can_fail, r.randint(1, 3))
             lines.append(f"{ind}let {k}: i64 = std.str_slices.char_count(let {w})")
             ints.append(k)
+        if r.random() < 0.5:
+            m = self.fresh("n")
+            lines.append(
+                f"{ind}let {m}: i64 = look(cap io, let {r.choice([v, w])}, let {self.atom(ints)})"
+            )
+            ints.append(m)
         lines += [
             f"{ind}let {c}: bool = lt_i64(let {self.atom(ints)}, let {self.atom(ints)})",
             f"{ind}let {u}: StrView = pick(let {v}, let {w}, let {c})",
