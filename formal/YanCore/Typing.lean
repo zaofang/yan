@@ -39,7 +39,12 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   passed, with the caller's variables as its captures;
 - a call through a closure variable and a `become` pass no closure that captures by reference,
   and a call through a variable does not pass that variable `inout`;
-- a `become` passes the function's own `inout` parameters in place.
+- a `become` passes the function's own `inout` parameters in place;
+- views within a frame (4.5): a view `let` binds a name other than its source, and neither is
+  `out` or a nullary variant; once a view is made, no later statement, join point of its block or
+  `ensures` clause binds, assigns, passes `inout`, captures by reference or `become`s the view or
+  its source; no loop, join point or `par` body makes a view, and no view is a parameter
+  (`Block.clean`, `Block.jpsKeep`, `Fn.viewsClean`).
 
 `YanCore.Safety` proves T1: a run of a well-typed module ends normally, fails or panics. -/
 
@@ -598,6 +603,60 @@ def Stmt.noWriteBranches (x : String) : List Block → Bool
   | b :: bs => Block.noWrite x b && Stmt.noWriteBranches x bs
 end
 
+/-- No join point writes `x`: has it as a parameter or writes it in its body. -/
+def jpsNoWrite (x : String) (jps : List (String × (List String × Block))) : Bool :=
+  jps.all fun j => j.2.1.all (· != x) && Block.noWrite x j.2.2
+
+/-- The variable a right-hand side makes a view of, where the reference semantics reads that view
+as a pointer (4.5): `std.text.view(let y)` or `std.str_slices.slice_clamped(let y, a, b)`. -/
+def Rhs.viewSrc? : Rhs → Option String
+  | .call c =>
+    if !c.viaVar && (c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped") then
+      match c.args with
+      | .val .let_ (.var y) :: _ => some y
+      | _ => none
+    else none
+  | _ => none
+
+mutual
+/-- The views a statement makes, nested blocks included: each view variable with the variable
+it views. -/
+def Stmt.vlets : Stmt → List (String × String)
+  | .let_ _ (.bind x) _ r => (r.viewSrc?).toList.map (x, ·)
+  | .if_ _ t e => Block.vlets t ++ Block.vlets e
+  | .match_ _ arms => Stmt.vletsArms arms
+  | .loop _ b => Block.vlets b
+  | .jp _ _ b => Block.vlets b
+  | .par bs => Stmt.vletsBranches bs
+  | _ => []
+
+def Block.vlets : Block → List (String × String)
+  | [] => []
+  | s :: ss => Stmt.vlets s ++ Block.vlets ss
+
+def Stmt.vletsArms : List (Pat × Block) → List (String × String)
+  | [] => []
+  | (_, b) :: rest => Block.vlets b ++ Stmt.vletsArms rest
+
+def Stmt.vletsBranches : List Block → List (String × String)
+  | [] => []
+  | b :: bs => Block.vlets b ++ Stmt.vletsBranches bs
+end
+
+/-- The variables of some views: each view and what it views. -/
+def vnames (l : List (String × String)) : List String := l.flatMap fun (x, y) => [x, y]
+
+/-- A view `let` the reference semantics records binds a name that is not a nullary variant, not
+`out` and not the name it views, which is not `out` or a nullary variant either. -/
+def vletOk (p : Prog) (pat : Pat) (r : Rhs) : Bool :=
+  match pat, r.viewSrc? with
+  | .bind x, some y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
+  | _, _ => true
+
+/-- No join point of the block writes a variable of a view the block makes: a jump may run one
+after the view is made. -/
+def Block.jpsKeep (b : Block) : Bool := (vnames (Block.vlets b)).all fun x => jpsNoWrite x (blockJps b)
+
 /-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
 is passed on only to a parameter its callee keeps, so the closure stays the one passed and its
 captures stay the caller's variables. -/
@@ -627,22 +686,25 @@ mutual
 /-- `io` lists, per parameter of the enclosing function, the name of an `inout` parameter; a
 `become` passes exactly these in place. -/
 def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
-  | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => r.clean p
-  | .if_ _ t e => Block.clean p io t && Block.clean p io e
+  | .let_ _ pat _ r => r.clean p && vletOk p pat r
+  | .assign _ r | .assert r | .rhs r => r.clean p
+  | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep t && Block.jpsKeep e
   | .match_ _ arms => Stmt.cleanArms p io arms
-  | .loop _ b => Block.clean p io b
-  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b
+  | .loop _ b => Block.clean p io b && (Block.vlets b).isEmpty
+  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
-  | .par bs => Stmt.cleanBranches p io bs
+  | .par bs => Stmt.cleanBranches p io bs && (Stmt.vletsBranches bs).isEmpty
   | _ => true
 
+/-- A clean block: clean statements, and once a statement makes a view, no later statement writes
+the view or what it views (4.5). -/
 def Block.clean (p : Prog) (io : List (Option String)) : Block → Bool
   | [] => true
-  | s :: ss => Stmt.clean p io s && Block.clean p io ss
+  | s :: ss => Stmt.clean p io s && Block.clean p io ss && (vnames (Stmt.vlets s)).all fun x => Block.noWrite x ss
 
 def Stmt.cleanArms (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
   | [] => true
-  | (_, b) :: rest => Block.clean p io b && Stmt.cleanArms p io rest
+  | (_, b) :: rest => Block.clean p io b && Block.jpsKeep b && Stmt.cleanArms p io rest
 
 def Stmt.cleanBranches (p : Prog) (io : List (Option String)) : List Block → Bool
   | [] => true
@@ -652,9 +714,15 @@ end
 def Fn.inouts (f : Fn) : List (Option String) :=
   f.params.map fun q => if q.conv == .inout then some q.name else none
 
+/-- The views a function makes are of its own: no view variable is a parameter, and no `ensures`
+clause writes a view or what it views. -/
+def Fn.viewsClean (f : Fn) : Bool :=
+  Block.jpsKeep f.body && (Block.vlets f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
+    (vnames (Block.vlets f.body)).all fun x => f.ensures.all (Rhs.noWrite x)
+
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
-    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body
+    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body && f.viewsClean
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
 field or has a name starting with NUL, every function checks and names its parameters once, and

@@ -960,7 +960,7 @@ theorem wbOk_of_args (hp : ProgOk c.p c.S) (he : EnvOk c env) (hs : InScope sc e
               intro x v hm
               obtain ⟨hx, t, ht, hvt⟩ := caps_zip_ok f.params caps.length _ caps _
                 (capsOk_all2 _ _ hc) hcv .inout x v hm
-              obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0, {}⟩) he hs hx ht
+              obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0, {}, {}⟩) he hs hx ht
               obtain ⟨_, _, _, hn⟩ := he x u hu
               exact ⟨t, ht, hvt, hn⟩
             · cases h2
@@ -975,7 +975,7 @@ theorem wbOk_of_args (hp : ProgOk c.p c.S) (he : EnvOk c env) (hs : InScope sc e
       have h2 := ho.1
       split at h2
       · obtain ⟨w, hw, hwt⟩ := h2; cases hw
-        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0, {}⟩) he hs h1.1 h1.2
+        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0, {}, {}⟩) he hs h1.1 h1.2
         obtain ⟨_, _, _, hn⟩ := he x u hu
         exact ⟨q.ty, h1.2, hwt, hn⟩
       · cases h2

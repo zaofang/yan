@@ -53,6 +53,9 @@ structure St where
   /-- where a parameter holds a closure that captures by reference: the closure's function and
   the locations of its captures, by position; only `YanCore.Ref` uses it -/
   ptrs : Std.HashMap String (String × List (Option String)) := {}
+  /-- where a variable holds a view read as a pointer: the location of its source and the char
+  range it covers; only `YanCore.Ref` uses it -/
+  views : Std.HashMap String (String × Nat × Nat) := {}
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where

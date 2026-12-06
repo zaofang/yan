@@ -326,19 +326,23 @@ class Gen:
         if k == "assert" and r.random() < 0.3:
             return [f"{ind}assert le_i64(let {self.atom(ints)}, let {self.atom(ints)})"]
         if k == "view":
-            return self.view(ind, ints)
+            return self.view(ind, ints, vs, depth, can_fail)
         if k == "emit" and ints:
             return [f"{ind}emit(cap io, let {r.choice(ints)})"]
         x, e = self.fresh("x"), self.atom(ints)
         ints.append(x)
         return [f"{ind}let {x}: i64 = {e}"]
 
-    def view(self, ind: str, ints: list[str]) -> list[str]:
+    def view(
+        self, ind: str, ints: list[str], vs: list[str], depth: int, can_fail: bool
+    ) -> list[str]:
         """A `Str`, views of it made, sliced, chosen and passed back through `from` (4.5), and
-        the chosen view's chars and their count."""
+        the chosen view's chars and their count. Other statements may run between making the
+        views and reading them, so the reference semantics reads them through its view table
+        after the store has changed (#3026)."""
         r = self.rng
         t, v, w, c, u = (self.fresh(p) for p in "tvwcu")
-        n, o = self.fresh("n"), self.fresh("o")
+        n, o, k = self.fresh("n"), self.fresh("o"), self.fresh("n")
         word = r.choice(WORDS)
         make = r.choice(["whole(let {t})", "std.text.view(let {t})"]).format(t=t)
         lines = [f'{ind}let {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
@@ -355,6 +359,10 @@ class Gen:
                 ]
         else:
             lines.append(f"{ind}let {w}: StrView = {v}")
+        if depth > 0 and r.random() < 0.6:
+            lines += self.block(ind, ints, vs, depth - 1, can_fail, r.randint(1, 3))
+            lines.append(f"{ind}let {k}: i64 = std.str_slices.char_count(let {w})")
+            ints.append(k)
         lines += [
             f"{ind}let {c}: bool = lt_i64(let {self.atom(ints)}, let {self.atom(ints)})",
             f"{ind}let {u}: StrView = pick(let {v}, let {w}, let {c})",
@@ -444,7 +452,7 @@ class Gen:
         v = self.fresh("v")
         body = [f"    var {v}: i64 = {self.lit()}"]
         for _ in range(self.rng.randint(1, 3)):
-            body += self.view("    ", [v])
+            body += self.view("    ", [v], [v], 2, False)
         for f in self.rec:
             body.append(
                 f"    let q_{f}: i64 = {f}(cap io, let {self.rng.choice([-1, 0, 1, 2, 5, 8])})"
