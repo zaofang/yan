@@ -1,0 +1,42 @@
+# Shadow pilot (#3052): score each failed ci run with Jev, a decision model, beside the rerun-infra
+# regex verdict. Posts, reruns and changes nothing; the record goes to the job summary and an artifact.
+name: ci-triage
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  score:
+    # Our own runs only, as rerun-infra (#2984). Checks out the default branch, never PR code.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: tools
+      - name: Score the failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: >-
+          python3 -I tools/ci_triage.py --run "$RUN_ID" --attempt "$ATTEMPT" --sha "$SHA"
+          --branch "$BRANCH" --event "$EVENT" --out ci-triage.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ci-triage-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          path: ci-triage.json
+          retention-days: 30
