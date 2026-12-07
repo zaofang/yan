@@ -16,6 +16,7 @@ pub mod own;
 mod post;
 #[cfg(test)]
 mod release_tests;
+mod views;
 mod widen;
 
 pub use flags::drop_flags;
@@ -110,6 +111,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 item: String,
                 diags: &mut Vec<Diagnostic>| {
         ex_panics::check(file, src, &item, def, diags);
+        views::check(&g, file, src, &item, def, diags);
         let mut cx = Cx::new(&g, file, src, item, def, is_gen);
         cx.outer = outer;
         cx.key = key.clone();

@@ -13,6 +13,7 @@ yan-core.workspace = true
 yan-diag.workspace = true
 yan-flow.workspace = true
 yan-rt.workspace = true
+yan-std.workspace = true
 
 [lints]
 workspace = true
