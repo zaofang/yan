@@ -14,7 +14,7 @@ All in one 1Password vault, `Automation` (every key a machine reads unattended),
 |---|---|
 | `TypeSafe` | field `credential`: the TypeSafe API key |
 | `Fireworks` | field `credential`: a Fireworks API key made for this use |
-| `GitHub` | field `credential`: a fine-grained PAT with "Public repositories (read-only)" access, which can list runs and download job logs of any public repository |
+| `GitHub` | field `credential`: a fine-grained PAT with "Public repositories (read-only)" access, which can list runs and download job logs of any public repository. Expiry at most 366 days: zaofang and animal-spirits refuse fine-grained tokens with a longer lifetime (HTTP 403) |
 
 ## Files on the host
 
@@ -45,8 +45,13 @@ Needs python3 (3.9 or later) and the 1Password CLI `op`.
 install -Dm644 tools/ci_triage.py ~/.local/lib/ci-triage/ci_triage.py
 install -Dm644 -t ~/.config/systemd/user tools/ci-triage/ci-triage.service tools/ci-triage/ci-triage.timer
 systemctl --user daemon-reload
-systemctl --user start ci-triage.service && journalctl --user -u ci-triage -n 20
+systemctl --user start ci-triage.service
+sudo journalctl _SYSTEMD_USER_UNIT=ci-triage.service -n 20
 systemctl --user enable --now ci-triage.timer
 ```
+
+quant-dev keeps no user journal, so logs are read with `sudo journalctl` as above. The last line
+reads `scored N attempts since T, F owners or repos failed`; each failure is logged above it with
+the owner or repo and GitHub's status and message, and the run then exits 1 so the unit shows failed.
 
 Stop with `systemctl --user disable --now ci-triage.timer`. Each tick scores at most 40 attempts, one call per judge each.

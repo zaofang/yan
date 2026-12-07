@@ -163,13 +163,27 @@ def scored(path: Path) -> set[tuple[str, int, int]]:
 
 
 def repos(owner: str, token: str, private: set[str]) -> list[str]:
-    try:
-        listing = gh(f"/orgs/{owner}/repos?type=all&per_page=100", token)
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            raise
-        listing = gh(f"/users/{owner}/repos?type=owner&per_page=100", token)
-    return [r["full_name"] for r in listing if wanted_repo(r, private)]
+    # /users/{owner}/repos lists the public repos of a user or an org alike; private ones come only
+    # from the opt-in list.
+    found: list[str] = []
+    page = 1
+    while True:
+        listing = gh(f"/users/{owner}/repos?type=owner&per_page=100&page={page}", token)
+        found += [r["full_name"] for r in listing if wanted_repo(r, private)]
+        if len(listing) < 100:
+            break
+        page += 1
+    return found + sorted(r for r in private if r.split("/")[0] == owner and r not in found)
+
+
+def github_error(e: Exception) -> str:
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            message = json.loads(e.read()).get("message", "")
+        except ValueError:
+            message = ""
+        return f"HTTP {e.code} {message}".strip()
+    return f"{type(e).__name__}: {e}"
 
 
 def wanted_repo(repo: Json, private: set[str]) -> bool:
@@ -221,47 +235,71 @@ def record(meta: Json, log: str, judges: list[Judge]) -> Json | None:
     }
 
 
+def poll_repo(
+    repo: str,
+    token: str,
+    since: str,
+    done: set[tuple[str, int, int]],
+    judges: list[Judge],
+    out: Path,
+    budget: int,
+) -> int:
+    calls = 0
+    runs = gh(f"/repos/{repo}/actions/runs?status=completed&created=>={since}&per_page=100", token)
+    for run in runs["workflow_runs"]:
+        for attempt in attempts_to_score(run):
+            if (repo, run["id"], attempt) in done or calls >= budget:
+                continue
+            logs = failed_logs(repo, run["id"], attempt, token)
+            if not logs:
+                continue
+            meta = {
+                "repo": repo,
+                "run_id": run["id"],
+                "attempt": attempt,
+                "workflow": run["name"],
+                "event": run["event"],
+                "branch": run["head_branch"],
+                "head_sha": run["head_sha"],
+                "latest_attempt": run["run_attempt"],
+                "latest_conclusion": run["conclusion"],
+                "jobs": sorted(logs),
+                "scored_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+            calls += 1
+            rec = record(meta, joined_tails(logs), judges)
+            if rec is None:
+                print(f"{repo} {run['id']}/{attempt}: every judge failed", file=sys.stderr)
+                continue
+            with out.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec) + "\n")
+            done.add((repo, run["id"], attempt))
+    return calls
+
+
 def poll(
     owners: dict[str, str], private: set[str], judges: list[Judge], out: Path, max_calls: int
-) -> int:
+) -> tuple[int, int]:
     since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - WINDOW_HOURS * 3600))
     done = scored(out)
     calls = 0
+    failures = 0
     for owner, ref in owners.items():
         token = op_read(ref)
-        for repo in repos(owner, token, private):
-            runs = gh(
-                f"/repos/{repo}/actions/runs?status=completed&created=>={since}&per_page=100", token
-            )["workflow_runs"]
-            for run in runs:
-                for attempt in attempts_to_score(run):
-                    if (repo, run["id"], attempt) in done or calls >= max_calls:
-                        continue
-                    logs = failed_logs(repo, run["id"], attempt, token)
-                    if not logs:
-                        continue
-                    meta = {
-                        "repo": repo,
-                        "run_id": run["id"],
-                        "attempt": attempt,
-                        "workflow": run["name"],
-                        "event": run["event"],
-                        "branch": run["head_branch"],
-                        "head_sha": run["head_sha"],
-                        "latest_attempt": run["run_attempt"],
-                        "latest_conclusion": run["conclusion"],
-                        "jobs": sorted(logs),
-                        "scored_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    }
-                    calls += 1
-                    rec = record(meta, joined_tails(logs), judges)
-                    if rec is None:
-                        print(f"{repo} {run['id']}/{attempt}: every judge failed", file=sys.stderr)
-                        continue
-                    with out.open("a", encoding="utf-8") as f:
-                        f.write(json.dumps(rec) + "\n")
-    print(f"scored {calls} attempts since {since}")
-    return calls
+        try:
+            owned = repos(owner, token, private)
+        except (urllib.error.URLError, TimeoutError) as e:
+            print(f"{owner}: listing repos failed: {github_error(e)}", file=sys.stderr)
+            failures += 1
+            continue
+        for repo in owned:
+            try:
+                calls += poll_repo(repo, token, since, done, judges, out, max_calls - calls)
+            except (urllib.error.URLError, TimeoutError) as e:
+                print(f"{repo}: {github_error(e)}", file=sys.stderr)
+                failures += 1
+    print(f"scored {calls} attempts since {since}, {failures} owners or repos failed")
+    return calls, failures
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -282,8 +320,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     ]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    poll(owners, private, judges, args.out, args.max_calls)
-    return 0
+    _, failures = poll(owners, private, judges, args.out, args.max_calls)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

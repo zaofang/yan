@@ -117,8 +117,8 @@ def test_poll_scores_each_attempt_once(tmp_path: Path, monkeypatch: pytest.Monke
         ci_triage.Judge("a", "https://e", "m", "k"),
         ci_triage.Judge("b", "https://e", "m", "k"),
     ]
-    assert ci_triage.poll({"o": "ref"}, set(), judges, out, 10) == 1
-    assert ci_triage.poll({"o": "ref"}, set(), judges, out, 10) == 0
+    assert ci_triage.poll({"o": "ref"}, set(), judges, out, 10) == (1, 0)
+    assert ci_triage.poll({"o": "ref"}, set(), judges, out, 10) == (0, 0)
     rec = json.loads(out.read_text())
     assert rec["regex_infra"] is True and rec["jobs"] == ["test"]
     assert rec["judges"]["a"]["p"] == {"infra": 0.9} and rec["judges"]["a"]["model"] == "m"
@@ -146,3 +146,36 @@ def test_all_judges_failing_is_not_recorded(
     out = tmp_path / "v.jsonl"
     ci_triage.poll({"o": "ref"}, set(), [ci_triage.Judge("a", "https://e", "m", "k")], out, 10)
     assert not out.exists()
+
+
+def test_repos_pages_and_adds_listed_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    def repo(n: int) -> dict[str, Any]:
+        return {"full_name": f"o/r{n}", "archived": False, "fork": False, "private": False}
+
+    pages = {1: [repo(n) for n in range(100)], 2: [repo(100) | {"fork": True}, repo(101)]}
+    paths: list[str] = []
+
+    def gh(path: str, token: str) -> Any:
+        paths.append(path)
+        return pages[int(path.rsplit("=", 1)[1])]
+
+    monkeypatch.setattr(ci_triage, "gh", gh)
+    found = ci_triage.repos("o", "t", {"o/secret", "x/other"})
+    assert all(p.startswith("/users/o/repos?") for p in paths) and len(paths) == 2
+    assert len(found) == 102 and "o/r100" not in found and found[-1] == "o/secret"
+
+
+def test_one_owner_failing_does_not_stop_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def repos(owner: str, token: str, private: set[str]) -> list[str]:
+        if owner == "bad":
+            raise urllib.error.HTTPError("u", 403, "Forbidden", {}, None)  # type: ignore[arg-type]
+        return ["good/r"]
+
+    monkeypatch.setattr(ci_triage, "op_read", lambda ref: "t")
+    monkeypatch.setattr(ci_triage, "repos", repos)
+    monkeypatch.setattr(ci_triage, "poll_repo", lambda *a: 1)
+    out = tmp_path / "v.jsonl"
+    assert ci_triage.poll({"bad": "r", "good": "r"}, set(), [], out, 10) == (1, 1)
+    assert "bad: listing repos failed: HTTP 403" in capsys.readouterr().err
