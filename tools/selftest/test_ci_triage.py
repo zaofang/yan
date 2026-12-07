@@ -49,8 +49,8 @@ def test_regex_matches_rerun_infra_signature() -> None:
 
 
 def test_parse_owners_skips_comments_and_blanks() -> None:
-    text = "# owner ref\nzaofang op://CI Triage/GitHub zaofang/credential\n\nbad\n"
-    assert ci_triage.parse_owners(text) == {"zaofang": "op://CI Triage/GitHub zaofang/credential"}
+    text = "# owner ref\nzaofang op://Automation/GitHub zaofang/credential\n\nbad\n"
+    assert ci_triage.parse_owners(text) == {"zaofang": "op://Automation/GitHub zaofang/credential"}
 
 
 def test_parse_judges() -> None:

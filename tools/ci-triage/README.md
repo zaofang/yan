@@ -7,7 +7,7 @@ reruns and changes nothing on GitHub. Runs on quant-dev under a systemd user tim
 
 ## Secrets
 
-All in one 1Password vault, `CI Triage`, read at run time with `op read` by a service account
+All in one 1Password vault, `Automation` (every key a machine reads unattended), read at run time with `op read` by a service account
 limited to that vault. The only secret on the host is the service account token.
 
 | Item | Holds |
@@ -22,7 +22,7 @@ limited to that vault. The only secret on the host is the service account token.
 |---|---|
 | `~/.config/ci-triage/op.env` | `OP_SERVICE_ACCOUNT_TOKEN=...`, mode 600 |
 | `~/.config/ci-triage/judges` | One line per judge: `<name> <endpoint> <model> <op:// key reference>`; delete a line to drop a judge |
-| `~/.config/ci-triage/owners` | One line per owner: `<owner> op://CI Triage/GitHub <owner>/credential` |
+| `~/.config/ci-triage/owners` | One line per owner: `<owner> op://Automation/GitHub <owner>/credential` |
 | `~/.config/ci-triage/private` | Optional: `owner/repo` per line, private repos whose logs may go to TypeSafe |
 | `~/.local/lib/ci-triage/ci_triage.py` | Copy of `tools/ci_triage.py` |
 | `~/.local/state/ci-triage/verdicts.jsonl` | One record per scored attempt |
@@ -30,8 +30,8 @@ limited to that vault. The only secret on the host is the service account token.
 `judges` for the pilot:
 
 ```
-jev https://api.typesafe.ai/v1/systemone jev-latest op://CI Triage/TypeSafe/credential
-rune https://api.fireworks.ai/inference/v1/systemone accounts/fireworks/models/rune op://CI Triage/Fireworks/credential
+jev https://api.typesafe.ai/v1/systemone jev-latest op://Automation/TypeSafe/credential
+rune https://api.fireworks.ai/inference/v1/systemone accounts/fireworks/models/rune op://Automation/Fireworks/credential
 ```
 
 A judge that errors is recorded with its error; an attempt is retried next tick only when every
