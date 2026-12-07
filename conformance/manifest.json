@@ -26748,6 +26748,46 @@
    ]
   },
   {
+   "path": "yir/fail/e402_view_source_assigned.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 16,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_view_source_passed_inout.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 16,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e403_assign_let.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -26840,6 +26880,44 @@
      "code": "E412",
      "line": 11,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e414_from_names_scalar.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 8,
+     "col": 4
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e414_returns_view_of_local.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 11,
+     "col": 5
     }
    ]
   },
@@ -27563,6 +27641,21 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yir/run/view_source_written_after_last_use.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hello\nhello\nbye\n",
+   "exit": 0
   },
   {
    "path": "yir/opt/e263_comptime_fn_param.yir",
