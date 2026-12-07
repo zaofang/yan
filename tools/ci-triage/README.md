@@ -7,14 +7,14 @@ reruns and changes nothing on GitHub. Runs on quant-dev under a systemd user tim
 
 ## Secrets
 
-All in one 1Password vault, `Automation` (every key a machine reads unattended), read at run time with `op read` by a service account
-limited to that vault. The only secret on the host is the service account token.
+All in one 1Password vault, `Automation` (every key a machine reads unattended), read at run time with `op read` by the service account `quant-dev`
+(read items on that vault only). The only secret on the host is the service account token.
 
 | Item | Holds |
 |---|---|
 | `TypeSafe` | field `credential`: the TypeSafe API key |
 | `Fireworks` | field `credential`: a Fireworks API key made for this use |
-| `GitHub <owner>` | field `credential`: a fine-grained PAT for that owner, all repositories, Actions read and Metadata read only |
+| `GitHub` | field `credential`: a fine-grained PAT with "Public repositories (read-only)" access, which can list runs and download job logs of any public repository |
 
 ## Files on the host
 
@@ -22,8 +22,8 @@ limited to that vault. The only secret on the host is the service account token.
 |---|---|
 | `~/.config/ci-triage/op.env` | `OP_SERVICE_ACCOUNT_TOKEN=...`, mode 600 |
 | `~/.config/ci-triage/judges` | One line per judge: `<name> <endpoint> <model> <op:// key reference>`; delete a line to drop a judge |
-| `~/.config/ci-triage/owners` | One line per owner: `<owner> op://Automation/GitHub <owner>/credential` |
-| `~/.config/ci-triage/private` | Optional: `owner/repo` per line, private repos whose logs may go to TypeSafe |
+| `~/.config/ci-triage/owners` | One line per owner, all with the same token: `<owner> op://Automation/GitHub/credential` |
+| `~/.config/ci-triage/private` | Optional: `owner/repo` per line, private repos whose logs may go to the judges; needs a token with Actions read on them, which the public-only `GitHub` token lacks |
 | `~/.local/lib/ci-triage/ci_triage.py` | Copy of `tools/ci_triage.py` |
 | `~/.local/state/ci-triage/verdicts.jsonl` | One record per scored attempt |
 
