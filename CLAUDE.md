@@ -93,3 +93,6 @@ own new cases, and regenerates the manifest.
 15. A frozen name changes only by RFC and a lead card. Retired names do not appear outside the archive.
 16. Spec debt (rows with no implementation or case) is reported in each progress report and must not grow
     across two consecutive reports without a lead card.
+17. Run tests, builds, lints and CI-log reads through the `log-reader` subagent (Haiku) and read its
+    summary; read raw output only when the summary is not enough. In cloud sessions sqz shortens the
+    output of successful test and build commands (`.claude/hooks/`); failing output is never changed.
