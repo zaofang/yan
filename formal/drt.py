@@ -6,12 +6,13 @@
 
 `cases` runs every conformance/yir/run case on both, then the borrow probes: small programs that
 write a view's source before or after the view's last use, each run on both and checked with
-`yancore check`, which must report E402 exactly for those that write it while the view is in use
-(4.5 with 4.3). `gen` writes N random Yan-K programs and runs each on both. A run is compared
-on stdout, exit status and panic kind. Exit status 2 from either side means "not supported yet"
-and skips the program. Any other difference is a bug in one implementation or a gap in the spec;
-the program is kept for a report. `--typecheck` runs only the model's checker (`yancore check`:
-T1's checker, the view rules and the caller's borrow) and counts the programs it accepts.
+`yancore check` and `yan check`, which must each report E402 exactly for those that write it while
+the view is in use (4.5 with 4.3); `run` checks first on both sides. `gen` writes N random Yan-K
+programs and runs each on both. A run is compared on stdout, exit status and panic kind. Exit
+status 2 from either side means "not supported yet" and skips the program. Any other difference
+is a bug in one implementation or a gap in the spec; the program is kept for a report.
+`--typecheck` runs only the model's checker (`yancore check`: T1's checker, the view rules and the
+caller's borrow) and counts the programs it accepts.
 """
 
 import argparse
@@ -312,19 +313,24 @@ def borrow_programs(d: Path) -> list[tuple[Path, bool]]:
     return out
 
 
-def borrow_check(probes: list[tuple[Path, bool]], yancore: str) -> int:
-    """`yancore check` reports E402 exactly on the probes that break the caller's borrow."""
+def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int:
+    """`yancore check` and `yan check` each report E402, and only E402, exactly on the probes
+    that break the caller's borrow (#3044)."""
     wrong = 0
     for f, bad in probes:
-        p = subprocess.run([*shlex.split(yancore), "check", str(f)], capture_output=True, text=True)
-        lines = p.stderr.splitlines()
-        e402 = bool(lines) and all(ln.startswith("error[E402]") for ln in lines)
-        if e402 != bad or p.returncode != (1 if bad else 0):
-            wrong += 1
-            want = "E402" if bad else "no error"
-            print(f"BORROW {f.name}: expected {want}, got exit {p.returncode}")
-            print(f"  {p.stderr.strip()[:300]}")
-    print(f"{len(probes) - wrong} borrow probes as expected, {wrong} not")
+        for name, cmd, out, mark in [
+            ("yancore", yancore, "stderr", "error[E402]"),
+            ("yan", yan, "stdout", "E402 "),
+        ]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            lines = getattr(p, out).splitlines()
+            e402 = bool(lines) and all(ln.startswith(mark) for ln in lines)
+            if e402 != bad or p.returncode != (1 if bad else 0):
+                wrong += 1
+                want = "E402" if bad else "no error"
+                print(f"BORROW {f.name}: {name} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(probes) - wrong} borrow probe checks as expected, {wrong} not")
     return 1 if wrong else 0
 
 
@@ -789,7 +795,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory() as d:
             probes = borrow_programs(Path(d))
             rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep)
-            rc |= borrow_check(probes, a.yancore)
+            rc |= borrow_check(probes, a.yan, a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:
         files = []

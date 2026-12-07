@@ -14,7 +14,7 @@ const VIEWS: [&str; 3] = ["View", "MutView", "StrView"];
 /// one (4.2 rule 2, 4.5), as the elaborator's `Ty::is_copy` says.
 pub fn is_copy(t: &Type) -> bool {
     match t {
-        Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()) => true,
+        _ if is_view(t) => true,
         Type::Named(n) => n
             .path
             .last()
@@ -23,6 +23,11 @@ pub fn is_copy(t: &Type) -> bool {
         Type::Refined { ty, .. } => is_copy(ty),
         _ => false,
     }
+}
+
+/// A view type: `StrView`, `View[T]` or `MutView[T]` (4.5).
+pub fn is_view(t: &Type) -> bool {
+    matches!(t, Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()))
 }
 
 fn name(a: &Atom) -> Option<&Name> {

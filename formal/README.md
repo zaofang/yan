@@ -20,7 +20,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/RefRet.lean` | the entry a `ret` hands back under each reference judgment: a body that ends with `ret` hands back the entry of a variable it returns, which holds the value (`rets_execBlock`) |
 | `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps, and `Fn.viewsClean` for views within a frame) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
-| `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported); `yancore check FILE` runs the T1 checker, the view rules and the caller's borrow |
+| `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported), after the view rules and the caller's borrow; `yancore check FILE` runs the T1 checker, the view rules and the caller's borrow |
 | `drt.py` | differential testing against `yan run` |
 
 ## Use
@@ -129,7 +129,8 @@ or `sink`, moved or rebound while the view, a view made from it or a copy of it 
 read, and after that it may be (`Block.borrowKeeps`). The source of `let x = g(...)`, where `g`
 returns a view, is what the call passes at `g`'s `from` positions. `yancore check` reports a break
 as E402 (`Module.borrowOk`), and `drt.py cases` checks it on probes that write a source before
-and after its view's last use. A block that never writes or moves a source keeps every borrow of
+and after its view's last use; `yan check` reports the same breaks on Yan Core text (#3044), and
+`yancore run`, like `yan run`, checks the view rules and the borrow before it runs. A block that never writes or moves a source keeps every borrow of
 it (`borrowKeeps_of_keeps`), so `Module.clean`, which writes no source once a view of it is made,
 is the strict case. The second step (#3043) relaxes `Module.clean` to the borrow and proves T2 for
 it: once a source is written, the entries of its dead views are out of sync, so `Inv.vsync` will

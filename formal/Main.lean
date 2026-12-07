@@ -17,6 +17,11 @@ def main (args : List String) : IO UInt32 := do
       if let bad@(_ :: _) := e602 m then
         for n in bad do IO.eprintln s!"error[E602]: recursive function `{n}` has no `decreases` clause"
         return 1
+      -- and reports a break of the view rules (E414) or of the caller's borrow (E402, 4.5)
+      if !(m.viewsOk && m.borrowOk) then
+        for (n, e) in m.viewErrors do IO.eprintln s!"error[E414]: `{n}` {e}"
+        for (n, e) in m.borrowErrors do IO.eprintln s!"error[E402]: `{n}` {e}"
+        return 1
       let (o, out) := runMain m
       let stdout ← IO.getStdout
       for line in out do stdout.putStrLn line

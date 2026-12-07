@@ -73,34 +73,72 @@ pub fn is_trait(name: &str) -> bool {
 /// there has the type the call's type argument at that index names (#2894 item 8). Empty for a
 /// scalar op, whose `sig` is its arity.
 pub fn type_param_args(e: &Entry) -> Vec<Option<usize>> {
-    let Some(rest) = e.sig.split_once("def ").map(|(_, r)| r) else {
+    let Some((tparams, params, _)) = parts(e) else {
         return Vec::new();
-    };
-    let Some(open) = rest.find(['[', '(']) else {
-        return Vec::new();
-    };
-    let (tparams, rest) = match rest[open..].strip_prefix('[') {
-        Some(r) => match bracketed(r, '[', ']') {
-            Some((inside, after)) => (split_top(inside), after.trim_start()),
-            None => return Vec::new(),
-        },
-        None => (Vec::new(), &rest[open..]),
     };
     let names: Vec<&str> = tparams
         .iter()
         .map(|t| t.split(':').next().unwrap_or("").trim())
         .collect();
-    let Some((params, _)) = rest.strip_prefix('(').and_then(|r| bracketed(r, '(', ')')) else {
-        return Vec::new();
-    };
     split_top(params)
         .iter()
         .map(|p| {
-            let p = top_level(p, '=').map_or(*p, |i| &p[..i]);
-            let ty = p.split_once(':')?.1.trim();
+            let ty = param_type(p)?;
             names.iter().position(|n| *n == ty)
         })
         .collect()
+}
+
+/// The positions of the parameters a std function's result borrows, when the result is a view
+/// (`StrView`, `View[T]` or `MutView[T]`) returned `from` them (4.5): `[0]` for
+/// `def view(self: str) -> StrView from self`. `None` for any other entry.
+pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
+    let (_, params, after) = parts(e)?;
+    let ret = after.trim_start().strip_prefix("->")?.trim_start();
+    let ret = ret.strip_suffix("...").unwrap_or(ret).trim_end();
+    let ret = ret.strip_suffix(':').unwrap_or(ret);
+    let (ty, from) = ret.split_once(" from ")?;
+    let ty = ty.trim();
+    if !(ty == "StrView" || ty.starts_with("View[") || ty.starts_with("MutView[")) {
+        return None;
+    }
+    let from: Vec<&str> = from.split(',').map(str::trim).collect();
+    let at: Vec<usize> = split_top(params)
+        .into_iter()
+        .filter(|p| p.trim() != "/")
+        .enumerate()
+        .filter(|(_, p)| from.contains(&param_name(p)))
+        .map(|(k, _)| k)
+        .collect();
+    (!at.is_empty()).then_some(at)
+}
+
+/// The type parameters, the parameter list and the text after it of `e`'s declaration; `None`
+/// for a scalar op, whose `sig` is its arity.
+fn parts(e: &Entry) -> Option<(Vec<&str>, &str, &str)> {
+    let rest = e.sig.split_once("def ")?.1;
+    let open = rest.find(['[', '('])?;
+    let (tparams, rest) = match rest[open..].strip_prefix('[') {
+        Some(r) => {
+            let (inside, after) = bracketed(r, '[', ']')?;
+            (split_top(inside), after.trim_start())
+        }
+        None => (Vec::new(), &rest[open..]),
+    };
+    let (params, after) = bracketed(rest.strip_prefix('(')?, '(', ')')?;
+    Some((tparams, params, after))
+}
+
+/// The written type of a parameter (`x: T = d` gives `T`).
+fn param_type(p: &str) -> Option<&str> {
+    let p = top_level(p, '=').map_or(p, |i| &p[..i]);
+    Some(p.split_once(':')?.1.trim())
+}
+
+/// The name of a parameter (`var self: list[T]` gives `self`).
+fn param_name(p: &str) -> &str {
+    let p = p.split_once(':').map_or(p, |(n, _)| n).trim();
+    p.rsplit(' ').next().unwrap_or(p)
 }
 
 /// The text up to the `close` that ends a group whose `open` was just passed, and the rest.
@@ -158,6 +196,26 @@ mod selftest {
         assert_eq!(at("std.dict.insert"), [None, Some(0), Some(1)]);
         assert_eq!(at("std.math.sqrt"), [None, None]);
         assert!(at("add_checked_i64").is_empty());
+    }
+
+    #[test]
+    fn a_view_result_names_the_parameters_it_borrows() {
+        let at = |p: &str| view_from(entry(id(p).unwrap()));
+        for p in [
+            "std.text.view",
+            "std.list.view",
+            "std.list.mut_view",
+            "std.encoding.view",
+            "std.str_slices.slice_clamped",
+            "std.slices.slice_exact",
+            "std.mut_slices.view",
+        ] {
+            assert_eq!(at(p), Some(vec![0]), "{p}");
+        }
+        // A `Ref` or a guard is no view, and an owned result borrows nothing.
+        assert_eq!(at("std.arena.alloc"), None);
+        assert_eq!(at("std.text.of_view"), None);
+        assert_eq!(at("std.list.get"), None);
     }
 
     #[test]
