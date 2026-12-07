@@ -2,16 +2,17 @@
 
 Every tick it lists the completed runs of the last few hours in each owner's repositories, and for
 each failed attempt not yet scored asks Jev, a decision model, whether the failure is infrastructure
-or a flaky test rather than the change under test. One JSON line per attempt goes to
-~/.local/state/ci-triage/verdicts.jsonl, beside the rerun-infra regex verdict. It posts, reruns and
-changes nothing on GitHub.
+or a flaky test rather than the change under test. Each judge listed in ~/.config/ci-triage/judges
+gets the same log and the same questions, so judges compare on the same failures; dropping one is
+deleting its line. One JSON line per attempt goes to ~/.local/state/ci-triage/verdicts.jsonl, beside
+the rerun-infra regex verdict. It posts, reruns and changes nothing on GitHub.
 
 Secrets stay in 1Password and are read at run time with `op read`, which uses the
 OP_SERVICE_ACCOUNT_TOKEN that systemd loads from ~/.config/ci-triage/op.env:
   ~/.config/ci-triage/owners   one line per owner: `<owner> <op:// reference to a read-only PAT>`
+  ~/.config/ci-triage/judges   `<name> <System One endpoint> <model> <op:// key>` per judge
   ~/.config/ci-triage/private  optional, one `owner/repo` per line: private repos to score too
-  CI_TRIAGE_TYPESAFE_REF       op:// reference to the TypeSafe API key
-Forks, fork-head runs and private repos not listed are skipped: their logs would go to TypeSafe.
+Forks, fork-head runs and private repos not listed are skipped: their logs would go to the judges.
 Stdlib only, Python 3.9 or later (AlmaLinux 9's python3).
 """
 
@@ -19,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -32,8 +32,6 @@ from typing import Any
 
 Json = dict[str, Any]
 
-ENDPOINT = "https://api.typesafe.ai/v1/systemone"
-MODEL = "jev-latest"
 GITHUB = "https://api.github.com"
 LOG_CHARS = 24_000
 WINDOW_HOURS = 3
@@ -82,8 +80,8 @@ def joined_tails(logs: dict[str, str], limit: int = LOG_CHARS) -> str:
     return "\n".join(f"## job: {name}\n{tail(log, each)}" for name, log in logs.items())
 
 
-def request_body(log: str) -> Json:
-    return {"model": MODEL, "state": {"failed_job_log_tail": tail(log)}, "questions": QUESTIONS}
+def request_body(model: str, log: str) -> Json:
+    return {"model": model, "state": {"failed_job_log_tail": tail(log)}, "questions": QUESTIONS}
 
 
 def probabilities(response: Json) -> dict[str, float]:
@@ -124,8 +122,13 @@ def gh(path: str, token: str) -> Any:
     return json.loads(http(f"{GITHUB}{path}", token))
 
 
-def ask(body: Json, key: str) -> Json:
-    out: Json = json.loads(http(ENDPOINT, key, body))
+class Judge:
+    def __init__(self, name: str, endpoint: str, model: str, key: str) -> None:
+        self.name, self.endpoint, self.model, self.key = name, endpoint, model, key
+
+
+def ask(judge: Judge, body: Json) -> Json:
+    out: Json = json.loads(http(judge.endpoint, judge.key, body))
     return out
 
 
@@ -141,6 +144,15 @@ def parse_owners(text: str) -> dict[str, str]:
         if len(parts) == 2 and not line.lstrip().startswith("#"):
             owners[parts[0]] = parts[1].strip()
     return owners
+
+
+def parse_judges(text: str) -> list[tuple[str, str, str, str]]:
+    judges = []
+    for line in text.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4 and not line.lstrip().startswith("#"):
+            judges.append((parts[0], parts[1], parts[2], parts[3].strip()))
+    return judges
 
 
 def scored(path: Path) -> set[tuple[str, int, int]]:
@@ -189,19 +201,29 @@ def failed_logs(repo: str, run: int, attempt: int, token: str) -> dict[str, str]
     }
 
 
-def record(meta: Json, log: str, key: str) -> Json:
-    resp = ask(request_body(log), key)
+def verdict(judge: Judge, log: str) -> Json:
+    try:
+        resp = ask(judge, request_body(judge.model, log))
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        return {"error": f"{type(e).__name__}: {e}"[:300]}
+    return {"model": resp.get("model"), "p": probabilities(resp), "usage": resp.get("usage")}
+
+
+def record(meta: Json, log: str, judges: list[Judge]) -> Json | None:
+    verdicts = {j.name: verdict(j, log) for j in judges}
+    if all("error" in v for v in verdicts.values()):
+        return None
     return {
         **meta,
         "log_chars": len(log),
         "regex_infra": bool(INFRA_RE.search(log)),
-        "model": resp.get("model"),
-        "p": probabilities(resp),
-        "usage": resp.get("usage"),
+        "judges": verdicts,
     }
 
 
-def poll(owners: dict[str, str], private: set[str], key: str, out: Path, max_calls: int) -> int:
+def poll(
+    owners: dict[str, str], private: set[str], judges: list[Judge], out: Path, max_calls: int
+) -> int:
     since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - WINDOW_HOURS * 3600))
     done = scored(out)
     calls = 0
@@ -232,13 +254,9 @@ def poll(owners: dict[str, str], private: set[str], key: str, out: Path, max_cal
                         "scored_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                     }
                     calls += 1
-                    try:
-                        rec = record(meta, joined_tails(logs), key)
-                    except (urllib.error.URLError, TimeoutError, ValueError) as e:
-                        print(
-                            f"{repo} {run['id']}/{attempt}: {type(e).__name__}: {e}"[:300],
-                            file=sys.stderr,
-                        )
+                    rec = record(meta, joined_tails(logs), judges)
+                    if rec is None:
+                        print(f"{repo} {run['id']}/{attempt}: every judge failed", file=sys.stderr)
                         continue
                     with out.open("a", encoding="utf-8") as f:
                         f.write(json.dumps(rec) + "\n")
@@ -248,7 +266,7 @@ def poll(owners: dict[str, str], private: set[str], key: str, out: Path, max_cal
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--max-calls", type=int, default=MAX_CALLS, help="Jev calls per tick")
+    ap.add_argument("--max-calls", type=int, default=MAX_CALLS, help="attempts scored per tick")
     ap.add_argument("--out", type=Path, default=STATE / "verdicts.jsonl")
     args = ap.parse_args(argv)
 
@@ -257,9 +275,14 @@ def main(argv: list[str] | None = None) -> int:
     private = (
         set(private_file.read_text(encoding="utf-8").split()) if private_file.exists() else set()
     )
-    key = op_read(os.environ["CI_TRIAGE_TYPESAFE_REF"])
+    judges = [
+        Judge(name, endpoint, model, op_read(ref))
+        for name, endpoint, model, ref in parse_judges(
+            (CONFIG / "judges").read_text(encoding="utf-8")
+        )
+    ]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    poll(owners, private, key, args.out, args.max_calls)
+    poll(owners, private, judges, args.out, args.max_calls)
     return 0
 
 
