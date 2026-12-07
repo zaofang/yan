@@ -1,0 +1,12 @@
+[Unit]
+Description=Shadow triage of failed GitHub Actions runs with Jev (#3052)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ci-triage/op.env
+ExecStart=/usr/bin/python3 -I %h/.local/lib/ci-triage/ci_triage.py
+TimeoutStartSec=15min
+Nice=10
+CPUQuota=25%
+MemoryMax=256M
