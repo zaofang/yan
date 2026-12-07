@@ -1,0 +1,19 @@
+-- spec: 4.5, 4.3
+-- rows: R2
+-- note: passing a view's source `inout` while the view is read later writes it under the view (#3044)
+-- expect: E402 at 16:16
+
+module conf.e402_view_source_passed_inout
+
+fn put(let v: StrView, inout t: Str) -> Unit {
+    t = std.text.of_view(let v)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    var t: Str = "hello"
+    let v: StrView = std.text.view(let t)
+    put(let v, inout t)
+    std.io.print(cap io, let t)
+    ret ()
+}

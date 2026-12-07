@@ -1,0 +1,20 @@
+-- spec: 4.5, 4.3
+-- rows: R2
+-- note: a view borrows its source until its last use, through a call that returns it `from` the source; assigning the source while the view is read later dropped the old value under the view, and every backend read through a stale view (#3044)
+-- expect: E402 at 16:5
+
+module conf.e402_view_source_assigned
+
+fn whole(let t: Str) -> StrView from t {
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+
+fn main(cap io: Io) -> Unit {
+    var t: Str = "hello"
+    let v: StrView = whole(let t)
+    t = "bye"
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}

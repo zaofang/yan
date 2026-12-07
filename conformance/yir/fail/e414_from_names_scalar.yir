@@ -1,0 +1,11 @@
+-- spec: 4.5
+-- rows: R2
+-- note: `from` names the parameters a returned view borrows; an `i64` owns nothing a view could borrow (#3044)
+-- expect: E414 at 8:4
+
+module conf.e414_from_names_scalar
+
+fn whole(let t: Str, let n: i64) -> StrView from t, n {
+    let v: StrView = std.text.view(let t)
+    ret v
+}

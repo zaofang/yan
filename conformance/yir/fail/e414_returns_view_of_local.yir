@@ -1,0 +1,12 @@
+-- spec: 4.5
+-- rows: R2
+-- note: a function returns only views of the parameters its `from` clause names; a view of a local ends with the function (#3044)
+-- expect: E414 at 11:5
+
+module conf.e414_returns_view_of_local
+
+fn whole(let t: Str) -> StrView from t {
+    let s: Str = "local"
+    let v: StrView = std.text.view(let s)
+    ret v
+}
