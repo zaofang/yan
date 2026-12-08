@@ -30,6 +30,8 @@ pub struct Entry {
     pub min_args: usize,
     pub max_args: usize,
     pub effect: Effect,
+    /// The declared trait of a capability operation's receiver.
+    pub capability: Option<&'static str>,
     /// Declares `fail`: the interpreter and native code return a failure value.
     pub fails: bool,
     /// Takes a `Callable` it may call back.

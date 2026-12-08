@@ -429,9 +429,12 @@ def test_add():
 
     #[test]
     fn authority_is_the_operators_grant() {
-        let dir = package("grant", SRC);
+        let src = SRC
+            .replace("uses fs:", "uses Fs as disk:")
+            .replace("fs.read", "disk.read");
+        let dir = package("grant", &src);
         std::fs::write(dir.join("notes.txt"), "buy milk\n").unwrap();
-        let p = Package::open(&dir, Vec::new(), true).unwrap();
+        let p = Package::open(&dir, vec!["disk".into()], true).unwrap();
         let r = call(&p, "size", json!({"path": "notes.txt"}));
         assert!(text(&r).contains("--allow fs"), "{r}");
         let p = Package::open(&dir, vec!["fs".into()], true).unwrap();

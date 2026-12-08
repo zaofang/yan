@@ -1200,21 +1200,36 @@ fn entry_in(
         .params
         .iter()
         .map(|p| match p {
-            Param::Cap { name, .. } if host.is_some() && name != "toolchain" => unsupported(
-                format!("`{f}` uses `{name}`; a query may use only `toolchain`"),
-            ),
-            // A tool's `fs` resolves beneath the served root (RFC 0062, R674).
-            Param::Cap { name, .. } if name == "fs" && root.is_some() => Ok(Value::Data {
-                name: "SubFs".into(),
-                fields: vec![
-                    ("inner".into(), Value::Cap(name.clone())),
-                    (
-                        "dir".into(),
-                        Value::Str(root.clone().unwrap_or_default().into()),
-                    ),
-                ],
-            }),
-            Param::Cap { name, .. } => Ok(Value::Cap(name.clone())),
+            Param::Cap { ty, .. } => {
+                let declared = ty.path.join(".");
+                let binding = yan_core::facts::capability_binding(&declared);
+                let capability = if ty.args.is_empty()
+                    && yan_core::facts::capability_type(&binding) == declared
+                {
+                    binding
+                } else {
+                    format!("type:{declared}")
+                };
+                if host.is_some() && capability != "toolchain" {
+                    return unsupported(format!(
+                        "`{f}` uses `{capability}`; a query may use only `toolchain`"
+                    ));
+                }
+                // A tool's `fs` resolves beneath the served root (RFC 0062, R674).
+                if capability == "fs"
+                    && let Some(root) = &root
+                {
+                    Ok(Value::Data {
+                        name: "SubFs".into(),
+                        fields: vec![
+                            ("inner".into(), Value::Cap(capability)),
+                            ("dir".into(), Value::Str(root.clone().into())),
+                        ],
+                    })
+                } else {
+                    Ok(Value::Cap(capability))
+                }
+            }
             Param::Value { .. } => vals
                 .next()
                 .map_or_else(|| unsupported(format!("`{f}` with value parameters")), Ok),

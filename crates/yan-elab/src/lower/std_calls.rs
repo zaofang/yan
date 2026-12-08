@@ -305,21 +305,6 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        if cap == "fs" && op == "read_text" && !self.cx.strict {
-            self.lenient("N57", at, &yan_diag::message("N57", &[]));
-            self.mark_call(at, yan_surface::Mark::Lenient("N57".into()));
-            return self.cap_call(cap, "read", args, at);
-        }
-        let path = format!("std.{cap}.{op}");
-        if path == "std.rand.choice" || path == "std.rand.shuffle" {
-            return self.rand_list_op(cap, op, args, at);
-        }
-        if path == "std.crypto_rand.fill_bytes" {
-            return self.fill_bytes_call(cap, args, at);
-        }
-        if cap == "log" && matches!(op, "debug" | "info" | "warn" | "error" | "span") {
-            return self.log_call(op, args, at);
-        }
         // A capability trait of this module: its method takes the binding as `self`.
         let t = self.sig.cap_trait(cap);
         if let Some(ms) = self.g.traits.get(&t) {
@@ -343,6 +328,29 @@ impl Lower<'_, '_, '_> {
                 paren: false,
             };
             return self.call_sig(op, &s, Some(&recv), args, at);
+        }
+        let Some((module, _)) =
+            crate::stdlib::std_trait(&t).filter(|_| crate::stdlib::STD.caps.contains(&t))
+        else {
+            return unsupported(yan_diag::message(
+                "E017.capability_operation",
+                &[("cap", cap), ("op", op)],
+            ));
+        };
+        if module == "fs" && op == "read_text" && !self.cx.strict {
+            self.lenient("N57", at, &yan_diag::message("N57", &[]));
+            self.mark_call(at, yan_surface::Mark::Lenient("N57".into()));
+            return self.cap_call(cap, "read", args, at);
+        }
+        let path = format!("std.{module}.{op}");
+        if path == "std.rand.choice" || path == "std.rand.shuffle" {
+            return self.rand_list_op(cap, op, args, at);
+        }
+        if path == "std.crypto_rand.fill_bytes" {
+            return self.fill_bytes_call(cap, args, at);
+        }
+        if module == "log" && matches!(op, "debug" | "info" | "warn" | "error" | "span") {
+            return self.log_call(cap, op, args, at);
         }
         // `print` takes any `Show` value and prints `show(x)` (R655).
         if (path == "std.io.print" || path == "std.io.eprint")
@@ -387,8 +395,9 @@ impl Lower<'_, '_, '_> {
 
     /// `log.info(msg, key=value, ...)` as `log.event(InfoLevel(), msg, [("key", show(value))])`,
     /// and `log.span(name, key=value)` as `log.span(name, [...])`.
-    pub(super) fn log_call(
+    fn log_call(
         &mut self,
+        cap: &str,
         op: &str,
         args: &[j::Arg],
         at: Span,
@@ -459,7 +468,7 @@ impl Lower<'_, '_, '_> {
         let p = crate::stdlib::decl(&path)
             .and_then(|d| d.plain())
             .expect("std.log declares the operation");
-        self.std_call(&path, p, vec![Arg::Cap("log".into(), at)], &synth, op, at)
+        self.std_call(&path, p, vec![Arg::Cap(cap.to_owned(), at)], &synth, op, at)
     }
 
     /// A log message is a `Template` (R452): an interpolating f-string is E233, and a t-string

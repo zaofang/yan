@@ -316,21 +316,7 @@ impl Sig {
     }
 }
 
-/// The binding a capability trait gets by default: `UserStore` binds as `user_store`.
-fn cap_binding(t: &str) -> String {
-    let mut out = String::new();
-    for (i, ch) in t.chars().enumerate() {
-        if ch.is_uppercase() {
-            if i > 0 {
-                out.push('_');
-            }
-            out.extend(ch.to_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
+use yan_core::facts::capability_binding as cap_binding;
 
 #[derive(Default)]
 pub(crate) struct Globals {

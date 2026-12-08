@@ -17,6 +17,7 @@ struct Row {
     min: usize,
     max: usize,
     effect: &'static str,
+    capability: Option<String>,
     fails: bool,
     callback: bool,
 }
@@ -41,7 +42,7 @@ fn split_top(s: &str) -> Vec<&str> {
 }
 
 /// `def name[..](params) -> ret: ...` as a row.
-fn row(path: String, line: &str, cap: bool) -> Row {
+fn row(path: String, line: &str, capability: Option<&str>) -> Row {
     let sig = line.trim().to_owned();
     let open = sig.find('(').expect("a signature has a parameter list");
     let mut depth = 0;
@@ -65,13 +66,14 @@ fn row(path: String, line: &str, cap: bool) -> Row {
         path,
         min: params.iter().filter(|p| !p.contains(" = ")).count(),
         max: params.len(),
-        effect: if cap {
+        effect: if capability.is_some() {
             "Cap"
         } else if params.iter().any(|p| p.starts_with("var ")) {
             "Mutates"
         } else {
             "Pure"
         },
+        capability: capability.map(str::to_owned),
         fails: ret.contains(" fail "),
         callback: params.iter().any(|p| p.contains("Callable[")),
         sig,
@@ -118,6 +120,7 @@ fn scan(
     traits: &mut Vec<String>,
 ) {
     let (mut intrinsic, mut cap) = (false, false);
+    let mut capability = None;
     for line in src.lines() {
         if line == "@intrinsic" {
             intrinsic = true;
@@ -127,20 +130,21 @@ fn scan(
         } else if let Some(def) = line.strip_prefix("pub def ") {
             if intrinsic {
                 let name = def.split(['[', '(']).next().unwrap();
-                rows.push(row(format!("std.{module}.{name}"), line, false));
+                rows.push(row(format!("std.{module}.{name}"), line, None));
             }
             intrinsic = false;
             cap = false;
         } else if let Some(t) = line.strip_prefix("pub trait ") {
-            let name = t.split([':', '[', '(']).next().unwrap().to_owned();
-            traits.push(name.clone());
+            let name = t.split([':', '[', '(']).next().unwrap();
+            traits.push(name.to_owned());
             if cap {
-                caps.push(name);
+                caps.push(name.to_owned());
+                capability = Some(name);
             }
             intrinsic = false;
         } else if let Some(def) = line.strip_prefix("    def ").filter(|_| cap) {
             let name = def.split(['[', '(']).next().unwrap();
-            rows.push(row(format!("std.{module}.{name}"), line, true));
+            rows.push(row(format!("std.{module}.{name}"), line, capability));
         } else if !line.starts_with(' ') && !line.is_empty() {
             intrinsic = false;
             cap = false;
@@ -178,6 +182,7 @@ fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
             min: arity,
             max: arity,
             effect: "Pure",
+            capability: None,
             fails: false,
             callback: false,
         });
@@ -290,9 +295,13 @@ fn main() {
     let mut out = String::new();
     writeln!(out, "pub static ENTRIES: [Entry; {}] = [", rows.len()).unwrap();
     for r in &rows {
+        let capability = r
+            .capability
+            .as_ref()
+            .map_or_else(|| "None".into(), |t| format!("Some({t:?})"));
         writeln!(
             out,
-            "    Entry {{ path: {:?}, sig: {:?}, min_args: {}, max_args: {}, effect: Effect::{}, fails: {}, callback: {} }},",
+            "    Entry {{ path: {:?}, sig: {:?}, min_args: {}, max_args: {}, effect: Effect::{}, capability: {capability}, fails: {}, callback: {} }},",
             r.path, r.sig, r.min, r.max, r.effect, r.fails, r.callback
         )
         .unwrap();
