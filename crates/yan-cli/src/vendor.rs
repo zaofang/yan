@@ -3,6 +3,8 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 use crate::deps::Failure;
 use crate::lock::fail;
@@ -83,25 +85,61 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool, Failure> {
     Ok(true)
 }
 
-/// Remove the files of `dir` whose stem is not in `keep`.
-fn prune(dir: &Path, keep: &HashSet<String>, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-        if !keep.contains(stem) && std::fs::remove_file(&path).is_ok() {
-            out.push(format!(
-                "removed {}",
-                path.strip_prefix(dir.parent().unwrap_or(dir))
-                    .unwrap_or(&path)
-                    .display()
-            ));
+/// Prune only through directory handles. Each checkout-controlled component is
+/// opened separately because NOFOLLOW applies only to the final component.
+#[cfg(unix)]
+fn prune(
+    root: &Path,
+    keep: [(&str, &HashSet<String>); 2],
+    out: &mut Vec<String>,
+) -> Result<(), Failure> {
+    use rustix::fs::{AtFlags, CWD, Dir, Mode, OFlags, openat, unlinkat};
+    use rustix::io::Errno;
+
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let io = |path: &Path, e: Errno| Failure::Msg(format!("cannot prune {}: {e}", path.display()));
+    let root_fd = openat(CWD, root, flags, Mode::empty()).map_err(|e| io(root, e))?;
+    let vendor = match openat(&root_fd, "vendor", flags, Mode::empty()) {
+        Ok(fd) => fd,
+        Err(Errno::NOENT) => return Ok(()),
+        Err(e) => return Err(io(&root.join("vendor"), e)),
+    };
+
+    // Check both children before removing anything.
+    let mut dirs = Vec::new();
+    for (name, keep) in keep {
+        let fd = match openat(&vendor, name, flags, Mode::empty()) {
+            Ok(fd) => fd,
+            Err(Errno::NOENT) => continue,
+            Err(e) => return Err(io(&root.join("vendor").join(name), e)),
+        };
+        dirs.push((name, keep, fd));
+    }
+    for (name, keep, fd) in dirs {
+        let entries = Dir::read_from(&fd).map_err(|e| io(&root.join("vendor").join(name), e))?;
+        for entry in entries.flatten() {
+            let file = entry.file_name();
+            if matches!(file.to_bytes(), b"." | b"..") {
+                continue;
+            }
+            let path = Path::new(OsStr::from_bytes(file.to_bytes()));
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            if !keep.contains(stem) && unlinkat(&fd, file, AtFlags::empty()).is_ok() {
+                out.push(format!("removed {}", Path::new(name).join(path).display()));
+            }
         }
     }
+    Ok(())
 }
 
 /// `yan vendor`: `vendor/archives/<sha256>.zip` and `vendor/bundles/<sha256>.json` for everything
 /// `yan.lock` references, each digest verified while copying; deterministic and idempotent.
 pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
+    if !cfg!(unix) {
+        return Err(Failure::Msg(
+            "vendor pruning requires directory-relative filesystem operations".into(),
+        ));
+    }
     let text = std::fs::read_to_string(root.join("yan.lock"))
         .map_err(|_| fail("E020", yan_diag::message("E020.lock_missing_run", &[])))?;
     let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
@@ -188,10 +226,42 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
             )?;
         }
     }
-    prune(&root.join("vendor/archives"), &archives, &mut out);
-    prune(&root.join("vendor/bundles"), &bundles, &mut out);
+    #[cfg(unix)]
+    prune(
+        root,
+        [("archives", &archives), ("bundles", &bundles)],
+        &mut out,
+    )?;
     if out.is_empty() {
         out.push("vendor is up to date".into());
     }
     Ok(out)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn prune_rejects_symlinked_directory_components() {
+        let root = std::env::temp_dir().join(format!("yan-vendor-prune-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+
+        let keep = HashSet::new();
+        let mut out = Vec::new();
+        let target = root.join("ordinary-dir");
+        fs::create_dir(&target).unwrap();
+        for component in ["vendor", "vendor/archives", "vendor/bundles"] {
+            let linked = root.join(component);
+            fs::create_dir_all(linked.parent().unwrap()).unwrap();
+            symlink(&target, &linked).unwrap();
+            let result = prune(&root, [("archives", &keep), ("bundles", &keep)], &mut out);
+            fs::remove_file(linked).unwrap();
+            assert!(matches!(result, Err(Failure::Msg(message)) if message.contains(component)));
+            assert!(out.is_empty());
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
 }
