@@ -38,7 +38,9 @@ use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
 /// Types an integer or float literal can never have.
-const NON_NUMERIC: [&str; 6] = ["Str", "Bytes", "bool", "char", "Unit", "Never"];
+const NON_NUMERIC: [&str; 8] = [
+    "Str", "Bytes", "bool", "char", "Unit", "Never", "Env", "Proc",
+];
 
 /// A function of a std trait called through a bound, and the trait (#2668).
 type BoundCall = (String, String);
@@ -1699,9 +1701,35 @@ impl<'g, 'm> Cx<'g, 'm> {
                 body,
                 ..
             } => {
-                self.atom(handler, How::Read);
+                let got = self.atom(handler, How::Read);
+                // Yan Core is also accepted as input. Do not pass a user value to the native
+                // built-in handler ABI (an env table index or a proc output map).
+                let ty = match name.as_str() {
+                    "env" => Some("Env"),
+                    "proc" => Some("Proc"),
+                    _ => None,
+                }
+                .map(|want| {
+                    if !matches!(got.as_deref(), Some(g) if g == want || g == "Never")
+                        || self.g.decls.contains_key(want)
+                    {
+                        let got = got.as_deref().unwrap_or("an untyped value");
+                        self.err(
+                            "E201",
+                            handler.span(),
+                            yan_diag::message(
+                                "E201.expected_found_2",
+                                &[("d", want), ("got", got)],
+                            ),
+                        );
+                    }
+                    Type::Named(Named {
+                        path: vec![want.to_owned()],
+                        args: Vec::new(),
+                    })
+                });
                 self.consume(&s.kind, s.span);
-                self.bind(name, None, Kind::Cap, s.span, false);
+                self.bind(name, ty, Kind::Cap, s.span, false);
                 let main_thread = name == "sched"
                     && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
                 self.with_depth += 1;
