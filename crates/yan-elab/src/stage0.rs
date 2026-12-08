@@ -183,23 +183,26 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
         .ancestors()
         .find(|d| d.join("yan.toml").is_file())
         .unwrap_or(dir);
-    // A symlink inside the root may point out of it, so the resolved target is checked too.
-    let escapes = match (dir.join(value).canonicalize(), root.canonicalize()) {
-        (Ok(real), Ok(real_root)) => !real.starts_with(real_root),
-        _ => false,
-    };
-    let path = normalize(&dir.join(value));
-    let root = normalize(root);
-    if path.starts_with("..") || !path.starts_with(&root) || escapes {
+    let outside_root = |cx: &mut Cx| {
         cx.err(
             "E267",
             *span,
             name,
             yan_diag::message("E267", &[("value", value)]),
         );
-        return Ok(None);
+        Ok(None)
+    };
+    let path = normalize(&dir.join(value));
+    if path.starts_with("..") || !path.starts_with(normalize(root)) {
+        return outside_root(cx);
     }
-    match std::fs::read_to_string(&path) {
+    // Resolve the normalized path, and only open the resolved target after checking it.
+    let target = match (path.canonicalize(), root.canonicalize()) {
+        (Ok(target), Ok(root)) if target.starts_with(&root) => Ok(target),
+        (Ok(_), Ok(_)) => return outside_root(cx),
+        (Err(e), _) | (_, Err(e)) => Err(e),
+    };
+    match target.and_then(std::fs::read_to_string) {
         Ok(text) => Ok(Some(y::ConstVal::Lit(y::Literal::Str(text)))),
         Err(e) => unsupported(yan_diag::message(
             "E017.embedding",
