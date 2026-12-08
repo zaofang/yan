@@ -133,6 +133,13 @@ and after its view's last use; `yan check` reports the same breaks on Yan Core t
 `yancore run`, like `yan run`, checks the view rules and the borrow before it runs. A block that never writes or moves a source keeps every borrow of
 it (`borrowKeeps_of_keeps`), so `Module.clean`, which writes no source once a view of it is made,
 is the strict case. The second step (#3043) relaxes `Module.clean` to the borrow and proves T2 for
-it: once a source is written, the entries of its dead views are out of sync, so `Inv.vsync` will
-hold only for views still to be read. Views made in a loop body come after (#3035). Then phases 3
+it: once a source is written, the entries of its dead views are out of sync. It is in two parts.
+The first indexes the invariant by the variables still to be read: each case of the simulation
+takes `later`, the variables read after it (a loop body's own, the join points', `ensures`), and
+relates the states on entry for the code's variables and `later`, and on exit for `later`.
+`Inv.vsync` holds only for those, `Inv.vstr` keeps every view a string, and `Inv.vfor` keeps an
+entry whose source is a location of an older frame in sync whatever is read, since no write of
+the frame reaches it. T2 holds unchanged on `Module.clean`. The second relaxes `Module.clean` to a
+check that keeps a written source's views out of `later`. Views made in a loop body come after
+(#3035). Then phases 3
 and 4 add T3 to T5 of the study. A proof with `sorry` never merges.
