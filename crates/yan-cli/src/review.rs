@@ -533,13 +533,7 @@ pub fn review(pkg: &Path, base: &str, head: Option<&str>) -> Result<Review, Stri
         ));
     }
 
-    let report = test::run(
-        &head_tree.root,
-        None,
-        false,
-        Some(&test::cache_file(pkg)),
-        None,
-    )?;
+    let report = test::run(&head_tree.root, None, false, Some(pkg), None)?;
     let mut untouched = 0;
     for t in &report.tests {
         let module = t.id.rsplit_once('.').map_or("", |(m, _)| m);
@@ -670,7 +664,9 @@ mod tests {
             .replace("== 3", "== 4");
         std::fs::write(dir.join("m.yag"), head).expect("write");
 
-        let r = review(&dir, "HEAD", None).expect("review runs");
+        sh(&dir, &["commit", "-qam", "head"]);
+        let r = review(&dir, "HEAD^", Some("HEAD")).expect("review runs");
+        assert!(dir.join(".yan/cache/verdicts.json").is_file());
         let _ = std::fs::remove_dir_all(&dir);
         let has = |kind: &str, item: &str| {
             r.findings

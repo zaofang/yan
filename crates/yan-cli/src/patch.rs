@@ -416,7 +416,7 @@ pub fn log_change(
     );
     op.created = before.is_none();
     op.deleted = after.is_none();
-    append(dir, &op)
+    crate::artifact::append(dir, &dir.join(OPLOG), &format!("{}\n", op.json()))
 }
 
 fn append(dir: &Path, op: &Op) -> Result<(), String> {

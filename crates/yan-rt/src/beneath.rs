@@ -1,4 +1,4 @@
-//! Reads and listings confined beneath a grant root: no symlink on the way out of it (R674).
+//! Filesystem operations confined beneath a grant or package root.
 
 /// Descriptor walks from `base` (`/` or `.`): the first `trusted` components are the grant root
 /// itself, followed as written; every one after them is opened from the previous directory's
@@ -7,8 +7,12 @@
 #[cfg(unix)]
 #[allow(unsafe_code)]
 mod unix {
-    use std::ffi::CString;
+    use std::ffi::{CStr, CString};
+    use std::fs::{File, OpenOptions};
+    use std::io;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    use std::path::{Component, Path};
 
     pub fn denied() -> String {
         "not granted".to_owned()
@@ -24,8 +28,20 @@ mod unix {
 
     pub fn open(dir: &OwnedFd, name: &[u8], flags: i32) -> Result<OwnedFd, std::io::Error> {
         let name = CString::new(name).map_err(|_| std::io::ErrorKind::InvalidInput)?;
-        // SAFETY: `dir` is an open descriptor and `name` a NUL-terminated string.
-        let fd = unsafe { libc::openat(dir.as_raw_fd(), name.as_ptr(), flags | libc::O_CLOEXEC) };
+        open_at(dir, &name, flags)
+    }
+
+    fn open_at(dir: &OwnedFd, name: &CStr, flags: i32) -> io::Result<OwnedFd> {
+        // SAFETY: `dir` is open and `name` is NUL-terminated. The mode (used only with
+        // O_CREAT) is passed as a promoted integer and is subject to the process umask.
+        let fd = unsafe {
+            libc::openat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                flags | libc::O_CLOEXEC,
+                0o666_i32,
+            )
+        };
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
@@ -37,7 +53,11 @@ mod unix {
         let Ok(name) = CString::new(name) else {
             return false;
         };
-        // SAFETY: as in `open`; `st` is written by `fstatat` before it is read.
+        symlink_at(dir, &name)
+    }
+
+    fn symlink_at(dir: &OwnedFd, name: &CStr) -> bool {
+        // SAFETY: as in `open_at`; `st` is written by `fstatat` before it is read.
         unsafe {
             let mut st: libc::stat = std::mem::zeroed();
             libc::fstatat(
@@ -68,6 +88,88 @@ mod unix {
             dir = step(&dir, c, libc::O_RDONLY | libc::O_DIRECTORY, i < trusted)?;
         }
         Ok(dir)
+    }
+
+    fn artifact_parent(root: &Path, path: &Path, create: bool) -> io::Result<(OwnedFd, CString)> {
+        let invalid = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a relative artifact path",
+            )
+        };
+        let mut parts = path.components();
+        let Some(Component::Normal(leaf)) = parts.next_back() else {
+            return Err(invalid());
+        };
+        let name =
+            |part: &std::ffi::OsStr| CString::new(part.as_encoded_bytes()).map_err(|_| invalid());
+        let leaf = name(leaf)?;
+        let flags = libc::O_DIRECTORY | libc::O_NOFOLLOW;
+        // The caller selects the package root; paths within it are untrusted.
+        let mut dir = OwnedFd::from(
+            OpenOptions::new()
+                .read(true)
+                .custom_flags(flags)
+                .open(root)?,
+        );
+        for part in parts {
+            let Component::Normal(part) = part else {
+                return Err(invalid());
+            };
+            let part = name(part)?;
+            dir = match open_at(&dir, &part, flags) {
+                Err(e) if create && e.kind() == io::ErrorKind::NotFound => {
+                    // SAFETY: `dir` is open and `part` is NUL-terminated.
+                    if unsafe { libc::mkdirat(dir.as_raw_fd(), part.as_ptr(), 0o777) } != 0 {
+                        let e = io::Error::last_os_error();
+                        if e.kind() != io::ErrorKind::AlreadyExists {
+                            return Err(e);
+                        }
+                    }
+                    open_at(&dir, &part, flags)?
+                }
+                result => result?,
+            };
+        }
+        Ok((dir, leaf))
+    }
+
+    pub fn open_artifact(root: &Path, path: &Path, append: bool) -> io::Result<File> {
+        let (parent, name) = artifact_parent(root, path, true)?;
+        let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_NONBLOCK;
+        let flags = if append {
+            flags | libc::O_APPEND
+        } else {
+            flags
+        };
+        let file = File::from(open_at(&parent, &name, flags)?);
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.nlink() != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular artifact file without other links",
+            ));
+        }
+        if !append {
+            file.set_len(0)?;
+        }
+        Ok(file)
+    }
+
+    pub fn remove_artifact(root: &Path, path: &Path) -> io::Result<()> {
+        let (parent, name) = artifact_parent(root, path, false)?;
+        if symlink_at(&parent, &name) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "artifact is a symlink",
+            ));
+        }
+        // SAFETY: `parent` is open and `name` is NUL-terminated. Even if the leaf
+        // changes before unlinkat, it removes only the directory entry itself.
+        if unsafe { libc::unlinkat(parent.as_raw_fd(), name.as_ptr(), 0) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 }
 
@@ -132,6 +234,27 @@ pub fn read_confined(_: &str, _: &[&[u8]], _: usize) -> Result<String, String> {
 #[cfg(not(unix))]
 pub fn list_confined(_: &str, _: &[&[u8]], _: usize) -> Result<Vec<Vec<u8>>, String> {
     Err("no host fs handler".to_owned())
+}
+
+/// Opens a package artifact for replacement or append without following symlinks below `root`.
+#[cfg(unix)]
+pub use unix::open_artifact;
+/// Removes a package artifact without following symlinks below `root`.
+#[cfg(unix)]
+pub use unix::remove_artifact;
+
+#[cfg(not(unix))]
+pub fn open_artifact(
+    _: &std::path::Path,
+    _: &std::path::Path,
+    _: bool,
+) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(unix))]
+pub fn remove_artifact(_: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(all(test, unix))]

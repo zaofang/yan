@@ -360,9 +360,9 @@ impl Collector {
             "totals": sum.totals(),
             "files": json_files,
         });
-        write(&root.join(LCOV), &lcov)?;
+        crate::artifact::write(root, &root.join(LCOV), &lcov)?;
         let text = serde_json::to_string_pretty(&doc).expect("records serialize") + "\n";
-        write(&root.join(JSON), &text)?;
+        crate::artifact::write(root, &root.join(JSON), &text)?;
         Ok(sum)
     }
 
@@ -460,14 +460,6 @@ impl Collector {
 /// `p` resolved, or as given where it cannot be.
 fn canonical(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
-}
-
-fn write(file: &Path, text: &str) -> Result<(), String> {
-    let err = |e: std::io::Error| format!("{}: {e}", file.display());
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(err)?;
-    }
-    std::fs::write(file, text).map_err(err)
 }
 
 struct Branch {

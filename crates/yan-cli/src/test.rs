@@ -578,22 +578,24 @@ fn cache_key(
     Some(h.finalize().to_hex().to_string())
 }
 
+const CACHE_FILE: &str = ".yan/cache/verdicts.json";
+
 /// The verdict cache: key to `{verdict, panic?, output, instructions?, snaps?}`, `snaps` the
 /// snapshots the run took as `[text, raw]` pairs (R302).
 struct Cache {
-    file: PathBuf,
+    root: PathBuf,
     entries: serde_json::Map<String, serde_json::Value>,
     dirty: bool,
 }
 
 impl Cache {
-    fn open(file: &Path) -> Cache {
-        let entries = std::fs::read_to_string(file)
+    fn open(root: &Path) -> Cache {
+        let entries = std::fs::read_to_string(root.join(CACHE_FILE))
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         Cache {
-            file: file.to_path_buf(),
+            root: root.to_path_buf(),
             entries,
             dirty: false,
         }
@@ -644,18 +646,9 @@ impl Cache {
         if !self.dirty {
             return Ok(());
         }
-        let err = |e: std::io::Error| format!("{}: {e}", self.file.display());
-        if let Some(d) = self.file.parent() {
-            std::fs::create_dir_all(d).map_err(err)?;
-        }
         let text = serde_json::to_string(&self.entries).expect("records serialize");
-        std::fs::write(&self.file, text).map_err(err)
+        crate::artifact::write(&self.root, &self.root.join(CACHE_FILE), &text)
     }
-}
-
-/// The cache file of the package at `root`.
-pub fn cache_file(root: &Path) -> PathBuf {
-    root.join(".yan/cache/verdicts.json")
 }
 
 /// Run every test of the package at `root` that `filter` selects: `test_` functions, `ex` lines
@@ -664,10 +657,10 @@ pub fn run(
     root: &Path,
     filter: Option<&str>,
     gate: bool,
-    cache: Option<&Path>,
+    cache_root: Option<&Path>,
     budget: Option<&mut Budget>,
 ) -> Result<Report, String> {
-    run_sim(root, filter, gate, cache, budget, None, None)
+    run_sim(root, filter, gate, cache_root, budget, None, None)
 }
 
 /// The case budget of a property test (R301): its `@cases(n)`, else `--cases N`, else 100.
@@ -727,18 +720,17 @@ pub(crate) fn read_examples(file: &Path) -> Vec<Vec<u64>> {
 }
 
 /// Keep `choices` as the test's failing or best-target example, or drop the file.
-pub(crate) fn write_examples(file: &Path, choices: Option<&[u64]>) -> Result<(), String> {
-    let err = |e: std::io::Error| format!("{}: {e}", file.display());
+pub(crate) fn write_examples(
+    root: &Path,
+    file: &Path,
+    choices: Option<&[u64]>,
+) -> Result<(), String> {
     match choices {
         Some(c) => {
-            if let Some(d) = file.parent() {
-                std::fs::create_dir_all(d).map_err(err)?;
-            }
             let line: Vec<String> = c.iter().map(u64::to_string).collect();
-            std::fs::write(file, line.join(" ") + "\n").map_err(err)
+            crate::artifact::write(root, file, &(line.join(" ") + "\n"))
         }
-        None if file.exists() => std::fs::remove_file(file).map_err(err),
-        None => Ok(()),
+        None => crate::artifact::remove(root, file, true),
     }
 }
 
@@ -766,7 +758,7 @@ pub fn run_sim(
     root: &Path,
     filter: Option<&str>,
     gate: bool,
-    cache: Option<&Path>,
+    cache_root: Option<&Path>,
     budget: Option<&mut Budget>,
     sim: Option<Sim>,
     cases: Option<u32>,
@@ -775,7 +767,7 @@ pub fn run_sim(
         root,
         filter,
         gate,
-        cache,
+        cache_root,
         budget,
         sim,
         cases,
@@ -794,7 +786,7 @@ pub fn run_sim(
 pub fn run_update(
     root: &Path,
     filter: Option<&str>,
-    cache: Option<&Path>,
+    cache_root: Option<&Path>,
     sim: Option<Sim>,
     cases: Option<u32>,
 ) -> Result<Report, String> {
@@ -802,7 +794,7 @@ pub fn run_update(
         root,
         filter,
         false,
-        cache,
+        cache_root,
         None,
         sim,
         cases,
@@ -823,7 +815,7 @@ pub fn run_bench(
     root: &Path,
     filter: Option<&str>,
     gate: bool,
-    cache: Option<&Path>,
+    cache_root: Option<&Path>,
     sim: Option<Sim>,
     cases: Option<u32>,
     opts: crate::bench::Opts,
@@ -832,7 +824,7 @@ pub fn run_bench(
         root,
         filter,
         gate,
-        cache,
+        cache_root,
         None,
         sim,
         cases,
@@ -883,7 +875,7 @@ pub fn run_explore(
     root: &Path,
     filter: Option<&str>,
     gate: bool,
-    cache: Option<&Path>,
+    cache_root: Option<&Path>,
     cases: Option<u32>,
     opts: &crate::explore::Opts,
 ) -> Result<Report, String> {
@@ -891,7 +883,7 @@ pub fn run_explore(
         root,
         filter,
         gate,
-        cache,
+        cache_root,
         None,
         None,
         cases,
@@ -1008,15 +1000,14 @@ fn ub_record(
 /// verdict and the output that run printed; nothing is run, and without a cache there are none
 /// (R314, R315, RFC 0163).
 pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String> {
-    let file = cache_file(root);
-    if !file.is_file() {
+    if !root.join(CACHE_FILE).is_file() {
         return Ok(BTreeMap::new());
     }
     let r = run_all(
         root,
         None,
         false,
-        Some(&file),
+        Some(root),
         None,
         None,
         None,
@@ -1045,7 +1036,7 @@ fn run_all(
     root: &Path,
     filter: Option<&str>,
     gate: bool,
-    cache: Option<&Path>,
+    cache_root: Option<&Path>,
     mut budget: Option<&mut Budget>,
     sim: Option<Sim>,
     cases: Option<u32>,
@@ -1062,7 +1053,7 @@ fn run_all(
     let mut benched = Vec::new();
     let mut not_prop = Vec::new();
     let locked = lock(root)?;
-    let mut cache = cache.map(Cache::open);
+    let mut cache = cache_root.map(Cache::open);
     let mut diags = Vec::new();
     let mut tests = Vec::new();
     let mut found = BTreeMap::new();
@@ -1410,7 +1401,7 @@ fn run_all(
                                     let failed = !p.choices.is_empty() || p.gave_up;
                                     let keep = if failed { &p.choices } else { &p.best };
                                     let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
-                                    write_examples(&file, keep)?;
+                                    write_examples(root, &file, keep)?;
                                 }
                                 if p.gave_up {
                                     counterexample = None;
@@ -1733,7 +1724,7 @@ fn line_span(line: u32) -> Span {
 
 #[cfg(test)]
 mod tests {
-    use super::{Report, Verdict, cache_file, run_sim, run_update, snapshot};
+    use super::{Report, Verdict, run_sim, run_update, snapshot};
 
     fn package(name: &str, src: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("yan-prop-{name}-{}", std::process::id()));
@@ -1886,9 +1877,8 @@ mod tests {
         let src = "class P:\n    x: int\n    tags: list[str]\n\n\
                    def test_p():\n    snap(P(x=1, tags=[\"a\"]))\n    snap_text(\"one\\n\")\n";
         let dir = package("snap", src);
-        let cache = cache_file(&dir);
         // New snapshots fail the test and are proposed as `.new` files (R302).
-        let r = run_sim(&dir, None, false, Some(&cache), None, None, None).unwrap();
+        let r = run_sim(&dir, None, false, Some(&dir), None, None, None).unwrap();
         assert!(r.failed(false));
         let new = dir.join("snapshots/m/test_p.1.yir.new");
         assert_eq!(
@@ -1900,14 +1890,14 @@ mod tests {
             "one\n"
         );
         // `--update` applies them as one patch and the test passes, from the cache too.
-        let r = run_update(&dir, None, Some(&cache), None, None).unwrap();
+        let r = run_update(&dir, None, Some(&dir), None, None).unwrap();
         assert!(!r.failed(false));
         assert_eq!(
             r.updated,
             ["snapshots/m/test_p.1.yir", "snapshots/m/test_p.2.txt"]
         );
         assert!(!new.exists());
-        let r = run_sim(&dir, None, false, Some(&cache), None, None, None).unwrap();
+        let r = run_sim(&dir, None, false, Some(&dir), None, None, None).unwrap();
         assert!(!r.failed(false) && r.tests[0].cached);
         // A change is reported by the field paths it touches.
         std::fs::write(
@@ -1915,7 +1905,7 @@ mod tests {
             src.replace("x=1, tags=[\"a\"]", "x=2, tags=[\"a\", \"b\"]"),
         )
         .unwrap();
-        let r = run_sim(&dir, None, false, Some(&cache), None, None, None).unwrap();
+        let r = run_sim(&dir, None, false, Some(&dir), None, None, None).unwrap();
         assert_eq!(
             snap_states(&r, "m.test_p"),
             [

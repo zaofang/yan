@@ -208,11 +208,13 @@ fn read_baseline(file: &Path, shown: &str) -> Result<Option<Baseline>, String> {
     }))
 }
 
-fn write_baseline(file: &Path, id: &str, hash: &str, steps: u64) -> Result<(), String> {
-    let err = |e: std::io::Error| format!("{}: {e}", file.display());
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(err)?;
-    }
+fn write_baseline(
+    root: &Path,
+    file: &Path,
+    id: &str,
+    hash: &str,
+    steps: u64,
+) -> Result<(), String> {
     let steps = i64::try_from(steps).map_err(|_| format!("{id}: {steps} steps do not fit"))?;
     let text = format!(
         "# The baseline of a `bench_` function (R307): `yan test --bench` fails when its count of\n\
@@ -222,7 +224,7 @@ fn write_baseline(file: &Path, id: &str, hash: &str, steps: u64) -> Result<(), S
         toml::Value::from(hash),
         toml::Value::from(COUNTER),
     );
-    std::fs::write(file, text).map_err(err)
+    crate::artifact::write(root, file, &text)
 }
 
 /// One bench to run: `fn fname` of `m`, test `id` with test hash `hash`, from file `shown`
@@ -293,7 +295,7 @@ pub fn run(root: &Path, t: Target, opts: Opts) -> Result<(Record, Option<Benched
         Some(_) => Change::Regressed,
     };
     if matches!(change, Change::New | Change::Updated) {
-        write_baseline(&file, &t.id, &t.hash, steps)?;
+        write_baseline(root, &file, &t.id, &t.hash, steps)?;
     }
     let baseline = base.map(|b| b.steps);
     let verdict = match (change, baseline) {

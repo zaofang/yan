@@ -195,8 +195,7 @@ mod tests {
             std::fs::write(p, text).unwrap();
         }
         crate::graph::install();
-        let cache = crate::test::cache_file(&dir);
-        crate::test::run(&dir, None, false, Some(&cache), None).unwrap();
+        crate::test::run(&dir, None, false, Some(&dir), None).unwrap();
         let mut modules = index(&dir.join("src")).unwrap();
         let guides = crate::doc_site::guides(&dir.join("docs")).unwrap();
         let read = verdicts(&dir, &mut modules).unwrap();
