@@ -1,6 +1,12 @@
 //! `yan patch` (18.3): apply a JSON patch, or a plain file of whole items, to a Yan Agent module.
 
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{self, Read, Seek, Write};
+use std::path::{Component, Path, PathBuf};
+
+use rustix::fd::{AsFd, OwnedFd};
+use rustix::fs::{self, AtFlags, FileType, Mode, OFlags};
 
 use serde_json::Value;
 use yan_diag::{Diagnostic, Severity, Span};
@@ -72,8 +78,9 @@ pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
 
 /// Writes an applied patch and appends it to the oplog (18.3 rule 7).
 pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
+    let file = recorded_path(dir, &a.target)?;
     std::fs::write(&a.target, &a.after).map_err(|e| format!("{}: {e}", a.target.display()))?;
-    oplog(dir, &a.target.display().to_string(), &a.before, &a.after)
+    append(dir, &Op::edit(&file, &a.before, &a.after))
 }
 
 /// Checks `ops` against the module under `dir` without writing anything.
@@ -396,9 +403,40 @@ fn whole() -> Span {
 
 const OPLOG: &str = ".yan/oplog.jsonl";
 
-/// 18.3 rule 7: every applied patch is appended to `.yan/oplog.jsonl`.
-fn oplog(dir: &Path, file: &str, before: &str, after: &str) -> Result<(), String> {
-    append(dir, &Op::edit(file, before, after))
+fn recorded_path(dir: &Path, file: &Path) -> Result<String, String> {
+    let relative = file
+        .strip_prefix(dir)
+        .map_err(|_| format!("{}: outside {}", file.display(), dir.display()))?;
+    let relative = relative_path(relative)?;
+    // Preserve the CLI's existing `./file` spelling when invoked at the project root.
+    let relative = if dir == Path::new(".") {
+        dir.join(relative)
+    } else {
+        relative
+    };
+    relative
+        .into_os_string()
+        .into_string()
+        .map_err(|_| format!("{}: oplog paths must be UTF-8", file.display()))
+}
+
+fn relative_path(path: &Path) -> Result<PathBuf, String> {
+    let invalid = || format!("{}: invalid project-relative oplog path", path.display());
+    if path.as_os_str().as_encoded_bytes().contains(&0) {
+        return Err(invalid());
+    }
+    let mut clean = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::Normal(name) => clean.push(name),
+            Component::CurDir => {}
+            _ => return Err(invalid()),
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err(invalid());
+    }
+    Ok(clean)
 }
 
 /// Logs the change of `file` from `before` to `after`, either `None` where the file is absent,
@@ -410,7 +448,7 @@ pub fn log_change(
     after: Option<&str>,
 ) -> Result<(), String> {
     let mut op = Op::edit(
-        &file.display().to_string(),
+        &recorded_path(dir, file)?,
         before.unwrap_or(""),
         after.unwrap_or(""),
     );
@@ -420,16 +458,79 @@ pub fn log_change(
 }
 
 fn append(dir: &Path, op: &Op) -> Result<(), String> {
-    use std::io::Write;
-    let log = dir.join(OPLOG);
-    std::fs::create_dir_all(log.parent().expect("the log has a directory"))
-        .map_err(|e| format!("{}: {e}", log.display()))?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-        .and_then(|mut f| writeln!(f, "{}", op.json()))
-        .map_err(|e| format!("oplog: {e}"))
+    let root = open_root(dir)?;
+    let log = Path::new(OPLOG);
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::APPEND;
+    let (mut file, _) =
+        file_at(&root, log, flags)?.ok_or_else(|| format!("{OPLOG}: could not create log"))?;
+    writeln!(file, "{}", op.json()).map_err(|e| format!("{OPLOG}: {e}"))
+}
+
+fn open_root(dir: &Path) -> Result<OwnedFd, String> {
+    fs::open(
+        dir,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// Use one component at a time: NOFOLLOW only protects the final component of openat.
+fn parent_at<'a>(
+    root: &OwnedFd,
+    path: &'a Path,
+    create: bool,
+) -> io::Result<Option<(OwnedFd, &'a OsStr)>> {
+    let mut dir = root.try_clone()?;
+    let name = path.file_name().expect("validated relative file path");
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    for part in path
+        .parent()
+        .expect("relative file has a parent")
+        .components()
+    {
+        let child = part.as_os_str();
+        dir = match fs::openat(&dir, child, flags, Mode::empty()) {
+            Err(rustix::io::Errno::NOENT) if create => {
+                match fs::mkdirat(&dir, child, Mode::from_raw_mode(0o777)) {
+                    Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                    Err(e) => return Err(e.into()),
+                }
+                fs::openat(&dir, child, flags, Mode::empty())?
+            }
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            result => result?,
+        };
+    }
+    Ok(Some((dir, name)))
+}
+
+fn regular_stat(fd: impl AsFd) -> io::Result<fs::Stat> {
+    let stat = fs::fstat(fd)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || stat.st_nlink != 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected a regular file with one link",
+        ));
+    }
+    Ok(stat)
+}
+
+fn file_at(root: &OwnedFd, path: &Path, flags: OFlags) -> Result<Option<(File, fs::Stat)>, String> {
+    let result = (|| -> io::Result<_> {
+        let Some((parent, name)) = parent_at(root, path, flags.contains(OFlags::CREATE))? else {
+            return Ok(None);
+        };
+        // Avoid following links or blocking on a FIFO before checking the opened file.
+        let flags = flags | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let fd = match fs::openat(parent, name, flags, Mode::from_raw_mode(0o666)) {
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            result => result?,
+        };
+        let stat = regular_stat(&fd)?;
+        Ok(Some((File::from(fd), stat)))
+    })();
+    result.map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// One logged operation.
@@ -487,12 +588,18 @@ fn text_hash(text: &str) -> String {
 
 /// The logged operations under `dir`, oldest first.
 pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
-    let path = dir.join(OPLOG);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
+    let root = open_root(dir)?;
+    match file_at(&root, Path::new(OPLOG), OFlags::RDONLY)? {
+        Some((file, _)) => read_log(&file),
+        None => Ok(Vec::new()),
+    }
+}
+
+fn read_log(mut file: &File) -> Result<Vec<Op>, String> {
+    let path = Path::new(OPLOG);
+    let mut text = String::new();
+    file.read_to_string(&mut text)
+        .map_err(|e| format!("{OPLOG}: {e}"))?;
     text.lines()
         .map(|l| {
             let v: serde_json::Value =
@@ -516,18 +623,55 @@ pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
 /// nothing, when a file no longer holds what the operation wrote.
 pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
-    let mut ops = log(dir)?;
+    let root = open_root(dir)?;
+    let log_path = Path::new(OPLOG);
+    let log = file_at(&root, log_path, OFlags::RDWR)?;
+    let mut ops = match &log {
+        Some((file, _)) => read_log(file)?,
+        None => Vec::new(),
+    };
     if n == 0 || n > ops.len() {
         return Err(format!("cannot undo {n}: the log holds {}", ops.len()));
     }
+    let (mut log, log_stat) = log.expect("operations came from an open log");
+    let check_target = |path: &Path, stat: &fs::Stat| {
+        if stat.st_dev == log_stat.st_dev && stat.st_ino == log_stat.st_ino {
+            Err(format!(
+                "{}: undo cannot target its own log",
+                path.display()
+            ))
+        } else {
+            Ok(())
+        }
+    };
     let undone = ops.split_off(ops.len() - n);
     let mut state: Vec<(PathBuf, Option<String>)> = Vec::new();
     for op in undone.iter().rev() {
-        let path = PathBuf::from(&op.file);
+        let path = Path::new(&op.file);
+        let path = if path.is_absolute() {
+            // Older versions recorded absolute paths when called with an absolute root.
+            let absolute_root = dir
+                .canonicalize()
+                .map_err(|e| format!("{}: {e}", dir.display()))?;
+            path.strip_prefix(dir)
+                .or_else(|_| path.strip_prefix(&absolute_root))
+                .map_err(|_| format!("{}: outside {}", path.display(), dir.display()))?
+        } else {
+            path
+        };
+        let path = relative_path(path)?;
         let now = match state.iter().find(|(p, _)| *p == path) {
             Some((_, t)) => t.clone(),
-            None if !path.exists() => None,
-            None => Some(read(&path)?),
+            None => match file_at(&root, &path, OFlags::RDONLY)? {
+                None => None,
+                Some((mut file, stat)) => {
+                    check_target(&path, &stat)?;
+                    let mut text = String::new();
+                    file.read_to_string(&mut text)
+                        .map_err(|e| format!("{}: {e}", path.display()))?;
+                    Some(text)
+                }
+            },
         };
         if now.as_deref() != op.is() {
             return Err(format!("{}: changed since the operation", op.file));
@@ -536,20 +680,32 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         state.push((path, op.was().map(str::to_owned)));
     }
     for (path, text) in &state {
-        let err = |e: std::io::Error| format!("{}: {e}", path.display());
+        let err = |e: io::Error| format!("{}: {e}", path.display());
         match text {
             Some(text) => {
-                if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(d).map_err(err)?;
-                }
-                std::fs::write(path, text).map_err(err)?;
+                let (mut file, stat) = file_at(&root, path, OFlags::WRONLY | OFlags::CREATE)?
+                    .ok_or_else(|| format!("{}: could not restore file", path.display()))?;
+                check_target(path, &stat)?;
+                file.set_len(0)
+                    .and_then(|()| file.write_all(text.as_bytes()))
+                    .map_err(err)?;
             }
-            None if path.exists() => std::fs::remove_file(path).map_err(err)?,
-            None => {}
+            None => {
+                if let Some((parent, name)) = parent_at(&root, path, false).map_err(err)? {
+                    match fs::unlinkat(parent, name, AtFlags::empty()) {
+                        Ok(()) | Err(rustix::io::Errno::NOENT) => {}
+                        Err(e) => return Err(err(e.into())),
+                    }
+                }
+            }
         }
     }
     let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
-    std::fs::write(dir.join(OPLOG), kept).map_err(|e| format!("oplog: {e}"))?;
+    regular_stat(&log)
+        .and_then(|_| log.rewind())
+        .and_then(|()| log.set_len(0))
+        .and_then(|()| log.write_all(kept.as_bytes()))
+        .map_err(|e| format!("{OPLOG}: {e}"))?;
     Ok(undone)
 }
 
@@ -568,6 +724,58 @@ mod tests {
             Ok(_) => None,
             Err(d) => Some(d[0].message.clone()),
         }
+    }
+
+    #[test]
+    fn undo_paths_are_nonempty_and_project_relative() {
+        assert_eq!(
+            relative_path(Path::new("./a//b")).unwrap(),
+            Path::new("a/b")
+        );
+        for invalid in ["", ".", "..", "a/../b", "/a", "a/\0b"] {
+            assert!(relative_path(Path::new(invalid)).is_err());
+        }
+    }
+
+    #[test]
+    fn undo_restores_a_deleted_file_and_its_missing_parent() {
+        let dir = std::env::temp_dir().join(format!("yan-undo-deleted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("nested/snapshot.txt");
+        log_change(&dir, &file, Some("snapshot"), None).unwrap();
+        assert_eq!(log(&dir).unwrap()[0].file, "nested/snapshot.txt");
+        undo(&dir, 1).unwrap();
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "snapshot");
+        assert!(log(&dir).unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_file_io_requires_real_directories_and_unshared_regular_files() {
+        use std::os::unix::fs::symlink;
+
+        let dir = std::env::temp_dir().join(format!("yan-undo-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        std::fs::write(dir.join("real/file"), "original").unwrap();
+        symlink("real", dir.join("alias")).unwrap();
+        symlink("real/missing", dir.join("dangling")).unwrap();
+        std::fs::hard_link(dir.join("real/file"), dir.join("shared")).unwrap();
+
+        let root = open_root(&dir).unwrap();
+        let flags = OFlags::WRONLY | OFlags::CREATE;
+        for path in ["alias/new/file", "dangling", "shared"] {
+            assert!(file_at(&root, Path::new(path), flags).is_err(), "{path}");
+        }
+        assert!(!dir.join("real/new").exists());
+        assert!(!dir.join("real/missing").exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("real/file")).unwrap(),
+            "original"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     const SPEC: &str =
