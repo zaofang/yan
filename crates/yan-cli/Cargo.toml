@@ -13,6 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 blake3.workspace = true
+cap-fs-ext.workspace = true
+cap-std.workspace = true
+cap-tempfile.workspace = true
 sha2.workspace = true
 zip.workspace = true
 ureq.workspace = true

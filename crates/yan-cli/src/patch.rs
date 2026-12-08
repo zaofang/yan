@@ -404,7 +404,7 @@ fn oplog(dir: &Path, file: &str, before: &str, after: &str) -> Result<(), String
 /// Logs the change of `file` from `before` to `after`, either `None` where the file is absent,
 /// as one operation that `yan undo` reverts (18.3 rule 7).
 pub fn log_change(
-    dir: &Path,
+    dir: &cap_std::fs::Dir,
     file: &Path,
     before: Option<&str>,
     after: Option<&str>,
@@ -416,7 +416,24 @@ pub fn log_change(
     );
     op.created = before.is_none();
     op.deleted = after.is_none();
-    append(dir, &op)
+    // Snapshot updates also write the oplog. Keep that write relative to the opened
+    // package and refuse links in either component.
+    use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+    use std::io::Write;
+    let (parent, name) = OPLOG.split_once('/').expect("the log has a directory");
+    (|| -> std::io::Result<()> {
+        let parent = crate::snapshot::open_dir(dir, parent, true)?
+            .expect("opening with creation returns a directory");
+        let mut f = parent.open_with(
+            name,
+            cap_std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .follow(FollowSymlinks::No),
+        )?;
+        writeln!(f, "{}", op.json())
+    })()
+    .map_err(|e| format!("oplog: {e}"))
 }
 
 fn append(dir: &Path, op: &Op) -> Result<(), String> {

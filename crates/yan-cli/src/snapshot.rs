@@ -4,7 +4,11 @@
 //! takes, fails the test and writes `<file>.new`; `yan test --update` applies all of them as one
 //! patch to the oplog, and the files stay proposed until `tests.lock` approves them (R300).
 
-use std::path::{Path, PathBuf};
+use std::io::{self, Read, Write};
+use std::path::{Component, Path};
+
+use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
+use cap_std::fs::{Dir, OpenOptions};
 
 use yan_core::ast::{AttrArg, ConstVal};
 use yan_interp::Snap;
@@ -86,8 +90,144 @@ pub fn hash(bytes: &[u8]) -> String {
     format!("blake3:{}", h.finalize().to_hex())
 }
 
-fn dir(root: &Path, module: &str) -> PathBuf {
-    root.join(DIR).join(module)
+fn invalid_path() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "invalid snapshot path component",
+    )
+}
+
+fn component(name: &str) -> io::Result<&str> {
+    if !name.contains(['/', '\\', ':'])
+        && matches!(
+            Path::new(name).components().next(),
+            Some(Component::Normal(_))
+        )
+    {
+        Ok(name)
+    } else {
+        Err(invalid_path())
+    }
+}
+
+fn optional<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Open exactly one component relative to its already-open parent. If a directory is
+/// created or another process creates it first, still reopen it without following links.
+pub(crate) fn open_dir(parent: &Dir, name: &str, create: bool) -> io::Result<Option<Dir>> {
+    let name = component(name)?;
+    let dir = optional(parent.open_dir_nofollow(name))?;
+    if dir.is_some() || !create {
+        return Ok(dir);
+    }
+    match parent.create_dir(name) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    parent.open_dir_nofollow(name).map(Some)
+}
+
+fn module_dir(root: &Dir, module: &str, create: bool) -> io::Result<Option<Dir>> {
+    match open_dir(root, DIR, create)? {
+        Some(dir) => open_dir(&dir, module, create),
+        None => Ok(None),
+    }
+}
+
+fn package(root: &Path) -> io::Result<Dir> {
+    Dir::open_ambient_dir(root, cap_std::ambient_authority())
+}
+
+fn regular(dir: &Dir, name: &str) -> io::Result<bool> {
+    match optional(dir.symlink_metadata(component(name)?))? {
+        None => Ok(false),
+        Some(meta) if meta.is_file() => Ok(true),
+        Some(_) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{name}: expected a regular file (symlinks are not allowed)"),
+        )),
+    }
+}
+
+fn read_bytes(dir: &Dir, name: &str) -> io::Result<Option<Vec<u8>>> {
+    if !regular(dir, name)? {
+        return Ok(None);
+    }
+    let mut file = dir.open_with(
+        name,
+        OpenOptions::new().read(true).follow(FollowSymlinks::No),
+    )?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected a regular snapshot file",
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
+fn read(dir: &Dir, name: &str) -> io::Result<Option<String>> {
+    read_bytes(dir, name)?
+        .map(|bytes| {
+            String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+        })
+        .transpose()
+}
+
+fn replace(dir: &Dir, name: &str, text: &str) -> io::Result<()> {
+    regular(dir, name)?;
+    // Write a new inode and rename it over the destination. A link installed after the
+    // metadata check can only be replaced, never opened for writing.
+    let mut file = cap_tempfile::TempFile::new(dir)?;
+    file.write_all(text.as_bytes())?;
+    file.replace(name)
+}
+
+fn remove(dir: &Dir, name: &str) -> io::Result<bool> {
+    if !regular(dir, name)? {
+        return Ok(false);
+    }
+    // Removal is relative to the opened directory and does not follow the final component.
+    dir.remove_file(name)?;
+    Ok(true)
+}
+
+fn entry_names(
+    dir: &Dir,
+    include: impl Fn(&str, cap_std::fs::FileType) -> bool,
+) -> io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in dir.entries()? {
+        let entry = entry?;
+        if let Ok(name) = entry.file_name().into_string()
+            && include(&name, entry.file_type()?)
+        {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+fn snapshot_entry(kind: cap_std::fs::FileType) -> bool {
+    kind.is_file() || kind.is_symlink()
+}
+
+fn snapshot_path(path: &str) -> io::Result<(&str, &str)> {
+    let (module, name) = path
+        .strip_prefix("snapshots/")
+        .and_then(|p| p.split_once('/'))
+        .ok_or_else(invalid_path)?;
+    Ok((component(module)?, component(name)?))
 }
 
 /// The `n` of a stored file `<test>.<n>.yir` or `<test>.<n>.txt`.
@@ -101,32 +241,6 @@ fn number(file: &str, test: &str) -> Option<usize> {
         .flatten()
 }
 
-fn read(p: &Path) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(p) {
-        Ok(t) => Ok(Some(t)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{}: {e}", p.display())),
-    }
-}
-
-/// The names of the files in `d`, none when it does not exist.
-fn names(d: &Path) -> Result<Vec<String>, String> {
-    let entries = match std::fs::read_dir(d) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", d.display())),
-    };
-    let mut out = Vec::new();
-    for e in entries {
-        let e = e.map_err(|e| format!("{}: {e}", d.display()))?;
-        if e.path().is_file() {
-            out.push(e.file_name().to_string_lossy().into_owned());
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
 /// Compares the snapshots `snaps` test `test` of `module` took with its stored files, writing
 /// nothing.
 pub fn check(
@@ -135,13 +249,20 @@ pub fn check(
     test: &str,
     snaps: &[Snap],
 ) -> Result<Vec<Outcome>, String> {
-    let d = dir(root, module);
+    let path = root.join(DIR).join(module);
+    let err = |e| format!("{}: {e}", path.display());
+    let d = package(root)
+        .and_then(|root| module_dir(&root, module, false))
+        .map_err(err)?;
     let rel = |name: &str| format!("{DIR}/{module}/{name}");
     let mut out = Vec::new();
     let mut taken = Vec::new();
     for (i, s) in snaps.iter().enumerate() {
         let name = format!("{test}.{}.{}", i + 1, if s.raw { "txt" } else { "yir" });
-        let stored = read(&d.join(&name))?;
+        let stored = match &d {
+            Some(d) => read(d, &name).map_err(err)?,
+            None => None,
+        };
         let state = match &stored {
             Some(old) if *old == s.text => State::Same,
             Some(old) if s.raw => State::Changed(lines(old, &s.text)),
@@ -157,15 +278,21 @@ pub fn check(
         });
         taken.push(name);
     }
-    for name in names(&d)? {
-        if number(&name, test).is_some() && !taken.contains(&name) {
-            out.push(Outcome {
-                path: rel(&name),
-                state: State::NotTaken,
-                text: None,
-                stored: read(&d.join(&name))?,
-                updated: false,
-            });
+    if let Some(d) = &d {
+        for name in entry_names(d, |name, kind| {
+            snapshot_entry(kind) && number(name, test).is_some()
+        })
+        .map_err(err)?
+        {
+            if !taken.contains(&name) {
+                out.push(Outcome {
+                    path: rel(&name),
+                    state: State::NotTaken,
+                    text: None,
+                    stored: read(d, &name).map_err(err)?,
+                    updated: false,
+                });
+            }
         }
     }
     Ok(out)
@@ -174,25 +301,38 @@ pub fn check(
 /// Writes `<file>.new` beside each new or changed snapshot of test `test`, and removes the
 /// `.new` files of that test it did not write.
 pub fn propose(root: &Path, module: &str, test: &str, outcomes: &[Outcome]) -> Result<(), String> {
+    let path = root.join(DIR).join(module);
+    let err = |e| format!("{}: {e}", path.display());
+    let changes = outcomes.iter().filter_map(|o| match (&o.state, &o.text) {
+        (State::New | State::Changed(_), Some(text)) => Some((&o.path, text)),
+        _ => None,
+    });
+    let Some(d) = package(root)
+        .and_then(|root| module_dir(&root, module, changes.clone().next().is_some()))
+        .map_err(err)?
+    else {
+        return Ok(());
+    };
     let mut written = Vec::new();
-    for o in outcomes {
-        if let (State::New | State::Changed(_), Some(text)) = (&o.state, &o.text) {
-            let p = root.join(format!("{}.new", o.path));
-            if let Some(d) = p.parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-            }
-            std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
-            written.push(format!("{}.new", o.path));
+    for (path, text) in changes {
+        let (parent, name) = snapshot_path(path).map_err(err)?;
+        if parent != module {
+            return Err(err(invalid_path()));
         }
+        let name = format!("{name}.new");
+        replace(&d, &name, text).map_err(err)?;
+        written.push(name);
     }
-    let d = dir(root, module);
-    for name in names(&d)? {
-        let stale = name
-            .strip_suffix(".new")
-            .is_some_and(|f| number(f, test).is_some());
-        if stale && !written.contains(&format!("{DIR}/{module}/{name}")) {
-            let p = d.join(&name);
-            std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    for name in entry_names(&d, |name, kind| {
+        snapshot_entry(kind)
+            && name
+                .strip_suffix(".new")
+                .is_some_and(|f| number(f, test).is_some())
+    })
+    .map_err(err)?
+    {
+        if !written.contains(&name) {
+            remove(&d, &name).map_err(err)?;
         }
     }
     Ok(())
@@ -221,24 +361,25 @@ pub fn failure(outcomes: &[Outcome], id: &str) -> Option<String> {
 /// made or removed, its `.new` file removed, and the change logged to the oplog so `yan undo`
 /// reverts it (18.3 rule 7). Returns the files written.
 pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, String> {
+    let package = package(root).map_err(|e| format!("{}: {e}", root.display()))?;
     let mut files = Vec::new();
     for o in outcomes.iter_mut().filter(|o| o.differs()) {
         let p = root.join(&o.path);
-        let err = |e: std::io::Error| format!("{}: {e}", p.display());
+        let err = |e| format!("{}: {e}", p.display());
+        let (module, name) = snapshot_path(&o.path).map_err(err)?;
+        let missing = || err(io::Error::from(io::ErrorKind::NotFound));
+        let d = module_dir(&package, module, o.text.is_some())
+            .map_err(err)?
+            .ok_or_else(missing)?;
+        let proposal = format!("{name}.new");
+        regular(&d, &proposal).map_err(err)?;
         match &o.text {
-            Some(text) => {
-                if let Some(d) = p.parent() {
-                    std::fs::create_dir_all(d).map_err(err)?;
-                }
-                std::fs::write(&p, text).map_err(err)?;
-            }
-            None => std::fs::remove_file(&p).map_err(err)?,
+            Some(text) => replace(&d, name, text).map_err(err)?,
+            None if !remove(&d, name).map_err(err)? => return Err(missing()),
+            None => {}
         }
-        let new = root.join(format!("{}.new", o.path));
-        if new.exists() {
-            std::fs::remove_file(&new).map_err(|e| format!("{}: {e}", new.display()))?;
-        }
-        crate::patch::log_change(root, &p, o.stored.as_deref(), o.text.as_deref())?;
+        remove(&d, &proposal).map_err(err)?;
+        crate::patch::log_change(&package, &p, o.stored.as_deref(), o.text.as_deref())?;
         o.updated = true;
         files.push(o.path.clone());
     }
@@ -247,34 +388,32 @@ pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, Strin
 
 /// Every stored snapshot file under `root`, by its path there, with its hash (R300).
 pub fn files(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let path = root.join(DIR);
+    let err = |e| format!("{}: {e}", path.display());
     let mut out = Vec::new();
-    for module in names_of_dirs(&root.join(DIR))? {
-        let d = root.join(DIR).join(&module);
-        for name in names(&d)? {
-            if name.ends_with(".yir") || name.ends_with(".txt") {
-                let p = d.join(&name);
-                let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                out.push((format!("{DIR}/{module}/{name}"), hash(&bytes)));
+    if let Some(dir) = package(root)
+        .and_then(|root| open_dir(&root, DIR, false))
+        .map_err(err)?
+    {
+        for module in
+            entry_names(&dir, |_, kind| kind.is_dir() || kind.is_symlink()).map_err(err)?
+        {
+            let Some(d) = open_dir(&dir, &module, false)
+                .map_err(|e| format!("{}: {e}", path.join(&module).display()))?
+            else {
+                continue;
+            };
+            for name in entry_names(&d, |name, kind| {
+                snapshot_entry(kind) && (name.ends_with(".yir") || name.ends_with(".txt"))
+            })
+            .map_err(err)?
+            {
+                if let Some(bytes) = read_bytes(&d, &name).map_err(err)? {
+                    out.push((format!("{DIR}/{module}/{name}"), hash(&bytes)));
+                }
             }
         }
     }
-    Ok(out)
-}
-
-fn names_of_dirs(d: &Path) -> Result<Vec<String>, String> {
-    let entries = match std::fs::read_dir(d) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", d.display())),
-    };
-    let mut out = Vec::new();
-    for e in entries {
-        let e = e.map_err(|e| format!("{}: {e}", d.display()))?;
-        if e.path().is_dir() {
-            out.push(e.file_name().to_string_lossy().into_owned());
-        }
-    }
-    out.sort();
     Ok(out)
 }
 
@@ -431,6 +570,53 @@ mod tests {
         assert_eq!(paths("Circle { r: 1.0 }", "Dot {}"), ["."]);
         assert_eq!(paths("(1, Some { value: 2 })", "(1, None {})"), [".[1]"]);
         assert_eq!(lines("a\nb\nc\n", "a\nB\nc\nd\n"), ["line 2", "line 4"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn snapshot_operations_reject_symlinks() -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!("yan-snapshot-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root)?;
+        let dir = package(&root)?;
+        let snaps = [Snap {
+            raw: true,
+            text: "snapshot text".into(),
+        }];
+        let outcomes = check(&root, "m", "test_a", &snaps)?;
+
+        // A dangling symlink must be treated as a link, not a missing directory.
+        for path in ["snapshots", "snapshots/m"] {
+            symlink("absent", root.join(path))?;
+            assert!(check(&root, "m", "test_a", &snaps).is_err());
+            assert!(files(&root).is_err());
+            assert!(propose(&root, "m", "test_a", &outcomes).is_err());
+            assert!(apply(&root, &mut outcomes.clone()).is_err());
+            dir.remove_file(path)?;
+            dir.create_dir(path)?;
+        }
+
+        let leaf = "snapshots/m/test_a.1.txt";
+        let proposal = format!("{leaf}.new");
+        symlink("absent", root.join(&proposal))?;
+        assert!(propose(&root, "m", "test_a", &outcomes).is_err());
+        assert!(propose(&root, "m", "test_a", &[]).is_err());
+        assert!(apply(&root, &mut outcomes.clone()).is_err());
+        assert!(!root.join(leaf).exists());
+        dir.remove_file(&proposal)?;
+
+        symlink("absent", root.join(leaf))?;
+        assert!(check(&root, "m", "test_a", &snaps).is_err());
+        assert!(files(&root).is_err());
+        let mut deletion = outcomes.clone();
+        deletion[0].state = State::NotTaken;
+        deletion[0].text = None;
+        assert!(apply(&root, &mut deletion).is_err());
+        assert!(apply(&root, &mut outcomes.clone()).is_err());
+        std::fs::remove_dir_all(&root)?;
+        Ok(())
     }
 
     #[test]
