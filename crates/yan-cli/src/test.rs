@@ -410,31 +410,19 @@ fn assert_failed(file: &str, src: &str, msg: &str, at: impl Fn(usize) -> usize) 
 /// The files under `docs/fixtures/` by their path there, which the file system of a doc fence
 /// holds (R315); `None` without the directory.
 fn fixtures(root: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
-    fn walk(dir: &Path, at: &Path, out: &mut BTreeMap<String, String>) -> Result<(), String> {
-        let err = |e: std::io::Error| format!("{}: {e}", dir.display());
-        for e in std::fs::read_dir(dir).map_err(err)? {
-            let p = e.map_err(err)?.path();
-            if p.is_dir() {
-                walk(&p, at, out)?;
-                continue;
-            }
-            let rel = p.strip_prefix(at).unwrap_or(&p);
-            let key: Vec<String> = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-            out.insert(key.join("/"), text);
-        }
-        Ok(())
-    }
-    let dir = root.join("docs/fixtures");
-    if !dir.is_dir() {
-        return Ok(None);
-    }
-    let mut out = BTreeMap::new();
-    walk(&dir, &dir, &mut out)?;
-    Ok(Some(out))
+    let files = yan_rt::beneath::read_tree_confined(root, Path::new("docs/fixtures"))?;
+    Ok(files.map(|files| {
+        files
+            .into_iter()
+            .map(|(path, text)| {
+                let key: Vec<_> = path
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect();
+                (key.join("/"), text)
+            })
+            .collect()
+    }))
 }
 
 /// Whether test `id` is selected by `filter`: the id itself, or a module or function prefix.
@@ -1732,6 +1720,45 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), src).unwrap();
         dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fixtures_refuse_symlinks_at_each_level() {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+
+        let root = package("fixture-links", "");
+        assert_eq!(super::fixtures(&root), Ok(None));
+        fs::create_dir_all(root.join("docs/fixtures/sub")).unwrap();
+        fs::write(root.join("docs/fixtures/sub/data.txt"), "fixture").unwrap();
+        let files = super::fixtures(&root).unwrap().unwrap();
+        assert_eq!(files["sub/data.txt"], "fixture");
+
+        for (path, target) in [
+            ("docs/fixtures/sub/alias.txt", "data.txt"),
+            ("docs/fixtures/alias", "sub"),
+            ("docs/fixtures", "real-fixtures"),
+            ("docs", "real-docs"),
+        ] {
+            let link = root.join(path);
+            let saved = link.with_file_name(target);
+            let is_root_component = link.exists();
+            if is_root_component {
+                fs::rename(&link, &saved).unwrap();
+            }
+            symlink(target, &link).unwrap();
+            let error = super::fixtures(&root).unwrap_err();
+            assert!(
+                error.starts_with(&format!("{}:", link.display())),
+                "{error}"
+            );
+            fs::remove_file(&link).unwrap();
+            if is_root_component {
+                fs::rename(&saved, &link).unwrap();
+            }
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

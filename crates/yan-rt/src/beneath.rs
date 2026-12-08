@@ -1,5 +1,8 @@
 //! Filesystem operations confined beneath a grant or package root.
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
 /// Descriptor walks from `base` (`/` or `.`): the first `trusted` components are the grant root
 /// itself, followed as written; every one after them is opened from the previous directory's
 /// descriptor with `O_NOFOLLOW`, so no symlink is followed and no `..` is possible. Symlinks inside
@@ -193,19 +196,24 @@ pub fn read_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Stri
 /// The entry names of the directory at `comps` under `base`, each as its bytes, unsorted and
 /// without `.` and `..`. Confined as [`read_confined`] is.
 #[cfg(unix)]
-#[allow(unsafe_code)]
 pub fn list_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Vec<Vec<u8>>, String> {
+    names(unix::walk(base, comps, trusted)?).map_err(unix::errno)
+}
+
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn names(fd: std::os::fd::OwnedFd) -> std::io::Result<Vec<Vec<u8>>> {
     use std::ffi::CStr;
     use std::os::fd::IntoRawFd;
 
-    let fd = unix::walk(base, comps, trusted)?.into_raw_fd();
+    let fd = fd.into_raw_fd();
     // SAFETY: `fd` is an open directory descriptor that `fdopendir` takes over.
     let d = unsafe { libc::fdopendir(fd) };
     if d.is_null() {
         let e = std::io::Error::last_os_error();
         // SAFETY: `fdopendir` failed, so `fd` is still ours to close.
         unsafe { libc::close(fd) };
-        return Err(unix::errno(e));
+        return Err(e);
     }
     let mut names = Vec::new();
     loop {
@@ -224,6 +232,95 @@ pub fn list_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Vec<
     // SAFETY: `d` is open and not used again.
     unsafe { libc::closedir(d) };
     Ok(names)
+}
+
+/// Read the regular text files in a tree relative to a trusted root, refusing symlinks in
+/// both `path` and the tree. A missing tree returns `None`.
+#[cfg(unix)]
+pub fn read_tree_confined(
+    root: &Path,
+    path: &Path,
+) -> Result<Option<BTreeMap<PathBuf, String>>, String> {
+    use std::fs::File;
+    use std::io::{ErrorKind, Read};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use std::path::Component;
+
+    fn walk(
+        dir: File,
+        tree: &Path,
+        rel: &Path,
+        out: &mut BTreeMap<PathBuf, String>,
+    ) -> Result<(), String> {
+        let dir = OwnedFd::from(dir);
+        let err = |e: std::io::Error| format!("{}: {e}", tree.join(rel).display());
+        let entries = names(dir.try_clone().map_err(err)?).map_err(err)?;
+        for name in entries {
+            // Open relative to the directory we listed. Inspect the open file, so a concurrent
+            // replacement cannot change the type we read. NONBLOCK avoids waiting on a FIFO.
+            let file = unix::open(
+                &dir,
+                &name,
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+            );
+            let rel = rel.join(std::ffi::OsString::from_vec(name));
+            let err = |e: std::io::Error| format!("{}: {e}", tree.join(&rel).display());
+            let mut file = File::from(file.map_err(err)?);
+            let ty = file.metadata().map_err(err)?.file_type();
+            if ty.is_dir() {
+                walk(file, tree, &rel, out)?;
+            } else if ty.is_file() {
+                let mut text = String::new();
+                file.read_to_string(&mut text).map_err(err)?;
+                out.insert(rel, text);
+            } else {
+                return Err(format!(
+                    "{}: expected a regular file",
+                    tree.join(&rel).display()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    let mut dir = File::open(root)
+        .map_err(|e| format!("{}: {e}", root.display()))?
+        .into();
+    let mut tree = root.to_path_buf();
+    for component in path.components() {
+        let Component::Normal(name) = component else {
+            return Err(format!("{}: expected a relative tree path", path.display()));
+        };
+        tree.push(name);
+        match unix::open(
+            &dir,
+            name.as_bytes(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW,
+        ) {
+            Ok(next) => dir = next,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("{}: {e}", tree.display())),
+        }
+    }
+    let mut files = BTreeMap::new();
+    walk(File::from(dir), &tree, Path::new(""), &mut files)?;
+    Ok(Some(files))
+}
+
+#[cfg(not(unix))]
+pub fn read_tree_confined(
+    root: &Path,
+    path: &Path,
+) -> Result<Option<BTreeMap<PathBuf, String>>, String> {
+    let tree = root.join(path);
+    match std::fs::symlink_metadata(&tree) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err(format!(
+            "{}: confined fixture reads are unavailable",
+            tree.display()
+        )),
+    }
 }
 
 #[cfg(not(unix))]
