@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 
 mod agent;
+mod artifact;
 mod audit;
 mod bench;
 mod build;
@@ -1331,8 +1332,8 @@ fn run_tests(
         return code;
     }
     let root = Path::new(".");
-    let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = test::run_sim(root, only, gate, cache.as_deref(), None, sim, cases);
+    let cache = (!no_cache).then_some(root);
+    let report = test::run_sim(root, only, gate, cache, None, sim, cases);
     test_report(format, report, gate)
 }
 
@@ -1349,8 +1350,8 @@ fn update_snapshots(
         return code;
     }
     let root = Path::new(".");
-    let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = test::run_update(root, only, cache.as_deref(), sim, cases);
+    let cache = (!no_cache).then_some(root);
+    let report = test::run_update(root, only, cache, sim, cases);
     test_report(format, report, false)
 }
 
@@ -1388,8 +1389,8 @@ fn bench_tests(
         return code;
     }
     let root = Path::new(".");
-    let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = test::run_bench(root, only, gate, cache.as_deref(), sim, cases, opts);
+    let cache = (!no_cache).then_some(root);
+    let report = test::run_bench(root, only, gate, cache, sim, cases, opts);
     test_report(format, report, gate)
 }
 
@@ -1425,8 +1426,8 @@ fn explore_tests(
         return code;
     }
     let root = Path::new(".");
-    let cache = (!no_cache).then(|| test::cache_file(root));
-    let report = test::run_explore(root, only, gate, cache.as_deref(), cases, opts);
+    let cache = (!no_cache).then_some(root);
+    let report = test::run_explore(root, only, gate, cache, cases, opts);
     test_report(format, report, gate)
 }
 

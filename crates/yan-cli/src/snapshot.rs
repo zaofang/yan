@@ -178,10 +178,7 @@ pub fn propose(root: &Path, module: &str, test: &str, outcomes: &[Outcome]) -> R
     for o in outcomes {
         if let (State::New | State::Changed(_), Some(text)) = (&o.state, &o.text) {
             let p = root.join(format!("{}.new", o.path));
-            if let Some(d) = p.parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-            }
-            std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+            crate::artifact::write(root, &p, text)?;
             written.push(format!("{}.new", o.path));
         }
     }
@@ -192,7 +189,7 @@ pub fn propose(root: &Path, module: &str, test: &str, outcomes: &[Outcome]) -> R
             .is_some_and(|f| number(f, test).is_some());
         if stale && !written.contains(&format!("{DIR}/{module}/{name}")) {
             let p = d.join(&name);
-            std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            crate::artifact::remove(root, &p, false)?;
         }
     }
     Ok(())
@@ -224,20 +221,12 @@ pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, Strin
     let mut files = Vec::new();
     for o in outcomes.iter_mut().filter(|o| o.differs()) {
         let p = root.join(&o.path);
-        let err = |e: std::io::Error| format!("{}: {e}", p.display());
         match &o.text {
-            Some(text) => {
-                if let Some(d) = p.parent() {
-                    std::fs::create_dir_all(d).map_err(err)?;
-                }
-                std::fs::write(&p, text).map_err(err)?;
-            }
-            None => std::fs::remove_file(&p).map_err(err)?,
+            Some(text) => crate::artifact::write(root, &p, text)?,
+            None => crate::artifact::remove(root, &p, false)?,
         }
         let new = root.join(format!("{}.new", o.path));
-        if new.exists() {
-            std::fs::remove_file(&new).map_err(|e| format!("{}: {e}", new.display()))?;
-        }
+        crate::artifact::remove(root, &new, true)?;
         crate::patch::log_change(root, &p, o.stored.as_deref(), o.text.as_deref())?;
         o.updated = true;
         files.push(o.path.clone());
