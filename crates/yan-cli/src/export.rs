@@ -894,17 +894,21 @@ mod tests {
 
     fn check_path(name: &str, path: &Path, run_tests: bool) {
         let py = render(path).unwrap_or_else(|_| panic!("export of {name} failed"));
-        // Case names contain '/'; without flattening, the first path component is a shared
-        // fixed-name dir that another user's run owns.
-        let dir = std::env::temp_dir().join(format!(
-            "yan-export-{}-{}",
-            name.replace('/', "_"),
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("prog.py");
+        let mut temp = tempfile::Builder::new();
+        temp.prefix("yan-export-");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            temp.permissions(std::fs::Permissions::from_mode(0o700));
+        }
+        let dir = temp.tempdir().unwrap();
+        let file = dir.path().join("prog.py");
         std::fs::write(&file, py).unwrap();
-        let out = Command::new("python3").arg(&file).output().unwrap();
+        let out = Command::new("python3")
+            .arg("-I")
+            .arg(&file)
+            .output()
+            .unwrap();
         assert!(
             out.status.success(),
             "{name}: {}",
@@ -916,7 +920,6 @@ mod tests {
             "{name}"
         );
         if !run_tests {
-            std::fs::remove_dir_all(dir).unwrap();
             return;
         }
         let harness = "import importlib.util, sys\n\
@@ -924,12 +927,11 @@ mod tests {
             m = importlib.util.module_from_spec(sp); sys.modules['m'] = m; sp.loader.exec_module(m)\n\
             [getattr(m, n)() for n in dir(m) if n.startswith('test_')]\n";
         let t = Command::new("python3")
-            .args(["-c", harness])
+            .args(["-I", "-c", harness])
             .arg(&file)
             .output()
             .unwrap();
         assert!(t.status.success(), "{}", String::from_utf8_lossy(&t.stderr));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
