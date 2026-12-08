@@ -86,7 +86,7 @@ pub(crate) fn bound(handler: &Value) -> (&str, Option<u64>) {
     match handler {
         Value::Cap(_) => ("live", None),
         Value::Data { name, fields } => (
-            name.as_str(),
+            name.strip_prefix('#').unwrap_or(name),
             fields.iter().find_map(|(n, v)| match (n.as_str(), v) {
                 ("seed", Value::Int(s)) => u64::try_from(*s)
                     .ok()

@@ -1214,6 +1214,12 @@ fn entry_in(
                     ),
                 ],
             }),
+            Param::Cap { ty, .. } if ty.path == ["Env"] && ty.args.is_empty() => {
+                Ok(Value::Cap(env::HOST.into()))
+            }
+            Param::Cap { ty, .. } if ty.path == ["Proc"] && ty.args.is_empty() => {
+                Ok(Value::Cap(proc::HOST.into()))
+            }
             Param::Cap { name, .. } => Ok(Value::Cap(name.clone())),
             Param::Value { .. } => vals
                 .next()
@@ -1282,8 +1288,8 @@ fn entry_in(
             Value::Cap(_) if replaying => replay::handler_value(0),
             a if root.is_some() => a,
             Value::Cap(n) if limits.is_some() && n == "rand" => rand::seeded(&mut it, 0, "ChaCha8"),
-            Value::Cap(n) if limits.is_some() && n == "env" => env::test_default(),
-            Value::Cap(n) if limits.is_some() && n == "proc" => proc::test_default(),
+            Value::Cap(n) if limits.is_some() && n == env::HOST => env::test_default(),
+            Value::Cap(n) if limits.is_some() && n == proc::HOST => proc::test_default(),
             a => a,
         })
         .collect();

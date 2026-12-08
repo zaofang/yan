@@ -443,16 +443,29 @@ impl Lower<'_, '_, '_> {
                 if name == "fault" && self.cx.release && !never {
                     self.err("E317", h.span, yan_diag::message("E317", &[]));
                 }
-                let want = Ty::Data(self.sig.cap_trait(name));
+                let tr = self.sig.cap_trait(name);
+                let want = Ty::Data(tr.clone());
                 let (a, ht) = self.atom(h, Some(&want))?;
-                let wrong = match &ht {
-                    Ty::Data(g) => {
-                        *g != self.sig.cap_trait(name) && crate::stdlib::STD.caps.contains(g)
+                // These built-in operations use the opaque std handler representation. The
+                // backends do not dispatch them through written implementations yet.
+                if matches!(tr.as_str(), "Env" | "Proc") && !matches!(ht, Ty::Err | Ty::Never) {
+                    if !self.implements(&ht, &tr) {
+                        self.expect(&ht, &want, h.span);
+                    } else if ht != want
+                        || self.g.records.contains_key(&tr)
+                        || self.g.sums.contains_key(&tr)
+                    {
+                        self.err(
+                            "E017",
+                            h.span,
+                            crate::unsupported_message(&format!("a written `{tr}` handler")),
+                        );
                     }
+                } else if match &ht {
+                    Ty::Data(g) => *g != tr && crate::stdlib::STD.caps.contains(g),
                     Ty::Err | Ty::Never | Ty::Param(_) => false,
                     _ => true,
-                };
-                if wrong {
+                } {
                     self.expect(&ht, &want, h.span);
                 }
                 self.handlers.push(name.clone());
