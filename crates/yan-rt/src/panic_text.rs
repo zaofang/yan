@@ -19,7 +19,8 @@ use crate::abi::PanicOperand;
 /// variant twice (RFC 0051 D3), `reify_params`, a reifier call that breaks the parameter rule
 /// (E292, RFC 0107 D4), and `layout_default`, `no_layout` and `no_field`, a layout
 /// query of stage 0 with no answer, which the elaborator reports as E914, E915 and E203
-/// (RFC 0083 D3); `forged` is undefined behaviour (6.7 item 9), reported as such under `--ub`.
+/// (RFC 0083 D3). `stage0_extern` rejects a foreign call at stage 0 (E268).
+/// `forged` is undefined behaviour (6.7 item 9), reported as such under `--ub`.
 pub const OUTSIDE: &[&str] = &[
     "compile_error",
     "toolchain",
@@ -28,6 +29,7 @@ pub const OUTSIDE: &[&str] = &[
     "layout_default",
     "no_layout",
     "no_field",
+    "stage0_extern",
     "forged",
 ];
 
@@ -144,6 +146,7 @@ pub fn generic(kind: &str) -> &'static str {
         "layout_default" => "a default layout, which only an ffi module or std may observe",
         "no_layout" => "a type with no layout to ask for",
         "no_field" => "a type with no such field",
+        "stage0_extern" => "a foreign call at stage 0",
         "forged" => "a capability made from bytes",
         _ => panic!("`{kind}` is no panic kind of 8.3 (yan_rt::panic_kind::KINDS)"),
     }

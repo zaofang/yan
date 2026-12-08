@@ -288,6 +288,9 @@ pub enum Stop {
     Limit(&'static str),
 }
 
+/// The panic kind the elaborator reports as E268 for a stage-0 foreign call.
+pub const STAGE0_EXTERN: &str = "stage0_extern";
+
 /// Budgets (10.4, R487, R676): call depth, steps counted as executed calls and loop
 /// iterations, bytes allocated above what the process held at the start (counted only under
 /// [`yan_rt::heap::Counting`]), and a wall-clock deadline.
@@ -438,7 +441,7 @@ fn stage0_here(
         },
     );
     vm.limit(limits);
-    vm.access = Some(access);
+    vm.stage0_access = Some(access);
     match vm.call(code, Vec::new())?.0 {
         Ok(v) => Ok(match (meta::reified(&v), meta::decls(&v)) {
             (Some(r), _) => Stage0::Type(r),

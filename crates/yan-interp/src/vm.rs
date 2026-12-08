@@ -39,8 +39,8 @@ pub(crate) struct Vm<'o> {
     chain: bool,
     /// The called frames of a parking task, innermost first, while the park unwinds.
     unwinding: Vec<Saved>,
-    /// What reflection may see, at stage 0; everything where none is given.
-    pub(crate) access: Option<&'o crate::meta::Access<'o>>,
+    /// Present only at stage 0, where it limits what reflection may see.
+    pub(crate) stage0_access: Option<&'o crate::meta::Access<'o>>,
     /// Steps taken and allocations made, counted at run time too, for `cost` counters (R610).
     counts: [u64; 2],
     /// The running `cost` counters, outermost first.
@@ -389,7 +389,7 @@ impl<'o> Vm<'o> {
             suspended: HashMap::new(),
             chain: false,
             unwinding: Vec::new(),
-            access: None,
+            stage0_access: None,
             counts: [0; 2],
             costs: Vec::new(),
             cost_next: [u64::MAX; 2],
@@ -1882,6 +1882,13 @@ impl<'o> Vm<'o> {
                 r
             }
             Target::Extern(e) => {
+                // Stage 0 can run before Core checks the library capability.
+                if self.stage0_access.is_some() {
+                    return crate::panic_with(
+                        crate::STAGE0_EXTERN,
+                        format!("call of `extern` function `{}`", s.name),
+                    );
+                }
                 let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
                 // A `MutView` argument comes back written (12.5).
                 for (i, a) in s.args.iter().enumerate() {

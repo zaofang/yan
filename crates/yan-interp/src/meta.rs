@@ -35,7 +35,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (STD_MEM_OFFSET_OF, Bind::Plain(offset_of)),
     (
         STD_META_INFO,
-        Bind::Site(|vm, item, a| info(vm.access, item, a)),
+        Bind::Site(|vm, item, a| info(vm.stage0_access, item, a)),
     ),
     (STD_META_IMPLEMENTS, Bind::Plain(implements)),
     (
