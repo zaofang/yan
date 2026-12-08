@@ -1321,10 +1321,23 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
     }
 }
 
+/// Store a codec result only if its layout agrees with the caller's allocation.
+///
+/// # Safety
+/// `out` points to the start of a live, writable block from [`yan_rt_alloc`].
+unsafe fn store_codec_result(out: *mut u64, slots: Vec<crate::jsonslots::Slot>) {
+    // SAFETY: `yan_rt_alloc` stores the capacity in the word before `out`.
+    if unsafe { *out.sub(1) } != slots.len() as u64 {
+        panic("value");
+    }
+    // SAFETY: the allocation has exactly enough room.
+    unsafe { store_slots(out, slots) }
+}
+
 /// `std.json.parse`: the slots of the `Result` into `out`.
 ///
 /// # Safety
-/// `src` and `schema` are `Str` blocks; `out` has room for the result's slots.
+/// `src` and `schema` are `Str` blocks; `out` is a writable block from [`yan_rt_alloc`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_json_parse(
     out: *mut u64,
@@ -1332,7 +1345,7 @@ pub unsafe extern "C" fn yan_rt_json_parse(
     schema: *const String,
 ) {
     // SAFETY: the caller's contract.
-    unsafe { store_slots(out, crate::jsonslots::parse(&*src, &*schema)) }
+    unsafe { store_codec_result(out, crate::jsonslots::parse(&*src, &*schema)) }
 }
 
 /// `std.json.dump`: the json text of the value in `v`.
@@ -1445,7 +1458,7 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
 /// `std.csv.parse`: the slots of the `Result` into `out`.
 ///
 /// # Safety
-/// `src`, `delim` and `schema` are `Str` blocks; `out` has room for the result's slots.
+/// `src`, `delim` and `schema` are `Str` blocks; `out` is a writable block from [`yan_rt_alloc`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_csv_parse(
     out: *mut u64,
@@ -1454,7 +1467,7 @@ pub unsafe extern "C" fn yan_rt_csv_parse(
     schema: *const String,
 ) {
     // SAFETY: the caller's contract.
-    unsafe { store_slots(out, crate::csvslots::parse(&*src, &*delim, &*schema)) }
+    unsafe { store_codec_result(out, crate::csvslots::parse(&*src, &*delim, &*schema)) }
 }
 
 /// `std.csv.dump`: the csv text of the rows in `rows`.

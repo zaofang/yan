@@ -25,14 +25,14 @@ pub(crate) fn split(args: &[j::Arg], n: usize) -> Option<(&[j::Arg], &str)> {
     }
 }
 
-/// Why `written` is not a json schema of `t`, if it is not.
-pub(crate) fn check_json(g: &Globals, t: &Ty, written: &str) -> Result<(), String> {
+/// The validated json schema of `t`, or why the literal does not describe it.
+pub(crate) fn check_json(g: &Globals, t: &Ty, written: &str) -> Result<String, String> {
     let want = jsonwire::plain(g, t).ok_or_else(|| describes(t))?;
     check(want, written, t)
 }
 
-/// Why `written` is not a csv schema of row type `t`, if it is not.
-pub(crate) fn check_csv(g: &Globals, t: &Ty, written: &str) -> Result<(), String> {
+/// The validated csv schema of row type `t`, or why the literal does not describe it.
+pub(crate) fn check_csv(g: &Globals, t: &Ty, written: &str) -> Result<String, String> {
     let want = csvwire::plain(g, t)?;
     check(want, written, t)
 }
@@ -41,39 +41,78 @@ fn describes(t: &Ty) -> String {
     yan_diag::message("E201.schema_describes", &[("t", &t.to_string())])
 }
 
-fn check(want: J, written: &str, t: &Ty) -> Result<(), String> {
-    let mut got: J = serde_json::from_str(written).map_err(|_| describes(t))?;
+fn check(want: J, written: &str, t: &Ty) -> Result<String, String> {
+    // Match the native parser's syntax, depth and duplicate key rules before canonicalizing.
+    yan_rt::json::parse(written, 128).map_err(|_| describes(t))?;
+    let got: J = serde_json::from_str(written).map_err(|_| describes(t))?;
+    let mut shape = got.clone();
+    if !strip_metadata(&mut shape) || shape != want {
+        return Err(describes(t));
+    }
     distinct(&got).map_err(|n| {
         yan_diag::message(
             "E201.schema_wire_names",
             &[("t", &t.to_string()), ("n", &n)],
         )
     })?;
-    strip(&mut got, false);
-    if got == want {
-        Ok(())
+    Ok(got.to_string())
+}
+
+/// Strip metadata only where schema generation can put it. Type expressions (except CSV
+/// enum entries), defaults and envelopes must match exactly: native codecs dispatch on the
+/// first member of a type expression, so accepting an extra key can change its layout.
+fn strip_metadata(sc: &mut J) -> bool {
+    if let Some(defs) = sc.get_mut("defs").and_then(J::as_object_mut) {
+        defs.values_mut().all(|def| strip_def(def, false))
+    } else if let Some(def) = sc.get_mut("def") {
+        strip_def(def, true)
     } else {
-        Err(describes(t))
+        false
     }
 }
 
-/// Removes the wire names (`w`) and item options (`tag`, `unk`) a written schema may carry. The
-/// keys of the `defs` map are type names, so they are kept.
-fn strip(v: &mut J, defs_map: bool) {
-    match v {
-        J::Object(m) => {
-            if !defs_map {
-                m.remove("w");
-                m.remove("tag");
-                m.remove("unk");
-            }
-            for (k, x) in m.iter_mut() {
-                strip(x, !defs_map && k == "defs");
-            }
-        }
-        J::Array(xs) => xs.iter_mut().for_each(|x| strip(x, false)),
-        _ => {}
+fn take_option(v: &mut J, key: &str, valid: fn(&J) -> bool) -> bool {
+    let Some(m) = v.as_object_mut() else {
+        return false;
+    };
+    m.remove(key).as_ref().is_none_or(valid)
+}
+
+fn strip_def(def: &mut J, csv: bool) -> bool {
+    if !take_option(def, "unk", J::is_boolean) {
+        return false;
     }
+    if let Some(fs) = def.get_mut("rec") {
+        strip_fields(fs, csv)
+    } else {
+        take_option(def, "tag", J::is_string)
+            && def.get_mut("sum").is_some_and(|vs| {
+                strip_entries(vs, |v| {
+                    v.get_mut("fs").is_some_and(|fs| strip_fields(fs, csv))
+                })
+            })
+    }
+}
+
+fn strip_fields(fs: &mut J, csv: bool) -> bool {
+    strip_entries(fs, |f| !csv || f.get_mut("t").is_some_and(strip_cell))
+}
+
+fn strip_cell(t: &mut J) -> bool {
+    if let Some(inner) = t.get_mut("opt") {
+        strip_cell(inner)
+    } else if let Some(es) = t.get_mut("enum") {
+        strip_entries(es, |_| true)
+    } else {
+        true
+    }
+}
+
+fn strip_entries(v: &mut J, mut strip_children: impl FnMut(&mut J) -> bool) -> bool {
+    v.as_array_mut().is_some_and(|xs| {
+        xs.iter_mut()
+            .all(|x| take_option(x, "w", J::is_string) && strip_children(x))
+    })
 }
 
 /// The first wire name a record, variant or sum uses twice, or a json tag a variant field
@@ -122,15 +161,54 @@ mod selftest {
     use super::*;
 
     #[test]
-    fn strip_keeps_type_names_in_defs() {
+    fn stripping_metadata_keeps_type_names_in_defs() {
         let mut v: J = serde_json::from_str(
             r#"{"defs":{"w":{"rec":[{"n":"a","t":"int","w":"x"}],"unk":true}},"root":{"named":"w"}}"#,
         )
         .unwrap();
-        strip(&mut v, false);
+        assert!(strip_metadata(&mut v));
         assert_eq!(
             v.to_string(),
             r#"{"defs":{"w":{"rec":[{"n":"a","t":"int"}]}},"root":{"named":"w"}}"#
+        );
+    }
+
+    #[test]
+    fn rejects_options_outside_their_schema_locations() {
+        let ty = Ty::Int;
+        for (plain, written) in [
+            (
+                r#"{"root":{"named":"R"},"defs":{"R":{"rec":[]}}}"#,
+                r#"{"root":{"named":"R","w":"renamed"},"defs":{"R":{"rec":[]}}}"#,
+            ),
+            (
+                r#"{"root":"R","def":{"rec":[{"n":"a","t":{"opt":"int"}}]}}"#,
+                r#"{"root":"R","def":{"rec":[{"n":"a","t":{"opt":"int","unk":true}}]}}"#,
+            ),
+            (
+                r#"{"root":"R","def":{"rec":[]}}"#,
+                r#"{"root":"R","def":{"rec":[],"tag":"kind"}}"#,
+            ),
+        ] {
+            assert!(check(serde_json::from_str(plain).unwrap(), written, &ty).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_schema_members_before_canonicalizing() {
+        let plain = serde_json::json!({"root": "int", "defs": {}});
+        let written = r#"{"root":"str","root":"int","defs":{}}"#;
+        assert!(check(plain, written, &Ty::Int).is_err());
+    }
+
+    #[test]
+    fn canonical_schema_keeps_valid_wire_options() {
+        let plain = r#"{"root":"R","def":{"sum":[{"n":"A","fs":[{"n":"c","t":{"opt":{"enum":[{"n":"Red"}]}}}]}]}}"#;
+        let written = r#"{"root":"R","def":{"sum":[{"n":"A","w":"a","fs":[{"n":"c","t":{"opt":{"enum":[{"n":"Red","w":"r"}]}},"w":"color"}]}],"tag":"kind","unk":true}}"#;
+        let canonical = check(serde_json::from_str(plain).unwrap(), written, &Ty::Int).unwrap();
+        assert_eq!(
+            serde_json::from_str::<J>(&canonical).unwrap(),
+            serde_json::from_str::<J>(written).unwrap(),
         );
     }
 
