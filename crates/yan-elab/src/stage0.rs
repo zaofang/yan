@@ -104,6 +104,9 @@ pub(crate) fn constant(
         Err(Stop::Panic(p)) if p.kind == yan_interp::LAYOUT_DEFAULT => ("E914", p.message),
         Err(Stop::Panic(p)) if p.kind == yan_interp::NO_LAYOUT => ("E915", p.message),
         Err(Stop::Panic(p)) if p.kind == yan_interp::NO_FIELD => ("E203", p.message),
+        Err(Stop::Panic(p)) if p.kind == yan_interp::STAGE0_EXTERN => {
+            ("E268", extern_diagnostic(&p.message, name))
+        }
         Err(Stop::Panic(p)) => (
             "E260",
             yan_diag::message(
@@ -127,6 +130,10 @@ pub(crate) fn constant(
     };
     cx.err(code, at, name, msg);
     Ok(None)
+}
+
+pub(crate) fn extern_diagnostic(what: &str, callee: &str) -> String {
+    yan_diag::message("E268", &[("what", what), ("callee", callee)])
 }
 
 /// The budgets of 10.4, raised by `@limit(stage0_depth: n, stage0_steps: n)`.
