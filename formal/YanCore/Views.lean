@@ -170,10 +170,6 @@ def Stmt.borrows : Stmt → List (String × String)
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
   | _ => []
 
-/-- Join point bodies' variables: what a jump may read later. -/
-def jpsNames (jps : List (String × (List String × Block))) : List String :=
-  jps.flatMap fun j => Block.names j.2.2
-
 mutual
 /-- The borrows broken inside a statement's blocks, as source and view. `later` are the names
 read after the statement; in a loop body (`wrap`), `pre` are those read before it, which run
