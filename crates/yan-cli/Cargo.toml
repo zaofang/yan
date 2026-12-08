@@ -41,5 +41,8 @@ yan-hir.workspace = true
 yan-elab.workspace = true
 yan-names.workspace = true
 
+[dev-dependencies]
+tempfile = "3.27"
+
 [lints]
 workspace = true
