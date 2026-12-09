@@ -1,0 +1,44 @@
+# NaN bits after native code defers the canonical NaN (#2900 item 1): a NaN made by `+ - * /`
+# reaches every read that can see its bits as the canonical NaN (RFC 0170 D2). Covers a chain
+# returned from a function, a loop-carried accumulator, negation and `abs` of a chain, list
+# elements, an argument, a signaling NaN through arithmetic, a `var` parameter written back,
+# compares on a NaN, and `sqrt` of one.
+
+def chain(a: float, b: float) -> float:
+    x = a - b
+    y = x * 2.0
+    z = y + 1.0
+    return z
+
+def keep(v: float) -> float:
+    return v
+
+def halve(var v: float) -> bool:
+    v = v / 2.0
+    return v == v
+
+pub def main() uses io:
+    inf = math.inf
+    z = chain(inf, inf)
+    io.print(f"{math.to_bits(z)} {math.to_bits(-z)} {math.to_bits(abs(z))} {math.to_bits(math.copysign(z, -1.0))}")
+    acc = 0.0
+    for i in range(5):
+        acc = acc * 1.5 + (inf - inf)
+        acc = acc / 3.0
+    io.print(f"{math.to_bits(acc)} {math.to_bits(-acc)} {acc == acc} {acc < 1.0} {acc != acc}")
+    xs = [inf - inf, -(inf - inf), (inf - inf) * -1.0]
+    for x in xs:
+        io.print(f"{math.to_bits(x)}")
+    w = 0.0 - inf
+    w = w + inf
+    io.print(f"{math.to_bits(keep(w))} {math.to_bits(-keep(w))} {w}")
+    snan = math.from_bits(0x7ff0000000000001)
+    s = snan + 1.0
+    t = -(snan * 2.0)
+    io.print(f"{math.to_bits(s)} {math.to_bits(t)} {math.to_bits(-s)}")
+    n = 0.0 - 0.0
+    q = (inf * 0.0) + n
+    io.print(f"{math.to_bits(q)} {math.to_bits(math.sqrt(q))} {math.to_bits(-(q / q))}")
+    h = inf - inf
+    ok = halve(&h)
+    io.print(f"{ok} {math.to_bits(h)} {math.to_bits(-h)}")
