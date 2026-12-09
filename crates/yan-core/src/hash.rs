@@ -37,12 +37,32 @@ impl fmt::Display for ItemHash {
 pub struct Hashed {
     /// The item's name, or a description for an `impl` or `extern` block.
     pub key: String,
+    namespace: Option<Namespace>,
     pub salted: ItemHash,
     pub identity: ItemHash,
     /// The name table (R519): `names[k]` is the written name of `%k`.
     pub names: Vec<Name>,
     /// Indices of the module's items this item references directly.
     pub refs: Vec<usize>,
+}
+
+impl Hashed {
+    /// A stable review key, including the namespace when it shares the callable
+    /// spelling space. The prefix also distinguishes additions across revisions.
+    pub fn review_key(&self) -> String {
+        let prefix = match self.namespace {
+            Some(Namespace::Type) => "type ",
+            Some(Namespace::Value) => "value ",
+            _ if ["type ", "value ", "\""]
+                .iter()
+                .any(|p| self.key.starts_with(p)) =>
+            {
+                "\""
+            }
+            _ => "",
+        };
+        format!("{prefix}{}", self.key)
+    }
 }
 
 /// The hashes of `m`'s items, in item order.
@@ -53,8 +73,10 @@ pub fn hash_module(m: &Module) -> Vec<Hashed> {
 pub fn hash_module_salted(m: &Module, salt: &str) -> Vec<Hashed> {
     let mut keys = HashMap::new();
     for (i, it) in m.items.iter().enumerate() {
-        for k in defines(it) {
-            keys.insert(k, i);
+        for (name, space) in defines(it) {
+            keys.entry(name)
+                .or_insert_with(Declarations::default)
+                .insert(space, i);
         }
     }
     let canon: Vec<Canon> = m
@@ -105,6 +127,12 @@ pub fn hash_module_salted(m: &Module, salt: &str) -> Vec<Hashed> {
         .enumerate()
         .map(|(i, (it, c))| Hashed {
             key: key(it),
+            // Extern members share the hash of their block, whose review key is
+            // the library name. Other multi-item forms do not declare a path.
+            namespace: match it.kind {
+                ItemKind::Extern(_) | ItemKind::Test(_) => None,
+                _ => defines(it).first().map(|(_, space)| *space),
+            },
             salted: salted[i].expect("every item hashed"),
             identity: identity[i].expect("every item hashed"),
             names: c.names,
@@ -133,50 +161,104 @@ fn digest(text: &str, salt: Option<&str>) -> blake3::Hash {
     h.finalize()
 }
 
-const OPEN: char = '\u{1}';
-const CLOSE: char = '\u{2}';
+const ITEM_MARKER: (&str, &str) = ("\u{1}", "\u{2}");
+// A quoted identifier cannot span lines. These delimiters also cannot be
+// emitted by the Core printer's ordinary layout or by an escaped literal.
+const WRITTEN_MARKER: (&str, &str) = ("\n%written:", ":written%\n");
 
-fn marker(i: usize) -> String {
-    format!("{OPEN}{i}{CLOSE}")
+fn marker((open, close): (&str, &str), i: usize) -> String {
+    format!("{open}{i}{close}")
 }
 
 /// `text` with each reference marker replaced by `f(item)`, or kept when `f` declines.
 fn subst(text: &str, f: impl Fn(usize) -> Option<String>) -> String {
+    replace_markers(text, ITEM_MARKER, f)
+}
+
+/// Marker delimiters cannot occur in a written identifier or a printed literal.
+fn replace_markers(
+    text: &str,
+    (open, close): (&str, &str),
+    f: impl Fn(usize) -> Option<String>,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(a) = rest.find(OPEN) {
+    while let Some(a) = rest.find(open) {
         out.push_str(&rest[..a]);
-        let b = rest[a..].find(CLOSE).expect("markers close") + a;
-        let i: usize = rest[a + 1..b].parse().expect("marker index");
+        let start = a + open.len();
+        let b = rest[start..].find(close).expect("markers close") + start;
+        let end = b + close.len();
+        let i: usize = rest[start..b].parse().expect("marker index");
         match f(i) {
             Some(s) => out.push_str(&s),
-            None => out.push_str(&rest[a..=b]),
+            None => out.push_str(&rest[a..end]),
         }
-        rest = &rest[b + 1..];
+        rest = &rest[end..];
     }
     out.push_str(rest);
     out
 }
 
 /// The names an item makes visible to the rest of its module.
-fn defines(it: &Item) -> Vec<String> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Namespace {
+    Callable,
+    Type,
+    Value,
+}
+
+#[derive(Default)]
+struct Declarations {
+    callable: Option<usize>,
+    ty: Option<usize>,
+    value: Option<usize>,
+}
+
+impl Declarations {
+    fn insert(&mut self, space: Namespace, item: usize) {
+        *match space {
+            Namespace::Callable => &mut self.callable,
+            Namespace::Type => &mut self.ty,
+            Namespace::Value => &mut self.value,
+        } = Some(item);
+    }
+
+    fn resolve(&self, priorities: &[Namespace]) -> Option<usize> {
+        let entries = [self.callable, self.ty, self.value];
+        let mut declared = entries.into_iter().flatten();
+        let first = declared.next()?;
+        // Preserve the historical hash text for an unambiguous spelling. Core has
+        // historically used the same lookup for item paths and their member prefixes.
+        if declared.next().is_none() {
+            return Some(first);
+        }
+        priorities.iter().find_map(|space| match space {
+            Namespace::Callable => self.callable,
+            Namespace::Type => self.ty,
+            Namespace::Value => self.value,
+        })
+    }
+}
+
+fn defines(it: &Item) -> Vec<(String, Namespace)> {
+    use Namespace::{Callable, Type, Value};
     match &it.kind {
-        ItemKind::Fn(f) | ItemKind::Gen(f) => vec![f.path.join(".")],
-        ItemKind::Record(r) => vec![r.path.join(".")],
-        ItemKind::Sum(s) => vec![s.path.join(".")],
-        ItemKind::Newtype(n) => vec![n.path.join(".")],
-        ItemKind::Trait(t) => vec![t.path.join(".")],
-        ItemKind::Const(c) => vec![c.path.join(".")],
-        ItemKind::Lazy(l) => vec![l.path.join(".")],
-        ItemKind::Test(t) => vec![t.path.join(".")],
+        ItemKind::Fn(f) | ItemKind::Gen(f) => vec![(f.path.join("."), Callable)],
+        ItemKind::Record(r) => vec![(r.path.join("."), Type)],
+        ItemKind::Sum(s) => vec![(s.path.join("."), Type)],
+        ItemKind::Newtype(n) => vec![(n.path.join("."), Type)],
+        ItemKind::Trait(t) => vec![(t.path.join("."), Type)],
+        ItemKind::Const(c) => vec![(c.path.join("."), Value)],
+        ItemKind::Lazy(l) => vec![(l.path.join("."), Callable)],
+        ItemKind::Test(t) => vec![(t.path.join("."), Value)],
         ItemKind::Impl(_) | ItemKind::Inst(_) => vec![],
         ItemKind::Extern(e) => e
             .items
             .iter()
             .map(|x| match x {
-                XItem::Fn { name, .. } | XItem::Type { name, .. } | XItem::Static { name, .. } => {
-                    name.clone()
-                }
+                XItem::Fn { name, .. } => (name.clone(), Callable),
+                XItem::Type { name, .. } => (name.clone(), Type),
+                XItem::Static { name, .. } => (name.clone(), Value),
             })
             .collect(),
     }
@@ -190,7 +272,11 @@ fn key(it: &Item) -> String {
             printer::ty(&i.for_ty)
         ),
         ItemKind::Extern(e) => format!("extern {}", e.lib),
-        _ => defines(it).join(","),
+        _ => defines(it)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+            .join(","),
     }
 }
 
@@ -258,7 +344,7 @@ struct Canon {
     names: Vec<Name>,
 }
 
-fn canonical(it: &Item, keys: &HashMap<String, usize>, module: &[Name]) -> Canon {
+fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -> Canon {
     let mut it = it.clone();
     // Docstrings are trivia (16.5).
     it.attrs.retain(|a| a.name != "doc");
@@ -274,27 +360,62 @@ fn canonical(it: &Item, keys: &HashMap<String, usize>, module: &[Name]) -> Canon
     let mut refs = cx.refs;
     refs.sort_unstable();
     refs.dedup();
+    let text = printer::item(&it);
+    let text = if text.contains(WRITTEN_MARKER.0) {
+        // The walk has now assigned all positional identities. Keep a written
+        // reference tagged only when its spelling is also a positional index.
+        replace_markers(&text, WRITTEN_MARKER, |i| {
+            (i >= cx.names.len()).then(|| format!("%{i}"))
+        })
+    } else {
+        text
+    };
     Canon {
-        text: printer::item(&it),
+        text,
         refs,
         names: cx.names,
     }
 }
 
+#[derive(Clone, Copy)]
+enum Binding {
+    Written,
+    Local(usize),
+}
+
+impl Binding {
+    fn spelling(self, written: &str) -> String {
+        match self {
+            Self::Local(index) => format!("%{index}"),
+            // Keep the declaration's original spelling. For a reference, defer
+            // the choice to escape until we know all the item's local identities.
+            Self::Written => positional_index(written)
+                .map_or_else(|| written.to_owned(), |i| marker(WRITTEN_MARKER, i)),
+        }
+    }
+}
+
+fn positional_index(name: &str) -> Option<usize> {
+    let digits = name.strip_prefix('%')?;
+    let i: usize = digits.parse().ok()?;
+    // Rust parsing also accepts leading zeroes and a leading plus.
+    (i.to_string() == digits).then_some(i)
+}
+
 /// Renames locals by binding order and marks references to items of the module.
 struct Cx<'a> {
-    keys: &'a HashMap<String, usize>,
+    keys: &'a HashMap<String, Declarations>,
     module: &'a [Name],
-    /// Written name to hashed name; parameters and type parameters map to themselves.
-    scopes: Vec<HashMap<Name, Name>>,
+    /// Written name to binding identity; named declarations retain their spelling.
+    scopes: Vec<HashMap<Name, Binding>>,
     labels: Vec<HashMap<Name, Name>>,
     names: Vec<Name>,
     refs: Vec<usize>,
 }
 
 impl Cx<'_> {
-    fn fresh(&mut self, written: &Name) -> Name {
-        let n = format!("%{}", self.names.len());
+    fn fresh(&mut self, written: &Name) -> Binding {
+        let n = Binding::Local(self.names.len());
         self.names.push(written.clone());
         n
     }
@@ -304,19 +425,19 @@ impl Cx<'_> {
         self.scopes
             .last_mut()
             .expect("a scope")
-            .insert(n.clone(), new.clone());
-        *n = new;
+            .insert(n.clone(), new);
+        *n = new.spelling(n);
     }
 
     fn keep(&mut self, n: &Name) {
         self.scopes
             .last_mut()
             .expect("a scope")
-            .insert(n.clone(), n.clone());
+            .insert(n.clone(), Binding::Written);
     }
 
-    fn local(&self, n: &str) -> Option<&Name> {
-        self.scopes.iter().rev().find_map(|s| s.get(n))
+    fn local(&self, n: &str) -> Option<Binding> {
+        self.scopes.iter().rev().find_map(|s| s.get(n).copied())
     }
 
     fn scoped<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
@@ -331,16 +452,20 @@ impl Cx<'_> {
     /// A name used as a value: a local, or a reference to an item.
     fn name(&mut self, n: &mut Name) {
         if let Some(l) = self.local(n) {
-            *n = l.clone();
-        } else if let Some(&i) = self.keys.get(n.as_str()) {
+            *n = l.spelling(n);
+        } else if let Some(i) = self
+            .keys
+            .get(n.as_str())
+            .and_then(|d| d.resolve(&[Namespace::Value, Namespace::Callable]))
+        {
             self.refs.push(i);
-            *n = marker(i);
+            *n = marker(ITEM_MARKER, i);
         }
     }
 
     /// A path to an item, a variant or a member of one; the longest prefix naming an item of
     /// this module is replaced by its marker.
-    fn path(&mut self, p: &mut Path) {
+    fn path(&mut self, p: &mut Path, space: Namespace) {
         if p.len() == 1 && self.local(&p[0]).is_some() {
             return self.name(&mut p[0]);
         }
@@ -348,9 +473,20 @@ impl Cx<'_> {
             p.drain(..self.module.len());
         }
         for k in (1..=p.len()).rev() {
-            if let Some(&i) = self.keys.get(&p[..k].join(".")) {
+            let priorities: &[Namespace] = match (space, k < p.len()) {
+                (Namespace::Callable, true) => &[Namespace::Type, Namespace::Callable],
+                (Namespace::Value, true) => &[Namespace::Type, Namespace::Value],
+                (Namespace::Callable, false) => &[Namespace::Callable],
+                (Namespace::Type, _) => &[Namespace::Type],
+                (Namespace::Value, false) => &[Namespace::Value],
+            };
+            if let Some(i) = self
+                .keys
+                .get(&p[..k].join("."))
+                .and_then(|d| d.resolve(priorities))
+            {
                 self.refs.push(i);
-                p.splice(..k, [marker(i)]);
+                p.splice(..k, [marker(ITEM_MARKER, i)]);
                 return;
             }
         }
@@ -394,7 +530,7 @@ impl Cx<'_> {
             }),
             ItemKind::Impl(i) => self.scoped(|cx| {
                 cx.tparams(&mut i.tparams);
-                cx.path(&mut i.trait_.path);
+                cx.path(&mut i.trait_.path, Namespace::Type);
                 cx.targs(&mut i.trait_.args);
                 cx.ty(&mut i.for_ty);
                 for (n, t) in &mut i.assoc {
@@ -409,7 +545,7 @@ impl Cx<'_> {
             }
             ItemKind::Lazy(l) => {
                 self.ty(&mut l.ty);
-                self.path(&mut l.init);
+                self.path(&mut l.init, Namespace::Callable);
             }
             ItemKind::Test(t) => self.scoped(|cx| cx.block(&mut t.body)),
             ItemKind::Extern(e) => {
@@ -426,7 +562,7 @@ impl Cx<'_> {
                             }
                             self.ty(ret);
                         }
-                        XItem::Type { drop, .. } => self.path(drop),
+                        XItem::Type { drop, .. } => self.path(drop, Namespace::Callable),
                         XItem::Static { ty, .. } => self.ty(ty),
                     }
                 }
@@ -495,7 +631,12 @@ impl Cx<'_> {
         match c {
             ConstVal::Lit(_) => {}
             ConstVal::Path { path, fields } => {
-                self.path(path);
+                let space = if fields.is_some() {
+                    Namespace::Type
+                } else {
+                    Namespace::Value
+                };
+                self.path(path, space);
                 for (_, v) in fields.iter_mut().flatten() {
                     self.const_val(v);
                 }
@@ -504,14 +645,14 @@ impl Cx<'_> {
                 vs.iter_mut().for_each(|v| self.const_val(v))
             }
             ConstVal::Call(path, args) => {
-                self.path(path);
+                self.path(path, Namespace::Callable);
                 args.iter_mut().for_each(|a| self.const_val(&mut a.value))
             }
         }
     }
 
     fn named(&mut self, n: &mut Named) {
-        self.path(&mut n.path);
+        self.path(&mut n.path, Namespace::Type);
         self.targs(&mut n.args);
     }
 
@@ -560,11 +701,17 @@ impl Cx<'_> {
     }
 
     fn call(&mut self, c: &mut Call) {
-        self.path(&mut c.path);
+        self.path(&mut c.path, Namespace::Callable);
         self.targs(&mut c.targs);
         for a in &mut c.args {
-            if let Arg::Value(_, a, _) = a {
-                self.atom(a);
+            match a {
+                Arg::Value(_, a, _) => self.atom(a),
+                Arg::Cap(n, _) if n.starts_with('%') => {
+                    if let Some(binding) = self.local(n) {
+                        *n = binding.spelling(n);
+                    }
+                }
+                Arg::Cap(..) => {}
             }
         }
     }
@@ -585,7 +732,7 @@ impl Cx<'_> {
                 targs,
                 fields,
             } => {
-                self.path(path);
+                self.path(path, Namespace::Type);
                 self.targs(targs);
                 fields.iter_mut().for_each(|(_, a)| self.atom(a));
             }
@@ -600,7 +747,7 @@ impl Cx<'_> {
             Rhs::Propagate { call, via, drops } => {
                 self.call(call);
                 if let Some(p) = via {
-                    self.path(p);
+                    self.path(p, Namespace::Callable);
                 }
                 drops.iter_mut().for_each(|n| self.name(n));
             }
@@ -648,7 +795,7 @@ impl Cx<'_> {
             Pat::Wild | Pat::Lit(_) | Pat::Range(..) => {}
             Pat::Bind(n) => self.bind(n),
             Pat::Ctor { path, fields } => {
-                self.path(path);
+                self.path(path, Namespace::Type);
                 for (_, p) in fields.iter_mut().flat_map(|(fs, _)| fs.iter_mut()) {
                     self.pat(p);
                 }
@@ -678,7 +825,7 @@ impl Cx<'_> {
         match p {
             Pat::Bind(n) => self.name(n),
             Pat::Ctor { path, fields } => {
-                self.path(path);
+                self.path(path, Namespace::Type);
                 for (_, p) in fields.iter_mut().flat_map(|(fs, _)| fs.iter_mut()) {
                     self.rename_bound(p);
                 }
@@ -737,7 +884,7 @@ impl Cx<'_> {
                 decreases,
                 body,
             } => self.scoped(|cx| {
-                let new = cx.fresh(label);
+                let new = cx.fresh(label).spelling(label);
                 cx.labels
                     .last_mut()
                     .expect("a scope")
@@ -893,6 +1040,117 @@ fn main(cap io: Io) -> Unit {
         let (a, b) = (hashes(BASE), hashes(&changed));
         assert_ne!(a[0], b[0]);
         assert_ne!(a[1], b[1], "main names sq by its hash");
+    }
+
+    #[test]
+    fn callable_and_type_declarations_keep_separate_identities() {
+        let src = "module m
+
+fn Entry() -> i64 {
+    ret 1
+}
+
+record Entry { value: i64 }
+
+fn read() -> i64 {
+    let result: i64 = Entry()
+    ret result
+}
+
+fn field(let entry: Entry) -> i64 {
+    ret 0
+}
+";
+        let (m, diags) = crate::parse("t.yir", src);
+        assert!(diags.is_empty(), "{diags:?}");
+        let mut m = m.unwrap();
+        let before = hash_module(&m);
+        assert_ne!(before[0].review_key(), before[1].review_key());
+        assert_eq!(before[2].refs, [0]);
+        assert_eq!(before[3].refs, [1]);
+        m.items.swap(0, 1);
+        let reordered = hash_module(&m);
+        assert_eq!(before[2].identity, reordered[2].identity);
+        assert_eq!(before[3].identity, reordered[3].identity);
+        let edited = hashes(&src.replace("ret 1", "ret 2"));
+        assert_ne!(before[2].identity.to_string(), edited[2].2);
+        assert_eq!(before[3].identity.to_string(), edited[3].2);
+    }
+
+    #[test]
+    fn written_binding_and_local_identities_are_distinct() {
+        let src = "module m
+
+fn sample(let input: i64) -> i64 {
+    let result: i64 = 42
+    ret result
+}
+";
+        let (m, diags) = crate::parse("t.yir", src);
+        assert!(diags.is_empty(), "{diags:?}");
+        let mut m = m.unwrap();
+        let ItemKind::Fn(f) = &mut m.items[0].kind else {
+            panic!("expected a function");
+        };
+        // Lowered Yan can carry quoted names that the Core text reader cannot spell.
+        let Param::Value { name, .. } = &mut f.params[0] else {
+            panic!("expected a value parameter");
+        };
+        *name = "%0".into();
+        let st = f.body.as_mut().unwrap().stmts.last_mut().unwrap();
+        let StmtKind::Ret(Atom::Name(name, _)) = &mut st.kind else {
+            panic!("expected a reference");
+        };
+        *name = "%0".into();
+        let from_parameter = hash_module(&m);
+        let ItemKind::Fn(f) = &mut m.items[0].kind else {
+            unreachable!();
+        };
+        let StmtKind::Ret(Atom::Name(name, _)) = &mut f.body.as_mut().unwrap().stmts[1].kind else {
+            unreachable!();
+        };
+        *name = "result".into();
+        let from_local = hash_module(&m);
+        assert_eq!(from_parameter[0].names, from_local[0].names);
+        assert_ne!(from_parameter[0].identity, from_local[0].identity);
+
+        // No positional identity shares this written name.
+        let ItemKind::Fn(f) = &mut m.items[0].kind else {
+            unreachable!();
+        };
+        let Param::Value { name, .. } = &mut f.params[0] else {
+            unreachable!();
+        };
+        *name = "%7".into();
+        let StmtKind::Ret(Atom::Name(name, _)) = &mut f.body.as_mut().unwrap().stmts[1].kind else {
+            unreachable!();
+        };
+        *name = "%7".into();
+        let expected = "fn sample(let %7: i64) -> i64 {\n    let %0: i64 = 42\n    ret %7\n}\n";
+        assert_eq!(hash_module(&m)[0].identity.group, digest(expected, None));
+    }
+
+    #[test]
+    fn ordinary_canonical_hash_text_is_unchanged() {
+        let m = crate::parse("t.yir", BASE).0.unwrap();
+        let h = hash_module(&m);
+        let sq = "fn sq(let x: i64) -> i64 {
+    let %0: i64 = mul_i64(let x, let x)
+    ret %0
+}
+";
+        let main = |sq_hash| {
+            format!(
+                "fn main(cap io: Io) -> Unit {{\n    let %0: i64 = {sq_hash}(let 3)\n    ret ()\n}}\n"
+            )
+        };
+        for (salt, sq_hash, main_hash) in [
+            (None, h[0].identity, h[1].identity),
+            (Some(SALT), h[0].salted, h[1].salted),
+        ] {
+            assert_eq!(sq_hash.group, digest(sq, salt));
+            assert_eq!(main_hash.group, digest(&main(sq_hash), salt));
+        }
     }
 
     #[test]
