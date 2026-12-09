@@ -770,6 +770,53 @@ pub(crate) fn write_examples(
 
 /// The sweep seeds of a test are a function of its hash and an index, the same on every
 /// machine (RFC 0070 D3).
+type PropertyResult = (Result<bool, Stop>, Vec<(String, u64)>, Option<String>);
+
+fn finish_property(
+    root: &Path,
+    file: &Path,
+    p: yan_interp::Prop,
+) -> Result<PropertyResult, String> {
+    if matches!(p.result, Err(Stop::Limit(_))) {
+        return Ok((p.result, p.fired, None));
+    }
+    if !matches!(p.result, Err(Stop::Unsupported(_))) {
+        let failed = !p.choices.is_empty() || p.gave_up;
+        let keep = if failed { &p.choices } else { &p.best };
+        let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
+        write_examples(root, file, keep)?;
+    }
+    if p.gave_up {
+        Ok((Ok(false), p.fired, None))
+    } else {
+        let witness = (!p.args.is_empty()).then(|| p.args.join(", "));
+        Ok((p.result, p.fired, witness))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn property_limits_preserve_saved_examples_and_budget_verdict() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = examples_file(temp.path(), "test");
+    write_examples(temp.path(), &file, Some(&[1])).unwrap();
+    for gave_up in [false, true] {
+        let p = yan_interp::Prop {
+            result: Err(Stop::Limit("steps")),
+            fired: vec![],
+            args: vec![],
+            choices: vec![],
+            cases: 0,
+            gave_up,
+            best: vec![],
+        };
+        let (result, _, witness) = finish_property(temp.path(), &file, p).unwrap();
+        assert!(matches!(result, Err(Stop::Limit("steps"))));
+        assert!(witness.is_none());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1\n");
+    }
+}
+
 fn derive_seed(test_hash: &str, index: u32) -> i128 {
     let mut h = blake3::Hasher::new();
     h.update(b"yan sim seed 1\0");
@@ -1441,20 +1488,9 @@ fn run_all(
                                     n,
                                     &read_examples(root, &file, &mut seed_bytes)?,
                                 );
-                                if !matches!(p.result, Err(Stop::Unsupported(_))) {
-                                    let failed = !p.choices.is_empty() || p.gave_up;
-                                    let keep = if failed { &p.choices } else { &p.best };
-                                    let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
-                                    write_examples(root, &file, keep)?;
-                                }
-                                if p.gave_up {
-                                    counterexample = None;
-                                    (Ok(false), p.fired, Vec::new())
-                                } else {
-                                    counterexample =
-                                        (!p.args.is_empty()).then(|| p.args.join(", "));
-                                    (p.result, p.fired, Vec::new())
-                                }
+                                let (result, fired, witness) = finish_property(root, &file, p)?;
+                                counterexample = witness;
+                                (result, fired, Vec::new())
                             }
                             None => {
                                 let t = yan_interp::test_sim(

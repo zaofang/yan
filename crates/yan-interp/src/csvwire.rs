@@ -455,7 +455,7 @@ fn schema(s: &str) -> S {
     sc
 }
 
-fn parse(src: &str, delim: &str, sc: &str) -> Result<Value, Value> {
+fn parse(src: &str, delim: &str, sc: &str, heap: usize) -> crate::R<Result<Value, Value>> {
     let sc = schema(sc);
     let cx = Cx { def: &sc["def"] };
     let lim = Limits::default();
@@ -471,47 +471,68 @@ fn parse(src: &str, delim: &str, sc: &str) -> Result<Value, Value> {
         )
     };
     let Some(d) = delimiter(delim).filter(|c| !matches!(c, '"' | '\r' | '\n')) else {
-        return Err(top(Why::Syntax(
+        return Ok(Err(top(Why::Syntax(
             "the delimiter is one character other than a quote or a line break".into(),
-        )));
+        ))));
     };
     if src.len() > lim.bytes {
-        return Err(top(Why::Limit));
+        return Ok(Err(top(Why::Limit)));
     }
-    let rows = csv::parse_cells_bounded(src, d, lim.len, lim.bytes).map_err(|e| {
-        let why = match e.reason {
-            Kernel::Limit => return top(Why::Limit),
-            Kernel::Syntax(m) => Why::Syntax(m.into()),
-            Kernel::Ragged { expected, found } => {
-                Why::Syntax(format!("row has {found} fields, expected {expected}"))
-            }
-            Kernel::Delimiter => Why::Syntax("invalid delimiter".into()),
-        };
-        error(
-            src,
-            Fail {
-                at: e.at,
-                row: e.row,
-                column: String::new(),
-                why,
-            },
-        )
-    })?;
+    // Leave room for growth within the parser's String and Vec buffers. The wire's
+    // input and collection limits still apply independently to the document.
+    let storage = csv::wire_storage_bound(src.len()).min(heap / 4);
+    let rows = match csv::parse_cells_with_storage(src, d, lim.len, storage) {
+        Ok(rows) => rows,
+        Err(e) => {
+            let why = match e.reason {
+                Kernel::Storage => return Err(crate::Stop::Limit("heap")),
+                Kernel::Limit => return Ok(Err(top(Why::Limit))),
+                Kernel::Syntax(m) => Why::Syntax(m.into()),
+                Kernel::Ragged { expected, found } => {
+                    Why::Syntax(format!("row has {found} fields, expected {expected}"))
+                }
+                Kernel::Delimiter => Why::Syntax("invalid delimiter".into()),
+            };
+            return Ok(Err(error(
+                src,
+                Fail {
+                    at: e.at,
+                    row: e.row,
+                    column: String::new(),
+                    why,
+                },
+            )));
+        }
+    };
     if rows.is_empty() {
-        return Err(top(Why::Header("missing header".into())));
+        return Ok(Err(top(Why::Header("missing header".into()))));
     }
 
-    cx.decode(&rows).map_err(|f| error(src, f))
+    Ok(cx.decode(&rows).map_err(|f| error(src, f)))
+}
+
+#[cfg(test)]
+#[test]
+fn csv_input_bytes_and_vm_heap_are_separate_limits() {
+    let input = "a\n".to_owned() + &"x\n".repeat(300_000);
+    let schema = r#"{"root":"P","def":{"rec":[{"n":"a","t":"str"}]}}"#;
+    assert!(matches!(
+        parse(&input, ",", schema, 16 << 20),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(
+        matches!(parse(&input, ",", schema, usize::MAX), Ok(Ok(List(rows))) if rows.len() == 300_000)
+    );
 }
 
 pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     (
         yan_std::registry::id::STD_CSV_PARSE,
-        Bind::Fallible(|a| {
+        Bind::CapFallible(|it, a| {
             let [Str(src), Str(d), Str(sc)] = a else {
                 return bad_args(yan_std::registry::id::STD_CSV_PARSE);
             };
-            Ok(parse(src, d, sc))
+            parse(src, d, sc, it.remaining_heap())
         }),
     ),
     (

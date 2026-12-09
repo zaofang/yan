@@ -2,7 +2,7 @@
 //! node pair from the seed, plus the listed cuts.
 
 use super::{Interp, Key, R, Value};
-use crate::time::{mono_now, wait_until};
+use crate::time::mono_now;
 
 /// A call through `Remote` that crossed from `from` to `to`, until its reply arrives.
 pub(crate) struct Pending {
@@ -182,15 +182,18 @@ fn send(it: &mut Interp, from: usize, to: usize) -> R<Option<Value>> {
     let now = mono_now(it);
     let (delay, lost) = message(&f, from, to, k, now - f.epoch, &mut || it.budget_step())?;
     if delay > 0 {
-        let due = now + delay;
-        if it.deadline.is_some_and(|d| due > d) {
-            let d = it.deadline.expect("checked");
-            return wait_until(it, d).map(Some);
-        }
-        if let Some(c) = it.clocks.last_mut() {
-            *c += delay;
+        let due = now.saturating_add(delay);
+        if it.clocks.is_empty() {
+            crate::time::advance_to(it, due)?;
         } else {
-            crate::time::sleep_host(it, delay)?;
+            let until = crate::time::cut(it).map_or(due, |d| d.min(due));
+            if until < due {
+                return crate::time::wait_until(it, until).map(Some);
+            }
+            *it.clocks.last_mut().expect("virtual clock") = due;
+        }
+        if crate::time::cut(it).is_some_and(|cut| cut < due) {
+            return Ok(Some(crate::time::timeout(it)));
         }
     }
     Ok(lost.then(|| crate::sync::failure("Unreachable")))
@@ -209,6 +212,7 @@ pub(crate) fn sweep(it: &mut Interp) -> R<()> {
     let t = mono_now(it) - f.epoch;
     let mut down = Vec::new();
     for (id, c, owner) in std::mem::take(&mut it.monitors) {
+        it.budget_step()?;
         let home = it.actors[id].home;
         if owner != home && f.cut(owner, home, t, &mut || it.budget_step())? {
             down.push((id, c, owner));
@@ -345,4 +349,32 @@ fn seeded_partition_schedule_charges_each_window() {
         f.cut(0, 1, 100, stop),
         Err(crate::Stop::Limit("steps"))
     ));
+}
+
+#[cfg(test)]
+#[test]
+fn a_monitor_visit_is_charged_before_looking_up_its_actor() {
+    let mut out = std::io::sink();
+    let mut it = Interp::new(&mut out);
+    it.sim = Some(std::rc::Rc::new(Faults {
+        seed: 0,
+        epoch: 0,
+        nodes: 1,
+        drop: 0.0,
+        delay: 0,
+        partition: 0,
+        heal: 0,
+        cuts: vec![],
+    }));
+    it.monitors.push((0, 0, 0));
+    it.limits = Some((
+        crate::Limits {
+            steps: 0,
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    assert!(matches!(sweep(&mut it), Err(crate::Stop::Limit("steps"))));
 }

@@ -1,8 +1,10 @@
 //! std.proc: `Command`, `run` on the host or under `fake_proc` (RFC 0019 D11, D12).
 
+#[cfg(not(unix))]
 use std::io::Write as _;
 use std::process::Stdio;
 use std::rc::Rc;
+use yan_rt::proc_io::Collected;
 
 use yan_std::registry::{Id, id::*};
 
@@ -146,8 +148,8 @@ fn host_run(it: &Interp, cmd: &Value) -> crate::R<Result<Value, Value>> {
         c.current_dir(&**d);
     }
     let input = match field(cmd, INPUT) {
-        Value::Bytes(b) => b.to_vec(),
-        _ => Vec::new(),
+        Value::Bytes(b) => &b[..],
+        _ => &[],
     };
     if field(cmd, UNCONFINED) != &Value::Bool(true)
         && let Err(u) = yan_sandbox::confine(&mut c, &it.ceiling)
@@ -165,8 +167,12 @@ fn host_run(it: &Interp, cmd: &Value) -> crate::R<Result<Value, Value>> {
         };
         error(program, reason, e.to_string())
     };
-    match run_piped(&mut c, input, end) {
-        Ok(Some(out)) => {
+    let heap = it
+        .remaining_heap()
+        .checked_sub(1024)
+        .ok_or(crate::Stop::Limit("heap"))?;
+    match run_piped(&mut c, input, end, heap) {
+        Ok(Collected::Output(out)) => {
             it.check_host_time()?;
             Ok(Ok(output(
                 out.status.code(),
@@ -175,8 +181,9 @@ fn host_run(it: &Interp, cmd: &Value) -> crate::R<Result<Value, Value>> {
                 out.stderr,
             )))
         }
-        Ok(None) if end == host => Err(crate::Stop::Limit("time")),
-        Ok(None) => Ok(Err(timeout(it))),
+        Ok(Collected::Heap) => Err(crate::Stop::Limit("heap")),
+        Ok(Collected::Timeout) if end == host => Err(crate::Stop::Limit("time")),
+        Ok(Collected::Timeout) => Ok(Err(timeout(it))),
         Err(e) => Ok(Err(fail(e))),
     }
 }
@@ -185,56 +192,74 @@ fn host_run(it: &Interp, cmd: &Value) -> crate::R<Result<Value, Value>> {
 /// while a deadline can still require termination of the whole group.
 fn run_piped(
     cmd: &mut std::process::Command,
-    input: Vec<u8>,
+    input: &[u8],
     end: Option<std::time::Instant>,
-) -> std::io::Result<Option<std::process::Output>> {
-    if let Some(end) = end {
-        #[cfg(unix)]
-        return yan_rt::proc_io::output_until(cmd, &input, end);
-        #[cfg(not(unix))]
-        return if std::time::Instant::now() >= end {
-            Ok(None)
-        } else {
-            timed_threads(cmd.spawn()?, input, end)
+    heap: usize,
+) -> std::io::Result<Collected> {
+    #[cfg(unix)]
+    return yan_rt::proc_io::output_until(cmd, input, end, heap);
+    #[cfg(not(unix))]
+    {
+        if end.is_some_and(|end| std::time::Instant::now() >= end) {
+            return Ok(Collected::Timeout);
+        }
+        let Some(heap) = heap.checked_sub(input.len()) else {
+            return Ok(Collected::Heap);
         };
+        timed_threads(cmd.spawn()?, input.to_vec(), end, heap)
     }
-    let mut child = cmd.spawn()?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
-    let writer = std::thread::spawn(move || {
-        let _ = stdin.write_all(&input);
-    });
-    let out = child.wait_with_output()?;
-    let _ = writer.join();
-    Ok(Some(out))
 }
 
 #[cfg(not(unix))]
 fn timed_threads(
     mut child: std::process::Child,
     input: Vec<u8>,
-    end: std::time::Instant,
-) -> std::io::Result<Option<std::process::Output>> {
-    fn read(
-        mut r: impl std::io::Read + Send + 'static,
-    ) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
-        std::thread::spawn(move || {
+    end: Option<std::time::Instant>,
+    heap: usize,
+) -> std::io::Result<Collected> {
+    use std::sync::{Arc, Mutex};
+    let allowance = Arc::new(Mutex::new(Some(heap)));
+    let read = |mut r: Box<dyn std::io::Read + Send>| {
+        let allowance = allowance.clone();
+        std::thread::spawn(move || -> std::io::Result<Vec<u8>> {
             let mut out = Vec::new();
-            r.read_to_end(&mut out)?;
-            Ok(out)
+            let mut buf = [0; 8192];
+            loop {
+                let n = r.read(&mut buf)?;
+                if n == 0 {
+                    return Ok(out);
+                }
+                let mut budget = allowance.lock().expect("pipe budget");
+                if let Some(left) = &mut *budget
+                    && yan_rt::proc_io::append(&mut out, &buf[..n], left)?
+                {
+                    continue;
+                }
+                *budget = None;
+                return Ok(out);
+            }
         })
-    }
+    };
     let mut stdin = child.stdin.take().expect("piped stdin");
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(&input);
     });
-    let stdout = read(child.stdout.take().expect("piped stdout"));
-    let stderr = read(child.stderr.take().expect("piped stderr"));
+    let stdout = read(Box::new(child.stdout.take().expect("piped stdout")));
+    let stderr = read(Box::new(child.stderr.take().expect("piped stderr")));
     let status = loop {
-        let left = end.saturating_duration_since(std::time::Instant::now());
-        if left.is_zero() {
+        let tick = std::time::Duration::from_millis(1);
+        let left = end.map_or(tick, |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        let exhausted = allowance.lock().expect("pipe budget").is_none();
+        if exhausted || left.is_zero() {
             let _ = child.kill();
             let _ = child.wait();
-            return Ok(None);
+            return Ok(if exhausted {
+                Collected::Heap
+            } else {
+                Collected::Timeout
+            });
         }
         if writer.is_finished()
             && stdout.is_finished()
@@ -243,10 +268,10 @@ fn timed_threads(
         {
             break status;
         }
-        std::thread::sleep(left.min(std::time::Duration::from_millis(1)));
+        std::thread::sleep(left.min(tick));
     };
     let _ = writer.join();
-    Ok(Some(std::process::Output {
+    Ok(Collected::Output(std::process::Output {
         status,
         stdout: stdout
             .join()
@@ -487,11 +512,10 @@ fn piped_process_uses_the_host_deadline() {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let end = Instant::now() + Duration::from_millis(30);
-    assert!(
-        run_piped(&mut cmd, Vec::new(), Some(end))
-            .unwrap()
-            .is_none()
-    );
+    assert!(matches!(
+        run_piped(&mut cmd, &[], Some(end), usize::MAX).unwrap(),
+        Collected::Timeout
+    ));
 }
 
 #[cfg(all(test, unix))]
@@ -502,9 +526,9 @@ fn piped_process_waits_for_status_and_collects_output() {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    let out = run_piped(&mut cmd, b"abc".to_vec(), Some(end))
-        .unwrap()
-        .unwrap();
+    let Collected::Output(out) = run_piped(&mut cmd, b"abc", Some(end), usize::MAX).unwrap() else {
+        panic!("child did not complete");
+    };
     assert!(out.status.success());
     assert_eq!(out.stdout, b"abc");
     assert!(out.stderr.is_empty());

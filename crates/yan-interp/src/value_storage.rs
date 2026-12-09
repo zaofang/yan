@@ -18,6 +18,14 @@ pub(crate) fn slice(xs: &[Value], left: &mut usize) -> R<usize> {
 }
 
 pub(crate) fn value(v: &Value, left: &mut usize, shared: bool) -> R<()> {
+    measure(v, left, shared, false)
+}
+
+pub(crate) fn display(v: &Value, left: &mut usize) -> R<()> {
+    measure(v, left, true, true)
+}
+
+fn measure(v: &Value, left: &mut usize, shared: bool, display: bool) -> R<()> {
     let mut todo = vec![v];
     while let Some(v) = todo.pop() {
         macro_rules! children {
@@ -69,6 +77,8 @@ pub(crate) fn value(v: &Value, left: &mut usize, shared: bool) -> R<()> {
                 }
             }
             Value::Dyn(_, v) => children!(1, size_of::<Value>(), [v.as_ref()]),
+            Value::Secret(_) if display => take(left, "Secret(***)".len(), 1)?,
+            Value::Closure(_) if display => take(left, "<function>".len(), 1)?,
             Value::Secret(v) if shared => children!(1, size_of::<Value>(), [v.as_ref()]),
             Value::View(run) if shared => {
                 children!(run.items.len(), size_of::<Value>(), run.items.iter())

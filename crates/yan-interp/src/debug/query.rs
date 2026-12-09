@@ -10,8 +10,8 @@ use std::collections::{HashSet, VecDeque};
 
 use serde_json::{Map, Value as J, json};
 
-use super::expr::{self, Expr};
-use super::{Db, Def, DefKind, Dep, is_cap, show};
+use super::expr::{self, Expr, HEAP_LIMIT, charge};
+use super::{Db, DefKind, Dep, is_cap, show};
 use crate::Value;
 
 /// Which reaches of a line a location names.
@@ -278,19 +278,21 @@ impl Db {
     }
 
     /// The steps a position names.
-    fn steps_at(&self, p: &Pos) -> Result<Vec<u32>, String> {
+    fn steps_at(&self, p: &Pos, left: &mut usize) -> Result<Vec<u32>, String> {
         match p {
-            Pos::Step(n) if (*n as usize) < self.steps.len() => Ok(vec![*n]),
+            Pos::Step(n) if (*n as usize) < self.steps.len() => {
+                charge(left, 4)?;
+                Ok(vec![*n])
+            }
             Pos::Step(n) => Err(format!(
                 "@{n}: the run has {} steps (@0 to @{})",
                 self.steps.len(),
                 self.steps.len().saturating_sub(1)
             )),
             Pos::Loc(loc) => {
-                let all: Vec<u32> = (0..self.steps.len() as u32)
-                    .filter(|&s| self.matches(s, loc))
-                    .collect();
-                if all.is_empty() {
+                let hits = || (0..self.steps.len() as u32).filter(|&s| self.matches(s, loc));
+                let count = hits().count();
+                if count == 0 {
                     let file = loc
                         .file
                         .as_deref()
@@ -301,11 +303,22 @@ impl Db {
                     ));
                 }
                 Ok(match loc.hit {
-                    Hit::All => all,
-                    Hit::Last => vec![*all.last().expect("not empty")],
-                    Hit::Nth(n) => vec![*all.get(n - 1).ok_or_else(|| {
-                        format!("line {} is reached {} times, not {n}", loc.line, all.len())
-                    })?],
+                    Hit::All => {
+                        charge(left, count.saturating_mul(4))?;
+                        let mut all = Vec::with_capacity(count);
+                        all.extend(hits());
+                        all
+                    }
+                    Hit::Last => {
+                        charge(left, 4)?;
+                        vec![hits().next_back().expect("not empty")]
+                    }
+                    Hit::Nth(n) => {
+                        charge(left, 4)?;
+                        vec![hits().nth(n - 1).ok_or_else(|| {
+                            format!("line {} is reached {count} times, not {n}", loc.line)
+                        })?]
+                    }
                 })
             }
         }
@@ -313,41 +326,45 @@ impl Db {
 
     /// The one step a position names: the first, unless it names a hit.
     pub fn step_at(&self, p: &Pos) -> Result<u32, String> {
-        Ok(self.steps_at(p)?[0])
+        self.step_at_bounded(p, &mut { usize::MAX })
+    }
+
+    fn step_at_bounded(&self, p: &Pos, left: &mut usize) -> Result<u32, String> {
+        if let Pos::Loc(loc) = p
+            && loc.hit == Hit::All
+            && let Some(s) = (0..self.steps.len() as u32).find(|&s| self.matches(s, loc))
+        {
+            return Ok(s);
+        }
+        Ok(self.steps_at(p, left)?[0])
     }
 
     /// The def of variable `name` in frame `f` before step `s`.
     fn var(&self, f: u32, s: u32, name: &str) -> Option<u32> {
         let fr = &self.frames[f as usize];
         let code = &self.codes[fr.code as usize];
-        let regs: Vec<u32> = code
-            .names
-            .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, r)| *r)
-            .collect();
-        if regs.is_empty() {
-            return None;
-        }
         let end = fr.defs.partition_point(|&d| self.defs[d as usize].step < s);
-        fr.defs[..end]
-            .iter()
-            .rev()
-            .copied()
-            .find(|&d| regs.contains(&self.defs[d as usize].reg))
+        fr.defs[..end].iter().rev().copied().find(|&d| {
+            code.names
+                .iter()
+                .any(|(n, r)| n == name && *r == self.defs[d as usize].reg)
+        })
     }
 
     /// Evaluate `e` in frame `f` before step `s`.
-    fn eval(&self, f: u32, s: u32, e: &Expr) -> Result<Value, String> {
-        expr::eval(e, &|n| {
-            self.var(f, s, n)
-                .map(|d| self.defs[d as usize].value.clone())
-        })
+    fn eval(&self, f: u32, s: u32, e: &Expr, left: &mut usize) -> Result<Value, String> {
+        expr::eval(
+            e,
+            &|n| self.var(f, s, n).map(|d| &self.defs[d as usize].value),
+            left,
+        )
     }
 
     /// Evaluate a debugger expression in frame `f` before step `s`, shown.
     pub fn eval_text(&self, f: u32, s: u32, text: &str) -> Result<String, String> {
-        Ok(show(&self.eval(f, s, &expr::parse(text)?)?))
+        Ok(show(
+            &self.eval(f, s, &expr::parse(text)?, &mut { usize::MAX })?,
+        ))
     }
 
     /// The frames live at step `s`, innermost first, each at the op it is running.
@@ -554,14 +571,16 @@ impl Db {
 
     /// Answer a query within the host's remaining heap allowance.
     pub fn answer_with_heap(&self, q: &Query, heap: usize) -> Result<Answer, String> {
+        let mut left = heap;
+        charge(&mut left, 512)?;
         let mut a = match q {
-            Query::At(p, e) => self.answer_at(p, e)?,
-            Query::Why(p, e) => self.answer_why(p, e, heap)?,
-            Query::LastWrite(p, e) => self.answer_last_write(p, e)?,
+            Query::At(p, e) => self.answer_at(p, e, &mut left)?,
+            Query::Why(p, e) => self.answer_why(p, e, left)?,
+            Query::LastWrite(p, e) => self.answer_last_write(p, e, &mut left)?,
             Query::Move(m, p) => {
-                let from = self.step_at(p)?;
+                let from = self.step_at_bounded(p, &mut left)?;
                 let to = self.motion(*m, from);
-                self.answer_state(m.name(), from, to)
+                self.answer_state_bounded(m.name(), from, to, &mut left)?
             }
             Query::Diverge(_) => return Err("`diverge` compares two runs".into()),
         };
@@ -571,12 +590,24 @@ impl Db {
 
     /// Where the cursor is: the statement, the stack and the variables of its frame.
     pub fn answer_state(&self, query: &str, from: u32, to: Option<u32>) -> Answer {
+        self.answer_state_bounded(query, from, to, &mut { usize::MAX })
+            .expect("unlimited answer")
+    }
+
+    fn answer_state_bounded(
+        &self,
+        query: &str,
+        from: u32,
+        to: Option<u32>,
+        left: &mut usize,
+    ) -> Result<Answer, String> {
         let Some(s) = to else {
             let end = if matches!(query, "back" | "back_into") {
                 "start"
             } else {
                 "end"
             };
+            self.charge_end(left)?;
             let mut a = Answer::new(
                 query,
                 format!(
@@ -586,9 +617,16 @@ impl Db {
             );
             a.set("from", json!(from));
             a.set("end", json!(self.end.render()));
-            return a;
+            return Ok(a);
         };
         let st = self.steps[s as usize];
+        let mut at = Some(s);
+        let mut frame = Some(st.frame);
+        while let (Some(fr), Some(step)) = (frame, at) {
+            self.charge_at(step, 4, left)?;
+            at = self.frames[fr as usize].call;
+            frame = self.frames[fr as usize].parent;
+        }
         let stack = self.stack(s);
         let mut title = format!("@{s} {} in {}", self.at(s), self.func(st.frame));
         for f in &stack[1..] {
@@ -611,17 +649,73 @@ impl Db {
             ),
         );
         a.key = "locals";
-        a.items = self
-            .locals(st.frame, s)
-            .into_iter()
-            .map(|(n, v)| (json!({"name": n, "value": v}), format!("  {n} = {v}")))
-            .collect();
-        a
+        let code = &self.codes[self.frames[st.frame as usize].code as usize];
+        let mut seen = HashSet::new();
+        for (n, _) in &code.names {
+            if super::is_temp(n) || seen.contains(n.as_str()) {
+                continue;
+            }
+            charge(left, 4 * std::mem::size_of::<&str>())?;
+            seen.insert(n.as_str());
+            let Some(d) = self.var(st.frame, s, n) else {
+                continue;
+            };
+            let v = &self.defs[d as usize].value;
+            if !is_cap(v) {
+                charge(left, 512usize.saturating_add(2 * n.len()))?;
+                let v = query_show(v, 2, left)?;
+                a.items
+                    .push((json!({"name": n, "value": v}), format!("  {n} = {v}")));
+            }
+        }
+        Ok(a)
     }
 
-    fn answer_at(&self, p: &Pos, text: &str) -> Result<Answer, String> {
+    fn charge_at(&self, s: u32, copies: usize, left: &mut usize) -> Result<(), String> {
+        let st = self.steps[s as usize];
+        let width = self
+            .file(st.code)
+            .len()
+            .saturating_add(self.func(st.frame).len())
+            .saturating_add(64);
+        charge(left, 512usize.saturating_add(width.saturating_mul(copies)))
+    }
+
+    fn charge_end(&self, left: &mut usize) -> Result<(), String> {
+        let len = match &self.end {
+            super::End::Failed(s) | super::End::Panicked(s) | super::End::Unsupported(s) => s.len(),
+            _ => 0,
+        };
+        charge(left, len.saturating_mul(8).saturating_add(256))
+    }
+
+    fn charge_def(&self, d: u32, left: &mut usize) -> Result<(), String> {
+        let def = &self.defs[d as usize];
+        self.charge_at(def.step, 3, left)?;
+        let code = self.frames[def.frame as usize].code;
+        let name = self.name(code, def.reg).map_or(0, str::len);
+        let cap = def.cap.map_or(0, |c| {
+            let c = &self.caps[c as usize];
+            c.task
+                .len()
+                .saturating_add(c.capability.len())
+                .saturating_add(c.op.len())
+        });
+        charge(left, name.saturating_add(cap).saturating_mul(4))?;
+        let _ = query_show(&def.value, 4, left)?;
+        Ok(())
+    }
+
+    fn answer_at(&self, p: &Pos, text: &str, left: &mut usize) -> Result<Answer, String> {
+        charge(left, text.len().saturating_mul(8))?;
+        if let Pos::Loc(loc) = p {
+            charge(
+                left,
+                loc.file.as_deref().map_or(0, str::len).saturating_mul(4),
+            )?;
+        }
         let e = expr::parse(text)?;
-        let steps = self.steps_at(p)?;
+        let steps = self.steps_at(p, left)?;
         let mut a = Answer::new(
             "at",
             format!("{text} at {} ({} hits)", pos_text(p), steps.len()),
@@ -630,7 +724,16 @@ impl Db {
         a.key = "hits";
         for (k, s) in steps.iter().enumerate() {
             let f = self.steps[*s as usize].frame;
-            let v = self.eval(f, *s, &e).map(|v| show(&v));
+            self.charge_at(*s, 3, left)?;
+            charge(left, text.len())?;
+            let v = match self.eval(f, *s, &e, left) {
+                Ok(v) => Ok(query_show(&v, 3, left)?),
+                Err(e) if e == HEAP_LIMIT => return Err(e),
+                Err(e) => {
+                    charge(left, e.len().saturating_mul(3))?;
+                    Err(e)
+                }
+            };
             let shown = v.clone().unwrap_or_else(|e| format!("<{e}>"));
             let mut j = json!({"hit": k + 1, "step": s, "at": self.at(*s), "fn": self.func(f)});
             match v {
@@ -654,12 +757,13 @@ impl Db {
         // Bound construction as well as rendering. Keep the full depth in JSON.
         const MAX_BYTES: usize = 1 << 20;
         let mut left = MAX_BYTES.min(heap);
-        why_charge(&mut left, text.len())?;
+        why_charge(&mut left, text.len().saturating_mul(8))?;
         let e = expr::parse(text)?;
-        let s = self.step_at(p)?;
+        let s = self.step_at_bounded(p, &mut left)?;
+        self.charge_at(s, 4, &mut left)?;
         let f = self.steps[s as usize].frame;
-        let value = crate::bounded_display(&self.eval(f, s, &e)?, &mut left, show)
-            .map_err(|_| WHY_LIMIT.to_owned())?;
+        let value = self.eval(f, s, &e, &mut left)?;
+        let value = query_show(&value, 3, &mut left)?;
         let mut names = Vec::new();
         expr::names(&e, &mut names);
         let mut a = Answer::new(
@@ -705,8 +809,7 @@ impl Db {
                     }
                 }
             }
-            crate::check_display(&self.defs[d as usize].value, left / 4)
-                .map_err(|_| WHY_LIMIT.to_owned())?;
+            self.charge_def(d, &mut left)?;
             let mut j = self.def_json(d);
             j["depth"] = json!(depth);
             j["from"] = json!(from);
@@ -740,56 +843,61 @@ impl Db {
         Ok(a)
     }
 
-    fn answer_last_write(&self, p: &Pos, text: &str) -> Result<Answer, String> {
+    fn answer_last_write(&self, p: &Pos, text: &str, left: &mut usize) -> Result<Answer, String> {
+        charge(left, text.len().saturating_mul(8))?;
         let e = expr::parse(text)?;
         let root = place_root(&e).ok_or_else(|| {
             format!("`{text}` is not a place: a variable with `.field` and `[index]` projections")
         })?;
-        let s = self.step_at(p)?;
+        let s = self.step_at_bounded(p, left)?;
+        self.charge_at(s, 4, left)?;
         let f = self.steps[s as usize].frame;
-        let value = self.eval(f, s, &e)?;
+        let value = self.eval(f, s, &e, left)?;
         let code = &self.codes[self.frames[f as usize].code as usize];
-        let regs: Vec<u32> = code
-            .names
-            .iter()
-            .filter(|(n, _)| n == root)
-            .map(|(_, r)| *r)
-            .collect();
         let fr = &self.frames[f as usize];
         let end = fr.defs.partition_point(|&d| self.defs[d as usize].step < s);
-        let writes: Vec<u32> = fr.defs[..end]
-            .iter()
-            .copied()
-            .filter(|&d| regs.contains(&self.defs[d as usize].reg))
-            .collect();
+        let writes = fr.defs[..end].iter().rev().copied().filter(|&d| {
+            code.names
+                .iter()
+                .any(|(n, r)| n == root && *r == self.defs[d as usize].reg)
+        });
         // The place's value after each write to its root; the last write is the one that last
-        // changed it.
-        let project = |d: u32| {
-            let def: &Def = &self.defs[d as usize];
-            expr::eval(&e, &|n| {
+        // changed it. A projection that was invalid at an earlier write has no value.
+        let project = |d: u32, left: &mut usize| match expr::eval(
+            &e,
+            &|n| {
                 if n == root {
-                    Some(def.value.clone())
+                    Some(&self.defs[d as usize].value)
                 } else {
-                    self.var(f, s, n)
-                        .map(|x| self.defs[x as usize].value.clone())
+                    self.var(f, s, n).map(|x| &self.defs[x as usize].value)
                 }
-            })
-            .ok()
+            },
+            left,
+        ) {
+            Ok(v) => Ok(Some(v)),
+            Err(e) if e == HEAP_LIMIT => Err(e),
+            Err(_) => Ok(None),
         };
         let mut last = None;
-        for (k, &d) in writes.iter().enumerate().rev() {
-            if k == 0 || project(writes[k - 1]) != project(d) {
-                last = Some((d, (k > 0).then(|| writes[k - 1])));
-                break;
+        let mut writes = writes.peekable();
+        while let Some(d) = writes.next() {
+            let before = writes.peek().copied();
+            if let Some(prev) = before
+                && project(prev, left)? == project(d, left)?
+            {
+                continue;
             }
+            last = Some((d, before));
+            break;
         }
-        let shown = show(&value);
+        let shown = query_show(&value, 3, left)?;
         let mut a = Answer::new("last_write", String::new());
         self.head_at(&mut a, s);
         a.set("place", json!(text));
         a.set("value", json!(shown));
         match last {
             Some((d, before)) => {
+                self.charge_def(d, left)?;
                 let ds = self.defs[d as usize].step;
                 a.title = format!(
                     "{text} = {shown} at @{s} {}; last written at @{ds} {} in {}: {}",
@@ -799,9 +907,12 @@ impl Db {
                     self.what(d)
                 );
                 let mut j = self.def_json(d);
-                if let Some(b) = before.and_then(project) {
-                    j["before"] = json!(show(&b));
-                    a.title += &format!(" (was {})", show(&b));
+                if let Some(prev) = before
+                    && let Some(b) = project(prev, left)?
+                {
+                    let b = query_show(&b, 3, left)?;
+                    j["before"] = json!(b);
+                    a.title += &format!(" (was {b})");
                 }
                 a.set("write", j);
             }
@@ -814,6 +925,13 @@ impl Db {
         }
         Ok(a)
     }
+}
+
+fn query_show(v: &Value, copies: usize, left: &mut usize) -> Result<String, String> {
+    crate::check_display(v, *left / copies).map_err(|_| HEAP_LIMIT.to_owned())?;
+    let shown = show(v);
+    charge(left, shown.len().saturating_mul(copies))?;
+    Ok(shown)
 }
 
 /// The variable a place expression projects from.
@@ -842,28 +960,46 @@ fn pos_text(p: &Pos) -> String {
 
 /// The named writes of a run, as (function, variable, value), in order: what two runs of one
 /// trace are compared by.
-fn named_writes(db: &Db) -> Vec<(u32, String, String, String)> {
-    (0..db.defs.len() as u32)
-        .filter_map(|d| {
-            let def = &db.defs[d as usize];
-            let code = db.frames[def.frame as usize].code;
-            let name = db.name(code, def.reg)?;
-            (!is_cap(&def.value)).then(|| {
-                (
-                    d,
-                    db.func(def.frame).to_owned(),
-                    name.to_owned(),
-                    show(&def.value),
-                )
-            })
-        })
-        .collect()
+type NamedWrite = (u32, String, String, String);
+
+fn named_writes(db: &Db, left: &mut usize) -> Result<Vec<NamedWrite>, String> {
+    let mut writes = Vec::new();
+    for (d, def) in db.defs.iter().enumerate() {
+        let code = db.frames[def.frame as usize].code;
+        let Some(name) = db.name(code, def.reg) else {
+            continue;
+        };
+        if is_cap(&def.value) {
+            continue;
+        }
+        let func = db.func(def.frame);
+        charge(
+            left,
+            name.len()
+                .saturating_add(func.len())
+                .saturating_add(2 * std::mem::size_of::<NamedWrite>()),
+        )?;
+        writes.push((
+            d as u32,
+            func.to_owned(),
+            name.to_owned(),
+            query_show(&def.value, 1, left)?,
+        ));
+    }
+    Ok(writes)
 }
 
-/// `diverge(trace, rev)`: the first named write where the run of `rev` (`b`) differs from the
-/// run of the program (`a`), both replaying one trace, and how each run ended.
+/// The first named write where the two runs differ, and how each run ended.
 pub fn diverge(a: &Db, b: &Db, rev: &str) -> Answer {
-    let (wa, wb) = (named_writes(a), named_writes(b));
+    diverge_with_heap(a, b, rev, usize::MAX).expect("unlimited answer")
+}
+
+/// Compare the runs within the host's remaining heap allowance.
+pub fn diverge_with_heap(a: &Db, b: &Db, rev: &str, mut left: usize) -> Result<Answer, String> {
+    charge(&mut left, rev.len().saturating_mul(4).saturating_add(1024))?;
+    a.charge_end(&mut left)?;
+    b.charge_end(&mut left)?;
+    let (wa, wb) = (named_writes(a, &mut left)?, named_writes(b, &mut left)?);
     let first = wa
         .iter()
         .zip(&wb)
@@ -903,6 +1039,12 @@ pub fn diverge(a: &Db, b: &Db, rev: &str) -> Answer {
                 .push((json!({"rev": eb}), format!("  {rev}: {eb}")));
         }
         Some(k) => {
+            if let Some((d, ..)) = wa.get(k) {
+                a.charge_def(*d, &mut left)?;
+            }
+            if let Some((d, ..)) = wb.get(k) {
+                b.charge_def(*d, &mut left)?;
+            }
             ans.set("diverged", json!(true));
             ans.set("write", json!(k));
             let (ja, ta) = side(a, &wa, k);
@@ -926,7 +1068,7 @@ pub fn diverge(a: &Db, b: &Db, rev: &str) -> Answer {
     }
     a.notes(&mut ans);
     b.notes(&mut ans);
-    ans
+    Ok(ans)
 }
 
 /// A live session over a record (R306): a cursor, breakpoints and the queries at the cursor.
@@ -979,7 +1121,7 @@ impl<'a> Session<'a> {
             "where" | "state" | "bt" => db.answer_state("state", self.cursor, Some(self.cursor)),
             "break" => {
                 let l = Loc::parse(rest)?;
-                db.steps_at(&Pos::Loc(l.clone()))?;
+                db.step_at(&Pos::Loc(l.clone()))?;
                 self.breaks.push(l);
                 Answer::new(
                     "break",

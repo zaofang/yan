@@ -454,6 +454,7 @@ impl<'m, 's> Runner<'m, 's> {
                 _ => None,
             })
             .ok_or_else(|| Stop::Unsupported(format!("no `fn {}` in the module", self.f)))?;
+        let (limits, heap_base) = (self.limits, self.heap_base);
         let mut g = Gen {
             m: self.m,
             meter: &mut || self.charge(),
@@ -465,12 +466,32 @@ impl<'m, 's> Runner<'m, 's> {
                 overrun: false,
             },
         };
-        let mut vals = Vec::new();
+        let arity = def
+            .params
+            .iter()
+            .filter(|p| matches!(p, Param::Value { .. }))
+            .count();
+        let mut left = limits.remaining_heap(heap_base);
+        crate::value_storage::take(&mut left, arity, std::mem::size_of::<Value>())?;
+        crate::value_storage::take(&mut left, arity, std::mem::size_of::<String>())?;
+        let mut vals = Vec::with_capacity(arity);
         args.clear();
+        args.reserve_exact(arity);
         for p in &def.params {
             if let Param::Value { name, ty, .. } = p {
                 let v = g.value(ty, 0)?;
-                args.push(format!("{name} = {}", prelude::show(&v, true)));
+                left = left.min(limits.remaining_heap(heap_base));
+                let shown = crate::bounded_display(&v, &mut left, |v| prelude::show(v, true))?;
+                crate::value_storage::take(
+                    &mut left,
+                    shown.len().saturating_add(name.len()).saturating_add(3),
+                    1,
+                )?;
+                let mut arg = String::with_capacity(name.len() + 3 + shown.len());
+                arg.push_str(name);
+                arg.push_str(" = ");
+                arg.push_str(&shown);
+                args.push(arg);
                 vals.push(v);
             }
         }
@@ -481,6 +502,7 @@ impl<'m, 's> Runner<'m, 's> {
             ..
         } = g.src;
         self.bounds = bounds;
+        self.check_generation_heap()?;
         Ok((!overrun).then_some((vals, drawn)))
     }
 
@@ -489,15 +511,20 @@ impl<'m, 's> Runner<'m, 's> {
             return Err(Stop::Limit(l));
         }
         self.limits.check_time()?;
-        if yan_rt::heap::live().saturating_sub(self.heap_base) > self.limits.heap {
-            return Err(Stop::Limit("heap"));
-        }
+        self.check_generation_heap()?;
         self.limits.steps = self
             .limits
             .steps
             .checked_sub(1)
             .ok_or(Stop::Limit("steps"))?;
         *self.spent += 1;
+        Ok(())
+    }
+
+    fn check_generation_heap(&self) -> R<()> {
+        if yan_rt::heap::live().saturating_sub(self.heap_base) > self.limits.heap {
+            return Err(Stop::Limit("heap"));
+        }
         Ok(())
     }
 
@@ -1000,4 +1027,23 @@ fn property_cases_draw_from_one_step_allowance() {
     assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Pass);
     assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("steps"));
     assert_eq!(spent, 1);
+}
+
+#[cfg(test)]
+#[test]
+fn property_arguments_fit_the_heap_before_invoking_the_body() {
+    let m = crate::selftest::checked_module("fn check(let x: Unit) -> Unit {\n ret ()\n}\n");
+    let mut spent = 0;
+    let mut runner = Runner::new(
+        &m,
+        "check",
+        Limits {
+            heap: 1,
+            ..Limits::default()
+        },
+        &mut spent,
+        None,
+    )
+    .unwrap();
+    assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("heap"));
 }
