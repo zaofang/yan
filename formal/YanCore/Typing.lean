@@ -1011,7 +1011,8 @@ end
 /-- `f` may copy a view: one its body makes or a parameter of view type. `YanCore.Ref` reads a
 copy of a view as the string it held (only a view `let` records an entry), while 4.5 has the copy
 borrow what the view borrows, so `Block.vsrcOk` does not follow copies, and a function that may
-make one keeps the strict rule (`Fn.cleanStrict`, #3133) until the copy carries the entry (#3134). -/
+make one keeps the strict rule (`Fn.cleanStrict`, #3133) until a copy carries the entry
+(#3134). -/
 def Fn.copiesView (p : Prog) (f : Fn) : Bool :=
   Block.copies (vkeys (Block.vlets p f.body) ++
     (f.params.filter (·.ty == tyName "StrView")).map (·.name)) f.body
@@ -1039,7 +1040,8 @@ reference; one that captures by reference goes only to a parameter its callee ke
 a function of the module, and its by-reference captures are named once among the call's
 arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
 def Module.clean (m : Module) : Bool :=
-  m.fns.all fun f => f.clean (Prog.ofModule m) && (!f.copiesView (Prog.ofModule m) || f.cleanStrict (Prog.ofModule m))
+  let p := Prog.ofModule m
+  m.fns.all fun f => f.clean p && (!f.copiesView p || f.cleanStrict p)
 
 /-! ### The caller's borrow (4.5 with 4.3)
 
