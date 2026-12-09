@@ -2079,6 +2079,21 @@ fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
                \x20       out: int = 5\n        return out\n    return 0\n\n\
                pub def main() uses io:\n    io.print(str(f(1)))\n";
     assert_eq!(run(src), "5\n");
+    // So do a `for` target and a lambda parameter of the same name, within their scope.
+    for body in [
+        "        for out in [5]:\n            return out\n        return 9\n",
+        "        g = lambda out: out + 4\n        return g(1) + out\n",
+    ] {
+        let src = format!(
+            "def f(p: int | None) -> int:\n    out = p\n    if out is not None:\n{body}\
+             \x20   return 0\n\npub def main() uses io:\n    io.print(str(f(1)))\n"
+        );
+        assert_eq!(
+            run(&src),
+            if body.contains("for") { "5\n" } else { "6\n" },
+            "{src}"
+        );
+    }
     // Nor does the new binding lend at the old narrowed view type.
     let src = "def f(p: View[int] | None) -> None:\n    out = p\n    if out is not None:\n\
                \x20       xs = [1]\n        out: list[list[int]] = [xs]\n";

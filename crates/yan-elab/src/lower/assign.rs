@@ -290,8 +290,6 @@ impl Lower<'_, '_, '_> {
             }
             j::ExprKind::Name(n) => {
                 if ann.is_some() {
-                    // A new binding: a narrowing of the name it hides reads the old value.
-                    self.narrow.retain(|m| m.0 != *n);
                     self.cx.marks.push(crate::marks::Pending {
                         span: target.span,
                         kind: crate::marks::Kind::Stmt,

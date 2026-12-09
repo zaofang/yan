@@ -476,7 +476,7 @@ impl Lower<'_, '_, '_> {
                 Ok((Rhs::Call(call(n, vec![], vals, at)), *ret, None))
             }
             j::ExprKind::Name(n)
-                if matches!(self.locals.get(n), Some(Local { ty: Ty::Fn(..) })) =>
+                if matches!(self.locals.get(n), Some(Local { ty: Ty::Fn(..), .. })) =>
             {
                 let t = self.locals[n].ty.clone();
                 self.call_local(n, t, f.span, args, at)

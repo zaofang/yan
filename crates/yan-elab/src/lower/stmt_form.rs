@@ -747,7 +747,8 @@ impl Lower<'_, '_, '_> {
                 at,
             );
             let depth = l.scopes.len();
-            l.narrow.push(("out".into(), out.clone(), depth));
+            l.narrow
+                .push(("out".into(), out.clone(), depth, l.binding("out")));
             for p in &posts {
                 l.cond(p)?;
             }
@@ -773,7 +774,8 @@ impl Lower<'_, '_, '_> {
             }
         };
         let depth = self.scopes.len();
-        self.narrow.push(("out".into(), out.clone(), depth));
+        self.narrow
+            .push(("out".into(), out.clone(), depth, self.binding("out")));
         for p in self.posts.clone() {
             let c = self.cond(&p)?;
             self.cx.marks.push(crate::marks::Pending {

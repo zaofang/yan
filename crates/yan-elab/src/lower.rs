@@ -73,6 +73,8 @@ const MUTATING: [&str; 11] = [
 
 struct Local {
     ty: Ty,
+    /// The binding, among all the item makes: a narrowing holds for the binding it tested.
+    id: u32,
 }
 
 struct Join {
@@ -175,8 +177,11 @@ struct Lower<'a, 'c, 's> {
     reflect: Vec<(String, crate::reflect::Field)>,
     rewritten: crate::reflect::Rewritten,
     /// Optional locals narrowed by an `is None` test (R285): the source name, the local
-    /// holding the unwrapped value, and the scope depth the narrowing ends with.
-    narrow: Vec<(String, String, usize)>,
+    /// holding the unwrapped value, the scope depth the narrowing ends with, and the binding
+    /// of the name it tested, so a new binding of the name is not narrowed.
+    narrow: Vec<(String, String, usize, Option<u32>)>,
+    /// The bindings made so far, which number each `Local`.
+    bindings: u32,
     /// The `post` clauses, checked at each return (8.4).
     posts: Vec<j::Expr>,
     /// Each `var` parameter `old(p)` reads, with the local holding its entry value.
@@ -881,6 +886,7 @@ fn function_body_with(
         reflect: Vec::new(),
         rewritten: Default::default(),
         narrow: Vec::new(),
+        bindings: 0,
         posts: Vec::new(),
         olds: Vec::new(),
         views: f
@@ -957,7 +963,7 @@ fn function_body_with(
                 yan_diag::message("E726", &[("ty_text", &l.ty_text(&ts[0]).to_string())]),
             );
         }
-        l.locals.insert(p.name.clone(), Local { ty: p.ty.clone() });
+        l.declare(&p.name, p.ty.clone());
     }
     let mut contracts = Vec::new();
     let mut pre = Vec::new();
@@ -1532,7 +1538,9 @@ impl Lower<'_, '_, '_> {
     }
 
     fn declare(&mut self, name: &str, ty: Ty) {
-        let prev = self.locals.insert(name.to_owned(), Local { ty });
+        let id = self.bindings;
+        self.bindings += 1;
+        let prev = self.locals.insert(name.to_owned(), Local { ty, id });
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.to_owned(), prev));
         }
@@ -1700,7 +1708,13 @@ impl Lower<'_, '_, '_> {
         for (k, s) in stmts.iter().enumerate() {
             if k > 0
                 && let Some(v) = guard_after_binding(&stmts[k - 1], s)
-                && matches!(self.locals.get(v), Some(Local { ty: Ty::Option(_) }))
+                && matches!(
+                    self.locals.get(v),
+                    Some(Local {
+                        ty: Ty::Option(_),
+                        ..
+                    })
+                )
             {
                 let item = self.item.clone();
                 self.cx.warn(
