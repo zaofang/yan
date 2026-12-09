@@ -2061,7 +2061,10 @@ fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
     }
     // An owned element stays owned, and a view of a parameter is not a local's.
     let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
-              def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n";
+              def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n\n\
+              def again(p: View[int]) -> tuple[list[list[int]], View[int]] from p:\n\
+              \x20   xs = [1]\n    out: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\
+              \x20   return (out, p)\n";
     assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
 }
 

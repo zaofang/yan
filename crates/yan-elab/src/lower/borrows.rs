@@ -72,7 +72,8 @@ impl Lower<'_, '_, '_> {
     /// What `value`, assigned to the place `target`, borrows: what [`Self::borrowed_by`] finds,
     /// and what it lends at the type the place already has, at which a display is built and a
     /// list where a view is expected is viewed (`out = [xs]` with `out: list[View[int]]`,
-    /// #2454). A value at a type that holds no view lends nothing more.
+    /// #2454). A value at a type that holds no view lends nothing more. An annotation makes a
+    /// new binding at its own type, so the earlier binding's type does not apply.
     pub(super) fn assigned_by(
         &self,
         target: &j::Expr,
@@ -80,8 +81,10 @@ impl Lower<'_, '_, '_> {
         ty: Option<&j::Type>,
     ) -> Option<Vec<String>> {
         let mut from = self.borrowed_by(value, ty);
-        if let Some(t) = self
-            .ty_of_local(target)
+        if let Some(t) = ty
+            .is_none()
+            .then(|| self.ty_of_local(target))
+            .flatten()
             .filter(|t| self.g.views.holds_ty(t))
         {
             for s in self.lent_at(value, &t) {
