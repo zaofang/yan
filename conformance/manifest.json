@@ -26748,6 +26748,26 @@
    ]
   },
   {
+   "path": "yir/fail/e402_view_read_by_join_point.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 23,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_view_source_assigned.yir",
    "kind": "fail",
    "milestone": "M0",
