@@ -508,18 +508,41 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
 /// Resolve every requirement of the package at `root` and of its members: against the members
 /// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
 /// R895). A namespace with no mapping is E021.
+/// The manifests of the root's `members`, each with its directory; a missing one is E018.
+pub(crate) fn workspace_members(
+    root: &Path,
+    top: &yan_elab::Manifest,
+) -> Result<Vec<(String, yan_elab::Manifest)>, Box<Diagnostic>> {
+    top.members
+        .iter()
+        .map(|dir| {
+            manifest_at(&root.join(dir))
+                .map(|m| (dir.clone(), m))
+                .ok_or_else(|| fail("E018", yan_diag::message("E018.member", &[("dir", dir)])))
+        })
+        .collect()
+}
+
+/// The members whose name and version have identity `key`, as directory, name and version: a
+/// requirement with that identity resolves to such a member before any registry (R894).
+pub(crate) fn members_providing<'a>(
+    members: &'a [(String, yan_elab::Manifest)],
+    key: &Key,
+) -> impl Iterator<Item = (&'a String, &'a str, &'a str)> + 'a {
+    let key = key.clone();
+    members.iter().filter_map(move |(dir, m)| {
+        let (n, v) = (m.name.as_deref()?, m.version.as_deref()?);
+        (identity(n, v) == key).then_some((dir, n, v))
+    })
+}
+
 fn resolve(
     root: &Path,
     top: &yan_elab::Manifest,
     registries: &Registries,
     previous: &[toml::Value],
 ) -> Result<Vec<Locked>, Box<Diagnostic>> {
-    let mut members = Vec::new();
-    for dir in &top.members {
-        let m = manifest_at(&root.join(dir))
-            .ok_or_else(|| fail("E018", yan_diag::message("E018.member", &[("dir", dir)])))?;
-        members.push((dir.clone(), m));
-    }
+    let members = workspace_members(root, top)?;
     let overrides = load_overrides(root, top)?;
     let pinned = |key: &Key| {
         previous.iter().find_map(|p| {
@@ -546,10 +569,9 @@ fn resolve(
             ));
         };
         let key = identity(name, version.trim());
-        let found = members.iter().find_map(|(dir, m)| {
-            let (n, v) = (m.name.as_deref()?, m.version.as_deref()?);
-            (identity(n, v) == key).then(|| (dir, n.to_owned(), v.to_owned()))
-        });
+        let found = members_providing(&members, &key)
+            .next()
+            .map(|(dir, n, v)| (dir, n.to_owned(), v.to_owned()));
         let Some((dir, n, v)) = found else {
             raise(&mut mins, requirer, r)?;
             continue;

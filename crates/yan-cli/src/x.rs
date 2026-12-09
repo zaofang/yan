@@ -34,26 +34,23 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("invalid tool requirement `{req}`"))?;
     let versions = minimum.trim();
     let records = lock::read_records(top).map_err(|d| d.message)?;
-    let (record, version) = locked_tool(&records, pkg, versions)?;
-    let tool_pkg = if let Some(member) = record
-        .get("source")
-        .and_then(toml::Value::as_str)
-        .filter(|source| root.members.iter().any(|m| m == source))
-        .filter(|_| record.get("digest").is_none() && record.get("path").is_none())
-    {
-        graph::member_package(top, member).filter(|p| {
-            p.name.as_deref() == Some(pkg) && p.manifest.version.as_deref() == Some(version)
-        })
-    } else {
-        graph::locked_source(top, record)
-            .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked))
-            .filter(|p| {
-                p.name.as_deref() == Some(pkg) && p.manifest.version.as_deref() == Some(version)
-            })
-    }
-    .ok_or_else(|| {
-        format!("locked tool `{pkg} {version}` has no matching source; run `yan lock`")
-    })?;
+    let members = lock::workspace_members(top, &root).map_err(|d| d.message)?;
+    let tool_pkg = match member_tool(&members, &records, pkg, versions)? {
+        Some(dir) => graph::member_package(top, dir).ok_or_else(|| {
+            format!("workspace member `{dir}` that provides `{pkg}` has no package")
+        })?,
+        None => {
+            let (record, version) = locked_tool(&records, pkg, versions)?;
+            graph::locked_source(top, record)
+                .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked))
+                .filter(|p| {
+                    p.name.as_deref() == Some(pkg) && p.manifest.version.as_deref() == Some(version)
+                })
+                .ok_or_else(|| {
+                    format!("locked tool `{pkg} {version}` has no matching source; run `yan lock`")
+                })?
+        }
+    };
     let module = tool_pkg
         .manifest
         .bins
@@ -75,6 +72,52 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
         .find(|m| m.path.join(".") == *module)
         .map(|m| m.file.clone())
         .ok_or_else(|| format!("`bins` of `{pkg}` names module `{module}`, which does not exist"))
+}
+
+/// The workspace member that provides tool `pkg` at `minimum`, by the rule `yan lock` resolves
+/// every requirement with: a member with the requirement's identity wins over any registry (R894).
+/// A member is the root's own source and its lock record carries no digest, so it needs no record;
+/// a record with the same identity must still name that member, or the lock and the workspace
+/// disagree.
+fn member_tool<'a>(
+    members: &'a [(String, yan_elab::Manifest)],
+    records: &[toml::Value],
+    pkg: &str,
+    minimum: &str,
+) -> Result<Option<&'a str>, String> {
+    let key = lock::identity(pkg, minimum);
+    let mut found = lock::members_providing(members, &key);
+    let Some((dir, _, version)) = found.next() else {
+        return Ok(None);
+    };
+    if found.next().is_some() {
+        return Err(format!(
+            "ambiguous workspace members provide tool `{pkg} {minimum}`"
+        ));
+    }
+    if lock::parts(version) < lock::parts(minimum) {
+        return Err(format!(
+            "workspace member `{dir}` provides `{pkg} {version}`, below tool requirement `{minimum}`"
+        ));
+    }
+    fn field<'r>(r: &'r toml::Value, k: &str) -> Option<&'r str> {
+        r.get(k).and_then(toml::Value::as_str)
+    }
+    for record in records {
+        let same = field(record, "name")
+            .zip(field(record, "version"))
+            .is_some_and(|(n, v)| lock::identity(n, v) == key);
+        let agrees = field(record, "source") == Some(dir.as_str())
+            && field(record, "version") == Some(version)
+            && record.get("digest").is_none()
+            && record.get("path").is_none();
+        if same && !agrees {
+            return Err(format!(
+                "yan.lock records `{pkg} {minimum}` from another source than workspace member `{dir}`; run `yan lock`"
+            ));
+        }
+    }
+    Ok(Some(dir))
 }
 
 fn locked_tool<'a>(
@@ -144,5 +187,38 @@ mod tests {
         ] {
             assert!(locked_tool(&records(entries), "@a/tool", "0.3.1").is_err());
         }
+    }
+
+    #[test]
+    fn a_member_tool_needs_no_record_but_a_record_must_name_it() {
+        let member = |name: &str, version: &str| {
+            let src = format!("package: Package = Package(name=\"{name}\", version=\"{version}\")");
+            let (m, _) = yan_yag::parse("package.yag", &src, false);
+            yan_elab::manifest(&m.unwrap()).unwrap()
+        };
+        let record = |source: &str| {
+            format!("name = '@t/hello'\nversion = '1.0.0'\nsource = '{source}'")
+                .parse::<toml::Table>()
+                .map(toml::Value::Table)
+                .unwrap()
+        };
+        let members = vec![("hello".to_owned(), member("@t/hello", "1.0.0"))];
+        assert_eq!(
+            member_tool(&members, &[], "@t/hello", "1.0.0"),
+            Ok(Some("hello"))
+        );
+        assert_eq!(
+            member_tool(&members, &[record("hello")], "@t/hello", "1.0"),
+            Ok(Some("hello"))
+        );
+        assert_eq!(member_tool(&members, &[], "@t/other", "1.0.0"), Ok(None));
+        assert_eq!(member_tool(&members, &[], "@t/hello", "2.0.0"), Ok(None));
+        assert!(member_tool(&members, &[record("registry")], "@t/hello", "1.0.0").is_err());
+        assert!(member_tool(&members, &[], "@t/hello", "1.1.0").is_err());
+        let twice = vec![
+            members[0].clone(),
+            ("again".to_owned(), member("@t/hello", "1.2.0")),
+        ];
+        assert!(member_tool(&twice, &[], "@t/hello", "1.0.0").is_err());
     }
 }
