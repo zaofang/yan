@@ -45,6 +45,18 @@ fn int(v: &Value) -> i128 {
     }
 }
 
+pub(crate) fn validate(f: &Value) -> Result<(), &'static str> {
+    let Value::List(cuts) = field(f, 4) else {
+        unreachable!("a list")
+    };
+    yan_rt::cluster::validate_fault_durations(
+        int(field(f, 1)),
+        int(field(f, 2)),
+        int(field(f, 3)),
+        cuts.iter().map(|c| (int(field(c, 0)), int(field(c, 1)))),
+    )
+}
+
 impl Faults {
     fn of(sim: &Value) -> Faults {
         let f = field(sim, 1);
@@ -96,20 +108,20 @@ impl Faults {
     /// Whether a seeded or listed partition separates `a` and `b` at `t` since the binding.
     fn cut(&self, a: usize, b: usize, t: i128) -> bool {
         let apart = |side: &dyn Fn(usize) -> bool| side(a) != side(b);
-        if self
-            .cuts
-            .iter()
-            .any(|c| c.at <= t && t < c.at + c.heal && apart(&|n| c.side.contains(&(n as i128))))
-        {
+        if self.cuts.iter().any(|c| {
+            c.at <= t
+                && t < c.at.saturating_add(c.heal)
+                && apart(&|n| c.side.contains(&(n as i128)))
+        }) {
             return true;
         }
-        if self.partition <= 0 || self.nodes < 2 {
+        if self.partition <= 0 || self.heal == 0 || self.nodes < 2 {
             return false;
         }
         let mut end = 0i128;
         for k in 0u64.. {
             let gap = (self.draw(b"gap", [k, 0, 0]) * 2.0 * self.partition as f64) as i128;
-            let (start, stop) = (end + gap, end + gap + self.heal);
+            let (start, stop) = yan_rt::cluster::partition_interval(end, gap, self.heal);
             if start > t {
                 return false;
             }
@@ -122,6 +134,9 @@ impl Faults {
                     side[(k as usize) % self.nodes] ^= true;
                 }
                 return side[a] != side[b];
+            }
+            if stop <= end {
+                return false; // The clock is saturated; there is no later interval.
             }
             end = stop;
         }

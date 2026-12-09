@@ -406,6 +406,14 @@ impl<'o> Vm<'o> {
         self.limits.map_or(0, |(_, _, s, _)| s)
     }
 
+    pub(crate) fn remaining_heap(&self) -> Option<usize> {
+        self.limits.map(|(l, _, _, base)| {
+            l.heap
+                .saturating_sub(yan_rt::heap::live().saturating_sub(base))
+                .min(isize::MAX as usize)
+        })
+    }
+
     /// One step against the budgets; the clock is read every 4096 steps.
     fn tick(&mut self) -> R<()> {
         self.count(STEPS, 1)?;

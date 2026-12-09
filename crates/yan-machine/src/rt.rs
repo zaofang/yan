@@ -238,7 +238,9 @@ impl Machine<'_> {
                     let mut data = Vec::new();
                     for (k, v) in entries {
                         let (k, v) = (self.materialize(k)?, self.materialize(v)?);
-                        index.push(layout.encode(&k, &MemBlocks(self))?);
+                        index
+                            .push(layout.encode(&k, &MemBlocks(self))?)
+                            .ok_or_else(duplicate_map_key)?;
                         data.extend(k);
                         data.extend(v);
                     }
@@ -813,14 +815,18 @@ impl Machine<'_> {
                 yan_rt::rand::seeded_at(a[0].int() as u64, a[1].int() == 1, a[2].int() as i64)
                     .ok_or(Stop::panic("value"))?,
             )),
-            RtFn::RandState => match yan_rt::rand::state_of(a[0].int() as i64) {
-                Some(b) => self.new_bytes(b),
-                None => Val::I(0),
-            },
+            RtFn::RandState => {
+                match yan_rt::rand::state_of(a[0].int() as i64).map_err(invalid_rand)? {
+                    Some(b) => self.new_bytes(b),
+                    None => Val::I(0),
+                }
+            }
             RtFn::RandRestore => Val::I(i128::from(
                 yan_rt::rand::restored(self.bytes_ref(a[0])?).ok_or(Stop::panic("value"))?,
             )),
-            RtFn::RandNext => Val::I(i128::from(yan_rt::rand::next(a[0].int() as i64) as i64)),
+            RtFn::RandNext => Val::I(i128::from(
+                yan_rt::rand::next(a[0].int() as i64).map_err(invalid_rand)? as i64,
+            )),
             RtFn::CryptoFill => {
                 if !yan_rt::crypto_rand::fill_bytes(self.bytes_mut(a[0])?) {
                     return Err(Stop::panic("crypto_rand"));
@@ -836,12 +842,12 @@ impl Machine<'_> {
                 self.new_bytes(buf)
             }
             RtFn::RandF64 => Val::F(yan_rt::rand::f64_from(
-                yan_rt::rand::next(a[0].int() as i64),
+                yan_rt::rand::next(a[0].int() as i64).map_err(invalid_rand)?,
             )),
             RtFn::RandBelow => {
                 let h = a[0].int() as i64;
                 Val::I(i128::from(
-                    yan_rt::rand::below(a[1].int() as u64, || yan_rt::rand::next(h)) as i64,
+                    yan_rt::rand::below_from(h, a[1].int() as u64).map_err(invalid_rand)? as i64,
                 ))
             }
             RtFn::IntToF64 => Val::F(a[0].int() as i64 as f64),
@@ -1230,7 +1236,7 @@ impl Machine<'_> {
                 a[1].int() as i64,
             ))),
             RtFn::RandTake => Val::I(i128::from(
-                yan_rt::rand::take_split(a[0].int() as i64) as i64
+                yan_rt::rand::take_split(a[0].int() as i64).map_err(invalid_rand)? as i64,
             )),
             RtFn::RandSplit | RtFn::RandBranch => {
                 let h = a[0].int() as i64;
@@ -1238,7 +1244,7 @@ impl Machine<'_> {
                     RtFn::RandSplit => yan_rt::rand::split_op(h, a[1].int() as u64),
                     _ => yan_rt::rand::branch(h, a[1].int() as u64, a[2].int() as u64),
                 };
-                match b {
+                match b.map_err(invalid_rand)? {
                     Some(b) => Val::I(i128::from(b)),
                     None => {
                         return Err(Stop::Fail(
@@ -1556,7 +1562,11 @@ impl Machine<'_> {
                 let mut slots = self.entries(a[0])?;
                 slots.extend(key);
                 slots.extend(vec![Byte::Init(0); 8 * vw]);
-                let i = self.map(a[0])?.index.push(enc);
+                let i = self
+                    .map(a[0])?
+                    .index
+                    .push(enc)
+                    .ok_or_else(duplicate_map_key)?;
                 let data = self.set_entries(a[0], slots)?;
                 Val::I(i128::from(data) + (8 * (kw + vw) * i + 8 * kw) as i128)
             }
@@ -1697,7 +1707,7 @@ impl Machine<'_> {
                     &cuts,
                     yan_rt::civil::mono_now(),
                 )
-                .ok_or(Stop::panic("contract"))?;
+                .map_err(|message| Stop::panic_with("contract", message))?;
                 Val::I(i128::from(yan_rt::cluster::register(sim)))
             }
             RtFn::SimBegin => Val::I(i128::from(yan_rt::cluster::yan_rt_sim_begin(
@@ -1852,10 +1862,11 @@ impl Machine<'_> {
             RtFn::JsonDumpValue => {
                 let w = self.words(a[0].addr(), yan_rt::jsonslots::VALUE_WIDTH)?;
                 let indent = (a[1].int() == 0).then(|| usize::try_from(a[2].int()).unwrap_or(0));
-                let Some(text) = yan_rt::jsonslots::dump_value_in(&MemBlocks(self), &w, indent)?
-                else {
-                    return Err(Stop::panic("value"));
-                };
+                let text = yan_rt::jsonslots::dump_value_in(&MemBlocks(self), &w, indent)?
+                    .map_err(|e| match e {
+                        yan_rt::json::DumpError::NonFinite => Stop::panic("value"),
+                        yan_rt::json::DumpError::Heap => Stop::panic("alloc"),
+                    })?;
                 Val::I(i128::from(self.new_str(&text)))
             }
             RtFn::JsonErrorShow => {
@@ -2128,7 +2139,8 @@ impl Machine<'_> {
             RtFn::PoolBegin => Val::I(0),
             RtFn::PoolRun => unreachable!("`PoolBegin` is 0 in the machine"),
             RtFn::SimPct => {
-                sched::yan_rt_sim_pct(a[0].int() as i64, a[1].int() as i64, a[2].int() as i64);
+                sched::sim_pct(a[0].int() as i64, a[1].int() as i64, a[2].int() as i64)
+                    .map_err(|message| Stop::panic_with("contract", message))?;
                 Val::U
             }
             RtFn::ChanNew => {
@@ -2328,4 +2340,12 @@ impl yan_rt::civil::Blocks for MachineBlocks<'_, '_> {
         }
         h as i64
     }
+}
+
+fn invalid_rand(e: yan_rt::rand::InvalidHandler) -> Stop {
+    Stop::panic_with("value", e.to_string())
+}
+
+fn duplicate_map_key() -> Stop {
+    Stop::panic_with("value", "duplicate map key".into())
 }

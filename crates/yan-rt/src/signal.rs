@@ -39,7 +39,7 @@ pub fn root_cancel_at() -> Option<i128> {
 pub fn sleep(ns: u64) {
     let d = std::time::Duration::from_nanos(ns);
     #[cfg(unix)]
-    if PENDING.load(SeqCst) == 0 && WAKE[0].load(SeqCst) >= 0 {
+    if WAKE[0].load(SeqCst) >= 0 {
         let end = std::time::Instant::now() + d;
         let mut fd = libc::pollfd {
             fd: WAKE[0].load(SeqCst),
@@ -47,17 +47,18 @@ pub fn sleep(ns: u64) {
             revents: 0,
         };
         loop {
+            if PENDING.load(SeqCst) != 0 {
+                return;
+            }
             let left = end.saturating_duration_since(std::time::Instant::now());
-            let Ok(ms) = i32::try_from(left.as_millis()) else {
-                continue;
-            };
+            let ms = poll_timeout(left);
             if ms == 0 {
                 // poll counts milliseconds; the rest of the wait is shorter than one.
                 return std::thread::sleep(left);
             }
             // SAFETY: one valid pollfd.
             let n = unsafe { libc::poll(&raw mut fd, 1, ms) };
-            if n > 0 || PENDING.load(SeqCst) != 0 {
+            if n > 0 {
                 return;
             }
         }
@@ -110,5 +111,23 @@ pub extern "C" fn yan_rt_signals() {
                 }
             }
         });
+    }
+}
+
+#[cfg(unix)]
+fn poll_timeout(left: std::time::Duration) -> i32 {
+    left.as_millis().min(i32::MAX as u128) as i32
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn long_waits_use_the_largest_poll_timeout() {
+        let cap = i32::MAX as u64;
+        assert_eq!(poll_timeout(Duration::from_millis(cap + 1)), i32::MAX);
+        assert_eq!(poll_timeout(Duration::from_millis(cap - 1)), i32::MAX - 1);
     }
 }

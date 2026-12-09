@@ -1254,6 +1254,21 @@ mod tests {
     }
 
     #[test]
+    fn query_json_writer_respects_the_heap_budget() {
+        let dir = package("query-json-budget", "def f() -> int:\n    return 1\n");
+        let body = r#"
+def query() -> str fail JsonError:
+    return json.dump_value(json.parse_value("[0]")?, indent=65536)
+"#;
+        let mut budget = Budget {
+            heap: 32768,
+            ..PER_SESSION
+        };
+        let error = query(&dir, body, &json!({}), &mut budget).unwrap_err();
+        assert_eq!(error, "`query` ran out of its heap budget");
+    }
+
+    #[test]
     fn query_binds_no_other_capability() {
         let dir = package("query-env", "def f() -> int:\n    return 1\n");
         let body = "def query() -> str uses env:\n    return \"x\"\n";

@@ -339,21 +339,44 @@ fn register(s: Stream) -> i64 {
     hs.len() as i64
 }
 
-fn with<T>(h: i64, f: impl FnOnce(&mut Stream) -> T) -> T {
-    let mut hs = HANDLERS.lock().expect("the rand handlers");
-    f(&mut hs[h as usize - 1])
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvalidHandler(pub i64);
+
+impl std::fmt::Display for InvalidHandler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "invalid random handler {}", self.0)
+    }
 }
 
-/// Whether `h` is a `seeded` handler, made by `seeded` or split from one: not the OS generator
-/// (0) and not a `replay` handler (from [`crate::replay::REPLAY_BASE`]).
+fn with<T>(h: i64, f: impl FnOnce(&mut Stream) -> T) -> Result<T, InvalidHandler> {
+    let i = h
+        .checked_sub(1)
+        .and_then(|i| usize::try_from(i).ok())
+        .ok_or(InvalidHandler(h))?;
+    let mut hs = HANDLERS.lock().expect("the rand handlers");
+    hs.get_mut(i).map(f).ok_or(InvalidHandler(h))
+}
+
+/// Whether `h` is a registered seeded handler.
 pub fn is_seeded(h: i64) -> bool {
+    is_seeded_id(h) && with(h, |_| ()).is_ok()
+}
+
+fn is_seeded_id(h: i64) -> bool {
     h > 0 && h < crate::replay::REPLAY_BASE
 }
 
-/// The seed of handler `h`, all 64 bits of it (#2504); none for the OS generator and a `replay`
-/// handler.
+fn live_or_replay(h: i64) -> Result<(), InvalidHandler> {
+    if h == 0 || crate::replay::registered(h) {
+        Ok(())
+    } else {
+        Err(InvalidHandler(h))
+    }
+}
+
+/// The seed of a registered seeded handler, if any.
 pub fn seed_of(h: i64) -> Option<u64> {
-    is_seeded(h).then(|| with(h, |s| s.seed))
+    with(h, |s| s.seed).ok()
 }
 
 /// A `seeded(seed)` handler (`pcg`: `seeded(seed, Pcg64Dxsm())`).
@@ -374,47 +397,59 @@ pub fn restored(state: &[u8]) -> Option<i64> {
 
 /// `rand.state()` under handler `h` (R823): the state of a `seeded` handler; none for the OS
 /// generator and a `replay` handler.
-pub fn state_of(h: i64) -> Option<Vec<u8>> {
-    is_seeded(h).then(|| with(h, |s| s.state()))
+pub fn state_of(h: i64) -> Result<Option<Vec<u8>>, InvalidHandler> {
+    if is_seeded_id(h) {
+        return with(h, |s| Some(s.state()));
+    }
+    live_or_replay(h)?;
+    Ok(None)
+}
+
+fn os_next() -> u64 {
+    let mut b = [0u8; 8];
+    getrandom::fill(&mut b).expect("the OS generator");
+    u64::from_le_bytes(b)
 }
 
 /// The next word under handler `h`.
-pub fn next(h: i64) -> u64 {
-    if h <= 0 {
-        let mut b = [0u8; 8];
-        getrandom::fill(&mut b).expect("the OS generator");
-        return u64::from_le_bytes(b);
+pub fn next(h: i64) -> Result<u64, InvalidHandler> {
+    if h == 0 {
+        Ok(os_next())
+    } else {
+        with(h, Stream::next_u64)
     }
-    with(h, Stream::next_u64)
 }
 
-/// Takes the next split counter of `h` for a split (R685, R824): its current `c`, which then
-/// advances. A `par` takes one before its branches start, so a branch's handler does not depend
-/// on the order its arm runs in. The OS generator and a `replay` handler have no counter: 0.
-pub fn take_split(h: i64) -> u64 {
-    if !is_seeded(h) {
-        return 0;
+/// Uniform in `[0, n)` under the given handler.
+pub fn below_from(h: i64, n: u64) -> Result<u64, InvalidHandler> {
+    if h == 0 {
+        Ok(below(n, os_next))
+    } else {
+        with(h, |s| below(n, || s.next_u64()))
     }
-    with(h, Stream::take_split)
 }
 
-/// The handler for branch `k` of the split of `h` that took counter `c`; `None` for a
-/// `Pcg64Dxsm` handler, which cannot split. The OS generator and a `replay` handler stand in for
-/// every branch: the split is derived, not an operation, so a trace holds no entry for it (7.6,
-/// R685, #2495).
-pub fn branch(h: i64, c: u64, k: u64) -> Option<i64> {
-    if !is_seeded(h) {
-        return Some(h);
+/// The next split counter (R685, R824), or zero for the OS generator and replay.
+pub fn take_split(h: i64) -> Result<u64, InvalidHandler> {
+    if is_seeded_id(h) {
+        return with(h, Stream::take_split);
     }
-    let b = with(h, |s| s.branch(c, k))?;
-    Some(register(b))
+    live_or_replay(h)?;
+    Ok(0)
 }
 
-/// `rand.split(k)`: a split of its own, which takes the next counter of `h`, so two explicit
-/// splits, or one and a `par`, never hand out the same stream (R685, R824).
-pub fn split_op(h: i64, k: u64) -> Option<i64> {
-    let c = take_split(h);
-    branch(h, c, k)
+/// For PCG, returns `Ok(None)`; the OS and replay handlers stand in for each branch (R685).
+pub fn branch(h: i64, c: u64, k: u64) -> Result<Option<i64>, InvalidHandler> {
+    if !is_seeded_id(h) {
+        live_or_replay(h)?;
+        return Ok(Some(h));
+    }
+    Ok(with(h, |s| s.branch(c, k))?.map(register))
+}
+
+/// `rand.split(k)`: a split of its own, taking the next counter of `h`.
+pub fn split_op(h: i64, k: u64) -> Result<Option<i64>, InvalidHandler> {
+    branch(h, take_split(h)?, k)
 }
 
 #[cfg(test)]
@@ -515,12 +550,12 @@ mod tests {
         );
         // A restored handler takes the next counter, so its splits draw new streams.
         let h = seeded(3, false);
-        let first = split_op(h, 0).expect("ChaCha8 splits");
-        let again = restored(&state_of(h).expect("seeded")).expect("a state");
-        let second = split_op(again, 0).expect("ChaCha8 splits");
+        let first = split_op(h, 0).unwrap().expect("ChaCha8 splits");
+        let again = restored(&state_of(h).unwrap().expect("seeded")).expect("a state");
+        let second = split_op(again, 0).unwrap().expect("ChaCha8 splits");
         assert_ne!(seed_of(first), seed_of(second));
         assert_eq!(seed_of(second), Some(split(3, 1, 0)));
-        assert_eq!(state_of(0), None);
+        assert_eq!(state_of(0), Ok(None));
     }
 
     #[test]
@@ -570,13 +605,15 @@ mod tests {
     #[test]
     fn each_split_of_a_handler_takes_the_next_counter() {
         let h = seeded(3, false);
-        let first = take_split(h);
-        let a = branch(h, first, 0).expect("ChaCha8 splits");
-        let b = branch(h, take_split(h), 0).expect("ChaCha8 splits");
-        assert_eq!((first, take_split(h)), (0, 2));
+        let first = take_split(h).unwrap();
+        let a = branch(h, first, 0).unwrap().expect("ChaCha8 splits");
+        let b = branch(h, take_split(h).unwrap(), 0)
+            .unwrap()
+            .expect("ChaCha8 splits");
+        assert_eq!((first, take_split(h).unwrap()), (0, 2));
         assert_ne!(next(a), next(b));
-        let c = split_op(h, 0).expect("ChaCha8 splits");
-        assert_eq!(take_split(h), 4);
+        let c = split_op(h, 0).unwrap().expect("ChaCha8 splits");
+        assert_eq!(take_split(h), Ok(4));
         let seed = |h: i64| seed_of(h).expect("a seeded handler");
         assert_eq!(
             [seed(a), seed(b), seed(c)],
@@ -586,9 +623,17 @@ mod tests {
         let p = seeded(3, false);
         assert_eq!(next(h), next(p));
         // The OS generator and a `Pcg64Dxsm` handler have no counter to take.
-        assert_eq!((take_split(0), take_split(0)), (0, 0));
-        assert_eq!(branch(seeded(3, true), 0, 0), None);
+        assert_eq!((take_split(0), take_split(0)), (Ok(0), Ok(0)));
+        assert_eq!(branch(seeded(3, true), 0, 0), Ok(None));
         assert_eq!(seed_of(seeded(u64::MAX, false)), Some(u64::MAX));
+    }
+
+    #[test]
+    fn invalid_handlers_leave_the_registry_usable() {
+        assert_eq!(with(-1, |_| ()), Err(InvalidHandler(-1)));
+        assert!(next(i64::MAX).is_err());
+        let h = seeded(42, false);
+        assert_eq!(next(h), Ok(Stream::new(42, false, 0).unwrap().next_u64()));
     }
 
     #[test]

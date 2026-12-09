@@ -140,7 +140,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_JSON_DUMP_VALUE,
-        Bind::Plain(|a| {
+        Bind::Vm(|vm, _, a| {
             let (v, indent) = match a {
                 [v, Data { name, .. }] if name == "None" => (v, None),
                 [v, Data { fields, .. }] => match fields.as_slice() {
@@ -152,9 +152,16 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let Some(j) = from_value(v) else {
                 return panic("value");
             };
-            match json::dump(&j, indent) {
+            let budget = vm.remaining_heap();
+            let dump = match budget {
+                Some(bytes) => json::dump_bounded(&j, indent, bytes),
+                None => json::dump(&j, indent),
+            };
+            match dump {
                 Ok(s) => Ok(Str(s.into())),
-                Err(json::NonFinite) => panic("value"),
+                Err(json::DumpError::NonFinite) => panic("value"),
+                Err(json::DumpError::Heap) if budget.is_some() => Err(crate::Stop::Limit("heap")),
+                Err(json::DumpError::Heap) => crate::panic("alloc"),
             }
         }),
     ),
