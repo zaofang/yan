@@ -692,7 +692,7 @@ struct Fn<'a, 'm> {
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
-    ensures: Vec<(y::Expr, i128)>,
+    ensures: contracts::Ensures,
     /// The `inout` parameters' slots, returned with every result.
     inout: Vec<Local>,
     blocks: Vec<Block>,
@@ -760,7 +760,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             views: HashMap::new(),
             tys: HashMap::new(),
             item: None,
-            ensures: Vec::new(),
+            ensures: contracts::Ensures::default(),
             inout: Vec::new(),
             blocks: Vec::new(),
             done: Vec::new(),
@@ -917,7 +917,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     clause += 1;
                 }
                 y::Contract::Ensures(e) => {
-                    self.ensures.push((e.clone(), clause));
+                    self.ensures.clauses.push((e.clone(), clause));
                     clause += 1;
                 }
                 y::Contract::Cost { steps, alloc } => {
@@ -941,7 +941,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
-        self.bind_olds();
+        self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));
         Ok(Func {

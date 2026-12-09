@@ -1036,9 +1036,26 @@ fn e101(op: BinOp, child: &Expr) -> bool {
 }
 
 fn str_lit(s: &StrLit) -> String {
+    if s.kind == StrKind::Raw {
+        // Choose the spelling for the entire value, including boundaries between text parts.
+        let value: Option<String> = s
+            .parts
+            .iter()
+            .map(|part| match part {
+                StrPart::Text(text) => Some(text.as_str()),
+                StrPart::Interp { .. } => None,
+            })
+            .collect();
+        if let Some(value) = value {
+            return if yan_core::escape::fits_raw(&value, '"', yan_core::escape::Surface::Yan) {
+                format!("r\"{value}\"")
+            } else {
+                quoted(&value)
+            };
+        }
+    }
     let prefix = match s.kind {
-        StrKind::Plain => "",
-        StrKind::Raw => "r",
+        StrKind::Plain | StrKind::Raw => "",
         StrKind::Bytes => "b",
         StrKind::C => "c",
         StrKind::Template => "t",
@@ -1046,7 +1063,6 @@ fn str_lit(s: &StrLit) -> String {
     let mut out = format!("{prefix}\"");
     for part in &s.parts {
         match part {
-            StrPart::Text(t) if s.kind == StrKind::Raw => out.push_str(t),
             StrPart::Text(t) if s.kind == StrKind::Bytes => {
                 out.extend(t.chars().map(|c| yan_hir::byte_escape(c, '"')));
             }
@@ -1307,5 +1323,38 @@ fn asm_reg(r: &AsmReg) -> String {
     match r {
         AsmReg::Class(n) => n.clone(),
         AsmReg::Explicit(s) => quoted(s),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::{LexPart, Tok, lex};
+
+    #[test]
+    fn raw_string_prints_as_one_literal_with_the_same_value() {
+        for (parts, kind) in [
+            (&["a\\"][..], StrKind::Raw),
+            (&["a", "\"b"][..], StrKind::Plain),
+            (&["\"\"", "\"end"][..], StrKind::Plain),
+            (&["a\nb"][..], StrKind::Plain),
+        ] {
+            let text = str_lit(&StrLit {
+                kind: StrKind::Raw,
+                parts: parts.iter().map(|s| StrPart::Text((*s).into())).collect(),
+            });
+            let (lexed, diags) = lex("t.yn", &text);
+            assert!(diags.is_empty(), "{text}");
+            let Tok::Str(lit) = &lexed.tokens[0].tok else {
+                panic!("expected a string: {text}");
+            };
+            assert_eq!(lit.kind, kind);
+            assert_eq!(lit.parts, [LexPart::Text(parts.concat())]);
+            assert!(
+                lexed.tokens[1..]
+                    .iter()
+                    .all(|t| matches!(t.tok, Tok::Eof | Tok::Newline))
+            );
+        }
     }
 }

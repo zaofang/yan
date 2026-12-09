@@ -1,6 +1,6 @@
 //! Agent context queries (21.4): `search_type` over std and `pack_context` over a package.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
 use yan_core::escape::forbidden;
@@ -226,12 +226,24 @@ pub fn pack_context(modules: &[(String, Module)], task: &str, budget: usize) -> 
     if dist.is_empty() {
         dist.extend((0..nodes.len()).map(|i| (i, 0)));
     }
+    let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+    if !queue.is_empty() {
+        for (i, n) in nodes.iter().enumerate() {
+            if !dist.contains_key(&i) {
+                by_name.entry(&n.bare).or_default().push(i);
+            }
+        }
+    }
     while let Some(i) = queue.pop_front() {
         let d = dist[&i];
-        for (j, n) in nodes.iter().enumerate() {
-            if !dist.contains_key(&j) && nodes[i].idents.contains(&n.bare) {
-                dist.insert(j, d + 1);
-                queue.push_back(j);
+        for ident in &nodes[i].idents {
+            // The first BFS visit to a spelling finds every declaration with that spelling
+            // at its minimum distance. Later references have no new edges to follow.
+            if let Some(declarations) = by_name.remove(ident.as_str()) {
+                for j in declarations {
+                    dist.insert(j, d + 1);
+                    queue.push_back(j);
+                }
             }
         }
     }
@@ -342,6 +354,36 @@ mod tests {
         let cost: usize = packed.iter().map(|p| p.text.len() / 4 + 1).sum();
         assert!(cost <= 40 && packed.len() < 30, "{cost}");
         assert!(packed[0].text.contains("<untrusted>"));
+    }
+
+    #[test]
+    fn context_keeps_all_bare_name_matches_in_source_order_at_each_distance() {
+        let modules = [
+            (
+                "a".into(),
+                module("def root() -> int:\n    return mid()\ndef leaf() -> int:\n    return 1\n"),
+            ),
+            (
+                "b".into(),
+                module("def mid() -> int:\n    return leaf()\ndef leaf() -> int:\n    return 2\n"),
+            ),
+            ("c".into(), module("def mid() -> int:\n    return root()\n")),
+        ];
+        let packed = pack_context(&modules, "root", 1000);
+        let names: Vec<_> = packed
+            .iter()
+            .map(|p| (p.name.as_str(), p.distance))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("a.root", 0),
+                ("b.mid", 1),
+                ("c.mid", 1),
+                ("a.leaf", 2),
+                ("b.leaf", 2)
+            ]
+        );
     }
 
     #[test]

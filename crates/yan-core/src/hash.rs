@@ -381,6 +381,7 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
         labels: vec![HashMap::new()],
         names: Vec::new(),
         refs: Vec::new(),
+        keep_locals: false,
     };
     cx.item(&mut it);
     let mut refs = cx.refs;
@@ -403,16 +404,38 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
     }
 }
 
-#[derive(Clone, Copy)]
+/// Rename the bindings a closure captures and their uses, respecting inner shadowing.
+pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>) {
+    let mut cx = Cx {
+        keys: &HashMap::new(),
+        module: &[],
+        scopes: vec![
+            names
+                .into_iter()
+                .map(|(from, to)| (from, Binding::Renamed(to)))
+                .collect(),
+        ],
+        labels: vec![HashMap::new()],
+        names: Vec::new(),
+        refs: Vec::new(),
+        keep_locals: true,
+    };
+    cx.closure(c);
+}
+
+#[derive(Clone)]
 enum Binding {
     Written,
     Local(usize),
+    /// A capture renamed by [`rename_captures`].
+    Renamed(Name),
 }
 
 impl Binding {
     fn spelling(self, written: &str) -> String {
         match self {
             Self::Local(index) => format!("%{index}"),
+            Self::Renamed(to) => to,
             // Keep the declaration's original spelling. For a reference, defer
             // the choice to escape until we know all the item's local identities.
             Self::Written => positional_index(written)
@@ -437,6 +460,9 @@ struct Cx<'a> {
     labels: Vec<HashMap<Name, Name>>,
     names: Vec<Name>,
     refs: Vec<usize>,
+    /// Rename only the bindings in `scopes` and keep every other name as written
+    /// ([`rename_captures`]).
+    keep_locals: bool,
 }
 
 impl Cx<'_> {
@@ -447,11 +473,14 @@ impl Cx<'_> {
     }
 
     fn bind(&mut self, n: &mut Name) {
+        if self.keep_locals {
+            return self.keep(n);
+        }
         let new = self.fresh(n);
         self.scopes
             .last_mut()
             .expect("a scope")
-            .insert(n.clone(), new);
+            .insert(n.clone(), new.clone());
         *n = new.spelling(n);
     }
 
@@ -463,7 +492,7 @@ impl Cx<'_> {
     }
 
     fn local(&self, n: &str) -> Option<Binding> {
-        self.scopes.iter().rev().find_map(|s| s.get(n).copied())
+        self.scopes.iter().rev().find_map(|s| s.get(n).cloned())
     }
 
     fn scoped<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
@@ -478,7 +507,9 @@ impl Cx<'_> {
     /// A name used as a value: a local, or a reference to an item.
     fn name(&mut self, n: &mut Name) {
         if let Some(l) = self.local(n) {
-            *n = l.spelling(n);
+            if !(self.keep_locals && matches!(l, Binding::Written)) {
+                *n = l.spelling(n);
+            }
         } else if let Some(i) = self
             .keys
             .get(n.as_str())
@@ -492,6 +523,9 @@ impl Cx<'_> {
     /// A path to an item, a variant or a member of one; the longest prefix naming an item of
     /// this module is replaced by its marker.
     fn path(&mut self, p: &mut Path, space: Namespace) {
+        if self.keep_locals && matches!(space, Namespace::Type) {
+            return;
+        }
         if p.len() == 1 && self.local(&p[0]).is_some() {
             return self.name(&mut p[0]);
         }
@@ -733,7 +767,9 @@ impl Cx<'_> {
             match a {
                 Arg::Value(_, a, _) => self.atom(a),
                 Arg::Cap(n, _) if n.starts_with('%') => {
-                    if let Some(binding) = self.local(n) {
+                    if let Some(binding) = self.local(n)
+                        && !(self.keep_locals && matches!(binding, Binding::Written))
+                    {
                         *n = binding.spelling(n);
                     }
                 }
@@ -784,22 +820,24 @@ impl Cx<'_> {
             | Rhs::Dyn { place: p, .. }
             | Rhs::Widen { place: p, .. } => self.place(p),
             Rhs::Rest { root, .. } => self.name(root),
-            Rhs::Closure(c) => {
-                for (_, n, _) in &mut c.captures {
-                    self.name(n);
-                }
-                self.scoped(|cx| {
-                    for p in &mut c.params {
-                        cx.param(p);
-                    }
-                    cx.ty(&mut c.ret);
-                    if let Some(t) = &mut c.fail {
-                        cx.ty(t);
-                    }
-                    cx.block(&mut c.body);
-                });
-            }
+            Rhs::Closure(c) => self.closure(c),
         }
+    }
+
+    fn closure(&mut self, c: &mut Closure) {
+        for (_, n, _) in &mut c.captures {
+            self.name(n);
+        }
+        self.scoped(|cx| {
+            for p in &mut c.params {
+                cx.param(p);
+            }
+            cx.ty(&mut c.ret);
+            if let Some(t) = &mut c.fail {
+                cx.ty(t);
+            }
+            cx.block(&mut c.body);
+        });
     }
 
     /// A closure or join-point parameter: a local.
@@ -910,7 +948,11 @@ impl Cx<'_> {
                 decreases,
                 body,
             } => self.scoped(|cx| {
-                let new = cx.fresh(label).spelling(label);
+                let new = if cx.keep_locals {
+                    label.clone()
+                } else {
+                    cx.fresh(label).spelling(label)
+                };
                 cx.labels
                     .last_mut()
                     .expect("a scope")

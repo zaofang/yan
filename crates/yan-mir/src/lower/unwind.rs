@@ -42,27 +42,6 @@ impl Fn<'_, '_> {
         }
     }
 
-    /// `if _dN { drop n }` for the flag of `n`, the form the elaborator writes it in.
-    pub(super) fn flagged_drop<'s>(&self, k: &'s y::StmtKind) -> Option<&'s y::Name> {
-        let y::StmtKind::If {
-            cond: y::Atom::Name(f, _),
-            then,
-            els: None,
-        } = k
-        else {
-            return None;
-        };
-        match then.stmts.as_slice() {
-            [
-                y::Stmt {
-                    kind: y::StmtKind::Drop(n),
-                    ..
-                },
-            ] if self.flags.get(n) == Some(f) => Some(n),
-            _ => None,
-        }
-    }
-
     /// Drop `n`, under its flag if it has one: a drop list or a deferred drop names a flagged
     /// local that may have been moved (R871).
     fn drop_owned(&mut self, n: &str) {
@@ -96,6 +75,7 @@ impl Fn<'_, '_> {
                 }
             }
             if d == 0 {
+                self.drop_olds();
                 break;
             }
             let drops = self.block_new();

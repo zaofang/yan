@@ -13,26 +13,26 @@ use std::collections::{HashMap, HashSet};
 use yan_check::own;
 use yan_core::ast::*;
 
-pub fn split(b: &Block) -> Block {
+pub fn split(b: &Block, reserved: &mut crate::generated::Names) -> Block {
     let mut b = b.clone();
-    block(&mut b, false);
+    block(&mut b, false, reserved);
     b
 }
 
-fn block(b: &mut Block, par_branch: bool) {
+fn block(b: &mut Block, par_branch: bool, reserved: &mut crate::generated::Names) {
     for s in &mut b.stmts {
         for (child, par) in kids_mut(&mut s.kind) {
-            block(child, par);
+            block(child, par, reserved);
         }
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &mut s.kind
             && let Rhs::Closure(c) = rhs
         {
-            block(&mut c.body, false);
+            block(&mut c.body, false, reserved);
         }
     }
     if !par_branch {
-        rewrite(b);
+        rewrite(b, reserved);
     }
 }
 
@@ -122,7 +122,7 @@ fn diverges(b: &Block) -> bool {
     }
 }
 
-fn rewrite(b: &mut Block) {
+fn rewrite(b: &mut Block, reserved: &mut crate::generated::Names) {
     let n = b.stmts.len();
     let jp_at: Vec<usize> = (0..n)
         .filter(|&i| matches!(b.stmts[i].kind, StmtKind::Jp { .. }))
@@ -217,6 +217,21 @@ fn rewrite(b: &mut Block) {
         }
     }
     let mut before: HashMap<usize, Vec<Stmt>> = HashMap::new();
+    let copies: Vec<HashMap<Name, Name>> = reach
+        .iter()
+        .enumerate()
+        .map(|(s, targets)| {
+            (0..names.len())
+                .filter(|&c| split[c] && targets.contains(&c))
+                .map(|c| {
+                    (
+                        names[c].clone(),
+                        reserved.fresh(&format!("{}__", names[c]), s),
+                    )
+                })
+                .collect()
+        })
+        .collect();
     let mut keep: Vec<(usize, Stmt)> = Vec::new();
     for (j, &at) in jp_at.iter().enumerate() {
         let users = stmts_of(j);
@@ -235,17 +250,12 @@ fn rewrite(b: &mut Block) {
         let orig = b.stmts[at].clone();
         let make = |s: usize, rename_self: bool| {
             let mut copy = orig.clone();
-            let map: HashMap<Name, Name> = reach[s]
-                .iter()
-                .filter(|&&c| split[c])
-                .map(|&c| (names[c].clone(), format!("{}__{s}", names[c])))
-                .collect();
             if let StmtKind::Jp { name, body, .. } = &mut copy.kind {
                 for st in &mut body.stmts {
-                    rename_jumps(st, &map);
+                    rename_jumps(st, &copies[s]);
                 }
                 if rename_self {
-                    *name = format!("{name}__{s}");
+                    *name = copies[s][name].clone();
                 }
             }
             copy
@@ -284,12 +294,7 @@ fn rewrite(b: &mut Block) {
         } else {
             out.append(&mut before.remove(&i).unwrap_or_default());
             let mut s = s.clone();
-            let map: HashMap<Name, Name> = reach[i]
-                .iter()
-                .filter(|&&c| split[c])
-                .map(|&c| (names[c].clone(), format!("{}__{i}", names[c])))
-                .collect();
-            rename_jumps(&mut s, &map);
+            rename_jumps(&mut s, &copies[i]);
             out.push(s);
         }
     }
