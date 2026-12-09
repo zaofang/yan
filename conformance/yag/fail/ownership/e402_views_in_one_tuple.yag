@@ -1,0 +1,15 @@
+# spec: 4.3, 4.5
+# rows: R2, R1411
+# note: a MutView and a View of one list bound in one statement through a tuple overlap; one is lent for writing (#3079)
+# expect: E402 at 14:29
+
+def tail(m: MutView[int]) -> MutView[int] from m:
+    return m[1:]
+
+def look(v: View[int]) -> View[int] from v:
+    return v
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    a, b = (tail(&xs), look(xs))
+    print(f"{a} {b}")

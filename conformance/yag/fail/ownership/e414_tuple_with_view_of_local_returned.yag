@@ -1,0 +1,13 @@
+# spec: 4.5
+# rows: R2
+# note: a tuple display at a type that holds a view lends what its view element does, so a local list there escapes (#2454)
+# expect: E414 at 8:12
+
+def leak(p: View[int]) -> tuple[View[int], int] from p:
+    xs = [1, 2, 3]
+    return (xs, len(p))
+
+pub def main() uses io:
+    ys = [4, 5]
+    t = leak(ys)
+    print(f"{t}")

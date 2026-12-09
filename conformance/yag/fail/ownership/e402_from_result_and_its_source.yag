@@ -1,0 +1,15 @@
+# spec: 4.3, 4.5
+# rows: R1411
+# note: the MutView a call returns `from` its argument and a View of that argument's list are arguments of one call (#3079)
+# expect: E402 at 14:26
+
+def tail(m: MutView[int]) -> MutView[int] from m:
+    return m[1:]
+
+def sizes(m: MutView[int], v: View[int]) -> int:
+    return len(m) * 10 + len(v)
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    n = sizes(tail(&xs), xs)
+    print(f"{n} {xs}")
