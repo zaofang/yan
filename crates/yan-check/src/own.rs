@@ -183,10 +183,7 @@ pub fn consumption(k: &StmtKind, views: &Views) -> Consumption {
         match views.get(n) {
             _ if Some(n) == remainder => c.rest.push(views.get(n).map_or(n, |v| &v.root).clone()),
             Some(v) if !v.path.is_empty() => {
-                let moved = (v.root.clone(), v.path.clone());
-                if !c.partial.contains(&moved) {
-                    c.partial.push(moved);
-                }
+                c.partial.push((v.root.clone(), v.path.clone()));
             }
             Some(v) => c.whole.push(v.root.clone()),
             None => c.whole.push(n.clone()),

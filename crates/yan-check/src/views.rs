@@ -34,19 +34,41 @@ use yan_diag::{Diagnostic, Span};
 
 use super::{Globals, error, own};
 
-/// Whether a value of type `t` is or holds a view: a view, or a tuple or generic instance of
-/// one (`Option[StrView]`, `List[View[u8]]`).
-fn holds_view(t: &Type) -> bool {
-    match t {
-        _ if own::is_view(t) => true,
-        Type::Named(n) => n
-            .args
-            .iter()
-            .any(|a| matches!(a, TArg::Type(t) if holds_view(t))),
-        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(holds_view),
-        Type::Refined { ty, .. } => holds_view(ty),
-        Type::Dyn(_) | Type::Fn(_) => false,
+/// A view, or a type containing one, including fields of a declared record or sum.
+fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
+    use yan_core::facts::Body;
+    fn visit(g: &Globals<'_>, t: &Type, seen: &mut HashSet<Name>) -> bool {
+        match t {
+            _ if own::is_view(t) => true,
+            Type::Named(n) => {
+                if n.args
+                    .iter()
+                    .any(|a| matches!(a, TArg::Type(t) if visit(g, t, seen)))
+                {
+                    return true;
+                }
+                let name = n.path.join(".");
+                if !seen.insert(name.clone()) {
+                    return false;
+                }
+                let result = g.decl(&name).is_some_and(|d| match d.at(&n.args) {
+                    Body::Record(fields) => fields.iter().any(|(_, t)| visit(g, t, seen)),
+                    Body::Sum(variants) => variants
+                        .iter()
+                        .flat_map(|(_, fields)| fields)
+                        .any(|(_, t)| visit(g, t, seen)),
+                    Body::Newtype(t) => visit(g, &t, seen),
+                    Body::Capability { .. } => false,
+                });
+                seen.remove(&name);
+                result
+            }
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen)),
+            Type::Refined { ty, .. } => visit(g, ty, seen),
+            Type::Dyn(_) | Type::Fn(_) => false,
+        }
     }
+    visit(g, t, &mut HashSet::new())
 }
 
 /// What a statement names, writes and moves, nested blocks included (`Stmt.names`,
@@ -581,7 +603,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let path = c.path.join(".");
         if let Some(f) = self.g.fns.get(&path) {
-            if !holds_view(&f.ret) {
+            if !holds_view(self.g, &f.ret) {
                 return None;
             }
             let names = f.params.iter().map(|p| match p {
@@ -611,13 +633,58 @@ impl<'g, 'a> Fx<'g, 'a> {
             .collect()
     }
 
-    /// The variable `r` copies whole, if any: a copy of a view borrows what the view borrows.
-    fn copy_of(r: &'a Rhs) -> Option<&'a str> {
+    /// Names whose existing loans a value can carry forward. Calls contribute their declared
+    /// sources separately: viewing an owned value starts a loan rather than copying one.
+    fn value_inputs(r: &'a Rhs) -> Vec<&'a str> {
         match r {
-            Rhs::Atom(Atom::Name(v, _)) => Some(v),
-            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => Some(&p.root),
-            _ => None,
+            Rhs::Atom(a) => atom_name(a).into_iter().collect(),
+            Rhs::Proj(p)
+            | Rhs::Copy(p)
+            | Rhs::Move(p)
+            | Rhs::Dyn { place: p, .. }
+            | Rhs::Widen { place: p, .. } => vec![&p.root],
+            Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().filter_map(atom_name).collect(),
+            Rhs::Ctor(Ctor::Named { fields, .. }) => {
+                fields.iter().filter_map(|(_, a)| atom_name(a)).collect()
+            }
+            _ => Vec::new(),
         }
+    }
+
+    /// View-bearing bindings of a declaration. Destructuring a constructor in the same
+    /// statement follows the operand of each field directly.
+    fn view_binds(&self, p: &'a Pat, t: &Type, r: &'a Rhs) -> Vec<(&'a str, Vec<&'a str>)> {
+        fn walk<'a>(
+            g: &Globals<'_>,
+            p: &'a Pat,
+            t: &Type,
+            fields: Option<&'a [Atom]>,
+            inputs: &[&'a str],
+            out: &mut Vec<(&'a str, Vec<&'a str>)>,
+        ) {
+            match (p, t) {
+                (Pat::Bind(n), _) if holds_view(g, t) => out.push((n, inputs.to_vec())),
+                (Pat::Tuple(ps), Type::Tuple(ts)) => {
+                    for (i, (p, t)) in ps.iter().zip(ts).enumerate() {
+                        if let Some(a) = fields.and_then(|fs| fs.get(i)) {
+                            let from: Vec<_> = atom_name(a).into_iter().collect();
+                            walk(g, p, t, None, &from, out);
+                        } else {
+                            walk(g, p, t, None, inputs, out);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let mut out = Vec::new();
+        let fields = match r {
+            Rhs::Ctor(Ctor::Tuple(xs)) => Some(xs.as_slice()),
+            _ => None,
+        };
+        walk(self.g, p, t, fields, &Self::value_inputs(r), &mut out);
+        out
     }
 
     /// The variables a statement binds or assigns to a value that carries a borrow of one of `c`
@@ -652,14 +719,16 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     fn carries_of(&self, c: &[&'a str], s: &'a Stmt) -> Vec<&'a str> {
         let (w, r) = match &s.kind {
-            StmtKind::Let {
-                pat: Pat::Bind(w),
-                rhs,
-                ..
-            } => (w.as_str(), rhs),
-            StmtKind::Assign { place, rhs, .. } if place.projs.is_empty() => {
-                (place.root.as_str(), rhs)
+            StmtKind::Let { pat, ty, rhs, .. } => {
+                let call = self.borrow_srcs(rhs).iter().any(|y| c.contains(y));
+                return self
+                    .view_binds(pat, ty, rhs)
+                    .into_iter()
+                    .filter(|(_, from)| call || from.iter().any(|y| c.contains(y)))
+                    .map(|(name, _)| name)
+                    .collect();
             }
+            StmtKind::Assign { place, rhs, .. } => (place.root.as_str(), rhs),
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
                 let mut v = self.carries_out(c, &[], true, &then.stmts);
                 v.extend(
@@ -753,8 +822,10 @@ impl<'g, 'a> Fx<'g, 'a> {
             _ => return Vec::new(),
         };
         let mut from = self.borrow_srcs(r);
-        from.extend(Self::copy_of(r));
-        if from.iter().any(|y| c.contains(y)) {
+        from.extend(Self::value_inputs(r));
+        if from.iter().any(|y| c.contains(y))
+            && self.ty.get(w).is_none_or(|t| holds_view(self.g, t))
+        {
             vec![w]
         } else {
             Vec::new()
@@ -859,7 +930,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     fn is_view_var(&self, y: &str) -> bool {
-        self.ty.get(y).is_some_and(|t| own::is_view(t))
+        self.ty.get(y).is_some_and(|t| holds_view(self.g, t))
     }
 
     /// The borrows `s` makes (`Stmt.borrows`), each a view with a source that is not a view: one
@@ -869,11 +940,21 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// exports its bindings leaves them too.
     fn borrows(&self, s: &'a Stmt) -> Vec<(&'a str, &'a str)> {
         let (x, rhs) = match &s.kind {
-            StmtKind::Let {
-                pat: Pat::Bind(x),
-                rhs,
-                ..
-            } => (x.as_str(), rhs),
+            StmtKind::Let { pat, ty, rhs, .. } => {
+                let srcs = self.borrow_srcs(rhs);
+                if srcs.is_empty() {
+                    return Vec::new();
+                }
+                return self
+                    .view_binds(pat, ty, rhs)
+                    .into_iter()
+                    .flat_map(|(x, _)| {
+                        srcs.iter()
+                            .filter(|y| !self.is_view_var(y))
+                            .map(move |&y| (x, y))
+                    })
+                    .collect();
+            }
             StmtKind::Assign { place, rhs, .. } if place.projs.is_empty() => {
                 (place.root.as_str(), rhs)
             }
@@ -1259,15 +1340,15 @@ impl<'g, 'a> Fx<'g, 'a> {
             };
             // A value of a copy type that is no view owns nothing a view could point into, and a
             // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
-            let data = own::is_view(ty) || !own::is_copy(ty);
+            let data = holds_view(self.g, ty) || !own::is_copy(ty);
             if conv == Conv::Sink || !data {
                 self.err414(at, "E414.from_not_lent", &[("n", n)]);
             }
         }
-        if holds_view(&def.ret) && def.from.is_empty() {
+        if holds_view(self.g, &def.ret) && def.from.is_empty() {
             self.err414(at, "E414.view_without_from", &[("f", &f)]);
         }
-        if def.fail.as_ref().is_some_and(holds_view) {
+        if def.fail.as_ref().is_some_and(|t| holds_view(self.g, t)) {
             self.err414(at, "E414.fails_with_view", &[]);
         }
     }
@@ -1304,10 +1385,29 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
+    /// Follow a projection through known constructor fields. If a base can have several
+    /// definitions (or is an opaque call result), retain the origins of the whole base.
+    fn projected_input(p: &'a Place, ctors: &HashMap<&'a str, &'a Ctor>) -> Option<&'a str> {
+        let mut base = p.root.as_str();
+        for proj in &p.projs {
+            let Proj::Field(f, _) = proj else { break };
+            let Some(ctor) = ctors.get(base) else { break };
+            let field = match ctor {
+                Ctor::Tuple(xs) => f
+                    .strip_prefix('_')
+                    .and_then(|i| i.parse::<usize>().ok())
+                    .and_then(|i| xs.get(i)),
+                Ctor::Named { fields, .. } => fields.iter().find(|(n, _)| n == f).map(|(_, a)| a),
+            };
+            base = atom_name(field?)?;
+        }
+        Some(base)
+    }
+
     /// A function that returns a view does not `become`, and returns only views of the
     /// parameters its `from` clause names (`Fn.viewErrors`).
     fn returns(&mut self, b: &'a Block) {
-        if !holds_view(&self.def.ret) {
+        if !holds_view(self.g, &self.def.ret) {
             return;
         }
         let mut stmts = Vec::new();
@@ -1317,30 +1417,113 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.err414(s.span, "E414.become_returns_view", &[]);
             }
         }
-        if !own::is_view(&self.def.ret) {
-            return;
+        // A unique constructor definition can answer queries about one field. A write
+        // anywhere in the function can invalidate that answer, including an inout call.
+        let mut ctors = HashMap::new();
+        let mut writes = HashMap::new();
+        for p in &self.def.params {
+            writes.insert(param_name(p), 1);
         }
-        // What each view variable borrows: the least solution of its bindings.
-        let binds: Vec<(&'a str, &'a Rhs)> = (stmts.iter())
-            .filter_map(|s| match &s.kind {
-                StmtKind::Let {
-                    pat: Pat::Bind(x),
-                    rhs,
-                    ..
-                } => Some((x.as_str(), rhs)),
-                StmtKind::Assign { place, rhs, .. } if place.projs.is_empty() => {
-                    Some((place.root.as_str(), rhs))
+        for s in &stmts {
+            if !has_blocks(s) {
+                for &n in &self.info(s).writes {
+                    *writes.entry(n).or_insert(0) += 1;
                 }
-                _ => None,
-            })
-            .filter(|(x, _)| self.ty.get(x).is_some_and(|t| holds_view(t)))
+            }
+            match &s.kind {
+                StmtKind::Let {
+                    pat: Pat::Bind(n),
+                    rhs: Rhs::Ctor(ctor),
+                    ..
+                } => {
+                    ctors.insert(n.as_str(), ctor);
+                }
+                StmtKind::Match { arms, .. } => {
+                    for (p, _) in arms {
+                        for n in self.pat_names(p) {
+                            *writes.entry(n).or_insert(0) += 1;
+                        }
+                    }
+                }
+                StmtKind::Jp { params, .. } => {
+                    for p in params {
+                        *writes.entry(param_name(p)).or_insert(0) += 1;
+                    }
+                }
+                StmtKind::ComptimeFor { name, .. } | StmtKind::With { name, .. } => {
+                    *writes.entry(name.as_str()).or_insert(0) += 1;
+                }
+                _ => {}
+            }
+        }
+        ctors.retain(|n, _| writes.get(n) == Some(&1));
+        // What each view variable borrows: the least solution of its bindings.
+        let mut binds = Vec::new();
+        for s in &stmts {
+            match &s.kind {
+                StmtKind::Let { pat, ty, rhs, .. } => {
+                    for (x, inputs) in self.view_binds(pat, ty, rhs) {
+                        binds.push((x, Some(rhs), inputs));
+                    }
+                }
+                StmtKind::Assign { place, rhs, .. } if self.is_view_var(&place.root) => {
+                    binds.push((place.root.as_str(), Some(rhs), Self::value_inputs(rhs)));
+                }
+                StmtKind::Match {
+                    scrutinee: Atom::Name(x, _),
+                    arms,
+                } => {
+                    for (p, _) in arms {
+                        for n in self.pat_names(p) {
+                            binds.push((n, None, vec![x.as_str()]));
+                        }
+                    }
+                }
+                StmtKind::Jump { args, .. } => {
+                    if let Some(jp) = self.jump_to.get(&(*s as *const Stmt))
+                        && let StmtKind::Jp { params, .. } = &jp.kind
+                    {
+                        for (p, a) in params.iter().zip(args) {
+                            if matches!(p, Param::Value { ty, .. } if holds_view(self.g, ty)) {
+                                binds.push((
+                                    param_name(p),
+                                    None,
+                                    atom_name(a).into_iter().collect(),
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut srcs: HashMap<&'a str, BTreeSet<Src<'a>>> = binds
+            .iter()
+            .map(|(x, _, _)| (*x, BTreeSet::new()))
             .collect();
-        let mut srcs: HashMap<&'a str, BTreeSet<Src<'a>>> = HashMap::new();
         loop {
             let mut changed = false;
-            for (x, r) in &binds {
-                let new = self.rhs_srcs(&srcs, r);
-                let old = srcs.entry(x).or_default();
+            for (x, r, inputs) in &binds {
+                let new: BTreeSet<_> = match r {
+                    Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) => self
+                        .call_srcs(c)
+                        .into_iter()
+                        .flat_map(|y| self.src_of(&srcs, y))
+                        .collect(),
+                    Some(Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)) if !p.projs.is_empty() => {
+                        Self::projected_input(p, &ctors)
+                            .into_iter()
+                            .flat_map(|n| self.src_of(&srcs, n))
+                            .collect()
+                    }
+                    Some(Rhs::Ctor(_)) => inputs
+                        .iter()
+                        .filter(|y| srcs.contains_key(**y) || self.is_view_var(y))
+                        .flat_map(|y| self.src_of(&srcs, y))
+                        .collect(),
+                    _ => inputs.iter().flat_map(|y| self.src_of(&srcs, y)).collect(),
+                };
+                let old = srcs.get_mut(x).expect("all carriers initialized");
                 let n = old.len();
                 old.extend(new);
                 changed |= old.len() != n;
@@ -1354,9 +1537,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                 continue;
             };
             let got = self.src_of(&srcs, x);
-            if got.contains(&Src::Unknown) {
-                continue;
-            }
             for src in got {
                 match src {
                     Src::Local(n) => {
@@ -1392,36 +1572,6 @@ impl<'g, 'a> Fx<'g, 'a> {
             },
         };
         BTreeSet::from([one])
-    }
-
-    fn rhs_srcs(
-        &self,
-        srcs: &HashMap<&'a str, BTreeSet<Src<'a>>>,
-        r: &'a Rhs,
-    ) -> BTreeSet<Src<'a>> {
-        match r {
-            Rhs::Atom(Atom::Name(y, _)) => self.src_of(srcs, y),
-            // A literal is static.
-            Rhs::Atom(Atom::Lit(..)) => BTreeSet::new(),
-            Rhs::Proj(p)
-            | Rhs::Copy(p)
-            | Rhs::Move(p)
-            | Rhs::Dyn { place: p, .. }
-            | Rhs::Widen { place: p, .. } => self.src_of(srcs, &p.root),
-            Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => {
-                match self.lent_positions(c) {
-                    Some(at) => (at.iter())
-                        .filter_map(|&k| match c.args.get(k)? {
-                            Arg::Value(_, Atom::Name(y, _), _) => Some(self.src_of(srcs, y)),
-                            _ => None,
-                        })
-                        .flatten()
-                        .collect(),
-                    None => BTreeSet::from([Src::Unknown]),
-                }
-            }
-            _ => BTreeSet::from([Src::Unknown]),
-        }
     }
 }
 
@@ -1732,6 +1882,50 @@ fn eat(sink t: Str) -> Unit {
         // `module t`, a blank line, `FNS`, a blank line, `fn main`, then the third statement.
         let line = 2 + FNS.lines().count() as u32 + 5;
         assert_eq!(got, [("E402".to_owned(), line)]);
+    }
+
+    #[test]
+    fn tuple_holders_keep_a_loan_through_projection_and_destructuring() {
+        for extract in [
+            "let w: StrView = pair._0",
+            "let (w, _): Tuple(StrView, i64) = pair",
+        ] {
+            let pre = "var t: Str = \"hello\"\nlet v: StrView = whole(let t)\n\
+                let pair: Tuple(StrView, i64) = (v, 1)";
+            assert!(e402(&format!(
+                "{pre}\n{extract}\nt = \"bye\"\nshow(cap io, let w)"
+            )));
+            assert!(!e402(&format!(
+                "{pre}\n{extract}\nshow(cap io, let w)\nt = \"bye\""
+            )));
+        }
+    }
+
+    #[test]
+    fn an_aggregate_return_checks_the_origin_of_its_views() {
+        let src = "fn f(let a: Str, let b: Str) -> Tuple(StrView, i64) from a {\n\
+             let v: StrView = std.text.view(let SOURCE)\n\
+             let pair: Tuple(StrView, i64) = (v, 1)\n\
+             ret pair\n}\n";
+        assert!(codes(&src.replace("SOURCE", "a")).is_empty());
+        assert_eq!(codes(&src.replace("SOURCE", "b")).len(), 1);
+        let local = src
+            .replace("let v:", "let local: Str = \"x\"\n let v:")
+            .replace("SOURCE", "local");
+        assert_eq!(codes(&local).len(), 1);
+    }
+
+    #[test]
+    fn returning_a_selected_field_uses_its_own_origin() {
+        let src = "fn f(let a: StrView, let b: StrView) -> StrView from a {\n\
+            let pair: Tuple(StrView, StrView) = (a, b)\n\
+            let v: StrView = pair._0\n ret v\n}\n";
+        assert!(codes(src).is_empty());
+        assert_eq!(codes(&src.replace("pair._0", "pair._1")).len(), 1);
+        assert!(
+            codes("fn f(let p: Tuple(StrView, i64)) -> Tuple(StrView, i64) from p {\n ret p\n}\n")
+                .is_empty()
+        );
     }
 
     #[test]

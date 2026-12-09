@@ -25,6 +25,7 @@
 //! Not covered yet: overwriting a field, and a field moved out of a name bound under an `or`
 //! pattern or a slice (it still moves the whole source).
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::mem;
 
@@ -41,22 +42,34 @@ type Pos = (usize, usize);
 pub fn elaborate(m: &Module) -> Result<Module, Error> {
     let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
+    // Keep the printable R770 flag names, but never reuse an identifier from the input.
+    // Build the reservation set only when this module needs its first flag.
+    let reserved = OnceCell::new();
+    let reserved = || {
+        reserved.get_or_init(|| {
+            yan_core::print(m)
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .filter(|word| word.starts_with("_d"))
+                .map(str::to_owned)
+                .collect()
+        })
+    };
     let mut out = m.clone();
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(&obs, &copy, &f.params, b)?);
+                    f.body = Some(settle(&obs, &copy, &f.params, b, &reserved)?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(&obs, &copy, &f.params, b)?);
+                        f.body = Some(settle(&obs, &copy, &f.params, b, &reserved)?);
                     }
                 }
             }
-            ItemKind::Test(t) => t.body = settle(&obs, &copy, &[], &t.body)?,
+            ItemKind::Test(t) => t.body = settle(&obs, &copy, &[], &t.body, &reserved)?,
             _ => {}
         }
     }
@@ -64,15 +77,17 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
 }
 
 /// Run the pass over one body until the set of flagged locals stops growing.
-fn settle(
+fn settle<'a>(
     obs: &own::Observable,
     copy: &own::Ctors,
     params: &[Param],
     body: &Block,
+    reserved: &impl Fn() -> &'a HashSet<Name>,
 ) -> Result<Block, Error> {
     let body = &crate::joins::split(body);
     let facts = Facts::new(params, body, copy);
     let mut flags: HashMap<Name, Name> = HashMap::new();
+    let mut candidates = (0..).map(|k| format!("_d{k}"));
     for _ in 0..8 {
         let mut e = Elab {
             obs,
@@ -95,8 +110,12 @@ fn settle(
             return Ok(b);
         }
         for n in e.need {
-            let k = flags.len();
-            flags.entry(n).or_insert(format!("_d{k}"));
+            if let std::collections::hash_map::Entry::Vacant(slot) = flags.entry(n) {
+                let flag = candidates
+                    .find(|name| !reserved().contains(name))
+                    .ok_or_else(|| Error::Unsupported("ran out of drop flag names".into()))?;
+                slot.insert(flag);
+            }
         }
     }
     Err(Error::Unsupported("drop flags that do not settle".into()))
@@ -1200,6 +1219,25 @@ mod tests {
             ],
         );
         assert!(!t.contains("_d0"), "{t}");
+    }
+
+    #[test]
+    fn a_generated_flag_is_fresh_across_the_body() {
+        let t = elab(
+            "module t\nrecord Guard { n: i64 }\nimpl Drop for Guard {\n fn drop(inout self: Guard) -> Unit {\n  ret ()\n }\n}\n\
+             fn take(sink g: Guard) -> Unit {\n ret ()\n}\n\
+             fn f(sink g: Guard, let c: bool, let _d0: bool) -> Unit {\n if c {\n  let u: Unit = take(sink g)\n }\n var _d1: bool = true\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &[
+                "var _d2: bool = true",
+                "_d2 = false",
+                "var _d1: bool = true",
+                "if _d2 {",
+                "drop g",
+            ],
+        );
     }
 
     #[test]
