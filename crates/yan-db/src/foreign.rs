@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use yan_core::discovery::kind;
+
 /// An extern library and the object it links (`lib zlib` with `link "z"`; `link` defaults to `name`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ForeignLib {
@@ -84,14 +86,18 @@ pub fn foreign_set(root: &Path) -> ForeignSet {
 }
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    if !kind(dir).is_ok_and(|ty| ty.is_dir()) {
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
     for e in rd.flatten() {
         let p = e.path();
-        if p.is_dir() {
+        let Ok(ty) = kind(&p) else { continue };
+        if ty.is_dir() {
             collect(&p, out);
-        } else if p.extension().is_some_and(|x| x == "yn" || x == "yag") {
+        } else if ty.is_file() && p.extension().is_some_and(|x| x == "yn" || x == "yag") {
             out.push(p);
         }
     }
@@ -131,6 +137,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn foreign_discovery_skips_directory_aliases() {
+        let dir = tmp("real-directories");
+        std::fs::create_dir_all(dir.join("ffi/real")).unwrap();
+        std::fs::write(dir.join("ffi/real/m.yn"), "").unwrap();
+        std::os::unix::fs::symlink("real", dir.join("ffi/alias")).unwrap();
+        std::os::unix::fs::symlink("ffi", dir.join("ub")).unwrap();
+        assert_eq!(foreign_set(&dir).modules, ["ffi/real/m.yn"]);
     }
 
     #[test]

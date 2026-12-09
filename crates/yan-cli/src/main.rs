@@ -35,6 +35,7 @@ mod pyimport;
 mod registry;
 mod review;
 mod schema;
+mod schema_footer;
 mod semver;
 mod serve;
 mod sig;
@@ -2018,11 +2019,17 @@ fn check(
     } else {
         files
     };
+    let mut budget = mcp::PER_CALL;
     for file in files {
         let d = db.open(file).and_then(|f| {
             texts.insert(file.display().to_string(), f.text(&db).clone());
             let d = yan_ide::diagnostics(&db, f)?;
-            Ok(w806::confirm(&file.display().to_string(), f.text(&db), d))
+            Ok(w806::confirm(
+                &file.display().to_string(),
+                f.text(&db),
+                d,
+                Some(&mut budget),
+            ))
         });
         match d {
             Ok(mut d) => diags.append(&mut d),
@@ -2378,6 +2385,47 @@ fn tool_failure(msg: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn selfhost_core_reader_skips_directory_aliases() {
+        let root = tempfile::tempdir().unwrap();
+        let corpus = root.path().join("corpus");
+        std::fs::create_dir_all(corpus.join("real")).unwrap();
+        std::fs::write(corpus.join("real/t.yir"), "").unwrap();
+        std::os::unix::fs::symlink("real", corpus.join("alias")).unwrap();
+        // Exercise the real driver with small parser and printer stubs. The corpus
+        // parity script checks the full reader on both backends.
+        let src = concat!(
+            include_str!("../../../selfhost/s0/core_main.yn"),
+            r#"
+type StubSpan = { line: int, col: int }
+type StubDiag = { code: str, span: StubSpan }
+type StubParse = { diags: List[StubDiag], module: Option[str] }
+parse(src: str) -> StubParse uses none =
+  StubParse(diags: [], module: None)
+print_module(m: str) -> str uses none =
+  m.copy()
+"#,
+        );
+        let mut db = yan_db::Database::new(false, false);
+        let input = db.file(std::path::Path::new("core_main.yn"), src);
+        let yan_db::Loaded::Ready(module, _, _) = yan_db::load(&db, input).as_ref().unwrap() else {
+            panic!("selfhost reader did not load");
+        };
+        let mut out = Vec::new();
+        let (code, _) =
+            yan_interp::run_reporting(module, &mut out, vec![corpus.display().to_string()])
+                .unwrap();
+        assert_eq!(code, 0);
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(
+            out.lines()
+                .filter(|l| l.starts_with("file "))
+                .collect::<Vec<_>>(),
+            [format!("file {}", corpus.join("real/t.yir").display())]
+        );
+    }
 
     #[test]
     fn the_skill_is_the_primer_and_its_examples() {

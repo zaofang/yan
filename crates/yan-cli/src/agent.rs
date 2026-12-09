@@ -331,7 +331,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
         Ok((r.text, r.usage))
     };
 
-    let target = patch::module_path(&dir, &o.module)?;
+    let target = patch::module_create_path(&dir, &o.module)?;
     let mut respec: Option<String> = None;
     let (spec, status, green_at, unsupported) = loop {
         // Phase 1: the spec.

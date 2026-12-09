@@ -5,13 +5,15 @@ use std::fs::File;
 use std::path::Path;
 
 use parquet::basic::{ConvertedType, Repetition, Type as Physical};
-use parquet::file::reader::{FileReader, SerializedFileReader};
+use parquet::file::metadata::ParquetMetaDataReader;
 use parquet::schema::types::Type;
 
 pub fn generate(path: &Path) -> Result<String, String> {
-    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let reader = SerializedFileReader::new(file).map_err(|e| format!("{}: {e}", path.display()))?;
-    let root = reader.metadata().file_metadata().schema();
+    let at = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let mut file = File::open(path).map_err(|e| at(&e))?;
+    let footer = crate::schema_footer::read(&mut file).map_err(|e| at(&e))?;
+    let schema = ParquetMetaDataReader::decode_schema(&footer).map_err(|e| at(&e))?;
+    let root = schema.root_schema();
     let columns = root
         .get_fields()
         .iter()
@@ -94,6 +96,27 @@ fn record_name(stem: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preflights_flat_and_nested_schema_metadata() {
+        use parquet::file::writer::SerializedFileWriter;
+        use parquet::schema::parser::parse_message_type;
+        use std::sync::Arc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("row.parquet");
+        let write = |message| {
+            let schema = Arc::new(parse_message_type(message).unwrap());
+            SerializedFileWriter::new(File::create(&file).unwrap(), schema, Default::default())
+                .unwrap()
+                .close()
+                .unwrap();
+        };
+        write("message root { OPTIONAL BYTE_ARRAY name (UTF8); }");
+        assert!(generate(&file).unwrap().contains("name: str | None"));
+        write("message root { OPTIONAL group details { REQUIRED INT32 n; } }");
+        assert!(generate(&file).unwrap_err().contains("nested"));
+    }
 
     #[test]
     fn names() {
