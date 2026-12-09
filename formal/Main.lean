@@ -2,7 +2,7 @@ import YanCore
 
 open YanCore
 
-def usage : String := "usage: yancore run FILE | yancore check FILE"
+def usage : String := "usage: yancore run FILE | yancore check FILE | yancore clean FILE"
 
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -43,5 +43,16 @@ def main (args : List String) : IO UInt32 := do
         if !fnOk p S (gamma S f) f then IO.eprintln s!"ill-typed: fn `{f.name}`"
       for (n, e) in m.viewErrors do IO.eprintln s!"error[E414]: `{n}` {e}"
       for (n, e) in m.borrowErrors do IO.eprintln s!"error[E402]: `{n}` {e}"
+      return 1
+  | ["clean", file] =>
+    -- T2's premise (`Module.clean`): exit 0 if the module meets it, 1 if not, 2 if it does not
+    -- parse
+    match parse (← IO.FS.readFile file) with
+    | .error e => IO.eprintln s!"yancore: not supported yet: {e}"; return 2
+    | .ok m =>
+      if m.clean then return 0
+      let p := Prog.ofModule m
+      for f in m.fns do
+        if !f.clean p then IO.eprintln s!"not clean: fn `{f.name}`"
       return 1
   | _ => IO.eprintln usage; return 2

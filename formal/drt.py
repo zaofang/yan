@@ -7,7 +7,9 @@
 `cases` runs every conformance/yir/run case on both, then the borrow probes: small programs that
 write a view's source before or after the view's last use, each run on both and checked with
 `yancore check` and `yan check`, which must each report E402 exactly for those that write it while
-the view is in use (4.5 with 4.3); `run` checks first on both sides. `gen` writes N random Yan-K
+the view is in use (4.5 with 4.3); `run` checks first on both sides. The probes that write a
+source only after its view's last use, outside a loop, must also meet T2's premise
+(`yancore clean`). `gen` writes N random Yan-K
 programs and runs each on both. A run is compared on stdout, exit status and panic kind. Exit
 status 2 from either side means "not supported yet" and skips the program. Any other difference
 is a bug in one implementation or a gap in the spec; the program is kept for a report.
@@ -378,6 +380,25 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
                 print(f"BORROW {f.name}: {name} check expected {want}, got exit {p.returncode}")
                 print(f"  {(p.stdout + p.stderr).strip()[:300]}")
     print(f"{2 * len(probes) - wrong} borrow probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
+
+
+def clean_check(d: Path, yancore: str) -> int:
+    """Every probe that writes a source only after its view's last use meets T2's premise
+    (`yancore clean`, `Module.clean`, #3074). Probes that make a view in a loop body are left
+    out: T2 does not cover views made in a loop body yet (#3035)."""
+    wrong = n = 0
+    for name, bad, body in BORROW:
+        if bad or "loop '" in body:
+            continue
+        n += 1
+        f = d / f"borrow_{name}.yir"
+        p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
+        if p.returncode != 0:
+            wrong += 1
+            print(f"CLEAN {f.name}: expected T2's premise to hold, got exit {p.returncode}")
+            print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{n - wrong} write-after-last-use probes meet T2's premise, {wrong} not")
     return 1 if wrong else 0
 
 
@@ -843,6 +864,7 @@ def main() -> int:
             probes = borrow_programs(Path(d))
             rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep)
             rc |= borrow_check(probes, a.yan, a.yancore)
+            rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:
         files = []

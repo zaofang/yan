@@ -336,9 +336,6 @@ theorem VK.eq {m : M α} (h : VK m) (e : m s = r) : r.st.views = s.views ∧ r.s
 
 /-! ## The views a text makes -/
 
-/-- The view variables of some views. -/
-def vkeys (l : List (String × String)) : List String := l.map (·.1)
-
 theorem vnames_append (a b : List (String × String)) : vnames (a ++ b) = vnames a ++ vnames b := by
   simp [vnames, List.flatMap_append]
 
@@ -614,6 +611,7 @@ theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
       (∀ x ∈ vnames (Block.vlets p f.body), f.ensures.all (Rhs.noWrite x) = true) ∧
       "out" ∉ vnames (Block.vlets p f.body) := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
+  have hf := hf.1
   refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1.1,
     fun x hx => List.all_eq_true.2 (hf.2.1.2 x hx), fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
   obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
@@ -624,7 +622,7 @@ theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
 theorem Fn.clean_borrows {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : f.borrows q = true) :
     f.keeps q.name = true := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
-  simpa [hv] using hf.2.2 q hq
+  simpa [hv] using hf.1.2.2 q hq
 
 theorem frameRen_local {f : Fn} (h : x ∉ f.params.map (·.name)) : frameRen f tgt n x = key n x := by
   unfold frameRen

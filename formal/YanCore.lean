@@ -11,5 +11,7 @@ import YanCore.Safety
 import YanCore.Ref
 import YanCore.RefViews
 import YanCore.RefRet
+import YanCore.VKeep
+import YanCore.CleanStrict
 import YanCore.T2
 import YanCore.T2Back
