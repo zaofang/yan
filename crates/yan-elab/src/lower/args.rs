@@ -239,7 +239,8 @@ impl Lower<'_, '_, '_> {
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
-                        let cut = super::borrows::cut(e).map(|c| c.settle(&written));
+                        let cut = super::borrows::cut(e)
+                            .map(|c| c.settle(&written, |n| self.int_bound(n)));
                         self.mut_view_overlap(&mut views, src, cut, sp);
                     }
                     view_args.push(k);

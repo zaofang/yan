@@ -107,12 +107,18 @@ impl Lower<'_, '_, '_> {
                         mark: yan_surface::Mark::Expanded,
                     });
                 }
-                let borrowed = self.assigned_by(target, value, ty.as_ref());
+                let mut borrowed = self.assigned_by(target, value, ty.as_ref());
                 let parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
+                // `assign` resolved the annotation: the new binding lends at its own type.
+                if ty.is_some()
+                    && let Some(t) = self.ty_of_local(target)
+                {
+                    self.lend_into(&mut borrowed, value, &t);
+                }
                 match &target.kind {
                     j::ExprKind::Tuple(_) => self.note_unpack(parts),
                     j::ExprKind::Name(n) => {

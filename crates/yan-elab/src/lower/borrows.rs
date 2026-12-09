@@ -73,7 +73,9 @@ impl Lower<'_, '_, '_> {
     /// and what it lends at the type the place already has, at which a display is built and a
     /// list where a view is expected is viewed (`out = [xs]` with `out: list[View[int]]`,
     /// #2454). A value at a type that holds no view lends nothing more. An annotation makes a
-    /// new binding at its own type, so the earlier binding's type does not apply.
+    /// new binding at its own type, so the earlier binding's type does not apply; the caller
+    /// adds what the value lends at the annotated type with [`Self::lend_into`] once the
+    /// annotation is resolved.
     pub(super) fn assigned_by(
         &self,
         target: &j::Expr,
@@ -81,20 +83,33 @@ impl Lower<'_, '_, '_> {
         ty: Option<&j::Type>,
     ) -> Option<Vec<String>> {
         let mut from = self.borrowed_by(value, ty);
-        if let Some(t) = ty
-            .is_none()
-            .then(|| self.ty_of_local(target))
-            .flatten()
-            .filter(|t| self.g.views.holds_ty(t))
+        if ty.is_none()
+            && let Some(t) = self.ty_of_local(target)
         {
-            for s in self.lent_at(value, &t) {
-                let f = from.get_or_insert_with(Vec::new);
-                if !f.contains(&s) {
-                    f.push(s);
-                }
-            }
+            self.lend_into(&mut from, value, &t);
         }
         from
+    }
+
+    /// Adds to `from` what `value` lends at `t`, when `t` holds a view.
+    pub(super) fn lend_into(&self, from: &mut Option<Vec<String>>, value: &j::Expr, t: &Ty) {
+        if !self.g.views.holds_ty(t) {
+            return;
+        }
+        for s in self.lent_at(value, t) {
+            let f = from.get_or_insert_with(Vec::new);
+            if !f.contains(&s) {
+                f.push(s);
+            }
+        }
+    }
+
+    /// Whether the local `n`, a slice bound, is an integer and so never `None`.
+    pub(super) fn int_bound(&self, n: &str) -> bool {
+        let n = self.narrowed(n).unwrap_or(n);
+        self.locals
+            .get(n)
+            .is_some_and(|l| matches!(l.ty, Ty::Int | Ty::BigInt | Ty::Fixed(_)))
     }
 
     /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
@@ -672,12 +687,18 @@ pub(super) struct Cut {
 }
 
 impl Cut {
-    /// Marks each bound named in the statement as fixed unless `written` holds it: a name that
-    /// the statement lends with `&`, rebinds or may change between two slices can stand for two
-    /// values there (`f(&m[:k], reset(&k), &m[k:])`), so equal names prove nothing (#3079).
-    pub(super) fn settle(mut self, written: &HashSet<String>) -> Cut {
+    /// Marks each bound named in the statement as fixed when `int_bound` holds for it and
+    /// `written` does not: a name that the statement lends with `&`, rebinds or may change
+    /// between two slices can stand for two values there (`f(&m[:k], reset(&k), &m[k:])`), and
+    /// a `None` bound is no position (`m[:k]` and `m[k:]` both cover `m` when `k` is `None`), so
+    /// equal names prove nothing then (#3079).
+    pub(super) fn settle(
+        mut self,
+        written: &HashSet<String>,
+        int_bound: impl Fn(&str) -> bool,
+    ) -> Cut {
         let fixed = |b: &Option<String>| match b {
-            Some(n) if !is_literal(n) => !written.contains(n),
+            Some(n) if !is_literal(n) => !written.contains(n) && int_bound(n),
             _ => true,
         };
         self.fixed = (fixed(&self.lo), fixed(&self.hi));
@@ -762,7 +783,10 @@ impl Lower<'_, '_, '_> {
             // A bound the evaluation may change proves no split, here or in its lambdas.
             let written = written_names([e]);
             for l in units[from..].iter_mut().flatten() {
-                l.cut = l.cut.take().map(|c| c.settle(&written));
+                l.cut = l
+                    .cut
+                    .take()
+                    .map(|c| c.settle(&written, |n| self.int_bound(n)));
             }
         }
         units

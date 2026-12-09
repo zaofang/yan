@@ -2048,6 +2048,21 @@ fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
 }
 
 #[test]
+fn an_optional_slice_bound_proves_no_split() {
+    // `m[:k]` and `m[k:]` with `k: int | None` both cover all of `m` when `k` is `None`, so
+    // equal names prove a split only for a bound that is an integer (4.3, 4.5).
+    let both =
+        "def both(a: MutView[int], b: MutView[int]) -> int:\n    a[0] = 7\n    return b[0]\n\n";
+    let bad = format!(
+        "{both}def f(m: MutView[int], k: int | None) -> int:\n    return both(&m[:k], &m[k:])\n"
+    );
+    assert_eq!(view_codes(&bad), ["E402"], "{bad}");
+    let ok =
+        format!("{both}def f(m: MutView[int], k: int) -> int:\n    return both(&m[:k], &m[k:])\n");
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+#[test]
 fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
     // #2454: `out = [xs]` builds the list at `out`'s own type, `list[View[int]]`, so `xs` is
     // viewed and the view outlives it through the caller's list (4.5). The same at an element
@@ -2058,6 +2073,7 @@ fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
         "def fill(var out: View[int], var n: int) -> None:\n    xs = [1, 2, 3]\n    n, out = (1, xs)\n",
         "def fill(var out: dict[int, View[int]]) -> None:\n    xs = [1, 2, 3]\n    out = {0: xs}\n",
         "def leak(p: View[int]) -> tuple[dict[int, View[int]], int] from p:\n    xs = [1, 2, 3]\n    return ({0: xs}, len(p))\n",
+        "def leak(p: View[int]) -> tuple[list[View[int]], View[int]] from p:\n    xs = [1]\n    out: list[View[int]] = [xs]\n    return (out, p)\n",
     ] {
         assert_eq!(view_codes(body), ["E414"], "{body}");
     }
