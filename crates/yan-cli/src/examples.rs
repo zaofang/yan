@@ -137,10 +137,48 @@ impl Example {
 
     /// Whether diagnostic `d` is about this example's appended text.
     fn covers(&self, d: &Diagnostic) -> bool {
-        (self.first..=self.last).contains(&d.span.line)
-            || d.item == self.name
-            || self.segment(d.span.line).is_some()
+        self.appended(d.span.line) || d.item == self.name
     }
+
+    /// Whether line `line` of the augmented text is one this example appended.
+    fn appended(&self, line: u32) -> bool {
+        (self.first..=self.last).contains(&line) || self.segment(line).is_some()
+    }
+
+    /// Where span `s` of this example's appended text is in the written text, when a fence copied
+    /// it there untranslated.
+    fn place(&self, s: Span) -> Option<Span> {
+        let seg = self.segment(s.line).filter(|g| !g.translated)?;
+        let col = |c: u32| (i64::from(c) + seg.shift).max(1) as u32;
+        let line = seg.line + s.line - seg.at;
+        Some(Span {
+            line,
+            col: col(s.col),
+            end_line: self.source_line(s.end_line).unwrap_or(line),
+            end_col: col(s.end_col),
+        })
+    }
+}
+
+/// Span `s` of the augmented text in the written text: unchanged above the appended functions,
+/// placed by the example that appended its line, or `None` when no written text holds it.
+fn place(found: &[Example], s: Span) -> Option<Span> {
+    match found.iter().find(|x| x.appended(s.line)) {
+        Some(x) => x.place(s),
+        None => Some(s),
+    }
+}
+
+/// The part of `quote` the written `ex` expression `text` holds: an `ex` line is appended as
+/// `assert E`, so a quote grown to the left past `E` sheds the generated words.
+fn written_quote(quote: &str, text: &str) -> String {
+    quote
+        .char_indices()
+        .map(|(i, _)| &quote[i..])
+        .find(|q| text.contains(q))
+        .unwrap_or(quote)
+        .trim()
+        .to_owned()
 }
 
 /// `src` with every `ex` line appended as a function, and the appended functions. `pre` adds
@@ -997,6 +1035,20 @@ fn yn_docs(file: &str, src: &str, out: &mut Owners) {
     }
 }
 
+/// The errors of the appended functions alone, moved to their `ex` lines as `remap` moves them.
+/// A lint that `--strict` or `@deny` makes an error is left out: it names generated code.
+pub fn errors(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
+    let inside = diags
+        .into_iter()
+        .filter(|d| {
+            d.severity == Severity::Error
+                && d.code.starts_with('E')
+                && found.iter().any(|x| x.covers(d))
+        })
+        .collect();
+    remap(inside, found)
+}
+
 /// Diagnostics of the augmented text, as the written text reports them: errors in an appended
 /// function move to its `ex` line under the item of the function, and its other diagnostics go.
 pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
@@ -1014,20 +1066,27 @@ pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
                 Kind::Pre => "common.ex_pre",
                 Kind::Fence => "common.doc_fence",
             };
-            d.span = match x.segment(d.span.line) {
-                Some(s) if !s.translated => {
-                    let col = |c: u32| (i64::from(c) + s.shift).max(1) as u32;
-                    let line = s.line + d.span.line - s.at;
-                    let end = x.source_line(d.span.end_line).unwrap_or(line);
-                    Span {
-                        line,
-                        col: col(d.span.col),
-                        end_line: end,
-                        end_col: col(d.span.end_col),
-                    }
-                }
-                _ => x.span,
-            };
+            d.span = x.place(d.span).unwrap_or(x.span);
+            if matches!(x.kind, Kind::Holds) {
+                d.quote = written_quote(&d.quote, &x.text);
+            }
+            // A label or fix edit in generated text has no written place: it goes.
+            d.labels
+                .retain_mut(|l| place(found, l.span).map(|s| l.span = s).is_some());
+            d.fixes.retain_mut(|f| {
+                f["edits"].as_array_mut().is_none_or(|edits| {
+                    edits.iter_mut().all(|e| {
+                        let at = serde_json::from_value(e["span"].clone()).ok();
+                        match at.and_then(|s| place(found, s)) {
+                            Some(s) => {
+                                e["span"] = serde_json::json!(s);
+                                true
+                            }
+                            None => false,
+                        }
+                    })
+                })
+            });
             let what = yan_diag::message(what, &[]);
             if x.func.is_empty() {
                 d.notes
