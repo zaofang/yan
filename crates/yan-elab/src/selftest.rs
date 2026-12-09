@@ -1914,6 +1914,159 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
     );
 }
 
+/// The E402 and E414 codes that elaborating `src` reports, in order.
+fn view_codes(src: &str) -> Vec<String> {
+    lower(src)
+        .1
+        .into_iter()
+        .map(|d| d.code)
+        .filter(|c| c == "E402" || c == "E414")
+        .collect()
+}
+
+#[test]
+fn a_tuple_list_or_some_display_returned_with_a_view_of_a_local_is_e414() {
+    // #2454 items 2 and 3: a display at a type that holds a view lends what each element lends
+    // at its own type, so a local list in a view position escapes (4.5).
+    let tail = "def leak(p: View[int]) -> ";
+    let local = ":\n    xs = [1, 2, 3]\n    return ";
+    for (ret, value) in [
+        ("tuple[View[int], int] from p", "(xs, len(p))"),
+        ("View[int] | None from p", "Some(xs)"),
+        ("list[View[int]] from p", "[xs, p]"),
+        ("set[View[int]] from p", "{xs}"),
+        (
+            "tuple[View[int], int] from p",
+            "(xs, 1) if len(p) > 0 else (p, 0)",
+        ),
+    ] {
+        let src = format!("{tail}{ret}{local}{value}\n");
+        assert_eq!(view_codes(&src), ["E414"], "{src}");
+    }
+    // The same displays over parameters, and a local copied into an owned element, are legal.
+    let ok = "def keep(m: MutView[int]) -> list[MutView[int]] from m:\n    return [m]\n\n\
+              def pair(p: View[int]) -> tuple[View[int], int] from p:\n    xs = [1, 2]\n\
+              \x20   return (p, len(xs))\n\n\
+              def opt(p: View[int]) -> View[int] | None from p:\n    return Some(p[0:1])\n\n\
+              def owned(p: View[int]) -> tuple[View[int], list[int]] from p:\n    xs = [1]\n\
+              \x20   return (p, xs)\n";
+    assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
+}
+
+#[test]
+fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
+    // #2454 item 1: what an `inout` or `MutView` parameter holds is read by the caller after
+    // the function returns, so a view of a local stored there escapes (4.5).
+    let tok = "class Tok:\n    text: View[int]\n    kind: int\n\n";
+    for body in [
+        "def fill(var out: list[Tok]) -> None:\n    xs = [1]\n    out.append(Tok(text=xs, kind=1))\n",
+        "def fill(var out: list[Tok]) -> None:\n    xs = [1]\n    out[0] = Tok(text=xs, kind=1)\n",
+        "def fill(var out: list[Tok]) -> None:\n    xs = [1]\n    out = [Tok(text=xs, kind=1)]\n",
+        "def fill(var out: Tok) -> None:\n    xs = [1]\n    out.text = xs[0:1]\n",
+        "def fill(var out: list[View[int]]) -> None:\n    xs = [1]\n    out.append(xs)\n",
+        "def fill(out: MutView[Tok]) -> None:\n    xs = [1]\n    out[0] = Tok(text=xs, kind=1)\n",
+    ] {
+        let src = format!("{tok}{body}");
+        assert_eq!(view_codes(&src), ["E414"], "{src}");
+    }
+    // A view of the parameter itself, an owned value, and a local container are legal.
+    let ok = format!(
+        "{tok}def fill(var out: list[Tok], var w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n\
+         \x20   w.text = w.text[0:1]\n\n\
+         def local() -> int:\n    xs = [1]\n    toks: list[Tok] = []\n    toks.append(Tok(text=xs, kind=1))\n\
+         \x20   return len(toks)\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+#[test]
+fn overlapping_views_in_one_statement_are_e402() {
+    // #3079: two views of one statement over one source, one lent for writing, whatever form
+    // holds them: a tuple, a call's result and its source, a constructor (4.3, 4.5).
+    let fns = "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+               def look(v: View[int]) -> View[int] from v:\n    return v\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def put(m: MutView[int], v: View[int]) -> None:\n    m[0] = v[1]\n\n\
+               def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:\n\
+               \x20   return (m[:k], m[k:])\n\n";
+    let main = "pub def main() uses io:\n    xs = [1, 2, 3, 4]\n";
+    for body in [
+        "    a, b = (tail(&xs), look(xs))\n    print(f\"{a} {b}\")\n",
+        "    t = (tail(&xs), tail(&xs))\n    print(f\"{t}\")\n",
+        "    n = both(tail(&xs), &xs)\n    print(f\"{n}\")\n",
+        "    m = tail(&xs)\n    n = both(m, &xs)\n    print(f\"{n}\")\n",
+        "    put(&xs, xs)\n    print(f\"{xs}\")\n",
+        "    a = [tail(&xs), look(xs)]\n    print(f\"{a}\")\n",
+        "    a, b = halves(&xs, 2)\n    n = both(&a, &xs[0:1])\n    print(f\"{n}\")\n",
+        "    a, b = halves(&xs, 2)\n    xs = [9]\n    print(f\"{a}\")\n",
+    ] {
+        let src = format!("{fns}{main}{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+    // A conditional's arms, two read-only views, slices that split at one position, the
+    // parts of one unpacked tuple and views of two lists are legal.
+    let ok = format!(
+        "{fns}{main}    ys = [5, 6]\n\
+         \x20   k = len(tail(&xs)) if len(ys) > 1 else len(look(xs))\n\
+         \x20   b = (look(xs), look(xs))\n\
+         \x20   c, d = halves(&ys, 1)\n\
+         \x20   n = both(&c, &d)\n\
+         \x20   print(f\"{{k}} {{b}} {{n}}\")\n\
+         \x20   p = halves(&xs, 2)\n\
+         \x20   print(f\"{{p}}\")\n\n\
+         def split(m: MutView[int], k: int) -> int:\n    n = both(&m[:k], &m[k:])\n\
+         \x20   return n + both(&m[0:1], &m[1:2])\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+#[test]
+fn yan_reports_the_same_view_holes() {
+    // #2454 and #3079 in Yan: the surfaces share one borrow analysis.
+    let codes = |src: &str| -> Vec<String> {
+        let (ast, d) = yan_yn::parse("t.yn", src);
+        assert!(d.is_empty(), "{d:?}");
+        let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+        let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        d.into_iter()
+            .map(|d| d.code)
+            .filter(|c| c == "E402" || c == "E414")
+            .collect()
+    };
+    let tok = "type Tok = { text: View[int], kind: int }\n\n";
+    assert_eq!(
+        codes(&format!(
+            "{tok}fill(var out: List[Tok]) =\n  let xs = [1, 2, 3]\n  out.append(Tok(text: xs, kind: 1))\n"
+        )),
+        ["E414"]
+    );
+    assert_eq!(
+        codes(
+            "leak(p: View[int]) -> (View[int], int) from p =\n  let xs = [1, 2, 3]\n  (xs, p.len())\n"
+        ),
+        ["E414"]
+    );
+    let fns = "tail(m: MutView[int]) -> MutView[int] from m = m[1..]\n\n\
+               look(v: View[int]) -> View[int] from v = v\n\n\
+               halves(m: MutView[int], k: int) -> (MutView[int], MutView[int]) from m = (m[..k], m[k..])\n\n";
+    assert_eq!(
+        codes(&format!(
+            "{fns}f() -> int =\n  var xs = [1, 2, 3, 4]\n  let (a, b) = (tail(&xs), look(xs))\n  a.len() + b.len()\n"
+        )),
+        ["E402"]
+    );
+    assert_eq!(
+        codes(&format!(
+            "{fns}f() -> int =\n  var xs = [1, 2, 3, 4]\n  let (a, b) = halves(&xs, 2)\n  xs = [9]\n  a.len()\n"
+        )),
+        ["E402"]
+    );
+    let ok = format!(
+        "{fns}f() -> int =\n  var xs = [1, 2, 3, 4]\n  let (a, b) = halves(&xs, 2)\n  a[0] = b[0]\n  a.len()\n"
+    );
+    assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+}
+
 #[test]
 fn a_wildcard_discards_a_value_on_purpose_in_both_surfaces() {
     // #2680: `_ = f()` and Yan's `let _ = f()` discard on purpose (8.1, R374): no E312, the

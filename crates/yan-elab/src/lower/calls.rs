@@ -666,12 +666,15 @@ impl Lower<'_, '_, '_> {
         if !self.returns_view {
             return;
         }
-        // An owned local returned as a view lends itself.
-        let sources = self.sources(e).or_else(|| match &e.kind {
-            j::ExprKind::Name(x) => Some(vec![x.clone()]),
-            _ => None,
-        });
-        if let Some(root) = sources.and_then(|s| self.root_of(&s)) {
+        // What the value lends at the written return type: a tuple, list or `Some` display
+        // lends what each element does at its own type (#2454). An owned local returned as a
+        // view lends itself.
+        let ret = self.sig.ret.clone();
+        let mut sources = self.lent_at(e, &ret);
+        if let (true, j::ExprKind::Name(x)) = (sources.is_empty(), &e.kind) {
+            sources.push(x.clone());
+        }
+        if let Some(root) = self.root_of(&sources) {
             match super::borrows::temporary_at(&root) {
                 Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
                 None => self.err(

@@ -1,5 +1,7 @@
-//! What a local view or `Ref` borrows from (4.5, 4.7): the escape check of a returned view
-//! (E414) and the exclusivity of `r.set(v)` against a live `r.get()` view (E402, R1002).
+//! What a local view or `Ref` borrows from (4.5, 4.7): the escape check of a returned or
+//! stored view (E414), the exclusivity of a view's source while the view is live and of
+//! `r.set(v)` against a live `r.get()` view (E402, R1002), and the exclusivity of the views one
+//! statement makes or reads (E402, 4.3). One source set per local carries all of them.
 
 use super::*;
 
@@ -15,6 +17,20 @@ fn temporary_source(at: Span) -> String {
         "{TEMPORARY}{}:{}:{}:{}",
         at.line, at.col, at.end_line, at.end_col
     )
+}
+
+/// The mark that starts a part of an unpacked tuple value (`a, b = split(&xs, k)`): the value's
+/// span and the part's index. It stands in the source sets of the names the parts are bound to.
+const PART: char = '\u{2}';
+
+/// The source that marks part `k` of the tuple value at `at`.
+fn part_source(at: Span, k: usize) -> String {
+    format!("{PART}{}:{}:{k}", at.line, at.col)
+}
+
+/// The value and index of the part that the source `s` marks, if it marks one.
+fn part_of(s: &str) -> Option<(&str, &str)> {
+    s.strip_prefix(PART)?.rsplit_once(':')
 }
 
 /// The span of the temporary that the source `s` names, if it names one.
@@ -124,6 +140,17 @@ impl Lower<'_, '_, '_> {
                         .is_some_and(|r| r.from.iter().any(|f| f == "self"));
                     return from_self.then(|| self.chain(y));
                 }
+                // `Some(v)`, `Ok(v)` and `Err(v)` hold `v`, so they borrow what it does
+                // (4.5: an `Option` that contains a view carries its sources, #2454).
+                j::ExprKind::Name(callee) if matches!(callee.as_str(), "Some" | "Ok" | "Err") => {
+                    args.iter()
+                        .filter_map(|a| match &a.kind {
+                            j::ArgKind::Expr(x) => self.sources(x),
+                            _ => None,
+                        })
+                        .flatten()
+                        .collect()
+                }
                 j::ExprKind::Name(callee) => {
                     let lent = self.lent_params(callee)?;
                     let mut out = Vec::new();
@@ -161,6 +188,73 @@ impl Lower<'_, '_, '_> {
             _ if temporary(x) => vec![temporary_source(x.span)],
             _ => Vec::new(),
         })
+    }
+
+    /// What `e` lends where a value of type `ty` is expected: at a view type, what [`Self::lent_by`]
+    /// says (a list, `str` or `bytes` place is viewed, so it lends itself); through a tuple,
+    /// list or set display or a `Some` at a type that holds a view, what each element lends at
+    /// its own type; otherwise its sources (4.5: a type that contains a view carries its
+    /// sources, #2454).
+    pub(super) fn lent_at(&self, e: &j::Expr, ty: &Ty) -> Vec<String> {
+        match (&e.kind, ty) {
+            (j::ExprKind::Tuple(xs), Ty::Tuple(ts)) if xs.len() == ts.len() => xs
+                .iter()
+                .zip(ts)
+                .flat_map(|(x, t)| self.lent_at(x, t))
+                .collect(),
+            (j::ExprKind::List(xs), Ty::List(t)) | (j::ExprKind::Set(xs), Ty::Set(t)) => {
+                xs.iter().flat_map(|x| self.lent_at(x, t)).collect()
+            }
+            (j::ExprKind::Call(f, args), Ty::Option(t)) if matches!(&f.kind, j::ExprKind::Name(n) if n == "Some") => {
+                match args.as_slice() {
+                    [
+                        j::Arg {
+                            kind: j::ArgKind::Expr(x),
+                            ..
+                        },
+                    ] => self.lent_at(x, t),
+                    _ => self.sources(e).unwrap_or_default(),
+                }
+            }
+            (j::ExprKind::Cond { then, els, .. }, _) => {
+                let mut out = self.lent_at(then, ty);
+                out.extend(self.lent_at(els, ty));
+                out
+            }
+            (j::ExprKind::Lit(j::Lit::None), _) => Vec::new(),
+            (_, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => self.viewed(e),
+            // A value where an `Option` of a view is expected is that view, wrapped.
+            (_, Ty::Option(t)) if matches!(**t, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => {
+                self.viewed(e)
+            }
+            _ => self.sources(e).unwrap_or_default(),
+        }
+    }
+
+    /// What `e` lends where a view is expected. A call's result is a view of what the call
+    /// borrows, or of the call's own result when the callee is a function of the module that
+    /// returns an owned list, `str` or `bytes`, a temporary; the result of a std call is typed only when lowered, so it lends
+    /// what [`Self::sources`] finds.
+    fn viewed(&self, e: &j::Expr) -> Vec<String> {
+        let j::ExprKind::Call(f, _) = &e.kind else {
+            return self.lent_by(e);
+        };
+        if let Some(s) = self.sources(e) {
+            return s;
+        }
+        let owned = match &f.kind {
+            j::ExprKind::Name(n) => self
+                .g
+                .fns
+                .get(n)
+                .is_some_and(|s| matches!(s.ret, Ty::List(_) | Ty::Str | Ty::Coll("bytes", _))),
+            _ => false,
+        };
+        if owned {
+            vec![temporary_source(e.span)]
+        } else {
+            Vec::new()
+        }
     }
 
     /// The parameters or fields of `callee` that its result borrows: the `from` parameters of a
@@ -202,6 +296,52 @@ impl Lower<'_, '_, '_> {
         };
     }
 
+    /// What each name of the tuple target `target` borrows once `value` is unpacked into it:
+    /// an element of a tuple display lends what that element does, and any other value lends
+    /// all it borrows to every name (#3079). Taken before the statement runs, as `borrowed_by`.
+    pub(super) fn unpacked(&self, target: &j::Expr, value: &j::Expr) -> Vec<Unpacked> {
+        let j::ExprKind::Tuple(ts) = &target.kind else {
+            return Vec::new();
+        };
+        let parts: Vec<Option<Vec<String>>> = match &value.kind {
+            j::ExprKind::Tuple(xs) if xs.len() == ts.len() => {
+                xs.iter().map(|x| self.borrowed_by(x, None)).collect()
+            }
+            // Each part of one tuple value borrows all it does, and is marked as that part:
+            // the value was made by a statement that kept no two overlapping views of it, one
+            // lent for writing (E402 below), so its parts are apart (`Loan::together`).
+            _ => match self.sources(value) {
+                None => vec![None; ts.len()],
+                Some(from) => (0..ts.len())
+                    .map(|k| {
+                        let mut from = from.clone();
+                        from.push(part_source(value.span, k));
+                        Some(from)
+                    })
+                    .collect(),
+            },
+        };
+        ts.iter()
+            .zip(parts)
+            .flat_map(|(t, from)| every_part(t, from))
+            .collect()
+    }
+
+    /// Records what each part of an unpacking target now borrows (`unpacked`).
+    pub(super) fn note_unpack(&mut self, parts: Vec<Unpacked>) {
+        for (t, from) in parts {
+            match &t.kind {
+                j::ExprKind::Name(n) => {
+                    if let Some(f) = &from {
+                        self.leaves_through(n, f, t.span);
+                    }
+                    self.note_borrow(n, from)
+                }
+                _ => self.note_place_store(&t, from, t.span),
+            }
+        }
+    }
+
     /// A `var` std method stores each argument it takes (`xs.append(v)`, `d.insert(k, v)`) in
     /// its receiver, which outlives the statement and from then on borrows what the argument
     /// does: an argument that borrows a temporary, or a temporary taken where a view is
@@ -224,17 +364,56 @@ impl Lower<'_, '_, '_> {
                 from = self.lent_by(x);
             }
             self.keeps_temporary(&n, &from);
+            self.leaves_through(&n, &from, x.span);
             self.holds_sources(&n, from);
         }
     }
 
     /// A value stored in a field or element of a local (`r.f = v`, `xs[i] = v`) outlives the
-    /// statement too: a temporary it borrows is E414.
-    pub(super) fn note_place_store(&mut self, place: &j::Expr, from: Option<Vec<String>>) {
+    /// statement too: a temporary it borrows is E414, and so is anything else it borrows when
+    /// the place is reached through a parameter (`leaves_through`).
+    pub(super) fn note_place_store(
+        &mut self,
+        place: &j::Expr,
+        from: Option<Vec<String>>,
+        at: Span,
+    ) {
         if let (Some(n), Some(from)) = (super::root(place), from) {
             let n = n.to_owned();
             self.keeps_temporary(&n, &from);
+            self.leaves_through(&n, &from, at);
             self.holds_sources(&n, from);
+        }
+    }
+
+    /// E414: the value at `at`, which borrows `from`, is stored where the parameter `n` reaches,
+    /// so the caller reads it after this function returns: `n` is `inout` (`var out:
+    /// list[Tok]`), or a `MutView` whose writes land in the caller's list. A local it borrows
+    /// ends with the function first (4.5: a view MUST NOT be stored in a container that
+    /// escapes, #2454).
+    pub(super) fn leaves_through(&mut self, n: &str, from: &[String], at: Span) {
+        let lent = self
+            .sig
+            .params
+            .iter()
+            .any(|p| p.name == n && (p.conv == Conv::Inout || matches!(p.ty, Ty::MutView(_))));
+        if !lent {
+            return;
+        }
+        let from: Vec<String> = from
+            .iter()
+            .filter(|s| temporary_at(s).is_none())
+            .cloned()
+            .collect();
+        if let Some(root) = self.root_of(&from) {
+            self.err(
+                "E414",
+                at,
+                yan_diag::message(
+                    "E414.stored_through_parameter",
+                    &[("p", n), ("root", &root)],
+                ),
+            );
         }
     }
 
@@ -362,7 +541,9 @@ impl Lower<'_, '_, '_> {
         sources
             .iter()
             .find(|n| {
-                !self.borrows.contains_key(*n) && !self.sig.params.iter().any(|q| q.name == **n)
+                !self.borrows.contains_key(*n)
+                    && !self.sig.params.iter().any(|q| q.name == **n)
+                    && part_of(n).is_none()
             })
             .cloned()
     }
@@ -404,10 +585,7 @@ impl Lower<'_, '_, '_> {
 
     /// The first read of `v` after the read starting at `from`, skipping reads inside `within`.
     fn use_after(&self, v: &str, from: Span, within: Span) -> Option<Span> {
-        let inside = |s: Span| {
-            (s.line, s.col) >= (within.line, within.col)
-                && (s.end_line, s.end_col) <= (within.end_line, within.end_col)
-        };
+        let inside = |s: Span| self::within(s, within);
         let mut seen = HashSet::new();
         let mut at = from;
         while let Some(u) = self.next_use(v, at) {
@@ -421,6 +599,466 @@ impl Lower<'_, '_, '_> {
         }
         None
     }
+}
+
+/// A view that an expression of one statement makes or reads: what it borrows, whether it is
+/// lent for writing, where it stands, and the arms of the conditionals it sits in, each by the
+/// conditional's span and whether it is the first arm (4.3, 4.5).
+pub(super) struct Loan {
+    from: Vec<String>,
+    write: bool,
+    /// Where it is reported, and the whole of what makes it (`&` and the place).
+    at: Span,
+    whole: Span,
+    arms: Vec<(Span, bool)>,
+    /// For a slice without a step, its base place and its bounds (`Cut`).
+    cut: Option<Cut>,
+}
+
+/// A slice `b[lo:hi]` of the place `b` (a name and fields), with each bound written as a name
+/// or a literal, `None` where it is left out.
+#[derive(PartialEq)]
+pub(super) struct Cut {
+    base: String,
+    lo: Option<String>,
+    hi: Option<String>,
+}
+
+impl Cut {
+    /// Whether the two runs are disjoint whatever the values: one ends where the other starts,
+    /// at the same name or literal (`m[:k]` and `m[k:]`, which split at one position however
+    /// `k` clamps), or both are literal runs that do not meet.
+    pub(super) fn apart(&self, o: &Cut) -> bool {
+        if self.base != o.base {
+            return false;
+        }
+        let meets = |a: &Cut, b: &Cut| a.hi.is_some() && a.hi == b.lo;
+        let lit = |b: &Option<String>, open: u64| match b {
+            None => Some(open),
+            Some(t) => t.parse::<u64>().ok(),
+        };
+        let below = |a: &Cut, b: &Cut| {
+            a.hi.as_ref()
+                .and_then(|h| h.parse::<u64>().ok())
+                .zip(lit(&b.lo, 0))
+                .is_some_and(|(h, l)| h <= l)
+        };
+        meets(self, o) || meets(o, self) || below(self, o) || below(o, self)
+    }
+}
+
+impl Loan {
+    /// Whether the two can be live together over one run: not in different arms of one
+    /// conditional, not two slices of one place that cannot meet, and not two parts of one
+    /// unpacked tuple value.
+    fn together(&self, o: &Loan) -> bool {
+        let apart = matches!((&self.cut, &o.cut), (Some(a), Some(b)) if a.apart(b))
+            || self.from.iter().filter_map(|s| part_of(s)).any(|(v, k)| {
+                o.from
+                    .iter()
+                    .filter_map(|s| part_of(s))
+                    .any(|(w, l)| v == w && k != l)
+            });
+        !apart
+            && !self
+                .arms
+                .iter()
+                .any(|(c, a)| o.arms.iter().any(|(d, b)| c == d && a != b))
+    }
+}
+
+/// How a value is used where it stands: passed to a `MutView` parameter, viewed by a `View` or
+/// `StrView` parameter, kept in a display, constructor field, binding or return (lent as its
+/// own type lends), or only read.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    Write,
+    View,
+    Keep,
+    Read,
+}
+
+impl Lower<'_, '_, '_> {
+    /// The views each expression of statement `s` makes or reads, one list per evaluation:
+    /// each condition of an `if` is its own, and so is the body of each lambda (4.3, #3079).
+    pub(super) fn statement_loans(&self, s: &j::Stmt) -> Vec<Vec<Loan>> {
+        use j::StmtKind as K;
+        let roots: Vec<(&j::Expr, Use)> = match &s.kind {
+            K::Expr(e) | K::Assert(e) | K::Fail(e) | K::Become(e) => vec![(e, Use::Read)],
+            K::Assign { value, .. } | K::Bind { value, .. } => vec![(value, Use::Keep)],
+            K::Return(Some(e)) | K::Yield(e) => vec![(e, Use::Keep)],
+            K::AugAssign { value, .. } => vec![(value, Use::Read)],
+            K::If { arms, .. } => arms.iter().map(|(c, _)| (c, Use::Read)).collect(),
+            K::While { cond, .. } => vec![(cond, Use::Read)],
+            K::For { iter, .. } => vec![(iter, Use::Read)],
+            K::Match { scrutinee, .. } => vec![(scrutinee, Use::Read)],
+            _ => Vec::new(),
+        };
+        let mut units = Vec::new();
+        for (e, u) in roots {
+            let mut out = Vec::new();
+            self.loans(e, u, &mut Vec::new(), &mut out, &mut units);
+            units.push(out);
+        }
+        units
+    }
+
+    /// E402: two views of one statement over one source, one of them lent for writing (4.5:
+    /// "the law of exclusivity applies to views as to `inout` places"). Reported at the later
+    /// one, unless a check of the call already reported there.
+    pub(super) fn report_loans(&mut self, units: Vec<Vec<Loan>>) {
+        for loans in units {
+            for (j, b) in loans.iter().enumerate() {
+                let clash = loans[..j].iter().find_map(|a| {
+                    if !(a.write || b.write) || !a.together(b) {
+                        return None;
+                    }
+                    b.from
+                        .iter()
+                        .find(|s| {
+                            temporary_at(s).is_none() && part_of(s).is_none() && a.from.contains(s)
+                        })
+                        .map(|s| (a, s.clone()))
+                });
+                let Some((a, n)) = clash else {
+                    continue;
+                };
+                let (other, other_whole) = (a.at, a.whole);
+                // One break, one report: a check of the call or of the source may have
+                // reported it at either view already.
+                let seen = self.cx.diags.iter().any(|d| {
+                    d.code == "E402" && (within(d.span, b.whole) || within(d.span, other_whole))
+                });
+                if seen {
+                    continue;
+                }
+                self.err(
+                    "E402",
+                    b.at,
+                    yan_diag::message("E402.views_overlap", &[("n", &n)]),
+                );
+                self.cx
+                    .label(other, &yan_diag::message("E402.label_other_view", &[]));
+            }
+        }
+    }
+
+    /// Adds to `out` the views `e` makes or reads, used as `u`, inside the conditional `arms`;
+    /// a lambda's body goes to `units` on its own, since it runs at its own calls.
+    fn loans(
+        &self,
+        e: &j::Expr,
+        u: Use,
+        arms: &mut Vec<(Span, bool)>,
+        out: &mut Vec<Loan>,
+        units: &mut Vec<Vec<Loan>>,
+    ) {
+        use j::ExprKind as E;
+        let mut push = |from: Vec<String>, write: bool, at: Span, arms: &[(Span, bool)]| {
+            if !from.is_empty() {
+                out.push(Loan {
+                    from,
+                    write,
+                    at,
+                    whole: at,
+                    arms: arms.to_vec(),
+                    cut: cut(e),
+                });
+            }
+        };
+        match &e.kind {
+            E::Name(_) | E::Attr(..) | E::Index(..) | E::Slice(..) => {
+                let held = self.view_place(e);
+                if let Some(write) = held {
+                    let write = match u {
+                        Use::Write => true,
+                        Use::Keep => write,
+                        Use::View | Use::Read => false,
+                    };
+                    push(self.lent_by(e), write, e.span, arms);
+                } else if u == Use::View && self.viewable(e) {
+                    push(self.lent_by(e), false, e.span, arms);
+                }
+                // What the place's base and subscripts read; a view place counts once.
+                match &e.kind {
+                    E::Attr(b, ..) if held.is_none() => self.loans(b, Use::Read, arms, out, units),
+                    E::Index(b, i) => {
+                        if held.is_none() {
+                            self.loans(b, Use::Read, arms, out, units);
+                        }
+                        self.loans(i, Use::Read, arms, out, units);
+                    }
+                    E::Slice(b, ix, _) => {
+                        if held.is_none() && u != Use::View {
+                            self.loans(b, Use::Read, arms, out, units);
+                        }
+                        for i in ix.iter().flatten() {
+                            self.loans(i, Use::Read, arms, out, units);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            E::Call(f, args) => {
+                let uses = match &f.kind {
+                    E::Name(n) if matches!(n.as_str(), "Some" | "Ok" | "Err") => {
+                        let k = if u == Use::Keep { Use::Keep } else { Use::Read };
+                        vec![k; args.len()]
+                    }
+                    E::Name(n) => self.arg_uses(n, args),
+                    _ => {
+                        self.loans(f, Use::Read, arms, out, units);
+                        vec![Use::Read; args.len()]
+                    }
+                };
+                for (a, k) in args.iter().zip(uses) {
+                    match &a.kind {
+                        j::ArgKind::Ref(x) if k == Use::Write => {
+                            let at = super::args::arg_span(a, x, true);
+                            out.push(Loan {
+                                from: self.lent_by(x),
+                                write: true,
+                                at,
+                                whole: Span {
+                                    end_line: x.span.end_line,
+                                    end_col: x.span.end_col,
+                                    ..at
+                                },
+                                arms: arms.clone(),
+                                cut: cut(x),
+                            });
+                            self.subscripts(x, arms, out, units);
+                        }
+                        j::ArgKind::Ref(x) => self.subscripts(x, arms, out, units),
+                        j::ArgKind::Expr(x) => self.loans(x, k, arms, out, units),
+                        j::ArgKind::Become(x) => self.loans(x, Use::Read, arms, out, units),
+                    }
+                }
+            }
+            E::Tuple(xs) | E::List(xs) | E::Set(xs) => {
+                for x in xs {
+                    self.loans(x, Use::Keep, arms, out, units);
+                }
+            }
+            E::Dict(kvs) => {
+                for (k, v) in kvs {
+                    self.loans(k, Use::Keep, arms, out, units);
+                    self.loans(v, Use::Keep, arms, out, units);
+                }
+            }
+            E::Comp {
+                elem,
+                value,
+                iter,
+                cond,
+                ..
+            } => {
+                self.loans(iter, Use::Read, arms, out, units);
+                if let Some(c) = cond {
+                    self.loans(c, Use::Read, arms, out, units);
+                }
+                self.loans(elem, Use::Keep, arms, out, units);
+                if let Some(v) = value {
+                    self.loans(v, Use::Keep, arms, out, units);
+                }
+            }
+            E::Cond { then, cond, els } => {
+                self.loans(cond, Use::Read, arms, out, units);
+                for (x, first) in [(then, true), (els, false)] {
+                    arms.push((e.span, first));
+                    self.loans(x, u, arms, out, units);
+                    arms.pop();
+                }
+            }
+            // `x else v`: `v` is evaluated only when `x` has failed and left nothing.
+            E::Fallback(x, fb) => {
+                arms.push((e.span, true));
+                self.loans(x, u, arms, out, units);
+                arms.pop();
+                if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
+                    arms.push((e.span, false));
+                    self.loans(v, u, arms, out, units);
+                    arms.pop();
+                }
+            }
+            E::Try(x) => self.loans(x, u, arms, out, units),
+            E::Lambda(_, body) => {
+                let mut own = Vec::new();
+                self.loans(body, Use::Read, &mut Vec::new(), &mut own, units);
+                units.push(own);
+            }
+            E::FStr { pieces, .. } => {
+                for p in pieces {
+                    if let j::FPiece::Expr(x, _) = p {
+                        self.loans(x, Use::Read, arms, out, units);
+                    }
+                }
+            }
+            E::Unary(_, x) | E::Not(x) | E::Cast(x, _) | E::Reify(x) => {
+                self.loans(x, Use::Read, arms, out, units)
+            }
+            E::Binary(_, a, b) | E::Compare(_, a, b) => {
+                self.loans(a, Use::Read, arms, out, units);
+                self.loans(b, Use::Read, arms, out, units);
+            }
+            _ => {}
+        }
+    }
+
+    /// The subscripts of a place passed with `&`, which the call reads.
+    fn subscripts(
+        &self,
+        x: &j::Expr,
+        arms: &mut Vec<(Span, bool)>,
+        out: &mut Vec<Loan>,
+        units: &mut Vec<Vec<Loan>>,
+    ) {
+        match &x.kind {
+            j::ExprKind::Attr(b, ..) => self.subscripts(b, arms, out, units),
+            j::ExprKind::Index(b, i) => {
+                self.subscripts(b, arms, out, units);
+                self.loans(i, Use::Read, arms, out, units);
+            }
+            j::ExprKind::Slice(b, ix, _) => {
+                self.subscripts(b, arms, out, units);
+                for i in ix.iter().flatten() {
+                    self.loans(i, Use::Read, arms, out, units);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// How a call of `callee`, a function or constructor of the module, uses each of `args`:
+    /// by the type of the parameter or field it is passed to. A std function only reads.
+    fn arg_uses(&self, callee: &str, args: &[j::Arg]) -> Vec<Use> {
+        let ctor = self.g.records.get(callee).or_else(|| {
+            let s = self.g.sums.get(self.g.variant_of.get(callee)?)?;
+            s.iter().find(|(v, _)| v == callee).map(|(_, fs)| fs)
+        });
+        let params: Vec<(&str, &Ty)> = match (ctor, self.g.fns.get(callee)) {
+            (Some(fs), _) => fs.iter().map(|f| (f.name.as_str(), &f.ty)).collect(),
+            (None, Some(s)) => s.params.iter().map(|p| (p.name.as_str(), &p.ty)).collect(),
+            (None, None) => return vec![Use::Read; args.len()],
+        };
+        let mut next = 0;
+        args.iter()
+            .map(|a| {
+                let ty = match &a.name {
+                    Some(n) => params.iter().find(|(p, _)| p == n).map(|(_, t)| *t),
+                    None => {
+                        next += 1;
+                        params.get(next - 1).map(|(_, t)| *t)
+                    }
+                };
+                match ty {
+                    Some(Ty::MutView(_)) => Use::Write,
+                    Some(Ty::View(_) | Ty::StrView) => Use::View,
+                    Some(t) if ctor.is_some() || self.g.views.holds_ty(t) => Use::Keep,
+                    _ => Use::Read,
+                }
+            })
+            .collect()
+    }
+
+    /// Whether the place `e` is or holds a view, and if so whether a write can go through it:
+    /// `Some(true)` for a `MutView` or a value that holds one.
+    fn view_place(&self, e: &j::Expr) -> Option<bool> {
+        if let j::ExprKind::Slice(b, ..) = &e.kind {
+            return self.view_place(b);
+        }
+        if let j::ExprKind::Name(n) = &e.kind
+            && (self.views.contains(n) || self.borrows.contains_key(n))
+            && !self.is_ref_local(n)
+        {
+            let t = self.ty_of_local(e);
+            return Some(t.is_some_and(|t| self.writes_through(&t, 0)));
+        }
+        let t = self.ty_of_local(e)?;
+        if matches!(t, Ty::Coll("Ref", _)) || !self.g.views.holds_ty(&t) {
+            return None;
+        }
+        Some(self.writes_through(&t, 0))
+    }
+
+    /// Whether a value of type `t` is or holds a `MutView`.
+    fn writes_through(&self, t: &Ty, depth: usize) -> bool {
+        let fields = |r: &str| {
+            depth < 4
+                && self
+                    .g
+                    .records
+                    .get(r)
+                    .into_iter()
+                    .flatten()
+                    .chain(
+                        self.g
+                            .sums
+                            .get(r)
+                            .into_iter()
+                            .flatten()
+                            .flat_map(|(_, fs)| fs),
+                    )
+                    .any(|f| self.writes_through(&f.ty, depth + 1))
+        };
+        match t {
+            Ty::MutView(_) => true,
+            Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.writes_through(e, depth),
+            Ty::Dict(k, v) | Ty::Result(k, v) => {
+                self.writes_through(k, depth) || self.writes_through(v, depth)
+            }
+            Ty::Tuple(ts) => ts.iter().any(|t| self.writes_through(t, depth)),
+            Ty::Data(r) | Ty::Inst(r, _) => fields(r),
+            _ => false,
+        }
+    }
+
+    /// Whether the place `e` is an owned list, `str` or `bytes`, which a `View` or `StrView`
+    /// parameter views where it stands.
+    fn viewable(&self, e: &j::Expr) -> bool {
+        let base = match &e.kind {
+            j::ExprKind::Slice(b, ..) => b,
+            _ => e,
+        };
+        matches!(
+            self.ty_of_local(base),
+            Some(Ty::List(_) | Ty::Str | Ty::Coll("bytes", _))
+        )
+    }
+}
+
+/// Whether `s` lies inside `outer`.
+fn within(s: Span, outer: Span) -> bool {
+    (s.line, s.col) >= (outer.line, outer.col)
+        && (s.end_line, s.end_col) <= (outer.end_line, outer.end_col)
+}
+
+/// The run `e` cuts, when it is a slice without a step of a name or field path whose bounds
+/// are names or literals.
+pub(super) fn cut(e: &j::Expr) -> Option<Cut> {
+    let j::ExprKind::Slice(b, [lo, hi, None], _) = &e.kind else {
+        return None;
+    };
+    fn place(e: &j::Expr) -> Option<String> {
+        match &e.kind {
+            j::ExprKind::Name(n) => Some(n.clone()),
+            j::ExprKind::Attr(b, f, _) => Some(format!("{}.{f}", place(b)?)),
+            _ => None,
+        }
+    }
+    fn bound(e: &Option<Box<j::Expr>>) -> Option<Option<String>> {
+        match e.as_deref().map(|e| &e.kind) {
+            None => Some(None),
+            Some(j::ExprKind::Name(n)) => Some(Some(n.clone())),
+            Some(j::ExprKind::Lit(j::Lit::Int(t))) => Some(Some(t.clone())),
+            _ => None,
+        }
+    }
+    Some(Cut {
+        base: place(b)?,
+        lo: bound(lo)?,
+        hi: bound(hi)?,
+    })
 }
 
 /// What a statement does to a view's source, for E402's message.
@@ -441,6 +1079,20 @@ pub(super) fn root_name(e: &j::Expr) -> Option<(String, Span)> {
         _ => None,
     }
 }
+
+/// Each part of the target `t`, a nested tuple target or one place, borrowing `from`.
+fn every_part(t: &j::Expr, from: Option<Vec<String>>) -> Vec<Unpacked> {
+    match &t.kind {
+        j::ExprKind::Tuple(ts) => ts
+            .iter()
+            .flat_map(|t| every_part(t, from.clone()))
+            .collect(),
+        _ => vec![(t.clone(), from)],
+    }
+}
+
+/// A part of an unpacking target, and what it borrows once assigned.
+pub(super) type Unpacked = (j::Expr, Option<Vec<String>>);
 
 /// Who a call's result borrows from: parameter or field names by position, and those lent.
 struct Lent {
