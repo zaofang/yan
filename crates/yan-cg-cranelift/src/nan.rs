@@ -3,11 +3,16 @@
 //! interpreter, the checked machine and every runtime call; `negate` is Cranelift's `fneg`, which
 //! changes the sign bit only. Cranelift's own `enable_nan_canonicalization` flag is not used: it
 //! costs twice this sequence and does not reach the runtime calls (RFC 0170 D2).
+//!
+//! The canonicalization waits until a NaN's bits can be seen. A NaN operand of `+`, `-`, `*` or
+//! `/` gives a NaN, and a compare reads only whether an operand is a NaN, so a local that only
+//! these operations and copies read may hold any NaN: [`deferred`] finds such locals, and every
+//! other read of one (a store, a call, a return, `negate`, a conversion) canonicalizes it first.
 
 use cranelift_codegen::ir::condcodes::FloatCC;
 use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
-use yan_mir::ScalarOp;
+use yan_mir::{Func, Inst, Operand, ScalarOp, Ty};
 
 /// `v`, or the canonical NaN when `v` is a NaN: an unordered self-compare and a select.
 pub(crate) fn canonical(b: &mut FunctionBuilder, v: Value) -> Value {
@@ -18,14 +23,84 @@ pub(crate) fn canonical(b: &mut FunctionBuilder, v: Value) -> Value {
 
 /// `x op y` on binary64 for `Add`, `Sub`, `Mul` and `Div`, a NaN result canonical.
 pub(crate) fn arith(b: &mut FunctionBuilder, op: ScalarOp, x: Value, y: Value) -> Value {
-    let v = match op {
+    let v = self::op(b, op, x, y);
+    canonical(b, v)
+}
+
+/// `x op y` with the target's NaN, for a [`deferred`] local.
+pub(crate) fn op(b: &mut FunctionBuilder, op: ScalarOp, x: Value, y: Value) -> Value {
+    match op {
         ScalarOp::Add => b.ins().fadd(x, y),
         ScalarOp::Sub => b.ins().fsub(x, y),
         ScalarOp::Mul => b.ins().fmul(x, y),
         ScalarOp::Div => b.ins().fdiv(x, y),
         _ => unreachable!("only the four float operations reach here"),
-    };
-    canonical(b, v)
+    }
+}
+
+/// An operation that reads its `f64` operands only through whether they are NaNs, so it may
+/// read a [`deferred`] local as it is.
+pub(crate) fn blind(op: ScalarOp, ty: Ty) -> bool {
+    use ScalarOp::*;
+    ty == Ty::F64 && matches!(op, Add | Sub | Mul | Div | Eq | Ne | Lt | Le | Gt | Ge)
+}
+
+/// The locals that may hold a NaN other than the canonical one, which every read that sees the
+/// bits must canonicalize: an `f64` register local each of whose writes is an inline `+ - * /`, a
+/// copy of another such local, or a constant that is not a NaN. A local with any other write (a
+/// parameter, a call result, a load, `negate`, a NaN constant) may hold a NaN whose bits are
+/// meant (`math.from_bits`, `-x`), so it is never deferred; a pinned local lives in memory, where
+/// any load could read its bits, so it is never deferred either.
+pub(crate) fn deferred(f: &Func) -> Vec<bool> {
+    let mut d: Vec<bool> = f.locals.iter().map(|t| *t == Ty::F64).collect();
+    for l in f.pinned.iter().flatten().copied().chain(0..f.params) {
+        d[l as usize] = false;
+    }
+    loop {
+        let mut changed = false;
+        for i in f.blocks.iter().flat_map(|b| &b.insts) {
+            let (dsts, ok): (&[u32], bool) = match i {
+                Inst::Scalar {
+                    dst: Some(l),
+                    op: ScalarOp::Add | ScalarOp::Sub | ScalarOp::Mul | ScalarOp::Div,
+                    ty: Ty::F64,
+                    ..
+                } => (std::slice::from_ref(l), true),
+                Inst::Scalar { dst: Some(l), .. } => (std::slice::from_ref(l), false),
+                Inst::Copy { dst, src } => (
+                    std::slice::from_ref(dst),
+                    match src {
+                        Operand::Local(s) => d[*s as usize],
+                        Operand::F64(x) => !x.is_nan(),
+                        _ => false,
+                    },
+                ),
+                Inst::Call { dst, .. } | Inst::CallIndirect { dst, .. } => (dst, false),
+                Inst::Rt { dst: Some(l), .. }
+                | Inst::Atomic { dst: Some(l), .. }
+                | Inst::Load { dst: l, .. }
+                | Inst::AddrOf { dst: l, .. } => (std::slice::from_ref(l), false),
+                Inst::Retag { prov, .. } => (std::slice::from_ref(prov), false),
+                Inst::Scalar { dst: None, .. }
+                | Inst::Rt { dst: None, .. }
+                | Inst::Atomic { dst: None, .. }
+                | Inst::Store { .. }
+                | Inst::Fence { .. }
+                | Inst::Arm(_)
+                | Inst::Move { .. }
+                | Inst::Access { .. } => (&[], true),
+            };
+            for l in dsts {
+                if !ok && d[*l as usize] {
+                    d[*l as usize] = false;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            return d;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -37,6 +112,65 @@ mod tests {
     use yan_mir::ScalarOp;
 
     type F2 = extern "C" fn(f64, f64) -> f64;
+
+    /// A sum and its copies are deferred, the copy's chain through a later block included; a
+    /// parameter, a pinned `f64`, a load's local, a copy of it, and a sum also written by
+    /// `negate` (with its copy) are not.
+    #[test]
+    fn deferred_follows_copies_and_skips_pinned_locals() {
+        use yan_mir::{Block, Func, Inst, Operand, Term, Ty};
+        let add = |dst, a| Inst::Scalar {
+            dst: Some(dst),
+            op: ScalarOp::Add,
+            ty: Ty::F64,
+            args: vec![Operand::Local(a), Operand::F64(1.0)],
+        };
+        let copy = |dst, src| Inst::Copy {
+            dst,
+            src: Operand::Local(src),
+        };
+        let block = |insts: Vec<Inst>, term| Block {
+            lines: vec![0; insts.len()],
+            insts,
+            term,
+        };
+        let f = Func {
+            name: "f".into(),
+            unsafe_fn: false,
+            params: 1,
+            inout: Vec::new(),
+            ret: vec![Ty::F64],
+            locals: vec![Ty::F64; 8],
+            pinned: vec![vec![4]],
+            blocks: vec![
+                block(vec![copy(2, 1), add(4, 0)], Term::Jump(1)),
+                block(
+                    vec![
+                        add(1, 0),
+                        Inst::Load {
+                            dst: 5,
+                            ptr: Operand::Int(0),
+                            word: 0,
+                        },
+                        copy(3, 5),
+                        add(6, 1),
+                        Inst::Scalar {
+                            dst: Some(6),
+                            op: ScalarOp::Neg,
+                            ty: Ty::F64,
+                            args: vec![Operand::Local(6)],
+                        },
+                        copy(7, 6),
+                    ],
+                    Term::Return(vec![Operand::Local(2)]),
+                ),
+            ],
+        };
+        assert_eq!(
+            super::deferred(&f),
+            [false, true, true, false, false, false, false, false]
+        );
+    }
 
     /// The four operations and `negate` compiled for the host, each compared bit for bit with
     /// `yan_rt::nan` over signed zeros, subnormals, infinities and NaNs of both signs.

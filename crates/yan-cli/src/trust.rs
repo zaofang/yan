@@ -21,23 +21,49 @@ fn canonical(dir: &Path) -> Result<PathBuf, String> {
         .map_err(|e| format!("{}: {e}", dir.display()))
 }
 
-pub fn is_trusted(dir: &Path) -> bool {
-    let (Some(store), Ok(dir)) = (store(), canonical(dir)) else {
-        return false;
+fn path_line(path: &Path) -> Result<&str, String> {
+    let line = path.to_str().ok_or("trusted path is not UTF-8")?;
+    if line.contains(['\n', '\r']) || !path.is_absolute() {
+        return Err(format!(
+            "trusted path must be absolute and contain no line breaks: {line:?}"
+        ));
+    }
+    Ok(line)
+}
+
+fn read(store: &Path) -> Result<String, String> {
+    let text = match std::fs::read_to_string(store) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) => return Err(format!("{}: {e}", store.display())),
     };
-    std::fs::read_to_string(store)
-        .unwrap_or_default()
-        .lines()
-        .any(|l| dir.starts_with(l))
+    for (i, line) in text.split_terminator('\n').enumerate() {
+        path_line(Path::new(line)).map_err(|e| format!("{}:{}: {e}", store.display(), i + 1))?;
+    }
+    Ok(text)
+}
+
+pub fn is_trusted(dir: &Path) -> Result<bool, String> {
+    let dir = canonical(dir)?;
+    path_line(&dir)?;
+    let Some(store) = store() else {
+        return Ok(false);
+    };
+    Ok(read(&store)?
+        .split_terminator('\n')
+        .any(|line| dir.starts_with(line)))
 }
 
 /// Records `dir` as trusted; its canonical path.
 pub fn add(dir: &Path) -> Result<PathBuf, String> {
     let dir = canonical(dir)?;
+    let line = path_line(&dir)?;
     let store = store().ok_or("no home directory to record trust in; set YAN_HOME")?;
-    let mut text = std::fs::read_to_string(&store).unwrap_or_default();
-    if !text.lines().any(|l| Path::new(l) == dir) {
-        let line = dir.to_str().ok_or("the path is not UTF-8")?;
+    let mut text = read(&store)?;
+    if !text.split_terminator('\n').any(|l| Path::new(l) == dir) {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
         text.push_str(line);
         text.push('\n');
         if let Some(parent) = store.parent() {
@@ -46,4 +72,25 @@ pub fn add(dir: &Path) -> Result<PathBuf, String> {
         std::fs::write(&store, text).map_err(|e| format!("{}: {e}", store.display()))?;
     }
     Ok(dir)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_breaks_in_trust_paths_and_invalid_store_records_are_rejected() {
+        for sep in ['\n', '\r'] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join(format!("before{sep}after"));
+            std::fs::create_dir(&path).unwrap();
+            assert!(add(&path).unwrap_err().contains("line breaks"));
+            assert!(is_trusted(&path).unwrap_err().contains("line breaks"));
+            let store = dir.path().join("trusted");
+            std::fs::write(&store, format!("{}{sep}after\n", dir.path().display())).unwrap();
+            assert!(read(&store).is_err());
+            std::fs::write(&store, format!("{}\n\n", dir.path().display())).unwrap();
+            assert!(read(&store).is_err());
+        }
+    }
 }

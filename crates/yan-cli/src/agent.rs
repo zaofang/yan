@@ -304,7 +304,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
         Some(d) => {
             let existed = d.exists();
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-            (d.clone(), !existed || crate::trust::is_trusted(d))
+            (d.clone(), !existed || crate::trust::is_trusted(d)?)
         }
         None => (fresh_dir(&id)?, true),
     };

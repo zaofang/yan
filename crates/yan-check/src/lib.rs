@@ -37,11 +37,6 @@ use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
-/// Types an integer or float literal can never have.
-const NON_NUMERIC: [&str; 8] = [
-    "Str", "Bytes", "bool", "char", "Unit", "Never", "Env", "Proc",
-];
-
 /// A function of a std trait called through a bound, and the trait (#2668).
 type BoundCall = (String, String);
 
@@ -1068,24 +1063,31 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// read is E401), anything else is released. A field moved out of a local is the place's
     /// own business (`Cx::place`).
     fn consume(&mut self, k: &StmtKind, at: Span) {
-        let mut parts = own::consumption(k, &self.views).partial;
-        if let Some(p) = own::part_move(k) {
+        let mut consumption = own::consumption(k, &self.views);
+        let part_move = own::part_move(k);
+        if let Some(p) = part_move {
             let v = own::proj_view(&self.views, p);
-            parts.push((v.root, v.path));
+            consumption.partial.push((v.root, v.path));
         }
-        for (root, path) in parts {
-            self.check_part(&root, &path, at);
-            if self.owns(&root)
-                && let Some(id) = self.env.get(&root).map(|b| b.id)
+        for (root, path) in &consumption.partial {
+            self.check_part(root, path, at);
+            if self.owns(root)
+                && let Some(id) = self.env.get(root).map(|b| b.id)
             {
-                // Moving the part reads it: a view taken before an earlier move of the same
-                // part (`P(a: x.f, b: Q(c: x.f))`) is E401 here, not a second owner.
-                self.flow.read(id, &path, at);
-                self.flow.move_path(id, &path, at);
+                self.flow.read(id, path, at);
+                self.flow.move_path(id, path, at);
             }
         }
-        if own::part_move(k).is_some() {
+        if part_move.is_some() {
             return;
+        }
+        for root in &consumption.whole {
+            if consumption.partial.iter().any(|(part, _)| part == root)
+                && self.owns(root)
+                && let Some(id) = self.env.get(root).map(|b| b.id)
+            {
+                self.flow.read(id, &[], at);
+            }
         }
         for n in own::consumed(k) {
             let Some(id) = self.env.get(n).map(|b| b.id) else {
@@ -2085,13 +2087,34 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
-        let (Type::Named(_), Some(got)) = (decl, got) else {
-            return;
-        };
+        let Some(got) = got else { return };
         let d = type_text(decl);
+        let (int, float) = if matches!(got.as_str(), "{int}" | "{float}") {
+            let mut scalar = decl.clone();
+            subst::ty(
+                &mut scalar,
+                &self.g.methods.self_env(&self.key),
+                &mut |_| {},
+            );
+            while let Type::Refined { ty, .. } = scalar {
+                scalar = *ty;
+            }
+            let name = match &scalar {
+                Type::Named(n) if n.args.is_empty() && n.path.len() == 1 => &*n.path[0],
+                _ => "",
+            };
+            (
+                intrinsics::is_int(name),
+                intrinsics::FLOATS.contains(&name)
+                    || matches!(name, "f16" | "bf16" | "f128" | "dec128"),
+            )
+        } else {
+            (false, false)
+        };
         let ok = match got.as_str() {
-            "{int}" => !NON_NUMERIC.contains(&d.as_str()),
-            "{float}" => !NON_NUMERIC.contains(&d.as_str()) && !intrinsics::is_int(&d),
+            "{int}" => float || int,
+            "{float}" => float,
+            _ if !matches!(decl, Type::Named(_)) => true,
             // A string literal is a `Str`, or a `CStr` where one is declared: Yan Core has one
             // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
             "{str}" => d == "Str" || d == "CStr",
@@ -3092,6 +3115,40 @@ fn caller(cap io: Rand) -> Unit {
                    fn f(sink xs: List[i64]) -> i64 {\n    let _: List[i64] = xs\n    xs\n\
                    \x20   let a: i64 = keep(sink xs)\n    let _: List[i64] = xs\n    ret a\n}\n";
         assert_eq!(codes(src), [("E401".into(), 9, 24)]);
+    }
+
+    #[test]
+    fn numeric_literals_require_numeric_destinations() {
+        for (ty, literal) in [
+            ("List[i64]", "1"),
+            ("Option[f64]", "1.0"),
+            ("Tuple(i64, i64)", "1"),
+        ] {
+            let src = format!("fn f() -> Unit {{\n    let x: {ty} = {literal}\n    ret ()\n}}\n");
+            let got = codes(&src);
+            assert_eq!(
+                got.iter()
+                    .map(|(code, ..)| code.as_str())
+                    .collect::<Vec<_>>(),
+                ["E201"]
+            );
+        }
+        assert!(codes("fn f() -> f64 {\n    let x: u7 = 1\n    ret 2\n}\n").is_empty());
+    }
+
+    #[test]
+    fn consuming_aliases_are_checked_per_occurrence() {
+        let src = "record Pair { a: Str, b: Str }\n\
+            fn f(sink x: Pair) -> Pair {\n    let a: Str = x.a\n    let b: Str = x.SELECT\n\
+            \x20   let y: Pair = Pair { a: a, b: b }\n    ret y\n}\n";
+        assert!(codes(&src.replace("SELECT", "b")).is_empty());
+        let got = codes(&src.replace("SELECT", "a"));
+        assert_eq!(
+            got.iter()
+                .map(|(code, ..)| code.as_str())
+                .collect::<Vec<_>>(),
+            ["E401"]
+        );
     }
 
     #[test]

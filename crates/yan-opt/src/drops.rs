@@ -1224,6 +1224,25 @@ mod tests {
     }
 
     #[test]
+    fn a_generated_flag_is_fresh_across_the_body() {
+        let t = elab(
+            "module t\nrecord Guard { n: i64 }\nimpl Drop for Guard {\n fn drop(inout self: Guard) -> Unit {\n  ret ()\n }\n}\n\
+             fn take(sink g: Guard) -> Unit {\n ret ()\n}\n\
+             fn f(sink g: Guard, let c: bool, let _d0: bool) -> Unit {\n if c {\n  let u: Unit = take(sink g)\n }\n var _d1: bool = true\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &[
+                "var _d2: bool = true",
+                "_d2 = false",
+                "var _d1: bool = true",
+                "if _d2 {",
+                "drop g",
+            ],
+        );
+    }
+
+    #[test]
     fn a_type_with_a_custom_drop_gets_a_flag() {
         let t = elab(
             "module t\nrecord Guard { n: i64 }\nimpl Drop for Guard {\n fn drop(inout self: Guard) -> Unit {\n  ret ()\n }\n}\n\
