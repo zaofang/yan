@@ -73,6 +73,8 @@ const MUTATING: [&str; 11] = [
 
 struct Local {
     ty: Ty,
+    /// The binding, among all the item makes: a narrowing holds for the binding it tested.
+    id: u32,
 }
 
 struct Join {
@@ -144,6 +146,11 @@ struct Lower<'a, 'c, 's> {
     fn_calls: Vec<(String, Span)>,
     /// `k = lambda ...` with no expected type: the target and lambda, lowered at the first call.
     pending: HashMap<String, (j::Expr, j::Expr)>,
+    /// The bodies of the lambdas whose views were checked with their parameters declared, by
+    /// span: the check of the enclosing statement leaves them out (E402, #3170).
+    typed_lambdas: HashSet<Span>,
+    /// The `var` parameters a lambda of the body captures: a call may write them (4.6).
+    inout_captured: HashSet<String>,
     /// The name the current statement assigns, for W822.
     target: Option<String>,
     /// Inside an `unsafe` block (12.1).
@@ -170,8 +177,11 @@ struct Lower<'a, 'c, 's> {
     reflect: Vec<(String, crate::reflect::Field)>,
     rewritten: crate::reflect::Rewritten,
     /// Optional locals narrowed by an `is None` test (R285): the source name, the local
-    /// holding the unwrapped value, and the scope depth the narrowing ends with.
-    narrow: Vec<(String, String, usize)>,
+    /// holding the unwrapped value, the scope depth the narrowing ends with, and the binding
+    /// of the name it tested, so a new binding of the name is not narrowed.
+    narrow: Vec<(String, String, usize, Option<u32>)>,
+    /// The bindings made so far, which number each `Local`.
+    bindings: u32,
     /// The `post` clauses, checked at each return (8.4).
     posts: Vec<j::Expr>,
     /// Each `var` parameter `old(p)` reads, with the local holding its entry value.
@@ -863,6 +873,8 @@ fn function_body_with(
         sched: sched::Ctx::of_fn(&f.name),
         fn_calls: Vec::new(),
         pending: HashMap::new(),
+        typed_lambdas: HashSet::new(),
+        inout_captured: HashSet::new(),
         target: None,
         in_unsafe: false,
         blocking_seen: false,
@@ -874,6 +886,7 @@ fn function_body_with(
         reflect: Vec::new(),
         rewritten: Default::default(),
         narrow: Vec::new(),
+        bindings: 0,
         posts: Vec::new(),
         olds: Vec::new(),
         views: f
@@ -894,6 +907,9 @@ fn function_body_with(
         open: HashMap::new(),
     };
     indexed_names(&body.stmts, &mut l.indexed);
+    let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
+    let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
+    borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
     l.infer_decreases(f, &body.stmts);
     for p in &sig.params {
         if let Ty::Coll("Atomic", ts) = &p.ty
@@ -947,7 +963,7 @@ fn function_body_with(
                 yan_diag::message("E726", &[("ty_text", &l.ty_text(&ts[0]).to_string())]),
             );
         }
-        l.locals.insert(p.name.clone(), Local { ty: p.ty.clone() });
+        l.declare(&p.name, p.ty.clone());
     }
     let mut contracts = Vec::new();
     let mut pre = Vec::new();
@@ -1522,7 +1538,9 @@ impl Lower<'_, '_, '_> {
     }
 
     fn declare(&mut self, name: &str, ty: Ty) {
-        let prev = self.locals.insert(name.to_owned(), Local { ty });
+        let id = self.bindings;
+        self.bindings += 1;
+        let prev = self.locals.insert(name.to_owned(), Local { ty, id });
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.to_owned(), prev));
         }
@@ -1690,7 +1708,13 @@ impl Lower<'_, '_, '_> {
         for (k, s) in stmts.iter().enumerate() {
             if k > 0
                 && let Some(v) = guard_after_binding(&stmts[k - 1], s)
-                && matches!(self.locals.get(v), Some(Local { ty: Ty::Option(_) }))
+                && matches!(
+                    self.locals.get(v),
+                    Some(Local {
+                        ty: Ty::Option(_),
+                        ..
+                    })
+                )
             {
                 let item = self.item.clone();
                 self.cx.warn(

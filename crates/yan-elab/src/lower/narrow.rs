@@ -121,8 +121,13 @@ impl Lower<'_, '_, '_> {
         self.narrow
             .iter()
             .rev()
-            .find(|m| m.0 == n)
+            .find(|m| m.0 == n && m.3 == self.binding(n))
             .map(|m| m.1.as_str())
+    }
+
+    /// The binding the name `n` reads here.
+    pub(super) fn binding(&self, n: &str) -> Option<u32> {
+        self.locals.get(n).map(|l| l.id)
     }
 
     /// The optional locals that `cond` being `holds` proves present, with their value types:
@@ -137,6 +142,7 @@ impl Lower<'_, '_, '_> {
                     K::Name(n) if self.narrowed(n).is_none() => match self.locals.get(n) {
                         Some(Local {
                             ty: Ty::Option(inner),
+                            ..
                         }) => vec![(n.clone(), (**inner).clone())],
                         _ => Vec::new(),
                     },
@@ -194,7 +200,7 @@ impl Lower<'_, '_, '_> {
             unreachable!("a join value is a name")
         };
         let depth = self.scopes.len();
-        self.narrow.push((x.to_owned(), v, depth));
+        self.narrow.push((x.to_owned(), v, depth, self.binding(x)));
     }
 
     /// Bind a `for` target, one name or a tuple of names, to `cur` of type `ty`.

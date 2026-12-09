@@ -107,16 +107,25 @@ impl Lower<'_, '_, '_> {
                         mark: yan_surface::Mark::Expanded,
                     });
                 }
-                let borrowed = self.borrowed_by(value, ty.as_ref());
+                let mut borrowed = self.assigned_by(target, value, ty.as_ref());
                 let parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
+                // `assign` resolved the annotation: the new binding lends at its own type.
+                if ty.is_some()
+                    && let Some(t) = self.ty_of_local(target)
+                {
+                    self.lend_into(&mut borrowed, value, &t);
+                }
                 match &target.kind {
                     j::ExprKind::Tuple(_) => self.note_unpack(parts),
                     j::ExprKind::Name(n) => {
-                        if let Some(from) = &borrowed {
+                        // An annotated name is a new binding, never the parameter it hides.
+                        if ty.is_none()
+                            && let Some(from) = &borrowed
+                        {
                             self.leaves_through(n, from, value.span);
                         }
                         self.note_borrow(n, borrowed)
@@ -741,7 +750,8 @@ impl Lower<'_, '_, '_> {
                 at,
             );
             let depth = l.scopes.len();
-            l.narrow.push(("out".into(), out.clone(), depth));
+            l.narrow
+                .push(("out".into(), out.clone(), depth, l.binding("out")));
             for p in &posts {
                 l.cond(p)?;
             }
@@ -767,7 +777,8 @@ impl Lower<'_, '_, '_> {
             }
         };
         let depth = self.scopes.len();
-        self.narrow.push(("out".into(), out.clone(), depth));
+        self.narrow
+            .push(("out".into(), out.clone(), depth, self.binding("out")));
         for p in self.posts.clone() {
             let c = self.cond(&p)?;
             self.cx.marks.push(crate::marks::Pending {

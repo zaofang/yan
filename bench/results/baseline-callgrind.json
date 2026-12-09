@@ -1,6 +1,6 @@
 {
-  "commit": "092fc5a8cb7f6af646727d2b6efa35dd16b987b2",
-  "date": "2026-12-02",
+  "commit": "85618a7f82d709d7051d6c5d434179d02341b41f",
+  "date": "2026-12-09",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
@@ -14,6 +14,10 @@
   "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
   "tolerance": {
     "interp": 0.001,
+    "native": 0.01
+  },
+  "tolerance_s5": {
+    "interp": 0.003,
     "native": 0.01
   },
   "executors": {
@@ -30,34 +34,71 @@
       "main.yir"
     ]
   },
+  "stdin_seed": 20261201,
+  "skipped": {
+    "s5/iter/idx": {
+      "interp": "quadratic: each step makes a View of the 400,000-element list, which copies it on the interpreter (#2990); over 120 s without valgrind"
+    }
+  },
   "ir": {
     "startup": {
-      "interp": 2682745,
-      "native": 5362151
+      "interp": 2727286,
+      "native": 5548584
     },
     "collatz": {
-      "interp": 1956089613,
-      "native": 92869035
+      "interp": 1962206584,
+      "native": 93378246
     },
     "fib": {
-      "interp": 1023309774,
-      "native": 29638503
+      "interp": 1025117375,
+      "native": 29843320
     },
     "loop": {
-      "interp": 581780903,
-      "native": 48538444
+      "interp": 583968069,
+      "native": 48847252
     },
     "mandel": {
-      "interp": 292781656,
-      "native": 17923122
+      "interp": 303913810,
+      "native": 26191831
     },
     "ring": {
-      "interp": 1054104874,
-      "native": 92629875
+      "interp": 1058157797,
+      "native": 93251995
     },
     "sieve": {
-      "interp": 1655561129,
-      "native": 100572301
+      "interp": 1682677874,
+      "native": 101122490
+    },
+    "s5/lexer/idx": {
+      "interp": 15059404166,
+      "native": 971212837
+    },
+    "s5/lexer/copy": {
+      "interp": 14362204767,
+      "native": 1162328604
+    },
+    "s5/csv/split": {
+      "interp": 5921036955,
+      "native": 1825075686
+    },
+    "s5/csv/idx": {
+      "interp": 12974704214,
+      "native": 1079858288
+    },
+    "s5/iter/viewfield": {
+      "interp": 28000761083,
+      "native": 618274901
+    },
+    "s5/iter/idx": {
+      "native": 561618303
+    },
+    "s5/graph/arena": {
+      "interp": 13655205589,
+      "native": 1054111592
+    },
+    "s5/graph/idx": {
+      "interp": 3654849371,
+      "native": 439450693
     }
   }
 }
