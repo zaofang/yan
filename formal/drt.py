@@ -562,6 +562,22 @@ let v: StrView = w
 show(cap io, let v)""",
     ),
     (
+        "par_export_bound_in_branch",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let d: StrView = w
+let c: bool = ge_i64(let 0, let 1)
+if c {
+    par {
+        { let d: StrView = std.text.view(let y) }
+    }
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
         "copy_in_one_branch_write_in_other",
         False,
         """var y: Str = "hello"
@@ -733,6 +749,7 @@ COPIES = {
     "copy_out_of_branch_after_last_use",
     "copy_in_one_branch_write_in_other",
     "par_jump_exports_nothing",
+    "par_export_bound_in_branch",
 }
 
 

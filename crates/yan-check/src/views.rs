@@ -259,6 +259,23 @@ fn par_exports(blocks: &[Block]) -> bool {
     blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 
+/// A statement with blocks: one whose carries a loop's fixed point may ask for again.
+fn has_blocks(s: &Stmt) -> bool {
+    matches!(
+        s.kind,
+        StmtKind::If { .. }
+            | StmtKind::ComptimeIf { .. }
+            | StmtKind::Match { .. }
+            | StmtKind::Loop { .. }
+            | StmtKind::ComptimeFor { .. }
+            | StmtKind::Jp { .. }
+            | StmtKind::With { .. }
+            | StmtKind::Deadline { .. }
+            | StmtKind::Unsafe(_)
+            | StmtKind::Par { .. }
+    )
+}
+
 /// The join points declared directly in a block.
 fn jps(b: &Block) -> Vec<&Stmt> {
     (b.stmts.iter())
@@ -580,6 +597,11 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// `match` on one of `c` through the names its patterns bind, and a `par` that exports its
     /// bindings with them.
     fn carries(&self, c: &[&'a str], s: &'a Stmt) -> Vec<&'a str> {
+        // Only a statement with blocks is asked again, by a loop's fixed point: a leaf is asked
+        // once per carried set, so caching it would keep a set per statement of a flat block.
+        if !has_blocks(s) {
+            return self.carries_of(c, s);
+        }
         let mut key: Vec<&'a str> = c.to_vec();
         key.sort_unstable();
         key.dedup();
@@ -710,10 +732,14 @@ impl<'g, 'a> Fx<'g, 'a> {
         out
     }
 
-    /// The names a statement binds in its own block: what a `let` binds (`Stmt.topBinds`).
+    /// The names a statement binds in its own block (`Stmt.topBinds`): what a `let` binds, and
+    /// what the branches of a `par` that exports them bind in theirs.
     fn top_binds(&self, s: &'a Stmt) -> Vec<&'a str> {
         match &s.kind {
             StmtKind::Let { pat, .. } => self.pat_names(pat),
+            StmtKind::Par { blocks, .. } if par_exports(blocks) => (blocks.iter())
+                .flat_map(|b| b.stmts.iter().flat_map(|t| self.top_binds(t)))
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -1478,6 +1504,10 @@ fn eat(sink t: Str) -> Unit {
         assert!(!e402(
             "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\njp k() {\n    ret ()\n}\npar {\n    { let v: StrView = std.text.view(let y)\n      jump k() }\n}\ny = \"bye\"\nlet v: StrView = w\nshow(cap io, let v)"
         ));
+        // What a `par` exports is bound in the block around it, not past that block.
+        assert!(!e402(&format!(
+            "{head}if c {{\n    par {{\n        {{ let d: StrView = std.text.view(let y) }}\n    }}\n}}\n{tail}"
+        )));
     }
 
     #[test]
