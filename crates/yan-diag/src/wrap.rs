@@ -1,6 +1,13 @@
 //! Wrapping of printed lines past the width (spec 15.4, 18.5): inside brackets one element per
 //! line with a trailing comma, and method chains with one leading `.` call per line.
 
+use super::Work;
+
+// Count scanned and copied bytes across all candidate layouts for a single input line.
+const LAYOUT_WORK: usize = 1024 * 1024;
+// Bound both mutually recursive scanners and recursive layout calls.
+const MAX_NESTING: usize = 64;
+
 /// A bracket group at depth 0 of a line.
 struct Group {
     open: usize,
@@ -24,7 +31,10 @@ fn cols(s: &str) -> usize {
 }
 
 /// The end of the string literal opening at `i`, past its closing quote.
-fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
+fn skip_string(b: &[u8], mut i: usize, depth: usize) -> Option<usize> {
+    if depth == MAX_NESTING {
+        return None;
+    }
     let q = b[i];
     let triple = b.len() >= i + 3 && b[i + 1] == q && b[i + 2] == q;
     i += if triple { 3 } else { 1 };
@@ -32,7 +42,7 @@ fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
         match b[i] {
             b'\\' => i += 2,
             b'{' if q == b'"' && b.get(i + 1) == Some(&b'{') => i += 2,
-            b'{' if q == b'"' => i = skip_braces(b, i)?,
+            b'{' if q == b'"' => i = skip_braces(b, i, depth + 1)?,
             c if c == q && !triple => return Some(i + 1),
             c if c == q && b.get(i + 1) == Some(&q) && b.get(i + 2) == Some(&q) => {
                 return Some(i + 3);
@@ -44,19 +54,22 @@ fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
 }
 
 /// The end of the interpolation opening at `i`, past its closing brace.
-fn skip_braces(b: &[u8], mut i: usize) -> Option<usize> {
-    let mut depth = 0;
+fn skip_braces(b: &[u8], mut i: usize, depth: usize) -> Option<usize> {
+    if depth == MAX_NESTING {
+        return None;
+    }
+    let mut braces = 0;
     while i < b.len() {
         match b[i] {
-            b'"' | b'\'' => i = skip_string(b, i)?,
+            b'"' | b'\'' => i = skip_string(b, i, depth + 1)?,
             b'{' => {
-                depth += 1;
+                braces += 1;
                 i += 1;
             }
             b'}' => {
-                depth -= 1;
+                braces -= 1;
                 i += 1;
-                if depth == 0 {
+                if braces == 0 {
                     return Some(i);
                 }
             }
@@ -81,7 +94,7 @@ fn scan(s: &str) -> Option<Scan> {
     while i < b.len() {
         match b[i] {
             b'"' | b'\'' => {
-                i = skip_string(b, i)?;
+                i = skip_string(b, i, 0)?;
                 continue;
             }
             b'(' | b'[' | b'{' => {
@@ -136,8 +149,30 @@ fn scan(s: &str) -> Option<Scan> {
 
 /// `s` as lines of (indent relative to its own, text), none over `room` columns where a bracket
 /// or, when `chains`, a method chain allows breaking. `step` is the continuation indent.
+/// If scanning or layout work cannot safely finish, preserve the original line.
 pub fn wrap(s: &str, room: usize, step: usize, chains: bool) -> Vec<(usize, String)> {
-    let plain = || vec![(0, s.to_owned())];
+    wrap_with_budget(s, room, step, chains, Work(LAYOUT_WORK))
+}
+
+fn wrap_with_budget(s: &str, room: usize, step: usize, chains: bool, mut work: Work) -> Layout {
+    wrap_inner(s, room, step, chains, &mut work, 0).unwrap_or_else(|| vec![(0, s.to_owned())])
+}
+
+type Layout = Vec<(usize, String)>;
+
+fn wrap_inner(
+    s: &str,
+    room: usize,
+    step: usize,
+    chains: bool,
+    work: &mut Work,
+    depth: usize,
+) -> Option<Layout> {
+    if depth == MAX_NESTING {
+        return None;
+    }
+    work.spend(s.len().saturating_add(1))?;
+    let plain = || Some(vec![(0, s.to_owned())]);
     if cols(s) <= room || s.contains('\n') {
         return plain();
     }
@@ -145,35 +180,51 @@ pub fn wrap(s: &str, room: usize, step: usize, chains: bool) -> Vec<(usize, Stri
         return plain();
     };
     if chains && scan.calls.len() >= 3 {
-        let mut cuts = scan.calls.clone();
+        let mut cuts = scan.calls;
         cuts.push(s.len());
-        let mut out = wrap(&s[..cuts[0]], room, step, chains);
+        let mut out = wrap_inner(&s[..cuts[0]], room, step, chains, work, depth + 1)?;
         for w in cuts.windows(2) {
-            out.extend(
-                wrap(&s[w[0]..w[1]], room.saturating_sub(step), step, chains)
-                    .into_iter()
-                    .map(|(n, t)| (n + step, t)),
-            );
+            let part = wrap_inner(
+                &s[w[0]..w[1]],
+                room.saturating_sub(step),
+                step,
+                chains,
+                work,
+                depth + 1,
+            )?;
+            out.extend(part.into_iter().map(|(n, t)| (n + step, t)));
         }
-        return out;
+        return Some(out);
     }
-    let groups: Vec<&Group> = scan
+    let mut best = None;
+    for g in scan
         .groups
         .iter()
         .filter(|g| !s[g.open + 1..g.close].trim().is_empty())
-        .collect();
-    groups
-        .iter()
-        .map(|g| break_group(s, g, room, step, chains))
-        .min_by_key(|out| {
-            let over = out.iter().filter(|(n, t)| n + cols(t) > room).count();
-            (over, out.len())
-        })
-        .unwrap_or_else(plain)
+    {
+        // Each alternative copies and scores text from the whole line. Charge before
+        // building it, and share the remaining work with every recursive layout.
+        work.spend(s.len())?;
+        let out = break_group(s, g, room, step, chains, work, depth + 1)?;
+        let over = out.iter().filter(|(n, t)| n + cols(t) > room).count();
+        let cost = (over, out.len());
+        if best.as_ref().is_none_or(|(lowest, _)| cost < *lowest) {
+            best = Some((cost, out));
+        }
+    }
+    best.map(|(_, layout)| layout).or_else(plain)
 }
 
 /// `s` with the group `g` broken, one element per line.
-fn break_group(s: &str, g: &Group, room: usize, step: usize, chains: bool) -> Vec<(usize, String)> {
+fn break_group(
+    s: &str,
+    g: &Group,
+    room: usize,
+    step: usize,
+    chains: bool,
+    work: &mut Work,
+    depth: usize,
+) -> Option<Layout> {
     let mut bounds = vec![g.open];
     bounds.extend(&g.commas);
     bounds.push(g.close);
@@ -196,25 +247,48 @@ fn break_group(s: &str, g: &Group, room: usize, step: usize, chains: bool) -> Ve
             ","
         };
         let text = format!("{elem}{comma}");
-        out.extend(
-            wrap(&text, room.saturating_sub(step), step, chains)
-                .into_iter()
-                .map(|(n, t)| (n + step, t)),
-        );
+        let part = wrap_inner(&text, room.saturating_sub(step), step, chains, work, depth)?;
+        out.extend(part.into_iter().map(|(n, t)| (n + step, t)));
     }
-    out.extend(wrap(&s[g.close..], room, step, chains));
-    out
+    out.extend(wrap_inner(&s[g.close..], room, step, chains, work, depth)?);
+    Some(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::wrap;
+    use super::{MAX_NESTING, Work, skip_braces, skip_string, wrap, wrap_with_budget};
 
     fn lines(s: &str, room: usize) -> Vec<String> {
         wrap(s, room, 4, true)
             .into_iter()
             .map(|(n, t)| format!("{}{t}", " ".repeat(n)))
             .collect()
+    }
+
+    #[test]
+    fn scanner_stops_at_the_nesting_limit() {
+        let literal = br#""text""#;
+        let interpolation = br#"{"text"}"#;
+        assert_eq!(
+            skip_string(literal, 0, MAX_NESTING - 1),
+            Some(literal.len())
+        );
+        assert_eq!(skip_string(literal, 0, MAX_NESTING), None);
+        assert_eq!(
+            skip_braces(interpolation, 0, MAX_NESTING - 2),
+            Some(interpolation.len())
+        );
+        assert_eq!(skip_braces(interpolation, 0, MAX_NESTING - 1), None);
+    }
+
+    #[test]
+    fn layout_budget_preserves_the_whole_line() {
+        let line = "Left(alpha) | Right(beta)";
+        assert_eq!(lines(line, 12).len(), 3);
+        assert_eq!(
+            wrap_with_budget(line, 12, 4, true, Work(90)),
+            [(0, line.to_owned())]
+        );
     }
 
     #[test]
