@@ -322,16 +322,28 @@ fn verify_identity(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnosti
     Ok(())
 }
 
-/// The `[[package]]` records of the existing `yan.lock`, if it reads.
+/// The `[[package]]` records of an existing lock, with errors kept for security gates.
+pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
+    let text = match std::fs::read_to_string(root.join("yan.lock")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(fail("E020", format!("cannot read yan.lock: {e}"))),
+    };
+    let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
+        fail(
+            "E020",
+            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
+        )
+    })?;
+    match table.remove("package") {
+        Some(toml::Value::Array(records)) => Ok(records),
+        None => Ok(Vec::new()),
+        _ => Err(fail("E020", "expected package records in yan.lock".into())),
+    }
+}
+
 pub(crate) fn records(root: &Path) -> Vec<toml::Value> {
-    std::fs::read_to_string(root.join("yan.lock"))
-        .ok()
-        .and_then(|t| t.parse::<toml::Table>().ok())
-        .and_then(|t| match t.get("package") {
-            Some(toml::Value::Array(a)) => Some(a.clone()),
-            _ => None,
-        })
-        .unwrap_or_default()
+    read_records(root).unwrap_or_default()
 }
 
 /// Whether `yan.lock` has a record for `name`, at any version.
@@ -350,15 +362,6 @@ pub fn locked_version(root: &Path, name: &str, version: &str) -> Option<String> 
     })
 }
 
-/// The publisher identity `yan.lock` records for the package a requirement names.
-pub fn locked_publisher(root: &Path, name: &str, version: &str) -> Option<String> {
-    let key = identity(name, version);
-    records(root).iter().find_map(|p| {
-        let id = identity(p.get("name")?.as_str()?, p.get("version")?.as_str()?);
-        (id == key).then(|| p.get("publisher")?.as_str().map(str::to_owned))?
-    })
-}
-
 pub(crate) fn manifest_at(dir: &Path) -> Option<yan_elab::Manifest> {
     let src = std::fs::read_to_string(dir.join("package.yag")).ok()?;
     let (m, _) = yan_yag::parse("package.yag", &src, false);
@@ -367,7 +370,10 @@ pub(crate) fn manifest_at(dir: &Path) -> Option<yan_elab::Manifest> {
 
 /// Numeric dotted components, so that `1.10` orders after `1.9`.
 pub(crate) fn parts(version: &str) -> Vec<u64> {
-    version.split('.').map(|p| p.parse().unwrap_or(0)).collect()
+    crate::registry::version_core(version)
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect()
 }
 
 struct Locked {
@@ -432,9 +438,10 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
         let Some(i) = index.info(&m.name, &v)? else {
             continue;
         };
-        let older = best
-            .as_ref()
-            .is_none_or(|b| parts(&i.version) < parts(&b.version));
+        let older = best.as_ref().is_none_or(|b| {
+            parts(&i.version) < parts(&b.version)
+                || (parts(&i.version) == parts(&b.version) && i.version == m.want)
+        });
         if (!i.yanked || pinned == Some(i.version.as_str())) && older {
             best = Some(i);
         }
@@ -460,16 +467,30 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
 
 /// E007 for `bad`, naming the nearest clean version above it (R947).
 pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -> Box<Diagnostic> {
-    let clean = index
-        .versions(name)
-        .ok()
-        .flatten()
+    let mut clean: Option<Info> = None;
+    let versions = match index.versions(name) {
+        Ok(versions) => versions,
+        Err(e) => return e,
+    };
+    for v in versions
         .into_iter()
         .flatten()
-        .filter(|v| parts(v) > parts(&bad.version) && !v.contains('-'))
-        .filter_map(|v| index.info(name, &v).ok().flatten())
-        .filter(|i| i.malicious.is_none() && !i.yanked)
-        .min_by_key(|i| parts(&i.version));
+        .filter(|v| parts(v) > parts(&bad.version) && !crate::registry::is_prerelease(v))
+    {
+        match index.info(name, &v) {
+            Ok(Some(info))
+                if info.malicious.is_none()
+                    && !info.yanked
+                    && clean
+                        .as_ref()
+                        .is_none_or(|c| parts(&info.version) < parts(&c.version)) =>
+            {
+                clean = Some(info);
+            }
+            Ok(_) => {}
+            Err(e) => return e,
+        }
+    }
     fail(
         "E007",
         yan_diag::message(
@@ -487,18 +508,19 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
 /// Resolve every requirement of the package at `root` and of its members: against the members
 /// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
 /// R895). A namespace with no mapping is E021.
-fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
-    let top =
-        manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+fn resolve(
+    root: &Path,
+    top: &yan_elab::Manifest,
+    registries: &Registries,
+    previous: &[toml::Value],
+) -> Result<Vec<Locked>, Box<Diagnostic>> {
     let mut members = Vec::new();
     for dir in &top.members {
         let m = manifest_at(&root.join(dir))
             .ok_or_else(|| fail("E018", yan_diag::message("E018.member", &[("dir", dir)])))?;
         members.push((dir.clone(), m));
     }
-    let registries = Registries::load(root)?;
-    let overrides = load_overrides(root, &top)?;
-    let previous = records(root);
+    let overrides = load_overrides(root, top)?;
     let pinned = |key: &Key| {
         previous.iter().find_map(|p| {
             let (n, v) = (p.get("name")?.as_str()?, p.get("version")?.as_str()?);
@@ -605,17 +627,26 @@ fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
     // set must equal the one recomputed from its archive before consent reads it.
     for (key, (source, info)) in &chosen {
         if source != "override" && !info.digest.is_empty() {
-            verify_info(root, &registries, &key.0, info)?;
+            verify_info(root, registries, &key.0, info)?;
         }
     }
     for (key, (_, info)) in &chosen {
         let lib = info.libs.first().map(|l| format!("lib {}", l.name));
-        consent(&top, &key.0, info.ffi.first().or(lib.as_ref()))?;
+        consent(top, &key.0, info.ffi.first().or(lib.as_ref()))?;
     }
-    closure::check(&closure_nodes(root, &top, &members, &chosen))?;
-    let kinds = subgraph_kinds(&top, &members, &chosen);
+    closure::check(&closure_nodes(root, top, &members, &chosen))?;
+    let kinds = subgraph_kinds(top, &members, &chosen);
+    // Members used as tools also need explicit tool membership for `yan x`.
+    for member in &mut out {
+        if let Some(kinds) = kinds
+            .get(&member.key)
+            .filter(|kinds| kinds.contains(&"tool"))
+        {
+            member.kinds.clone_from(kinds);
+        }
+    }
     for (key, (source, info)) in chosen {
-        // Approvals and attestations belong to a version; `yan lock` keeps those it already has.
+        // Approvals bind to the final artifact; rebuild attestations are preserved as before.
         let kept = |field: &str| {
             previous
                 .iter()
@@ -632,14 +663,10 @@ fn resolve(root: &Path) -> Result<Vec<Locked>, Box<Diagnostic>> {
                 .unwrap_or_default()
         };
         out.push(Locked {
-            approvals: {
-                let mut a: Vec<String> = kept("approvals");
-                for b in crate::vendor::approvals_of(root, &key.0, &info.version) {
-                    if !a.contains(&b) {
-                        a.push(b);
-                    }
-                }
-                a
+            approvals: if source == "override" {
+                Vec::new()
+            } else {
+                crate::vendor::approvals_of(root, &key.0, &info)
             },
             rebuilds: kept("rebuilds"),
             capability_digest: info.capability_digest,
@@ -725,8 +752,8 @@ fn subgraph_kinds(
             }
             if let Some((_, info)) = chosen.get(&key) {
                 todo.extend(info.requirements.iter().filter_map(|r| requirement(r)));
-                out.entry(key.clone()).or_default().push(kind);
             }
+            out.entry(key.clone()).or_default().push(kind);
             seen.push(key);
         }
     }
@@ -1027,9 +1054,7 @@ fn render(packages: &[Locked], pylock: Option<&str>) -> String {
 
 /// The digest of `pylock.toml` when the root or a member declares `python` requirements: the
 /// environment is `uv`'s, the lock pins its result (R950). A missing file is E021.
-fn pylock_digest(root: &Path) -> Result<Option<String>, Box<Diagnostic>> {
-    let top =
-        manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+fn pylock_digest(root: &Path, top: &yan_elab::Manifest) -> Result<Option<String>, Box<Diagnostic>> {
     let python = !top.python.is_empty()
         || top
             .members
@@ -1043,16 +1068,93 @@ fn pylock_digest(root: &Path) -> Result<Option<String>, Box<Diagnostic>> {
     Ok(Some(format!("sha256:{}", crate::store::sha256(&bytes))))
 }
 
-/// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed.
-/// Resolve without writing: the check `yan add` and `yan update` make before touching `yan.lock`.
-pub(crate) fn resolves(root: &Path) -> Result<(), Box<Diagnostic>> {
-    resolve(root).map(drop)
+pub(crate) enum Gate<'a> {
+    None,
+    Agent(&'a str, &'a str),
+    Update,
 }
 
+pub(crate) struct Prepared {
+    packages: Vec<Locked>,
+    previous: Vec<toml::Value>,
+    pylock: Option<String>,
+}
+
+/// Resolve a proposed manifest without writing either file.
+pub(crate) fn prepare(
+    root: &Path,
+    top: &yan_elab::Manifest,
+    registries: &Registries,
+) -> Result<Prepared, Box<Diagnostic>> {
+    let previous = read_records(root)?;
+    let packages = resolve(root, top, registries, &previous)?;
+    Ok(Prepared {
+        packages,
+        previous,
+        pylock: pylock_digest(root, top)?,
+    })
+}
+
+impl Prepared {
+    /// Check the exact package graph that will be written.
+    pub(crate) fn finish(self, gate: Gate<'_>) -> Result<String, Box<Diagnostic>> {
+        let prior = self.previous.iter().filter_map(|p| {
+            Some((
+                identity(p.get("name")?.as_str()?, p.get("version")?.as_str()?),
+                p.get("publisher").and_then(toml::Value::as_str),
+            ))
+        });
+        match gate {
+            Gate::None => {}
+            Gate::Agent(name, version) => {
+                let key = identity(name, version);
+                let chosen = self.packages.iter().find(|p| p.key == key);
+                if !prior.into_iter().any(|(p, _)| p == key)
+                    && !chosen.is_some_and(|p| !p.approvals.is_empty())
+                {
+                    return Err(fail(
+                        "E004",
+                        yan_diag::message(
+                            "E004",
+                            &[
+                                ("name", name),
+                                ("version", chosen.map_or(version, |p| &p.version)),
+                            ],
+                        ),
+                    ));
+                }
+            }
+            Gate::Update => {
+                for (key, publisher) in prior {
+                    if let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) {
+                        let p = &self.packages[i];
+                        if publisher != p.publisher.as_deref() && p.approvals.is_empty() {
+                            return Err(fail(
+                                "E005",
+                                yan_diag::message(
+                                    "E005",
+                                    &[("name", &p.name), ("version", &p.version)],
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(render(&self.packages, self.pylock.as_deref()))
+    }
+}
+
+/// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed.
 pub fn write(root: &Path) -> Result<bool, Box<Diagnostic>> {
+    let top =
+        manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+    let text = prepare(root, &top, &Registries::load(root)?)?.finish(Gate::None)?;
+    write_prepared(root, &text)
+}
+
+pub(crate) fn write_prepared(root: &Path, text: &str) -> Result<bool, Box<Diagnostic>> {
     let path = root.join("yan.lock");
-    let packages = resolve(root)?;
-    let text = render(&packages, pylock_digest(root)?.as_deref());
     if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
         return Ok(false);
     }

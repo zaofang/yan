@@ -113,7 +113,7 @@ fn session_db(trusted: bool) -> Database {
 }
 
 pub fn serve(root: &Path) -> Result<(), String> {
-    let server = Server::new(root, trust::is_trusted(root));
+    let server = Server::new(root, trust::is_trusted(root)?);
     serve_lines(root, |req| respond(&server, req))
 }
 

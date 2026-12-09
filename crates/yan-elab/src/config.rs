@@ -7,6 +7,7 @@ use yan_hir as j;
 pub struct Config {
     pub registries: Vec<(String, String)>,
     pub min_release_age: Option<i64>,
+    pub invalid_release_age: bool,
     pub trust: Vec<String>,
     pub offline: bool,
     pub store: Option<String>,
@@ -31,8 +32,15 @@ pub fn config(m: &j::Module) -> Config {
         j::ExprKind::Lit(j::Lit::Str { value, .. }) => Some(value.clone()),
         _ => None,
     };
+    let mut seen_age = false;
     for a in args {
-        let (Some(n), j::ArgKind::Expr(e)) = (&a.name, &a.kind) else {
+        let Some(n) = &a.name else { continue };
+        if n == "min_release_age" {
+            out.invalid_release_age |= seen_age;
+            seen_age = true;
+        }
+        let j::ArgKind::Expr(e) = &a.kind else {
+            out.invalid_release_age |= n == "min_release_age";
             continue;
         };
         match (n.as_str(), &e.kind) {
@@ -42,11 +50,13 @@ pub fn config(m: &j::Module) -> Config {
             ),
             ("min_release_age", j::ExprKind::Lit(j::Lit::Int(d))) => {
                 out.min_release_age = d.replace('_', "").parse().ok();
+                out.invalid_release_age |= out.min_release_age.is_none_or(|d| d < 0);
             }
             ("trust", j::ExprKind::List(xs)) => out.trust = xs.iter().filter_map(str_of).collect(),
             ("offline", j::ExprKind::Lit(j::Lit::Bool(b))) => out.offline = *b,
             ("store", _) => out.store = str_of(e),
-            ("registries" | "min_release_age" | "trust" | "offline", _) => {}
+            ("min_release_age", _) => out.invalid_release_age = true,
+            ("registries" | "trust" | "offline", _) => {}
             _ => out.unknown.push(n.clone()),
         }
     }
