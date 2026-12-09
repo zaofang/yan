@@ -160,7 +160,9 @@ is a source here. Join points run after a jump from any later statement, so a va
 is read later at every statement of their block and of the blocks within it (#3075), and a source
 they write or move is kept by none. In a loop body, what runs before
 a view is made runs again before the next iteration makes it again, so a variable read there is
-read later too. The check assumes the module is well typed: a variable is read only in its scope. -/
+read later too. A borrow a loop leaves in a variable reaches the top of the next iteration, so the
+body keeps its source from its start (#3143), and a `jump` lends its arguments' borrows to the
+join point's parameters (#3144). The check assumes the module is well typed: a variable is read only in its scope. -/
 
 section
 variable (p : Prog) (Γ : List (String × Ty))
@@ -170,82 +172,102 @@ mutual
 assigns from a call that returns a view (#3136), and one a block of it makes and leaves, by
 itself or by a copy, in a variable of an enclosing block (#3132). A loop body's are followed
 through the copies the body makes as it runs again; a `par` that exports its bindings leaves
-them too. Each statement's are distinct, so nested blocks don't multiply them (#3149). -/
-def Stmt.borrows : Stmt → List (String × String)
+them too. Each statement's are distinct, so nested blocks don't multiply them (#3149). `J` holds
+the join points in scope, whose bodies a `jump` carries its arguments' borrows into (#3144). -/
+def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
   | .let_ _ (.bind x) _ r | .assign ⟨x, []⟩ r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
-  | .if_ _ t e => (Block.borrowsOut [] true t ++ Block.borrowsOut [] true e).eraseDups
-  | .match_ _ arms => (Stmt.borrowsArms arms).eraseDups
+  | .if_ _ t e =>
+    (Block.borrowsOut (Block.jpCarry p J t ++ J) [] true t ++
+      Block.borrowsOut (Block.jpCarry p J e ++ J) [] true e).eraseDups
+  | .match_ _ arms => (Stmt.borrowsArms J arms).eraseDups
   | .loop l b =>
-    let out := Block.borrowsOut [] true b
-    (out ++ out.flatMap fun (w, y) => (Stmt.carries p [w] (.loop l b)).map (·, y)).eraseDups
-  | .jp _ ps b => (Block.borrowsOut (ps.map (·.1)) true b).eraseDups
-  | .par bs => (Stmt.borrowsBranches (parExports bs) bs).eraseDups
+    let out := Block.borrowsOut (Block.jpCarry p J b ++ J) [] true b
+    (out ++ out.flatMap fun (w, y) => (Stmt.carries p J [w] (.loop l b)).map (·, y)).eraseDups
+  | .jp _ ps b => (Block.borrowsOut (Block.jpCarry p J b ++ J) (ps.map (·.1)) true b).eraseDups
+  | .par bs => (Stmt.borrowsBranches J (parExports bs) bs).eraseDups
   | _ => []
 
 /-- The borrows the statements of a block make that outlive it: the view, or each copy of it the
 rest of the block makes, to a name the block has not bound by then (`Block.carriesOut`). -/
-def Block.borrowsOut (bound : List String) (own : Bool) : Block → List (String × String)
+def Block.borrowsOut (J : JpCarry) (bound : List String) (own : Bool) : Block → List (String × String)
   | [] => []
   | s :: ss =>
     let bd := bound ++ (if own then Stmt.topBinds s else [])
-    (Stmt.borrows s).flatMap (fun (x, y) =>
-      ((x :: if (Block.names ss).contains x then Block.carriesOut p [x] bd own ss else []).filter
+    (Stmt.borrows J s).flatMap (fun (x, y) =>
+      ((x :: if (Block.names ss).contains x then Block.carriesOut p J [x] bd own ss else []).filter
         (· ∉ bd)).eraseDups.map (·, y)) ++
-      Block.borrowsOut bd own ss
+      Block.borrowsOut J bd own ss
 
-def Stmt.borrowsArms : List (Pat × Block) → List (String × String)
+def Stmt.borrowsArms (J : JpCarry) : List (Pat × Block) → List (String × String)
   | [] => []
-  | (q, b) :: rest => Block.borrowsOut (Pat.names q) true b ++ Stmt.borrowsArms rest
+  | (q, b) :: rest =>
+    Block.borrowsOut (Block.jpCarry p J b ++ J) (Pat.names q) true b ++ Stmt.borrowsArms J rest
 
-def Stmt.borrowsBranches (exports : Bool) : List Block → List (String × String)
+def Stmt.borrowsBranches (J : JpCarry) (exports : Bool) : List Block → List (String × String)
   | [] => []
-  | b :: bs => Block.borrowsOut [] (!exports) b ++ Stmt.borrowsBranches exports bs
+  | b :: bs =>
+    Block.borrowsOut (Block.jpCarry p J b ++ J) [] (!exports) b ++ Stmt.borrowsBranches J exports bs
 end
 
 mutual
 /-- The borrows broken inside a statement's blocks, as source and view. `later` are the names
 read after the statement; in a loop body (`wrap`), `pre` are those read before it, which run
-again in the next iteration. -/
-def Stmt.borrowBad (later : List String) (wrap : Bool) (pre : List String) : Stmt → List (String × String)
+again in the next iteration. A borrow a loop leaves in a variable reaches the top of the next
+iteration, so its body keeps the source from its start while that variable, or a copy the body
+makes of it, is still to be read (#3143). -/
+def Stmt.borrowBad (later : List String) (wrap : Bool) (pre : List String) (J : JpCarry) :
+    Stmt → List (String × String)
   | .if_ _ t e =>
-    Block.borrowBadAt later wrap (blockJps t) pre t ++ Block.borrowBadAt later wrap (blockJps e) pre e
-  | .match_ _ arms => Stmt.borrowBadArms later wrap pre arms
-  | .loop _ b => Block.borrowBadAt later true (blockJps b) (if wrap then pre else []) b
-  | .jp _ _ b => Block.borrowBadAt later wrap (blockJps b) pre b
-  | .par bs => Stmt.borrowBadBranches later wrap pre bs
+    Block.borrowBadAt later wrap (blockJps t) pre (Block.jpCarry p J t ++ J) t ++
+      Block.borrowBadAt later wrap (blockJps e) pre (Block.jpCarry p J e ++ J) e
+  | .match_ _ arms => Stmt.borrowBadArms later wrap pre J arms
+  | .loop l b =>
+    let pre' := if wrap then pre else []
+    Block.borrowBadAt later true (blockJps b) pre' (Block.jpCarry p J b ++ J) b ++
+      ((Stmt.borrows p Γ J (.loop l b)).filter fun (w, y) =>
+        !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (later ++ jpsNames (blockJps b) ++ pre')
+          [w] y b).map (fun (w, y) => (y, w))
+  | .jp _ _ b => Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) b
+  | .par bs => Stmt.borrowBadBranches later wrap pre J bs
   | _ => []
 
 /-- The borrows broken in a block with join points `jps`, from the statement after `pre`; `after`
 are the names read after the block, and `wrap` says the block is in a loop body, whose
-statements before the view run again before the next iteration makes it again. -/
+statements before the view run again before the next iteration makes it again. `J` holds the
+join points in scope, the block's own among them. -/
 def Block.borrowBadAt (after : List String) (wrap : Bool) (jps : List (String × (List String × Block)))
-    (pre : List String) : Block → List (String × String)
+    (pre : List String) (J : JpCarry) : Block → List (String × String)
   | [] => []
   | s :: ss =>
     let later := after ++ jpsNames jps ++ (if wrap then pre else [])
-    ((Stmt.borrows p Γ s).filter fun (x, y) =>
-        !(Block.borrowKeeps p later [x] y ss &&
+    ((Stmt.borrows p Γ J s).filter fun (x, y) =>
+        !(Block.borrowKeeps p J later [x] y ss &&
           (!(Block.names ss ++ later).contains x || jpsKeepSrc y jps))).map (fun (x, y) => (y, x)) ++
-      Stmt.borrowBad (Block.names ss ++ after ++ jpsNames jps) wrap pre s ++
-      Block.borrowBadAt after wrap jps (pre ++ Stmt.names s) ss
+      Stmt.borrowBad (Block.names ss ++ after ++ jpsNames jps) wrap pre J s ++
+      Block.borrowBadAt after wrap jps (pre ++ Stmt.names s) J ss
 
-def Stmt.borrowBadArms (later : List String) (wrap : Bool) (pre : List String) :
+def Stmt.borrowBadArms (later : List String) (wrap : Bool) (pre : List String) (J : JpCarry) :
     List (Pat × Block) → List (String × String)
   | [] => []
-  | (_, b) :: rest => Block.borrowBadAt later wrap (blockJps b) pre b ++ Stmt.borrowBadArms later wrap pre rest
+  | (_, b) :: rest =>
+    Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) b ++
+      Stmt.borrowBadArms later wrap pre J rest
 
-def Stmt.borrowBadBranches (later : List String) (wrap : Bool) (pre : List String) :
+def Stmt.borrowBadBranches (later : List String) (wrap : Bool) (pre : List String) (J : JpCarry) :
     List Block → List (String × String)
   | [] => []
-  | b :: bs => Block.borrowBadAt later wrap (blockJps b) pre b ++ Stmt.borrowBadBranches later wrap pre bs
+  | b :: bs =>
+    Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) b ++
+      Stmt.borrowBadBranches later wrap pre J bs
 end
 
 end
 
 /-- The E402 problems of `f`, each a line of text. -/
 def Fn.borrowErrors (p : Prog) (S : Shapes) (f : Fn) : List String :=
-  (Block.borrowBadAt p (gamma S f) [] false (blockJps f.body) [] f.body).eraseDups.map fun (y, x) =>
+  (Block.borrowBadAt p (gamma S f) [] false (blockJps f.body) [] (Block.jpCarry p [] f.body)
+    f.body).eraseDups.map fun (y, x) =>
     s!"writes or moves `{y}` while `{x}`, a view of it, is in use"
 
 /-- E402 (4.5 with 4.3): sources written or moved while a view of them is in use. -/
@@ -264,63 +286,63 @@ section
 variable {p : Prog} {y : String}
 
 mutual
-theorem borrowKeeps_of_keeps : ∀ (later : List String) (b : Block) (C : List String), Block.noWrite y b = true →
-    Block.noMove y b = true → Block.borrowKeeps p later C y b = true
-  | _, [], _, _, _ => by simp [Block.borrowKeeps]
-  | later, t :: ts, C, hw, hm => by
+theorem borrowKeeps_of_keeps : ∀ (J : JpCarry) (later : List String) (b : Block) (C : List String), Block.noWrite y b = true →
+    Block.noMove y b = true → Block.borrowKeeps p J later C y b = true
+  | _, _, [], _, _, _ => by simp [Block.borrowKeeps]
+  | _, later, t :: ts, C, hw, hm => by
     simp only [Block.noWrite, Block.noMove, Bool.and_eq_true] at hw hm
     rw [Block.borrowKeeps]
     split
-    · simp only [Stmt.keepsSrc, hw.1, hm.1, Bool.and_self, borrowKeeps_of_keeps later ts _ hw.2 hm.2]
+    · simp only [Stmt.keepsSrc, hw.1, hm.1, Bool.and_self, borrowKeeps_of_keeps _ later ts _ hw.2 hm.2]
     · split
-      · simp only [borrowLast_of_keeps _ t C hw.1 hm.1, borrowKeeps_of_keeps later ts _ hw.2 hm.2,
+      · simp only [borrowLast_of_keeps _ _ t C hw.1 hm.1, borrowKeeps_of_keeps _ later ts _ hw.2 hm.2,
           Bool.and_self]
-      · exact borrowLast_of_keeps later t C hw.1 hm.1
+      · exact borrowLast_of_keeps _ later t C hw.1 hm.1
 
-theorem borrowLast_of_keeps : ∀ (later : List String) (s : Stmt) (C : List String), Stmt.noWrite y s = true →
-    Stmt.noMove y s = true → Stmt.borrowLast p later C y s = true
-  | later, .if_ a t e, C, hw, hm => by
+theorem borrowLast_of_keeps : ∀ (J : JpCarry) (later : List String) (s : Stmt) (C : List String), Stmt.noWrite y s = true →
+    Stmt.noMove y s = true → Stmt.borrowLast p J later C y s = true
+  | _, later, .if_ a t e, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.if_ a t e) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
     simp only [Stmt.borrowLast]
     split
     · exact hk
-    · simp only [borrowKeeps_of_keeps _ t C hw.1 hm.1, borrowKeeps_of_keeps _ e C hw.2 hm.2, Bool.and_self]
-  | later, .match_ a arms, C, hw, hm => by
+    · simp only [borrowKeeps_of_keeps _ _ t C hw.1 hm.1, borrowKeeps_of_keeps _ _ e C hw.2 hm.2, Bool.and_self]
+  | _, later, .match_ a arms, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.match_ a arms) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove] at hw hm
     simp only [Stmt.borrowLast]
     split
     · exact hk
-    · exact borrowLastArms_of_keeps later arms C hw hm
-  | later, .let_ m pat t r, C, hw, hm => by
+    · exact borrowLastArms_of_keeps _ later arms C hw hm
+  | _, later, .let_ m pat t r, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.let_ m pat t r) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
     simp only [Stmt.borrowLast]
     split
     · simp only [hw.2, hm, Bool.and_self]
     · simp only [hk, Bool.or_true]
-  | later, .assign pl r, C, hw, hm => by
+  | _, later, .assign pl r, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.assign pl r) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
     simp only [Stmt.borrowLast]
     split
     · exact hk
     · simp only [hw.2, hm, Bool.and_self, Bool.or_true]
-  | _, .loop l b, C, hw, hm | _, .break_ l v, C, hw, hm | _, .continue_ l, C, hw, hm
-  | _, .jp k ps b, C, hw, hm | _, .jump k as, C, hw, hm | _, .ret a, C, hw, hm | _, .fail a, C, hw, hm
-  | _, .become c, C, hw, hm | _, .par bs, C, hw, hm | _, .assert r, C, hw, hm | _, .unreachable, C, hw, hm
-  | _, .rhs r, C, hw, hm => by
+  | _, _, .loop l b, C, hw, hm | _, _, .break_ l v, C, hw, hm | _, _, .continue_ l, C, hw, hm
+  | _, _, .jp k ps b, C, hw, hm | _, _, .jump k as, C, hw, hm | _, _, .ret a, C, hw, hm | _, _, .fail a, C, hw, hm
+  | _, _, .become c, C, hw, hm | _, _, .par bs, C, hw, hm | _, _, .assert r, C, hw, hm | _, _, .unreachable, C, hw, hm
+  | _, _, .rhs r, C, hw, hm => by
     simp only [Stmt.borrowLast, Stmt.keepsSrc, hw, hm, Bool.and_self, Bool.or_true]
 
-theorem borrowLastArms_of_keeps : ∀ (later : List String) (arms : List (Pat × Block)) (C : List String),
+theorem borrowLastArms_of_keeps : ∀ (J : JpCarry) (later : List String) (arms : List (Pat × Block)) (C : List String),
     Stmt.noWriteArms y arms = true → Stmt.noMoveArms y arms = true →
-    Stmt.borrowLastArms p later C y arms = true
-  | _, [], _, _, _ => by simp [Stmt.borrowLastArms]
-  | later, (q, b) :: rest, C, hw, hm => by
+    Stmt.borrowLastArms p J later C y arms = true
+  | _, _, [], _, _, _ => by simp [Stmt.borrowLastArms]
+  | _, later, (q, b) :: rest, C, hw, hm => by
     simp only [Stmt.noWriteArms, Stmt.noMoveArms, Bool.and_eq_true] at hw hm
-    simp only [Stmt.borrowLastArms, hw.1.1, borrowKeeps_of_keeps _ b C hw.1.2 hm.1,
-      borrowLastArms_of_keeps later rest C hw.2 hm.2, Bool.and_self]
+    simp only [Stmt.borrowLastArms, hw.1.1, borrowKeeps_of_keeps _ _ b C hw.1.2 hm.1,
+      borrowLastArms_of_keeps _ later rest C hw.2 hm.2, Bool.and_self]
 end
 
 end

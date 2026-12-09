@@ -10,6 +10,8 @@ write a view's source before or after the view's last use, each run on both and 
 the view is in use (4.5 with 4.3); `run` checks first on both sides. The probes that write a
 source only after its view's last use, outside a loop, must also meet T2's premise
 (`yancore clean`), and those that read a copy of a view after its source is written must not.
+The scope probes read a name a `par` whose branches jump out bound, which both checkers reject
+(`yan check` by E200).
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
 status and panic kind. Exit status 2 from either side means "not supported yet" and skips the
 program. Any other difference is a bug in one implementation or a gap in the spec; the program is
@@ -623,7 +625,127 @@ if c {
 }
 show(cap io, let d)""",
     ),
+    (
+        "loop_top_copy_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var a: StrView = w
+var d: StrView = w
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    d = a
+    y = "bye"
+    show(cap io, let d)
+    a = whole(let y)
+    i = add_checked_i64(let i, let 1)
+}""",
+    ),
+    (
+        "loop_copy_read_next_iteration",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    y = "bye"
+    show(cap io, let d)
+    let v: StrView = std.text.view(let y)
+    d = v
+    i = add_checked_i64(let i, let 1)
+}""",
+    ),
+    (
+        "loop_view_left_unread_after_write",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    show(cap io, let d)
+    d = whole(let y)
+    i = add_checked_i64(let i, let 1)
+}
+y = "bye"
+std.io.print(cap io, let y)""",
+    ),
+    (
+        "jump_arg_copied_out_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+jp k(let p: StrView) { d = p }
+let c: bool = ge_i64(let 0, let 1)
+if c { let v: StrView = std.text.view(let y)
+       jump k(v) } else { jump k(w) }
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "jump_arg_read_in_body_only",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k(let p: StrView) { show(cap io, let p) }
+let c: bool = ge_i64(let 0, let 1)
+if c { let v: StrView = std.text.view(let y)
+       jump k(v) } else { jump k(w) }
+y = "bye"
+show(cap io, let w)""",
+    ),
 ]
+
+# Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
+# scope. `yancore check` says the function is ill-typed, `yan check` reports E200 (#3148).
+SCOPE = [
+    (
+        "par_jump_binding_read_after",
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let c: bool = ge_i64(let 0, let 1)
+jp k() {
+    ret ()
+}
+par {
+    { let v: StrView = std.text.view(let y)
+      if c { jump k() } }
+}
+y = "bye"
+show(cap io, let v)""",
+    ),
+]
+
+
+def scope_check(d: Path, yan: str, yancore: str) -> int:
+    """`yan check` reports E200 and `yancore check` calls `main` ill-typed on each `SCOPE` probe."""
+    wrong = 0
+    for name, body in SCOPE:
+        f = probe(d, name, body)
+        marks = [("yancore", yancore, "ill-typed: fn `main`"), ("yan", yan, "E200 ")]
+        for tool, cmd, mark in marks:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            if p.returncode != 1 or mark not in p.stdout + p.stderr:
+                wrong += 1
+                want = mark.strip()
+                print(f"SCOPE {f.name}: {tool} check expected {want!r}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(SCOPE) - wrong} scope probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
 
 
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
@@ -782,6 +904,7 @@ COPIES = {
     "par_export_bound_in_branch",
     "arm_binder_shadows_carried_view",
     "inner_let_shadows_carried_view",
+    "jump_arg_read_in_body_only",
 }
 
 
@@ -1270,6 +1393,7 @@ def main() -> int:
             probes = borrow_programs(Path(d))
             rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep)
             rc |= borrow_check(probes, a.yan, a.yancore)
+            rc |= scope_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:

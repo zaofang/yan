@@ -694,6 +694,9 @@ struct Cx<'g, 'm> {
     /// Bindings in order, for the end-of-body checks.
     order: Vec<Name>,
     uses: HashMap<Name, Vec<How>>,
+    /// Names a scope bound and its end took out of scope, with no outer binding to restore: a
+    /// read of one is E200 (a `par` whose branches jump out exports nothing, #3148).
+    out_of_scope: HashSet<Name>,
     flow: flow::Flow,
     reported: HashSet<Name>,
     par: Vec<(usize, usize)>,
@@ -799,6 +802,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             env: HashMap::new(),
             order: Vec::new(),
             uses: HashMap::new(),
+            out_of_scope: HashSet::new(),
             flow: flow::Flow::new(),
             reported: HashSet::new(),
             par: Vec::new(),
@@ -872,6 +876,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         owns: bool,
     ) -> &mut Binding {
         self.order.push(name.clone());
+        self.out_of_scope.remove(name);
         let linear = if owns { self.linear(ty.as_ref()) } else { None };
         let b = Binding {
             id: self.flow.bind(name, span, linear),
@@ -1154,6 +1159,14 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// A use of `n`, or of its field `path`.
     fn use_path(&mut self, n: &Name, path: &[Name], span: Span, how: How) {
+        if !self.env.contains_key(n) && self.out_of_scope.contains(n) {
+            self.err(
+                "E200",
+                span,
+                yan_diag::message("E200.find_2", &[("n", &n.to_string())]),
+            );
+            return;
+        }
         if let Some(id) = self.env.get(n).map(|b| b.id) {
             self.flow.read(id, path, span);
         }
@@ -1770,6 +1783,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if self.main_thread_depth > 0 {
                     self.main_thread_pars.insert(id);
                 }
+                // A `par` whose branches can jump out of it exports nothing (`stmtOk`, as
+                // `views::par_exports` says): what its branches bind ends with it, and an outer
+                // binding of the same name is in scope again, as after a `with` (#3148).
+                let outer = (!views::par_exports(blocks)).then(|| self.env.clone());
                 self.task_depth += 1;
                 for (i, b) in blocks.iter().enumerate() {
                     self.par.push((id, i));
@@ -1777,6 +1794,23 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.par.pop();
                 }
                 self.task_depth -= 1;
+                if let Some(mut outer) = outer {
+                    let inner: Vec<Name> = (self.env.iter())
+                        .filter(|(n, b)| outer.get(*n).is_none_or(|o| o.id != b.id))
+                        .map(|(n, _)| n.clone())
+                        .collect();
+                    for n in inner {
+                        match outer.remove(&n) {
+                            Some(b) => {
+                                self.env.insert(n, b);
+                            }
+                            None => {
+                                self.env.remove(&n);
+                                self.out_of_scope.insert(n);
+                            }
+                        }
+                    }
+                }
             }
             StmtKind::ComptimeFor {
                 name,
@@ -3078,6 +3112,40 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(
             codes(src).iter().map(|c| c.0.as_str()).collect::<Vec<_>>(),
             ["E401"]
+        );
+    }
+
+    #[test]
+    fn a_par_whose_branches_jump_out_exports_nothing() {
+        // #3148: what the branch binds ends with the `par`, so the read after it is E200; an
+        // outer binding of the same name is in scope again, and a `par` that does not jump
+        // out exports its branches' bindings.
+        let head = "fn f(let y: Str) -> Unit {\n    jp k() {\n        ret ()\n    }\n    let c: bool = true\n";
+        let jumps = "    par {\n        { let v: Str = y\n          if c { jump k() } }\n    }\n";
+        let only = |src: &str, code: &str| {
+            (codes(src).into_iter())
+                .filter(|c| c.0 == code)
+                .map(|c| c.1)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            only(
+                &format!("{head}{jumps}    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"),
+                "E200"
+            ),
+            [11]
+        );
+        assert!(
+            only(&format!("{head}    let v: Str = \"a\"\n{jumps}    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+                .is_empty()
+        );
+        assert!(
+            only(&format!("{head}    par {{\n        {{ let v: Str = y }}\n    }}\n    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+                .is_empty()
+        );
+        assert!(
+            only(&format!("{head}{jumps}    let v: Str = \"b\"\n    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+                .is_empty()
         );
     }
 
