@@ -41,7 +41,7 @@ pub struct Record {
     /// What the test printed, shown when it fails.
     pub output: String,
     pub cached: bool,
-    /// Keys of the module's items the test reaches, itself included.
+    /// Review keys of the module's items the test reaches, itself included.
     pub reach: Vec<String>,
     /// The seed and fault plan hash of a failing simulated run (RFC 0070 D3).
     pub sim: Option<(i128, String)>,
@@ -1260,7 +1260,7 @@ fn run_all(
                     )),
                     output: String::new(),
                     cached: false,
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     sim: None,
                     counterexample: None,
                     instructions: None,
@@ -1274,7 +1274,7 @@ fn run_all(
                     ub_record(&m, (&fname, &id), (&shown, &text), ex, &exs, it.span)?;
                 diags.extend(ds.into_iter().map(&named));
                 tests.extend(record.map(|r| Record {
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     hash,
                     ..r
                 }));
@@ -1292,7 +1292,7 @@ fn run_all(
                         .params
                         .iter()
                         .any(|p| matches!(p, y::Param::Value { .. })),
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                 };
                 let (record, b) = crate::bench::run(root, target, opts)?;
                 tests.push(record);
@@ -1322,7 +1322,7 @@ fn run_all(
                 let o = crate::explore::run(root, &t, pinned, opts)?;
                 explored.push(o.explored);
                 tests.push(Record {
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     id,
                     hash,
                     approved: false,
@@ -1347,7 +1347,7 @@ fn run_all(
                         m: m.clone(),
                         shown: shown.clone(),
                         text: text.clone(),
-                        reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                        reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     }),
                     None => not_prop.push(id),
                 }
@@ -1507,7 +1507,7 @@ fn run_all(
                 verdict,
                 output,
                 cached,
-                reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                 sim: sim_fail,
                 instructions,
                 snapshots: outcomes,

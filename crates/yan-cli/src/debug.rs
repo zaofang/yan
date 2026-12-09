@@ -24,10 +24,14 @@ pub(crate) struct Target<'a> {
 
 /// Check `t.file` and record its run under the debugger.
 pub(crate) fn record(t: &Target) -> Result<Db, String> {
-    record_scoped(t, None)
+    record_with(t, None, None)
 }
 
-fn record_scoped(t: &Target, root: Option<&Path>) -> Result<Db, String> {
+fn record_with(
+    t: &Target,
+    root: Option<&Path>,
+    limits: Option<yan_interp::Limits>,
+) -> Result<Db, String> {
     let mut db = yan_db::Database::new(false, false);
     if let Some(root) = root {
         db = db.confined(root);
@@ -69,7 +73,7 @@ fn record_scoped(t: &Target, root: Option<&Path>) -> Result<Db, String> {
         trace: t.trace.as_deref(),
         max_ops: t.max_ops,
     };
-    let mut rec = debug::record(&m, f, t.test.is_some(), t.args.clone(), run)?;
+    let mut rec = debug::record_with_limits(&m, f, t.test.is_some(), t.args.clone(), run, limits)?;
     if rec.steps() == 0
         && let debug::End::Unsupported(w) = rec.end()
     {
@@ -132,14 +136,20 @@ pub(crate) fn rev_file(file: &Path, rev: &str) -> Result<Revision, String> {
 /// Answer one query over the record `db` of `t`; `diverge` records `t` again at the revision,
 /// replaying the same trace.
 pub(crate) fn answer(db: &Db, t: &Target, text: &str) -> Result<Answer, String> {
-    answer_scoped(db, t, text, None)
+    answer_with(db, t, text, None, None)
 }
 
-fn answer_scoped(db: &Db, t: &Target, text: &str, root: Option<&Path>) -> Result<Answer, String> {
+fn answer_with(
+    db: &Db,
+    t: &Target,
+    text: &str,
+    root: Option<&Path>,
+    limits: Option<yan_interp::Limits>,
+) -> Result<Answer, String> {
     match Query::parse(text)? {
         Query::Diverge(rev) => {
             let record_other = |path: &Path| {
-                record_scoped(
+                record_with(
                     &Target {
                         file: path,
                         // A test runs under the test handler set, so it needs no trace.
@@ -149,6 +159,7 @@ fn answer_scoped(db: &Db, t: &Target, text: &str, root: Option<&Path>) -> Result
                         max_ops: t.max_ops,
                     },
                     root,
+                    limits,
                 )
             };
             let other = if let Some(root) = root {
@@ -158,7 +169,7 @@ fn answer_scoped(db: &Db, t: &Target, text: &str, root: Option<&Path>) -> Result
             };
             Ok(debug::diverge(db, &other, &rev))
         }
-        q => db.answer(&q),
+        q => db.answer_with_heap(&q, limits.map_or(usize::MAX, |l| l.heap)),
     }
 }
 
@@ -286,6 +297,7 @@ pub(crate) fn tool(
     root: &Path,
     args: &serde_json::Value,
     max_ops: usize,
+    limits: yan_interp::Limits,
     ops: &mut usize,
 ) -> Result<serde_json::Value, String> {
     let root = &root
@@ -317,12 +329,20 @@ pub(crate) fn tool(
         args: Vec::new(),
         max_ops,
     };
-    let mut db = record_scoped(&t, Some(root))?;
+    let base = yan_rt::heap::live();
+    let mut db = record_with(&t, Some(root), Some(limits))?;
     *ops = db.steps();
     if let Ok(r) = root.canonicalize() {
         db.relative_to(&r);
     }
-    let a = answer_scoped(&db, &t, query, Some(root))?;
+    let left = yan_interp::Limits {
+        heap: limits
+            .heap
+            .saturating_sub(yan_rt::heap::live().saturating_sub(base)),
+        steps: limits.steps.saturating_sub(*ops as u64),
+        ..limits
+    };
+    let a = answer_with(&db, &t, query, Some(root), Some(left))?;
     let budget = args["max_tokens"].as_u64().map_or(2000, |n| n as usize);
     let (j, text) = a.render(Some(budget));
     Ok(serde_json::json!({

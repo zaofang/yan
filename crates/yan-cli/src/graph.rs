@@ -20,7 +20,12 @@ fn manifest(root: &Path, served: Option<&Path>) -> Option<yan_elab::Manifest> {
     }
 }
 
-fn package(root: PathBuf, workspace: &Path, role: Role, served: Option<&Path>) -> Option<Package> {
+pub(crate) fn package(
+    root: PathBuf,
+    workspace: &Path,
+    role: Role,
+    served: Option<&Path>,
+) -> Option<Package> {
     let manifest = manifest(&root, served)?;
     let (modules, mut layout) = yan_db::scan_layout_scoped(&root, served);
     layout.extend(yan_db::dependency_issues(&root, &manifest, &modules));
@@ -50,12 +55,7 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
     let Some(dir) = path.parent() else {
         return Vec::new();
     };
-    let Some(top) = dir
-        .ancestors()
-        .take_while(|d| served.is_none_or(|root| d.starts_with(root)))
-        .filter(|d| d.join("package.yag").is_file())
-        .last()
-    else {
+    let Some(top) = workspace_root_scoped(dir, served) else {
         return Vec::new();
     };
     let Some(root) = package(top.to_owned(), top, Role::Root, served) else {
@@ -83,14 +83,65 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
     out
 }
 
-/// The packages around `dir`, as the compiler sees them from a file there.
+/// The packages around `dir` as the compiler sees them.
 pub(crate) fn around_dir(dir: &Path) -> Vec<Package> {
-    // A file name, since `Path::parent` drops a trailing `.` together with the directory before it.
+    // Preserve a trailing dot when `around` takes the parent path.
     around(&dir.join("package.yag"))
 }
 
-/// The packages `yan.lock` pins whose source is on disk: an override's directory, or the unpacked
-/// archive for the digest.
+pub(crate) fn workspace_root(dir: &Path) -> Option<&Path> {
+    workspace_root_scoped(dir, None)
+}
+
+/// The outermost directory above `dir` with a `package.yag`, not leaving the served root.
+fn workspace_root_scoped<'a>(dir: &'a Path, served: Option<&Path>) -> Option<&'a Path> {
+    dir.ancestors()
+        .take_while(|d| served.is_none_or(|root| d.starts_with(root)))
+        .filter(|d| d.join("package.yag").is_file())
+        .last()
+}
+
+pub(crate) fn locked_source(top: &Path, r: &toml::Value) -> Option<PathBuf> {
+    let store = crate::registry::configured_store(top);
+    pinned_source(top, r, Some(&crate::store::roots(top, store.as_deref())))
+}
+
+/// An override's directory, or the unpacked archive for the digest. Without store roots (a
+/// served root) only workspace and in-root path dependencies resolve: registry lookup and
+/// unpacking are ordinary CLI operations, not MCP grants.
+fn pinned_source(top: &Path, r: &toml::Value, roots: Option<&[PathBuf]>) -> Option<PathBuf> {
+    match r
+        .get("path")
+        .and_then(toml::Value::as_str)
+        .filter(|p| !p.starts_with("git+"))
+    {
+        Some(p) => Some(top.join(p)),
+        None => crate::store::source(roots?, r.get("digest")?.as_str()?)
+            .ok()
+            .flatten(),
+    }
+}
+
+fn locked_package(
+    top: &Path,
+    r: &toml::Value,
+    roots: Option<&[PathBuf]>,
+    served: Option<&Path>,
+) -> Option<Package> {
+    let mut p = package(pinned_source(top, r, roots)?, top, Role::Locked, served)?;
+    // The graph uses the identity recorded in the lock: an archive that calls itself something
+    // else must not drop out of the closure its dependents are checked against.
+    let field = |k: &str| r.get(k).and_then(toml::Value::as_str).map(str::to_owned);
+    p.name = field("name").or(p.name);
+    p.manifest.version = field("version").or(p.manifest.version);
+    Some(p)
+}
+
+pub(crate) fn member_package(top: &Path, member: &str) -> Option<Package> {
+    package(top.join(member), top, Role::Member, None)
+}
+
+/// The packages `yan.lock` pins whose source is on disk.
 fn locked(top: &Path, served: Option<&Path>) -> Vec<Package> {
     let roots = served.is_none().then(|| {
         let store = crate::registry::configured_store(top);
@@ -103,27 +154,7 @@ fn locked(top: &Path, served: Option<&Path>) -> Vec<Package> {
     };
     records
         .iter()
-        .filter_map(|r| {
-            let dir = match r
-                .get("path")
-                .and_then(toml::Value::as_str)
-                .filter(|p| !p.starts_with("git+"))
-            {
-                Some(p) => top.join(p),
-                // The served root admits workspace and in-root path dependencies only.
-                // Registry lookup and unpacking are ordinary CLI operations, not MCP grants.
-                None => crate::store::source(roots.as_deref()?, r.get("digest")?.as_str()?)
-                    .ok()
-                    .flatten()?,
-            };
-            // The lock names what was resolved; an archive that calls itself something else must
-            // not drop out of the closure its dependents are checked against.
-            let mut p = package(dir, top, Role::Locked, served)?;
-            let field = |k: &str| r.get(k).and_then(toml::Value::as_str).map(str::to_owned);
-            p.name = field("name").or(p.name);
-            p.manifest.version = field("version").or(p.manifest.version);
-            Some(p)
-        })
+        .filter_map(|r| locked_package(top, r, roots.as_deref(), served))
         .collect()
 }
 

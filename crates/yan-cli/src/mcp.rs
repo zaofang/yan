@@ -113,7 +113,7 @@ fn session_db(root: &Path, trusted: bool) -> Database {
 }
 
 pub fn serve(root: &Path) -> Result<(), String> {
-    let server = Server::new(root, trust::is_trusted(root));
+    let server = Server::new(root, trust::is_trusted(root)?);
     serve_lines(root, |req| respond(&server, req))
 }
 
@@ -399,7 +399,13 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let max_ops = yan_interp::debug::MAX_OPS.min(given.steps as usize);
             let started = Instant::now();
             let mut ops = 0;
-            let r = crate::debug::tool(root, args, max_ops, &mut ops);
+            let r = crate::debug::tool(
+                root,
+                args,
+                max_ops,
+                given.limits(Limits::default()),
+                &mut ops,
+            );
             let mut left = given;
             left.spend(ops as u64, started.elapsed());
             server.settle(given, left);

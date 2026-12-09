@@ -184,6 +184,7 @@ impl<M: Module> State<M> {
             ret_area: None,
             vars: Vec::new(),
             pins: Vec::new(),
+            deferred: Vec::new(),
             blocks: Vec::new(),
             calls,
             rt,
@@ -948,6 +949,7 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::ClosureAlloc,
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
@@ -2523,6 +2525,12 @@ fn rt_fn(
             &[I64],
             Some(I64),
         ),
+        RtFn::ClosureAlloc => (
+            "yan_rt_closure_alloc",
+            abi::yan_rt_closure_alloc as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
         RtFn::StrFree => (
             "yan_rt_str_free",
             abi::yan_rt_str_free as *const u8,
@@ -3043,6 +3051,8 @@ struct Gen<'a, 'b> {
     vars: Vec<Option<Variable>>,
     /// The stack slot and byte offset of each local in a [`Func::pinned`] group.
     pins: Vec<Option<(StackSlot, i32)>>,
+    /// Locals whose NaN canonicalization waits for a read that sees the bits ([`nan::deferred`]).
+    deferred: Vec<bool>,
     blocks: Vec<CBlock>,
     calls: Calls,
     rt: Rt,
@@ -3068,6 +3078,7 @@ impl Gen<'_, '_> {
             .map(|t| clif(*t).map(|t| self.b.declare_var(t)))
             .collect();
         self.pins = vec![None; self.f.locals.len()];
+        self.deferred = nan::deferred(self.f);
         for group in &self.f.pinned {
             let slot = self.b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
@@ -3198,7 +3209,17 @@ impl Gen<'_, '_> {
         self.b.switch_to_block(next);
     }
 
+    /// `o`'s value, a [`deferred`](nan::deferred) local's NaN made canonical.
     fn val(&mut self, o: &Operand) -> Option<Value> {
+        let v = self.raw(o)?;
+        Some(match o {
+            Operand::Local(l) if self.deferred[*l as usize] => nan::canonical(self.b, v),
+            _ => v,
+        })
+    }
+
+    /// `o`'s value with any NaN as it is, for a read that cannot see a NaN's bits.
+    fn raw(&mut self, o: &Operand) -> Option<Value> {
         Some(match o {
             Operand::Local(l) => {
                 let v = self.vars[*l as usize]?;
@@ -3260,7 +3281,11 @@ impl Gen<'_, '_> {
     fn inst(&mut self, i: &Inst) {
         match i {
             Inst::Copy { dst, src } => {
-                let v = self.val(src);
+                let v = if self.deferred[*dst as usize] {
+                    self.raw(src)
+                } else {
+                    self.val(src)
+                };
                 self.set(Some(*dst), v);
             }
             Inst::Call { dst, func, args } => {
@@ -3361,8 +3386,19 @@ impl Gen<'_, '_> {
             Inst::Scalar {
                 dst, op, ty, args, ..
             } => {
-                let args = self.vals(args);
-                let v = self.scalar(*op, *ty, &args);
+                let args: Vec<Value> = if nan::blind(*op, *ty) {
+                    args.iter().filter_map(|o| self.raw(o)).collect()
+                } else {
+                    self.vals(args)
+                };
+                let v = match (op, ty) {
+                    (ScalarOp::Add | ScalarOp::Sub | ScalarOp::Mul | ScalarOp::Div, Ty::F64)
+                        if dst.is_some_and(|d| self.deferred[d as usize]) =>
+                    {
+                        Some(nan::op(self.b, *op, args[0], args[1]))
+                    }
+                    _ => self.scalar(*op, *ty, &args),
+                };
                 self.set(*dst, v);
             }
         }

@@ -1266,7 +1266,9 @@ fn run(cli: Cli) -> ExitCode {
         }
         Command::Mcp {
             command: Some(McpCommand::Package { dir, allow, list }),
-        } => match serve::Package::open(&dir, allow, trust::is_trusted(&dir)) {
+        } => match trust::is_trusted(&dir)
+            .and_then(|trusted| serve::Package::open(&dir, allow, trusted))
+        {
             Ok(p) if list => {
                 println!(
                     "{}",
@@ -1811,14 +1813,14 @@ fn checked_or<'a>(
     let f = db.open(file).map_err(Err)?;
     match yan_db::load(db, f) {
         Ok(Loaded::Ready(m, _, _)) => {
-            let mut diags = yan_ide::diagnostics(db, f).expect("a ready module checks");
+            let mut diags = yan_ide::diagnostics(db, f).map_err(Err)?;
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
             for dep in yan_db::dependency_modules(db, f) {
                 diags.extend(
                     yan_ide::diagnostics(db, dep)
+                        .map_err(Err)?
                         .into_iter()
-                        .flatten()
                         .filter(|d| d.severity == Severity::Error),
                 );
             }

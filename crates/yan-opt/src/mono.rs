@@ -14,7 +14,7 @@ use yan_core::ast::*;
 use yan_core::hash::{self, ItemHash};
 use yan_diag::{Diagnostic, Span};
 
-use crate::{Error, impls};
+use crate::{Error, generated::Names, impls};
 
 /// Nested instances allowed before polymorphic recursion is E275.
 pub const DEPTH: usize = 64;
@@ -77,6 +77,7 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
         insts: Vec::new(),
     };
     let mut items = Vec::new();
+    let mut names = Names::new(m);
     let none = HashMap::new();
     for it in &m.items {
         if matches!(&it.kind, ItemKind::Fn(f) if is_generic(f))
@@ -112,7 +113,13 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
                     tparams: Vec::new(),
                     ..f.clone()
                 };
-                bind_comptime_values(&mut def, &args[f.tparams.len()..], specs, it.span);
+                bind_comptime_values(
+                    &mut def,
+                    &args[f.tparams.len()..],
+                    specs,
+                    it.span,
+                    &mut names,
+                );
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
             }
@@ -191,7 +198,13 @@ fn comptime_params(f: &FnDef) -> Vec<usize> {
 
 /// Drops the `comptime` value parameters of an instance and binds each to its argument at the
 /// top of the body; the instance is then keyed by the value, so the binding is a constant.
-fn bind_comptime_values(def: &mut FnDef, values: &[TArg], specs: Vec<Spec>, span: Span) {
+fn bind_comptime_values(
+    def: &mut FnDef,
+    values: &[TArg],
+    specs: Vec<Spec>,
+    span: Span,
+    names: &mut Names,
+) {
     let mut binds = Vec::new();
     let mut vals = values.iter();
     let mut specs = specs.into_iter();
@@ -207,9 +220,15 @@ fn bind_comptime_values(def: &mut FnDef, values: &[TArg], specs: Vec<Spec>, span
                 unreachable!("checked at the call")
             };
             if matches!(ty, Type::Fn(_)) {
-                let spec = specs
+                let mut spec = specs
                     .next()
                     .expect("one spec per function-valued parameter");
+                let mut renames = HashMap::new();
+                for (n, _) in &mut spec.caps {
+                    let fresh = names.fresh("_capture", cap_params.len() + renames.len());
+                    renames.insert(std::mem::replace(n, fresh.clone()), fresh);
+                }
+                hash::rename_captures(&mut spec.closure, renames);
                 cap_params.extend(spec.caps.iter().map(|(n, t)| Param::Value {
                     comptime: false,
                     conv: Conv::Let,
@@ -889,14 +908,35 @@ mod tests {
         assert!(
             insts
                 .iter()
-                .any(|l| l.ends_with("(let x: i64, let base: i64) -> i64 {")),
+                .any(|l| l.ends_with("(let x: i64, let _capture0: i64) -> i64 {")),
             "{text}"
         );
         assert!(text.contains("(let 1, let base)"), "{text}");
         assert!(
-            text.contains("let f: Fn(let i64) -> i64 = fn [let base]"),
+            text.contains("let f: Fn(let i64) -> i64 = fn [let _capture0]"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn lifted_capture_does_not_shadow_an_instance_parameter() {
+        let src = format!(
+            "{APPLY}
+            fn main() -> Unit {{
+                let x: bool = true
+                let f: Fn(let i64) -> i64 = fn [let x](let n: i64) -> i64 {{
+                    if x {{ ret n }}
+                    ret 0
+                }}
+                let y: i64 = apply(let f, let 42)
+                ret ()
+            }}"
+        );
+        let text = yan_core::print(&opt(&src).expect("specializes"));
+        assert!(text.contains("let x: i64, let _capture0: bool"), "{text}");
+        assert!(text.contains("fn [let _capture0](let n: i64)"), "{text}");
+        assert!(text.contains("if _capture0 {"), "{text}");
+        assert!(text.contains("let r: i64 = f(let x)"), "{text}");
     }
 
     #[test]

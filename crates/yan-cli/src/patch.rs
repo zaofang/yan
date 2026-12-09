@@ -428,20 +428,11 @@ pub fn log_change(
     );
     op.created = before.is_none();
     op.deleted = after.is_none();
-    crate::artifact::append(dir, &dir.join(OPLOG), &format!("{}\n", op.json()))
+    append(dir, &op)
 }
 
 fn append(dir: &Path, op: &Op) -> Result<(), String> {
-    use std::io::Write;
-    let log = dir.join(OPLOG);
-    std::fs::create_dir_all(log.parent().expect("the log has a directory"))
-        .map_err(|e| format!("{}: {e}", log.display()))?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-        .and_then(|mut f| writeln!(f, "{}", op.json()))
-        .map_err(|e| format!("oplog: {e}"))
+    crate::artifact::append(dir, &dir.join(OPLOG), &format!("{}\n", op.json()))
 }
 
 /// One logged operation.
@@ -500,10 +491,8 @@ fn text_hash(text: &str) -> String {
 /// The logged operations under `dir`, oldest first.
 pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
     let path = dir.join(OPLOG);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+    let Some(text) = crate::artifact::read_text(dir, &path)? else {
+        return Ok(Vec::new());
     };
     text.lines()
         .map(|l| {
@@ -525,6 +514,40 @@ pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
         .collect()
 }
 
+/// Existing records contain the displayed target path. Accept an absolute target under the
+/// selected project, a target prefixed by the original relative project path, or a bare path
+/// relative to the selected project. Never resolve an untrusted component through the filesystem.
+fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a Path, String> {
+    use std::path::Component;
+
+    let invalid = || {
+        format!(
+            "{}: unsupported undo destination for {}",
+            recorded.display(),
+            dir.display()
+        )
+    };
+    if recorded.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid());
+    }
+    let relative = if recorded.is_absolute() {
+        recorded.strip_prefix(absolute).map_err(|_| invalid())?
+    } else {
+        let recorded = recorded.strip_prefix(".").unwrap_or(recorded);
+        let dir = dir.strip_prefix(".").unwrap_or(dir);
+        recorded.strip_prefix(dir).unwrap_or(recorded)
+    };
+    if relative.as_os_str().is_empty()
+        || relative == Path::new(OPLOG)
+        || relative
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(invalid());
+    }
+    Ok(relative)
+}
+
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
 /// nothing, when a file no longer holds what the operation wrote.
 pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
@@ -533,13 +556,13 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         return Err(format!("cannot undo {n}: the log holds {}", ops.len()));
     }
     let undone = ops.split_off(ops.len() - n);
+    let absolute = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut state: Vec<(PathBuf, Option<String>)> = Vec::new();
     for op in undone.iter().rev() {
-        let path = PathBuf::from(&op.file);
+        let path = dir.join(undo_path(dir, &absolute, Path::new(&op.file))?);
         let now = match state.iter().find(|(p, _)| *p == path) {
             Some((_, t)) => t.clone(),
-            None if !path.exists() => None,
-            None => Some(read(&path)?),
+            None => crate::artifact::read_text(dir, &path)?,
         };
         if now.as_deref() != op.is() {
             return Err(format!("{}: changed since the operation", op.file));
@@ -548,20 +571,13 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         state.push((path, op.was().map(str::to_owned)));
     }
     for (path, text) in &state {
-        let err = |e: std::io::Error| format!("{}: {e}", path.display());
         match text {
-            Some(text) => {
-                if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(d).map_err(err)?;
-                }
-                std::fs::write(path, text).map_err(err)?;
-            }
-            None if path.exists() => std::fs::remove_file(path).map_err(err)?,
-            None => {}
+            Some(text) => crate::artifact::write(dir, path, text)?,
+            None => crate::artifact::remove(dir, path, true)?,
         }
     }
     let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
-    std::fs::write(dir.join(OPLOG), kept).map_err(|e| format!("oplog: {e}"))?;
+    crate::artifact::write(dir, &dir.join(OPLOG), &kept)?;
     Ok(undone)
 }
 
@@ -602,6 +618,41 @@ mod tests {
 
     const SPEC: &str =
         "def dedup(xs: list[int]) -> list[int]:\n    ex len(dedup([1, 1])) == 1\n    ...\n";
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_refuses_unsafe_paths_before_reverting_any_operation() {
+        use std::{fs, os::unix::fs::symlink};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("local"), "after").unwrap();
+        symlink(tmp.path(), root.join("linked")).unwrap();
+        symlink(tmp.path().join("missing"), root.join("dangling")).unwrap();
+
+        for path in [
+            root.join("linked/missing"),
+            root.join("dangling"),
+            root.join("../missing"),
+            tmp.path().join("missing"),
+        ] {
+            let mut refused = Op::edit(path.to_str().unwrap(), "before", "");
+            refused.deleted = true;
+            let valid = Op::edit("local", "before", "after");
+            let history = format!("{}\n{}\n", refused.json(), valid.json());
+            crate::artifact::write(&root, &root.join(OPLOG), &history).unwrap();
+            assert!(undo(&root, 2).is_err(), "{}", path.display());
+            assert_eq!(fs::read_to_string(root.join("local")).unwrap(), "after");
+            assert_eq!(fs::read_to_string(root.join(OPLOG)).unwrap(), history);
+            assert!(!tmp.path().join("missing").exists());
+        }
+
+        let dest = root.join("sub/restored");
+        log_change(&root, &dest, Some("before"), None).unwrap();
+        undo(&root, 1).unwrap();
+        assert_eq!(fs::read_to_string(dest).unwrap(), "before");
+    }
 
     #[test]
     fn an_added_item_may_not_shadow_a_contract_name() {
