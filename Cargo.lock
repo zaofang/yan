@@ -2792,6 +2792,7 @@ dependencies = [
  "num-integer",
  "num-traits",
  "serde_json",
+ "yan-check",
  "yan-core",
  "yan-diag",
  "yan-mir",

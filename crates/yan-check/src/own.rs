@@ -25,9 +25,14 @@ pub fn is_copy(t: &Type) -> bool {
     }
 }
 
-/// A view type: `StrView`, `View[T]` or `MutView[T]` (4.5).
+/// A view or arena reference (4.5, 4.7).
 pub fn is_view(t: &Type) -> bool {
-    matches!(t, Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()))
+    is_arena_ref(t)
+        || matches!(t, Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()))
+}
+
+pub(crate) fn is_arena_ref(t: &Type) -> bool {
+    matches!(t, Type::Named(n) if n.path == ["Ref"] && matches!(n.args.as_slice(), [TArg::Type(_)]))
 }
 
 fn name(a: &Atom) -> Option<&Name> {
