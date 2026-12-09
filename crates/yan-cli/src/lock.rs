@@ -362,13 +362,20 @@ pub fn is_locked(root: &Path, name: &str) -> bool {
         .any(|p| p.get("name").and_then(toml::Value::as_str) == Some(name))
 }
 
-/// The version `yan.lock` records for the package a requirement names.
-pub fn locked_version(root: &Path, name: &str, version: &str) -> Option<String> {
+/// The registry version `yan.lock` records for the package a requirement names.
+pub(crate) fn locked_registry_version(
+    root: &Path,
+    name: &str,
+    version: &str,
+) -> Result<Option<String>, Box<Diagnostic>> {
     let key = identity(name, version);
-    records(root).iter().find_map(|p| {
+    Ok(read_records(root)?.iter().find_map(|p| {
+        if p.get("path").is_some() || p.get("digest").is_none() {
+            return None;
+        }
         let v = p.get("version")?.as_str()?;
         (identity(p.get("name")?.as_str()?, v) == key).then(|| v.to_owned())
-    })
+    }))
 }
 
 pub(crate) fn manifest_at(dir: &Path) -> Option<yan_elab::Manifest> {
@@ -1180,31 +1187,78 @@ impl Prepared {
     }
 }
 
+fn lock_write_error(e: std::io::Error) -> Box<Diagnostic> {
+    fail(
+        "E020",
+        yan_diag::message("E020.lock_write", &[("error", &e.to_string())]),
+    )
+}
+
+/// Hold the same project lock from the first manifest read through publication. Keep the guard
+/// file in place: removing it could give competing writers different files to lock.
+pub(crate) fn project_write_guard(root: &Path) -> Result<std::fs::File, Box<Diagnostic>> {
+    let file = yan_rt::beneath::open_artifact(root, Path::new(".yan/dependency-write.lock"), true)
+        .map_err(lock_write_error)?;
+    file.try_lock().map_err(|e| {
+        lock_write_error(match e {
+            std::fs::TryLockError::WouldBlock => {
+                std::io::Error::other("another dependency command is writing this project")
+            }
+            std::fs::TryLockError::Error(e) => e,
+        })
+    })?;
+    Ok(file)
+}
+
 /// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed.
 pub fn write(root: &Path) -> Result<bool, Box<Diagnostic>> {
+    let _guard = project_write_guard(root)?;
     let top =
         manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
     let text = prepare(root, &top, &Registries::load(root)?)?.finish(Gate::None)?;
-    write_prepared(root, &text)
+    install_lock(root, stage_lock(root, &text)?)
 }
 
-pub(crate) fn write_prepared(root: &Path, text: &str) -> Result<bool, Box<Diagnostic>> {
+pub(crate) fn stage_lock(
+    root: &Path,
+    text: &str,
+) -> Result<Option<tempfile::NamedTempFile>, Box<Diagnostic>> {
     let path = root.join("yan.lock");
     if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
-        return Ok(false);
+        return Ok(None);
     }
-    std::fs::write(&path, text).map_err(|e| {
-        fail(
-            "E020",
-            yan_diag::message("E020.lock_write", &[("error", &e.to_string())]),
-        )
-    })?;
+    crate::replace_file::stage(root, &path, text)
+        .map(Some)
+        .map_err(lock_write_error)
+}
+
+pub(crate) fn install_lock(
+    root: &Path,
+    staged: Option<tempfile::NamedTempFile>,
+) -> Result<bool, Box<Diagnostic>> {
+    let Some(staged) = staged else {
+        return Ok(false);
+    };
+    crate::replace_file::install(staged, &root.join("yan.lock")).map_err(lock_write_error)?;
     Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_lock_publication_preserves_the_existing_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("yan.lock");
+        std::fs::write(&path, "format = 1\n").unwrap();
+        let staged = stage_lock(root, "format = 2\n").unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "format = 1\n");
+        std::fs::remove_file(staged.path()).unwrap();
+        assert_eq!(install_lock(root, Some(staged)).unwrap_err().code, "E020");
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "format = 1\n");
+    }
 
     fn run(lock: Option<&str>, reqs: &[&str], locked: bool) -> Option<String> {
         let dir = std::env::temp_dir().join(format!("yan-lock-{}", std::process::id()));

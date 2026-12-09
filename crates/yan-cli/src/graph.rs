@@ -101,9 +101,16 @@ fn workspace_root_scoped<'a>(dir: &'a Path, served: Option<&Path>) -> Option<&'a
         .last()
 }
 
-pub(crate) fn locked_source(top: &Path, r: &toml::Value) -> Option<PathBuf> {
-    let store = crate::registry::configured_store(top);
-    pinned_source(top, r, Some(&crate::store::roots(top, store.as_deref())))
+pub(crate) fn locked_source(
+    top: &Path,
+    r: &toml::Value,
+) -> Result<Option<PathBuf>, Box<yan_diag::Diagnostic>> {
+    let store = crate::registry::checked_store(top)?;
+    Ok(pinned_source(
+        top,
+        r,
+        Some(&crate::store::roots(top, store.as_deref())),
+    ))
 }
 
 /// An override's directory, or the unpacked archive for the digest. Without store roots (a

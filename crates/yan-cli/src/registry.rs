@@ -148,13 +148,23 @@ pub fn configured_store(root: &Path) -> Option<String> {
     })
 }
 
+fn configs(root: &Path) -> Result<(yan_elab::Config, yan_elab::Config), Box<Diagnostic>> {
+    let workspace = read(root)?;
+    let user = match std::env::var_os("HOME") {
+        Some(home) => read(Path::new(&home))?,
+        None => Default::default(),
+    };
+    Ok((workspace, user))
+}
+
+pub(crate) fn checked_store(root: &Path) -> Result<Option<String>, Box<Diagnostic>> {
+    let (workspace, user) = configs(root)?;
+    Ok(workspace.store.or(user.store))
+}
+
 impl Registries {
     pub fn load(root: &Path) -> Result<Self, Box<Diagnostic>> {
-        let workspace = read(root)?;
-        let user = match std::env::var_os("HOME") {
-            Some(home) => read(Path::new(&home))?,
-            None => Default::default(),
-        };
+        let (workspace, user) = configs(root)?;
         let entries = [
             (root, &workspace),
             (
