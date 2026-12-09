@@ -44,6 +44,8 @@ pub struct Example {
     pub span: Span,
     /// The `ex` expression, printed; empty for a fence.
     pub text: String,
+    /// The written rest of the `ex` line from its expression on; empty for a fence.
+    written: String,
     /// The panic an `ex ... panics` line expects (RFC 0128 D1).
     pub panics: Option<Expect>,
     first: u32,
@@ -137,10 +139,74 @@ impl Example {
 
     /// Whether diagnostic `d` is about this example's appended text.
     fn covers(&self, d: &Diagnostic) -> bool {
-        (self.first..=self.last).contains(&d.span.line)
-            || d.item == self.name
-            || self.segment(d.span.line).is_some()
+        self.appended(d.span.line) || d.item == self.name
     }
+
+    /// Whether line `line` of the augmented text is one this example appended.
+    fn appended(&self, line: u32) -> bool {
+        (self.first..=self.last).contains(&line) || self.segment(line).is_some()
+    }
+
+    /// Where span `s` of this example's appended text is in the written text, when a fence copied
+    /// it there untranslated.
+    fn place(&self, s: Span) -> Option<Span> {
+        let seg = self.segment(s.line).filter(|g| !g.translated)?;
+        let col = |c: u32| (i64::from(c) + seg.shift).max(1) as u32;
+        let line = seg.line + s.line - seg.at;
+        Some(Span {
+            line,
+            col: col(s.col),
+            end_line: self.source_line(s.end_line).unwrap_or(line),
+            end_col: col(s.end_col),
+        })
+    }
+}
+
+/// Span `s` of the augmented text in the written text: unchanged above the appended functions,
+/// placed by the example that appended its line, or `None` when no written text holds it.
+fn place(found: &[Example], s: Span) -> Option<Span> {
+    match found.iter().find(|x| x.appended(s.line)) {
+        Some(x) => x.place(s),
+        None => Some(s),
+    }
+}
+
+/// The longest end of `quote` that the written `ex` expression holds, or nothing: an `ex` line
+/// is appended printed after `assert`, so a quote may hold generated words or spelling.
+fn written_quote(quote: &str, written: &str) -> String {
+    quote
+        .char_indices()
+        .map(|(i, _)| quote[i..].trim())
+        .find(|q| !q.is_empty() && written.contains(q))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The written text of an `ex` line from its expression on: the expression's span may cover only
+/// its head, and a quote never holds the `ex` keyword before it.
+fn written(src: &str, span: Span) -> String {
+    let line = src
+        .lines()
+        .nth((span.line as usize).wrapping_sub(1))
+        .unwrap_or("");
+    line.get((span.col as usize).saturating_sub(1)..)
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// `name`, or `name_2`, `name_3` and on, the first that no text of `out` holds, so an appended function never shares
+/// a name with a written or appended one.
+fn fresh(out: &str, name: String) -> String {
+    (1..)
+        .map(|n| {
+            if n == 1 {
+                name.clone()
+            } else {
+                format!("{name}_{n}")
+            }
+        })
+        .find(|n| !out.contains(n.as_str()))
+        .unwrap_or(name)
 }
 
 /// `src` with every `ex` line appended as a function, and the appended functions. `pre` adds
@@ -164,10 +230,13 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
                     e: &yan_yag::ast::Expr,
                     body: String,
                     panics: Option<Expect>| {
-        let name = match kind {
-            Kind::Holds => format!("ex_of_{f}_{k}"),
-            Kind::Pre | Kind::Fence => format!("pre_of_{f}_{k}"),
-        };
+        let name = fresh(
+            out,
+            match kind {
+                Kind::Holds => format!("ex_of_{f}_{k}"),
+                Kind::Pre | Kind::Fence => format!("pre_of_{f}_{k}"),
+            },
+        );
         let item = format!("\ndef {name}():\n{body}");
         let first = next + 1;
         next += item.lines().count() as u32;
@@ -179,6 +248,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             name,
             span: e.span,
             text: yan_yag::print_expr(e, 0),
+            written: written(src, e.span),
             panics,
             first,
             last: next - 1,
@@ -260,7 +330,7 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
         let exs = contracts.iter().filter(|c| c.kind == ContractKind::Ex);
         for (k, c) in exs.enumerate() {
             let k = k + 1;
-            let name = format!("ex_of_{}_{k}", f.sig.name);
+            let name = fresh(&out, format!("ex_of_{}_{k}", f.sig.name));
             let e = yan_yn::print_expr(&c.expr);
             let body = match &c.panics {
                 Some(_) => format!("  let _ = {e}\n"),
@@ -277,6 +347,7 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
                 name,
                 span: c.expr.span,
                 text: e,
+                written: written(src, c.expr.span),
                 panics: c.panics.as_ref().map(Expect::of),
                 first,
                 last: next - 1,
@@ -536,6 +607,7 @@ pub fn fences(
                 },
                 span: marker(at, tick),
                 text: String::new(),
+                written: String::new(),
                 panics: None,
                 first: next + 1,
                 last: 0,
@@ -688,6 +760,7 @@ pub fn guide(
             name,
             span: marker(open, lines[open].find("```").unwrap_or(0)),
             text: String::new(),
+            written: String::new(),
             panics: None,
             first,
             last: next - 1,
@@ -997,6 +1070,22 @@ fn yn_docs(file: &str, src: &str, out: &mut Owners) {
     }
 }
 
+/// The errors of the appended functions of `file` alone, moved to their `ex` lines as `remap`
+/// moves them. A lint that `--strict` or `@deny` makes an error is left out: it names generated
+/// code. A module that stops may report its imports' diagnostics; those stay out too.
+pub fn errors(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
+    let inside = diags
+        .into_iter()
+        .filter(|d| {
+            d.severity == Severity::Error
+                && d.file == file
+                && d.code.starts_with('E')
+                && found.iter().any(|x| x.covers(d))
+        })
+        .collect();
+    remap(inside, found)
+}
+
 /// Diagnostics of the augmented text, as the written text reports them: errors in an appended
 /// function move to its `ex` line under the item of the function, and its other diagnostics go.
 pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
@@ -1014,20 +1103,27 @@ pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
                 Kind::Pre => "common.ex_pre",
                 Kind::Fence => "common.doc_fence",
             };
-            d.span = match x.segment(d.span.line) {
-                Some(s) if !s.translated => {
-                    let col = |c: u32| (i64::from(c) + s.shift).max(1) as u32;
-                    let line = s.line + d.span.line - s.at;
-                    let end = x.source_line(d.span.end_line).unwrap_or(line);
-                    Span {
-                        line,
-                        col: col(d.span.col),
-                        end_line: end,
-                        end_col: col(d.span.end_col),
-                    }
-                }
-                _ => x.span,
-            };
+            d.span = x.place(d.span).unwrap_or(x.span);
+            if matches!(x.kind, Kind::Holds) {
+                d.quote = written_quote(&d.quote, &x.written);
+            }
+            // A label or fix edit in generated text has no written place: it goes.
+            d.labels
+                .retain_mut(|l| place(found, l.span).map(|s| l.span = s).is_some());
+            d.fixes.retain_mut(|f| {
+                f["edits"].as_array_mut().is_none_or(|edits| {
+                    edits.iter_mut().all(|e| {
+                        let at = serde_json::from_value(e["span"].clone()).ok();
+                        match at.and_then(|s| place(found, s)) {
+                            Some(s) => {
+                                e["span"] = serde_json::json!(s);
+                                true
+                            }
+                            None => false,
+                        }
+                    })
+                })
+            });
             let what = yan_diag::message(what, &[]);
             if x.func.is_empty() {
                 d.notes
