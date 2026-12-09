@@ -1965,6 +1965,8 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
         "def fill(var out: Tok) -> None:\n    xs = [1]\n    out.text = xs[0:1]\n",
         "def fill(var out: list[View[int]]) -> None:\n    xs = [1]\n    out.append(xs)\n",
         "def fill(out: MutView[Tok]) -> None:\n    xs = [1]\n    out[0] = Tok(text=xs, kind=1)\n",
+        // A narrowed name is stored at its declared type.
+        "def fill(var out: list[View[int]] | None) -> None:\n    if out is not None:\n        xs = [1]\n        out = Some([xs])\n",
     ] {
         let src = format!("{tok}{body}");
         assert_eq!(view_codes(&src), ["E414"], "{src}");
@@ -1974,7 +1976,9 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
         "{tok}def fill(var out: list[Tok], var w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n\
          \x20   w.text = w.text[0:1]\n\n\
          def local() -> int:\n    xs = [1]\n    toks: list[Tok] = []\n    toks.append(Tok(text=xs, kind=1))\n\
-         \x20   return len(toks)\n"
+         \x20   return len(toks)\n\n\
+         def keep(var out: list[int] | None) -> None:\n    if out is not None:\n        xs = [1]\n\
+         \x20       out = Some(xs)\n"
     );
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }

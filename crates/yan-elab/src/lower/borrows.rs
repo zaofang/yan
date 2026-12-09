@@ -79,7 +79,8 @@ impl Lower<'_, '_, '_> {
     /// #2454). A value at a type that holds no view lends nothing more. An annotation makes a
     /// new binding at its own type, so the earlier binding's type does not apply; the caller
     /// adds what the value lends at the annotated type with [`Self::lend_into`] once the
-    /// annotation is resolved.
+    /// annotation is resolved. A name is stored at its declared type, not the type a test has
+    /// narrowed its reads to (`out: list[View[int]] | None` after `if out is not None`).
     pub(super) fn assigned_by(
         &self,
         target: &j::Expr,
@@ -87,8 +88,12 @@ impl Lower<'_, '_, '_> {
         ty: Option<&j::Type>,
     ) -> Option<Vec<String>> {
         let mut from = self.borrowed_by(value, ty);
+        let stored = match &target.kind {
+            j::ExprKind::Name(n) => self.locals.get(n).map(|l| l.ty.clone()),
+            _ => self.ty_of_local(target),
+        };
         if ty.is_none()
-            && let Some(t) = self.ty_of_local(target)
+            && let Some(t) = stored
         {
             self.lend_into(&mut from, value, &t);
         }
