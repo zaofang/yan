@@ -463,7 +463,10 @@ pub fn bench(m: &Module, f: &str, out: &mut (dyn Write + Send)) -> (R<bool>, Pro
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                let program = crate::compile::compile(m);
+                let program = match crate::compile::compile(m) {
+                    Ok(program) => program,
+                    Err(e) => return (crate::unsupported(e.to_string()), Profile::default()),
+                };
                 profiled(|| crate::bench::once(m, program, f, crate::Limits::default(), out).0)
             })
             .expect("spawn the profile thread")

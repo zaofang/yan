@@ -1769,6 +1769,10 @@ fn hash(file: &Path, reverse: bool, format: Format) -> ExitCode {
         }
         Err(msg) => return tool_failure(msg),
     };
+    let hashes = match hashes {
+        Ok(hashes) => hashes,
+        Err(e) => return tool_failure(&e.to_string()),
+    };
     match format {
         Format::Line | Format::Prose => {
             for h in hashes {
@@ -1858,7 +1862,9 @@ fn run_program(
         Ok(m) => m,
         Err(code) => return code,
     };
-    tracebuild::set(edition, module, &["main"]);
+    if let Err(e) = tracebuild::set(edition, module, &["main"]) {
+        return tool_failure(&e);
+    }
     if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
         return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }

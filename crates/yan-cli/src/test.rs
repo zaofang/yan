@@ -1194,7 +1194,7 @@ fn run_all(
             }
             Err(msg) => return Err(msg.clone()),
         };
-        let hashes = yan_core::hash::hash_module(&m);
+        let hashes = yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?;
         let edition = crate::tracebuild::edition_of(&db, f);
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
@@ -1510,7 +1510,7 @@ fn run_all(
         }
         if let (true, Some(c)) = (covered, collector.as_mut()) {
             let mut got = yan_interp::cov::collect_end();
-            got.merge(yan_interp::cov::baseline(&run_m));
+            got.merge(yan_interp::cov::baseline(&run_m).map_err(|e| e.to_string())?);
             let files = yan_db::module_files(&db, f);
             let unit = crate::coverage::Unit {
                 module: &name,

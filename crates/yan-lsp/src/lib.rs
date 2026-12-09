@@ -35,6 +35,7 @@ pub fn run() -> Result<(), String> {
 
 struct Doc {
     file: SourceFile,
+    lines: pos::LineOffsets,
 }
 
 /// Session state: the query database and the open documents, keyed by URI.
@@ -133,7 +134,13 @@ impl Server {
     fn update(&mut self, uri: &str, text: &str) -> Vec<Message> {
         let path = pos::uri_to_path(uri);
         let file = self.db.file(&path, text);
-        self.docs.insert(uri.to_owned(), Doc { file });
+        self.docs.insert(
+            uri.to_owned(),
+            Doc {
+                file,
+                lines: pos::LineOffsets::new(text),
+            },
+        );
         let diags = match yan_ide::diagnostics(&self.db, file) {
             Ok(d) => d
                 .iter()
@@ -332,16 +339,23 @@ impl Server {
     }
 
     fn symbols(&self, params: &Value) -> Result<Value, String> {
-        let (_, file) = self.doc(params)?;
+        let (uri, file) = self.doc(params)?;
         let text = file.text(&self.db);
+        let lines = &self.docs[&uri].lines;
+        let indexed_range = |s: Span| {
+            json!({
+                "start": lines.to_lsp(text, s.line, s.col, self.encoding),
+                "end": lines.to_lsp(text, s.end_line, s.end_col, self.encoding),
+            })
+        };
         let out: Vec<Value> = yan_ide::symbols(&self.db, file)
             .iter()
             .map(|s| {
                 json!({
                     "name": s.name,
                     "kind": symbol_kind(s.kind),
-                    "range": range(s.span, text, self.encoding),
-                    "selectionRange": range(s.name_span, text, self.encoding),
+                    "range": indexed_range(s.span),
+                    "selectionRange": indexed_range(s.name_span),
                 })
             })
             .collect();

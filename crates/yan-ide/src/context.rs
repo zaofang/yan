@@ -1,6 +1,7 @@
 //! Agent context queries (21.4): `search_type` over std and `pack_context` over a package.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::time::Instant;
 
 use yan_core::escape::forbidden;
 use yan_hir::{Item, ItemKind, Module, Param, TArg, Type};
@@ -17,9 +18,15 @@ pub struct TypeHit {
 /// then a parameter type. A single capital letter in the query, and any type parameter of the
 /// function, matches every type. A `Callable` query may leave off trailing defaulted parameters.
 pub fn search_type(query: &str) -> Result<Vec<TypeHit>, String> {
-    let q = parse_type(query)?;
+    search_type_until(query, None)
+}
+
+/// Search with the deadline of the request that called the parser.
+pub fn search_type_until(query: &str, deadline: Option<Instant>) -> Result<Vec<TypeHit>, String> {
+    let q = parse_type(query, deadline)?;
     let mut hits: Vec<(u8, String, String)> = Vec::new();
     for (module, _, _, m) in yan_db::std_modules() {
+        check_deadline(deadline)?;
         for it in &m.items {
             let ItemKind::Func(f) = &it.kind else {
                 continue;
@@ -79,9 +86,32 @@ pub fn search_type(query: &str) -> Result<Vec<TypeHit>, String> {
         .collect())
 }
 
-fn parse_type(text: &str) -> Result<Type, String> {
+fn check_deadline(deadline: Option<Instant>) -> Result<(), String> {
+    if deadline.is_some_and(|at| Instant::now() >= at) {
+        return Err("type search cancelled".into());
+    }
+    Ok(())
+}
+
+fn parse_type(text: &str, deadline: Option<Instant>) -> Result<Type, String> {
+    const MAX_QUERY_BYTES: usize = 16 * 1024;
+    if text.len() > MAX_QUERY_BYTES {
+        return Err(format!("type query exceeds {MAX_QUERY_BYTES} bytes"));
+    }
+    check_deadline(deadline)?;
     let src = format!("def q(x: {text}) -> None: ...\n");
-    let (m, _) = yan_yag::parse("query.yag", &src, false);
+    let (m, diagnostics) = match deadline {
+        Some(at) => yan_yag::parse_until("query.yag", &src, false, at),
+        None => yan_yag::parse("query.yag", &src, false),
+    };
+    check_deadline(deadline)?;
+    // A resource limit is reported as such; any other syntax error keeps the plain answer below.
+    if let Some(d) = diagnostics
+        .iter()
+        .find(|d| d.severity == yan_diag::Severity::Error && yan_yag::is_resource_limit(d))
+    {
+        return Err(d.message.clone());
+    }
     let f = m.and_then(|m| match m.items.into_iter().next()?.kind {
         ItemKind::Func(f) => Some(f),
         _ => None,
@@ -289,7 +319,17 @@ mod tests {
 
     #[test]
     fn a_bad_query_is_an_error() {
-        assert!(search_type("(((").is_err());
+        assert_eq!(
+            search_type("(((").err().as_deref(),
+            Some("`(((` is not a type")
+        );
+    }
+
+    #[test]
+    fn a_too_deep_query_reports_the_nesting_limit() {
+        let deep = format!("{}int{}", "list[".repeat(64), "]".repeat(64));
+        let err = search_type(&deep).err().unwrap_or_default();
+        assert!(err.contains("nesting exceeds the limit"), "{err}");
     }
 
     fn module(src: &str) -> Module {
