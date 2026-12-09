@@ -36,7 +36,7 @@ fn compiled(r: &Value, a: Anchor) -> Regex {
     }
 }
 
-fn found(re: &Regex, s: &str, c: &Captures) -> Value {
+fn found(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Value {
     let whole = c.get(0).expect("group 0");
     let groups = c
         .iter()
@@ -51,8 +51,8 @@ fn found(re: &Regex, s: &str, c: &Captures) -> Value {
         "Match",
         vec![
             ("whole", Str(whole.as_str().into())),
-            ("begin", Int(rx::chars(s, whole.start()) as i128)),
-            ("finish", Int(rx::chars(s, whole.end()) as i128)),
+            ("begin", Int(offsets.at(whole.start()) as i128)),
+            ("finish", Int(offsets.at(whole.end()) as i128)),
             ("groups", List(groups)),
             ("names", Dict(names)),
         ],
@@ -61,7 +61,8 @@ fn found(re: &Regex, s: &str, c: &Captures) -> Value {
 
 fn first(r: &Value, s: &str, a: Anchor) -> Value {
     let re = compiled(r, a);
-    opt(re.captures(s).map(|c| found(&re, s, &c)))
+    let mut offsets = rx::CharOffsets::new(s);
+    opt(re.captures(s).map(|c| found(&re, &mut offsets, &c)))
 }
 
 pub(super) fn compile(p: &str) -> Result<Value, Value> {
@@ -94,7 +95,8 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_REGEX_FULLMATCH, |a| [r, Str(s)] => first(r, s, Anchor::Both)),
     f!(STD_REGEX_FIND_ALL, |a| [r, Str(s)] => {
         let re = compiled(r, Anchor::None);
-        List(re.captures_iter(s).map(|c| found(&re, s, &c)).collect())
+        let mut offsets = rx::CharOffsets::new(s);
+        List(re.captures_iter(s).map(|c| found(&re, &mut offsets, &c)).collect())
     }),
     f!(STD_REGEX_SPLIT, |a| [r, Str(s)] => List(
         rx::split(&compiled(r, Anchor::None), s)

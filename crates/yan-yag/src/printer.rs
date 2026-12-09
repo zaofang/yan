@@ -291,18 +291,36 @@ fn args(a: &[Arg]) -> String {
 fn lit(l: &Lit) -> String {
     match l {
         Lit::Int(s) | Lit::Float(s) => s.clone(),
-        Lit::Str { prefix, value } if prefix == "b" => {
-            let q = QUOTE.get();
-            let body: String = value.chars().map(|c| yan_hir::byte_escape(c, q)).collect();
-            format!("b{q}{body}{q}")
-        }
-        Lit::Str { prefix, value } if prefix.contains('r') => {
-            let q = QUOTE.get();
-            format!("{prefix}{q}{value}{q}")
-        }
         Lit::Str { prefix, value } => {
             let q = QUOTE.get();
-            format!("{prefix}{q}{}{q}", escape(value, false))
+            let raw = prefix.contains('r');
+            let bytes = prefix == "b" || raw && prefix.contains('b');
+            // Inside an interpolation both the outer string and the field scanner see quotes.
+            let in_field = q == '\'';
+            if raw
+                && (!in_field || !value.contains(['"', '\'']))
+                && (!bytes || value.bytes().all(|b| (b' '..=b'~').contains(&b)))
+                && yan_core::escape::fits_raw(value, q, yan_core::escape::Surface::Agent)
+            {
+                return format!("{prefix}{q}{value}{q}");
+            }
+            let prefix = match (raw, bytes) {
+                (true, true) => "b",
+                (true, false) => "",
+                (false, _) => prefix,
+            };
+            let mut chars = value.chars().peekable();
+            let mut body = String::new();
+            while let Some(c) = chars.next() {
+                body.push_str(&match c {
+                    // The field scanner does not skip backslash-escaped quotes.
+                    '"' if in_field => "\\x22".into(),
+                    '\'' if in_field => "\\x27".into(),
+                    c if bytes => yan_hir::byte_escape(c, q),
+                    c => yan_core::escape::printed(c, q, chars.peek().copied()),
+                });
+            }
+            format!("{prefix}{q}{body}{q}")
         }
         Lit::Char(c) => match c {
             '\'' => "c'\\''".into(),
@@ -977,4 +995,74 @@ fn simple(s: &Stmt) -> Option<String> {
         StmtKind::Reveal(p) => format!("reveal {}", path(p)),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::{FPart, Tok, lex, lex_interpolation};
+
+    #[test]
+    fn projected_regex_uses_the_actual_string_delimiter() {
+        // The ordinary spelling must also survive another formatting pass.
+        for (prefix, value) in [
+            ("r", r"\d+'"),
+            ("r", r#"\d+["']"#),
+            ("r", r"\d+\"),
+            ("r", r"\d+\\"),
+            ("r", r"\d+"),
+            ("", r#"\d+["']"#),
+        ] {
+            // A reconstructed regex is marked raw before its printing context is known.
+            let pattern = Expr {
+                kind: ExprKind::Lit(Lit::Str {
+                    prefix: prefix.into(),
+                    value: value.into(),
+                }),
+                span: Default::default(),
+                paren: false,
+            };
+            let outer = Expr {
+                kind: ExprKind::FStr {
+                    template: false,
+                    pieces: vec![FPiece::Expr(pattern.clone(), None)],
+                },
+                span: Default::default(),
+                paren: false,
+            };
+            let printed = expr(&outer, 0);
+            let tokens = lex(&printed).tokens;
+            let Tok::FStr { parts, .. } = &tokens[0].tok else {
+                panic!("expected one f-string: {printed}");
+            };
+            let [
+                FPart::Expr {
+                    src,
+                    closed: true,
+                    fmt: None,
+                    ..
+                },
+            ] = parts.as_slice()
+            else {
+                panic!("expected one closed field: {printed}");
+            };
+            for tokens in [
+                lex_interpolation(src).tokens,
+                lex(&expr(&pattern, 0)).tokens,
+            ] {
+                assert!(
+                    matches!(
+                        &tokens[0].tok,
+                        Tok::Str { value: read, .. } if read == value
+                    ),
+                    "{printed}"
+                );
+                assert!(
+                    tokens[1..]
+                        .iter()
+                        .all(|t| matches!(t.tok, Tok::Eof | Tok::Newline))
+                );
+            }
+        }
+    }
 }

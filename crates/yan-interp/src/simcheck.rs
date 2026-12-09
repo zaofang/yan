@@ -5,23 +5,26 @@ use std::collections::HashMap;
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Interp, Value, panic};
+use super::{Interp, Value, panic_with};
 
 use yan_rt::pct::Pct;
 
-pub(crate) fn pct(it: &mut Interp, a: &[Value]) -> Value {
+pub(crate) fn pct(it: &mut Interp, a: &[Value]) -> crate::R<Value> {
     let [Value::Int(depth), Value::Int(seed), Value::Int(steps)] = a else {
         unreachable!("checked by the caller")
     };
-    it.pct = Some(Pct::new(*seed as u64, *depth as i64, *steps as i64));
-    Value::Data {
+    match Pct::new(*seed as u64, *depth as i64, *steps as i64) {
+        Ok(pct) => it.pct = Some(pct),
+        Err(message) => return panic_with("contract", message),
+    }
+    Ok(Value::Data {
         name: "Pct".into(),
         fields: vec![
             ("depth".into(), Value::Int(*depth)),
             ("seed".into(), Value::Int(*seed)),
             ("steps".into(), Value::Int(*steps)),
         ],
-    }
+    })
 }
 
 fn field<'a>(v: &'a Value, name: &str) -> &'a Value {
@@ -89,8 +92,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SIM_PCT,
         Bind::Cap(|it, a| match a {
-            [Value::Int(d), Value::Int(_), Value::Int(k)] if *d >= 1 && *k >= 1 => Ok(pct(it, a)),
-            [Value::Int(_), Value::Int(_), Value::Int(_)] => panic("contract.pct_args"),
+            [Value::Int(_), Value::Int(_), Value::Int(_)] => pct(it, a),
             _ => bad_args(STD_SIM_PCT),
         }),
     ),

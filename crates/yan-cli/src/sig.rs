@@ -4,8 +4,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 pub fn run(root: &Path, module: &str, budget: Option<usize>) -> Result<String, String> {
-    let path = crate::patch::module_path(root, module)?;
-    let src = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let path = crate::patch::module_name_path(root, module)?;
+    let src = crate::patch::read_module(root, &path, crate::patch::MODULE_BYTES)?;
     let m = crate::patch::parse(&path.display().to_string(), &src)?;
     Ok(yan_ide::sig(&m, budget))
 }

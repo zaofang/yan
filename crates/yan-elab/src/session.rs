@@ -873,7 +873,8 @@ fn on_endpoint(
                 body: j::Block {
                     inline: false,
                     stmts: body,
-                },
+                }
+                .into(),
             }],
         },
         at,
@@ -1164,7 +1165,8 @@ pub(crate) fn items(p: &Protocol, vis: j::Vis, at: Span) -> Vec<j::Item> {
                             body: j::Block {
                                 inline: false,
                                 stmts: vec![st(j::StmtKind::Return(Some(result)), at)],
-                            },
+                            }
+                            .into(),
                         });
                     }
                     if all.len() > bs.len() {
@@ -1176,7 +1178,8 @@ pub(crate) fn items(p: &Protocol, vis: j::Vis, at: Span) -> Vec<j::Item> {
                             body: j::Block {
                                 inline: false,
                                 stmts: vec![st(j::StmtKind::Unreachable, at)],
-                            },
+                            }
+                            .into(),
                         });
                     }
                     let recv = ex(

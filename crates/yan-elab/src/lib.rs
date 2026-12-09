@@ -1363,7 +1363,11 @@ fn elaborate_linked(
         path: vec![stem],
         items,
     };
-    let hashes = yan_core::hash::hash_module(&module);
+    let hashes = yan_core::hash::hash_module(&module).map_err(|e| Unsupported {
+        what: e.to_string(),
+        at: Some(e.0),
+        code: None,
+    })?;
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {

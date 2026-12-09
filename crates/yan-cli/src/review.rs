@@ -322,7 +322,11 @@ fn facts(root: &Path) -> Result<(BTreeMap<String, Facts>, Vec<String>), String> 
             .then(|| std::fs::read_to_string(&file).ok())
             .flatten()
             .and_then(|src| patch::parse(&file.display().to_string(), &src).ok());
-        for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(&m)) {
+        for (it, h) in m
+            .items
+            .iter()
+            .zip(yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?)
+        {
             let mut bare = it.clone();
             bare.attrs.retain(|a| a.name != "doc");
             let text = test::yan_text(&m, &bare);

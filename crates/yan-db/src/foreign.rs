@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use yan_core::discovery::kind;
+
 /// An extern library and the object it links (`lib zlib` with `link "z"`; `link` defaults to `name`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ForeignLib {
@@ -62,9 +64,13 @@ pub(crate) fn is_ffi_module(path: &Path) -> bool {
 /// The foreign set of the package rooted at `root`. Unreadable or unparsable modules still count as
 /// modules; their libraries cannot be read, and the module's own check reports the error.
 pub fn foreign_set(root: &Path) -> ForeignSet {
+    foreign_set_scoped(root, None)
+}
+
+pub fn foreign_set_scoped(root: &Path, served: Option<&Path>) -> ForeignSet {
     let mut files = Vec::new();
     for d in FFI_DIRS {
-        collect(&root.join(d), &mut files);
+        collect(&root.join(d), served, &mut files);
     }
     files.sort();
     let mut set = ForeignSet::default();
@@ -76,33 +82,41 @@ pub fn foreign_set(root: &Path) -> ForeignSet {
                 .collect::<Vec<_>>()
                 .join("/"),
         );
-        set.libs.extend(libs_of(&f));
+        set.libs.extend(libs_of(&f, served));
     }
     set.libs.sort();
     set.libs.dedup();
     set
 }
 
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
+fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
+    if !kind(dir).is_ok_and(|ty| ty.is_dir()) {
         return;
-    };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            collect(&p, out);
-        } else if p.extension().is_some_and(|x| x == "yn" || x == "yag") {
+    }
+    // Discovery skips links (#3211); under a served root a linked module stays listed so that
+    // reading it is refused and the refusal reported.
+    for p in crate::graph::children(dir, served) {
+        let Ok(ty) = kind(&p) else { continue };
+        if ty.is_dir() {
+            collect(&p, served, out);
+        } else if (ty.is_file() || served.is_some())
+            && p.extension().is_some_and(|x| x == "yn" || x == "yag")
+        {
             out.push(p);
         }
     }
 }
 
 /// Extern blocks are written in Yan only; a Yan Agent module under `ffi/` counts as a module.
-fn libs_of(file: &Path) -> Vec<ForeignLib> {
+fn libs_of(file: &Path, served: Option<&Path>) -> Vec<ForeignLib> {
     if file.extension().is_none_or(|x| x != "yn") {
         return Vec::new();
     }
-    let Ok(src) = std::fs::read_to_string(file) else {
+    let src = match served {
+        Some(root) => yan_rt::beneath::read_source(root, file).ok(),
+        None => std::fs::read_to_string(file).ok(),
+    };
+    let Some(src) = src else {
         return Vec::new();
     };
     let name = file.display().to_string();
@@ -131,6 +145,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn foreign_discovery_skips_directory_aliases() {
+        let dir = tmp("real-directories");
+        std::fs::create_dir_all(dir.join("ffi/real")).unwrap();
+        std::fs::write(dir.join("ffi/real/m.yn"), "").unwrap();
+        std::os::unix::fs::symlink("real", dir.join("ffi/alias")).unwrap();
+        std::os::unix::fs::symlink("ffi", dir.join("ub")).unwrap();
+        assert_eq!(foreign_set(&dir).modules, ["ffi/real/m.yn"]);
     }
 
     #[test]

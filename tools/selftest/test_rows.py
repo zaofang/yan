@@ -106,3 +106,23 @@ def test_added_rows_are_head_rows_missing_from_base(monkeypatch) -> None:  # typ
         rows, "load", lambda: [{"rows": "R1", "topic": "a"}, {"rows": "R2 to R3", "topic": "b"}]
     )
     assert rows.added_rows("main") == {"R2", "R3"}
+
+
+def test_rewrite_targets_refuse_symlink_components(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from tools import rows
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setattr(rows, "ROOT", checkout)
+    (checkout / "leaf").symlink_to(elsewhere / "missing")
+    (checkout / "parent").symlink_to(elsewhere, target_is_directory=True)
+    for path in (checkout / "leaf", checkout / "parent" / "manifest.json"):
+        with pytest.raises(ValueError, match="symlink"):
+            rows.rewrite_target(path)
+    with pytest.raises(ValueError):
+        rows.rewrite_target(elsewhere / "manifest.json")
+    assert rows.rewrite_target(checkout / "regular") == checkout / "regular"

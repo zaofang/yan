@@ -78,7 +78,16 @@ fn measure(
     out: &mut (dyn Write + Send),
     samples: &(dyn Fn(Duration) -> u32 + Sync),
 ) -> Bench {
-    let program = compile::compile(m);
+    let program = match compile::compile(m) {
+        Ok(program) => program,
+        Err(e) => {
+            return Bench {
+                result: crate::unsupported(e.to_string()),
+                steps: Vec::new(),
+                times: Vec::new(),
+            };
+        }
+    };
     let run = |out: &mut dyn Write| once(m, program.clone(), f, limits, out);
     let (result, steps, first) = run(out);
     let mut b = Bench {

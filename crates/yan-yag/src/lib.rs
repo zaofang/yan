@@ -35,7 +35,28 @@ use yan_diag::{Applicability, Diagnostic, Severity};
 /// errors where 13 names one, and its notes are not reported.
 pub fn parse(file: &str, src: &str, strict: bool) -> (Option<ast::Module>, Vec<Diagnostic>) {
     let (m, issues) = parser::parse(src, strict);
-    let diags = issues
+    (m, diagnostics(file, src, strict, issues))
+}
+
+/// Parse a bounded query supplied by a host that can impose a wall deadline.
+pub fn parse_until(
+    file: &str,
+    src: &str,
+    strict: bool,
+    deadline: std::time::Instant,
+) -> (Option<ast::Module>, Vec<Diagnostic>) {
+    let (m, issues, _) = parser::parse_with_deadline(src, strict, Some(deadline));
+    (m, diagnostics(file, src, strict, issues))
+}
+
+/// Whether `d` reports a parse stopped by a resource limit (its deadline or the nesting
+/// limit) rather than a syntax error in the source.
+pub fn is_resource_limit(d: &Diagnostic) -> bool {
+    d.message == parser::CANCELLED || d.message == parser::nesting_limit()
+}
+
+fn diagnostics(file: &str, src: &str, strict: bool, issues: Vec<lexer::Issue>) -> Vec<Diagnostic> {
+    issues
         .into_iter()
         .filter(|i| !(strict && i.severity == Severity::Note))
         .map(|i| {
@@ -68,8 +89,7 @@ pub fn parse(file: &str, src: &str, strict: bool) -> (Option<ast::Module>, Vec<D
             }
             d
         })
-        .collect();
-    (m, diags)
+        .collect()
 }
 
 #[cfg(test)]

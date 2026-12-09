@@ -391,7 +391,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if super::sync::ATOMIC_IDS.contains(&id) {
             return self.atomic_call(id, c, dst);
         }
-        if super::arena::ARENA_IDS.contains(&id) {
+        if yan_core::arena::IDS.contains(&id) {
             return self.arena_call(id, c, dst);
         }
         if super::jsonvalue::JSON_VALUE_IDS.contains(&id) {

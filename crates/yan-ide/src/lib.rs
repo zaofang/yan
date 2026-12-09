@@ -15,7 +15,7 @@ use std::path::Path;
 pub use assist::{
     Completion, CompletionKind, ParamHelp, SignatureHelp, completions, signature_help,
 };
-pub use context::{Packed, TypeHit, pack_context, search_type};
+pub use context::{Packed, TypeHit, pack_context, search_type, search_type_until};
 pub use hole::{DEFAULT_MAX_TOKENS, HoleContext};
 pub use hover::{Hover, hover};
 pub use stub::{DocStub, doc_stubs};
@@ -51,10 +51,10 @@ pub fn hole_context(
 }
 
 /// Every diagnostic of the module, or a tool failure (an unsupported construct, no front end).
-/// Each fix is kept only once it is verified (R292).
+/// Each fix is kept only once it is verified (R292). A verification budget failure is a tool error.
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
     let mut diags = yan_db::diagnostics(db, file).clone()?;
-    verify_fixes(db, file, &mut diags);
+    verify_fixes(db, file, &mut diags)?;
     yan_diag::habit::annotate(file.text(db), &mut diags);
     unique_quotes(db, file, &mut diags);
     Ok(diags)
@@ -93,38 +93,56 @@ fn unique_quotes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) {
 
 /// Applies each fix to a copy of the file and re-checks it. A fix that removes its diagnostic
 /// and adds none is marked `verified: true`; any other fix is dropped (R292).
-fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) {
+fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) -> Result<(), String> {
+    const MAX_CANDIDATES: usize = 64;
+    const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
     let settings = yan_db::Settings::get(db);
     let (strict, release) = (settings.strict(db), settings.release(db));
-    let codes: Vec<String> = diags.iter().map(|d| d.code.clone()).collect();
-    for (i, d) in diags.iter_mut().enumerate() {
-        let mut allowed = codes.clone();
-        allowed.remove(i);
-        let fixes = std::mem::take(&mut d.fixes);
-        for mut fix in fixes {
+    let src = file.text(db);
+    let mut allowed = HashMap::new();
+    for d in diags.iter() {
+        *allowed.entry(d.code.clone()).or_insert(0usize) += 1;
+    }
+    let mut scratch = None;
+    let mut remaining = MAX_SOURCE_BYTES;
+    let mut candidates = MAX_CANDIDATES;
+    let limit = || "automatic fix verification exceeded its work budget".to_owned();
+    for d in diags {
+        for mut fix in std::mem::take(&mut d.fixes) {
             // A hole is filled later (R292): only auto and choice fixes are verified.
             if fix["applicability"] == "template" {
                 d.fixes.push(fix);
                 continue;
             }
-            let Some(text) = apply_edits(file.text(db), &fix["edits"]) else {
+            candidates = candidates.checked_sub(1).ok_or_else(limit)?;
+            remaining = remaining.checked_sub(src.len()).ok_or_else(limit)?;
+            // Account for replacements before constructing the edited document.
+            if let Some(edits) = fix["edits"].as_array() {
+                for edit in edits {
+                    let bytes = edit["text"].as_str().map_or(0, str::len);
+                    remaining = remaining.checked_sub(bytes).ok_or_else(limit)?;
+                }
+            }
+            let Some(text) = apply_edits(src, &fix["edits"]) else {
                 continue;
             };
-            let mut fresh = if settings.untrusted(db) {
-                Database::new(strict, release).untrusted()
-            } else {
-                Database::new(strict, release)
-            };
-            let f = fresh.file(file.path(db), &text);
-            let Ok(after) = yan_db::diagnostics(&fresh, f) else {
+            let scratch = scratch.get_or_insert_with(|| {
+                let fresh = Database::new(strict, release);
+                if settings.untrusted(db) {
+                    fresh.untrusted()
+                } else {
+                    fresh
+                }
+            });
+            let f = scratch.file(file.path(db), &text);
+            let Ok(after) = yan_db::diagnostics(scratch, f) else {
                 continue;
             };
-            let mut left = allowed.clone();
+            let mut seen = HashMap::new();
             let adds_none = after.iter().all(|a| {
-                left.iter()
-                    .position(|c| *c == a.code)
-                    .map(|k| left.swap_remove(k))
-                    .is_some()
+                let count = seen.entry(a.code.as_str()).or_insert(0);
+                *count += 1;
+                *count + usize::from(a.code == d.code) <= allowed.get(&a.code).copied().unwrap_or(0)
             });
             if adds_none {
                 fix["verified"] = serde_json::Value::Bool(true);
@@ -132,6 +150,7 @@ fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) {
             }
         }
     }
+    Ok(())
 }
 
 /// `src` with each single-line edit applied, or `None` when an edit's span does not hold its
@@ -162,7 +181,10 @@ pub fn item_diagnostics(
     file: SourceFile,
     name: &str,
 ) -> Result<Vec<Diagnostic>, String> {
-    match yan_db::items(db, file).iter().find(|i| i.key(db) == name) {
+    let items = yan_db::items(db, file)
+        .as_ref()
+        .map_err(|e| e.to_string())?;
+    match items.iter().find(|i| i.key(db) == name) {
         Some(&i) => Ok(yan_db::item_diagnostics(db, i).clone()),
         None => Ok(diagnostics(db, file)?
             .into_iter()
@@ -493,13 +515,15 @@ fn raised(db: &dyn Db, file: SourceFile, marks: Marks) -> Result<yan_hir::Module
             };
             let raised = yan_hir::raise::raise(m, trivia, &yan_elab::StdInfo)
                 .map_err(|e| unsupported(&format!("raising {e}")))?;
-            let unused = yan_hir::raise::unconsumed(trivia, &raised);
-            if marks.strict && !unused.is_empty() {
-                return Err(ViewError::Diagnostics(unused_spellings(
-                    file.path(db),
-                    m,
-                    &unused,
-                )));
+            if marks.strict {
+                let unused = yan_hir::raise::unconsumed(trivia, &raised);
+                if !unused.is_empty() {
+                    return Err(ViewError::Diagnostics(unused_spellings(
+                        file.path(db),
+                        m,
+                        &unused,
+                    )?));
+                }
             }
             Ok(raised.module)
         }
@@ -512,15 +536,16 @@ fn unused_spellings(
     path: &Path,
     m: &y::Module,
     unused: &[yan_hir::raise::Unused],
-) -> Vec<Diagnostic> {
+) -> Result<Vec<Diagnostic>, ViewError> {
+    let hashes = yan_core::hash::hash_module(m).map_err(|e| tool(&e.to_string()))?;
     let spans: HashMap<String, Span> = m
         .items
         .iter()
-        .zip(yan_core::hash::hash_module(m))
+        .zip(hashes)
         .map(|(it, h)| (h.identity.to_string(), it.span))
         .collect();
     let file = path.display().to_string();
-    unused
+    Ok(unused
         .iter()
         .map(|u| {
             let at = spans.get(&u.item).copied().unwrap_or_default();
@@ -533,7 +558,7 @@ fn unused_spellings(
             )
             .with_item(&u.item)
         })
-        .collect()
+        .collect())
 }
 
 /// `src` in canonical form (18.4): print(parse(src)), for the surfaces with a printer.
@@ -800,7 +825,7 @@ mod tests {
             item: "h".to_owned(),
             what: "Out at h [0]".to_owned(),
         }];
-        let d = unused_spellings(Path::new("t.yag"), &m, &unused);
+        let d = unused_spellings(Path::new("t.yag"), &m, &unused).unwrap();
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "E279");
         assert_eq!(d[0].file, "t.yag");
@@ -823,7 +848,7 @@ mod tests {
                     "search": "1", "text": "#(1 + 2)"
                 }]
             }));
-            verify_fixes(&db, file, std::slice::from_mut(&mut d));
+            verify_fixes(&db, file, std::slice::from_mut(&mut d)).unwrap();
             assert_eq!(!d.fixes.is_empty(), trusted, "{:?}", d.fixes);
         }
     }
@@ -1011,8 +1036,15 @@ pub fn symbols(db: &dyn Db, file: SourceFile) -> Vec<Symbol> {
     let Ok(front) = yan_db::front(db, file).as_ref() else {
         return Vec::new();
     };
+    let lines: Vec<&str> = src.lines().collect();
+    let line_at = |line: u32| {
+        lines
+            .get(line.saturating_sub(1) as usize)
+            .copied()
+            .unwrap_or("")
+    };
     let name_at = |s: Span| {
-        let line = source_line(src, s.line);
+        let line = line_at(s.line);
         let (a, b) = (s.col as usize - 1, (s.end_col as usize - 1).min(line.len()));
         line.get(a..b).unwrap_or("").to_owned()
     };
@@ -1055,7 +1087,6 @@ pub fn symbols(db: &dyn Db, file: SourceFile) -> Vec<Symbol> {
         Front::Stopped(_) => Vec::new(),
     };
     out.sort_by_key(|s| s.span.line);
-    let lines: Vec<&str> = src.lines().collect();
     for i in 0..out.len() {
         let next = out
             .get(i + 1)
@@ -1063,10 +1094,46 @@ pub fn symbols(db: &dyn Db, file: SourceFile) -> Vec<Symbol> {
         let start = out[i].span;
         let last = (start.line..next)
             .rev()
-            .find(|l| !source_line(src, *l).trim().is_empty())
+            .find(|l| !line_at(*l).trim().is_empty())
             .unwrap_or(start.line);
         out[i].span.end_line = last;
-        out[i].span.end_col = source_line(src, last).len() as u32 + 1;
+        out[i].span.end_col = line_at(last).len() as u32 + 1;
     }
     out
+}
+
+#[cfg(test)]
+mod fix_budget_tests {
+    use super::*;
+
+    #[test]
+    fn automatic_fix_checks_fail_loudly_at_the_candidate_limit() {
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("budget.yag"), "");
+        let mut diagnostic = Diagnostic::error(
+            "E000",
+            "budget.yag",
+            Span {
+                line: 1,
+                col: 1,
+                end_line: 1,
+                end_col: 1,
+            },
+            "",
+            "test",
+        );
+        // Malformed edits are rejected without a compile, but still cost a verification attempt.
+        let template = serde_json::json!({"applicability": "template"});
+        let malformed = serde_json::json!({"applicability": "choice"});
+        diagnostic.fixes = vec![template.clone(); 70];
+        diagnostic.fixes.extend(vec![malformed.clone(); 64]);
+        let mut below_limit = [diagnostic.clone()];
+        verify_fixes(&db, file, &mut below_limit).unwrap();
+        assert_eq!(below_limit[0].fixes, vec![template; 70]);
+        diagnostic.fixes.push(malformed);
+        assert_eq!(
+            verify_fixes(&db, file, &mut [diagnostic]).unwrap_err(),
+            "automatic fix verification exceeded its work budget"
+        );
+    }
 }

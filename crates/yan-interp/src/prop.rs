@@ -112,8 +112,11 @@ pub fn test_prop(
     cases: u32,
     replay: &[Vec<u64>],
 ) -> Prop {
-    on_test_thread(|| Runner::new(m, f, limits, spent, sim).run(out, seed, cases, replay))
-        .unwrap_or_else(Prop::crashed)
+    on_test_thread(|| match Runner::new(m, f, limits, spent, sim) {
+        Ok(mut runner) => runner.run(out, seed, cases, replay),
+        Err(e) => Prop::unsupported(e.to_string(), 0),
+    })
+    .unwrap_or_else(Prop::crashed)
 }
 
 /// Run `f` on a thread of its own with a deep stack, as every property test case runs; `None`
@@ -198,11 +201,11 @@ impl<'m, 's> Runner<'m, 's> {
         limits: Limits,
         spent: &'s mut u64,
         sim: Option<i128>,
-    ) -> Self {
-        Runner {
+    ) -> Result<Self, yan_core::hash::NestingLimit> {
+        Ok(Runner {
             m,
             f,
-            program: compile::compile(m),
+            program: compile::compile(m)?,
             limits,
             heap_base: yan_rt::heap::live(),
             exhausted: None,
@@ -210,7 +213,7 @@ impl<'m, 's> Runner<'m, 's> {
             sim,
             score: None,
             bounds: Vec::new(),
-        }
+        })
     }
 
     fn run(
@@ -992,7 +995,8 @@ fn property_cases_draw_from_one_step_allowance() {
         },
         &mut spent,
         None,
-    );
+    )
+    .expect("module within the nesting limit");
     assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Pass);
     assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("steps"));
     assert_eq!(spent, 1);

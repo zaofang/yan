@@ -2408,6 +2408,7 @@ fn a_parallel_assignment_of_an_fstring_raises_bare_to_the_same_hash() {
     assert_eq!(run(&bare), "Ya X\n<X> Ya!\n");
     let hashes = |src: &str| {
         yan_core::hash::hash_module(&lower(src).0)
+            .unwrap()
             .into_iter()
             .map(|h| (h.key, format!("{:?} {:?}", h.salted, h.identity)))
             .collect::<Vec<_>>()

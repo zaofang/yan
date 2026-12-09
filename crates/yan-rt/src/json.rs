@@ -154,7 +154,8 @@ impl P<'_> {
         }
         let start = self.at;
         self.at += 1;
-        let mut fs: Vec<(String, Json)> = Vec::new();
+        let mut fs = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         let mut kids = Vec::new();
         self.ws();
         if self.peek() == Some('}') {
@@ -169,7 +170,7 @@ impl P<'_> {
                 return syntax(self.at, "expected a string key");
             }
             let k = self.string()?;
-            if fs.iter().any(|(j, _)| *j == k) {
+            if !seen.insert(k.clone()) {
                 return Err((key_at, Reason::Duplicate(k)));
             }
             self.ws();
@@ -381,13 +382,12 @@ pub fn parse_float(s: &str, max_depth: usize) -> Result<f64, JsonError> {
     }
 }
 
-/// A non-finite float reached the writer; the caller panics with `value` (R570).
-#[derive(Debug, PartialEq)]
-pub struct NonFinite;
-
+/// Failures of the JSON writer.
 #[derive(Debug, PartialEq)]
 pub enum DumpError {
+    /// The caller panics with `value` (R570).
     NonFinite,
+    /// The output exceeds the heap allowance or cannot be allocated.
     Limit,
 }
 
@@ -486,8 +486,8 @@ impl Writer {
 }
 
 /// `dump_value(v, indent)` (R572): compact when `indent` is `None`, else one member per line.
-pub fn dump(v: &Json, indent: Option<usize>) -> Result<String, NonFinite> {
-    dump_bounded(v, indent, usize::MAX).map_err(|_| NonFinite)
+pub fn dump(v: &Json, indent: Option<usize>) -> Result<String, DumpError> {
+    dump_bounded(v, indent, usize::MAX)
 }
 
 /// Dump JSON, checking indentation against the caller's remaining allocation budget.
@@ -691,6 +691,22 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_object_keeps_order_and_detects_an_escaped_duplicate() {
+        let fields = (0..4096)
+            .map(|i| format!(r#""k{i}":{i}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let Json::Object(entries) = ok(&format!("{{{fields}}}")) else {
+            panic!("object")
+        };
+        assert_eq!(entries.last(), Some(&("k4095".into(), Json::Int(4095))));
+        assert_eq!(
+            err(&format!(r#"{{{fields},"k0":0}}"#)).reason,
+            Reason::Duplicate("k0".into())
+        );
+    }
+
+    #[test]
     fn duplicate_keys() {
         let e = err("{\"a\":1,\"b\":2,\"a\":3}");
         assert_eq!(e.reason, Reason::Duplicate("a".into()));
@@ -753,6 +769,25 @@ mod tests {
     }
 
     #[test]
+    fn indentation_is_checked_against_the_remaining_output_budget() {
+        let v = Array(vec![Array(vec![Null])]);
+        let expected = dump(&v, Some(4)).unwrap();
+        assert_eq!(
+            dump_bounded(&v, Some(4), expected.len()),
+            Ok(expected.clone())
+        );
+        assert_eq!(
+            dump_bounded(&v, Some(4), expected.len() - 1),
+            Err(DumpError::Limit)
+        );
+        assert_eq!(dump_bounded(&v, Some(16), 8), Err(DumpError::Limit));
+        assert_eq!(
+            dump_bounded(&v, Some(usize::MAX), usize::MAX),
+            Err(DumpError::Limit)
+        );
+    }
+
+    #[test]
     fn writer_indented() {
         let v = ok("{\"a\":[1,{\"b\":true}],\"c\":{},\"d\":[]}");
         assert_eq!(
@@ -781,8 +816,11 @@ mod tests {
             assert_eq!(ok(s), Float(x));
         }
         for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(dump(&Float(x), None), Err(NonFinite));
-            assert_eq!(dump(&Array(vec![Float(x)]), None), Err(NonFinite));
+            assert_eq!(dump(&Float(x), None), Err(DumpError::NonFinite));
+            assert_eq!(
+                dump(&Array(vec![Float(x)]), None),
+                Err(DumpError::NonFinite)
+            );
         }
     }
 

@@ -1462,7 +1462,7 @@ impl<'a> Linker<'a> {
                     if let Some(g) = &mut c.guard {
                         self.expr(g);
                     }
-                    self.block(&mut c.body);
+                    self.block(c.body_mut());
                 }
             }
             K::With { kind, body } => {

@@ -279,6 +279,12 @@ fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().expect("the replay state")
 }
 
+pub(crate) fn registered(h: i64) -> bool {
+    h.checked_sub(REPLAY_BASE)
+        .and_then(|i| usize::try_from(i).ok())
+        .is_some_and(|i| i < state().tables.len())
+}
+
 fn describe(capability: &str, op: &str, args: i128) -> String {
     format!("{capability}.{op}({args})")
 }
@@ -295,23 +301,26 @@ pub enum Run {
 
 /// The start of operation `capability.op` under handler `h` with `args`.
 pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
+    begin_checked(h, capability, op, args).unwrap_or_else(|message| unsupported(message))
+}
+
+fn begin_checked(h: i64, capability: &str, op: &str, args: &[Slot]) -> Result<Run, &'static str> {
     let mut st = state();
     if h < REPLAY_BASE {
-        return if st.recs.on() {
+        return Ok(if st.recs.on() {
             Run::Live(Some(digest(
                 capability,
                 args.iter().map(Slot::to_dyn).collect(),
             )))
         } else {
             Run::Live(None)
-        };
+        });
     }
     st.diverged = None;
     let args = digest(capability, args.iter().map(Slot::to_dyn).collect());
     let got = describe(capability, op, args);
-    let st = &mut *st;
     let Some(t) = st.tables.get_mut((h - REPLAY_BASE) as usize) else {
-        unsupported("replay of a handler that is not a trace");
+        return Err("replay of a handler that is not a trace");
     };
     let task = task_path();
     let index = *t.cursor.entry(task.clone()).or_default();
@@ -329,13 +338,12 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
             expected,
             got,
         });
-        return Run::Diverged;
+        return Ok(Run::Diverged);
     }
     *t.cursor.entry(task.clone()).or_default() += 1;
-    match from_outcome(&t.streams[&task][index].result) {
-        Some((ok, v)) => Run::Replayed(ok, v),
-        None => unsupported("replay of a result that is not canonical Wire bytes"),
-    }
+    from_outcome(&t.streams[&task][index].result)
+        .map(|(ok, v)| Run::Replayed(ok, v))
+        .ok_or("replay of a result that is not canonical Wire bytes")
 }
 
 /// A live operation's end: logs it, in every recorder that is on, when `begin` said one is.
@@ -1153,6 +1161,61 @@ mod tests {
     /// Nested recorders each log every operation from their start (#2497): the run's recorder
     /// keeps what came before a program's `record()`, and each program recorder indexes from 0.
     #[test]
+    fn malformed_outcome_releases_state_before_recording_shutdown() {
+        const CHILD: &str = "YAN_TEST_REPLAY_SHUTDOWN_PATH";
+        if let Some(path) = std::env::var_os(CHILD) {
+            record_run(path.into());
+            let h = {
+                let mut st = state();
+                let h = REPLAY_BASE + st.tables.len() as i64;
+                let entry = Entry {
+                    task: task_path(),
+                    index: 0,
+                    capability: "rand".into(),
+                    op: "next_u64".into(),
+                    args: digest("rand", vec![]),
+                    result: vec![],
+                };
+                st.tables.push(Table {
+                    streams: HashMap::from([(entry.task.clone(), vec![entry])]),
+                    cursor: HashMap::new(),
+                });
+                h
+            };
+            let _ = begin(h, "rand", "next_u64", &[]);
+            panic!("an invalid outcome must stop replay");
+        }
+
+        let file = std::env::temp_dir().join(format!("yan-replay-shutdown-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "replay::tests::malformed_outcome_releases_state_before_recording_shutdown",
+            ])
+            .env(CHILD, &file)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("recording shutdown did not finish");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        let trace = std::fs::read(&file);
+        let _ = std::fs::remove_file(file);
+        assert_eq!(status.code(), Some(2));
+        assert!(!trace.expect("exit callback wrote the recording").is_empty());
+    }
+
+    #[test]
     fn nested_recorders_each_log_from_their_start() {
         let mut recs = Recs {
             run: Some(Rec::default()),
@@ -1184,13 +1247,23 @@ mod tests {
     /// a header never names it `Seeded` (#2495).
     #[test]
     fn a_replay_handler_splits_into_itself() {
-        let h = REPLAY_BASE + 2;
-        assert_eq!(crate::rand::branch(h, 0, 1), Some(h));
+        let h = {
+            let mut st = state();
+            let h = REPLAY_BASE + st.tables.len() as i64;
+            st.tables.push(Table {
+                streams: HashMap::new(),
+                cursor: HashMap::new(),
+            });
+            h
+        };
+        assert_eq!(crate::rand::branch(h, 0, 1), Ok(Some(h)));
         assert_eq!(binding(h, "rand"), "live");
         assert_eq!(binding(0, "rand"), "live");
         let s = crate::rand::seeded(u64::MAX, false);
         assert_eq!(binding(s, "rand"), "Seeded");
-        let b = crate::rand::branch(s, 0, 0).expect("ChaCha8 splits");
+        let b = crate::rand::branch(s, 0, 0)
+            .unwrap()
+            .expect("ChaCha8 splits");
         assert_ne!(b, s);
         assert_eq!(binding(b, "rand"), "Seeded");
     }

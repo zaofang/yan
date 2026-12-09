@@ -182,6 +182,7 @@ pub def main() -> None fail RemoteError uses io, cluster:
                 "{d:?}"
             );
             yan_core::hash::hash_module(&y)
+                .unwrap()
                 .into_iter()
                 .map(|h| (h.key, h.identity.to_string()))
                 .collect::<Vec<_>>()

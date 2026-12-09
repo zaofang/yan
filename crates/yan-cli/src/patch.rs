@@ -37,7 +37,7 @@ pub fn apply_file(
         Ops::Json(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", patch.display()))?)
     } else {
         let target = match module {
-            Some(m) => module_path(dir, m)?,
+            Some(m) => module_name_path(dir, m)?,
             None => plain_target(patch, dir)?,
         };
         Ops::Plain(target, text)
@@ -49,9 +49,16 @@ pub fn apply_file(
     Ok(r)
 }
 
-/// The file of `module` under `dir`. A module name is dotted identifiers, and the file must
-/// resolve beneath `dir` after symlinks, so a name never reaches a file outside the root (21.4).
+/// Validate that an existing module is a regular file beneath the root (21.4).
 pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
+    let path = module_name_path(dir, module)?;
+    let rel = relative(dir, &path)?;
+    yan_rt::beneath::open_regular(dir, rel).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// The relative name of a module, as a path rooted at `dir`.
+pub(crate) fn module_name_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
     let ident = |s: &str| {
         s.chars()
             .next()
@@ -61,13 +68,40 @@ pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
     if !module.split('.').all(ident) {
         return Err(format!("`{module}` is not a module name"));
     }
-    let path = dir.join(format!("{}.yag", module.replace('.', "/")));
+    Ok(dir.join(format!("{}.yag", module.replace('.', "/"))))
+}
+
+// Agent creation and spec checks can name a module that is not on disk yet.
+pub(crate) fn module_create_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
+    let path = module_name_path(dir, module)?;
     if let (Ok(root), Ok(real)) = (dir.canonicalize(), path.canonicalize())
         && !real.starts_with(&root)
     {
         return Err(format!("`{module}` resolves outside {}", dir.display()));
     }
     Ok(path)
+}
+
+/// Writes the agent's accepted module, validating the existing parent at the point of creation.
+pub(crate) fn write_agent_module(root: &Path, path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+
+    yan_rt::beneath::open_output(root, relative(root, path)?, false, false)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
+    path.strip_prefix(root)
+        .map_err(|_| format!("{} is outside {}", path.display(), root.display()))
+}
+
+pub(crate) const MODULE_BYTES: u64 = 4 << 20;
+
+pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String, String> {
+    let raw = yan_rt::beneath::read_regular(root, relative(root, path)?, limit)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    String::from_utf8(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Writes an applied patch and appends it to the oplog (18.3 rule 7).
@@ -84,14 +118,14 @@ pub fn plan(
     diagnose: Diagnose,
 ) -> Result<Result<Applied, Refusal>, String> {
     let target = match &ops {
-        Ops::Json(v) => module_path(
+        Ops::Json(v) => module_name_path(
             dir,
             v["module"].as_str().ok_or("the patch has no `module`")?,
         )?,
         Ops::Plain(t, _) => t.clone(),
     };
     let file = target.display().to_string();
-    let before = read(&target)?;
+    let before = read_module(dir, &target, MODULE_BYTES)?;
     let m = parse(&file, &before)?;
     let refuse = |code: &str, at: Span, msg: String| {
         Ok(Err(vec![Diagnostic::error(code, &file, at, "", msg)]))
@@ -571,6 +605,24 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn agent_module_creation_checks_the_parent_of_a_missing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let outside = temp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("linked")).unwrap();
+        let path = super::module_create_path(&root, "linked.m").unwrap();
+        assert!(super::write_agent_module(&root, &path, "new").is_err());
+        assert!(!outside.join("m.yag").exists());
+        std::fs::create_dir(root.join("real")).unwrap();
+        let path = super::module_create_path(&root, "real.m").unwrap();
+        super::write_agent_module(&root, &path, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "new");
+    }
+
     use super::*;
 
     /// The P006 refusal message of applying `patch` to a module holding `before`, if any.

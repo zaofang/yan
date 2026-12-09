@@ -69,8 +69,7 @@ pub(crate) fn lift(toks: &mut Vec<Token>) -> Vec<Issue> {
             }
             out
         };
-        let mut outside: Vec<usize> = outer.clone().collect();
-        outside.retain(|k| !nested.iter().any(|r| r.contains(k)));
+        let outside = outside_ranges(outer.clone(), &nested);
         let mut outer_bound = params(toks, i);
         outer_bound.extend(binds(toks, &outside));
         let mut moved = Vec::new();
@@ -291,4 +290,27 @@ fn reads(toks: &[Token], ix: &[usize]) -> Vec<String> {
         }
     }
     out
+}
+
+/// The nested intervals are disjoint and already in source order.
+fn outside_ranges(outer: Range<usize>, nested: &[Range<usize>]) -> Vec<usize> {
+    let mut start = outer.start;
+    let mut outside = Vec::new();
+    for range in nested {
+        outside.extend(start..range.start);
+        start = range.end;
+    }
+    outside.extend(start..outer.end);
+    outside
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    use super::*;
+
+    #[test]
+    fn only_tokens_in_gaps_are_used_for_outer_bindings() {
+        assert_eq!(outside_ranges(1..12, &[2..4, 4..6, 8..12]), [1, 6, 7]);
+        assert_eq!(outside_ranges(1..3, &[]), [1, 2]);
+    }
 }

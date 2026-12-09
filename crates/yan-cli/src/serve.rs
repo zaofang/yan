@@ -55,9 +55,8 @@ impl Package {
             ));
         }
         let path = entry_module(&root)?;
-        let src = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut db = Database::new(false, false).tools();
-        let f = db.file(&path, &src);
+        let mut db = Database::new(false, false).tools().confined(&root);
+        let f = db.open(&path)?;
         let diags = yan_ide::diagnostics(&db, f)?;
         let errors: Vec<String> = finish(diags, DEFAULT_MAX_ERRORS)
             .iter()

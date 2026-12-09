@@ -1,6 +1,7 @@
 //! Agent context queries (21.4): `search_type` over std and `pack_context` over a package.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::time::Instant;
 
 use yan_core::escape::forbidden;
 use yan_hir::{Item, ItemKind, Module, Param, TArg, Type};
@@ -17,9 +18,15 @@ pub struct TypeHit {
 /// then a parameter type. A single capital letter in the query, and any type parameter of the
 /// function, matches every type. A `Callable` query may leave off trailing defaulted parameters.
 pub fn search_type(query: &str) -> Result<Vec<TypeHit>, String> {
-    let q = parse_type(query)?;
+    search_type_until(query, None)
+}
+
+/// Search with the deadline of the request that called the parser.
+pub fn search_type_until(query: &str, deadline: Option<Instant>) -> Result<Vec<TypeHit>, String> {
+    let q = parse_type(query, deadline)?;
     let mut hits: Vec<(u8, String, String)> = Vec::new();
     for (module, _, _, m) in yan_db::std_modules() {
+        check_deadline(deadline)?;
         for it in &m.items {
             let ItemKind::Func(f) = &it.kind else {
                 continue;
@@ -79,9 +86,32 @@ pub fn search_type(query: &str) -> Result<Vec<TypeHit>, String> {
         .collect())
 }
 
-fn parse_type(text: &str) -> Result<Type, String> {
+fn check_deadline(deadline: Option<Instant>) -> Result<(), String> {
+    if deadline.is_some_and(|at| Instant::now() >= at) {
+        return Err("type search cancelled".into());
+    }
+    Ok(())
+}
+
+fn parse_type(text: &str, deadline: Option<Instant>) -> Result<Type, String> {
+    const MAX_QUERY_BYTES: usize = 16 * 1024;
+    if text.len() > MAX_QUERY_BYTES {
+        return Err(format!("type query exceeds {MAX_QUERY_BYTES} bytes"));
+    }
+    check_deadline(deadline)?;
     let src = format!("def q(x: {text}) -> None: ...\n");
-    let (m, _) = yan_yag::parse("query.yag", &src, false);
+    let (m, diagnostics) = match deadline {
+        Some(at) => yan_yag::parse_until("query.yag", &src, false, at),
+        None => yan_yag::parse("query.yag", &src, false),
+    };
+    check_deadline(deadline)?;
+    // A resource limit is reported as such; any other syntax error keeps the plain answer below.
+    if let Some(d) = diagnostics
+        .iter()
+        .find(|d| d.severity == yan_diag::Severity::Error && yan_yag::is_resource_limit(d))
+    {
+        return Err(d.message.clone());
+    }
     let f = m.and_then(|m| match m.items.into_iter().next()?.kind {
         ItemKind::Func(f) => Some(f),
         _ => None,
@@ -196,12 +226,24 @@ pub fn pack_context(modules: &[(String, Module)], task: &str, budget: usize) -> 
     if dist.is_empty() {
         dist.extend((0..nodes.len()).map(|i| (i, 0)));
     }
+    let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+    if !queue.is_empty() {
+        for (i, n) in nodes.iter().enumerate() {
+            if !dist.contains_key(&i) {
+                by_name.entry(&n.bare).or_default().push(i);
+            }
+        }
+    }
     while let Some(i) = queue.pop_front() {
         let d = dist[&i];
-        for (j, n) in nodes.iter().enumerate() {
-            if !dist.contains_key(&j) && nodes[i].idents.contains(&n.bare) {
-                dist.insert(j, d + 1);
-                queue.push_back(j);
+        for ident in &nodes[i].idents {
+            // The first BFS visit to a spelling finds every declaration with that spelling
+            // at its minimum distance. Later references have no new edges to follow.
+            if let Some(declarations) = by_name.remove(ident.as_str()) {
+                for j in declarations {
+                    dist.insert(j, d + 1);
+                    queue.push_back(j);
+                }
             }
         }
     }
@@ -277,7 +319,17 @@ mod tests {
 
     #[test]
     fn a_bad_query_is_an_error() {
-        assert!(search_type("(((").is_err());
+        assert_eq!(
+            search_type("(((").err().as_deref(),
+            Some("`(((` is not a type")
+        );
+    }
+
+    #[test]
+    fn a_too_deep_query_reports_the_nesting_limit() {
+        let deep = format!("{}int{}", "list[".repeat(64), "]".repeat(64));
+        let err = search_type(&deep).err().unwrap_or_default();
+        assert!(err.contains("nesting exceeds the limit"), "{err}");
     }
 
     fn module(src: &str) -> Module {
@@ -302,6 +354,36 @@ mod tests {
         let cost: usize = packed.iter().map(|p| p.text.len() / 4 + 1).sum();
         assert!(cost <= 40 && packed.len() < 30, "{cost}");
         assert!(packed[0].text.contains("<untrusted>"));
+    }
+
+    #[test]
+    fn context_keeps_all_bare_name_matches_in_source_order_at_each_distance() {
+        let modules = [
+            (
+                "a".into(),
+                module("def root() -> int:\n    return mid()\ndef leaf() -> int:\n    return 1\n"),
+            ),
+            (
+                "b".into(),
+                module("def mid() -> int:\n    return leaf()\ndef leaf() -> int:\n    return 2\n"),
+            ),
+            ("c".into(), module("def mid() -> int:\n    return root()\n")),
+        ];
+        let packed = pack_context(&modules, "root", 1000);
+        let names: Vec<_> = packed
+            .iter()
+            .map(|p| (p.name.as_str(), p.distance))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("a.root", 0),
+                ("b.mid", 1),
+                ("c.mid", 1),
+                ("a.leaf", 2),
+                ("b.leaf", 2)
+            ]
+        );
     }
 
     #[test]

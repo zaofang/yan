@@ -103,16 +103,17 @@ fn line(choices: &[u64]) -> String {
 }
 
 /// The saved inputs of a test, replayed first: its examples, then its corpus by file name.
-fn seeds(root: &Path, test_hash: &str) -> Vec<Vec<u64>> {
-    let mut seeds = read_examples(&examples_file(root, test_hash));
-    let mut files: Vec<PathBuf> = std::fs::read_dir(corpus_dir(root, test_hash))
-        .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
-        .unwrap_or_default();
+fn seeds(root: &Path, test_hash: &str, remaining: &mut u64) -> Result<Vec<Vec<u64>>, String> {
+    let mut seeds = read_examples(root, &examples_file(root, test_hash), remaining)?;
+    let dir = corpus_dir(root, test_hash);
+    let mut files =
+        yan_rt::beneath::list_regular_dir(root, dir.strip_prefix(root).expect("corpus under root"))
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
     files.sort();
     for f in files {
-        seeds.extend(read_examples(&f));
+        seeds.extend(read_examples(root, &dir.join(f), remaining)?);
     }
-    seeds
+    Ok(seeds)
 }
 
 fn save_corpus(root: &Path, test_hash: &str, added: Vec<Vec<u64>>) -> Result<(), String> {
@@ -182,16 +183,17 @@ pub(crate) fn run(
     } else {
         DEFAULT_CASES
     };
+    let mut seed_bytes = crate::test::SEED_BYTES;
     let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>)> = targets
         .iter()
         .map(|t| {
-            (
-                Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash)),
+            Ok((
+                Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash, &mut seed_bytes)?),
                 None,
                 Vec::new(),
-            )
+            ))
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
     let over = || until.is_some_and(|t| Instant::now() >= t);
     loop {
         let mut turned = false;

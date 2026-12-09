@@ -18,10 +18,14 @@ struct Error {
 
 type PResult<T> = Result<T, Error>;
 
+const MAX_NESTING: usize = 32;
+
 struct Parser<'a> {
     src: &'a str,
     toks: Vec<Token>,
     pos: usize,
+    nesting: usize,
+    square_end: Vec<Option<usize>>,
 }
 
 /// Parse one `.yir` file. Returns the module when the file parsed without errors.
@@ -38,8 +42,10 @@ pub fn parse(file: &str, src: &str) -> (Option<Module>, Vec<Diagnostic>) {
     };
     let mut p = Parser {
         src,
+        square_end: square_ends(&lexed.tokens),
         toks: lexed.tokens,
         pos: 0,
+        nesting: 0,
     };
     let mut diags = Vec::new();
     let path = match p.module_header() {
@@ -72,14 +78,34 @@ pub fn parse_const(src: &str) -> Result<ConstVal, String> {
     let lexed = lex(src).map_err(|e| e.message)?;
     let mut p = Parser {
         src,
+        square_end: square_ends(&lexed.tokens),
         toks: lexed.tokens,
         pos: 0,
+        nesting: 0,
     };
     let v = p.const_val().map_err(|e| e.message)?;
     if !p.at_eof() {
         return Err(describe(p.peek()));
     }
     Ok(v)
+}
+
+// Match square brackets once so checking a call never parses its types speculatively.
+fn square_ends(tokens: &[Token]) -> Vec<Option<usize>> {
+    let mut ends = vec![None; tokens.len()];
+    let mut open = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        match token.tok {
+            Tok::Punct("[") => open.push(i),
+            Tok::Punct("]") => {
+                if let Some(start) = open.pop() {
+                    ends[start] = Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    ends
 }
 
 fn describe(t: &Tok) -> String {
@@ -104,6 +130,20 @@ fn join_end(a: Span, b: Span) -> Span {
 }
 
 impl Parser<'_> {
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        if self.nesting >= MAX_NESTING {
+            return Err(Error {
+                code: "E100",
+                at: self.pos,
+                message: format!("Core syntax nesting exceeds the limit of {MAX_NESTING}"),
+            });
+        }
+        self.nesting += 1;
+        let result = f(self);
+        self.nesting -= 1;
+        result
+    }
+
     fn diagnostic(&self, file: &str, item: &str, e: Error) -> Diagnostic {
         let t = &self.toks[e.at];
         Diagnostic::error(e.code, file, t.span, &self.src[t.start..t.end], e.message)
@@ -950,6 +990,10 @@ impl Parser<'_> {
     }
 
     fn ty(&mut self) -> PResult<Type> {
+        self.nested(Self::ty_inner)
+    }
+
+    fn ty_inner(&mut self) -> PResult<Type> {
         let next_is_paren = matches!(self.peek_at(1), Tok::Punct("("));
         if self.is_kw("Tuple") && next_is_paren {
             self.bump();
@@ -1043,6 +1087,10 @@ impl Parser<'_> {
     // ---- statements ----
 
     fn block(&mut self) -> PResult<Block> {
+        self.nested(Self::block_inner)
+    }
+
+    fn block_inner(&mut self) -> PResult<Block> {
         let open = self.pos;
         self.expect_punct("{")?;
         let mut stmts = Vec::new();
@@ -1406,7 +1454,11 @@ impl Parser<'_> {
         let start = self.pos;
         let span = self.span();
         let path = self.path()?;
-        let targs = self.try_targs();
+        let targs = if self.is_punct("[") && (self.ahead("(") || self.ahead("{")) {
+            self.targs()?
+        } else {
+            Vec::new()
+        };
         if self.is_punct("(") {
             let args = self.list("(", ")", Self::arg)?;
             let call = Call {
@@ -1453,24 +1505,25 @@ impl Parser<'_> {
         })
     }
 
-    /// `[TArg, ...]` when it is followed by `(` or `{`; otherwise nothing is consumed.
-    fn try_targs(&mut self) -> Vec<TArg> {
-        if !self.is_punct("[") {
-            return Vec::new();
-        }
-        let start = self.pos;
-        match self.targs() {
-            Ok(args) if self.is_punct("(") || self.is_punct("{") => args,
-            _ => {
-                self.pos = start;
-                Vec::new()
-            }
-        }
+    fn ahead(&self, punct: &str) -> bool {
+        let i = if self.is_punct("[") {
+            let Some(i) = self.square_end[self.pos] else {
+                return false;
+            };
+            i
+        } else {
+            self.pos
+        };
+        matches!(&self.toks[i].tok, Tok::Punct(p) if *p == punct)
     }
 
     fn call(&mut self) -> PResult<Call> {
         let span = self.span();
         let path = self.path()?;
+        self.call_rest(path, span)
+    }
+
+    fn call_rest(&mut self, path: Path, span: Span) -> PResult<Call> {
         let targs = if self.is_punct("[") {
             self.targs()?
         } else {
@@ -1621,20 +1674,17 @@ impl Parser<'_> {
     }
 
     fn expr(&mut self) -> PResult<Expr> {
-        let is_call = matches!(self.peek(), Tok::Name(_)) && {
+        if matches!(self.peek(), Tok::Name(_)) {
             let start = self.pos;
-            let ok = self.path().is_ok() && {
-                self.try_targs();
-                self.is_punct("(")
-            };
+            let span = self.span();
+            if let Ok(path) = self.path()
+                && self.ahead("(")
+            {
+                return Ok(Expr::Call(self.call_rest(path, span)?));
+            }
             self.pos = start;
-            ok
-        };
-        if is_call {
-            Ok(Expr::Call(self.call()?))
-        } else {
-            Ok(Expr::Atom(self.atom()?))
         }
+        Ok(Expr::Atom(self.atom()?))
     }
 
     fn exprs(&mut self) -> PResult<Vec<Expr>> {
@@ -1646,6 +1696,10 @@ impl Parser<'_> {
     }
 
     fn pat(&mut self) -> PResult<Pat> {
+        self.nested(Self::pat_inner)
+    }
+
+    fn pat_inner(&mut self) -> PResult<Pat> {
         let first = self.pat_one()?;
         if !self.is_punct("|") {
             return Ok(first);
@@ -1727,6 +1781,10 @@ impl Parser<'_> {
     }
 
     fn const_val(&mut self) -> PResult<ConstVal> {
+        self.nested(Self::const_val_inner)
+    }
+
+    fn const_val_inner(&mut self) -> PResult<ConstVal> {
         if let Some(l) = self.literal() {
             return Ok(ConstVal::Lit(l));
         }
@@ -1753,5 +1811,43 @@ impl Parser<'_> {
             return Ok(ConstVal::Call(path, self.list("(", ")", Self::attr_arg)?));
         }
         Ok(ConstVal::Path { path, fields })
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn constants_stop_at_the_shared_nesting_limit() {
+        assert!(
+            parse_const(&format!(
+                "{}0{}",
+                "[".repeat(MAX_NESTING - 1),
+                "]".repeat(MAX_NESTING - 1)
+            ))
+            .is_ok()
+        );
+        let error = parse_const(&format!(
+            "{}0{}",
+            "[".repeat(MAX_NESTING),
+            "]".repeat(MAX_NESTING)
+        ))
+        .unwrap_err();
+        assert!(error.contains("nesting"), "{error}");
+    }
+
+    #[test]
+    fn call_lookahead_keeps_refinement_arguments_and_bounds_nested_types() {
+        let ty = |n| {
+            let ty = (0..n).fold("i64".to_owned(), |ty, _| {
+                format!("{{x: i64 | check[{ty}](let x)}}")
+            });
+            format!("module m\n\nrecord R {{ field: {ty} }}\n")
+        };
+        let (m, d) = parse("m.yir", &ty(3));
+        assert!(m.is_some(), "{d:?}");
+        let (_, d) = parse("m.yir", &ty(MAX_NESTING + 1));
+        assert!(d.iter().any(|d| d.message.contains("nesting")), "{d:?}");
     }
 }
