@@ -45,37 +45,56 @@ pub(crate) fn blind(op: ScalarOp, ty: Ty) -> bool {
     ty == Ty::F64 && matches!(op, Add | Sub | Mul | Div | Eq | Ne | Lt | Le | Gt | Ge)
 }
 
-/// The locals that may hold a NaN other than the canonical one: an `f64` register local written
-/// by an inline `+ - * /`, or copied from such a local. A pinned local lives in memory, where any
-/// load could read its bits, so it is never deferred.
+/// The locals that may hold a NaN other than the canonical one, which every read that sees the
+/// bits must canonicalize: an `f64` register local each of whose writes is an inline `+ - * /`, a
+/// copy of another such local, or a constant that is not a NaN. A local with any other write (a
+/// parameter, a call result, a load, `negate`, a NaN constant) may hold a NaN whose bits are
+/// meant (`math.from_bits`, `-x`), so it is never deferred; a pinned local lives in memory, where
+/// any load could read its bits, so it is never deferred either.
 pub(crate) fn deferred(f: &Func) -> Vec<bool> {
-    let mut d = vec![false; f.locals.len()];
-    let mut ok: Vec<bool> = f.locals.iter().map(|t| *t == Ty::F64).collect();
-    for l in f.pinned.iter().flatten() {
-        ok[*l as usize] = false;
+    let mut d: Vec<bool> = f.locals.iter().map(|t| *t == Ty::F64).collect();
+    for l in f.pinned.iter().flatten().copied().chain(0..f.params) {
+        d[l as usize] = false;
     }
     loop {
         let mut changed = false;
         for i in f.blocks.iter().flat_map(|b| &b.insts) {
-            let to = match i {
+            let (dsts, ok): (&[u32], bool) = match i {
                 Inst::Scalar {
                     dst: Some(l),
                     op: ScalarOp::Add | ScalarOp::Sub | ScalarOp::Mul | ScalarOp::Div,
                     ty: Ty::F64,
                     ..
-                } => Some(*l),
-                Inst::Copy {
-                    dst,
-                    src: Operand::Local(s),
-                } if d[*s as usize] => Some(*dst),
-                _ => None,
+                } => (std::slice::from_ref(l), true),
+                Inst::Scalar { dst: Some(l), .. } => (std::slice::from_ref(l), false),
+                Inst::Copy { dst, src } => (
+                    std::slice::from_ref(dst),
+                    match src {
+                        Operand::Local(s) => d[*s as usize],
+                        Operand::F64(x) => !x.is_nan(),
+                        _ => false,
+                    },
+                ),
+                Inst::Call { dst, .. } | Inst::CallIndirect { dst, .. } => (dst, false),
+                Inst::Rt { dst: Some(l), .. }
+                | Inst::Atomic { dst: Some(l), .. }
+                | Inst::Load { dst: l, .. }
+                | Inst::AddrOf { dst: l, .. } => (std::slice::from_ref(l), false),
+                Inst::Retag { prov, .. } => (std::slice::from_ref(prov), false),
+                Inst::Scalar { dst: None, .. }
+                | Inst::Rt { dst: None, .. }
+                | Inst::Atomic { dst: None, .. }
+                | Inst::Store { .. }
+                | Inst::Fence { .. }
+                | Inst::Arm(_)
+                | Inst::Move { .. }
+                | Inst::Access { .. } => (&[], true),
             };
-            if let Some(l) = to
-                && ok[l as usize]
-                && !d[l as usize]
-            {
-                d[l as usize] = true;
-                changed = true;
+            for l in dsts {
+                if !ok && d[*l as usize] {
+                    d[*l as usize] = false;
+                    changed = true;
+                }
             }
         }
         if !changed {
@@ -95,7 +114,8 @@ mod tests {
     type F2 = extern "C" fn(f64, f64) -> f64;
 
     /// A sum and its copies are deferred, the copy's chain through a later block included; a
-    /// pinned `f64`, an `int` and a local written only by a load are not.
+    /// parameter, a pinned `f64`, a load's local, a copy of it, and a sum also written by
+    /// `negate` (with its copy) are not.
     #[test]
     fn deferred_follows_copies_and_skips_pinned_locals() {
         use yan_mir::{Block, Func, Inst, Operand, Term, Ty};
@@ -120,7 +140,7 @@ mod tests {
             params: 1,
             inout: Vec::new(),
             ret: vec![Ty::F64],
-            locals: vec![Ty::F64, Ty::F64, Ty::F64, Ty::F64, Ty::F64, Ty::F64],
+            locals: vec![Ty::F64; 8],
             pinned: vec![vec![4]],
             blocks: vec![
                 block(vec![copy(2, 1), add(4, 0)], Term::Jump(1)),
@@ -133,6 +153,14 @@ mod tests {
                             word: 0,
                         },
                         copy(3, 5),
+                        add(6, 1),
+                        Inst::Scalar {
+                            dst: Some(6),
+                            op: ScalarOp::Neg,
+                            ty: Ty::F64,
+                            args: vec![Operand::Local(6)],
+                        },
+                        copy(7, 6),
                     ],
                     Term::Return(vec![Operand::Local(2)]),
                 ),
@@ -140,7 +168,7 @@ mod tests {
         };
         assert_eq!(
             super::deferred(&f),
-            [false, true, true, false, false, false]
+            [false, true, true, false, false, false, false, false]
         );
     }
 
