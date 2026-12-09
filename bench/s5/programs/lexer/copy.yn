@@ -1,6 +1,6 @@
---- Lexer shaped like the Rust one: each token carries its text. With no StrView a token cannot
---- borrow, so the text is an owned `Bytes` slice (one copy per token); the lexer still takes
---- the source as a `let` parameter because a record may not hold it without a copy.
+--- Lexer shaped like the Rust one: each token carries its text. Written with no StrView, a token
+--- cannot borrow, so the text is an owned `Bytes` slice (one copy per token); the lexer still
+--- takes the source as a `let` parameter because a record may not hold it without a copy.
 
 type Token = { kind: int, text: Bytes }
 type Lexer = { pos: int }

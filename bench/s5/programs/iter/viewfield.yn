@@ -1,6 +1,6 @@
 --- Shaped like the Rust program: a window iterator record holding a `View[int]` and a cursor,
 --- wrapped by a filtering record that holds it, each window returned as a view `from` the
---- iterator. It compiles because `View[T]` is lowered to `List[T]`, so each window is a slice copy.
+--- iterator. Each window is a native view of `xs` (#2446): making and slicing it copies nothing.
 
 type Windows = { xs: View[int], pos: int, k: int }
 type Rising = { inner: Windows }
