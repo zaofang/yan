@@ -101,13 +101,21 @@ pub fn scalar(op: ScalarOp, ty: Ty, a: &[Val]) -> Result<Val, Stop> {
                 _ => p >= q,
             })
         }
-        (Eq | Ne | Lt | Le | Gt | Ge, _) => Val::B(match op {
-            Eq => xi == yi,
-            Ne => xi != yi,
-            Lt => xi < yi,
-            Le => xi <= yi,
-            Gt => xi > yi,
-            _ => xi >= yi,
+        (Eq | Ne | Lt | Le | Gt | Ge, _) => Val::B({
+            // The operands' bits at `ty`, as a register compare reads them: a negative word is
+            // above every length when `ty` is unsigned.
+            let (xi, yi) = match ty {
+                Ty::Int(t) => (wrap(t, xi), wrap(t, yi)),
+                _ => (xi, yi),
+            };
+            match op {
+                Eq => xi == yi,
+                Ne => xi != yi,
+                Lt => xi < yi,
+                Le => xi <= yi,
+                Gt => xi > yi,
+                _ => xi >= yi,
+            }
         }),
         (Add | Sub | Mul, Ty::Int(t)) => Val::I(wrap(
             t,
@@ -225,5 +233,31 @@ fn decode_int(t: IntTy, w: u64) -> i128 {
         i128::from(w as i64)
     } else {
         i128::from(w)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const U64: Ty = Ty::Int(IntTy {
+        bits: 64,
+        signed: false,
+    });
+
+    #[test]
+    fn an_unsigned_compare_reads_a_negative_word_as_large() {
+        let lt = |x, y| scalar(ScalarOp::Lt, U64, &[Val::I(x), Val::I(y)]).unwrap();
+        assert!(matches!(lt(-1, 2), Val::B(false)));
+        assert!(matches!(lt(1, 2), Val::B(true)));
+        let signed = scalar(
+            ScalarOp::Lt,
+            Ty::Int(IntTy {
+                bits: 64,
+                signed: true,
+            }),
+            &[Val::I(-1), Val::I(2)],
+        );
+        assert!(matches!(signed.unwrap(), Val::B(true)));
     }
 }
