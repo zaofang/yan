@@ -15,7 +15,10 @@
 //! `formal/YanCore`, decision #3045), so `yan check` and `yancore check` agree on Yan Core text:
 //! "still to be read" is "named by a later statement", a join point body counts as read later
 //! at every statement of its block and of the blocks within it, and in a loop body what runs
-//! before the view is made runs again before the next iteration makes it. A move is what [`own::consumed`] says a statement consumes, as drop elaboration
+//! before the view is made runs again before the next iteration makes it, while a loan the loop
+//! leaves in a variable is live from the body's start (#3143). A `jump k(args)` lends its
+//! arguments' borrows to `k`'s parameters, so what `k`'s body copies them into keeps the source
+//! (#3144). A move is what [`own::consumed`] says a statement consumes, as drop elaboration
 //! reads it. `yan-elab` checks the same rule on surface code, before lowering (#3005).
 //!
 //! The `from` rules (E414): `from` names `let` or `inout` parameters that hold data (an `inout` one
@@ -125,6 +128,10 @@ enum Src<'a> {
 /// `Fx::carried`: `carries` answers by statement and sorted carried set.
 type Carried<'a> = HashMap<(*const Stmt, Vec<&'a str>), Vec<&'a str>>;
 
+/// A join point `jp_carries` is following: the join point, the parameters it follows, and the
+/// parameters a `jump` back into it asked for that it does not follow yet.
+type JpVisit<'a> = (*const Stmt, Vec<&'a str>, Vec<&'a str>);
+
 struct Fx<'g, 'a> {
     g: &'g Globals<'a>,
     def: &'a FnDef,
@@ -139,6 +146,13 @@ struct Fx<'g, 'a> {
     ty: HashMap<&'a str, &'a Type>,
     /// Join point bodies' names, by block.
     jp_names: HashMap<*const Block, HashSet<&'a str>>,
+    /// The join points declared by the blocks `block_info` is in, innermost last.
+    jp_stack: Vec<Vec<&'a Stmt>>,
+    /// The join point each `jump` goes to, where one is in scope.
+    jump_to: HashMap<*const Stmt, &'a Stmt>,
+    /// The join point bodies `jp_carries` is following, each with the parameters it follows
+    /// and those a `jump` back into it asked for since (a join point that jumps to itself).
+    jp_visiting: RefCell<Vec<JpVisit<'a>>>,
     /// E402: where, the message and a later read of the view.
     broken: RefCell<Vec<(Span, String, Option<Span>)>>,
     errs414: Vec<(Span, String)>,
@@ -162,6 +176,9 @@ pub(crate) fn check(
         in_loop: Cell::new(0),
         ty: HashMap::new(),
         jp_names: HashMap::new(),
+        jp_stack: Vec::new(),
+        jump_to: HashMap::new(),
+        jp_visiting: RefCell::new(Vec::new()),
         broken: RefCell::new(Vec::new()),
         errs414: Vec::new(),
     };
@@ -258,7 +275,7 @@ fn jumps_out(b: &Block) -> Vec<&str> {
 
 /// A `par` whose branches jump to no join point outside them exports what its branches bind
 /// to the enclosing block (`parExports`), so their bindings are no boundary.
-fn par_exports(blocks: &[Block]) -> bool {
+pub(crate) fn par_exports(blocks: &[Block]) -> bool {
     blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 
@@ -366,6 +383,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         let mut all = Info::default();
         let mut at: Span2<'a> = HashMap::new();
         let mut jn = HashSet::new();
+        self.jp_stack.push(jps(b));
         for (i, s) in b.stmts.iter().enumerate() {
             let info = self.stmt_info(s);
             for &n in &info.names {
@@ -377,6 +395,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 jn.extend(self.blocks[&(body as *const Block)].keys().copied());
             }
         }
+        self.jp_stack.pop();
         self.blocks.insert(b, at);
         self.jp_names.insert(b, jn);
         all
@@ -464,7 +483,15 @@ impl<'g, 'a> Fx<'g, 'a> {
                 i.add(&self.block_info(body));
             }
             StmtKind::Break { value, .. } => i.names.extend(value.iter().filter_map(atom_name)),
-            StmtKind::Jump { args, .. } => i.names.extend(args.iter().filter_map(atom_name)),
+            StmtKind::Jump { name, args } => {
+                i.names.extend(args.iter().filter_map(atom_name));
+                // The join point of that name in the innermost block that declares one.
+                let to = (self.jp_stack.iter().rev().flatten())
+                    .find(|j| matches!(&j.kind, StmtKind::Jp { name: k, .. } if k == name));
+                if let Some(&to) = to {
+                    self.jump_to.insert(s, to);
+                }
+            }
             StmtKind::Ret(a) | StmtKind::Fail(a) | StmtKind::Yield(a) => {
                 i.names.extend(atom_name(a))
             }
@@ -603,7 +630,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         // Only a statement with blocks inside a loop is asked again, by the loop's fixed point;
         // anything else is asked once per carried set, so caching it would keep a set per
         // statement of a flat block.
-        if !has_blocks(s) || self.in_loop.get() == 0 {
+        // A join point body followed for a `jump` back into it gives a partial answer until its
+        // fixed point ends, so nothing is cached while one is followed.
+        if !has_blocks(s) || self.in_loop.get() == 0 || !self.jp_visiting.borrow().is_empty() {
             return self.carries_of(c, s);
         }
         // What `s` carries depends only on the names of `c` that `s` names, so they are the key:
@@ -702,6 +731,25 @@ impl<'g, 'a> Fx<'g, 'a> {
                     .flat_map(|b| self.carries_out(c, &[], own, &b.stmts))
                     .collect();
             }
+            StmtKind::Jump { args, .. } => {
+                // `jump k(args)` binds `k`'s parameters to its arguments and runs `k`'s body,
+                // which carries what it assigns from them to names it does not bind (#3144).
+                let Some(&jp) = self.jump_to.get(&(s as *const Stmt)) else {
+                    return Vec::new();
+                };
+                let StmtKind::Jp { params, body, .. } = &jp.kind else {
+                    return Vec::new();
+                };
+                let ps: Vec<&'a str> = params.iter().map(param_name).collect();
+                let from: Vec<&'a str> = (ps.iter().zip(args))
+                    .filter(|(_, a)| atom_name(a).is_some_and(|n| c.contains(&n)))
+                    .map(|(q, _)| *q)
+                    .collect();
+                if from.is_empty() {
+                    return Vec::new();
+                }
+                return self.jp_carries(jp, &ps, from, body);
+            }
             _ => return Vec::new(),
         };
         let mut from = self.borrow_srcs(r);
@@ -710,6 +758,45 @@ impl<'g, 'a> Fx<'g, 'a> {
             vec![w]
         } else {
             Vec::new()
+        }
+    }
+
+    /// What the body of the join point `jp`, with parameters `ps`, carries from the parameters
+    /// `from` to names it does not bind. A `jump` back into a body being followed asks for its
+    /// parameters there: the body is followed again with them until nothing new is asked, so a
+    /// join point that jumps to itself, which `yan check` accepts, is covered too.
+    fn jp_carries(
+        &self,
+        jp: &'a Stmt,
+        ps: &[&'a str],
+        from: Vec<&'a str>,
+        body: &'a Block,
+    ) -> Vec<&'a str> {
+        let key = jp as *const Stmt;
+        {
+            let mut v = self.jp_visiting.borrow_mut();
+            if let Some(e) = v.iter_mut().find(|e| e.0 == key) {
+                for q in from {
+                    if !e.1.contains(&q) && !e.2.contains(&q) {
+                        e.2.push(q);
+                    }
+                }
+                return Vec::new();
+            }
+            v.push((key, from.clone(), Vec::new()));
+        }
+        let mut cur = from;
+        loop {
+            let out = self.carries_out(&cur, ps, true, &body.stmts);
+            let mut v = self.jp_visiting.borrow_mut();
+            let e = v.last_mut().expect("this join point is followed");
+            if e.2.is_empty() {
+                v.pop();
+                return out;
+            }
+            let more = std::mem::take(&mut e.2);
+            e.1.extend(more);
+            cur = e.1.clone();
         }
     }
 
@@ -924,7 +1011,19 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
             StmtKind::Loop { body, .. } | StmtKind::ComptimeFor { body, .. } => {
-                self.bad_at(later, true, if wrap { pre } else { &none }, body)
+                self.bad_at(later, true, if wrap { pre } else { &none }, body);
+                // A loan the loop leaves in a variable reaches the top of the next iteration, so
+                // the body keeps its source from its start while the variable is still to be
+                // read (#3143, #3140).
+                let mut top = later.with(Part::Set(self.jp_set(body)));
+                if wrap {
+                    top.parts.extend(pre.parts.iter().copied());
+                }
+                for (w, y) in self.borrows(s) {
+                    if let Some(br) = self.keeps(&top, vec![w], y, body, 0) {
+                        self.report(y, w, br);
+                    }
+                }
             }
             StmtKind::Jp { body, .. }
             | StmtKind::With { body, .. }
@@ -1546,6 +1645,60 @@ fn eat(sink t: Str) -> Unit {
         // What a `par` exports is bound in the block around it, not past that block.
         assert!(!e402(&format!(
             "{head}if c {{\n    par {{\n        {{ let d: StrView = std.text.view(let y) }}\n    }}\n}}\n{tail}"
+        )));
+    }
+
+    #[test]
+    fn a_loan_a_loop_leaves_is_live_from_the_body_start() {
+        // #3143: the copy `d = a` at the top of the body reads the view the previous iteration
+        // left in `a`, so the write before `show(d)` is E402; #3140: the copy `d = v` is read
+        // by the next iteration after the write.
+        let head = "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\nvar a: StrView = w\nvar d: StrView = w\nvar i: i64 = 0\nloop 'l {\n    let c: bool = ge_i64(let i, let 2)\n    if c { break 'l }\n";
+        let tail = "    i = add_checked_i64(let i, let 1)\n}";
+        assert!(e402(&format!(
+            "{head}    d = a\n    y = \"bye\"\n    show(cap io, let d)\n    a = whole(let y)\n{tail}"
+        )));
+        assert!(e402(&format!(
+            "{head}    y = \"bye\"\n    show(cap io, let d)\n    let v: StrView = std.text.view(let y)\n    d = v\n{tail}"
+        )));
+        // Made in a branch of the body, or in a nested loop.
+        assert!(e402(&format!(
+            "{head}    d = a\n    y = \"bye\"\n    show(cap io, let d)\n    if c {{\n        a = whole(let y)\n    }}\n{tail}"
+        )));
+        assert!(e402(&format!(
+            "{head}    d = a\n    y = \"bye\"\n    show(cap io, let d)\n    loop 'm {{\n        a = whole(let y)\n        break 'm\n    }}\n{tail}"
+        )));
+        // A view the body binds ends with the iteration, and one left unread may be dropped.
+        assert!(!e402(&format!(
+            "{head}    y = \"bye\"\n    let v: StrView = std.text.view(let y)\n    show(cap io, let v)\n{tail}"
+        )));
+        assert!(!e402(&format!(
+            "{head}    show(cap io, let d)\n    d = whole(let y)\n{tail}\ny = \"bye\"\nstd.io.print(cap io, let y)"
+        )));
+    }
+
+    #[test]
+    fn a_jump_lends_its_arguments_borrows_to_the_join_points_parameters() {
+        // #3144: `d = p` in the join point copies the view `jump k(v)` passes.
+        let head = "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\nvar d: StrView = w\nlet c: bool = ge_i64(let 0, let 1)\n";
+        let tail = "y = \"bye\"\nshow(cap io, let d)";
+        assert!(e402(&format!(
+            "{head}jp k(let p: StrView) {{ d = p }}\nif c {{ let v: StrView = std.text.view(let y)\n       jump k(v) }} else {{ jump k(w) }}\n{tail}"
+        )));
+        // A view of the enclosing block, through a copy in the body, and a second parameter.
+        assert!(e402(&format!(
+            "{head}let v: StrView = std.text.view(let y)\njp k(let n: i64, let p: StrView) {{\n    let q: StrView = p\n    d = q\n}}\nif c {{ jump k(1, v) }} else {{ jump k(2, w) }}\n{tail}"
+        )));
+        // A join point that jumps to itself, which `yan check` accepts, carries through each pass.
+        assert!(e402(&format!(
+            "{head}var e: StrView = w\njp k(let p: StrView, let q: StrView) {{\n    d = q\n    if c {{ jump k(w, p) }}\n}}\nlet v: StrView = std.text.view(let y)\njump k(v, e)\n{tail}"
+        )));
+        // A parameter the body only reads, and an argument that is no view of `y`.
+        assert!(!e402(&format!(
+            "{head}jp k(let p: StrView) {{ show(cap io, let p) }}\nif c {{ let v: StrView = std.text.view(let y)\n       jump k(v) }} else {{ jump k(w) }}\n{tail}"
+        )));
+        assert!(!e402(&format!(
+            "{head}jp k(let p: StrView) {{ d = p }}\nif c {{ jump k(w) }} else {{ jump k(w) }}\n{tail}"
         )));
     }
 
