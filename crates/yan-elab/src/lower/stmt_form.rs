@@ -1,7 +1,16 @@
 use super::*;
 
 impl Lower<'_, '_, '_> {
+    /// Lowers `s`; the views its expressions make are found before it lowers, against the
+    /// borrows that stand before it, and checked after, beside what its calls report (E402).
     pub(super) fn stmt_inner(&mut self, s: &j::Stmt) -> R<()> {
+        let loans = self.statement_loans(s);
+        let r = self.stmt_lowered(s);
+        self.report_loans(loans);
+        r
+    }
+
+    fn stmt_lowered(&mut self, s: &j::Stmt) -> R<()> {
         use j::StmtKind as K;
         let at = s.span;
         if !self.open.is_empty() {
@@ -99,13 +108,20 @@ impl Lower<'_, '_, '_> {
                     });
                 }
                 let borrowed = self.borrowed_by(value, ty.as_ref());
+                let parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
                 match &target.kind {
-                    j::ExprKind::Name(n) => self.note_borrow(n, borrowed),
-                    _ => self.note_place_store(target, borrowed),
+                    j::ExprKind::Tuple(_) => self.note_unpack(parts),
+                    j::ExprKind::Name(n) => {
+                        if let Some(from) = &borrowed {
+                            self.leaves_through(n, from, value.span);
+                        }
+                        self.note_borrow(n, borrowed)
+                    }
+                    _ => self.note_place_store(target, borrowed, value.span),
                 }
             }
             K::Bind {
