@@ -250,6 +250,14 @@ const IO_TIMEOUT: Duration = Duration::from_secs(300);
 /// `root` when it has no `src/`, keyed by module path, then the black-box roots `tests/`,
 /// `examples/` and `benches/` keyed with the root's name leading (RFC 0084 D8).
 pub fn modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+    discover_modules(root, false)
+}
+
+pub(crate) fn confined_modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+    discover_modules(root, true)
+}
+
+fn discover_modules(root: &Path, confined: bool) -> Result<BTreeMap<String, PathBuf>, String> {
     let has_src = kind(&root.join("src")).is_ok_and(|ty| ty.is_dir());
     let base = if has_src {
         root.join("src")
@@ -257,10 +265,10 @@ pub fn modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
         root.to_path_buf()
     };
     let mut out = BTreeMap::new();
-    collect(root, &base, "", &mut out)?;
+    collect(root, &base, "", confined, &mut out)?;
     if has_src {
         for black_box in ["tests", "examples", "benches"] {
-            collect(root, &root.join(black_box), black_box, &mut out)?;
+            collect(root, &root.join(black_box), black_box, confined, &mut out)?;
         }
     }
     Ok(out)
@@ -270,6 +278,7 @@ fn collect(
     root: &Path,
     base: &Path,
     lead: &str,
+    confined: bool,
     out: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), String> {
     if !lead.is_empty() && !kind(base).is_ok_and(|ty| ty.is_dir()) {
@@ -277,16 +286,30 @@ fn collect(
     }
     let mut dirs = vec![base.to_path_buf()];
     while let Some(d) = dirs.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            if d == base && !lead.is_empty() {
+        let entries = if confined {
+            let rel = d.strip_prefix(root).expect("under the root");
+            yan_rt::beneath::list_regular_dir(root, rel)
+        } else {
+            std::fs::read_dir(&d)
+                .and_then(|entries| entries.map(|e| e.map(|e| e.file_name())).collect())
+        };
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(e)
+                if d == base
+                    && !lead.is_empty()
+                    && (!confined || e.kind() == std::io::ErrorKind::NotFound) =>
+            {
                 return Ok(());
             }
-            return Err(format!("{}: cannot read", d.display()));
+            Err(e) => return Err(format!("{}: {e}", d.display())),
         };
-        for e in entries {
-            let p = e.map_err(|e| e.to_string())?.path();
+        for entry in entries {
+            let p = d.join(entry);
             let ty = kind(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-            if ty.is_dir() {
+            // Discovery skips links (#3211), but under a served root a link stays listed so that
+            // listing or reading it is refused rather than silently skipped.
+            if ty.is_dir() || (confined && ty.is_symlink() && p.is_dir()) {
                 if p.file_name().is_some_and(|n| n != ".yir") {
                     dirs.push(p);
                 }
@@ -295,7 +318,7 @@ fn collect(
             let Some(ext) = p.extension().and_then(|e| e.to_str()) else {
                 continue;
             };
-            if !ty.is_file()
+            if !(ty.is_file() || confined)
                 || !matches!(ext, "yag" | "yn")
                 || p == root.join(format!("package.{ext}"))
             {
@@ -1072,14 +1095,20 @@ fn run_all(
     let mut updated = Vec::new();
     let fixtures = fixtures(root)?;
     let ceiling = crate::lock::manifest_at(root).and_then(|m| m.capabilities);
+    // A tool-supplied budget marks an MCP run; direct CLI tests keep their package lookup.
+    let confined = budget.is_some();
     let mut units = Vec::new();
-    for (name, file) in modules(root)? {
+    for (name, file) in discover_modules(root, confined)? {
         let shown = file
             .strip_prefix(root)
             .unwrap_or(&file)
             .display()
             .to_string();
-        let src = std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?;
+        let src = if confined {
+            yan_rt::beneath::read_source(root, &file)?
+        } else {
+            std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?
+        };
         let (text, mut exs) = examples::augment(&shown, &src, false);
         let (text, fenced, elsewhere) = examples::fences(
             &shown,
@@ -1130,6 +1159,9 @@ fn run_all(
             continue;
         }
         let mut db = Database::new(false, false);
+        if confined {
+            db = db.confined(root);
+        }
         for (id, why) in elsewhere
             .into_iter()
             .filter(|(id, _)| fuzz.is_none() && selected(id, filter))

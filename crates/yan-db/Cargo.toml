@@ -19,10 +19,14 @@ yan-diag.workspace = true
 yan-elab.workspace = true
 yan-hir.workspace = true
 yan-names.workspace = true
+yan-rt.workspace = true
 yan-std.workspace = true
 yan-surface.workspace = true
 yan-yn.workspace = true
 yan-yag.workspace = true
+
+[dev-dependencies]
+tempfile = "3.27"
 
 [lints]
 workspace = true

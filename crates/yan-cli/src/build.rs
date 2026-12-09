@@ -2,6 +2,7 @@
 //! `--verify` builds twice in separate roots and refuses any byte difference (19.5, E010).
 //! `--emit mir` writes the canonical MIR text (22.4) in place of the executable.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -44,33 +45,30 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     let Some(rt) = runtime_library() else {
         return tool_failure("libyan_rt.a not found beside the yan executable");
     };
-    let name = output.file_name().unwrap_or(output.as_os_str());
+    let Some(name) = output.file_name() else {
+        return tool_failure("expected an executable output filename");
+    };
     let build = |root: &Path| -> Result<Vec<u8>, String> {
         let object = yan_cg_cranelift::compile_object_debug_in(&program, &source, &|item| {
             yan_db::file_of_item(&files, item).map(Path::to_path_buf)
         })
         .map_err(|what| format!("not supported yet: {what}"))?;
-        let exe = root.join(name);
+        let bin = root.join("bin");
+        std::fs::create_dir(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
+        let exe = bin.join(name);
         link(&object, &rt, root, &exe)?;
         std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))
     };
-    let roots: Vec<PathBuf> = ["a", "b"]
-        .iter()
-        .take(if verify { 2 } else { 1 })
-        .map(|r| std::env::temp_dir().join(format!("yan-build-{}-{r}", std::process::id())))
-        .collect();
-    let built: Result<Vec<Vec<u8>>, String> = roots
-        .iter()
-        .map(|root| {
-            std::fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
-            build(
-                &root
-                    .canonicalize()
-                    .map_err(|e| format!("{}: {e}", root.display()))?,
-            )
+    let built: Result<Vec<Vec<u8>>, String> = (0..if verify { 2 } else { 1 })
+        .map(|_| {
+            let dir = scratch()?;
+            let root = dir
+                .path()
+                .canonicalize()
+                .map_err(|e| format!("{}: {e}", dir.path().display()))?;
+            build(&root)
         })
         .collect();
-    roots.iter().for_each(|r| drop(std::fs::remove_dir_all(r)));
     let built = match built {
         Ok(b) => b,
         Err(msg) => return tool_failure(&msg),
@@ -98,6 +96,10 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         return tool_failure(&format!("{}: {e}", output.display()));
     }
     ExitCode::SUCCESS
+}
+
+fn scratch() -> Result<tempfile::TempDir, String> {
+    crate::scratch::private("yan-build-").map_err(|e| format!("build scratch: {e}"))
 }
 
 fn first_difference(a: &[u8], b: &[u8]) -> Option<usize> {
@@ -129,9 +131,14 @@ fn runtime_library() -> Option<PathBuf> {
 /// On macOS the debug map records object paths; `-oso_prefix` strips the root from them.
 fn link(object: &[u8], rt: &Path, root: &Path, exe: &Path) -> Result<(), String> {
     let o = root.join("program.o");
-    std::fs::write(&o, object).map_err(|e| format!("{}: {e}", o.display()))?;
+    std::fs::File::create_new(&o)
+        .and_then(|mut f| f.write_all(object))
+        .map_err(|e| format!("{}: {e}", o.display()))?;
+    // The linker owns this output, within the private workspace.
+    std::fs::File::create_new(exe).map_err(|e| format!("{}: {e}", exe.display()))?;
     let mut cc = Command::new("cc");
     cc.current_dir(root)
+        .env("TMPDIR", root)
         .arg("program.o")
         .arg(rt)
         .args(["-lpthread", "-ldl", "-lm", "-o"])
@@ -152,6 +159,22 @@ fn link(object: &[u8], rt: &Path, root: &Path, exe: &Path) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::first_difference;
+
+    #[cfg(unix)]
+    #[test]
+    fn native_build_scratch_is_fresh_and_private() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let first = super::scratch().unwrap();
+        let second = super::scratch().unwrap();
+        assert_ne!(first.path(), second.path());
+        assert_eq!(
+            first.path().metadata().unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let mut entries = first.path().read_dir().unwrap();
+        assert!(entries.next().is_none());
+    }
 
     #[test]
     fn first_difference_finds_content_and_length_changes() {

@@ -36,6 +36,7 @@ mod registry;
 mod review;
 mod schema;
 mod schema_footer;
+mod scratch;
 mod semver;
 mod serve;
 mod sig;

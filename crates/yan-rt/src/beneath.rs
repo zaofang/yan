@@ -146,11 +146,9 @@ mod unix {
 
     pub fn list_regular_dir(root: &Path, path: &Path) -> io::Result<Vec<std::ffi::OsString>> {
         use std::os::unix::ffi::OsStringExt;
-        let entries = (|| {
-            let (parent, name) = artifact_parent(root, path, false)?;
-            let dir = open_at(&parent, &name, libc::O_DIRECTORY | libc::O_NOFOLLOW)?;
-            super::names(dir)
-        })();
+        // `path` itself is the parent of a placeholder leaf, so the root lists too.
+        let entries =
+            artifact_parent(root, &path.join("_"), false).and_then(|(dir, _)| super::names(dir));
         match entries {
             Ok(names) => Ok(names
                 .into_iter()
@@ -175,7 +173,16 @@ mod unix {
     }
 
     pub fn open_artifact(root: &Path, path: &Path, append: bool) -> io::Result<File> {
-        let (parent, name) = artifact_parent(root, path, true)?;
+        open_output(root, path, append, true)
+    }
+
+    pub fn open_output(
+        root: &Path,
+        path: &Path,
+        append: bool,
+        create_parents: bool,
+    ) -> io::Result<File> {
+        let (parent, name) = artifact_parent(root, path, create_parents)?;
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_NONBLOCK;
         let flags = if append {
             flags | libc::O_APPEND
@@ -244,6 +251,16 @@ mod unix {
                 Ok((OsString::from_vec(name), kind))
             })
             .collect()
+    }
+
+    pub fn create_file(root: &Path, path: &Path, create_parents: bool) -> io::Result<File> {
+        let (parent, name) = artifact_parent(root, path, create_parents)?;
+        open_at(
+            &parent,
+            &name,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW,
+        )
+        .map(File::from)
     }
 
     pub fn remove_artifact(root: &Path, path: &Path) -> io::Result<()> {
@@ -437,6 +454,22 @@ pub fn list_confined(_: &str, _: &[&[u8]], _: usize) -> Result<Vec<Vec<u8>>, Str
     Err("no host fs handler".to_owned())
 }
 
+/// Reads a regular text file relative to `root` without following symlinks: the same check as
+/// [`read_artifact`], decoded as UTF-8.
+pub fn read_file(root: &Path, path: &Path) -> std::io::Result<String> {
+    read_artifact(root, path).and_then(|bytes| {
+        String::from_utf8(bytes)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    })
+}
+
+/// Reads a regular file relative to the selected root, without following symlinks.
+pub fn read_source(root: &Path, file: &Path) -> Result<String, String> {
+    file.strip_prefix(root)
+        .map_err(|_| format!("{}: outside {}", file.display(), root.display()))
+        .and_then(|path| read_file(root, path).map_err(|e| format!("{}: {e}", file.display())))
+}
+
 /// The kind of a directory entry returned by [`list_artifacts`].
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum ArtifactKind {
@@ -451,6 +484,9 @@ pub use unix::list_artifacts;
 #[cfg(unix)]
 pub use unix::read_artifact;
 
+#[cfg(unix)]
+pub use unix::{create_file, open_output};
+
 #[cfg(not(unix))]
 pub fn list_artifacts(
     _: &Path,
@@ -464,6 +500,16 @@ pub fn read_artifact(_: &Path, _: &Path) -> std::io::Result<Vec<u8>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
+#[cfg(not(unix))]
+pub fn create_file(_: &Path, _: &Path, _: bool) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(unix))]
+pub fn open_output(_: &Path, _: &Path, _: bool, _: bool) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 /// Open a regular file without following symlinks below the selected root.
 #[cfg(unix)]
 pub use unix::open_regular;
@@ -473,7 +519,8 @@ pub fn open_regular(_: &Path, _: &Path) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-/// List a seed directory without following symlinks below its root.
+/// List a directory (the root itself for an empty path) without following symlinks below the
+/// root; a missing directory lists as empty.
 #[cfg(unix)]
 pub use unix::list_regular_dir;
 
