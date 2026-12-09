@@ -1332,6 +1332,23 @@ mod tests {
     use crate::lexer::{LexPart, Tok, lex};
 
     #[test]
+    fn raw_fallback_interpolation_hint_requires_a_choice() {
+        let value = "\t${name}";
+        let text = str_lit(&StrLit {
+            kind: StrKind::Raw,
+            parts: vec![StrPart::Text(value.into())],
+        });
+        let (lexed, diags) = lex("t.yn", &text);
+        let Tok::Str(lit) = &lexed.tokens[0].tok else {
+            panic!("expected string");
+        };
+        assert_eq!(lit.parts, [LexPart::Text(value.into())]);
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "W854");
+        assert_eq!(diags[0].fixes[0]["applicability"], "choice");
+    }
+
+    #[test]
     fn raw_string_prints_as_one_literal_with_the_same_value() {
         for (parts, kind) in [
             (&["a\\"][..], StrKind::Raw),

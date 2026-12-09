@@ -29,7 +29,16 @@ os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
 RUNTIME_PATHS = """
 import json, sys, sysconfig
 from pathlib import Path
-paths = [sys.executable, str(Path(sys.prefix) / "pyvenv.cfg")]
+paths = [sys.executable]
+# Before 3.14, -S leaves sys.prefix pointing at the base interpreter in a venv.
+exe = Path(sys.executable)
+for root in (exe.parent, exe.parent.parent):
+    cfg = root / "pyvenv.cfg"
+    if cfg.is_file():
+        paths.append(str(cfg))
+        venv = sysconfig.get_paths(scheme="venv", vars={"base": str(root), "platbase": str(root)})
+        paths.extend(venv[key] for key in ("purelib", "platlib"))
+        break
 paths += [sysconfig.get_path(key) for key in ("stdlib", "purelib", "platlib")]
 for key in ("LDLIBRARY", "INSTSONAME"):
     if name := sysconfig.get_config_var(key):
@@ -55,6 +64,10 @@ def runtime_paths(python: str) -> tuple[Path, ...]:
     return tuple(sorted((p for p in paths if p.exists()), key=lambda p: (len(p.parts), p)))
 
 
+class OutputOverflow(RuntimeError):
+    """The attempt failed; neither stream can be used as a checker result."""
+
+
 def collect(process: subprocess.Popen, timeout: float) -> tuple[int, str, str]:
     deadline = time.monotonic() + timeout
     output = [bytearray(), bytearray()]
@@ -72,7 +85,7 @@ def collect(process: subprocess.Popen, timeout: float) -> tuple[int, str, str]:
                     selector.unregister(key.fd)
                 elif len(data) + len(chunk) > OUTPUT_LIMIT:
                     stream = ("stdout", "stderr")[key.data]
-                    raise RuntimeError(f"Python worker {stream} exceeded {OUTPUT_LIMIT} bytes")
+                    raise OutputOverflow(f"Python worker {stream} exceeded {OUTPUT_LIMIT} bytes")
                 else:
                     data.extend(chunk)
     code = process.wait(timeout=max(0, deadline - time.monotonic()))
