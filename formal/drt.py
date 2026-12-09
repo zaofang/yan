@@ -364,26 +364,23 @@ loop 'l {
 ]
 
 
-# Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133):
-# a copy out of a branch, which E402 misses too (#3132), a `match` binding of a view, and a view a
-# call returns assigned to an `inout` parameter in a branch. `copy_in_use` (above) is another.
-KEEPD = """\
-fn keepd(cap io: Io, inout d: StrView) -> Unit {
-    var y: Str = "hello"
-    let c: bool = true
-    if c {
-        let v: StrView = std.text.view(let y)
-        d = pick(let v, let v, let c)
-    }
-    y = "bye"
-    show(cap io, let d)
-    ret ()
+# Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
+# `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch,
+# which E402 misses too (#3132), a `match` binding of a view, a view a call returns assigned to an
+# `inout` parameter, and a view a fallible call returns through `?` and through `try`.
+# `copy_in_use` (above) is another. Each entry is (name, extra functions, body of `main`).
+PICKF = """\
+record Bad { code: i64 }
+
+fn pickf(let s: StrView) -> StrView from s fail Bad {
+    ret s
 }
 """
 
 NOT_CLEAN = [
     (
         "copy_out_of_branch",
+        "",
         """var y: Str = "hello"
 let z: Str = "zz"
 let w: StrView = std.text.view(let z)
@@ -398,6 +395,19 @@ show(cap io, let d)""",
     ),
     (
         "assign_view_call",
+        """\
+fn keepd(cap io: Io, inout d: StrView) -> Unit {
+    var y: Str = "hello"
+    let c: bool = true
+    if c {
+        let v: StrView = std.text.view(let y)
+        d = pick(let v, let v, let c)
+    }
+    y = "bye"
+    show(cap io, let d)
+    ret ()
+}
+""",
         """let z: Str = "zz"
 let w: StrView = std.text.view(let z)
 var d: StrView = w
@@ -405,6 +415,7 @@ keepd(cap io, inout d)""",
     ),
     (
         "match_copy",
+        "",
         """var y: Str = "hello"
 let v: StrView = std.text.view(let y)
 match v {
@@ -414,14 +425,47 @@ match v {
     }
 }""",
     ),
+    (
+        "prop_copy",
+        PICKF
+        + """
+fn propc(cap io: Io) -> Unit fail Bad {
+    var y: Str = "hello"
+    let v: StrView = std.text.view(let y)
+    let w: StrView = pickf(let v)?
+    y = "bye"
+    show(cap io, let w)
+    ret ()
+}
+""",
+        """let r: Result[Unit, Bad] = try propc(cap io)""",
+    ),
+    (
+        "try_copy",
+        PICKF,
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+let r: Result[StrView, Bad] = try pickf(let v)
+y = "bye"
+jp k() { ret () }
+match r {
+    Ok { value: w } => {
+        show(cap io, let w)
+        jump k()
+    }
+    Err { error: e } => { jump k() }
+}""",
+    ),
 ]
 
 
-def probe(d: Path, name: str, body: str) -> Path:
+def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
     f = d / f"borrow_{name}.yir"
     main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
-    fns = BORROW_FNS + ("\n" + KEEPD if "keepd(" in body else "")
-    f.write_text(f"module drt.{name}\n\n{fns}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n")
+    extra = "\n" + fns if fns else ""
+    f.write_text(
+        f"module drt.{name}\n\n{BORROW_FNS}{extra}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n"
+    )
     return f
 
 
@@ -460,7 +504,7 @@ def clean_check(d: Path, yancore: str) -> int:
         for name, bad, body in BORROW
         if not bad and "loop '" not in body
     ]
-    want += [(probe(d, name, body), 1) for name, body in NOT_CLEAN]
+    want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
     wrong = 0
     for f, rc in want:

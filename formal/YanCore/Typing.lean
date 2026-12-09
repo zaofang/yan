@@ -964,63 +964,100 @@ def Fn.cleanStrict (p : Prog) (f : Fn) : Bool :=
 /-- The rule up to #3043. -/
 def Module.cleanStrict (m : Module) : Bool := m.fns.all (·.cleanStrict (Prog.ofModule m))
 
-/-- A right-hand side that copies a value naming one of `V`. A call makes no copy: a view it
-returns is a view `let` (`Stmt.vlets`). -/
-def Rhs.copies (V : List String) : Rhs → Bool
-  | .call _ | .prop _ | .try_ _ => false
-  | r => (Rhs.names r).any (· ∈ V)
+mutual
+/-- A type that holds no view: a scalar, `Str`, `Unit`, a capability, or `Option` or `Result` of
+such types. Any other type, a record or sum of the module included, may hold one. -/
+def Ty.viewFree : Ty → Bool
+  | .named t args =>
+    (((intRange t).isSome || t == "f64" || t == "bool" || t == "Str" || t == "Unit" || isCapTy t) &&
+      args.isEmpty) || ((t == "Option" || t == "Result") && Ty.viewFreeAll args)
 
-/-- A call that may copy one of `V` where the caller can read it: into a closure it passes, or into
-a variable it writes. -/
-def Call.copies (V : List String) (c : Call) : Bool :=
-  c.args.any (fun | .clos _ caps => caps.any (·.2 ∈ V) | _ => false) ||
-    ((Call.names c).any (· ∈ V) && !(c.args.flatMap Arg.writes).isEmpty)
+def Ty.viewFreeAll : List Ty → Bool
+  | [] => true
+  | a :: as => Ty.viewFree a && Ty.viewFreeAll as
+end
 
-/-- A call that may copy one of `V`: one `Call.copies` names, or a call through a variable passed
-one of `V`, whose result may be a view of it (only a direct call's `from` clause says it is not). -/
-def Rhs.callCopies (V : List String) : Rhs → Bool
-  | .call c | .prop c | .try_ c => Call.copies V c || (c.viaVar && (Call.names c).any (· ∈ V))
+mutual
+/-- The variables a statement binds, with the type it gives each where it gives one. -/
+def Stmt.binds : Stmt → List (String × Option Ty)
+  | .let_ _ (.bind x) ty _ => [(x, some ty)]
+  | .let_ _ pat _ _ => (Pat.names pat).map (·, none)
+  | .if_ _ t e => Block.binds t ++ Block.binds e
+  | .match_ _ arms => Stmt.bindsArms arms
+  | .loop _ b => Block.binds b
+  | .jp _ ps b => ps.map (fun q => (q.1, some q.2)) ++ Block.binds b
+  | .par bs => Stmt.bindsBranches bs
+  | _ => []
+
+def Block.binds : Block → List (String × Option Ty)
+  | [] => []
+  | s :: ss => Stmt.binds s ++ Block.binds ss
+
+def Stmt.bindsArms : List (Pat × Block) → List (String × Option Ty)
+  | [] => []
+  | (q, b) :: rest => (Pat.names q).map (·, none) ++ Block.binds b ++ Stmt.bindsArms rest
+
+def Stmt.bindsBranches : List Block → List (String × Option Ty)
+  | [] => []
+  | b :: bs => Block.binds b ++ Stmt.bindsBranches bs
+end
+
+/-- `x` holds no view in `f`: `f` binds it, and every binding of it, a parameter, a `let` or a
+join point parameter, gives it a view-free type. -/
+def Fn.viewFreeVar (f : Fn) (x : String) : Bool :=
+  let bs := f.params.map (fun q => (q.name, some q.ty)) ++ Block.binds f.body
+  bs.any (·.1 == x) && bs.all fun (y, t) => y != x || (t.map Ty.viewFree).getD false
+
+/-- An argument that may copy a variable that can hold a view: a closure capturing one, or one
+passed `inout`, where the callee may store a view. -/
+def Arg.mayCopy (vf : String → Bool) : Arg → Bool
+  | .clos _ caps => caps.any fun c => !vf c.2
+  | a => a.inoutVar?.any fun x => !vf x
+
+def Rhs.mayCopy (vf : String → Bool) : Rhs → Bool
+  | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf)
+  | .closure _ caps => caps.any fun c => !vf c.2
   | _ => false
 
 mutual
-/-- The statement may copy one of `V` into another variable: by a `let` or assignment of it, a
-`match` on it, a `jump` or `break` that passes it, or a call that may store it. An assignment of a
-call that makes a view (`Rhs.viewSrcs`) stores a view where no view `let` tracks it, so it counts
-as a copy too. -/
-def Stmt.copies (p : Prog) (V : List String) : Stmt → Bool
-  | .let_ _ _ _ r => Rhs.copies V r || Rhs.callCopies V r
-  | .assign _ r => Rhs.copies V r || Rhs.callCopies V r || !(Rhs.viewSrcs p r).isEmpty
-  | .assert r | .rhs r => Rhs.callCopies V r
-  | .if_ _ t e => Block.copies p V t || Block.copies p V e
-  | .match_ a arms => (Atom.names a).any (· ∈ V) || Stmt.copiesArms p V arms
-  | .loop _ b | .jp _ _ b => Block.copies p V b
-  | .jump _ as => (as.flatMap Atom.names).any (· ∈ V)
-  | .break_ _ v => ((v.map Atom.names).getD []).any (· ∈ V)
-  | .become c => Call.copies V c
-  | .par bs => Stmt.copiesBranches p V bs
+/-- The statement may copy a view into a variable `Block.vsrcOk` does not follow (`vf` says which
+variables hold no view). It decides by type, not by the form of the right-hand side: a `let` of
+a type that may hold a view, other than a view `let` `Stmt.vlets` tracks; an assignment to, or
+an `inout` argument of, a variable that may hold one; a `match` or `break` of one; a join point
+parameter of such a type; or a closure capturing one. -/
+def Stmt.copies (p : Prog) (vf : String → Bool) : Stmt → Bool
+  | .let_ _ pat ty r =>
+    !(ty.viewFree || match pat with | .bind _ => !(Rhs.viewSrcs p r).isEmpty | _ => false) ||
+      Rhs.mayCopy vf r
+  | .assign pl r => !vf pl.root || Rhs.mayCopy vf r
+  | .assert r | .rhs r => Rhs.mayCopy vf r
+  | .if_ _ t e => Block.copies p vf t || Block.copies p vf e
+  | .match_ a arms => (Atom.names a).any (!vf ·) || Stmt.copiesArms p vf arms
+  | .loop _ b => Block.copies p vf b
+  | .jp _ ps b => ps.any (!·.2.viewFree) || Block.copies p vf b
+  | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
+  | .become c => c.args.any (Arg.mayCopy vf)
+  | .par bs => Stmt.copiesBranches p vf bs
   | _ => false
 
-def Block.copies (p : Prog) (V : List String) : Block → Bool
+def Block.copies (p : Prog) (vf : String → Bool) : Block → Bool
   | [] => false
-  | s :: ss => Stmt.copies p V s || Block.copies p V ss
+  | s :: ss => Stmt.copies p vf s || Block.copies p vf ss
 
-def Stmt.copiesArms (p : Prog) (V : List String) : List (Pat × Block) → Bool
+def Stmt.copiesArms (p : Prog) (vf : String → Bool) : List (Pat × Block) → Bool
   | [] => false
-  | (_, b) :: rest => Block.copies p V b || Stmt.copiesArms p V rest
+  | (_, b) :: rest => Block.copies p vf b || Stmt.copiesArms p vf rest
 
-def Stmt.copiesBranches (p : Prog) (V : List String) : List Block → Bool
+def Stmt.copiesBranches (p : Prog) (vf : String → Bool) : List Block → Bool
   | [] => false
-  | b :: bs => Block.copies p V b || Stmt.copiesBranches p V bs
+  | b :: bs => Block.copies p vf b || Stmt.copiesBranches p vf bs
 end
 
-/-- `f` may copy a view: one its body makes or a parameter of view type. `YanCore.Ref` reads a
-copy of a view as the string it held (only a view `let` records an entry), while 4.5 has the copy
-borrow what the view borrows, so `Block.vsrcOk` does not follow copies, and a function that may
-make one keeps the strict rule (`Fn.cleanStrict`, #3133) until a copy carries the entry
-(#3134). -/
-def Fn.copiesView (p : Prog) (f : Fn) : Bool :=
-  Block.copies p (vkeys (Block.vlets p f.body) ++
-    (f.params.filter (·.ty == tyName "StrView")).map (·.name)) f.body
+/-- `f` may copy a view (`Stmt.copies`). `YanCore.Ref` reads a copy of a view as the string it
+held (only a view `let` records an entry), while 4.5 has the copy borrow what the view borrows,
+so `Block.vsrcOk` does not follow copies, and a function that may make one keeps the strict rule
+(`Fn.cleanStrict`, #3133) until a copy carries the entry (#3134). -/
+def Fn.copiesView (p : Prog) (f : Fn) : Bool := Block.copies p f.viewFreeVar f.body
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
