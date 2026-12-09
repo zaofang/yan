@@ -367,7 +367,8 @@ loop 'l {
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
 # `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch,
 # which E402 misses too (#3132), a `match` binding of a view, a view a call returns assigned to an
-# `inout` parameter, and a view a fallible call returns through `?` and through `try`.
+# `inout` parameter, a view a fallible call returns through `?` and through `try`, and a view in a
+# module's own sum named `Option`, which is not the std one.
 # `copy_in_use` (above) is another. Each entry is (name, extra functions, body of `main`).
 PICKF = """\
 record Bad { code: i64 }
@@ -439,6 +440,21 @@ fn propc(cap io: Io) -> Unit fail Bad {
 }
 """,
         """let r: Result[Unit, Bad] = try propc(cap io)""",
+    ),
+    (
+        "user_option",
+        "sum Option { Box { value: StrView } }\n",
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+let box: Option = Box { value: v }
+y = "bye"
+jp k() { ret () }
+match box {
+    Box { value: w } => {
+        show(cap io, let w)
+        jump k()
+    }
+}""",
     ),
     (
         "try_copy",

@@ -964,18 +964,24 @@ def Fn.cleanStrict (p : Prog) (f : Fn) : Bool :=
 /-- The rule up to #3043. -/
 def Module.cleanStrict (m : Module) : Bool := m.fns.all (·.cleanStrict (Prog.ofModule m))
 
-mutual
-/-- A type that holds no view: a scalar, `Str`, `Unit`, a capability, or `Option` or `Result` of
-such types. Any other type, a record or sum of the module included, may hold one. -/
-def Ty.viewFree : Ty → Bool
-  | .named t args =>
-    (((intRange t).isSome || t == "f64" || t == "bool" || t == "Str" || t == "Unit" || isCapTy t) &&
-      args.isEmpty) || ((t == "Option" || t == "Result") && Ty.viewFreeAll args)
+/-- A type that holds no view: a scalar, `Str`, `Unit`, a capability, or the std `Option [a]` or
+`Result [a, e]` (`std` says the module has not declared its own) of such types. Any other type, a
+record or sum of the module included, may hold one. -/
+def Ty.viewFree (std : String → Bool) : Ty → Bool
+  | .named t [] => (intRange t).isSome || t == "f64" || t == "bool" || t == "Str" || t == "Unit" || isCapTy t
+  | .named "Option" [a] => std "Option" && Ty.viewFree std a
+  | .named "Result" [a, e] => std "Result" && Ty.viewFree std a && Ty.viewFree std e
+  | _ => false
 
-def Ty.viewFreeAll : List Ty → Bool
-  | [] => true
-  | a :: as => Ty.viewFree a && Ty.viewFreeAll as
-end
+/-- The module's `Option` and `Result` are the std ones: `Option` has only the std variants
+`Some { value: T }` and `None` (the parser adds them unless the module declares its own), and no
+shape is a variant of a sum `Result` (`Ok` and `Err` are built in). -/
+def Module.stdSum (m : Module) (t : String) : Bool :=
+  if t == "Option" then
+    (m.shapes.filter (·.sum == some "Option")).all fun sh =>
+      (sh.name == "Some" && match sh.fields with | [("value", .named "T" [])] => true | _ => false) ||
+        (sh.name == "None" && sh.fields.isEmpty)
+  else t == "Result" && !m.shapes.any (·.sum == some "Result")
 
 mutual
 /-- The variables a statement binds, with the type it gives each where it gives one. -/
@@ -1004,9 +1010,9 @@ end
 
 /-- `x` holds no view in `f`: `f` binds it, and every binding of it, a parameter, a `let` or a
 join point parameter, gives it a view-free type. -/
-def Fn.viewFreeVar (f : Fn) (x : String) : Bool :=
+def Fn.viewFreeVar (std : String → Bool) (f : Fn) (x : String) : Bool :=
   let bs := f.params.map (fun q => (q.name, some q.ty)) ++ Block.binds f.body
-  bs.any (·.1 == x) && bs.all fun (y, t) => y != x || (t.map Ty.viewFree).getD false
+  bs.any (·.1 == x) && bs.all fun (y, t) => y != x || (t.map (Ty.viewFree std)).getD false
 
 /-- An argument that may copy a variable that can hold a view: a closure capturing one, or one
 passed `inout`, where the callee may store a view. -/
@@ -1025,39 +1031,40 @@ variables hold no view). It decides by type, not by the form of the right-hand s
 a type that may hold a view, other than a view `let` `Stmt.vlets` tracks; an assignment to, or
 an `inout` argument of, a variable that may hold one; a `match` or `break` of one; a join point
 parameter of such a type; or a closure capturing one. -/
-def Stmt.copies (p : Prog) (vf : String → Bool) : Stmt → Bool
+def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
   | .let_ _ pat ty r =>
-    !(ty.viewFree || match pat with | .bind _ => !(Rhs.viewSrcs p r).isEmpty | _ => false) ||
+    !(ty.viewFree std || match pat with | .bind _ => !(Rhs.viewSrcs p r).isEmpty | _ => false) ||
       Rhs.mayCopy vf r
   | .assign pl r => !vf pl.root || Rhs.mayCopy vf r
   | .assert r | .rhs r => Rhs.mayCopy vf r
-  | .if_ _ t e => Block.copies p vf t || Block.copies p vf e
-  | .match_ a arms => (Atom.names a).any (!vf ·) || Stmt.copiesArms p vf arms
-  | .loop _ b => Block.copies p vf b
-  | .jp _ ps b => ps.any (!·.2.viewFree) || Block.copies p vf b
+  | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
+  | .match_ a arms => (Atom.names a).any (!vf ·) || Stmt.copiesArms p std vf arms
+  | .loop _ b => Block.copies p std vf b
+  | .jp _ ps b => ps.any (!·.2.viewFree std) || Block.copies p std vf b
   | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
   | .become c => c.args.any (Arg.mayCopy vf)
-  | .par bs => Stmt.copiesBranches p vf bs
+  | .par bs => Stmt.copiesBranches p std vf bs
   | _ => false
 
-def Block.copies (p : Prog) (vf : String → Bool) : Block → Bool
+def Block.copies (p : Prog) (std vf : String → Bool) : Block → Bool
   | [] => false
-  | s :: ss => Stmt.copies p vf s || Block.copies p vf ss
+  | s :: ss => Stmt.copies p std vf s || Block.copies p std vf ss
 
-def Stmt.copiesArms (p : Prog) (vf : String → Bool) : List (Pat × Block) → Bool
+def Stmt.copiesArms (p : Prog) (std vf : String → Bool) : List (Pat × Block) → Bool
   | [] => false
-  | (_, b) :: rest => Block.copies p vf b || Stmt.copiesArms p vf rest
+  | (_, b) :: rest => Block.copies p std vf b || Stmt.copiesArms p std vf rest
 
-def Stmt.copiesBranches (p : Prog) (vf : String → Bool) : List Block → Bool
+def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → Bool
   | [] => false
-  | b :: bs => Block.copies p vf b || Stmt.copiesBranches p vf bs
+  | b :: bs => Block.copies p std vf b || Stmt.copiesBranches p std vf bs
 end
 
 /-- `f` may copy a view (`Stmt.copies`). `YanCore.Ref` reads a copy of a view as the string it
 held (only a view `let` records an entry), while 4.5 has the copy borrow what the view borrows,
 so `Block.vsrcOk` does not follow copies, and a function that may make one keeps the strict rule
 (`Fn.cleanStrict`, #3133) until a copy carries the entry (#3134). -/
-def Fn.copiesView (p : Prog) (f : Fn) : Bool := Block.copies p f.viewFreeVar f.body
+def Fn.copiesView (p : Prog) (std : String → Bool) (f : Fn) : Bool :=
+  Block.copies p std (f.viewFreeVar std) f.body
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
@@ -1083,7 +1090,7 @@ a function of the module, and its by-reference captures are named once among the
 arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
 def Module.clean (m : Module) : Bool :=
   let p := Prog.ofModule m
-  m.fns.all fun f => f.clean p && (!f.copiesView p || f.cleanStrict p)
+  m.fns.all fun f => f.clean p && (!f.copiesView p m.stdSum || f.cleanStrict p)
 
 /-! ### The caller's borrow (4.5 with 4.3)
 
