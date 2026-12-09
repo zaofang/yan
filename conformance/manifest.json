@@ -2069,6 +2069,64 @@
    ]
   },
   {
+   "path": "yag/fail/contracts/e200_ex_unresolved_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R210"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 7,
+     "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/contracts/e201_ex_literal_does_not_fit.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "14.2"
+   ],
+   "rows": [
+    "R210"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/contracts/e405_ex_ampersand_not_var.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R210"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E405",
+     "line": 7,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yag/fail/contracts/e601_pub_without_ex.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -18871,6 +18929,45 @@
      "code": "E716",
      "line": 8,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/contracts/e201_ex_literal_does_not_fit.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "14.2"
+   ],
+   "rows": [
+    "R210"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 6
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/contracts/e201_ex_not_bool.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R210"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 6
     }
    ]
   },
