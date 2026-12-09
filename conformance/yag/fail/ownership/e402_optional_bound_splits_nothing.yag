@@ -1,0 +1,14 @@
+# spec: 4.3, 4.5
+# rows: R2, R1411
+# note: with `k: int | None`, `m[:k]` and `m[k:]` both cover all of `m` when `k` is `None`, so the two MutViews overlap (#3079)
+# expect: E402 at 9:25
+def both(a: MutView[int], b: MutView[int]) -> int:
+    return len(a) + len(b)
+
+def f(m: MutView[int], k: int | None) -> int:
+    return both(&m[:k], &m[k:])
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    n = f(&xs, None)
+    print(f"{n} {xs}")

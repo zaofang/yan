@@ -1,0 +1,15 @@
+# spec: 4.5, 4.6
+# rows: R2, R1411
+# note: `a` views the outer list `xs`; the lambda parameter `xs` is another value, so passing both is no overlap (#3170)
+
+def tail(m: MutView[int]) -> MutView[int] from m:
+    return m[1:]
+
+def both(a: MutView[int], b: MutView[int]) -> int:
+    return len(a) + len(b)
+
+def f(ys: MutView[int]) -> int:
+    xs = [1, 2, 3]
+    a = tail(&xs)
+    cb: Callable[[MutView[int]], int] = lambda xs: both(a, xs)
+    return cb(ys)

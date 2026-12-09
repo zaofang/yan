@@ -1,0 +1,19 @@
+# spec: 4.3, 4.5
+# rows: R2, R1411
+# note: a call between two MutView slices of one source changes the shared bound `j`, so `m[:j]` and `m[j:]` overlap (#3079)
+# expect: E402 at 14:47
+def reset(var k: int) -> int:
+    k = 0
+    return k
+
+def use_views(a: MutView[int], z: int, b: MutView[int]) -> int:
+    return len(a) + len(b) + z
+
+def split(m: MutView[int], k: int) -> int:
+    j = k
+    return use_views(a=&m[:j], z=reset(&j), b=&m[j:])
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    n = split(&xs, 2)
+    print(f"{n} {xs}")
