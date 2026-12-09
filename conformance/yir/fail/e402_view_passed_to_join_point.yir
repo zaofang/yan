@@ -1,0 +1,29 @@
+-- spec: 4.5, 4.3
+-- rows: R2
+-- note: `jump k(v)` passes a view to the join point's parameter, which its body copies into an outer variable; assigning the source while the copy is read later dropped it under the copy, and native code read freed memory (#3144)
+-- expect: E402 at 24:5
+
+module conf.e402_view_passed_to_join_point
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let z: Str = "zz"
+    let w: StrView = std.text.view(let z)
+    var d: StrView = w
+    jp k(let p: StrView) { d = p }
+    let c: bool = ge_i64(let 1, let 0)
+    if c { let v: StrView = std.text.view(let y)
+           jump k(v) } else { jump k(w) }
+    y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+    let q: Str = std.text.concat(let h, let "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY")
+    std.io.print(cap io, let q)
+    show(cap io, let d)
+    ret ()
+}

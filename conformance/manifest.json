@@ -26134,6 +26134,24 @@
    ]
   },
   {
+   "path": "yir/fail/e200_par_jump_binding_read_after.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 27,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_undeclared_std_trait_call.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -26768,6 +26786,31 @@
    ]
   },
   {
+   "path": "yir/fail/e402_view_copied_at_loop_top.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 32,
+     "col": 9
+    },
+    {
+     "code": "E402",
+     "line": 32,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_view_copied_out_of_branch.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -26783,6 +26826,26 @@
     {
      "code": "E402",
      "line": 25,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_view_passed_to_join_point.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 24,
      "col": 5
     }
    ]
