@@ -341,7 +341,8 @@ impl Fold<'_> {
                 body: Block {
                     inline: false,
                     stmts: self.stmts(body)?,
-                },
+                }
+                .into(),
             });
         }
         Ok(cases)

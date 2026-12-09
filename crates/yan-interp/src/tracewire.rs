@@ -147,24 +147,31 @@ fn from_dyn(v: Val) -> Option<Value> {
                 .map(from_dyn)
                 .collect::<Option<_>>()?,
         ),
-        SET => Value::Set(
-            list(one(&mut f)?)?
-                .into_iter()
-                .map(|x| from_dyn(x).map(Key))
-                .collect::<Option<_>>()?,
-        ),
-        DICT => Value::Dict(
-            list(one(&mut f)?)?
-                .into_iter()
-                .map(|p| match p {
-                    Val::Tuple(mut p) if p.len() == 2 => {
-                        let v = from_dyn(p.pop()?)?;
-                        Some((Key(from_dyn(p.pop()?)?), v))
-                    }
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-        ),
+        SET => {
+            let mut entries = indexmap::IndexSet::default();
+            for value in list(one(&mut f)?)? {
+                if !entries.insert(Key(from_dyn(value)?)) {
+                    return None;
+                }
+            }
+            Value::Set(entries)
+        }
+        DICT => {
+            let mut entries = indexmap::IndexMap::default();
+            for pair in list(one(&mut f)?)? {
+                let Val::Tuple(mut pair) = pair else {
+                    return None;
+                };
+                if pair.len() != 2 {
+                    return None;
+                }
+                let value = from_dyn(pair.pop()?)?;
+                if entries.insert(Key(from_dyn(pair.pop()?)?), value).is_some() {
+                    return None;
+                }
+            }
+            Value::Dict(entries)
+        }
         DATA => {
             let name = str_of(&one(&mut f)?)?.to_owned();
             let fields = list(one(&mut f)?)?

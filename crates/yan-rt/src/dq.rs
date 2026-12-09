@@ -1,7 +1,7 @@
 //! `deque` for native code: a `List` block that also holds its `maxlen` (17.3, R488 to R493).
 //! Evicted elements go back to the caller, who owns any blocks they hold.
 
-use crate::abi::{List, leak};
+use crate::abi::{List, leak_list};
 use crate::map::{Key, parse};
 use std::cmp::Ordering;
 
@@ -94,6 +94,8 @@ pub unsafe extern "C" fn yan_rt_dq_push(
     x: *const u64,
     out: *mut u64,
 ) -> i64 {
+    // SAFETY: the caller supplies a live list; this operation can store new blocks in it.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let w = l.words;
@@ -134,11 +136,13 @@ pub unsafe extern "C" fn yan_rt_dq_pop(l: *mut List, front: i64, out: *mut u64) 
 /// `l` and `src` are distinct `List` blocks of the same element width.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut List {
+    // SAFETY: the caller supplies a live list; this operation can store new blocks in it.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     crate::heap::block_freed(src as usize);
     // SAFETY: the caller's contract; `src` came from `leak`.
     let (l, src) = unsafe { (&mut *l, *Box::from_raw(src)) };
     let w = l.words;
-    leak(List {
+    leak_list(List {
         words: w,
         data: extend(&mut l.data, w, l.limit, &src.data),
         limit: -1,
@@ -164,7 +168,7 @@ pub unsafe extern "C" fn yan_rt_dq_rotate(l: *mut List, n: i64) {
 pub unsafe extern "C" fn yan_rt_dq_take(l: *mut List) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    leak(List {
+    leak_list(List {
         words: l.words,
         data: std::mem::take(&mut l.data),
         limit: -1,

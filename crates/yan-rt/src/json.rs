@@ -154,7 +154,8 @@ impl P<'_> {
         }
         let start = self.at;
         self.at += 1;
-        let mut fs: Vec<(String, Json)> = Vec::new();
+        let mut fs = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         let mut kids = Vec::new();
         self.ws();
         if self.peek() == Some('}') {
@@ -169,7 +170,7 @@ impl P<'_> {
                 return syntax(self.at, "expected a string key");
             }
             let k = self.string()?;
-            if fs.iter().any(|(j, _)| *j == k) {
+            if !seen.insert(k.clone()) {
                 return Err((key_at, Reason::Duplicate(k)));
             }
             self.ws();
@@ -381,80 +382,122 @@ pub fn parse_float(s: &str, max_depth: usize) -> Result<f64, JsonError> {
     }
 }
 
-/// A non-finite float reached the writer; the caller panics with `value` (R570).
+/// Failures of the JSON writer.
 #[derive(Debug, PartialEq)]
-pub struct NonFinite;
-
-fn escape(s: &str, out: &mut String) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c < '\u{20}' => out.push_str(&format!("\\u{:04x}", u32::from(c))),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
+pub enum DumpError {
+    /// The caller panics with `value` (R570).
+    NonFinite,
+    /// The output exceeds the heap allowance or cannot be allocated.
+    Limit,
 }
 
-fn write(v: &Json, indent: Option<usize>, level: usize, out: &mut String) -> Result<(), NonFinite> {
-    let newline = |out: &mut String, level: usize| {
+struct Writer {
+    out: String,
+    max: usize,
+}
+
+impl Writer {
+    fn reserve(&mut self, count: usize, width: usize) -> Result<usize, DumpError> {
+        let len = self.out.len();
+        let remaining = self.max.saturating_sub(len);
+        let bytes = crate::heap::checked_size(count, width, remaining).ok_or(DumpError::Limit)?;
+        let needed = len.checked_add(bytes).ok_or(DumpError::Limit)?;
+        if needed > self.out.capacity() {
+            let capacity = needed.max(self.out.capacity().saturating_mul(2).min(self.max));
+            self.out
+                .try_reserve_exact(capacity - len)
+                .map_err(|_| DumpError::Limit)?;
+        }
+        Ok(bytes)
+    }
+
+    fn push(&mut self, s: &str) -> Result<(), DumpError> {
+        self.reserve(s.len(), 1)?;
+        self.out.push_str(s);
+        Ok(())
+    }
+
+    fn escape(&mut self, s: &str) -> Result<(), DumpError> {
+        self.push("\"")?;
+        for c in s.chars() {
+            match c {
+                '"' => self.push("\\\"")?,
+                '\\' => self.push("\\\\")?,
+                '\u{8}' => self.push("\\b")?,
+                '\u{c}' => self.push("\\f")?,
+                '\n' => self.push("\\n")?,
+                '\r' => self.push("\\r")?,
+                '\t' => self.push("\\t")?,
+                c if c < '\u{20}' => self.push(&format!("\\u{:04x}", u32::from(c)))?,
+                c => self.push(c.encode_utf8(&mut [0; 4]))?,
+            }
+        }
+        self.push("\"")
+    }
+
+    fn newline(&mut self, indent: Option<usize>, level: usize) -> Result<(), DumpError> {
         if let Some(n) = indent {
-            out.push('\n');
-            out.extend(std::iter::repeat_n(' ', n * level));
+            self.push("\n")?;
+            let spaces = self.reserve(n, level)?;
+            self.out.extend(std::iter::repeat_n(' ', spaces));
         }
-    };
-    match v {
-        Json::Null => out.push_str("null"),
-        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Json::Int(i) => out.push_str(&i.to_string()),
-        Json::Float(x) if !x.is_finite() => return Err(NonFinite),
-        // Debug is the shortest round-trip form and always has a `.` or an exponent.
-        Json::Float(x) => out.push_str(&format!("{x:?}")),
-        Json::Str(s) => escape(s, out),
-        Json::Array(xs) if xs.is_empty() => out.push_str("[]"),
-        Json::Array(xs) => {
-            out.push('[');
-            for (i, x) in xs.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
+        Ok(())
+    }
+
+    fn value(&mut self, v: &Json, indent: Option<usize>, level: usize) -> Result<(), DumpError> {
+        match v {
+            Json::Null => self.push("null"),
+            Json::Bool(b) => self.push(if *b { "true" } else { "false" }),
+            Json::Int(i) => self.push(&i.to_string()),
+            Json::Float(x) if !x.is_finite() => Err(DumpError::NonFinite),
+            // Debug is the shortest round-trip form and always has a `.` or an exponent.
+            Json::Float(x) => self.push(&format!("{x:?}")),
+            Json::Str(s) => self.escape(s),
+            Json::Array(xs) if xs.is_empty() => self.push("[]"),
+            Json::Array(xs) => {
+                self.push("[")?;
+                for (i, x) in xs.iter().enumerate() {
+                    if i > 0 {
+                        self.push(",")?;
+                    }
+                    self.newline(indent, level + 1)?;
+                    self.value(x, indent, level + 1)?;
                 }
-                newline(out, level + 1);
-                write(x, indent, level + 1, out)?;
+                self.newline(indent, level)?;
+                self.push("]")
             }
-            newline(out, level);
-            out.push(']');
-        }
-        Json::Object(fs) if fs.is_empty() => out.push_str("{}"),
-        Json::Object(fs) => {
-            out.push('{');
-            for (i, (k, x)) in fs.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
+            Json::Object(fs) if fs.is_empty() => self.push("{}"),
+            Json::Object(fs) => {
+                self.push("{")?;
+                for (i, (k, x)) in fs.iter().enumerate() {
+                    if i > 0 {
+                        self.push(",")?;
+                    }
+                    self.newline(indent, level + 1)?;
+                    self.escape(k)?;
+                    self.push(if indent.is_some() { ": " } else { ":" })?;
+                    self.value(x, indent, level + 1)?;
                 }
-                newline(out, level + 1);
-                escape(k, out);
-                out.push_str(if indent.is_some() { ": " } else { ":" });
-                write(x, indent, level + 1, out)?;
+                self.newline(indent, level)?;
+                self.push("}")
             }
-            newline(out, level);
-            out.push('}');
         }
     }
-    Ok(())
 }
 
 /// `dump_value(v, indent)` (R572): compact when `indent` is `None`, else one member per line.
-pub fn dump(v: &Json, indent: Option<usize>) -> Result<String, NonFinite> {
-    let mut out = String::new();
-    write(v, indent, 0, &mut out)?;
-    Ok(out)
+pub fn dump(v: &Json, indent: Option<usize>) -> Result<String, DumpError> {
+    dump_bounded(v, indent, usize::MAX)
+}
+
+/// Dump JSON, checking indentation against the caller's remaining allocation budget.
+pub fn dump_bounded(v: &Json, indent: Option<usize>, max: usize) -> Result<String, DumpError> {
+    let mut writer = Writer {
+        out: String::new(),
+        max: max.min(isize::MAX as usize),
+    };
+    writer.value(v, indent, 0)?;
+    Ok(writer.out)
 }
 
 #[cfg(test)]
@@ -648,6 +691,22 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_object_keeps_order_and_detects_an_escaped_duplicate() {
+        let fields = (0..4096)
+            .map(|i| format!(r#""k{i}":{i}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let Json::Object(entries) = ok(&format!("{{{fields}}}")) else {
+            panic!("object")
+        };
+        assert_eq!(entries.last(), Some(&("k4095".into(), Json::Int(4095))));
+        assert_eq!(
+            err(&format!(r#"{{{fields},"k0":0}}"#)).reason,
+            Reason::Duplicate("k0".into())
+        );
+    }
+
+    #[test]
     fn duplicate_keys() {
         let e = err("{\"a\":1,\"b\":2,\"a\":3}");
         assert_eq!(e.reason, Reason::Duplicate("a".into()));
@@ -710,6 +769,25 @@ mod tests {
     }
 
     #[test]
+    fn indentation_is_checked_against_the_remaining_output_budget() {
+        let v = Array(vec![Array(vec![Null])]);
+        let expected = dump(&v, Some(4)).unwrap();
+        assert_eq!(
+            dump_bounded(&v, Some(4), expected.len()),
+            Ok(expected.clone())
+        );
+        assert_eq!(
+            dump_bounded(&v, Some(4), expected.len() - 1),
+            Err(DumpError::Limit)
+        );
+        assert_eq!(dump_bounded(&v, Some(16), 8), Err(DumpError::Limit));
+        assert_eq!(
+            dump_bounded(&v, Some(usize::MAX), usize::MAX),
+            Err(DumpError::Limit)
+        );
+    }
+
+    #[test]
     fn writer_indented() {
         let v = ok("{\"a\":[1,{\"b\":true}],\"c\":{},\"d\":[]}");
         assert_eq!(
@@ -738,8 +816,11 @@ mod tests {
             assert_eq!(ok(s), Float(x));
         }
         for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(dump(&Float(x), None), Err(NonFinite));
-            assert_eq!(dump(&Array(vec![Float(x)]), None), Err(NonFinite));
+            assert_eq!(dump(&Float(x), None), Err(DumpError::NonFinite));
+            assert_eq!(
+                dump(&Array(vec![Float(x)]), None),
+                Err(DumpError::NonFinite)
+            );
         }
     }
 
@@ -793,4 +874,12 @@ mod tests {
             );
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn dump_checks_indentation_before_writing_spaces() {
+    let value = Json::Array(vec![Json::Int(1)]);
+    assert_eq!(dump_bounded(&value, Some(2), 7).unwrap(), "[\n  1\n]");
+    assert_eq!(dump_bounded(&value, Some(2), 3), Err(DumpError::Limit));
 }

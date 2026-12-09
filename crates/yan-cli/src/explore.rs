@@ -378,6 +378,9 @@ pub(crate) fn run(
     pinned: Option<Handler>,
     opts: &Opts,
 ) -> Result<Outcome, String> {
+    if let Some(Handler::Pct { depth, .. }) = pinned {
+        Pct::validate(i64::from(depth), 1)?;
+    }
     let mut r = Runner {
         t,
         steps: 0,
@@ -471,7 +474,7 @@ pub(crate) fn run(
                     if failing.is_some() {
                         break;
                     }
-                    let pct = Pct::new(seed(t.hash, "pct", i), i64::from(depth), i64::from(k));
+                    let pct = Pct::new(seed(t.hash, "pct", i), i64::from(depth), i64::from(k))?;
                     let ran = r.run(Policy::Pct { pct, bound })?;
                     execs += 1;
                     cut += u64::from(ran.schedule.cut);

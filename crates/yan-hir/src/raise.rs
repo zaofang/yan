@@ -28,12 +28,15 @@ mod destructure;
 mod guarded;
 mod inner;
 pub mod lenient;
+mod lookahead;
 mod loops;
 mod marked;
 mod members;
 mod patterns;
 mod short_circuit;
 mod spelled;
+mod spelling;
+pub use spelling::{Unused, unconsumed};
 mod std_call;
 mod stmt;
 mod trait_call;
@@ -112,6 +115,7 @@ pub struct Raised {
 /// `m` as HIR, reading spelling marks from `trivia` (RFC 0034). Items elaboration copied in from
 /// std are left out.
 pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
+    let hashes = yan_core::hash::hash_module(m).map_err(|e| Unraised(e.to_string(), Some(e.0)))?;
     let fns: HashMap<_, _> = signatures(m)
         .into_iter()
         .chain(trait_call::signatures(m))
@@ -125,7 +129,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
     let mut doc = None;
-    for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(m)) {
+    for (it, h) in m.items.iter().zip(hashes) {
         let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies, &shapes);
         let lemmas = marks.root(|m| match m {
             Mark::Lemma(t) => Some(t.clone()),
@@ -646,32 +650,6 @@ impl<'a> Marks<'a> {
             .map(|p| (self.key.clone(), p))
             .collect()
     }
-}
-
-/// A spelling of `trivia` that `raised` did not consume: its item, and what it is with its path.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Unused {
-    pub item: String,
-    pub what: String,
-}
-
-/// The spellings of `trivia` that `raised` did not consume.
-pub fn unconsumed(trivia: &TriviaTable, raised: &Raised) -> Vec<Unused> {
-    trivia
-        .entries()
-        .filter_map(|(i, p, t)| {
-            let used = raised.consumed.iter().any(|(ci, cp)| ci == i && cp == p);
-            let what = match t {
-                Trivia::Literal(_) if !used => format!("literal spelling at {i} {p:?}"),
-                Trivia::Mark(mk) if !used => format!("{mk:?} at {i} {p:?}"),
-                _ => return None,
-            };
-            Some(Unused {
-                item: i.to_owned(),
-                what,
-            })
-        })
-        .collect()
 }
 
 fn e(kind: ExprKind) -> Expr {
@@ -1633,7 +1611,9 @@ fn blocks(k: &mut StmtKind) -> Vec<&mut Vec<Stmt>> {
             .chain(els.as_mut().map(|b| &mut b.stmts))
             .collect(),
         StmtKind::While { body, .. } | StmtKind::For { body, .. } => vec![body],
-        StmtKind::Match { cases, .. } => cases.iter_mut().map(|c| &mut c.body.stmts).collect(),
+        StmtKind::Match { cases, .. } => {
+            cases.iter_mut().map(|c| &mut c.body_mut().stmts).collect()
+        }
         StmtKind::With { body, .. } => vec![&mut body.stmts],
         _ => Vec::new(),
     }
@@ -1892,17 +1872,6 @@ fn kind_name(k: &y::StmtKind) -> &'static str {
     }
 }
 
-/// A pattern with a backslash is written raw.
-fn raw_if_backslash(x: &mut Expr) {
-    if let ExprKind::Lit(Lit::Str { prefix, value }) = &mut x.kind
-        && value.contains('\\')
-        && !value.ends_with('\\')
-        && !value.contains(['"', '\n', '\r'])
-    {
-        *prefix = "r".into();
-    }
-}
-
 fn call(f: Expr, args: Vec<Arg>) -> Expr {
     e(ExprKind::Call(Box::new(f), args))
 }
@@ -1925,55 +1894,6 @@ fn path_expr(p: &[y::Name]) -> Expr {
         x = attr(x, n);
     }
     x
-}
-
-/// Whether the statements after `n`'s builds start a `for` over `n` as yan-elab lowers it:
-/// the index from 0, then the length.
-fn for_over(n: &str, ss: &[y::Stmt]) -> bool {
-    use y::StmtKind as K;
-    let starts = |w: &[y::Stmt]| {
-        matches!(
-            (&w[0].kind, &w[1].kind, &w[2].kind),
-            (
-                K::Let { pat: y::Pat::Bind(i), rhs: y::Rhs::Atom(y::Atom::Lit(y::Literal::Int(z), _)), .. },
-                K::Let { rhs: y::Rhs::Call(c), .. },
-                K::Loop { .. },
-            ) if generated(i) && z == "0"
-                && c.path.join(".") == "std.list.len"
-                && matches!(c.args.as_slice(), [y::Arg::Value(_, y::Atom::Name(x, _), _)] if x == n)
-        )
-    };
-    for (k, w) in ss.windows(3).enumerate() {
-        if starts(w) {
-            return true;
-        }
-        let built = match &ss[k].kind {
-            K::Let {
-                pat: y::Pat::Bind(t),
-                ..
-            } => generated(t),
-            K::Rhs(y::Rhs::Call(c)) => BUILDERS.contains(&c.path.join(".").as_str()),
-            _ => false,
-        };
-        if !built {
-            return false;
-        }
-    }
-    false
-}
-
-fn count_builds(n: &str, ss: &[y::Stmt]) -> usize {
-    ss.iter()
-        .take_while(|s| match &s.kind {
-            y::StmtKind::Let { pat: y::Pat::Bind(t), .. } => generated(t),
-            y::StmtKind::Rhs(y::Rhs::Call(c)) => BUILDERS.contains(&c.path.join(".").as_str()),
-            _ => false,
-        })
-        .filter(|s| {
-            matches!(&s.kind, y::StmtKind::Rhs(y::Rhs::Call(c))
-                if matches!(c.args.first(), Some(y::Arg::Value(y::Conv::Inout, y::Atom::Name(t, _), _)) if t == n))
-        })
-        .count()
 }
 
 fn count_atom(a: &y::Atom, uses: &mut HashMap<String, usize>) {

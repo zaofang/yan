@@ -304,7 +304,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
         Some(d) => {
             let existed = d.exists();
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-            (d.clone(), !existed || crate::trust::is_trusted(d))
+            (d.clone(), !existed || crate::trust::is_trusted(d)?)
         }
         None => (fresh_dir(&id)?, true),
     };
@@ -331,7 +331,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
         Ok((r.text, r.usage))
     };
 
-    let target = patch::module_path(&dir, &o.module)?;
+    let target = patch::module_create_path(&dir, &o.module)?;
     let mut respec: Option<String> = None;
     let (spec, status, green_at, unsupported) = loop {
         // Phase 1: the spec.
@@ -368,7 +368,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
             return Ok((finish(rec, &system, &msgs, None, None), false));
         };
         // The spec is accepted here and frozen for phase 2; a person accepts it outside the harness.
-        std::fs::write(&target, &spec).map_err(|e| format!("{}: {e}", target.display()))?;
+        patch::write_agent_module(&dir, &target, &spec)?;
         let frozen = patch::parse(&target.display().to_string(), &spec)?;
 
         // Phase 2: the bodies.

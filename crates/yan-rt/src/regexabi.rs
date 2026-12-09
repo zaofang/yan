@@ -31,7 +31,7 @@ fn anchored(pattern: *const String, a: i64) -> Regex {
 /// # Safety
 /// `name` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_regex_no_group(name: *const String) -> ! {
+pub unsafe extern "C-unwind" fn yan_rt_regex_no_group(name: *const String) -> ! {
     crate::abi::panic_with("bounds", &crate::panic_text::no_group(text(name)))
 }
 
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn yan_rt_regex_sub(
 }
 
 /// The five slots of `Match` for `c`.
-fn match_slots(re: &Regex, s: &str, c: &Captures) -> Vec<Slot> {
+fn match_slots(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Vec<Slot> {
     let whole = c.get(0).expect("group 0");
     let groups = c
         .iter()
@@ -98,8 +98,8 @@ fn match_slots(re: &Regex, s: &str, c: &Captures) -> Vec<Slot> {
         .collect();
     vec![
         Slot::Str(whole.as_str().to_owned()),
-        Slot::Word(rx::chars(s, whole.start()) as u64),
-        Slot::Word(rx::chars(s, whole.end()) as u64),
+        Slot::Word(offsets.at(whole.start()) as u64),
+        Slot::Word(offsets.at(whole.end()) as u64),
         Slot::List(2, groups),
         Slot::Map {
             schema: "s".into(),
@@ -113,16 +113,18 @@ fn match_slots(re: &Regex, s: &str, c: &Captures) -> Vec<Slot> {
 /// `search`, `match` or `fullmatch` (`anchor` 0, 1, 2): the slots of the `Match`, if any.
 pub fn find_slots(pattern: &str, s: &str, anchor: i64) -> Option<Vec<Slot>> {
     let re = anchored_text(pattern, anchor);
-    re.captures(s).map(|c| match_slots(&re, s, &c))
+    let mut offsets = rx::CharOffsets::new(s);
+    re.captures(s).map(|c| match_slots(&re, &mut offsets, &c))
 }
 
 /// `find_all`: a list of five-slot `Match` elements.
 pub fn find_all_slots(pattern: &str, s: &str) -> Slot {
     let re = anchored_text(pattern, 0);
+    let mut offsets = rx::CharOffsets::new(s);
     Slot::List(
         5,
         re.captures_iter(s)
-            .flat_map(|c| match_slots(&re, s, &c))
+            .flat_map(|c| match_slots(&re, &mut offsets, &c))
             .collect(),
     )
 }

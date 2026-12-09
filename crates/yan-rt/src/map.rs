@@ -411,11 +411,16 @@ impl KeyIndex {
         self.0.get(enc).copied()
     }
 
-    /// Adds `enc` as the last entry and returns its position.
-    pub fn push(&mut self, enc: Vec<u8>) -> usize {
+    /// Adds an absent key as the last entry, returning its position.
+    pub fn push(&mut self, enc: Vec<u8>) -> Option<usize> {
         let i = self.0.len();
-        self.0.insert(enc, i);
-        i
+        match self.0.entry(enc) {
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(i);
+                Some(i)
+            }
+            std::collections::hash_map::Entry::Occupied(_) => None,
+        }
     }
 
     /// Removes `enc`, returning its former position.
@@ -466,6 +471,8 @@ impl Map {
             index: KeyIndex::default(),
         }));
         crate::heap::block_taken(m as usize, crate::heap::release_box::<Map>);
+        // SAFETY: this is a fresh runtime map with a matching free path.
+        unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
         m
     }
 
@@ -523,6 +530,8 @@ pub unsafe extern "C" fn yan_rt_map_new(kw: u64, vw: u64, schema: *const String)
 /// `m` is a `Map` block; `key` points to its key slots.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
@@ -538,7 +547,7 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
 /// # Safety
 /// As [`yan_rt_map_find`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut u64 {
+pub unsafe extern "C-unwind" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut u64 {
     // SAFETY: the caller's contract.
     let p = unsafe { yan_rt_map_find(m, key) };
     if p.is_null() {
@@ -568,11 +577,15 @@ pub unsafe extern "C" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut 
 /// dict owns from now on.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_push(m: *mut Map, key: *const u64) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
     let enc = unsafe { m.encode(key) };
-    let i = m.index.push(enc);
+    let Some(i) = m.index.push(enc) else {
+        crate::abi::panic_with("value", "duplicate map key");
+    };
     // SAFETY: as above.
     m.data
         .extend_from_slice(unsafe { std::slice::from_raw_parts(key, m.kw) });
@@ -625,6 +638,8 @@ pub unsafe extern "C" fn yan_rt_map_len(m: *const Map) -> i64 {
 /// `m` is a `Map` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_at(m: *mut Map, i: i64) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
     // SAFETY: the caller's contract.
     unsafe { (*m).entry(i as usize) }
 }
@@ -645,6 +660,8 @@ pub unsafe extern "C" fn yan_rt_map_copy(m: *const Map) -> *mut Map {
         index: m.index.clone(),
     }));
     crate::heap::block_taken(c as usize, crate::heap::release_box::<Map>);
+    // SAFETY: this is a fresh runtime map with a matching free path.
+    unsafe { crate::pool::track_container(c as usize, crate::pool::Container::Map) };
     c
 }
 

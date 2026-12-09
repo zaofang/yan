@@ -3,6 +3,8 @@
 //! checked and shows what each fence printed, read from the verdict cache (R314, R315); the JSON
 //! index and the agent view carry each example's verdict (RFC 0163).
 
+use yan_core::discovery::kind;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -46,9 +48,12 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for e in entries {
         let p = e.map_err(|e| e.to_string())?.path();
-        if p.is_dir() {
+        let ty = kind(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if ty.is_dir() {
             collect(&p, out)?;
-        } else if matches!(p.extension().and_then(|x| x.to_str()), Some("yag" | "yn")) {
+        } else if ty.is_file()
+            && matches!(p.extension().and_then(|x| x.to_str()), Some("yag" | "yn"))
+        {
             out.push(p);
         }
     }
@@ -128,7 +133,11 @@ pub fn render(modules: &[ModuleDocs], output: &Output) -> String {
 
 pub fn command(output: Output) -> ExitCode {
     let src = Path::new("src");
-    let root = if src.is_dir() { src } else { Path::new(".") };
+    let root = if kind(src).is_ok_and(|ty| ty.is_dir()) {
+        src
+    } else {
+        Path::new(".")
+    };
     let mut modules = match index(root) {
         Ok(m) => m,
         Err(m) => return crate::tool_failure(&m),
@@ -170,6 +179,22 @@ pub fn command(output: Output) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn index_lists_real_modules_once() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("real")).unwrap();
+        std::fs::write(
+            root.path().join("real/m.yag"),
+            "def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("real", root.path().join("alias")).unwrap();
+        let modules = index(root.path()).unwrap();
+        assert_eq!(modules.len(), 1);
+        assert!(modules[0].file.ends_with("real/m.yag"));
+    }
 
     #[test]
     fn the_site_marks_what_yan_test_checked_and_shows_fence_output() {

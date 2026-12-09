@@ -624,11 +624,17 @@ impl Lower<'_, '_, '_> {
                     .reflected
                     .contains_key(&(iter.span, self.cx.site.clone())) =>
             {
+                let key = (iter.span, self.cx.site.clone());
+                if !self.cx.unroll.charge(self.cx.reflected[&key].len()) {
+                    return crate::stage0::expansion_limit("loop expansion");
+                }
                 let mut rounds = Vec::new();
                 for field in self.cx.reflected[&(iter.span, self.cx.site.clone())].clone() {
                     let start = self.cx.diags.len();
                     self.reflect.push((target.clone(), field.clone()));
+                    self.cx.unroll_depth += 1;
                     let r = self.stmts(body);
+                    self.cx.unroll_depth -= 1;
                     self.reflect.pop();
                     rounds.push((field.ty_span, start..self.cx.diags.len()));
                     r?;
@@ -641,7 +647,12 @@ impl Lower<'_, '_, '_> {
                     .sequences
                     .contains_key(&(iter.span, self.cx.site.clone())) =>
             {
-                for n in self.cx.sequences[&(iter.span, self.cx.site.clone())].clone() {
+                let key = (iter.span, self.cx.site.clone());
+                for i in 0..self.cx.sequences[&key].len() {
+                    if !self.cx.unroll.charge(1) {
+                        return crate::stage0::expansion_limit("loop expansion");
+                    }
+                    let n = self.cx.sequences[&key][i];
                     self.stage.push((target.clone(), Sv::Int(n)));
                     let r = self.unrolled(body);
                     self.stage.pop();
@@ -655,6 +666,9 @@ impl Lower<'_, '_, '_> {
                     return unsupported(yan_diag::message("E017.over_sequence_known", &[]));
                 };
                 for x in xs {
+                    if !self.cx.unroll.charge(1) {
+                        return crate::stage0::expansion_limit("loop expansion");
+                    }
                     let Some(v) = fold(x, &self.stage) else {
                         return unsupported(yan_diag::message("E017.element_stage_constant", &[]));
                     };
@@ -670,10 +684,50 @@ impl Lower<'_, '_, '_> {
         Ok(())
     }
 
+    pub(super) fn stmts(&mut self, stmts: &[j::Stmt]) -> R<()> {
+        for (k, s) in stmts.iter().enumerate() {
+            if self.cx.unroll_depth > 0 && !self.cx.unroll.charge(1) {
+                return crate::stage0::expansion_limit("loop expansion");
+            }
+            if k > 0
+                && let Some(v) = guard_after_binding(&stmts[k - 1], s)
+                && matches!(
+                    self.locals.get(v),
+                    Some(Local {
+                        ty: Ty::Option(_),
+                        ..
+                    })
+                )
+            {
+                let item = self.item.clone();
+                self.cx.warn(
+                    "W824",
+                    s.span,
+                    &item,
+                    yan_diag::message("W824", &[("v", v)]),
+                );
+            }
+            self.hoist(s)?;
+            let start = self.writeback.len();
+            self.stmt(s)?;
+            if self.stage_jump.is_some() {
+                return Ok(());
+            }
+            // Each lent place is stored back by the call that took it (`copyback`); one left
+            // is a call no statement made, as a tail call (`become`).
+            if self.writeback.len() > start {
+                return unsupported(yan_diag::message("E017.field_element_statement", &[]));
+            }
+        }
+        Ok(())
+    }
+
     /// One copy of a `#for` body; true when it reached `break` (RFC 0117 D4).
     fn unrolled(&mut self, body: &[j::Stmt]) -> R<bool> {
         self.stage_loops.push((self.loops.len(), self.scopes.len()));
+        self.cx.unroll_depth += 1;
         let r = self.stmts(body);
+        self.cx.unroll_depth -= 1;
         self.stage_loops.pop();
         r?;
         Ok(self.stage_jump.take() == Some(true))
@@ -876,7 +930,8 @@ impl Lower<'_, '_, '_> {
                             body: j::Block {
                                 inline: false,
                                 stmts: body,
-                            },
+                            }
+                            .into(),
                         }];
                         // `is Some(..)` waits for a message, so the `None` case cannot happen.
                         if recv_kind == 2 {
@@ -890,7 +945,8 @@ impl Lower<'_, '_, '_> {
                                 body: j::Block {
                                     inline: false,
                                     stmts: vec![st(K::Unreachable)],
-                                },
+                                }
+                                .into(),
                             });
                         }
                         vec![st(K::Match {

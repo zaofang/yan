@@ -25,9 +25,14 @@ pub fn is_copy(t: &Type) -> bool {
     }
 }
 
-/// A view type: `StrView`, `View[T]` or `MutView[T]` (4.5).
+/// A view or arena reference (4.5, 4.7).
 pub fn is_view(t: &Type) -> bool {
-    matches!(t, Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()))
+    is_arena_ref(t)
+        || matches!(t, Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()))
+}
+
+pub(crate) fn is_arena_ref(t: &Type) -> bool {
+    matches!(t, Type::Named(n) if n.path == ["Ref"] && matches!(n.args.as_slice(), [TArg::Type(_)]))
 }
 
 fn name(a: &Atom) -> Option<&Name> {
@@ -183,10 +188,7 @@ pub fn consumption(k: &StmtKind, views: &Views) -> Consumption {
         match views.get(n) {
             _ if Some(n) == remainder => c.rest.push(views.get(n).map_or(n, |v| &v.root).clone()),
             Some(v) if !v.path.is_empty() => {
-                let moved = (v.root.clone(), v.path.clone());
-                if !c.partial.contains(&moved) {
-                    c.partial.push(moved);
-                }
+                c.partial.push((v.root.clone(), v.path.clone()));
             }
             Some(v) => c.whole.push(v.root.clone()),
             None => c.whole.push(n.clone()),

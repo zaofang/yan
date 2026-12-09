@@ -183,7 +183,7 @@ fn connect(it: &mut Interp, h: &Value, addr: &str) -> R<Result<Value, Value>> {
 /// Branches run one after another here, so a wait nothing has ended yet never ends: under a
 /// deadline it fails with `Timeout` at the deadline (9.4), and otherwise the run stops.
 fn blocked(it: &mut Interp, op: &str) -> R<Result<Value, Value>> {
-    match wait_out(it) {
+    match wait_out(it)? {
         Some(t) => Ok(Err(t)),
         None => unsupported(format!(
             "`{op}` waiting on another task, in the interpreter"

@@ -2,11 +2,12 @@
 //! performs, and `trace()` returns the log as a `Trace`.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use yan_std::registry::{Effect, Id, entry, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Value, tracewire};
+use super::{R, Value, tracewire, value_storage};
 
 /// A task path as a trace names it: indices joined by `.`.
 pub(crate) fn task_path(task: &[usize]) -> String {
@@ -22,7 +23,7 @@ struct Entry {
     id: Id,
     args: i128,
     /// The `Outcome` as canonical `Wire` bytes (`tracewire`).
-    result: Vec<u8>,
+    result: Rc<[u8]>,
 }
 
 /// The recorders that are on. Nested recorders each log every operation from their start
@@ -34,6 +35,7 @@ pub(crate) struct Recs {
     run: Option<Rec>,
     /// The recorders the program made with `record()`, by `Recorder.id`.
     made: Vec<Rec>,
+    retained: usize,
 }
 
 #[derive(Default)]
@@ -112,6 +114,7 @@ impl Recs {
         Self {
             run: run.then(Rec::default),
             made: Vec::new(),
+            retained: 0,
         }
     }
 
@@ -120,14 +123,25 @@ impl Recs {
     }
 
     /// `record()`: a fresh recorder beside those that are on; its `Recorder.id`.
-    fn start(&mut self) -> usize {
+    fn start(&mut self, heap: usize, limit: usize) -> R<usize> {
+        self.reserve(1, std::mem::size_of::<Rec>(), heap, limit)?;
         self.made.push(Rec::default());
-        self.made.len() - 1
+        Ok(self.made.len() - 1)
+    }
+
+    fn reserve(&mut self, count: usize, width: usize, heap: usize, limit: usize) -> R<()> {
+        let left = heap.min(limit.saturating_sub(self.retained));
+        self.retained = self
+            .retained
+            .checked_add(crate::allocation(count, width, left)?)
+            .ok_or(crate::Stop::Limit("heap"))?;
+        Ok(())
     }
 
     /// Logs one operation run under a handler the header names `bound`, in every recorder that
     /// is on, its result after the capability's redaction hook (`yan_rt::tracewire::HOOKS`): a
     /// `Secret` is recorded as the hash of its content.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn log(
         &mut self,
         id: Id,
@@ -135,12 +149,42 @@ impl Recs {
         task: &[usize],
         args: i128,
         r: &Result<Value, Value>,
-    ) {
+        heap: usize,
+        limit: usize,
+    ) -> R<()> {
         let capability = split(id).0;
+        let per_rec = std::mem::size_of::<Entry>()
+            + std::mem::size_of::<Vec<usize>>()
+            + 2 * std::mem::size_of::<i128>()
+            + 2 * std::mem::size_of::<String>()
+            + bound.0.len()
+            + capability.len()
+            + 1
+            + std::mem::size_of_val(task).saturating_mul(2);
+        let count = self.made.len() + usize::from(self.run.is_some());
+        let entries = crate::allocation(
+            count,
+            per_rec,
+            heap.min(limit.saturating_sub(self.retained)),
+        )?;
+        let mut working = heap.saturating_sub(entries);
+        if !(r.is_ok() && tracewire::is_handler_op(id)) {
+            let v = match r {
+                Ok(v) | Err(v) => v,
+            };
+            value_storage::value(v, &mut working, true)?;
+        }
         let result = match r {
             Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(capability),
             _ => tracewire::outcome(capability, r),
         };
+        self.reserve(
+            1,
+            entries.saturating_add(result.len() + 2 * std::mem::size_of::<usize>()),
+            heap,
+            limit,
+        )?;
+        let result: Rc<[u8]> = result.into();
         // The debugger indexes the operations of its own recording, the trace file's.
         if let Some(index) = self
             .run
@@ -154,11 +198,17 @@ impl Recs {
         for rec in &mut self.made {
             rec.log(id, bound, task, args, &result);
         }
+        Ok(())
     }
 
     /// The trace file `yan run --record` writes (7.6), when the run records one.
-    pub(crate) fn file(&self) -> Option<Vec<u8>> {
-        self.run.as_ref().map(Rec::file)
+    pub(crate) fn file(&self, heap: usize) -> R<Option<Vec<u8>>> {
+        if let Some(rec) = &self.run {
+            rec.check_output(heap, 6)?;
+            Ok(Some(rec.file()))
+        } else {
+            Ok(None)
+        }
     }
 }
 
@@ -170,7 +220,7 @@ impl Rec {
         bound: (&str, Option<u64>),
         task: &[usize],
         args: i128,
-        result: &[u8],
+        result: &Rc<[u8]>,
     ) -> i128 {
         self.bind(split(id).0, bound);
         let next = self.next.entry(task.to_vec()).or_default();
@@ -181,13 +231,26 @@ impl Rec {
             index,
             id,
             args,
-            result: result.to_vec(),
+            result: result.clone(),
         });
         index
     }
 
     fn bind(&mut self, capability: &str, (name, seed): (&str, Option<u64>)) {
         self.bound.note(&format!("{capability}={name}"), seed);
+    }
+
+    /// The encoded file temporarily holds several copies; the in-program trace shares results.
+    fn check_output(&self, heap: usize, copies: usize) -> R<()> {
+        let mut left = heap;
+        for e in &self.entries {
+            value_storage::take(&mut left, 1, std::mem::size_of::<Value>() * 16 + 64)?;
+            value_storage::take(&mut left, e.task.len(), 24)?;
+            if copies > 0 {
+                value_storage::take(&mut left, e.result.len(), copies)?;
+            }
+        }
+        Ok(())
     }
 
     /// The trace file `yan run --record` writes (7.6): header, then every entry.
@@ -207,7 +270,7 @@ impl Rec {
                         capability.into(),
                         op.into(),
                         e.args,
-                        e.result.clone(),
+                        e.result.to_vec(),
                     )
                 })
                 .collect(),
@@ -229,7 +292,7 @@ impl Rec {
                         ("capability".into(), Value::Str(capability.into())),
                         ("op".into(), Value::Str(op.into())),
                         ("args".into(), Value::Int(e.args)),
-                        ("result".into(), Value::Bytes(e.result.as_slice().into())),
+                        ("result".into(), Value::Bytes(e.result.clone())),
                     ],
                 }
             })
@@ -270,7 +333,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_RECORD,
         Bind::Cap(|it, _| {
-            let id = it.recs.start();
+            let id = it.recs.start(it.remaining_heap(), it.heap_limit())?;
             Ok(Value::Data {
                 name: "Recorder".into(),
                 fields: vec![("id".into(), Value::Int(id as i128))],
@@ -283,7 +346,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             [Value::Data { fields, .. }] => match fields.first() {
                 Some((_, Value::Int(id))) => {
                     match usize::try_from(*id).ok().and_then(|i| it.recs.made.get(i)) {
-                        Some(rec) => Ok(rec.trace()),
+                        Some(rec) => {
+                            rec.check_output(it.remaining_heap(), 0)?;
+                            Ok(rec.trace())
+                        }
                         None => bad_args(STD_TEST_TRACE),
                     }
                 }
@@ -317,12 +383,21 @@ mod tests {
         let mut recs = Recs::new(true);
         let ok = Ok(Value::Int(4));
         let below = |recs: &mut Recs, task: &[usize]| {
-            recs.log(STD_RAND_BELOW, ("Seeded", Some(3)), task, 0, &ok);
+            recs.log(
+                STD_RAND_BELOW,
+                ("Seeded", Some(3)),
+                task,
+                0,
+                &ok,
+                usize::MAX,
+                usize::MAX,
+            )
+            .unwrap();
         };
         below(&mut recs, &[]);
-        assert_eq!(recs.start(), 0);
+        assert_eq!(recs.start(usize::MAX, usize::MAX).unwrap(), 0);
         below(&mut recs, &[]);
-        assert_eq!(recs.start(), 1);
+        assert_eq!(recs.start(usize::MAX, usize::MAX).unwrap(), 1);
         below(&mut recs, &[]);
         below(&mut recs, &[0]);
         let count = |r: &Rec| r.entries.len();
@@ -339,7 +414,7 @@ mod tests {
         assert_eq!(indices, [(vec![], 0), (vec![0], 0)]);
         assert_eq!(recs.made[1].bound.bindings(), ["rand=Seeded"]);
         assert_eq!(recs.made[1].bound.seeds(), [3]);
-        assert!(Recs::new(false).file().is_none());
+        assert!(Recs::new(false).file(usize::MAX).unwrap().is_none());
     }
 
     /// A seed that does not fit an `int`, a `seeded` handler's `uint64` of 2^63 or more, is kept
@@ -354,14 +429,17 @@ mod tests {
         assert_eq!(bound(&seeded(-5)), ("Seeded", Some(-5i64 as u64)));
         assert_eq!(bound(&seeded(1 << 64)).1, None);
         let mut recs = Recs::new(true);
-        let id = recs.start();
+        let id = recs.start(usize::MAX, usize::MAX).unwrap();
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", Some(1 << 63)),
             &[],
             0,
             &Ok(Value::Int(4)),
-        );
+            usize::MAX,
+            usize::MAX,
+        )
+        .unwrap();
         let Value::Data { fields, .. } = recs.made[id].trace() else {
             panic!("a trace")
         };
@@ -377,12 +455,48 @@ mod tests {
     #[test]
     fn seeds_of_different_bindings_are_not_merged() {
         let mut recs = Recs::new(false);
-        let id = recs.start();
+        let id = recs.start(usize::MAX, usize::MAX).unwrap();
         let ok = Ok(Value::Int(4));
-        recs.log(STD_CLUSTER_NODES, ("Sim", Some(7)), &[], 0, &ok);
-        recs.log(STD_RAND_BELOW, ("Seeded", Some(7)), &[], 0, &ok);
-        recs.log(STD_RAND_BELOW, ("Seeded", Some(9)), &[], 0, &ok);
-        recs.log(STD_RAND_BELOW, ("Seeded", Some(7)), &[], 0, &ok);
+        recs.log(
+            STD_CLUSTER_NODES,
+            ("Sim", Some(7)),
+            &[],
+            0,
+            &ok,
+            usize::MAX,
+            usize::MAX,
+        )
+        .unwrap();
+        recs.log(
+            STD_RAND_BELOW,
+            ("Seeded", Some(7)),
+            &[],
+            0,
+            &ok,
+            usize::MAX,
+            usize::MAX,
+        )
+        .unwrap();
+        recs.log(
+            STD_RAND_BELOW,
+            ("Seeded", Some(9)),
+            &[],
+            0,
+            &ok,
+            usize::MAX,
+            usize::MAX,
+        )
+        .unwrap();
+        recs.log(
+            STD_RAND_BELOW,
+            ("Seeded", Some(7)),
+            &[],
+            0,
+            &ok,
+            usize::MAX,
+            usize::MAX,
+        )
+        .unwrap();
         let rec = &recs.made[id];
         assert_eq!(rec.bound.bindings(), ["cluster=Sim", "rand=Seeded"]);
         assert_eq!(rec.bound.seeds(), [7, 7, 9]);
@@ -408,4 +522,24 @@ mod tests {
             Some(1_127_572_574_985_189_565)
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn recorder_fanout_is_reserved_before_any_entry_is_added() {
+    let mut recs = Recs::new(true);
+    recs.start(usize::MAX, usize::MAX).unwrap();
+    recs.start(usize::MAX, usize::MAX).unwrap();
+    let result = recs.log(
+        STD_RAND_BELOW,
+        ("Seeded", None),
+        &[],
+        0,
+        &Ok(Value::Int(4)),
+        256,
+        256,
+    );
+    assert!(matches!(result, Err(crate::Stop::Limit("heap"))));
+    assert!(recs.run.as_ref().unwrap().entries.is_empty());
+    assert!(recs.made.iter().all(|r| r.entries.is_empty()));
 }

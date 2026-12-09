@@ -208,7 +208,7 @@ pub fn lay_out(sc: &Schemas, d: Val) -> Option<Vec<Slot>> {
     let v = from_dyn(sc, root(sc), d)?;
     let mut out = Vec::new();
     wireslots::write(sc, root(sc), v, &mut out);
-    Some(out)
+    crate::jsonslots::unique_map_keys(&out).then_some(out)
 }
 
 #[cfg(test)]
@@ -217,6 +217,24 @@ mod tests {
 
     fn schemas(json: &str) -> Schemas {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn decoded_duplicate_keys_do_not_reach_materialization() {
+        let sc =
+            schemas(r#"{"root":"$","defs":{"$":{"Record":[["x",{"Dict":["Float","Str"]}]]}}}"#);
+        let dict = |pairs| to_dyn(&sc, root(&sc), Val::Dict(pairs));
+        let first = (Val::Float(0.0), Val::Str("first".into()));
+        let next = (Val::Float(1.0), Val::Str("next".into()));
+        assert!(lay_out(&sc, dict(vec![first.clone(), next])).is_some());
+        let duplicate = (Val::Float(-0.0), Val::Str("duplicate".into()));
+        assert!(lay_out(&sc, dict(vec![first, duplicate])).is_none());
+
+        let mut index = crate::map::KeyIndex::default();
+        assert_eq!(index.push(vec![0]), Some(0));
+        assert_eq!(index.push(vec![0]), None);
+        assert_eq!(index.push(vec![1]), Some(1));
+        assert_eq!(index.find(&[0]), Some(0));
     }
 
     /// A record `P(x: int, s: char)` and `Option[int]` in a tuple, as the lowering describes it.

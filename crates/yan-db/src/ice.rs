@@ -3,6 +3,7 @@
 //! of a crash. The CLI exits 70 (`EX_SOFTWARE`); the servers drop the request and keep serving.
 
 use std::cell::{Cell, RefCell};
+use std::io::Write;
 use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
 use std::path::{Path, PathBuf};
 use std::sync::{Once, OnceLock};
@@ -113,14 +114,15 @@ impl Ice {
     /// written, which the diagnostic then says.
     pub fn write(&self, root: &Path) -> Option<PathBuf> {
         let text = self.json();
-        let dir = root.join(".yan").join("ice");
+        let dir = Path::new(".yan/ice");
         let path = dir.join(format!(
             "{}.json",
             &blake3::hash(text.as_bytes()).to_hex()[..16]
         ));
-        std::fs::create_dir_all(&dir).ok()?;
-        std::fs::write(&path, text).ok()?;
-        Some(path)
+        yan_rt::beneath::create_file(root, &path, true)
+            .and_then(|mut f| f.write_all(text.as_bytes()))
+            .ok()?;
+        Some(root.join(path))
     }
 
     /// Writes the record under `root` and returns the I002 diagnostic that points to it.
@@ -162,6 +164,21 @@ pub fn probe(db: &dyn crate::Db, file: crate::SourceFile) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{CODE, catch};
+
+    #[cfg(unix)]
+    #[test]
+    fn reports_are_exclusive_and_refuse_links() {
+        let temp = tempfile::tempdir().unwrap();
+        let ice = catch(|| panic!("boom")).unwrap_err();
+        let path = ice.write(temp.path()).unwrap();
+        assert!(ice.write(temp.path()).is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), ice.json());
+        std::fs::remove_file(&path).unwrap();
+        let outside = tempfile::NamedTempFile::new().unwrap();
+        std::os::unix::fs::symlink(outside.path(), &path).unwrap();
+        assert!(ice.write(temp.path()).is_none());
+        assert_eq!(outside.as_file().metadata().unwrap().len(), 0);
+    }
 
     #[test]
     fn a_panic_inside_catch_becomes_an_ice() {

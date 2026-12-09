@@ -2,7 +2,7 @@
 //! class of a type, folded once over its declarations. Every site that asks one of these asks
 //! here (practice 12); `auto_traits` reads its result.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
     Arg, Attr, AttrArg, Block, ConstVal, Field, Item, ItemKind, Literal, Name, Named, TArg, TParam,
@@ -328,137 +328,226 @@ pub fn scalar(name: &str) -> Option<(u64, u64)> {
     Some((n, n))
 }
 
+/// Layout inspection stopped because its input exceeded the traversal budget or was cancelled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TraversalLimit;
+
+/// The work available to one layout query, shared by facts and layout construction.
+pub struct Traversal<'a> {
+    remaining: Option<usize>,
+    cancelled: &'a dyn Fn() -> bool,
+}
+
+impl<'a> Traversal<'a> {
+    pub fn bounded(cancelled: &'a dyn Fn() -> bool) -> Self {
+        Self {
+            remaining: Some(65_536),
+            cancelled,
+        }
+    }
+
+    pub fn visit(&mut self, depth: usize) -> Result<(), TraversalLimit> {
+        if let Some(remaining) = &mut self.remaining {
+            if depth >= 64 || *remaining == 0 || (self.cancelled)() {
+                return Err(TraversalLimit);
+            }
+            *remaining -= 1;
+        }
+        Ok(())
+    }
+
+    /// Bound the work of hashing/cloning an instantiated key, including type arguments
+    /// nested inside refinement predicates.
+    pub fn key(&mut self, ty: &Type, depth: usize) -> Result<(), TraversalLimit> {
+        crate::depth::walk(ty, depth, |depth| self.visit(depth))
+    }
+}
+
 /// The facts of `t`.
 pub fn facts(d: Decls, t: &Type) -> Facts {
-    walk(d, t, &mut Vec::new())
-}
-
-fn fold<'t>(d: Decls, ts: impl IntoIterator<Item = &'t Type>, open: &mut Vec<String>) -> Facts {
-    ts.into_iter()
-        .fold(UNIT, |acc, t| acc.and(walk(d, t, open)))
-}
-
-fn walk(d: Decls, t: &Type, open: &mut Vec<String>) -> Facts {
-    match t {
-        Type::Named(n) => {
-            let targs: Vec<&Type> = n
-                .args
-                .iter()
-                .filter_map(|a| match a {
-                    TArg::Type(t) => Some(t),
-                    TArg::Nat(_) => None,
-                })
-                .collect();
-            let args = fold(d, targs.iter().copied(), open);
-            let last = n.path.last().map(String::as_str).unwrap_or_default();
-            let handle = args.class(Class::Default);
-            match last {
-                "Rc" | "Weak" | "MutexGuard" => {
-                    return Facts {
-                        send: false,
-                        sync: false,
-                        ..handle
-                    };
-                }
-                // A handle sends messages; the actor owns its state, so `T` is never shared.
-                "Actor" => {
-                    return Facts {
-                        send: true,
-                        sync: true,
-                        ..handle
-                    };
-                }
-                "Cell" => {
-                    return Facts {
-                        sync: false,
-                        ..handle
-                    };
-                }
-                "Mutex" => {
-                    return Facts {
-                        sync: args.send,
-                        freeze: false,
-                        ..handle
-                    };
-                }
-                "Once" | "Lazy" => {
-                    return Facts {
-                        sync: args.send,
-                        ..handle
-                    };
-                }
-                // Every clone reaches the one value, from whichever task holds it.
-                "Arc" => {
-                    let both = args.send && args.sync;
-                    return Facts {
-                        send: both,
-                        sync: both,
-                        ..handle
-                    };
-                }
-                _ => {}
-            }
-            let name = n.path.join(".");
-            if let Some(decl) = d(&name) {
-                return declared(d, &name, &decl, &n.args, args, open);
-            }
-            if scalar(last).is_some() {
-                return UNIT;
-            }
-            match last {
-                "Addr" | "Ptr" | "Owned" => args.class(Class::Target),
-                // The `Option` forms of 12.4 have C pointer layout.
-                "Option"
-                    if matches!(targs.as_slice(), [Type::Named(x)]
-                        if matches!(x.path.last().map(String::as_str), Some("Ptr" | "Owned"))) =>
-                {
-                    args.class(Class::Target)
-                }
-                _ if yan_std::registry::is_capability(last) => args.class(Class::None),
-                _ => handle,
-            }
-        }
-        Type::Tuple(ts) | Type::Union(ts) => {
-            let f = fold(d, ts, open);
-            f.class(f.class.max(Class::Default))
-        }
-        Type::Refined { ty, .. } => walk(d, ty, open),
-        Type::Fn(_) => UNIT.class(Class::Default),
-        Type::Dyn(_) => UNIT.class(Class::None),
-    }
-}
-
-/// A user type: what its components have, its class fixed by its `@layout`.
-fn declared(
-    d: Decls,
-    name: &str,
-    decl: &Decl,
-    targs: &[TArg],
-    args: Facts,
-    open: &mut Vec<String>,
-) -> Facts {
-    if let Body::Capability { thread_affine } = decl.body {
-        return Facts {
-            send: args.send && !thread_affine,
-            sync: args.sync && !thread_affine,
-            ..args.class(Class::None)
-        };
-    }
-    // A recursive type adds nothing on the way back to itself.
-    if open.iter().any(|o| o == name) {
-        return args;
-    }
-    open.push(name.to_owned());
-    let parts = fold(d, &decl.parts(targs), open);
-    open.pop();
-    let all = args.and(parts);
-    let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
-        (Body::Newtype(_), _) => Class::Portable,
-        (_, Some(Base::C)) => Class::Target,
-        (_, Some(_)) => Class::Portable,
-        (_, None) => Class::Default,
+    let mut traversal = Traversal {
+        remaining: None,
+        cancelled: &|| false,
     };
-    all.class(parts.class.max(floor))
+    facts_with(d, t, &mut traversal).expect("unchecked traversal has no resource limit")
+}
+
+pub fn facts_with(
+    d: Decls,
+    t: &Type,
+    traversal: &mut Traversal<'_>,
+) -> Result<Facts, TraversalLimit> {
+    Walk {
+        d,
+        traversal,
+        open: Vec::new(),
+        cache: HashMap::new(),
+        cycles: 0,
+    }
+    .walk(t, 0)
+}
+
+struct Walk<'a, 'b, 'c> {
+    d: Decls<'a>,
+    traversal: &'b mut Traversal<'c>,
+    open: Vec<(String, HashSet<String>)>,
+    // Cached folds include their dependencies so a lookup cannot mask an ancestor cut.
+    cache: HashMap<Type, (Facts, HashSet<String>)>,
+    cycles: usize,
+}
+
+impl Walk<'_, '_, '_> {
+    fn fold<'t>(
+        &mut self,
+        ts: impl IntoIterator<Item = &'t Type>,
+        depth: usize,
+    ) -> Result<Facts, TraversalLimit> {
+        ts.into_iter()
+            .try_fold(UNIT, |acc, t| Ok(acc.and(self.walk(t, depth)?)))
+    }
+
+    fn walk(&mut self, t: &Type, depth: usize) -> Result<Facts, TraversalLimit> {
+        self.traversal.visit(depth)?;
+        Ok(match t {
+            Type::Named(n) => {
+                let targs: Vec<&Type> = n
+                    .args
+                    .iter()
+                    .filter_map(|a| match a {
+                        TArg::Type(t) => Some(t),
+                        TArg::Nat(_) => None,
+                    })
+                    .collect();
+                let args = self.fold(targs.iter().copied(), depth + 1)?;
+                let last = n.path.last().map(String::as_str).unwrap_or_default();
+                let handle = args.class(Class::Default);
+                match last {
+                    "Rc" | "Weak" | "MutexGuard" => {
+                        return Ok(Facts {
+                            send: false,
+                            sync: false,
+                            ..handle
+                        });
+                    }
+                    // A handle sends messages; the actor owns its state, so `T` is never shared.
+                    "Actor" => {
+                        return Ok(Facts {
+                            send: true,
+                            sync: true,
+                            ..handle
+                        });
+                    }
+                    "Cell" => {
+                        return Ok(Facts {
+                            sync: false,
+                            ..handle
+                        });
+                    }
+                    "Mutex" => {
+                        return Ok(Facts {
+                            sync: args.send,
+                            freeze: false,
+                            ..handle
+                        });
+                    }
+                    "Once" | "Lazy" => {
+                        return Ok(Facts {
+                            sync: args.send,
+                            ..handle
+                        });
+                    }
+                    // Every clone reaches the one value, from whichever task holds it.
+                    "Arc" => {
+                        let both = args.send && args.sync;
+                        return Ok(Facts {
+                            send: both,
+                            sync: both,
+                            ..handle
+                        });
+                    }
+                    _ => {}
+                }
+                let name = n.path.join(".");
+                if let Some((_, deps)) = self.open.last_mut() {
+                    deps.insert(name.clone());
+                }
+                if self.open.iter().any(|(open, _)| open == &name) {
+                    self.cycles += 1;
+                    // Thread affinity is observed before cutting a declaration cycle.
+                    if let Some(Decl {
+                        body: Body::Capability { thread_affine },
+                        ..
+                    }) = (self.d)(&name)
+                    {
+                        return Ok(Facts {
+                            send: args.send && !thread_affine,
+                            sync: args.sync && !thread_affine,
+                            ..args.class(Class::None)
+                        });
+                    }
+                    return Ok(args);
+                }
+                self.traversal.key(t, depth)?;
+                if let Some((parts, deps)) = self.cache.get(t)
+                    && self.open.iter().all(|(name, _)| !deps.contains(name))
+                {
+                    if let Some((_, parent)) = self.open.last_mut() {
+                        parent.extend(deps.iter().cloned());
+                    }
+                    return Ok(args.and(*parts).class(parts.class));
+                }
+                if let Some(decl) = (self.d)(&name) {
+                    if let Body::Capability { thread_affine } = decl.body {
+                        return Ok(Facts {
+                            send: args.send && !thread_affine,
+                            sync: args.sync && !thread_affine,
+                            ..args.class(Class::None)
+                        });
+                    }
+                    let before = self.cycles;
+                    self.open.push((name, HashSet::new()));
+                    let parts = self.fold(&decl.parts(&n.args), depth + 1)?;
+                    let (_, deps) = self.open.pop().expect("the declaration is open");
+                    if let Some((_, parent)) = self.open.last_mut() {
+                        parent.extend(deps.iter().cloned());
+                    }
+                    let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
+                        (Body::Newtype(_), _) => Class::Portable,
+                        (_, Some(Base::C)) => Class::Target,
+                        (_, Some(_)) => Class::Portable,
+                        (_, None) => Class::Default,
+                    };
+                    let parts = parts.class(parts.class.max(floor));
+                    if self.cycles == before {
+                        self.cache.insert(t.clone(), (parts, deps));
+                    }
+                    return Ok(args.and(parts).class(parts.class));
+                }
+                if scalar(last).is_some() {
+                    return Ok(UNIT);
+                }
+                match last {
+                    "Addr" | "Ptr" | "Owned" => args.class(Class::Target),
+                    // The `Option` forms of 12.4 have C pointer layout.
+                    "Option"
+                        if matches!(targs.as_slice(), [Type::Named(x)]
+                        if matches!(x.path.last().map(String::as_str), Some("Ptr" | "Owned"))) =>
+                    {
+                        args.class(Class::Target)
+                    }
+                    _ if yan_std::registry::is_capability(last) => args.class(Class::None),
+                    _ => handle,
+                }
+            }
+            Type::Tuple(ts) | Type::Union(ts) => {
+                let f = self.fold(ts, depth + 1)?;
+                f.class(f.class.max(Class::Default))
+            }
+            Type::Refined { ty, .. } => self.walk(ty, depth + 1)?,
+            Type::Fn(_) => UNIT.class(Class::Default),
+            Type::Dyn(_) => UNIT.class(Class::None),
+        })
+    }
 }
 
 /// The capability arguments the calls of `b` name, closures in it included.

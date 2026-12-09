@@ -171,7 +171,7 @@ pub extern "C" fn yan_rt_big_from_int(x: i64) -> *mut Vec<u8> {
 /// # Safety
 /// `a`, `b` are `bigint` blocks.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_big_bin(
+pub unsafe extern "C-unwind" fn yan_rt_big_bin(
     op: i64,
     a: *const Vec<u8>,
     b: *const Vec<u8>,
@@ -191,7 +191,11 @@ pub unsafe extern "C" fn yan_rt_big_cmp(op: i64, a: *const Vec<u8>, b: *const Ve
 /// # Safety
 /// `a` is a `bigint` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_big_shift(left: i64, a: *const Vec<u8>, n: i64) -> *mut Vec<u8> {
+pub unsafe extern "C-unwind" fn yan_rt_big_shift(
+    left: i64,
+    a: *const Vec<u8>,
+    n: i64,
+) -> *mut Vec<u8> {
     // SAFETY: the caller's contract.
     out(shift(left, unsafe { &*a }, n))
 }
@@ -199,7 +203,7 @@ pub unsafe extern "C" fn yan_rt_big_shift(left: i64, a: *const Vec<u8>, n: i64) 
 /// # Safety
 /// `a` is a `bigint` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_big_pow(a: *const Vec<u8>, n: i64) -> *mut Vec<u8> {
+pub unsafe extern "C-unwind" fn yan_rt_big_pow(a: *const Vec<u8>, n: i64) -> *mut Vec<u8> {
     // SAFETY: the caller's contract.
     out(pow(unsafe { &*a }, n))
 }
@@ -229,7 +233,7 @@ pub unsafe extern "C" fn yan_rt_big_to_f64(a: *const Vec<u8>) -> f64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_big_trunc_f64(f: f64) -> *mut Vec<u8> {
+pub extern "C-unwind" fn yan_rt_big_trunc_f64(f: f64) -> *mut Vec<u8> {
     out(trunc_f64(f))
 }
 
