@@ -33,6 +33,7 @@ mod profile;
 mod publish;
 mod pyimport;
 mod registry;
+mod replace_file;
 mod review;
 mod schema;
 mod schema_footer;
@@ -1121,7 +1122,8 @@ fn run(cli: Cli) -> ExitCode {
                 None,
                 None,
             ),
-            Err(msg) => tool_failure(&msg),
+            Err(deps::Failure::Diag(d)) => emit_records(&[*d], format),
+            Err(deps::Failure::Msg(msg)) => tool_failure(&msg),
         },
         Command::Debug { .. } if cli.backend != Backend::Interp => tool_failure(
             "not supported yet: `yan debug` on native code; fork checkpoints for native debug builds are M2a (R306), and the interpreter answers every query",
