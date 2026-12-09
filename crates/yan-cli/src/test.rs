@@ -4,6 +4,8 @@
 //! a test's snapshots (R302) are cached with its verdict and compared with the stored files on
 //! every run.
 
+use yan_core::discovery::kind;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -256,7 +258,7 @@ pub(crate) fn confined_modules(root: &Path) -> Result<BTreeMap<String, PathBuf>,
 }
 
 fn discover_modules(root: &Path, confined: bool) -> Result<BTreeMap<String, PathBuf>, String> {
-    let has_src = root.join("src").is_dir();
+    let has_src = kind(&root.join("src")).is_ok_and(|ty| ty.is_dir());
     let base = if has_src {
         root.join("src")
     } else {
@@ -279,11 +281,14 @@ fn collect(
     confined: bool,
     out: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), String> {
+    if !lead.is_empty() && !kind(base).is_ok_and(|ty| ty.is_dir()) {
+        return Ok(());
+    }
     let mut dirs = vec![base.to_path_buf()];
     while let Some(d) = dirs.pop() {
         let entries = if confined {
             let rel = d.strip_prefix(root).expect("under the root");
-            yan_rt::beneath::list_dir(root, rel)
+            yan_rt::beneath::list_regular_dir(root, rel)
         } else {
             std::fs::read_dir(&d)
                 .and_then(|entries| entries.map(|e| e.map(|e| e.file_name())).collect())
@@ -301,7 +306,10 @@ fn collect(
         };
         for entry in entries {
             let p = d.join(entry);
-            if p.is_dir() {
+            let ty = kind(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            // Discovery skips links (#3211), but under a served root a link stays listed so that
+            // listing or reading it is refused rather than silently skipped.
+            if ty.is_dir() || (confined && ty.is_symlink() && p.is_dir()) {
                 if p.file_name().is_some_and(|n| n != ".yir") {
                     dirs.push(p);
                 }
@@ -310,7 +318,10 @@ fn collect(
             let Some(ext) = p.extension().and_then(|e| e.to_str()) else {
                 continue;
             };
-            if !matches!(ext, "yag" | "yn") || p == root.join(format!("package.{ext}")) {
+            if !(ty.is_file() || confined)
+                || !matches!(ext, "yag" | "yn")
+                || p == root.join(format!("package.{ext}"))
+            {
                 continue;
             }
             let rel = p
@@ -720,12 +731,26 @@ pub(crate) fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
     root.join(".yan/examples").join(hex)
 }
 
-pub(crate) fn read_examples(file: &Path) -> Vec<Vec<u64>> {
-    std::fs::read_to_string(file)
-        .unwrap_or_default()
+const SEED_FILE_BYTES: u64 = 1 << 20;
+pub(crate) const SEED_BYTES: u64 = 16 << 20;
+
+pub(crate) fn read_examples(
+    root: &Path,
+    file: &Path,
+    remaining: &mut u64,
+) -> Result<Vec<Vec<u64>>, String> {
+    let rel = file.strip_prefix(root).map_err(|e| e.to_string())?;
+    let bytes = match yan_rt::beneath::read_regular(root, rel, SEED_FILE_BYTES.min(*remaining)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    *remaining -= bytes.len() as u64;
+    let text = String::from_utf8(bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(text
         .lines()
         .filter_map(|l| l.split_whitespace().map(|n| n.parse().ok()).collect())
-        .collect()
+        .collect())
 }
 
 /// Keep `choices` as the test's failing or best-target example, or drop the file.
@@ -1057,6 +1082,7 @@ fn run_all(
     explore: Option<&crate::explore::Opts>,
     ub: bool,
 ) -> Result<Report, String> {
+    let mut seed_bytes = SEED_BYTES;
     let mut targets = Vec::new();
     let mut explored = Vec::new();
     let mut benched = Vec::new();
@@ -1200,7 +1226,7 @@ fn run_all(
             }
             Err(msg) => return Err(msg.clone()),
         };
-        let hashes = yan_core::hash::hash_module(&m);
+        let hashes = yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?;
         let edition = crate::tracebuild::edition_of(&db, f);
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
@@ -1413,7 +1439,7 @@ fn run_all(
                                     seed,
                                     prop_seed(&hash),
                                     n,
-                                    &read_examples(&file),
+                                    &read_examples(root, &file, &mut seed_bytes)?,
                                 );
                                 if !matches!(p.result, Err(Stop::Unsupported(_))) {
                                     let failed = !p.choices.is_empty() || p.gave_up;
@@ -1516,7 +1542,7 @@ fn run_all(
         }
         if let (true, Some(c)) = (covered, collector.as_mut()) {
             let mut got = yan_interp::cov::collect_end();
-            got.merge(yan_interp::cov::baseline(&run_m));
+            got.merge(yan_interp::cov::baseline(&run_m).map_err(|e| e.to_string())?);
             let files = yan_db::module_files(&db, f);
             let unit = crate::coverage::Unit {
                 module: &name,
@@ -1753,6 +1779,42 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn test_discovery_skips_nested_and_top_level_aliases() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src/real")).unwrap();
+        std::fs::write(root.join("src/real/m.yag"), "").unwrap();
+        std::os::unix::fs::symlink("real", root.join("src/alias")).unwrap();
+        std::os::unix::fs::symlink("src", root.join("tests")).unwrap();
+        assert_eq!(
+            super::modules(root)
+                .unwrap()
+                .into_keys()
+                .collect::<Vec<_>>(),
+            ["real.m"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saved_seeds_reject_links_and_charge_actual_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let seed = root.join("seed");
+        std::fs::write(&seed, "1 2\n").unwrap();
+        std::os::unix::fs::symlink("seed", root.join("alias")).unwrap();
+        let mut left = 6;
+        assert!(super::read_examples(root, &root.join("alias"), &mut left).is_err());
+        assert_eq!(
+            super::read_examples(root, &seed, &mut left).unwrap(),
+            [vec![1, 2]]
+        );
+        assert_eq!(left, 2);
+        assert!(super::read_examples(root, &seed, &mut left).is_err());
+    }
+
     #[test]
     fn fixtures_refuse_symlinks_at_each_level() {
         use std::fs;

@@ -440,6 +440,7 @@ pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
             }
         };
         let keys: Vec<String> = yan_core::hash::hash_module(&m)
+            .map_err(|e| e.to_string())?
             .into_iter()
             .map(|h| h.key)
             .collect();
@@ -462,7 +463,7 @@ mod tests {
         let m = m.unwrap();
         assert!(d.is_empty(), "{d:?}");
         let mut out = Vec::new();
-        for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(&m)) {
+        for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(&m).unwrap()) {
             item_findings("m", it, &h.key, &mut out);
         }
         out.iter().map(Finding::line).collect()
@@ -508,6 +509,7 @@ mod tests {
         let m = m.unwrap();
         assert!(d.is_empty(), "{d:?}");
         let keys = yan_core::hash::hash_module(&m)
+            .unwrap()
             .into_iter()
             .map(|h| h.key)
             .collect();
@@ -531,6 +533,7 @@ mod tests {
         let m = m.unwrap();
         assert!(d.is_empty(), "{d:?}");
         let keys = yan_core::hash::hash_module(&m)
+            .unwrap()
             .into_iter()
             .map(|h| h.key)
             .collect();

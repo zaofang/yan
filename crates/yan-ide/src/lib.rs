@@ -15,7 +15,7 @@ use std::path::Path;
 pub use assist::{
     Completion, CompletionKind, ParamHelp, SignatureHelp, completions, signature_help,
 };
-pub use context::{Packed, TypeHit, pack_context, search_type};
+pub use context::{Packed, TypeHit, pack_context, search_type, search_type_until};
 pub use hole::{DEFAULT_MAX_TOKENS, HoleContext};
 pub use hover::{Hover, hover};
 pub use stub::{DocStub, doc_stubs};
@@ -174,7 +174,10 @@ pub fn item_diagnostics(
     file: SourceFile,
     name: &str,
 ) -> Result<Vec<Diagnostic>, String> {
-    match yan_db::items(db, file).iter().find(|i| i.key(db) == name) {
+    let items = yan_db::items(db, file)
+        .as_ref()
+        .map_err(|e| e.to_string())?;
+    match items.iter().find(|i| i.key(db) == name) {
         Some(&i) => Ok(yan_db::item_diagnostics(db, i).clone()),
         None => Ok(diagnostics(db, file)?
             .into_iter()
@@ -512,7 +515,7 @@ fn raised(db: &dyn Db, file: SourceFile, marks: Marks) -> Result<yan_hir::Module
                         file.path(db),
                         m,
                         &unused,
-                    )));
+                    )?));
                 }
             }
             Ok(raised.module)
@@ -526,15 +529,16 @@ fn unused_spellings(
     path: &Path,
     m: &y::Module,
     unused: &[yan_hir::raise::Unused],
-) -> Vec<Diagnostic> {
+) -> Result<Vec<Diagnostic>, ViewError> {
+    let hashes = yan_core::hash::hash_module(m).map_err(|e| tool(&e.to_string()))?;
     let spans: HashMap<String, Span> = m
         .items
         .iter()
-        .zip(yan_core::hash::hash_module(m))
+        .zip(hashes)
         .map(|(it, h)| (h.identity.to_string(), it.span))
         .collect();
     let file = path.display().to_string();
-    unused
+    Ok(unused
         .iter()
         .map(|u| {
             let at = spans.get(&u.item).copied().unwrap_or_default();
@@ -547,7 +551,7 @@ fn unused_spellings(
             )
             .with_item(&u.item)
         })
-        .collect()
+        .collect())
 }
 
 /// `src` in canonical form (18.4): print(parse(src)), for the surfaces with a printer.
@@ -814,7 +818,7 @@ mod tests {
             item: "h".to_owned(),
             what: "Out at h [0]".to_owned(),
         }];
-        let d = unused_spellings(Path::new("t.yag"), &m, &unused);
+        let d = unused_spellings(Path::new("t.yag"), &m, &unused).unwrap();
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].code, "E279");
         assert_eq!(d[0].file, "t.yag");
@@ -1004,8 +1008,15 @@ pub fn symbols(db: &dyn Db, file: SourceFile) -> Vec<Symbol> {
     let Ok(front) = yan_db::front(db, file).as_ref() else {
         return Vec::new();
     };
+    let lines: Vec<&str> = src.lines().collect();
+    let line_at = |line: u32| {
+        lines
+            .get(line.saturating_sub(1) as usize)
+            .copied()
+            .unwrap_or("")
+    };
     let name_at = |s: Span| {
-        let line = source_line(src, s.line);
+        let line = line_at(s.line);
         let (a, b) = (s.col as usize - 1, (s.end_col as usize - 1).min(line.len()));
         line.get(a..b).unwrap_or("").to_owned()
     };
@@ -1048,7 +1059,6 @@ pub fn symbols(db: &dyn Db, file: SourceFile) -> Vec<Symbol> {
         Front::Stopped(_) => Vec::new(),
     };
     out.sort_by_key(|s| s.span.line);
-    let lines: Vec<&str> = src.lines().collect();
     for i in 0..out.len() {
         let next = out
             .get(i + 1)
@@ -1056,10 +1066,10 @@ pub fn symbols(db: &dyn Db, file: SourceFile) -> Vec<Symbol> {
         let start = out[i].span;
         let last = (start.line..next)
             .rev()
-            .find(|l| !source_line(src, *l).trim().is_empty())
+            .find(|l| !line_at(*l).trim().is_empty())
             .unwrap_or(start.line);
         out[i].span.end_line = last;
-        out[i].span.end_col = source_line(src, last).len() as u32 + 1;
+        out[i].span.end_col = line_at(last).len() as u32 + 1;
     }
     out
 }

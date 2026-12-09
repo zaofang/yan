@@ -19,7 +19,19 @@ Rust is built with `-C opt-level=3 -C overflow-checks=on`, matching the gate's "
 Below about a millisecond the Rust time is timer noise, and the report marks those ratios as lower
 bounds.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ad35948ecf0c78a640572f4e317f313ba51804df22351dae77372dfbef6b246c -->
+
+## Running generated Python
+
+The R567 Python arm and S4 require Linux, Bubblewrap (`bwrap` in the system executable path), and user namespaces. The shared worker has an isolated network and process namespace, reads only the selected Python runtime and staged inputs, and writes to temporary mounts. Install Python and the benchmark dependencies in a dedicated runtime; files in that runtime are visible to generated code. If isolation cannot start, the driver reports an error.
+
+Run the worker regression checks with `uv run python -m unittest discover -s bench -p test_python_worker.py`.
+
 ## Programs
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 | Program | Exercises | Size |
 |---|---|---|

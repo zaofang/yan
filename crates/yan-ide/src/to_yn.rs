@@ -985,9 +985,9 @@ fn untail(stmts: &mut [h::Stmt]) {
                 untail(&mut b.stmts);
             }
         }
-        h::StmtKind::Match { cases, .. } => {
-            cases.iter_mut().for_each(|c| untail(&mut c.body.stmts))
-        }
+        h::StmtKind::Match { cases, .. } => cases
+            .iter_mut()
+            .for_each(|c| untail(&mut c.body_mut().stmts)),
         h::StmtKind::With { body, .. } => untail(&mut body.stmts),
         h::StmtKind::Unsafe(body) => untail(body),
         _ => {}

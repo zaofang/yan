@@ -182,24 +182,14 @@ pub(crate) fn error(id: Value, code: i64, message: &str) -> Value {
 
 fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
     let (root, db) = (server.root.as_path(), &server.db);
-    // In the spec gate W806 is an error (21.1, R675).
-    let diagnose = |p: &Path, src: &str| {
-        let mut db = db.borrow_mut();
-        let f = db.file(p, src);
-        let diags = yan_ide::diagnostics(&*db, f)?;
-        let mut diags = crate::w806::confirm(&p.display().to_string(), src, diags);
-        for d in diags.iter_mut().filter(|d| d.code == "W806") {
-            d.severity = Severity::Error;
-        }
-        Ok(diags)
-    };
     match tool {
         "check" => {
             let name = str_arg(args, "name")?;
             let (module, item) = split(root, name);
-            let path = patch::module_path(root, &module)?;
+            let path = patch::module_name_path(root, &module)?;
+            let src = patch::read_module(root, &path, patch::MODULE_BYTES)?;
             let mut db = db.borrow_mut();
-            let f = db.open(&path)?;
+            let f = db.file(&path, &src);
             let diags = match &item {
                 Some(i) => yan_ide::item_diagnostics(&*db, f, i)?,
                 None => yan_ide::diagnostics(&*db, f)?,
@@ -214,11 +204,32 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let ops = match p {
                 Value::String(text) => {
                     let module = str_arg(args, "module")?;
-                    Ops::Plain(patch::module_path(root, module)?, text)
+                    Ops::Plain(patch::module_name_path(root, module)?, text)
                 }
                 v => Ops::Json(v),
             };
-            match patch::plan(root, ops, true, &diagnose)? {
+            let given = server.call_budget();
+            let left = RefCell::new(given);
+            // In the spec gate W806 is an error (21.1, R675).
+            let diagnose = |p: &Path, src: &str| {
+                let mut db = db.borrow_mut();
+                let f = db.file(p, src);
+                let diags = yan_ide::diagnostics(&*db, f)?;
+                let mut left = left.borrow_mut();
+                let mut diags = crate::w806::confirm(
+                    &p.display().to_string(),
+                    src,
+                    diags,
+                    server.trusted.then_some(&mut *left),
+                );
+                for d in diags.iter_mut().filter(|d| d.code == "W806") {
+                    d.severity = Severity::Error;
+                }
+                Ok(diags)
+            };
+            let plan = patch::plan(root, ops, true, &diagnose);
+            server.settle(given, left.into_inner());
+            match plan? {
                 Err(diags) => Ok(diagnostics(diags, max_tokens(args))),
                 Ok(applied) => {
                     let write = tool == "apply_patch";
@@ -269,8 +280,11 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
         }
         "sig" => {
             let module = str_arg(args, "module")?;
-            let path = patch::module_path(root, module)?;
-            let m = patch::parse(&path.display().to_string(), &read(&path)?)?;
+            let path = patch::module_name_path(root, module)?;
+            let m = patch::parse(
+                &path.display().to_string(),
+                &patch::read_module(root, &path, patch::MODULE_BYTES)?,
+            )?;
             let budget = args["budget"].as_u64().map(|b| b as usize);
             let text = yan_ide::sig(&m, budget);
             Ok(json!({
@@ -281,10 +295,12 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
         "pack_context" => {
             let task = str_arg(args, "task")?;
             let budget = args["budget"].as_u64().map_or(2000, |b| b as usize);
+            let mut remaining = 32 << 20;
             let mut modules = Vec::new();
             for (name, p) in test::confined_modules(root)? {
                 if p.extension().is_some_and(|e| e == "yag") {
-                    let src = yan_rt::beneath::read_source(root, &p)?;
+                    let src = patch::read_module(root, &p, remaining.min(patch::MODULE_BYTES))?;
+                    remaining -= src.len() as u64;
                     if let Ok(m) = patch::parse(&p.display().to_string(), &src) {
                         modules.push((name, m));
                     }
@@ -307,7 +323,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
         }
         "hole_context" => {
             let module = str_arg(args, "module")?;
-            let path = patch::module_path(root, module)?;
+            let path = patch::module_name_path(root, module)?;
             let at = |k: &str| {
                 args[k]
                     .as_u64()
@@ -316,7 +332,10 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             };
             let (line, col) = (at("line")?, at("column")?);
             let mut db = db.borrow_mut();
-            let f = db.open(&path)?;
+            let f = db.file(
+                &path,
+                &patch::read_module(root, &path, patch::MODULE_BYTES)?,
+            );
             let ctx = yan_ide::hole_context(
                 &*db,
                 f,
@@ -330,22 +349,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 "structuredContent": ctx,
             }))
         }
-        "search_type" => {
-            let hits = yan_ide::search_type(str_arg(args, "type")?)?;
-            let text = hits
-                .iter()
-                .map(|h| format!("{}: {}", h.name, h.signature))
-                .collect::<Vec<_>>()
-                .join("\n");
-            let matches: Vec<Value> = hits
-                .iter()
-                .map(|h| json!({"name": h.name, "signature": h.signature}))
-                .collect();
-            Ok(json!({
-                "content": [{"type": "text", "text": text}],
-                "structuredContent": {"matches": matches},
-            }))
-        }
+        "search_type" => type_search(str_arg(args, "type")?, None),
         "spec_check" => {
             let module = str_arg(args, "module")?;
             let text = str_arg(args, "text")?;
@@ -353,7 +357,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let mut left = given;
             let diags = spec_check(
                 root,
-                &patch::module_path(root, module)?,
+                &patch::module_create_path(root, module)?,
                 text,
                 server.trusted,
                 &mut left,
@@ -415,9 +419,26 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
+fn type_search(query: &str, deadline: Option<Instant>) -> Result<Value, String> {
+    let hits = yan_ide::search_type_until(query, deadline)?;
+    let text = hits
+        .iter()
+        .map(|h| format!("{}: {}", h.name, h.signature))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let matches: Vec<Value> = hits
+        .iter()
+        .map(|h| json!({"name": h.name, "signature": h.signature}))
+        .collect();
+    Ok(json!({
+        "content": [{"type": "text", "text": text}],
+        "structuredContent": {"matches": matches},
+    }))
+}
+
 /// Answers `toolchain` queries by calling the tools of the same name on a fresh server over
 /// `root`: the interpreter runs on its own thread, which a `Server` cannot cross.
-struct Toolchain(PathBuf);
+struct Toolchain(PathBuf, Option<Instant>);
 
 impl yan_interp::Host for Toolchain {
     fn toolchain(&self, op: &str, arg: &str) -> Result<String, String> {
@@ -427,7 +448,11 @@ impl yan_interp::Host for Toolchain {
             "search_type" => "type",
             _ => return Err(format!("no toolchain query `{op}`")),
         };
-        let r = call(&Server::new(&self.0, false), op, &json!({ key: arg }))?;
+        let r = if op == "search_type" {
+            type_search(arg, self.1)?
+        } else {
+            call(&Server::new(&self.0, false), op, &json!({ key: arg }))?
+        };
         Ok(r["content"][0]["text"]
             .as_str()
             .unwrap_or_default()
@@ -453,18 +478,19 @@ fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<V
         Ok(Loaded::Stopped(d)) => return Ok(diagnostics(d.clone(), max_tokens(args))),
         Err(msg) => return Err(msg.clone()),
     };
-    crate::tracebuild::set(crate::tracebuild::edition_of(&db, f), &m, &["query"]);
+    crate::tracebuild::set(crate::tracebuild::edition_of(&db, f), &m, &["query"])?;
     let mut limits = budget.limits(Limits::default());
     if let Some(n) = args["steps"].as_u64() {
         limits.steps = limits.steps.min(n);
     }
     let (start, mut steps) = (Instant::now(), 0);
+    let deadline = limits.deadline;
     let r = yan_interp::query(
         &m,
         "query",
         limits,
         &mut std::io::sink(),
-        &Toolchain(root.to_path_buf()),
+        &Toolchain(root.to_path_buf(), deadline),
         &mut steps,
     );
     budget.spend(steps, start.elapsed());
@@ -524,7 +550,7 @@ fn spec_check(
     let edition = crate::tracebuild::edition_of(&db, f);
     // Hashed only when an example runs: untrusted code runs none.
     let hashes = if trusted {
-        yan_core::hash::hash_module(&m)
+        yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?
     } else {
         Vec::new()
     };
@@ -611,8 +637,8 @@ fn diagnostics(diags: Vec<Diagnostic>, max_tokens: Option<usize>) -> Value {
 /// The patch that canonical printing makes to the item, or to every item of the module: it
 /// applies the lenient reader's normalizations (14.4), the only machine fixes so far.
 fn autofix(root: &Path, module: &str, item: Option<&str>) -> Result<Value, String> {
-    let path = patch::module_path(root, module)?;
-    let src = read(&path)?;
+    let path = patch::module_name_path(root, module)?;
+    let src = patch::read_module(root, &path, patch::MODULE_BYTES)?;
     let m = patch::parse(&path.display().to_string(), &src)?;
     if let Some(i) = item
         && patch::find(&m.items, i).is_none()
@@ -656,9 +682,9 @@ fn autofix(root: &Path, module: &str, item: Option<&str>) -> Result<Value, Strin
 /// `item` alone. A skeleton that is a `#:` run above the item is not part of an item's patch text;
 /// it is returned under `stubs` as lines to insert, and the text says so.
 fn doc_stub(root: &Path, module: &str, item: Option<&str>) -> Result<Value, String> {
-    let path = patch::module_path(root, module)?;
+    let path = patch::module_name_path(root, module)?;
     let file = path.display().to_string();
-    let src = yan_rt::beneath::read_source(root, &path)?;
+    let src = patch::read_module(root, &path, patch::MODULE_BYTES)?;
     let m = patch::parse(&file, &src)?;
     let mut db = Database::new(false, false).confined(root);
     let f = db.file(&path, &src);
@@ -724,10 +750,6 @@ fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
 
 fn max_tokens(args: &Value) -> Option<usize> {
     args["max_tokens"].as_u64().map(|n| n as usize)
-}
-
-fn read(p: &PathBuf) -> Result<String, String> {
-    std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 /// The JSON Schema of each tool's input, by tool name (`yan mcp schema`).
@@ -953,6 +975,73 @@ fn tools() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patch_confirmation_requires_trust_and_spends_the_shared_budget() {
+        let dir = package(
+            "patch-ex-budget",
+            "def f(s: str) -> bool:\n    ex f(\"\") == False\n    ex f(\"a\") == True\n    return False\n",
+        );
+        let body = "def f(s: str) -> bool:\n    ex f(\"\") == False\n    ex f(\"a\") == True\n    if s == \"\":\n        return False\n    return s.char_count() > 0\n";
+        let patch = json!({"module": "m", "patch": body});
+        let denied = |s| {
+            let r = tool(s, "check_patch", patch.clone());
+            assert!(
+                r["content"][0]["text"].as_str().unwrap().contains("W806"),
+                "{r}"
+            );
+        };
+        let untrusted = Server::new(&dir, false);
+        denied(&untrusted);
+        assert_eq!(untrusted.left.borrow().steps, PER_SESSION.steps);
+        let trusted = Server::new(&dir, true);
+        let r = tool(&trusted, "check_patch", patch.clone());
+        assert!(
+            !r["content"][0]["text"].as_str().unwrap().contains("W806"),
+            "{r}"
+        );
+        assert!(trusted.left.borrow().steps < PER_SESSION.steps);
+        trusted.left.borrow_mut().steps = 1;
+        denied(&trusted);
+        assert_eq!(trusted.left.borrow().steps, 0);
+    }
+
+    #[test]
+    fn context_pack_refuses_oversized_source_before_parsing() {
+        let dir = package("pack-file-limit", "def f() -> int:\n    return 1\n");
+        std::fs::File::create(dir.join("m.yag"))
+            .unwrap()
+            .set_len(patch::MODULE_BYTES + 1)
+            .unwrap();
+        let r = tool(
+            &Server::new(&dir, false),
+            "pack_context",
+            json!({"task": "f"}),
+        );
+        assert_eq!(r["isError"], true);
+        assert!(
+            r["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("exceeds"),
+            "{r}"
+        );
+    }
+
+    #[test]
+    fn module_tools_reject_non_regular_paths() {
+        let dir = package("module-type", "def f() -> int:\n    return 1\n");
+        std::fs::create_dir(dir.join("other.yag")).unwrap();
+        let r = tool(&Server::new(&dir, false), "sig", json!({"module": "other"}));
+        assert_eq!(r["isError"], true);
+        assert!(
+            r["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("regular file"),
+            "{r}"
+        );
+    }
 
     #[test]
     fn a_panicking_request_fails_with_i002_and_the_server_goes_on() {

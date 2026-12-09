@@ -515,13 +515,17 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
     format!("{}[{}]", path.join("."), args.join(", "))
 }
 
-pub(crate) fn compile(m: &Module) -> Program {
+pub(crate) fn compile(m: &Module) -> Result<Program, yan_core::hash::NestingLimit> {
     compile_for(m, m, None)
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
 /// `entry` is written over.
-pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> Program {
+pub(crate) fn compile_for(
+    m: &Module,
+    written: &Module,
+    entry: Option<&str>,
+) -> Result<Program, yan_core::hash::NestingLimit> {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -533,7 +537,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .items
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
-            .then(|| yan_core::hash::hash_module(m)),
+            .then(|| yan_core::hash::hash_module(m)).transpose()?,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -637,7 +641,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             g.codes[id] = Some(code);
         }
     }
-    Program {
+    Ok(Program {
         codes: g
             .codes
             .into_iter()
@@ -652,7 +656,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
         fns: g.fns,
         methods: g.methods,
         ranks: Rc::new(crate::order::Ranks::of(m)),
-    }
+    })
 }
 
 fn has_requires(f: &FnDef) -> bool {

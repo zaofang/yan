@@ -115,6 +115,7 @@ pub struct Raised {
 /// `m` as HIR, reading spelling marks from `trivia` (RFC 0034). Items elaboration copied in from
 /// std are left out.
 pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
+    let hashes = yan_core::hash::hash_module(m).map_err(|e| Unraised(e.to_string(), Some(e.0)))?;
     let fns: HashMap<_, _> = signatures(m)
         .into_iter()
         .chain(trait_call::signatures(m))
@@ -128,7 +129,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
     let mut doc = None;
-    for (it, h) in m.items.iter().zip(yan_core::hash::hash_module(m)) {
+    for (it, h) in m.items.iter().zip(hashes) {
         let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies, &shapes);
         let lemmas = marks.root(|m| match m {
             Mark::Lemma(t) => Some(t.clone()),
@@ -1610,7 +1611,9 @@ fn blocks(k: &mut StmtKind) -> Vec<&mut Vec<Stmt>> {
             .chain(els.as_mut().map(|b| &mut b.stmts))
             .collect(),
         StmtKind::While { body, .. } | StmtKind::For { body, .. } => vec![body],
-        StmtKind::Match { cases, .. } => cases.iter_mut().map(|c| &mut c.body.stmts).collect(),
+        StmtKind::Match { cases, .. } => {
+            cases.iter_mut().map(|c| &mut c.body_mut().stmts).collect()
+        }
         StmtKind::With { body, .. } => vec![&mut body.stmts],
         _ => Vec::new(),
     }

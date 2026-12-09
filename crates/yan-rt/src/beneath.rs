@@ -144,6 +144,34 @@ mod unix {
         Ok((dir, leaf))
     }
 
+    pub fn list_regular_dir(root: &Path, path: &Path) -> io::Result<Vec<std::ffi::OsString>> {
+        use std::os::unix::ffi::OsStringExt;
+        // `path` itself is the parent of a placeholder leaf, so the root lists too.
+        let entries =
+            artifact_parent(root, &path.join("_"), false).and_then(|(dir, _)| super::names(dir));
+        match entries {
+            Ok(names) => Ok(names
+                .into_iter()
+                .map(std::ffi::OsString::from_vec)
+                .collect()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn open_regular(root: &Path, path: &Path) -> io::Result<File> {
+        let (parent, name) = artifact_parent(root, path, false)?;
+        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK;
+        let file = File::from(open_at(&parent, &name, flags)?);
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular file",
+            ));
+        }
+        Ok(file)
+    }
+
     pub fn open_artifact(root: &Path, path: &Path, append: bool) -> io::Result<File> {
         open_output(root, path, append, true)
     }
@@ -235,18 +263,6 @@ mod unix {
         .map(File::from)
     }
 
-    pub fn list_dir(root: &Path, path: &Path) -> io::Result<Vec<std::ffi::OsString>> {
-        use std::os::unix::ffi::OsStringExt;
-
-        let (dir, _) = artifact_parent(root, &path.join("_"), false)?;
-        super::names(dir).map(|names| {
-            names
-                .into_iter()
-                .map(std::ffi::OsString::from_vec)
-                .collect()
-        })
-    }
-
     pub fn remove_artifact(root: &Path, path: &Path) -> io::Result<()> {
         let (parent, name) = artifact_parent(root, path, false)?;
         if symlink_at(&parent, &name) {
@@ -273,11 +289,18 @@ pub fn read_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Stri
         return Err(unix::denied());
     };
     let dir = unix::walk(base, dirs, trusted)?;
-    let fd = unix::step(&dir, file, libc::O_RDONLY, dirs.len() < trusted)?;
+    let fd = unix::step(
+        &dir,
+        file,
+        libc::O_RDONLY | libc::O_NONBLOCK,
+        dirs.len() < trusted,
+    )?;
+    let mut file = std::fs::File::from(fd);
+    if !file.metadata().map_err(unix::errno)?.is_file() {
+        return Err("expected a regular file".into());
+    }
     let mut text = String::new();
-    std::fs::File::from(fd)
-        .read_to_string(&mut text)
-        .map_err(unix::errno)?;
+    file.read_to_string(&mut text).map_err(unix::errno)?;
     Ok(text)
 }
 
@@ -462,7 +485,7 @@ pub use unix::list_artifacts;
 pub use unix::read_artifact;
 
 #[cfg(unix)]
-pub use unix::{create_file, list_dir, open_output};
+pub use unix::{create_file, open_output};
 
 #[cfg(not(unix))]
 pub fn list_artifacts(
@@ -478,11 +501,6 @@ pub fn read_artifact(_: &Path, _: &Path) -> std::io::Result<Vec<u8>> {
 }
 
 #[cfg(not(unix))]
-pub fn list_dir(_: &Path, _: &Path) -> std::io::Result<Vec<std::ffi::OsString>> {
-    Err(std::io::ErrorKind::Unsupported.into())
-}
-
-#[cfg(not(unix))]
 pub fn create_file(_: &Path, _: &Path, _: bool) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
@@ -490,6 +508,46 @@ pub fn create_file(_: &Path, _: &Path, _: bool) -> std::io::Result<std::fs::File
 #[cfg(not(unix))]
 pub fn open_output(_: &Path, _: &Path, _: bool, _: bool) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// Open a regular file without following symlinks below the selected root.
+#[cfg(unix)]
+pub use unix::open_regular;
+
+#[cfg(not(unix))]
+pub fn open_regular(_: &Path, _: &Path) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// List a directory (the root itself for an empty path) without following symlinks below the
+/// root; a missing directory lists as empty.
+#[cfg(unix)]
+pub use unix::list_regular_dir;
+
+#[cfg(not(unix))]
+pub fn list_regular_dir(_: &Path, _: &Path) -> std::io::Result<Vec<std::ffi::OsString>> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// Read no more than `limit` bytes, checking for growth on the opened descriptor.
+pub fn read_regular(root: &Path, path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind, Read};
+    let too_large = || {
+        Error::new(
+            ErrorKind::InvalidData,
+            format!("file exceeds {limit} bytes"),
+        )
+    };
+    let file = open_regular(root, path)?;
+    if file.metadata()?.len() > limit {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(too_large());
+    }
+    Ok(bytes)
 }
 
 /// Opens a package artifact for replacement or append without following symlinks below `root`.

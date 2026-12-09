@@ -215,7 +215,7 @@ pub(crate) fn children(dir: &Path, served: Option<&Path>) -> Vec<PathBuf> {
         Some(root) => dir
             .strip_prefix(root)
             .ok()
-            .and_then(|rel| yan_rt::beneath::list_dir(root, rel).ok())
+            .and_then(|rel| yan_rt::beneath::list_regular_dir(root, rel).ok())
             .into_iter()
             .flatten()
             .map(|name| dir.join(name))
