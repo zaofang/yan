@@ -11,7 +11,7 @@ pub fn install() {
     yan_db::install_graph_builder(around);
 }
 
-fn package(root: PathBuf, workspace: &Path, role: Role) -> Option<Package> {
+pub(crate) fn package(root: PathBuf, workspace: &Path, role: Role) -> Option<Package> {
     let manifest = manifest_at(&root)?;
     let (modules, mut layout) = yan_db::scan_layout(&root);
     layout.extend(yan_db::dependency_issues(&root, &manifest, &modules));
@@ -37,11 +37,7 @@ fn around(path: &Path) -> Vec<Package> {
     let Some(dir) = path.parent() else {
         return Vec::new();
     };
-    let Some(top) = dir
-        .ancestors()
-        .filter(|d| d.join("package.yag").is_file())
-        .last()
-    else {
+    let Some(top) = workspace_root(dir) else {
         return Vec::new();
     };
     let Some(root) = package(top.to_owned(), top, Role::Root) else {
@@ -69,38 +65,56 @@ fn around(path: &Path) -> Vec<Package> {
     out
 }
 
-/// The packages around `dir`, as the compiler sees them from a file there.
+/// The packages around `dir` as the compiler sees them.
 pub(crate) fn around_dir(dir: &Path) -> Vec<Package> {
-    // A file name, since `Path::parent` drops a trailing `.` together with the directory before it.
+    // Preserve a trailing dot when `around` takes the parent path.
     around(&dir.join("package.yag"))
 }
 
-/// The packages `yan.lock` pins whose source is on disk: an override's directory, or the unpacked
-/// archive for the digest.
+pub(crate) fn workspace_root(dir: &Path) -> Option<&Path> {
+    dir.ancestors()
+        .filter(|d| d.join("package.yag").is_file())
+        .last()
+}
+
+pub(crate) fn locked_source(top: &Path, r: &toml::Value) -> Option<PathBuf> {
+    let store = crate::registry::configured_store(top);
+    pinned_source(top, r, &crate::store::roots(top, store.as_deref()))
+}
+
+fn pinned_source(top: &Path, r: &toml::Value, roots: &[PathBuf]) -> Option<PathBuf> {
+    match r
+        .get("path")
+        .and_then(toml::Value::as_str)
+        .filter(|p| !p.starts_with("git+"))
+    {
+        Some(p) => Some(top.join(p)),
+        None => crate::store::source(roots, r.get("digest")?.as_str()?)
+            .ok()
+            .flatten(),
+    }
+}
+
+fn locked_package(top: &Path, r: &toml::Value, roots: &[PathBuf]) -> Option<Package> {
+    let mut p = package(pinned_source(top, r, roots)?, top, Role::Locked)?;
+    // The graph uses the identity recorded in the lock.
+    let field = |k: &str| r.get(k).and_then(toml::Value::as_str).map(str::to_owned);
+    p.name = field("name").or(p.name);
+    p.manifest.version = field("version").or(p.manifest.version);
+    Some(p)
+}
+
+pub(crate) fn member_package(top: &Path, member: &str) -> Option<Package> {
+    package(top.join(member), top, Role::Member)
+}
+
+/// The packages `yan.lock` pins whose source is on disk.
 fn locked(top: &Path) -> Vec<Package> {
     let store = crate::registry::configured_store(top);
     let roots = crate::store::roots(top, store.as_deref());
     records(top)
         .iter()
-        .filter_map(|r| {
-            let dir = match r
-                .get("path")
-                .and_then(toml::Value::as_str)
-                .filter(|p| !p.starts_with("git+"))
-            {
-                Some(p) => top.join(p),
-                None => crate::store::source(&roots, r.get("digest")?.as_str()?)
-                    .ok()
-                    .flatten()?,
-            };
-            // The lock names what was resolved; an archive that calls itself something else must
-            // not drop out of the closure its dependents are checked against.
-            let mut p = package(dir, top, Role::Locked)?;
-            let field = |k: &str| r.get(k).and_then(toml::Value::as_str).map(str::to_owned);
-            p.name = field("name").or(p.name);
-            p.manifest.version = field("version").or(p.manifest.version);
-            Some(p)
-        })
+        .filter_map(|r| locked_package(top, r, &roots))
         .collect()
 }
 

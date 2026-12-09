@@ -259,19 +259,19 @@ fn monotonic(it: &mut Interp, h: &Value) -> Value {
     }
 }
 
-fn sleep(it: &mut Interp, h: &Value, ns: i128) {
+fn sleep(it: &mut Interp, h: &Value, ns: i128) -> R<()> {
     if ns <= 0 {
-        return;
+        return it.check_host_time();
     }
     match slept(it, h) {
         Some(s) => *s += ns,
-        None => yan_rt::signal::sleep(ns as u64),
+        None => sleep_host(it, ns)?,
     }
-    crate::simfault::sweep(it);
+    crate::simfault::sweep(it)
 }
 
 /// Sleeps `ns`, or until the enclosing deadline when that comes first; `Err` is `Timeout` (9.4).
-fn sleep_in_scope(it: &mut Interp, h: &Value, ns: i128) -> Result<Value, Value> {
+fn sleep_in_scope(it: &mut Interp, h: &Value, ns: i128) -> R<Result<Value, Value>> {
     let mono = |it: &mut Interp| match monotonic(it, h) {
         Mono(now) => now,
         _ => unreachable!("a reading"),
@@ -279,17 +279,18 @@ fn sleep_in_scope(it: &mut Interp, h: &Value, ns: i128) -> Result<Value, Value> 
     let end = mono(it) + ns;
     // A signal wakes a host sleep early (9.4): the drain it starts may cut the rest short.
     loop {
+        it.check_host_time()?;
         let now = mono(it);
         let cut = cut(it).filter(|d| end > *d);
         let until = cut.unwrap_or(end);
         if now < until {
-            sleep(it, h, until - now);
+            sleep(it, h, until - now)?;
             continue;
         }
-        return match cut {
+        return Ok(match cut {
             Some(_) => Err(timeout(it)),
             None => Ok(Unit),
-        };
+        });
     }
 }
 
@@ -352,19 +353,19 @@ pub(crate) fn drain_cancelled(it: &Interp) -> R<bool> {
 /// For an operation that cannot complete, waits until the enclosing deadline and returns
 /// `Timeout` (9.4); `None` when no deadline is open. The operation names no clock, so under
 /// `fixed_time` or `virtual` handlers every such clock advances to the deadline.
-pub(crate) fn wait_out(it: &mut Interp) -> Option<Value> {
-    let d = cut(it)?;
-    Some(wait_until(it, d))
+pub(crate) fn wait_out(it: &mut Interp) -> R<Option<Value>> {
+    cut(it).map(|d| wait_until(it, d)).transpose()
 }
 
 /// Wait until `d`, then fail `Timeout`.
-pub(crate) fn wait_until(it: &mut Interp, d: i128) -> Value {
-    advance_to(it, d);
-    timeout(it)
+pub(crate) fn wait_until(it: &mut Interp, d: i128) -> R<Value> {
+    advance_to(it, d)?;
+    Ok(timeout(it))
 }
 
 /// Moves the clock the std timers use to `d`: a real wait, or the virtual clocks jumping.
-pub(crate) fn advance_to(it: &mut Interp, d: i128) {
+pub(crate) fn advance_to(it: &mut Interp, d: i128) -> R<()> {
+    it.check_host_time()?;
     if it.clocks.is_empty() {
         loop {
             let now = START.elapsed().as_nanos() as i128;
@@ -372,11 +373,23 @@ pub(crate) fn advance_to(it: &mut Interp, d: i128) {
             if now >= until {
                 break;
             }
-            yan_rt::signal::sleep((until - now) as u64);
+            sleep_host(it, until - now)?;
         }
     } else {
         it.clocks.iter_mut().for_each(|c| *c = (*c).max(d));
     }
+    Ok(())
+}
+
+/// Sleep at most the host allowance, even when the language timer has further to run.
+pub(crate) fn sleep_host(it: &Interp, ns: i128) -> R<()> {
+    it.check_host_time()?;
+    let requested = std::time::Duration::from_nanos(u64::try_from(ns).unwrap_or(u64::MAX));
+    let delay = it.host_deadline().map_or(requested, |d| {
+        requested.min(d.saturating_duration_since(std::time::Instant::now()))
+    });
+    yan_rt::signal::sleep(delay.as_nanos() as u64);
+    it.check_host_time()
 }
 
 /// The host time left before the enclosing deadline, for host I/O that can be cut short. Under
@@ -501,7 +514,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_TIME_SLEEP,
         Bind::CapFallible(|it, a| {
             let ns = dur(&a[1]);
-            Ok(sleep_in_scope(it, &a[0].clone(), ns))
+            sleep_in_scope(it, &a[0].clone(), ns)
         }),
     ),
     (
@@ -511,7 +524,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let Mono(now) = monotonic(it, &h) else {
                 unreachable!("a reading")
             };
-            Ok(sleep_in_scope(it, &h, dur(&a[1]) - now))
+            sleep_in_scope(it, &h, dur(&a[1]) - now)
         }),
     ),
 ];
@@ -573,4 +586,20 @@ mod tests {
         assert_eq!(div_half_even(7, 2), 4);
         assert_eq!(div_half_even(-5, 2), -2);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn blocking_wait_checks_host_deadline_before_advancing() {
+    let mut sink = std::io::sink();
+    let mut it = Interp::new(&mut sink);
+    let l = crate::Limits {
+        deadline: Some(std::time::Instant::now()),
+        ..crate::Limits::default()
+    };
+    it.limits = Some((l, 0, 0, yan_rt::heap::live()));
+    assert!(matches!(
+        advance_to(&mut it, 10),
+        Err(crate::Stop::Limit("time"))
+    ));
 }

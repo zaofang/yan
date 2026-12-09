@@ -85,3 +85,42 @@ pub(crate) fn owned_params(params: &[Param]) -> Vec<&Name> {
         })
         .collect()
 }
+
+/// The flag-guarded cleanup emitted by drop elaboration.
+pub fn flagged_drop<'a>(k: &'a StmtKind, flags: &HashMap<Name, Name>) -> Option<&'a Name> {
+    let StmtKind::If {
+        cond: Atom::Name(f, _),
+        then,
+        els: None,
+    } = k
+    else {
+        return None;
+    };
+    match then.stmts.as_slice() {
+        [
+            Stmt {
+                kind: StmtKind::Drop(n),
+                ..
+            },
+        ] if flags.get(n) == Some(f) => Some(n),
+        _ => None,
+    }
+}
+
+/// At the start of a return's trailing cleanup, give the return value to its postconditions.
+/// A return without cleanup is checked at the return itself.
+pub fn return_check_at<'a>(
+    b: &'a Block,
+    i: usize,
+    flags: &HashMap<Name, Name>,
+) -> Option<&'a Atom> {
+    let cleanup =
+        |s: &Stmt| matches!(s.kind, StmtKind::Drop(_)) || flagged_drop(&s.kind, flags).is_some();
+    if i > 0 && cleanup(&b.stmts[i - 1]) {
+        return None;
+    }
+    match &b.stmts[i..].iter().find(|s| !cleanup(s))?.kind {
+        StmtKind::Ret(a) => Some(a),
+        _ => None,
+    }
+}

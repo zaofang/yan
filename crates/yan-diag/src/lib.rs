@@ -363,22 +363,56 @@ pub enum Applicability {
     Template,
 }
 
+/// Remaining work shared by all attempts within a single diagnostic or layout.
+struct Work(usize);
+
+impl Work {
+    fn spend(&mut self, amount: usize) -> Option<()> {
+        self.0 = self.0.checked_sub(amount)?;
+        Some(())
+    }
+}
+
 /// The quote for bytes `from..to` of `line` (R293): that text, extended outward by whole
-/// tokens until it occurs exactly once in `item`, or the whole line when nothing shorter does.
+/// tokens until it is no longer repeated in `item` or cannot grow. On budget exhaustion,
+/// keep the original span text; it is still an exact source excerpt and may be ambiguous.
 pub fn unique_quote<'a>(line: &'a str, from: usize, to: usize, item: &str) -> &'a str {
+    const QUOTE_WORK: usize = 1024 * 1024;
+    quote_with_budget(line, from, to, item, Work(QUOTE_WORK))
+}
+
+fn quote_with_budget<'a>(line: &'a str, from: usize, to: usize, item: &str, work: Work) -> &'a str {
+    expand_quote(line, from, to, item, work).unwrap_or(&line[from..to])
+}
+
+fn expand_quote<'a>(
+    line: &'a str,
+    mut from: usize,
+    mut to: usize,
+    item: &str,
+    mut work: Work,
+) -> Option<&'a str> {
+    // Trim the outer whitespace once so a failed token lookup cannot rescan it on each step.
+    work.spend(line.len())?;
+    let left = line.len() - line.trim_start().len();
+    let right = line.trim_end().len();
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    let (mut from, mut to) = (from, to);
-    let repeated = |from: usize, to: usize| item.matches(&line[from..to]).count() > 1;
-    while from < to && repeated(from, to) {
+    let next = |to| next_token(line.get(to..right)?, word);
+    let prev = |from| next_token_back(line.get(left..from)?, word).map(|k| left + k);
+    let mut repeated = |from: usize, to: usize| {
+        work.spend(item.len().saturating_add(to - from))?;
+        Some(item.matches(&line[from..to]).nth(1).is_some())
+    };
+    while from < to && repeated(from, to)? {
         let mut grew = false;
-        if let Some(n) = next_token(&line[to..], word) {
+        if let Some(n) = next(to) {
             to += n;
             grew = true;
-            if !repeated(from, to) {
+            if !repeated(from, to)? {
                 break;
             }
         }
-        if let Some(k) = next_token_back(&line[..from], word) {
+        if let Some(k) = prev(from) {
             from = k;
             grew = true;
         }
@@ -387,21 +421,23 @@ pub fn unique_quote<'a>(line: &'a str, from: usize, to: usize, item: &str) -> &'
         }
     }
     // Close brackets the quote opens or closes, so it never ends in a lone `(` or `)`.
+    work.spend(line.len())?;
     loop {
+        work.spend(to - from)?;
         let (open, close) = unmatched(&line[from..to]);
         if close > 0
-            && let Some(k) = next_token_back(&line[..from], word)
+            && let Some(k) = prev(from)
         {
             from = k;
         } else if open > 0
-            && let Some(n) = next_token(&line[to..], word)
+            && let Some(n) = next(to)
         {
             to += n;
         } else {
             break;
         }
     }
-    &line[from..to]
+    Some(&line[from..to])
 }
 
 /// The brackets `s` opens and does not close, and closes without opening.
@@ -436,47 +472,85 @@ fn next_token_back(s: &str, word: impl Fn(char) -> bool) -> Option<usize> {
     let end = s.trim_end().len();
     let last = s[..end].chars().next_back()?;
     Some(if word(last) {
-        s[..end].rfind(|c: char| !word(c)).map_or(0, |k| k + 1)
+        s[..end]
+            .char_indices()
+            .rfind(|&(_, c)| !word(c))
+            .map_or(0, |(k, c)| k + c.len_utf8())
     } else {
         end - last.len_utf8()
     })
 }
 
+const NEAR_LIMIT: usize = 2;
+const NEAR_WORK: usize = 1024 * 1024;
+
 /// The candidates within edit distance 2 of `name`, nearest first, at most three (R651).
+/// If comparison exceeds the work budget, omit suggestions; the original error still renders.
 pub fn near<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut hits: Vec<(usize, &str)> = candidates
-        .into_iter()
-        .filter(|c| *c != name)
-        .map(|c| (distance(name, c), c))
-        .filter(|(d, _)| *d <= 2)
-        .collect();
-    hits.sort();
-    hits.dedup();
-    hits.into_iter().take(3).map(|(_, c)| c).collect()
+    near_with_budget(name, candidates, Work(NEAR_WORK)).unwrap_or_default()
 }
 
-/// Optimal string alignment distance: insertions, deletions, substitutions and adjacent
-/// transpositions, by characters.
-fn distance(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
-    for (i, row) in d.iter_mut().enumerate() {
-        row[0] = i;
-    }
-    d[0] = (0..=b.len()).collect();
-    for i in 1..=a.len() {
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
-            d[i][j] = (d[i - 1][j] + 1)
-                .min(d[i][j - 1] + 1)
-                .min(d[i - 1][j - 1] + cost);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+fn near_with_budget<'a>(
+    name: &str,
+    candidates: impl IntoIterator<Item = &'a str>,
+    mut work: Work,
+) -> Option<Vec<&'a str>> {
+    work.spend(name.len())?;
+    let chars: Vec<char> = name.chars().collect();
+    let mut hits = Vec::with_capacity(3);
+    for candidate in candidates {
+        // Charge even skipped candidates and the byte comparisons used for equality and ties.
+        work.spend(candidate.len().saturating_add(1))?;
+        if candidate == name || chars.len().abs_diff(candidate.chars().count()) > NEAR_LIMIT {
+            continue;
+        }
+        work.spend(chars.len().saturating_mul(2 * NEAR_LIMIT + 1))?;
+        let other: Vec<char> = candidate.chars().collect();
+        let d = distance(&chars, &other);
+        if d <= NEAR_LIMIT
+            && let Err(i) = hits.binary_search(&(d, candidate))
+            && i < 3
+        {
+            if hits.len() == 3 {
+                hits.pop();
             }
+            hits.insert(i, (d, candidate));
         }
     }
-    d[a.len()][b.len()]
+    Some(hits.into_iter().map(|(_, candidate)| candidate).collect())
+}
+
+/// Optimal string alignment distance capped at `NEAR_LIMIT + 1`. The caller has checked
+/// the length difference. A path costing at most the limit cannot leave the diagonal band.
+fn distance(a: &[char], b: &[char]) -> usize {
+    const MID: usize = NEAR_LIMIT + 1;
+    const ROW: usize = 2 * MID + 1;
+    const FAR: usize = NEAR_LIMIT + 1;
+    let mut older = [FAR; ROW];
+    let mut prev = [FAR; ROW];
+    for j in 0..=b.len().min(NEAR_LIMIT) {
+        prev[MID + j] = j;
+    }
+    for i in 1..=a.len() {
+        let mut row = [FAR; ROW];
+        if i <= NEAR_LIMIT {
+            row[MID - i] = i;
+        }
+        for j in i.saturating_sub(NEAR_LIMIT).max(1)..=(i + NEAR_LIMIT).min(b.len()) {
+            let k = MID + j - i;
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            row[k] = (prev[k + 1] + 1)
+                .min(row[k - 1] + 1)
+                .min(prev[k] + cost)
+                .min(FAR);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                row[k] = row[k].min(older[k] + 1);
+            }
+        }
+        older = prev;
+        prev = row;
+    }
+    prev[MID + b.len() - a.len()]
 }
 
 /// Sort by file, line, column, then code, and keep at most `max_errors` errors (18.2).
@@ -738,11 +812,41 @@ mod selftest {
     }
 
     #[test]
+    fn quote_budget_keeps_the_original_span() {
+        let line = "collect(xs)";
+        let item = "xs; collect(xs)";
+        assert_eq!(unique_quote(line, 8, 10, item), "(xs)");
+        assert_eq!(quote_with_budget(line, 8, 10, item, Work(32)), "xs");
+        assert_eq!(unique_quote("α。β", 5, 7, "β; α。β"), "。β");
+    }
+
+    #[test]
     fn near_names_nearest_first() {
         let names = ["len", "lens", "length", "sort", "x"];
         assert_eq!(near("lenght", names), ["length"]);
         assert_eq!(near("lne", names), ["len", "lens"]);
         assert!(near("zzzzzz", names).is_empty());
+    }
+
+    #[test]
+    fn near_uses_a_distance_two_band_and_a_shared_budget() {
+        let prefix = "é".repeat(4096);
+        let name = format!("{prefix}αβ");
+        let swap = format!("{prefix}βα");
+        let insert = format!("{prefix}αβγδ");
+        let far = format!("{prefix}αβγδε");
+        assert_eq!(
+            near(
+                &name,
+                [insert.as_str(), far.as_str(), swap.as_str(), swap.as_str()]
+            ),
+            [swap.as_str(), insert.as_str()]
+        );
+        assert_eq!(
+            near_with_budget("abc", ["abd"], Work(25)),
+            Some(vec!["abd"])
+        );
+        assert_eq!(near_with_budget("abc", ["abd", "abe"], Work(25)), None);
     }
 
     #[test]

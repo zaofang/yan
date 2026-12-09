@@ -24,6 +24,10 @@ pub(crate) struct Target<'a> {
 
 /// Check `t.file` and record its run under the debugger.
 pub(crate) fn record(t: &Target) -> Result<Db, String> {
+    record_with_limits(t, None)
+}
+
+fn record_with_limits(t: &Target, limits: Option<yan_interp::Limits>) -> Result<Db, String> {
     let mut db = yan_db::Database::new(false, false);
     let files = db
         .open(t.file)
@@ -62,7 +66,7 @@ pub(crate) fn record(t: &Target) -> Result<Db, String> {
         trace: t.trace.as_deref(),
         max_ops: t.max_ops,
     };
-    let mut rec = debug::record(&m, f, t.test.is_some(), t.args.clone(), run)?;
+    let mut rec = debug::record_with_limits(&m, f, t.test.is_some(), t.args.clone(), run, limits)?;
     if rec.steps() == 0
         && let debug::End::Unsupported(w) = rec.end()
     {
@@ -110,25 +114,37 @@ pub(crate) fn rev_file(file: &Path, rev: &str, scratch: &Path) -> Result<PathBuf
 /// Answer one query over the record `db` of `t`; `diverge` records `t` again at the revision,
 /// replaying the same trace.
 pub(crate) fn answer(db: &Db, t: &Target, text: &str) -> Result<Answer, String> {
+    answer_with_limits(db, t, text, None)
+}
+
+fn answer_with_limits(
+    db: &Db,
+    t: &Target,
+    text: &str,
+    limits: Option<yan_interp::Limits>,
+) -> Result<Answer, String> {
     match Query::parse(text)? {
         Query::Diverge(rev) => {
             let scratch =
                 std::env::temp_dir().join(format!("yan-debug-rev-{}", std::process::id()));
             let path = rev_file(t.file, &rev, &scratch);
             let other = path.and_then(|p| {
-                record(&Target {
-                    file: &p,
-                    // A test runs under the test handler set, so it needs no trace.
-                    trace: t.test.is_none().then(|| db.trace().to_vec()),
-                    test: t.test.clone(),
-                    args: t.args.clone(),
-                    max_ops: t.max_ops,
-                })
+                record_with_limits(
+                    &Target {
+                        file: &p,
+                        // A test runs under the test handler set, so it needs no trace.
+                        trace: t.test.is_none().then(|| db.trace().to_vec()),
+                        test: t.test.clone(),
+                        args: t.args.clone(),
+                        max_ops: t.max_ops,
+                    },
+                    limits,
+                )
             });
             let _ = std::fs::remove_dir_all(&scratch);
             Ok(debug::diverge(db, &other?, &rev))
         }
-        q => db.answer(&q),
+        q => db.answer_with_heap(&q, limits.map_or(usize::MAX, |l| l.heap)),
     }
 }
 
@@ -256,6 +272,7 @@ pub(crate) fn tool(
     root: &Path,
     args: &serde_json::Value,
     max_ops: usize,
+    limits: yan_interp::Limits,
     ops: &mut usize,
 ) -> Result<serde_json::Value, String> {
     let beneath = |key: &str| -> Result<Option<PathBuf>, String> {
@@ -293,12 +310,20 @@ pub(crate) fn tool(
         args: Vec::new(),
         max_ops,
     };
-    let mut db = record(&t)?;
+    let base = yan_rt::heap::live();
+    let mut db = record_with_limits(&t, Some(limits))?;
     *ops = db.steps();
     if let Ok(r) = root.canonicalize() {
         db.relative_to(&r);
     }
-    let a = answer(&db, &t, query)?;
+    let left = yan_interp::Limits {
+        heap: limits
+            .heap
+            .saturating_sub(yan_rt::heap::live().saturating_sub(base)),
+        steps: limits.steps.saturating_sub(*ops as u64),
+        ..limits
+    };
+    let a = answer_with_limits(&db, &t, query, Some(left))?;
     let budget = args["max_tokens"].as_u64().map_or(2000, |n| n as usize);
     let (j, text) = a.render(Some(budget));
     Ok(serde_json::json!({

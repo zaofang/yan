@@ -40,30 +40,47 @@ fn to_value(j: Json) -> Value {
     }
 }
 
-/// `None` when `v` is not a `Value` the writer can take: an `Int` beyond `i64`.
-fn from_value(v: &Value) -> Option<Json> {
+/// Convert a JSON value, reserving its owned strings and collection slots before copying.
+fn from_value(v: &Value, heap: &mut usize) -> super::R<Json> {
+    use crate::value_storage::take;
+    use std::mem::size_of;
     let Data { name, fields } = v else {
         unreachable!("a json.Value")
     };
-    Some(match (name.as_str(), fields.as_slice()) {
+    Ok(match (name.as_str(), fields.as_slice()) {
         ("Null", []) => Json::Null,
         ("Bool", [(_, Bool(b))]) => Json::Bool(*b),
-        ("Int", [(_, Int(i))]) => Json::Int(i64::try_from(*i).ok()?),
+        ("Int", [(_, Int(i))]) => match i64::try_from(*i) {
+            Ok(i) => Json::Int(i),
+            Err(_) => return panic("value"),
+        },
         ("Float", [(_, Float(f))]) => Json::Float(*f),
-        ("Str", [(_, Str(s))]) => Json::Str(s.to_string()),
-        ("Array", [(_, List(xs))]) => {
-            Json::Array(xs.iter().map(from_value).collect::<Option<_>>()?)
+        ("Str", [(_, Str(s))]) => {
+            take(heap, s.len(), 1)?;
+            Json::Str(s.to_string())
         }
-        ("Object", [(_, Dict(d))]) => Json::Object(
-            d.iter()
-                .map(|(k, v)| {
-                    let Str(k) = &k.0 else {
-                        unreachable!("a str key")
-                    };
-                    Some((k.to_string(), from_value(v)?))
-                })
-                .collect::<Option<_>>()?,
-        ),
+        ("Array", [(_, List(xs))]) => {
+            take(heap, xs.len(), size_of::<Json>())?;
+            Json::Array(
+                xs.iter()
+                    .map(|v| from_value(v, heap))
+                    .collect::<super::R<_>>()?,
+            )
+        }
+        ("Object", [(_, Dict(d))]) => {
+            take(heap, d.len(), size_of::<(String, Json)>())?;
+            Json::Object(
+                d.iter()
+                    .map(|(k, v)| {
+                        let Str(k) = &k.0 else {
+                            unreachable!("a str key")
+                        };
+                        take(heap, k.len(), 1)?;
+                        Ok((k.to_string(), from_value(v, heap)?))
+                    })
+                    .collect::<super::R<_>>()?,
+            )
+        }
         _ => unreachable!("a json.Value"),
     })
 }
@@ -140,7 +157,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_JSON_DUMP_VALUE,
-        Bind::Vm(|vm, _, a| {
+        Bind::Cap(|it, a| {
             let (v, indent) = match a {
                 [v, Data { name, .. }] if name == "None" => (v, None),
                 [v, Data { fields, .. }] => match fields.as_slice() {
@@ -149,19 +166,12 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 },
                 _ => return bad_args(STD_JSON_DUMP_VALUE),
             };
-            let Some(j) = from_value(v) else {
-                return panic("value");
-            };
-            let budget = vm.remaining_heap();
-            let dump = match budget {
-                Some(bytes) => json::dump_bounded(&j, indent, bytes),
-                None => json::dump(&j, indent),
-            };
-            match dump {
+            let mut remaining = it.remaining_heap();
+            let j = from_value(v, &mut remaining)?;
+            match json::dump_bounded(&j, indent, remaining.min(it.remaining_heap())) {
                 Ok(s) => Ok(Str(s.into())),
                 Err(json::DumpError::NonFinite) => panic("value"),
-                Err(json::DumpError::Heap) if budget.is_some() => Err(crate::Stop::Limit("heap")),
-                Err(json::DumpError::Heap) => crate::panic("alloc"),
+                Err(json::DumpError::Limit) => Err(crate::Stop::Limit("heap")),
             }
         }),
     ),

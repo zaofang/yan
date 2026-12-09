@@ -1,7 +1,12 @@
 use super::*;
 
 impl<'a> Fold<'a> {
-    pub(super) fn stmt_inner(&mut self, ss: &[y::Stmt], out: &mut Vec<Stmt>) -> R<usize> {
+    pub(super) fn stmt_inner(
+        &mut self,
+        ss: &[y::Stmt],
+        out: &mut Vec<Stmt>,
+        work: &mut lookahead::Lookahead,
+    ) -> R<usize> {
         use y::StmtKind as K;
         let s = &ss[0];
         if let K::Let { rhs, .. } | K::Assign { rhs, .. } | K::Rhs(rhs) = &s.kind
@@ -27,7 +32,7 @@ impl<'a> Fold<'a> {
                 if *mutable
                     && generated(n)
                     && let y::Rhs::Copy(from) = rhs
-                    && let Some(k) = self.evolve(n, from, &ss[1..], out)?
+                    && let Some(k) = self.evolve(n, from, &ss[1..], out, work)?
                 {
                     return Ok(1 + k);
                 }
@@ -69,11 +74,8 @@ impl<'a> Fold<'a> {
                         },
                         _ => None,
                     };
-                    let builds = count_builds(n, &ss[1..]);
-                    // A `for` over the list also takes its length and indexes it.
-                    let loops = usize::from(for_over(n, &ss[1..]));
                     if let Some(b) = builder
-                        && self.uses(n) == builds + 1 + loops
+                        && self.uses(n) == work.builder_uses(n, &ss[1..])?
                     {
                         self.bind_pending(n, b);
                         return Ok(1);

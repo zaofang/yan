@@ -7,14 +7,14 @@ use std::rc::Rc;
 use crate::bind::{self, Bind};
 use crate::compile::*;
 use crate::{
-    Frame, Interp, Operand, R, Stop, Value, data, intrinsic, out_of_range, panic, panic_fields,
-    panic_with, unsupported,
+    Frame, Interp, Operand, R, Stop, Value, data, out_of_range, panic, panic_fields, panic_with,
+    unsupported,
 };
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Clo {
     code: usize,
-    captured: Vec<Value>,
+    pub(crate) captured: Vec<Value>,
     /// How many of `captured` are values; the rest are capability handles.
     values: usize,
 }
@@ -25,7 +25,6 @@ pub(crate) struct Vm<'o> {
     pub(crate) it: Interp<'o>,
     /// Budgets, with the current depth, the steps taken and the live heap bytes at the
     /// start; none at run time.
-    limits: Option<(crate::Limits, usize, u64, usize)>,
     /// The frame whose `par concurrent` tasks are running: only its own calls may park.
     task_base: Option<usize>,
     /// Task indices from the outermost running `par concurrent` to the current task.
@@ -383,7 +382,6 @@ impl<'o> Vm<'o> {
             codes: p.codes,
             stack: Vec::with_capacity(1 << 12),
             it,
-            limits: None,
             task_base: None,
             task_path: Vec::new(),
             suspended: HashMap::new(),
@@ -399,41 +397,17 @@ impl<'o> Vm<'o> {
     }
 
     pub(crate) fn limit(&mut self, l: crate::Limits) {
-        self.limits = Some((l, 0, 0, yan_rt::heap::live()));
+        self.it.limits = Some((l, 0, 0, yan_rt::heap::live()));
     }
 
     pub(crate) fn steps(&self) -> u64 {
-        self.limits.map_or(0, |(_, _, s, _)| s)
-    }
-
-    pub(crate) fn remaining_heap(&self) -> Option<usize> {
-        self.limits.map(|(l, _, _, base)| {
-            l.heap
-                .saturating_sub(yan_rt::heap::live().saturating_sub(base))
-                .min(isize::MAX as usize)
-        })
+        self.it.limits.map_or(0, |(_, _, s, _)| s)
     }
 
     /// One step against the budgets; the clock is read every 4096 steps.
     fn tick(&mut self) -> R<()> {
         self.count(STEPS, 1)?;
-        let Some((l, _, steps, base)) = &mut self.limits else {
-            return Ok(());
-        };
-        *steps += 1;
-        if *steps > l.steps {
-            return Err(crate::Stop::Limit("steps"));
-        }
-        if yan_rt::heap::live().saturating_sub(*base) > l.heap {
-            return Err(crate::Stop::Limit("heap"));
-        }
-        if *steps % 4096 == 0
-            && let Some(d) = l.deadline
-            && std::time::Instant::now() > d
-        {
-            return Err(crate::Stop::Limit("time"));
-        }
-        Ok(())
+        self.it.budget_step()
     }
 
     /// Adds `n` to the count of `resource`, panicking past the tightest `cost` bound on it.
@@ -562,7 +536,7 @@ impl<'o> Vm<'o> {
         }
         self.lay_out(f, clo, base, nargs);
         if self.cov == crate::cov::Mode::Debug {
-            crate::debug::sink::enter(f, base, &self.stack, clo);
+            crate::debug::sink::enter(f, base, &self.stack, clo, self.it.remaining_heap());
         }
     }
 
@@ -634,6 +608,13 @@ impl<'o> Vm<'o> {
         // The task that ran last, the default choice of schedule exploration (R304).
         let mut last = None;
         let out = loop {
+            if let Err(e) = self
+                .it
+                .check_host_time()
+                .and_then(|()| self.it.check_heap())
+            {
+                break Err(e);
+            }
             let progress = self.it.progress;
             let cancelled = self.it.cancel.iter().any(|c| *c);
             // A task holding this block's cancellation in a shield is not run for it (R811).
@@ -642,7 +623,10 @@ impl<'o> Vm<'o> {
                 .iter()
                 .map(|t| {
                     let held = t.chain.iter().any(|s| s.floor >= level);
-                    !t.done && ((cancelled && !held) || t.seen.is_none_or(|s| s != progress))
+                    let wakes_for_cancel = cancelled
+                        && !held
+                        && !matches!(t.park, Some((false, key)) if super::sync::is_mutex_wait(key));
+                    !t.done && (wakes_for_cancel || t.seen.is_none_or(|s| s != progress))
                 })
                 .collect();
             let explored = crate::explore::active();
@@ -693,6 +677,14 @@ impl<'o> Vm<'o> {
                     }
                 },
             };
+            // Check work the ordinary call/loop meter cannot see: a cancellation wake
+            // retrying a parked native operation without progress.
+            if cancelled
+                && tasks[i].seen == Some(progress)
+                && let Err(e) = self.it.budget_step()
+            {
+                break Err(e);
+            }
             self.it.force = forced;
             self.it.park = None;
             self.it.task_done = false;
@@ -926,7 +918,7 @@ impl<'o> Vm<'o> {
         c: &Saved,
         rest: &[Saved],
     ) -> R<Result<Value, Value>> {
-        if let Some((_, depth, ..)) = &mut self.limits {
+        if let Some((_, depth, ..)) = &mut self.it.limits {
             *depth += 1;
         }
         let mut cc = c.code.clone();
@@ -939,7 +931,7 @@ impl<'o> Vm<'o> {
             rest,
         )?;
         if self.it.park.is_some() {
-            if let Some((_, depth, ..)) = &mut self.limits {
+            if let Some((_, depth, ..)) = &mut self.it.limits {
                 *depth -= 1;
             }
             self.park_rebox(c.rebox.clone());
@@ -1019,10 +1011,15 @@ impl<'o> Vm<'o> {
             if COV {
                 match self.cov {
                     crate::cov::Mode::Exact => crate::cov::op(code.id, *pc),
-                    crate::cov::Mode::Debug
-                        if !crate::debug::sink::op(code, *pc, base, &self.stack) =>
-                    {
-                        return Err(Stop::Limit("debug"));
+                    crate::cov::Mode::Debug => {
+                        self.it.check_host_time()?;
+                        crate::debug::sink::op(
+                            code,
+                            *pc,
+                            base,
+                            &self.stack,
+                            self.it.remaining_heap(),
+                        )?;
                     }
                     _ => {}
                 }
@@ -1713,7 +1710,7 @@ impl<'o> Vm<'o> {
         r: Result<Value, Value>,
         rebox: Option<Rc<str>>,
     ) -> Result<Value, Value> {
-        if let Some((_, depth, ..)) = &mut self.limits {
+        if let Some((_, depth, ..)) = &mut self.it.limits {
             *depth -= 1;
         }
         if let Some(t) = rebox {
@@ -1775,7 +1772,7 @@ impl<'o> Vm<'o> {
             .then(|| crate::opcov::before(&self.stack[new_base..]));
         let outcome = match target {
             Target::Code(f, clo) => {
-                if let Some((l, depth, ..)) = &mut self.limits {
+                if let Some((l, depth, ..)) = &mut self.it.limits {
                     *depth += 1;
                     if *depth > l.depth {
                         return Err(crate::Stop::Limit("depth"));
@@ -1788,7 +1785,7 @@ impl<'o> Vm<'o> {
                     // The callee's frame stays on the stack; it is saved with the task. Other
                     // tasks may read the caller's frame meanwhile, so lent values go back as
                     // copies.
-                    if let Some((_, depth, ..)) = &mut self.limits {
+                    if let Some((_, depth, ..)) = &mut self.it.limits {
                         *depth -= 1;
                     }
                     self.unlend(base, s, new_base, lent, |_| false);
@@ -1866,13 +1863,17 @@ impl<'o> Vm<'o> {
                         ),
                         None => crate::record::bound(h),
                     };
+                    let heap = self.it.remaining_heap();
+                    let limit = self.it.heap_limit();
                     self.it.recs.log(
                         id,
                         bound,
                         &self.task_path,
                         args,
                         logged.as_ref().unwrap_or(&r),
-                    );
+                        heap,
+                        limit,
+                    )?;
                 }
                 crate::rand::settle(id, &mut r);
                 if let Some(before) = before {
@@ -1911,7 +1912,11 @@ impl<'o> Vm<'o> {
                 let before = self
                     .counting_allocs()
                     .then(|| self.inout_sizes(s, new_base));
-                let r = match intrinsic(&s.name, &self.stack[new_base..]) {
+                let r = match crate::intrinsic_with_heap(
+                    &s.name,
+                    &self.stack[new_base..],
+                    self.it.remaining_heap(),
+                ) {
                     Some(r) => Ok(r?),
                     None => return unsupported(format!("call of `{}`", s.name)),
                 };
@@ -2247,8 +2252,11 @@ mod tests {
             for (op, name) in ops {
                 for a in edge {
                     for b in edge {
-                        let want =
-                            intrinsic(&format!("{name}_{ty}"), &[Value::Int(a), Value::Int(b)]);
+                        let want = crate::intrinsic_with_heap(
+                            &format!("{name}_{ty}"),
+                            &[Value::Int(a), Value::Int(b)],
+                            usize::MAX,
+                        );
                         let got = match int_op(op, ti as u8, a, b) {
                             Ok(Scalar::I(v)) => Some(Value::Int(v)),
                             Ok(_) => unreachable!("integer op"),

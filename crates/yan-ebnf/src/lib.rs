@@ -4,11 +4,13 @@
 
 pub mod chart;
 pub mod checks;
-pub use chart::{Chart, Table};
+pub use chart::{Chart, ChartLimit, Table};
 use std::collections::{HashMap, HashSet};
 
 /// Indentation levels the text grammars unroll; deeper nesting is not generatable.
 const MAX_DEPTH: usize = 8;
+/// Group depth also bounds the recursive walks over the resulting expression tree.
+const MAX_GROUP_DEPTH: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Term {
@@ -96,7 +98,7 @@ impl Grammar {
                 t => return Err(format!("rule name expected, found {t:?}")),
             };
             p.expect(Gt::Eq)?;
-            let e = p.alts()?;
+            let e = p.alts(0)?;
             p.expect(Gt::Semi)?;
             rules.push((name, e));
         }
@@ -106,6 +108,9 @@ impl Grammar {
     }
 
     fn check(&self) -> Result<(), String> {
+        if self.rules.is_empty() {
+            return Err("grammar has no start rule".into());
+        }
         let names: HashSet<&str> = self.rules.iter().map(|(n, _)| n.as_str()).collect();
         if names.len() != self.rules.len() {
             return Err("duplicate rule".into());
@@ -126,7 +131,8 @@ impl Grammar {
         self.check_source(src).is_ok()
     }
 
-    /// Like `accepts`; on rejection, the index of the first token no derivation can continue with.
+    /// Like `accepts`; on rejection, the token index where recognition stops.
+    /// This includes the first extension that exceeds the chart budget.
     pub fn check_source(&self, src: &str) -> Result<(), usize> {
         Recognizer::new(self).check(src, self.surface.tokens)
     }
@@ -239,11 +245,11 @@ impl Reader {
         }
     }
 
-    fn alts(&mut self) -> Result<Expr, String> {
-        let mut alts = vec![self.seq()?];
+    fn alts(&mut self, depth: usize) -> Result<Expr, String> {
+        let mut alts = vec![self.seq(depth)?];
         while self.peek() == Some(&Gt::Bar) {
             self.i += 1;
-            alts.push(self.seq()?);
+            alts.push(self.seq(depth)?);
         }
         Ok(if alts.len() == 1 {
             alts.remove(0)
@@ -252,13 +258,13 @@ impl Reader {
         })
     }
 
-    fn seq(&mut self) -> Result<Expr, String> {
+    fn seq(&mut self, depth: usize) -> Result<Expr, String> {
         let mut items = Vec::new();
         while let Some(t) = self.peek() {
             if matches!(t, Gt::Bar | Gt::Semi | Gt::Close(_)) {
                 break;
             }
-            items.push(self.atom()?);
+            items.push(self.atom(depth)?);
         }
         if items.is_empty() {
             return Err("empty alternative".into());
@@ -270,7 +276,7 @@ impl Reader {
         })
     }
 
-    fn atom(&mut self) -> Result<Expr, String> {
+    fn atom(&mut self, depth: usize) -> Result<Expr, String> {
         match self.next() {
             Some(Gt::Lit(s)) => Ok(Expr::Lit(s)),
             Some(Gt::Id(n)) => Ok(match n.as_str() {
@@ -300,7 +306,10 @@ impl Reader {
                 _ => Expr::Ref(n),
             }),
             Some(Gt::Open(o)) => {
-                let e = self.alts()?;
+                if depth == MAX_GROUP_DEPTH {
+                    return Err(format!("grammar group nesting exceeds {MAX_GROUP_DEPTH}"));
+                }
+                let e = self.alts(depth + 1)?;
                 let want = match o {
                     '(' => ')',
                     '[' => ']',
@@ -814,5 +823,53 @@ impl<'a> Gbnf<'a> {
         }
         out.push_str(&self.dialect.lexical(self.g.surface));
         out
+    }
+}
+
+#[cfg(test)]
+mod reader_tests {
+    use super::*;
+
+    pub(super) static SURFACE: Surface = Surface {
+        title: "Test",
+        cmd: "test",
+        path: "",
+        ebnf: "",
+        notes: "",
+        lexical: "",
+        lark_lexical: "",
+        tokens: |_| Some(Vec::new()),
+    };
+
+    #[test]
+    fn grammar_reports_excess_group_depth() {
+        let grammar = |n: usize| format!(r#"start = {}"x"{};"#, "[".repeat(n), "]".repeat(n));
+        assert!(Grammar::parse(&grammar(MAX_GROUP_DEPTH), &SURFACE).is_ok());
+        assert_eq!(
+            Grammar::parse(&grammar(MAX_GROUP_DEPTH + 1), &SURFACE)
+                .err()
+                .as_deref(),
+            Some("grammar group nesting exceeds 64")
+        );
+    }
+
+    #[test]
+    fn empty_grammar_has_no_start_rule() {
+        assert_eq!(
+            Grammar::parse("# comment", &SURFACE).err().as_deref(),
+            Some("grammar has no start rule")
+        );
+        // Programmatic construction can still bypass the reader.
+        let table = Grammar {
+            rules: vec![],
+            surface: &SURFACE,
+        }
+        .table();
+        let mut chart = table.chart();
+        assert!(!chart.complete());
+        assert!(!chart.push(&Tk {
+            lit: None,
+            terms: vec![Term::Name]
+        }));
     }
 }
