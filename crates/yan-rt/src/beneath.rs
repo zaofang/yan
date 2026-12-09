@@ -253,6 +253,47 @@ mod unix {
             .collect()
     }
 
+    /// Publish only completed bytes, without replacing a previous report. All
+    /// names are relative to the same held directory even if it is renamed.
+    pub fn publish_new(
+        root: &Path,
+        path: &Path,
+        write: impl FnOnce(&mut File) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let (parent, name) = artifact_parent(root, path, true)?;
+        let nonce = getrandom::u64().map_err(io::Error::other)?;
+        let temp = CString::new(format!(".ice-{nonce:016x}.tmp")).unwrap();
+        let mut file = File::from(open_at(
+            &parent,
+            &temp,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW,
+        )?);
+        let result = write(&mut file)
+            .and_then(|()| file.sync_all())
+            .and_then(|()| {
+                // SAFETY: both names are NUL-terminated and parent stays open.
+                if unsafe {
+                    libc::linkat(
+                        parent.as_raw_fd(),
+                        temp.as_ptr(),
+                        parent.as_raw_fd(),
+                        name.as_ptr(),
+                        0,
+                    )
+                } == 0
+                {
+                    Ok(())
+                } else {
+                    Err(io::Error::last_os_error())
+                }
+            });
+        // SAFETY: unlink only the staging entry in the held directory.
+        if unsafe { libc::unlinkat(parent.as_raw_fd(), temp.as_ptr(), 0) } != 0 {
+            return result.and(Err(io::Error::last_os_error()));
+        }
+        result
+    }
+
     pub fn create_file(root: &Path, path: &Path, create_parents: bool) -> io::Result<File> {
         let (parent, name) = artifact_parent(root, path, create_parents)?;
         open_at(
@@ -485,7 +526,16 @@ pub use unix::list_artifacts;
 pub use unix::read_artifact;
 
 #[cfg(unix)]
-pub use unix::{create_file, open_output};
+pub use unix::{create_file, open_output, publish_new};
+
+#[cfg(not(unix))]
+pub fn publish_new(
+    _: &Path,
+    _: &Path,
+    _: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
 
 #[cfg(not(unix))]
 pub fn list_artifacts(

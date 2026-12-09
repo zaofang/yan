@@ -119,9 +119,7 @@ impl Ice {
             "{}.json",
             &blake3::hash(text.as_bytes()).to_hex()[..16]
         ));
-        yan_rt::beneath::create_file(root, &path, true)
-            .and_then(|mut f| f.write_all(text.as_bytes()))
-            .ok()?;
+        yan_rt::beneath::publish_new(root, &path, |f| f.write_all(text.as_bytes())).ok()?;
         Some(root.join(path))
     }
 
@@ -178,6 +176,29 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), &path).unwrap();
         assert!(ice.write(temp.path()).is_none());
         assert_eq!(outside.as_file().metadata().unwrap().len(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn partial_report_does_not_reserve_the_final_name() {
+        use std::io::{self, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let ice = catch(|| panic!("retry")).unwrap_err();
+        let text = ice.json();
+        let relative = std::path::PathBuf::from(format!(
+            ".yan/ice/{}.json",
+            &blake3::hash(text.as_bytes()).to_hex()[..16]
+        ));
+        let result = yan_rt::beneath::publish_new(dir.path(), &relative, |f| {
+            f.write_all(b"{")?;
+            Err(io::Error::other("interrupted write"))
+        });
+        assert!(result.is_err());
+        assert!(!dir.path().join(&relative).exists());
+        assert_eq!(
+            std::fs::read_to_string(ice.write(dir.path()).unwrap()).unwrap(),
+            text
+        );
     }
 
     #[test]

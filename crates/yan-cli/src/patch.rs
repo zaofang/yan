@@ -106,8 +106,13 @@ pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String
 
 /// Writes an applied patch and appends it to the oplog (18.3 rule 7).
 pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
+    use std::io::Write;
+    let mut log = yan_rt::beneath::open_artifact(dir, Path::new(OPLOG), true)
+        .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))?;
     std::fs::write(&a.target, &a.after).map_err(|e| format!("{}: {e}", a.target.display()))?;
-    oplog(dir, &a.target.display().to_string(), &a.before, &a.after)
+    let op = Op::edit(&a.target.display().to_string(), &a.before, &a.after);
+    log.write_all(format!("{}\n", op.json()).as_bytes())
+        .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))
 }
 
 /// Checks `ops` against the module under `dir` without writing anything.
@@ -430,11 +435,6 @@ fn whole() -> Span {
 
 const OPLOG: &str = ".yan/oplog.jsonl";
 
-/// 18.3 rule 7: every applied patch is appended to `.yan/oplog.jsonl`.
-fn oplog(dir: &Path, file: &str, before: &str, after: &str) -> Result<(), String> {
-    append(dir, &Op::edit(file, before, after))
-}
-
 /// Logs the change of `file` from `before` to `after`, either `None` where the file is absent,
 /// as one operation that `yan undo` reverts (18.3 rule 7).
 pub fn log_change(
@@ -624,6 +624,26 @@ mod tests {
     }
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn refused_oplog_leaves_module_unchanged() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let target = dir.join("m.yag");
+        std::fs::write(&target, "before").unwrap();
+        std::fs::create_dir(dir.join(".yan")).unwrap();
+        std::os::unix::fs::symlink(dir.join("absent"), dir.join(OPLOG)).unwrap();
+        let edit = Applied {
+            target: target.clone(),
+            before: "before".into(),
+            after: "after".into(),
+            hashes: vec![],
+        };
+        assert!(commit(dir, &edit).is_err());
+        assert_eq!(std::fs::read_to_string(target).unwrap(), "before");
+        assert!(!dir.join("absent").exists());
+    }
 
     /// The P006 refusal message of applying `patch` to a module holding `before`, if any.
     fn refused(name: &str, before: &str, patch: &str) -> Option<String> {
