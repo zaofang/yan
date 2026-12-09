@@ -2056,12 +2056,16 @@ fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
         "def fill(var out: list[View[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n",
         "def fill(var out: list[View[int]]) -> None:\n    xs = [1, 2, 3]\n    out[0] = xs\n",
         "def fill(var out: View[int], var n: int) -> None:\n    xs = [1, 2, 3]\n    n, out = (1, xs)\n",
+        "def fill(var out: dict[int, View[int]]) -> None:\n    xs = [1, 2, 3]\n    out = {0: xs}\n",
+        "def leak(p: View[int]) -> tuple[dict[int, View[int]], int] from p:\n    xs = [1, 2, 3]\n    return ({0: xs}, len(p))\n",
     ] {
         assert_eq!(view_codes(body), ["E414"], "{body}");
     }
     // An owned element stays owned, and a view of a parameter is not a local's.
     let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
               def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n\n\
+              def map(var out: dict[int, View[int]], p: View[int]) -> None:\n    out = {0: p}\n\n\
+              def own(var out: dict[int, list[int]]) -> None:\n    xs = [1]\n    out = {0: xs}\n\n\
               def again(p: View[int]) -> tuple[list[list[int]], View[int]] from p:\n\
               \x20   xs = [1]\n    out: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\
               \x20   return (out, p)\n";

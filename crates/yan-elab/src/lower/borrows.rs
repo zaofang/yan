@@ -220,7 +220,7 @@ impl Lower<'_, '_, '_> {
 
     /// What `e` lends where a value of type `ty` is expected: at a view type, what [`Self::lent_by`]
     /// says (a list, `str` or `bytes` place is viewed, so it lends itself); through a tuple,
-    /// list or set display or a `Some`, `Ok` or `Err` at a type that holds a view, what each
+    /// list, set or dict display or a `Some`, `Ok` or `Err` at a type that holds a view, what each
     /// element lends at its own type; otherwise its sources (4.5: a type that contains a view carries its
     /// sources, #2454).
     pub(super) fn lent_at(&self, e: &j::Expr, ty: &Ty) -> Vec<String> {
@@ -233,6 +233,11 @@ impl Lower<'_, '_, '_> {
             (j::ExprKind::List(xs), Ty::List(t)) | (j::ExprKind::Set(xs), Ty::Set(t)) => {
                 xs.iter().flat_map(|x| self.lent_at(x, t)).collect()
             }
+            (j::ExprKind::Dict(kvs), Ty::Dict(kt, vt)) => kvs
+                .iter()
+                .flat_map(|(k, v)| [self.lent_at(k, kt), self.lent_at(v, vt)])
+                .flatten()
+                .collect(),
             // `Some(v)`, `Ok(v)` and `Err(v)` lend what `v` does at the type they hold it at.
             (j::ExprKind::Call(f, args), Ty::Option(_) | Ty::Result(..))
                 if let Some(t) = held_at(f, ty) =>
