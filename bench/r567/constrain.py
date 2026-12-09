@@ -37,7 +37,10 @@ class Engine:
         assert self.proc.stdin and self.proc.stdout
         self.proc.stdin.write(json.dumps(req) + "\n")
         self.proc.stdin.flush()
-        return json.loads(self.proc.stdout.readline())
+        result = json.loads(self.proc.stdout.readline())
+        if "error" in result:
+            raise RuntimeError(result["error"])
+        return result
 
     def vocab(self, tokens: list[bytes]) -> None:
         """The tokenizer's entries, by token id. An empty entry is never allowed."""
@@ -58,6 +61,13 @@ class Engine:
         """Token ids that may come next; when the reply is closed, only the end may."""
         r = self.ask(op="mask")
         return r["allowed"], r["done"]
+
+
+def feed_token(engine: Engine, data: bytes) -> bool:
+    taken, done = engine.feed(data)
+    if taken != len(data):
+        raise RuntimeError(f"decoder accepted {taken} of {len(data)} token bytes")
+    return done
 
 
 def guided(
@@ -81,10 +91,11 @@ def guided(
             if pick is None:
                 rounds += 1
                 break
+            done = feed_token(engine, pick[1])
             ids.append(pick[0])
             reply += pick[1]
             replaced += bool(banned)
-            if engine.feed(pick[1])[1]:
+            if done:
                 return reply.decode(errors="replace"), ids, replaced
             if banned:  # this stream was sampled past a rejected token, or under a ban list
                 banned, rounds = [], 0
@@ -131,7 +142,7 @@ def check(tokenizer_json: pathlib.Path, server: pathlib.Path) -> None:
             allowed_total += len(allowed)
             if done or i not in allowed:
                 sys.exit(f"{f.name}: token {n} {vocab[i]!r} is outside the mask")
-            engine.feed(vocab[i])
+            feed_token(engine, vocab[i])
         if not engine.mask()[1]:
             sys.exit(f"{f.name}: the reply is not closed at its end")
     print(

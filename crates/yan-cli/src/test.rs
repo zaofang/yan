@@ -988,9 +988,11 @@ fn ub_record(
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
-            return Ok((None, examples::remap(vec![d], exs)));
+            return Ok((None, examples::remap(shown, vec![d], exs)));
         }
-        Err(crate::ubtest::Refused::Diag(d)) => return Ok((None, examples::remap(vec![*d], exs))),
+        Err(crate::ubtest::Refused::Diag(d)) => {
+            return Ok((None, examples::remap(shown, vec![*d], exs)));
+        }
         Err(crate::ubtest::Refused::Fault(why)) => return Err(format!("{id}: {why}")),
     };
     let verdict = match ran.ub {
@@ -1027,7 +1029,7 @@ fn ub_record(
         snapshots: Vec::new(),
         repro: Some(format!("yan test --ub --only {id}")),
     };
-    Ok((Some(record), examples::remap(leaks, exs)))
+    Ok((Some(record), examples::remap(shown, leaks, exs)))
 }
 
 /// The tests of the package at `root` whose current code has a verdict in the cache, with that
@@ -1189,6 +1191,7 @@ fn run_all(
             d
         };
         let f = db.file(&file, &text);
+        let path = file.display().to_string();
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
                 diags.push(d);
@@ -1198,7 +1201,7 @@ fn run_all(
         let mut holes = Vec::new();
         let m = match yan_db::load(&db, f) {
             Ok(Loaded::Ready(m, _, _)) => {
-                let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
+                let d = examples::remap(&path, yan_ide::diagnostics(&db, f)?, &exs);
                 for h in d.iter().filter(|d| d.code == "H701") {
                     let at = format!("{shown}:{}", h.span.line);
                     holes.push((h.item.clone(), h.span.line, at));
@@ -1216,7 +1219,7 @@ fn run_all(
                 m.clone()
             }
             Ok(Loaded::Stopped(d)) => {
-                for d in examples::remap(d.clone(), &exs) {
+                for d in examples::remap(&path, d.clone(), &exs) {
                     let d = named(d);
                     if d.severity == Severity::Error && !diags.contains(&d) {
                         diags.push(d);

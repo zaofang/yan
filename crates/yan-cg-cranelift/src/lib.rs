@@ -96,6 +96,7 @@ enum Strs<'a> {
 
 /// The module and what it takes to define more functions in it.
 struct State<M: Module> {
+    pool_workers: bool,
     unwind: jit_unwind::Frames,
     module: M,
     program: Program,
@@ -133,6 +134,7 @@ impl<M: Module> State<M> {
     /// Define function `i`, calling the others directly or through the jump table at `table`.
     fn define(&mut self, i: usize, table: Option<i64>) -> R<()> {
         let State {
+            pool_workers,
             unwind,
             module,
             program,
@@ -160,6 +162,7 @@ impl<M: Module> State<M> {
             },
         };
         let rt = Rt {
+            pool_workers: *pool_workers,
             fns: rt_ids
                 .iter()
                 .map(|id| module.declare_func_in_func(*id, b.func))
@@ -351,9 +354,19 @@ type Source<'a> = (
 );
 
 fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
-    let mut builder =
-        ObjectBuilder::new(host_isa(true)?, "yan", default_libcall_names()).map_err(err)?;
-    builder.unwind_info(pool_unwinds(p));
+    object_for(p, source, host_isa(true)?)
+}
+
+fn object_for(
+    p: &Program,
+    source: Option<Source>,
+    isa: std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>,
+) -> R<Vec<u8>> {
+    // The object backend cannot encode the unwind relocations in Mach-O. Such objects
+    // must also select the inline arm path, even when linked with a threaded runtime.
+    let pool_workers = !isa.triple().operating_system.is_like_darwin() && pool_unwinds(p);
+    let mut builder = ObjectBuilder::new(isa, "yan", default_libcall_names()).map_err(err)?;
+    builder.unwind_info(pool_workers);
     let mut module = ObjectModule::new(builder);
     let ptr = module.target_config().pointer_type();
     let (panic, exit, rt_ids) = declare_rt(&mut module)?;
@@ -398,6 +411,7 @@ fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
         kinds.insert(k, id);
     }
     let mut st = State {
+        pool_workers,
         unwind: jit_unwind::Frames::default(),
         module,
         program: p.clone(),
@@ -516,9 +530,11 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let (sigs, ids) = declare_funcs(&mut module, p)?;
     let ctx = module.make_context();
     let n = p.funcs.len();
+    let pool_workers = pool_unwinds(p);
     let lazy = Box::new(Lazy {
         state: RefCell::new(State {
-            unwind: jit_unwind::Frames::new(pool_unwinds(p)),
+            pool_workers,
+            unwind: jit_unwind::Frames::new(pool_workers),
             module,
             program: p.clone(),
             sigs,
@@ -3065,6 +3081,7 @@ fn rt_fn(
 }
 
 struct Rt {
+    pool_workers: bool,
     /// In the order of [`RT`].
     fns: Vec<FuncRef>,
     panic: [FuncRef; 3],
@@ -3364,6 +3381,14 @@ impl Gen<'_, '_> {
                 for (d, r) in ds.copied().collect::<Vec<_>>().into_iter().zip(rs) {
                     self.set(Some(d), Some(r));
                 }
+            }
+            Inst::Rt {
+                dst,
+                f: RtFn::PoolBegin,
+                ..
+            } if !self.rt.pool_workers => {
+                let inline = self.b.ins().iconst(types::I64, 0);
+                self.set(*dst, Some(inline));
             }
             Inst::Rt { dst, f, args } => {
                 let args = self.vals(args);
@@ -4436,4 +4461,51 @@ fn switch_mode<T: Copy + Eq + std::hash::Hash>(targets: &[T]) -> (T, usize) {
 fn switch_mode_preserves_last_target_on_ties() {
     assert_eq!(switch_mode(&[1, 2, 2, 1]), (1, 2));
     assert_eq!(switch_mode(&[1, 1, 2, 1, 2]), (1, 3));
+}
+
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod pool_object_tests {
+    use super::*;
+    use object::{Object, ObjectSection, ObjectSymbol, RelocationTarget};
+
+    #[test]
+    fn macho_object_inlines_pool_sites() {
+        let program = Program::parse(
+            r#"mir 1
+main fn0
+fn 0 "main"() -> (unit) {
+  local %0: i64
+  local %1: bool
+bb0:
+  %0 = rt.pool_begin(2) @1
+  %1 = i64.eq %0, 0 @1
+  br %1, bb2, bb1
+bb1:
+  %0 = rt.pool_run(2, 0) @1
+  jump bb2
+bb2:
+  ret ()
+}
+"#,
+        )
+        .unwrap();
+        let host = host_isa(true).unwrap();
+        let triple = format!("{}-apple-darwin", host.triple().architecture);
+        let isa = cranelift_codegen::isa::lookup(triple.parse().unwrap())
+            .unwrap()
+            .finish(host.flags().clone())
+            .unwrap();
+        let bytes = object_for(&program, None, isa).unwrap();
+        let file = object::read::File::parse(bytes.as_slice()).unwrap();
+        assert_eq!(file.format(), object::BinaryFormat::MachO);
+        assert!(file.section_by_name("__eh_frame").is_none());
+        for section in file.sections() {
+            for (_, reloc) in section.relocations() {
+                if let RelocationTarget::Symbol(index) = reloc.target() {
+                    let name = file.symbol_by_index(index).unwrap().name().unwrap();
+                    assert!(!name.ends_with("yan_rt_pool_begin"), "{name}");
+                }
+            }
+        }
+    }
 }

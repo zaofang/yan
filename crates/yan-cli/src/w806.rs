@@ -101,7 +101,7 @@ mod tests {
             &examples::augment("t.yag", src, false).0,
         );
         let all = yan_ide::diagnostics(&db, f).expect("diagnostics");
-        let all = examples::remap(all, &examples::augment("t.yag", src, false).1);
+        let all = examples::remap("t.yag", all, &examples::augment("t.yag", src, false).1);
         let mut budget = crate::mcp::PER_CALL;
         confirm("t.yag", src, all, Some(&mut budget))
             .into_iter()
