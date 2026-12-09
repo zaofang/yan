@@ -1,9 +1,11 @@
 # S5: what second-class views cost against Rust's stored borrows
 
 Four programs that Rust writes with stored borrows, each in idiomatic Rust and in Yan (`.yn`) under
-today's rule (spec 4.5 to 4.7, 5.5), in two Yan variants: the Rust shape as far as Yan accepts it,
-and the usual workaround (offsets or indices, the source passed as a `let` parameter). Every run's
-stdout must equal Rust's. All figures: main `17d8a76`, 2026-12-01.
+the rule at main `17d8a76` (spec 4.5 to 4.7, 5.5), in two Yan variants: the Rust shape as far as
+Yan accepted it, and the usual workaround (offsets or indices, the source passed as a `let`
+parameter). Every run's stdout must equal Rust's. The study's figures are from main `17d8a76`,
+2026-12-01, when a view was a copied list; views have been native and zero-copy since (#2446), and
+the figures after that are under [Native views](#native-views-2446).
 
 | program | Rust | Yan variant A | Yan variant B |
 |---|---|---|---|
@@ -38,7 +40,36 @@ allocations for `interp` and `machine`), LOC are non-blank, non-comment lines, b
 stripped executable (Yan's includes the static runtime). valgrind 3.22, rustc 1.97.1, Linux x86_64,
 4 vCPU; valgrind runs three at a time, wall runs alone. Raw data: `results.json`.
 
-## Results (main `17d8a76`, 2026-12-01)
+## Native views (#2446)
+
+Native code holds a `View[T]` as the list block it borrows, the index of its first element and its
+length (`yan-mir` `lower/view.rs`); a `StrView` as its `Str` block, a byte offset and a length
+(`lower/strview.rs`); and a `MutView` of a list as the same three slots as a view, written in place.
+Making, slicing and passing one copies no element, and a `Bytes` passes as a `View[u8]` (decision
+#3014). The interpreter still copies a view (#2990), so `iter/idx` stays off its baseline.
+
+Fast stage, native callgrind Ir per run (`bench/callgrind.py`, JIT compile and front end included):
+the committed baseline (main `85618a7f`, 2026-12-09) against `9b6b58b8` (2026-12-09), which takes
+the division out of the bounds test of every native list and view index (`yan_rt_list_at`, one
+comparison for one-word elements) and tests a view index with one unsigned comparison. Every bounds
+and overflow check stays; every output is unchanged.
+
+| row | baseline `85618a7f` | `9b6b58b8` | change |
+|---|---:|---:|---:|
+| s5/iter/viewfield | 618,274,901 | 542,275,913 | -12.3% |
+| s5/iter/idx | 561,618,303 | 496,787,539 | -11.5% |
+| s5/graph/idx | 439,450,693 | 394,448,575 | -10.2% |
+| s5/graph/arena | 1,054,111,592 | 1,009,734,502 | -4.2% |
+| s5/csv/idx | 1,079,858,288 | 1,065,272,247 | -1.4% |
+| s5/csv/split | 1,825,075,686 | 1,812,897,884 | -0.7% |
+| s5/lexer/copy | 1,162,328,604 | 1,160,261,562 | -0.2% |
+| s5/lexer/idx | 971,212,837 | 970,062,090 | -0.1% |
+
+The view variant of `iter` now runs 1.09x the instructions of the index variant (`9b6b58b8`,
+2026-12-09), against 4.6x when a window was a copy (`17d8a76`, 2026-12-01). The `lexer` and `csv`
+variants index `Bytes`, not views, and `graph/arena` is dominated by `Ref.get()` copies (#2308).
+
+## Results (main `17d8a76`, 2026-12-01, views copied)
 
 | program | variant | executor | status | instructions | wall ms | allocs | alloc MB | LOC | stripped KB |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
@@ -75,33 +106,34 @@ Not measured, with the reason recorded in `results.json`:
   type, std calls such as `xs.len()` included (`yan-interp` `vm.rs`, `ArgC::Val` is `dup`, a
   `Vec` clone; probe `p22`), and copies a record field passed `inout` (`&r.inner`) out and back.
 
-## What the probes show is allowed today
+## What the probes show
 
-`probes/*.yn`, results per backend in `probes.json`. The headline: `View[T]` exists only as a
-name for `List[T]` (`yan-elab` lowers it so, `lib.rs` "A view is a borrowed list"), and `StrView` and
-`MutView` are not implemented.
+`probes/*.yn`, results per backend in `probes.json`, rerun at `9b6b58b8`, 2026-12-09. At `17d8a76`
+(2026-12-01) `View[T]` was a name for `List[T]` and `StrView` and `MutView` gave E017; every probe
+below now gives the same result on the interpreter, Cranelift and the machine.
 
 | probe | result |
 |---|---|
-| record with a `StrView` field (`p01`), `StrView` parameter (`p03`) | E017 `type StrView: not supported by this toolchain yet` |
-| record with a `MutView` field (`p23`) | E017 `type MutView: not supported` |
-| record with a `View[int]` field (`p02`, `p10`) | accepted; the field is a `List[int]` |
-| such a record returned `from` a parameter (`p04`) | accepted; the elaborator inserts `copy xs` (deep copy) |
-| the same without `from` (`p05`), or holding a view of a local (`p06`) | accepted; 4.5 asks for E414 |
-| the record built while the source is used again (`p24`) | E413 `xs is used again later; use xs.copy()` |
-| a `List[View[int]]` returned `from` (`p12`) | E413 on the second `append(xs)` |
-| a tuple of views returned `from` (`p25`) | accepted; each slice is a copy (`slice_clamped`) |
-| slicing a view (`p09`) | a new list; W823 `View[int] v is inferred as List[int]` |
+| record with a `StrView` field (`p01`), `StrView` returned `from` a parameter (`p03`) | accepted (E017 at `17d8a76`) |
+| record with a `MutView` field (`p23`) | E404: the probe passes the list without `&` to a `MutView` parameter (E017 at `17d8a76`) |
+| record with a `View[int]` field (`p02`, `p10`) | accepted; the field is a view, not a list |
+| such a record returned `from` a parameter (`p04`) | accepted; no copy (the elaborator inserted `copy xs` at `17d8a76`) |
+| the same without `from` (`p05`) | accepted; 4.5 asks for E414 |
+| holding a view of a local (`p06`) | E414 (accepted at `17d8a76`) |
+| the record built while the source is used again (`p24`) | accepted (E413 at `17d8a76`) |
+| a `List[View[int]]` returned `from` (`p12`) | accepted (E413 at `17d8a76`) |
+| a tuple of views returned `from` (`p25`) | accepted; each slice is a view, no copy |
+| slicing a view (`p09`) | a view (a new list and W823 at `17d8a76`) |
 | non-escaping closure capturing a view (`p08`) | accepted |
 | escaping closure capturing a view (`p11`) | E406 |
-| `Bytes` passed as `View[u8]` (`p15`) | E201 `expected List[u8], found Bytes` |
+| `Bytes` passed as `View[u8]` (`p15`) | accepted (E201 at `17d8a76`) |
 | `Ref` stored in an arena record, returned `from arena` (`p13`, `p14`, `p16`) | accepted |
 | storing a `Ref` still used later (`p17`) | needs `copy r`; the copy aliases (O(1)), it is not deep |
 | `r.get()` (`p18`, `p19`) | deep-copies the target every call (`yan-mir` `lower/arena.rs`, #2308): 2,000 gets of a 100k-element node take 2.2 s interp |
 
 ## Cost drivers
 
-Per variant, what the rule forced beyond the Rust program (static counts from `yan view --as yir`
+Per variant at `17d8a76`, what the rule forced beyond the Rust program (static counts from `yan view --as yir`
 are under `yir` in `results.json`):
 
 - `lexer/idx`: tokens are offsets; the source is a parameter, not a lexer field; one whole-input
@@ -112,16 +144,16 @@ are under `yir` in `results.json`):
   element cannot be moved out, 2 key copies); 52 allocations per row against Rust's 60 in total.
   `csv/idx` halves the instructions; offsets in an `Array[7, int]`, since a `List[Span]` element
   cannot be moved out either (E413), and two key slices per row remain.
-- `iter/viewfield` is the Rust design and compiles, but each window is a 16-element slice copy (2.8M
-  allocations): 4.6x the instructions of `iter/idx`, which carries no view at all and needs no
-  copies; the algorithm is unchanged.
+- `iter/viewfield` is the Rust design and compiles; at `17d8a76` each window was a 16-element slice
+  copy (2.8M allocations), 4.6x the instructions of `iter/idx`, which needs no copies. With native
+  views a window copies nothing (see [Native views](#native-views-2446)).
 - `graph/arena`: adding an edge is `get()` (copies the node and its adjacency list), `append`,
   `set()`; reading a neighbour's id in BFS copies the whole neighbour. 2.1x `graph/idx`. `graph/idx`
   itself pays one inner-list copy per edge: `adj[a].append(b)` elaborates to `var t = copy adj[a];
   append; adj[a] = t`.
 
-Most of the gap to Rust is not the rule: `lexer/idx` and `iter/idx` force almost no copies and still
+At `17d8a76`, 2026-12-01, most of the gap to Rust was not the rule: `lexer/idx` and `iter/idx` force almost no copies and still
 run 9.6x and 8.1x Rust's instructions on Cranelift (about 8 runtime allocations per token in
-`lexer/idx`). The rule's own cost shows as the A/B ratio: 1.26x (lexer), 1.93x (csv), 4.6x (iter),
-2.1x (graph). LOC: the Yan workarounds are no longer than the Rust, which spends lines on lifetimes,
+`lexer/idx`). The rule's own cost showed as the A/B ratio: 1.26x (lexer), 1.93x (csv), 4.6x
+(iter), 2.1x (graph). LOC: the Yan workarounds are no longer than the Rust, which spends lines on lifetimes,
 `impl Iterator` and `RefCell`.

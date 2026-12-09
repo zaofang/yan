@@ -1,10 +1,10 @@
 {
  "p01_record_strview.yn": {
   "probe": "a record type with a StrView field",
-  "check": "E017 p01_record_strview.yn:1:1 type `StrView`: not supported by this toolchain yet",
-  "interp": "E017 p01_record_strview.yn:1:1 type `StrView`: not supported by this toolchain yet",
-  "cranelift": "E017 p01_record_strview.yn:1:1 type `StrView`: not supported by this toolchain yet",
-  "machine": "E017 p01_record_strview.yn:1:1 type `StrView`: not supported by this toolchain yet"
+  "check": "",
+  "interp": "1",
+  "cranelift": "1",
+  "machine": "1"
  },
  "p02_record_view.yn": {
   "probe": "a record type with a View[int] field",
@@ -15,10 +15,10 @@
  },
  "p03_view_param_from.yn": {
   "probe": "a function returning a StrView from its parameter",
-  "check": "E017 p03_view_param_from.yn:1:1 type `StrView`: not supported by this toolchain yet",
-  "interp": "E017 p03_view_param_from.yn:1:1 type `StrView`: not supported by this toolchain yet",
-  "cranelift": "E017 p03_view_param_from.yn:1:1 type `StrView`: not supported by this toolchain yet",
-  "machine": "E017 p03_view_param_from.yn:1:1 type `StrView`: not supported by this toolchain yet"
+  "check": "",
+  "interp": "hello world",
+  "cranelift": "hello world",
+  "machine": "hello world"
  },
  "p04_record_view_return_from.yn": {
   "probe": "return a record holding a View with a from clause",
@@ -36,10 +36,10 @@
  },
  "p06_record_view_escape_local.yn": {
   "probe": "return a record holding a View of a local (should be E414)",
-  "check": "",
-  "interp": "0",
-  "cranelift": "0",
-  "machine": "0"
+  "check": "E414 p06_record_view_escape_local.yn:6:3 mk: `Win(xs: xs, pos: 0)` this value borrows from the local `xs`, which ends with the function",
+  "interp": "E414 p06_record_view_escape_local.yn:6:3 mk: `Win(xs: xs, pos: 0)` this value borrows from the local `xs`, which ends with the function",
+  "cranelift": "E414 p06_record_view_escape_local.yn:6:3 mk: `Win(xs: xs, pos: 0)` this value borrows from the local `xs`, which ends with the function",
+  "machine": "E414 p06_record_view_escape_local.yn:6:3 mk: `Win(xs: xs, pos: 0)` this value borrows from the local `xs`, which ends with the function"
  },
  "p08_closure_nonescaping.yn": {
   "probe": "a non-escaping closure capturing a view",
@@ -50,7 +50,7 @@
  },
  "p09_view_slice.yn": {
   "probe": "slicing a View",
-  "check": "W823 p09_view_slice.yn:4:10 main: `View[int]` `v` is inferred as `List[int]`; remove the annotation | fix: : View[int] ->",
+  "check": "",
   "interp": "2 2",
   "cranelift": "2 2",
   "machine": "2 2"
@@ -71,14 +71,14 @@
  },
  "p12_list_of_views.yn": {
   "probe": "a List of views, returned with from",
-  "check": "E413 p12_list_of_views.yn:4:14 dup: `out.append(xs)` `xs` is used again later; use `xs.copy()` | used again at 5:14 | fix: xs -> xs.copy()",
-  "interp": "E413 p12_list_of_views.yn:4:14 dup: `xs` `xs` is used again later; use `xs.copy()` | used again at 5:14 | fix: xs -> xs.copy()",
-  "cranelift": "E413 p12_list_of_views.yn:4:14 dup: `xs` `xs` is used again later; use `xs.copy()` | used again at 5:14 | fix: xs -> xs.copy()",
-  "machine": "E413 p12_list_of_views.yn:4:14 dup: `xs` `xs` is used again later; use `xs.copy()` | used again at 5:14 | fix: xs -> xs.copy()"
+  "check": "",
+  "interp": "2 3",
+  "cranelift": "2 3",
+  "machine": "2 3"
  },
  "p13_arena_ref_record.yn": {
   "probe": "arena-allocated nodes holding Refs to other nodes",
-  "check": "W812 p13_arena_ref_record.yn:7:7 main: `b` `b` is never read; remove it or write `_` in its place",
+  "check": "W812 p13_arena_ref_record.yn:7:7 main: `b` `b` is never read; remove it or write `_` in its place | maybe: b -> _",
   "interp": "1",
   "cranelift": "1",
   "machine": "1"
@@ -92,10 +92,10 @@
  },
  "p15_bytes_view.yn": {
   "probe": "View[u8] over bytes from a Str",
-  "check": "E201 p15_bytes_view.yn:12:28 main: `(b)` expected `List[u8]`, found `Bytes`",
-  "interp": "E201 p15_bytes_view.yn:12:28 main: `b` expected `List[u8]`, found `Bytes`",
-  "cranelift": "E201 p15_bytes_view.yn:12:28 main: `b` expected `List[u8]`, found `Bytes`",
-  "machine": "E201 p15_bytes_view.yn:12:28 main: `b` expected `List[u8]`, found `Bytes`"
+  "check": "",
+  "interp": "3",
+  "cranelift": "3",
+  "machine": "3"
  },
  "p16_ref_in_record_from_arena.yn": {
   "probe": "a record holding a Ref, built outside the arena's scope and returned with from",
@@ -137,7 +137,7 @@
   "check": "",
   "interp": "0",
   "cranelift": "0",
-  "machine": "yan: not supported yet: runtime function ReadAll in the machine"
+  "machine": "0"
  },
  "p22_interp_let_list_param.yn": {
   "probe": "interpreter cost of passing a List to a `let` (view) parameter in a loop; n calls on a list of n",
@@ -148,17 +148,17 @@
  },
  "p23_mutview_record.yn": {
   "probe": "a record holding a MutView, written through the field; is the write seen by the source?",
-  "check": "E017 p23_mutview_record.yn:1:1 type `MutView`: not supported by this toolchain yet | note: `?` applies to a call: write it where the failure arises (`check(x)?`, inside the `par for` body for the lowest-index failure), not on a bound value",
-  "interp": "E017 p23_mutview_record.yn:1:1 type `MutView`: not supported by this toolchain yet",
-  "cranelift": "E017 p23_mutview_record.yn:1:1 type `MutView`: not supported by this toolchain yet",
-  "machine": "E017 p23_mutview_record.yn:1:1 type `MutView`: not supported by this toolchain yet"
+  "check": "E404 p23_mutview_record.yn:9:19 main: `xs,` `xs` is a `MutView` parameter; pass `&place` | fix: xs -> &xs",
+  "interp": "E404 p23_mutview_record.yn:9:19 main: `xs` `xs` is a `MutView` parameter; pass `&place` | fix: xs -> &xs",
+  "cranelift": "E404 p23_mutview_record.yn:9:19 main: `xs` `xs` is a `MutView` parameter; pass `&place` | fix: xs -> &xs",
+  "machine": "E404 p23_mutview_record.yn:9:19 main: `xs` `xs` is a `MutView` parameter; pass `&place` | fix: xs -> &xs"
  },
  "p24_view_alias_source_after.yn": {
   "probe": "a record holding a View of a list that the caller keeps using (needs a copy if views are lists)",
-  "check": "E413 p24_view_alias_source_after.yn:6:19 main: `xs,` `xs` is used again later; use `xs.copy()` | used again at 7:26 | fix: xs -> xs.copy()",
-  "interp": "E413 p24_view_alias_source_after.yn:6:19 main: `xs` `xs` is used again later; use `xs.copy()` | used again at 7:26 | fix: xs -> xs.copy()",
-  "cranelift": "E413 p24_view_alias_source_after.yn:6:19 main: `xs` `xs` is used again later; use `xs.copy()` | used again at 7:26 | fix: xs -> xs.copy()",
-  "machine": "E413 p24_view_alias_source_after.yn:6:19 main: `xs` `xs` is used again later; use `xs.copy()` | used again at 7:26 | fix: xs -> xs.copy()"
+  "check": "",
+  "interp": "1 3",
+  "cranelift": "1 3",
+  "machine": "1 3"
  },
  "p25_view_returned_tuple.yn": {
   "probe": "a tuple of two views returned with from",

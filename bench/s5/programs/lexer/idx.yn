@@ -1,4 +1,4 @@
---- Lexer under today's rule: StrView is unsupported (E017), so tokens are byte offsets into
+--- Lexer as written when StrView was unsupported (E017): tokens are byte offsets into
 --- the source `Bytes`, which every step receives as a `let` parameter. The ident map needs owned
 --- keys, so each ident occurrence slices out a `Bytes` copy for the lookup.
 
