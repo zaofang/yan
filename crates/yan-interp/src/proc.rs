@@ -271,14 +271,20 @@ fn timed_threads(
         std::thread::sleep(left.min(tick));
     };
     let _ = writer.join();
+    let stdout = stdout
+        .join()
+        .map_err(|_| std::io::Error::other("stdout reader stopped"))??;
+    let stderr = stderr
+        .join()
+        .map_err(|_| std::io::Error::other("stderr reader stopped"))??;
+    // A reader may refuse its last chunk after the loop's check: its output is then cut short.
+    if allowance.lock().expect("pipe budget").is_none() {
+        return Ok(Collected::Heap);
+    }
     Ok(Collected::Output(std::process::Output {
         status,
-        stdout: stdout
-            .join()
-            .map_err(|_| std::io::Error::other("stdout reader stopped"))??,
-        stderr: stderr
-            .join()
-            .map_err(|_| std::io::Error::other("stderr reader stopped"))??,
+        stdout,
+        stderr,
     }))
 }
 

@@ -13,6 +13,7 @@ use serde_json::{Map, Value as J, json};
 use super::expr::{self, Expr, HEAP_LIMIT, charge};
 use super::{Db, DefKind, Dep, is_cap, show};
 use crate::Value;
+use crate::compile::Reg;
 
 /// Which reaches of a line a location names.
 #[derive(Clone, Debug, PartialEq)]
@@ -339,16 +340,34 @@ impl Db {
         Ok(self.steps_at(p, left)?[0])
     }
 
+    /// The registers frame `f`'s code binds to `name`, sorted, resolved once per lookup so a
+    /// scan over the frame's defs does not rescan the names for each def.
+    fn regs(&self, f: u32, name: &str) -> Vec<Reg> {
+        let code = &self.codes[self.frames[f as usize].code as usize];
+        let mut regs: Vec<Reg> = code
+            .names
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, r)| *r)
+            .collect();
+        regs.sort_unstable();
+        regs.dedup();
+        regs
+    }
+
     /// The def of variable `name` in frame `f` before step `s`.
     fn var(&self, f: u32, s: u32, name: &str) -> Option<u32> {
+        let regs = self.regs(f, name);
+        if regs.is_empty() {
+            return None;
+        }
         let fr = &self.frames[f as usize];
-        let code = &self.codes[fr.code as usize];
         let end = fr.defs.partition_point(|&d| self.defs[d as usize].step < s);
-        fr.defs[..end].iter().rev().copied().find(|&d| {
-            code.names
-                .iter()
-                .any(|(n, r)| n == name && *r == self.defs[d as usize].reg)
-        })
+        fr.defs[..end]
+            .iter()
+            .rev()
+            .copied()
+            .find(|&d| regs.binary_search(&self.defs[d as usize].reg).is_ok())
     }
 
     /// Evaluate `e` in frame `f` before step `s`.
@@ -707,7 +726,7 @@ impl Db {
     }
 
     fn answer_at(&self, p: &Pos, text: &str, left: &mut usize) -> Result<Answer, String> {
-        charge(left, text.len().saturating_mul(8))?;
+        charge(left, expr::parse_bytes(text.len()))?;
         if let Pos::Loc(loc) = p {
             charge(
                 left,
@@ -757,7 +776,7 @@ impl Db {
         // Bound construction as well as rendering. Keep the full depth in JSON.
         const MAX_BYTES: usize = 1 << 20;
         let mut left = MAX_BYTES.min(heap);
-        why_charge(&mut left, text.len().saturating_mul(8))?;
+        why_charge(&mut left, expr::parse_bytes(text.len()))?;
         let e = expr::parse(text)?;
         let s = self.step_at_bounded(p, &mut left)?;
         self.charge_at(s, 4, &mut left)?;
@@ -844,7 +863,7 @@ impl Db {
     }
 
     fn answer_last_write(&self, p: &Pos, text: &str, left: &mut usize) -> Result<Answer, String> {
-        charge(left, text.len().saturating_mul(8))?;
+        charge(left, expr::parse_bytes(text.len()))?;
         let e = expr::parse(text)?;
         let root = place_root(&e).ok_or_else(|| {
             format!("`{text}` is not a place: a variable with `.field` and `[index]` projections")
@@ -853,14 +872,14 @@ impl Db {
         self.charge_at(s, 4, left)?;
         let f = self.steps[s as usize].frame;
         let value = self.eval(f, s, &e, left)?;
-        let code = &self.codes[self.frames[f as usize].code as usize];
+        let regs = self.regs(f, root);
         let fr = &self.frames[f as usize];
         let end = fr.defs.partition_point(|&d| self.defs[d as usize].step < s);
-        let writes = fr.defs[..end].iter().rev().copied().filter(|&d| {
-            code.names
-                .iter()
-                .any(|(n, r)| n == root && *r == self.defs[d as usize].reg)
-        });
+        let writes = fr.defs[..end]
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&d| regs.binary_search(&self.defs[d as usize].reg).is_ok());
         // The place's value after each write to its root; the last write is the one that last
         // changed it. A projection that was invalid at an earlier write has no value.
         let project = |d: u32, left: &mut usize| match expr::eval(
@@ -1171,4 +1190,61 @@ fn explanation_indentation_and_retained_lines_are_bounded() {
     let mut left = 6;
     why_charge(&mut left, 4).unwrap();
     assert_eq!(why_charge(&mut left, 3), Err(WHY_LIMIT.into()));
+}
+
+#[cfg(test)]
+#[test]
+fn a_variable_lookup_matches_every_register_its_name_binds() {
+    use super::{Def, FrameRec};
+    use crate::compile::Code;
+    use std::rc::Rc;
+    // `x` is bound to two registers (a `par` rebinding); `y` writes between them.
+    let code = Code {
+        names: vec![
+            ("x".into(), 2),
+            ("y".into(), 1),
+            ("x".into(), 0),
+            ("_t3".into(), 3),
+        ],
+        ..Code::default()
+    };
+    let def = |step, reg, v: i128| Def {
+        step,
+        frame: 0,
+        reg,
+        value: Value::Int(v),
+        kind: DefKind::Op,
+        deps: Vec::new(),
+        cap: None,
+    };
+    let db = Db {
+        codes: vec![Rc::new(code)],
+        frames: vec![FrameRec {
+            code: 0,
+            parent: None,
+            depth: 0,
+            call: None,
+            defs: vec![0, 1, 2, 3, 4],
+        }],
+        defs: vec![
+            def(0, 0, 1),
+            def(1, 1, 2),
+            def(2, 2, 3),
+            def(3, 1, 4),
+            def(4, 3, 5),
+        ],
+        ..Db::default()
+    };
+    assert_eq!(db.regs(0, "x"), vec![0, 2]);
+    assert_eq!(db.var(0, 0, "x"), None);
+    assert_eq!(db.var(0, 1, "x"), Some(0));
+    assert_eq!(db.var(0, 3, "x"), Some(2));
+    assert_eq!(db.var(0, 5, "x"), Some(2));
+    assert_eq!(db.var(0, 5, "y"), Some(3));
+    assert_eq!(db.var(0, 5, "z"), None);
+    let locals = db.locals(0, 5);
+    assert_eq!(
+        locals,
+        vec![("x".into(), "3".into()), ("y".into(), "4".into())]
+    );
 }

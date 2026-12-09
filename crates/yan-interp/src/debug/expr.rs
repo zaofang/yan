@@ -303,6 +303,20 @@ fn check_nesting(depth: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// A bound on the heap `parse` holds for a source of `len` bytes, to charge before parsing.
+/// Each token and each node takes at least one source byte, so per byte: its char, a token
+/// slot (twice over for the buffer's growth), a boxed node, the text a token, a node, a
+/// literal and an escape's lookahead copy hold, and a share of a literal's `Rc` header (a
+/// literal spans at least its two quotes).
+pub(super) fn parse_bytes(len: usize) -> usize {
+    let per = std::mem::size_of::<char>()
+        + 2 * std::mem::size_of::<Tok>()
+        + std::mem::size_of::<Expr>()
+        + 4
+        + std::mem::size_of::<usize>();
+    len.saturating_mul(per)
+}
+
 /// Parse a debugger expression.
 pub(crate) fn parse(s: &str) -> Result<Expr, String> {
     let mut p = Parser {
