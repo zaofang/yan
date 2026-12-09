@@ -31,6 +31,15 @@ fn run(src: &str) -> String {
 }
 
 #[test]
+fn aliased_std_capability_dispatches_by_trait() {
+    // The binding's name can match a different standard capability.
+    let src = r#"pub def main() uses Io as rand:
+    rand.print("ok")
+"#;
+    assert_eq!(run(src), "ok\n");
+}
+
+#[test]
 fn joins_continue_the_block() {
     let src = "class Bad:\n    code: int\n\n\
                def check(x: int) -> int fail Bad:\n    if x < 0:\n        fail Bad(code=x)\n    return x\n\n\

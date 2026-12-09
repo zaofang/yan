@@ -1702,14 +1702,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                 ..
             } => {
                 let got = self.atom(handler, How::Read);
+                self.consume(&s.kind, s.span);
+                let outer = self.env.get(name).cloned();
+                let ty = outer
+                    .as_ref()
+                    .filter(|b| b.kind == Kind::Cap)
+                    .and_then(|b| b.ty.clone())
+                    .unwrap_or_else(|| {
+                        Type::Named(Named {
+                            path: vec![yan_core::facts::capability_type(name)],
+                            args: vec![],
+                        })
+                    });
                 // Yan Core is also accepted as input. Do not pass a user value to the native
                 // built-in handler ABI (an env table index or a proc output map).
-                let ty = match name.as_str() {
-                    "env" => Some("Env"),
-                    "proc" => Some("Proc"),
+                let host = match &ty {
+                    Type::Named(Named { path, args }) if args.is_empty() => match path.as_slice() {
+                        [p] if p == "Env" || p == "Proc" => Some(p.as_str()),
+                        _ => None,
+                    },
                     _ => None,
-                }
-                .map(|want| {
+                };
+                if let Some(want) = host {
                     if !matches!(got.as_deref(), Some(g) if g == want || g == "Never")
                         || self.g.decls.contains_key(want)
                     {
@@ -1723,13 +1737,16 @@ impl<'g, 'm> Cx<'g, 'm> {
                             ),
                         );
                     }
-                    Type::Named(Named {
-                        path: vec![want.to_owned()],
-                        args: Vec::new(),
-                    })
-                });
-                self.consume(&s.kind, s.span);
-                self.bind(name, ty, Kind::Cap, s.span, false);
+                } else if let Atom::Name(n, at) = handler
+                    && let Some(got) = self
+                        .env
+                        .get(n)
+                        .filter(|b| b.kind == Kind::Cap)
+                        .and_then(|b| b.ty.clone())
+                {
+                    self.cap_type_matches(&ty, &got, *at);
+                }
+                self.bind(name, Some(ty), Kind::Cap, s.span, false);
                 let main_thread = name == "sched"
                     && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
                 self.with_depth += 1;
@@ -1737,6 +1754,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.block(body);
                 self.main_thread_depth -= usize::from(main_thread);
                 self.with_depth -= 1;
+                if let Some(b) = outer {
+                    self.env.insert(name.clone(), b);
+                } else {
+                    self.env.remove(name);
+                }
             }
             StmtKind::Deadline { at, body, .. } => {
                 self.atom(at, How::Read);
@@ -2344,6 +2366,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
+        if let Some(capability) =
+            yan_std::registry::id(&name).and_then(|id| yan_std::registry::entry(id).capability)
+        {
+            self.cap_arg(
+                c.args.first(),
+                &Named {
+                    path: vec![capability.to_owned()],
+                    args: vec![],
+                },
+                c.span,
+            );
+        }
         if matches!(
             name.as_str(),
             "std.chan.sender.send" | "std.chan.sender.try_send"
@@ -2491,11 +2525,51 @@ impl<'g, 'm> Cx<'g, 'm> {
         Some((Some(p.clone()), m, tr))
     }
 
+    /// A capability argument must be in scope and have the callee's declared trait.
+    fn cap_arg(&mut self, arg: Option<&Arg>, ty: &Named, at: Span) {
+        let Some(Arg::Cap(name, span)) = arg else {
+            self.err(
+                "E301",
+                at,
+                yan_diag::message("E301.capability_scope", &[("n", &ty.path.join("."))]),
+            );
+            return;
+        };
+        if let Some(got) = self
+            .env
+            .get(name)
+            .filter(|b| b.kind == Kind::Cap)
+            .and_then(|b| b.ty.clone())
+        {
+            self.cap_type_matches(&Type::Named(ty.clone()), &got, *span);
+        }
+    }
+
+    fn cap_type_matches(&mut self, expected: &Type, got: &Type, at: Span) {
+        if got != expected {
+            self.err(
+                "E201",
+                at,
+                yan_diag::message(
+                    "E201.expected_found_2",
+                    &[("d", &type_text(expected)), ("got", &type_text(got))],
+                ),
+            );
+        }
+    }
+
     /// The checks of a call's arguments against the signature of the body it calls, a function
     /// of the module or a method (#2748): E301 for a closure's captured capability, R436 for a
     /// closure passed to a `par` parameter, E306 for a capability passed as a value, and arity.
     fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef) {
         self.closure_caps(c, path, f);
+        if c.args.len() == f.params.len() {
+            for (arg, param) in c.args.iter().zip(&f.params) {
+                if let Param::Cap { ty, .. } = param {
+                    self.cap_arg(Some(arg), ty, c.span);
+                }
+            }
+        }
         self.par_args(
             c,
             f.params.iter().filter_map(|p| match p {
@@ -2731,6 +2805,26 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn capability_calls_check_the_declared_trait() {
+        let src = r#"fn display(cap output: Io) -> Unit {
+    std.io.print(cap output, let "ok")
+    ret ()
+}
+fn caller(cap io: Rand) -> Unit {
+    display(cap io)
+    std.io.print(cap io, let "ok")
+    ret ()
+}
+"#;
+        let got: Vec<_> = codes(src)
+            .into_iter()
+            .map(|(code, line, _)| (code, line))
+            .collect();
+        assert_eq!(got, [("E201".into(), 7), ("E201".into(), 8)]);
+        assert!(codes(&src.replace("cap io: Rand", "cap io: Io")).is_empty());
     }
 
     #[test]

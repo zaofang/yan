@@ -31,7 +31,13 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
             refuse(cx, yan_diag::message("tools.generic", &[]));
             continue;
         }
-        if sig.caps.iter().any(|c| c == "io") {
+        // The server checks operator grants against these names before binding handlers.
+        let uses: Vec<_> = sig
+            .caps
+            .iter()
+            .map(|c| crate::cap_binding(&sig.cap_trait(c)))
+            .collect();
+        if uses.iter().any(|c| c == "io") {
             refuse(cx, yan_diag::message("tools.uses_io_stdio", &[]));
             continue;
         }
@@ -72,7 +78,7 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
             .map(|d| &d.text);
         let tool = json!({
             "doc": doc,
-            "uses": sig.caps,
+            "uses": uses,
             "params": sig.params.iter().map(|p| &p.name).collect::<Vec<_>>(),
             "schema": schema,
         });

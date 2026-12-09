@@ -419,7 +419,7 @@ fn fs_op(
             let resolved = [lead, &p.join(&b'/')].concat();
             fs_op(&fields[0].1, &resolved, test, Some(root.len()), op)
         }
-        Cap(_) if !test => match (op, trusted) {
+        Cap(name) if name == "fs" && !test => match (op, trusted) {
             (FsOp::Read, Some(trusted)) => {
                 let base = if path.starts_with(b"/") { "/" } else { "." };
                 let comps = written(path);

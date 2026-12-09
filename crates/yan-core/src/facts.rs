@@ -235,6 +235,22 @@ pub fn capability_type(name: &str) -> String {
         .collect()
 }
 
+/// The binding a capability trait gets by default: `UserStore` binds as `user_store`.
+pub fn capability_binding(t: &str) -> String {
+    let mut out = String::new();
+    for (i, ch) in t.chars().enumerate() {
+        if ch.is_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.extend(ch.to_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// The layout classes of RFC 0083 D1, ordered so that an aggregate has the greatest class of its
 /// parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
