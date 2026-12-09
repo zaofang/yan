@@ -9,7 +9,7 @@ use yan_rt::beneath::ArtifactKind;
 use crate::artifact;
 use crate::deps::Failure;
 use crate::lock::fail;
-use crate::registry::Registries;
+use crate::registry::{Info, Registries};
 use crate::store;
 
 const BUNDLES: &str = ".yan/bundles";
@@ -19,7 +19,7 @@ fn bundle_dirs(root: &Path) -> [PathBuf; 2] {
 }
 
 /// The digests (`sha256:...`) of the approval bundles for `name` at `version`.
-pub fn approvals_of(root: &Path, name: &str, version: &str) -> Vec<String> {
+pub fn approvals_of(root: &Path, name: &str, info: &Info) -> Vec<String> {
     let mut found = Vec::new();
     for dir in bundle_dirs(root) {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -31,7 +31,18 @@ pub fn approvals_of(root: &Path, name: &str, version: &str) -> Vec<String> {
                 continue;
             };
             let is = |k: &str, want: &str| v.get(k).and_then(|x| x.as_str()) == Some(want);
-            if is("package", name) && is("version", version) && !found.contains(&digest) {
+            let capability = v.get("capability_digest");
+            let capability_matches = match info.capability_digest.as_deref() {
+                Some(want) => capability.and_then(|x| x.as_str()) == Some(want),
+                None => capability.is_some_and(serde_json::Value::is_null),
+            };
+            if is("package", name)
+                && is("version", &info.version)
+                && is("digest", &info.digest)
+                && is("publisher", &info.publisher)
+                && capability_matches
+                && !found.contains(&digest)
+            {
                 found.push(digest);
             }
         }

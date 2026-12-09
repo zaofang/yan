@@ -1265,7 +1265,9 @@ fn run(cli: Cli) -> ExitCode {
         }
         Command::Mcp {
             command: Some(McpCommand::Package { dir, allow, list }),
-        } => match serve::Package::open(&dir, allow, trust::is_trusted(&dir)) {
+        } => match trust::is_trusted(&dir)
+            .and_then(|trusted| serve::Package::open(&dir, allow, trusted))
+        {
             Ok(p) if list => {
                 println!(
                     "{}",
