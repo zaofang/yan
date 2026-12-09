@@ -1239,62 +1239,88 @@ def Carry.loop (A O : Carry) (n : Nat) : Carry :=
   ((A ++ O).map (·.1)).eraseDups.flatMap fun c =>
     (O.img (c :: growCarries (fun D => A.img (c :: D)) n [])).eraseDups.map (c, ·)
 
+/-- The join points in scope, innermost first, each with its parameters and what its body
+carries from them to names it does not bind (`Block.jpCarry`). -/
+abbrev JpCarry := List (String × (List String × Carry))
+
 mutual
 /-- What a statement carries (`Stmt.carries`), as a relation: the variables it binds or assigns
 to a value that carries a borrow of a name, a view made from it or a copy of one. A statement
 with blocks carries what its blocks assign such a value to outside the names each block binds,
 the variables of an enclosing block (#3132): a loop body as it runs again, to a fixed point, a
 `match` on a name through the names its patterns bind, and a `par` that exports its bindings
-with them. -/
-def Stmt.carry (p : Prog) : Stmt → Carry
+with them. A `jump k(args)` carries from each argument what `k`'s body carries from the
+parameter it binds (#3144); `J` holds the join points in scope. -/
+def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
   | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList).eraseDups.map (·, w)
-  | .if_ _ t e => (Block.carry p [] true t).2 ++ (Block.carry p [] true e).2
-  | .match_ a arms => Stmt.carryArms p (Atom.names a) arms
+  | .if_ _ t e =>
+    (Block.carry p (Block.jpCarry p J t ++ J) [] true t).2 ++
+      (Block.carry p (Block.jpCarry p J e ++ J) [] true e).2
+  | .match_ a arms => Stmt.carryArms p J (Atom.names a) arms
   | .loop _ b =>
-    let (A, O) := Block.carry p [] true b
+    let (A, O) := Block.carry p (Block.jpCarry p J b ++ J) [] true b
     Carry.loop A O (Block.names b).length
-  | .jp _ ps b => (Block.carry p (ps.map (·.1)) true b).2.filter (·.1 ∉ ps.map (·.1))
-  | .par bs => Stmt.carryBranches p (parExports bs) bs
+  | .jp _ ps b =>
+    (Block.carry p (Block.jpCarry p J b ++ J) (ps.map (·.1)) true b).2.filter (·.1 ∉ ps.map (·.1))
+  | .jump k as =>
+    match J.lookup k with
+    | some (ps, R) => (ps.zip as).flatMap fun
+      | (q, .var x) => (R.img [q]).map (x, ·)
+      | _ => []
+    | none => []
+  | .par bs => Stmt.carryBranches p J (parExports bs) bs
   | _ => []
 
 /-- What a block carries as it runs, bound in it or not, and what it carries to names it has not
 bound so far: `bound` and, when `own`, the names its own statements bind before them. -/
-def Block.carry (p : Prog) (bound : List String) (own : Bool) : Block → Carry × Carry
+def Block.carry (p : Prog) (J : JpCarry) (bound : List String) (own : Bool) : Block → Carry × Carry
   | [] => ([], [])
   | t :: ts =>
-    let R := Stmt.carry p t
+    let R := Stmt.carry p J t
     let bd := bound ++ (if own then Stmt.topBinds t else [])
-    let (A, O) := Block.carry p bd own ts
+    let (A, O) := Block.carry p J bd own ts
     let B := Stmt.topBinds t
     ((R ++ R.seq A B).eraseDups, (R.filter (·.2 ∉ bd) ++ R.seq O B).eraseDups)
 
+/-- The join points a block declares, each with its parameters and what its body carries from
+them to names the body does not bind. A body is checked without its own block's join points
+(`seqOk`), so `J` holds those of the enclosing blocks. -/
+def Block.jpCarry (p : Prog) (J : JpCarry) : Block → JpCarry
+  | [] => []
+  | .jp k ps b :: ss =>
+    (k, (ps.map (·.1), (Block.carry p (Block.jpCarry p J b ++ J) (ps.map (·.1)) true b).2.filter
+      (·.1 ∈ ps.map (·.1)))) :: Block.jpCarry p J ss
+  | _ :: ss => Block.jpCarry p J ss
+
 /-- A `match` on the names `on`: an arm carries through its pattern's names from any of them, and
 from no incoming name its pattern shadows. -/
-def Stmt.carryArms (p : Prog) (on : List String) : List (Pat × Block) → Carry
+def Stmt.carryArms (p : Prog) (J : JpCarry) (on : List String) : List (Pat × Block) → Carry
   | [] => []
   | (q, b) :: rest =>
-    let O := (Block.carry p (Pat.names q) true b).2
-    O.filter (·.1 ∉ Pat.names q) ++ on.flatMap (fun a => (O.img (Pat.names q)).map (a, ·)) ++ Stmt.carryArms p on rest
+    let O := (Block.carry p (Block.jpCarry p J b ++ J) (Pat.names q) true b).2
+    O.filter (·.1 ∉ Pat.names q) ++ on.flatMap (fun a => (O.img (Pat.names q)).map (a, ·)) ++
+      Stmt.carryArms p J on rest
 
-def Stmt.carryBranches (p : Prog) (exports : Bool) : List Block → Carry
+def Stmt.carryBranches (p : Prog) (J : JpCarry) (exports : Bool) : List Block → Carry
   | [] => []
-  | b :: bs => (Block.carry p [] (!exports) b).2 ++ Stmt.carryBranches p exports bs
+  | b :: bs =>
+    (Block.carry p (Block.jpCarry p J b ++ J) [] (!exports) b).2 ++ Stmt.carryBranches p J exports bs
 end
 
 /-- The variables a statement binds or assigns to a value that carries a borrow of one of `C`
 (`Stmt.carry`). -/
-def Stmt.carries (p : Prog) (C : List String) (s : Stmt) : List String :=
-  (Stmt.carry p s).img C
+def Stmt.carries (p : Prog) (J : JpCarry) (C : List String) (s : Stmt) : List String :=
+  (Stmt.carry p J s).img C
 
 /-- What the statements of a block carry from `C` to names it has not bound so far: `bound` and,
 when `own`, the names its own statements bind before them. -/
-def Block.carriesOut (p : Prog) (C bound : List String) (own : Bool) : Block → List String
+def Block.carriesOut (p : Prog) (J : JpCarry) (C bound : List String) (own : Bool) : Block → List String
   | [] => []
   | t :: ts =>
-    let n := Stmt.carries p C t
+    let n := Stmt.carries p J C t
     let bd := bound ++ (if own then Stmt.topBinds t else [])
-    n.filter (· ∉ bd) ++ Block.carriesOut p (C.filter (· ∉ Stmt.topBinds t) ++ n) bd own ts
+    n.filter (· ∉ bd) ++ Block.carriesOut p J (C.filter (· ∉ Stmt.topBinds t) ++ n) bd own ts
 
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
@@ -1304,27 +1330,27 @@ them may not touch `y` either, except in a branch of an `if` or `match` after th
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
 side, which reads the view, has run. A statement whose copies alone are read after it is such a
 last read too, with what follows it read later (#3132). -/
-def Block.borrowKeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
+def Block.borrowKeeps (p : Prog) (J : JpCarry) (later C : List String) (y : String) : Block → Bool
   | [] => true
   | t :: ts =>
     if (Block.names ts ++ later).any (· ∈ C) then
-      Stmt.keepsSrc y t && Block.borrowKeeps p later (C ++ Stmt.carries p C t) y ts
-    else if (Block.names ts ++ later).any (· ∈ Stmt.carries p C t) then
-      Stmt.borrowLast p (Block.names ts ++ later) C y t &&
-        Block.borrowKeeps p later (C ++ Stmt.carries p C t) y ts
-    else Stmt.borrowLast p later C y t
+      Stmt.keepsSrc y t && Block.borrowKeeps p J later (C ++ Stmt.carries p J C t) y ts
+    else if (Block.names ts ++ later).any (· ∈ Stmt.carries p J C t) then
+      Stmt.borrowLast p J (Block.names ts ++ later) C y t &&
+        Block.borrowKeeps p J later (C ++ Stmt.carries p J C t) y ts
+    else Stmt.borrowLast p J later C y t
 
 /-- The statement that reads a name of `C` last keeps `y` until its own last read. A branch's
 join points run at each `jump` to them, so the names their bodies read are still to be read at
 every statement of the branch (#3075). -/
-def Stmt.borrowLast (p : Prog) (later C : List String) (y : String) : Stmt → Bool
+def Stmt.borrowLast (p : Prog) (J : JpCarry) (later C : List String) (y : String) : Stmt → Bool
   | .if_ a t e =>
     if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.if_ a t e)
-    else Block.borrowKeeps p (later ++ jpsNames (blockJps t)) C y t &&
-      Block.borrowKeeps p (later ++ jpsNames (blockJps e)) C y e
+    else Block.borrowKeeps p (Block.jpCarry p J t ++ J) (later ++ jpsNames (blockJps t)) C y t &&
+      Block.borrowKeeps p (Block.jpCarry p J e ++ J) (later ++ jpsNames (blockJps e)) C y e
   | .match_ a arms =>
     if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.match_ a arms)
-    else Stmt.borrowLastArms p later C y arms
+    else Stmt.borrowLastArms p J later C y arms
   | .let_ m pat t r =>
     if (Rhs.names r).any (· ∈ C) then Rhs.noWrite y r && Rhs.noMove y r
     else !(Pat.names pat).any (· ∈ C) || Stmt.keepsSrc y (.let_ m pat t r)
@@ -1333,11 +1359,13 @@ def Stmt.borrowLast (p : Prog) (later C : List String) (y : String) : Stmt → B
     else !(Rhs.names r).any (· ∈ C) || (Rhs.noWrite y r && Rhs.noMove y r)
   | s => !(Stmt.names s).any (· ∈ C) || Stmt.keepsSrc y s
 
-def Stmt.borrowLastArms (p : Prog) (later C : List String) (y : String) : List (Pat × Block) → Bool
+def Stmt.borrowLastArms (p : Prog) (J : JpCarry) (later C : List String) (y : String) :
+    List (Pat × Block) → Bool
   | [] => true
   | (q, b) :: rest =>
-    !(Pat.names q).contains y && Block.borrowKeeps p (later ++ jpsNames (blockJps b)) C y b &&
-      Stmt.borrowLastArms p later C y rest
+    !(Pat.names q).contains y &&
+      Block.borrowKeeps p (Block.jpCarry p J b ++ J) (later ++ jpsNames (blockJps b)) C y b &&
+      Stmt.borrowLastArms p J later C y rest
 end
 
 end YanCore
