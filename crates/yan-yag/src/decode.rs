@@ -410,8 +410,16 @@ impl<'a> State<'a> {
         let at = self.chart.len();
         let mut levels = vec![(self.chart.expects_text(), self.chart.complete())];
         let dedent = self.tk(&layout(Term::Dedent));
-        while self.chart.push(&dedent) {
-            levels.push((self.chart.expects_text(), self.chart.complete()));
+        loop {
+            match self.chart.try_push(&dedent) {
+                Ok(true) => levels.push((self.chart.expects_text(), self.chart.complete())),
+                Ok(false) => break,
+                Err(_) => {
+                    self.chart.truncate(at);
+                    self.cache.insert(toks.to_vec(), None);
+                    return None;
+                }
+            }
         }
         self.chart.truncate(at);
         let s = Rc::new(Summary {
@@ -593,6 +601,7 @@ impl<'a> State<'a> {
     /// Extends the text. None, with nothing changed, when no module starts with the result.
     pub fn advance(&mut self, text: &str) -> Option<Probe> {
         let probe = self.probe(text)?;
+        let old_tail_len = self.tail.len();
         self.tail.push_str(text);
         let p = lex_prefix(&self.tail, &self.resume, true);
         if let Some(cut) = p.marks.len().checked_sub(UNSETTLED).map(|i| &p.marks[i]) {
@@ -601,8 +610,13 @@ impl<'a> State<'a> {
             for (i, t) in p.tokens[..cut.tokens].iter().enumerate() {
                 let keyword = c.step(&t.tok, p.tokens.get(i + 1).map(|t| &t.tok));
                 let tk = self.tk(&self.shaped(&t.tok, keyword));
-                let pushed = self.chart.push(&tk);
-                debug_assert!(pushed, "a settled token the probe did not take");
+                if self.chart.try_push(&tk) != Ok(true) {
+                    self.chart.truncate(self.base);
+                    self.pushed.clear();
+                    self.cache.clear();
+                    self.tail.truncate(old_tail_len);
+                    return None;
+                }
             }
             self.contract = c;
             self.resume = cut.resume.clone();

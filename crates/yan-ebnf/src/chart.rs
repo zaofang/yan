@@ -2,7 +2,7 @@
 //! continuations of a prefix without parsing it again (21.3).
 
 use crate::{Grammar, Recognizer, Sym, Term, Tk, matches};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 type Item = (usize, usize, usize);
 
@@ -32,64 +32,133 @@ impl Table {
     }
 }
 
+/// A chart prefix exceeded the recognition budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChartLimit;
+
+impl std::fmt::Display for ChartLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("grammar recognition exceeded its chart budget")
+    }
+}
+
+impl std::error::Error for ChartLimit {}
+
+#[derive(Clone, Copy)]
+struct Budget {
+    work: usize,
+    items: usize,
+}
+
+impl Budget {
+    const PREFIX: Self = Self {
+        work: 4_000_000,
+        items: 512_000,
+    };
+
+    fn spend(&mut self, work: usize) -> Result<(), ChartLimit> {
+        self.work = self.work.checked_sub(work).ok_or(ChartLimit)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct Column {
+    items: Vec<Item>,
+    waiting: HashMap<usize, Vec<Item>>,
+    remaining: Budget,
+}
+
+impl Column {
+    fn new(remaining: Budget) -> Self {
+        Self {
+            items: Vec::new(),
+            waiting: HashMap::new(),
+            remaining,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Chart<'a> {
     rec: &'a Recognizer,
-    sets: Vec<Vec<Item>>,
-    seen: Vec<HashSet<Item>>,
+    sets: Vec<Column>,
+    initial_limit: bool,
 }
 
 impl<'a> Chart<'a> {
     pub(crate) fn new(rec: &'a Recognizer) -> Chart<'a> {
+        Self::with_budget(rec, Budget::PREFIX)
+    }
+
+    fn with_budget(rec: &'a Recognizer, budget: Budget) -> Self {
         let mut c = Chart {
             rec,
-            sets: vec![Vec::new()],
-            seen: vec![HashSet::new()],
+            sets: vec![Column::new(budget)],
+            initial_limit: false,
         };
-        for &p in &rec.by_lhs[0] {
-            c.add(0, (p, 0, 0));
+        if let Some(start) = rec.by_lhs.first() {
+            let mut seen = HashSet::new();
+            let initialized = start
+                .iter()
+                .try_for_each(|&p| c.add(0, (p, 0, 0), &mut seen))
+                .and_then(|()| c.close(&mut seen));
+            if initialized.is_err() {
+                c.sets[0] = Column::new(budget);
+                c.initial_limit = true;
+            }
         }
-        c.close();
         c
     }
 
-    fn add(&mut self, k: usize, it: Item) {
-        if self.seen[k].insert(it) {
-            self.sets[k].push(it);
+    fn add(&mut self, k: usize, it: Item, seen: &mut HashSet<Item>) -> Result<(), ChartLimit> {
+        let column = &mut self.sets[k];
+        column.remaining.spend(1)?;
+        if seen.insert(it) {
+            column.remaining.items = column.remaining.items.checked_sub(1).ok_or(ChartLimit)?;
+            column.items.push(it);
+            if let Some(Sym::N(lhs)) = self.rec.prods[it.0].rhs.get(it.1) {
+                column.waiting.entry(*lhs).or_default().push(it);
+            }
         }
+        Ok(())
     }
 
     /// Predict and complete in the last set.
-    fn close(&mut self) {
-        let k = self.sets.len() - 1;
+    fn close(&mut self, seen: &mut HashSet<Item>) -> Result<(), ChartLimit> {
+        let k = self.len();
         let rec = self.rec;
         let mut j = 0;
-        while j < self.sets[k].len() {
-            let (p, dot, origin) = self.sets[k][j];
+        while j < self.sets[k].items.len() {
+            let (p, dot, origin) = self.sets[k].items[j];
             j += 1;
+            self.sets[k].remaining.spend(1)?;
             match rec.prods[p].rhs.get(dot) {
                 Some(Sym::N(x)) => {
                     for &q in &rec.by_lhs[*x] {
-                        self.add(k, (q, 0, k));
+                        self.add(k, (q, 0, k), seen)?;
                     }
                     if rec.nullable[*x] {
-                        self.add(k, (p, dot + 1, origin));
+                        self.add(k, (p, dot + 1, origin), seen)?;
                     }
                 }
                 Some(_) => {}
                 None => {
                     let lhs = rec.prods[p].lhs;
                     let mut m = 0;
-                    while m < self.sets[origin].len() {
-                        let (p2, d2, o2) = self.sets[origin][m];
+                    // A nullable completion can append new waiters to its own column.
+                    while let Some(&(p2, d2, o2)) = self.sets[origin]
+                        .waiting
+                        .get(&lhs)
+                        .and_then(|waiters| waiters.get(m))
+                    {
                         m += 1;
-                        if rec.prods[p2].rhs.get(d2) == Some(&Sym::N(lhs)) {
-                            self.add(k, (p2, d2 + 1, o2));
-                        }
+                        self.add(k, (p2, d2 + 1, o2), seen)?;
                     }
                 }
             }
         }
+        Ok(())
     }
 
     /// Tokens pushed so far.
@@ -101,45 +170,63 @@ impl<'a> Chart<'a> {
         self.len() == 0
     }
 
-    /// Extends the prefix by `tok`. False, with the chart unchanged, when no derivation continues
-    /// with it.
+    /// Extends the prefix by `tok`. False when the token is rejected, including at the chart limit.
+    /// Use `try_push` to distinguish a resource limit from a token mismatch.
     pub fn push(&mut self, tok: &Tk) -> bool {
-        let rec = self.rec;
-        let last = &self.sets[self.sets.len() - 1];
-        let next: Vec<Item> = last
-            .iter()
-            .filter(|&&(p, dot, _)| rec.prods[p].rhs.get(dot).is_some_and(|s| matches(s, tok)))
-            .map(|&(p, dot, origin)| (p, dot + 1, origin))
-            .collect();
-        if next.is_empty() {
-            return false;
-        }
-        self.seen.push(next.iter().copied().collect());
-        self.sets.push(next);
-        self.close();
-        true
+        self.try_push(tok).unwrap_or(false)
     }
 
-    /// Drops every token after the first `len`.
+    /// Extends the prefix by `tok`. On rejection or a budget error the chart is unchanged.
+    pub fn try_push(&mut self, tok: &Tk) -> Result<bool, ChartLimit> {
+        if self.initial_limit {
+            return Err(ChartLimit);
+        }
+        let mut remaining = self.sets[self.len()].remaining;
+        remaining.spend(self.sets[self.len()].items.len())?;
+        let rec = self.rec;
+        let k = self.sets.len();
+        self.sets.push(Column::new(remaining));
+        let mut seen = HashSet::new();
+        let result = (|| {
+            for i in 0..self.sets[k - 1].items.len() {
+                let (p, dot, origin) = self.sets[k - 1].items[i];
+                if rec.prods[p].rhs.get(dot).is_some_and(|s| matches(s, tok)) {
+                    self.add(k, (p, dot + 1, origin), &mut seen)?;
+                }
+            }
+            if seen.is_empty() {
+                return Ok(false);
+            }
+            self.close(&mut seen)?;
+            Ok(true)
+        })();
+        if result != Ok(true) {
+            self.sets.pop();
+        }
+        result
+    }
+
+    /// Drops every token after the first `len`, restoring that prefix's budget.
     pub fn truncate(&mut self, len: usize) {
-        self.sets.truncate(len + 1);
-        self.seen.truncate(len + 1);
+        self.sets.truncate(len.saturating_add(1));
     }
 
     fn next_syms(&self) -> impl Iterator<Item = &'a Sym> {
         let rec = self.rec;
-        let last = &self.sets[self.sets.len() - 1];
-        last.iter()
+        self.sets[self.len()]
+            .items
+            .iter()
             .filter_map(move |&(p, dot, _)| rec.prods[p].rhs.get(dot))
     }
 
     /// The literals and the token classes some derivation continues with.
     pub fn expected(&self) -> (Vec<&'a str>, Vec<Term>) {
         let (mut lits, mut terms) = (Vec::new(), Vec::new());
+        let (mut seen_lits, mut seen_terms) = (HashSet::new(), HashSet::new());
         for s in self.next_syms() {
             match s {
-                Sym::Lit(l) if !lits.contains(&l.as_str()) => lits.push(l.as_str()),
-                Sym::T(t) if !terms.contains(t) => terms.push(*t),
+                Sym::Lit(l) if seen_lits.insert(l.as_str()) => lits.push(l.as_str()),
+                Sym::T(t) if seen_terms.insert(*t) => terms.push(*t),
                 _ => {}
             }
         }
@@ -158,10 +245,50 @@ impl<'a> Chart<'a> {
     /// Whether the tokens pushed so far are a whole sentence.
     pub fn complete(&self) -> bool {
         let rec = self.rec;
-        self.sets[self.sets.len() - 1]
-            .iter()
-            .any(|&(p, dot, origin)| {
-                origin == 0 && rec.prods[p].lhs == 0 && dot == rec.prods[p].rhs.len()
-            })
+        self.sets[self.len()].items.iter().any(|&(p, dot, origin)| {
+            origin == 0 && rec.prods[p].lhs == 0 && dot == rec.prods[p].rhs.len()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reader_tests::SURFACE;
+
+    #[test]
+    fn right_recursive_chart_limits_cumulative_work_and_rolls_back() {
+        let grammar = Grammar::parse(r#"start = list "!"; list = "x" [list];"#, &SURFACE).unwrap();
+        let table = grammar.table();
+        let mut chart = Chart::with_budget(
+            &table.0,
+            Budget {
+                work: 3_000,
+                items: 3_000,
+            },
+        );
+        let token = |s: &str| Tk {
+            lit: Some(s.to_owned()),
+            terms: vec![],
+        };
+        assert_eq!(chart.try_push(&token("x")), Ok(true));
+        assert_eq!(chart.expected().0, vec!["x", "!"]);
+        let mut limit = false;
+        for _ in 0..80 {
+            let len = chart.len();
+            match chart.try_push(&token("x")) {
+                Ok(true) => {}
+                Err(ChartLimit) => {
+                    assert_eq!(chart.len(), len);
+                    limit = true;
+                    break;
+                }
+                Ok(false) => panic!("valid continuation was rejected"),
+            }
+        }
+        assert!(limit);
+        chart.truncate(1);
+        assert_eq!(chart.try_push(&token("!")), Ok(true));
+        assert!(chart.complete());
     }
 }
