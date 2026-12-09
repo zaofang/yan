@@ -1,0 +1,27 @@
+-- spec: 4.5, 4.3
+-- rows: R2
+-- note: a join point body runs at each `jump` to it, so a view its body reads is still to be read at every statement of its block; assigning the source between the join point and the jump dropped the old value under the view, and `yancore check` and `yan check` both accepted it (#3075)
+-- expect: E402 at 23:9
+
+module conf.e402_view_read_by_join_point
+
+fn whole(let t: Str) -> StrView from t {
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+
+fn main(cap io: Io) -> Unit {
+    var t: Str = "hello"
+    let v: StrView = whole(let t)
+    let c: bool = true
+    if c {
+        jp k(let r: i64) {
+            let o: Str = std.text.of_view(let v)
+            std.io.print(cap io, let o)
+            ret ()
+        }
+        t = "bye"
+        jump k(1)
+    }
+    ret ()
+}
