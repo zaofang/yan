@@ -285,6 +285,53 @@ if c { jump k(1) } else { jump k(2) }
 show(cap io, let v)""",
     ),
     (
+        "jp_in_branch_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let c: bool = true
+if c {
+    jp k(let r: i64) {
+        show(cap io, let v)
+        ret ()
+    }
+    t = "bye"
+    jump k(1)
+}""",
+    ),
+    (
+        "jp_in_else_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let c: bool = false
+if c {
+    show(cap io, let v)
+} else {
+    jp k(let r: i64) {
+        show(cap io, let v)
+        ret ()
+    }
+    t = "bye"
+    jump k(1)
+}""",
+    ),
+    (
+        "jp_in_branch_write_after",
+        False,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let c: bool = true
+if c {
+    jp k(let r: i64) {
+        show(cap io, let v)
+    }
+    jump k(1)
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
         "loop_view_before",
         True,
         """var t: Str = "a"

@@ -805,8 +805,9 @@ A view borrows its sources until its last use: the caller of a function that ret
 use, and a view made by `std.text.view` or `slice_clamped` borrows its argument the same way. A
 source is not written, passed `inout` or `sink`, moved, or rebound while the view, or a view
 made from it or a copy of it, is still to be read (E402). After that last read it may be. The
-check is on syntax: `Block.borrowKeeps` reads "still to be read" as "named by a later statement",
-so a view named in a loop is in use for the whole loop. -/
+check is on syntax: `Block.borrowKeeps` reads "still to be read" as "named by a later statement
+or by the body of a join point of an enclosing block", so a view named in a loop is in use for the
+whole loop, and one a join point reads is in use at every statement of the join point's block. -/
 
 def Atom.names : Atom → List String
   | .var x => [x]
@@ -941,11 +942,14 @@ def Block.borrowKeeps (p : Prog) (later C : List String) (y : String) : Block �
       Stmt.keepsSrc y t && Block.borrowKeeps p later (C ++ Stmt.carries p C t) y ts
     else Stmt.borrowLast p later C y t
 
-/-- The statement that reads a name of `C` last keeps `y` until its own last read. -/
+/-- The statement that reads a name of `C` last keeps `y` until its own last read. A branch's
+join points run at each `jump` to them, so the names their bodies read are still to be read at
+every statement of the branch (#3075). -/
 def Stmt.borrowLast (p : Prog) (later C : List String) (y : String) : Stmt → Bool
   | .if_ a t e =>
     if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.if_ a t e)
-    else Block.borrowKeeps p later C y t && Block.borrowKeeps p later C y e
+    else Block.borrowKeeps p (later ++ jpsNames (blockJps t)) C y t &&
+      Block.borrowKeeps p (later ++ jpsNames (blockJps e)) C y e
   | .match_ a arms =>
     if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.match_ a arms)
     else Stmt.borrowLastArms p later C y arms
@@ -960,7 +964,8 @@ def Stmt.borrowLast (p : Prog) (later C : List String) (y : String) : Stmt → B
 def Stmt.borrowLastArms (p : Prog) (later C : List String) (y : String) : List (Pat × Block) → Bool
   | [] => true
   | (q, b) :: rest =>
-    !(Pat.names q).contains y && Block.borrowKeeps p later C y b && Stmt.borrowLastArms p later C y rest
+    !(Pat.names q).contains y && Block.borrowKeeps p (later ++ jpsNames (blockJps b)) C y b &&
+      Stmt.borrowLastArms p later C y rest
 end
 
 end YanCore

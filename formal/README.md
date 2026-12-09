@@ -126,7 +126,8 @@ T2 shows the entry handed back is in sync: the returned variable holds the value
 part is the caller's borrow (#3028, 4.5 with exclusivity, 4.3), in two steps. The first is in
 (#3042): a view borrows its sources until its last use, so no source is written, passed `inout`
 or `sink`, moved or rebound while the view, a view made from it or a copy of it is still to be
-read, and after that it may be (`Block.borrowKeeps`). The source of `let x = g(...)`, where `g`
+read, and after that it may be (`Block.borrowKeeps`). A join point's body runs at each `jump` to
+it, so the variables it reads are still to be read at every statement of its block (#3075). The source of `let x = g(...)`, where `g`
 returns a view, is what the call passes at `g`'s `from` positions. `yancore check` reports a break
 as E402 (`Module.borrowOk`), and `drt.py cases` checks it on probes that write a source before
 and after its view's last use; `yan check` reports the same breaks on Yan Core text (#3044), and
