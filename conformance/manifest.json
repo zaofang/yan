@@ -363,6 +363,21 @@
    "expect": []
   },
   {
+   "path": "yag/pass/ownership/lambda_param_hides_outer_source.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R2",
+    "R1411"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/ownership/last_use_moves.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -17681,6 +17696,22 @@
    "flags": [],
    "expect": [],
    "stdout": "five max other\nseven max\nmax zero\nmax five\nmax five other\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/narrowing_ends_at_annotated_binding.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R285",
+    "R421"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
    "exit": 0
   },
   {

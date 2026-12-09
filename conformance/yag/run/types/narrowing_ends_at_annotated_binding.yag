@@ -1,0 +1,15 @@
+# spec: 14.1
+# rows: R285, R421
+# note: an annotated binding of a narrowed name is a new binding; reads after it see the new value, not the narrowed old one (#3170)
+# stdout:
+# 5
+
+def f(p: int | None) -> int:
+    out = p
+    if out is not None:
+        out: int = 5
+        return out
+    return 0
+
+pub def main() uses io:
+    io.print(str(f(1)))
