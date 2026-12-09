@@ -25,6 +25,9 @@ uv run python bench/s5/run.py table                         # results.json as th
 S5_YAN=target/release/yan uv run python bench/s5/probes.py  # probes/*.yn -> probes.json
 ```
 
+The Yan variants are also in the callgrind baseline, `bench/results/baseline-callgrind.json`, as
+`s5/<program>/<variant>` (`bench/callgrind.py`, #3081); figures for a Fast-stage claim come from there.
+
 Executors: `interp` is `yan run` (includes the front end; `yan run` of a one-line program is 102M
 instructions); `machine` is `yan run --backend machine`, the checked abstract-byte machine (an
 interpreter of MIR, not native code); `cranelift` is the executable from `yan build --release
