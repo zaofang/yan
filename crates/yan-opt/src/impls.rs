@@ -67,11 +67,7 @@ impl<'a> Table<'a> {
         let mut with = self
             .impls
             .iter()
-            .filter(|(_, i)| {
-                self.traits
-                    .qualifier(&c.path)
-                    .is_none_or(|tr| tr == i.trait_.path)
-            })
+            .filter(|(_, i)| self.traits.admits(&c.path, &i.trait_.path))
             .filter(|(_, i)| i.fns.iter().any(|f| f.path == [m.as_str()]))
             .peekable();
         if with.peek().is_none() {
@@ -115,11 +111,7 @@ impl<'a> Table<'a> {
         let mut with = self
             .generic_methods
             .iter()
-            .filter(|(_, i)| {
-                self.traits
-                    .qualifier(&c.path)
-                    .is_none_or(|tr| tr == i.trait_.path)
-            })
+            .filter(|(_, i)| self.traits.admits(&c.path, &i.trait_.path))
             .filter_map(|&(def, i)| Some((def, i, method(i)?)))
             .peekable();
         if c.targs.is_empty() || with.peek().is_none() {
@@ -181,7 +173,7 @@ impl<'a> Table<'a> {
 
     /// Preserve the existing canonical instance name when it identifies a single trait.
     pub(crate) fn generated_path(&self, mut path: Path, im: &Impl, method: &str) -> Path {
-        if self.generic_methods.iter().any(|(_, other)| other.trait_.path != im.trait_.path
+        if self.generic_methods.iter().any(|(_, other)| !yan_core::trait_call::same_trait(&other.trait_.path, &im.trait_.path)
             && matches!((&other.for_ty, &im.for_ty), (Type::Named(a), Type::Named(b)) if a.path == b.path)
             && other.fns.iter().any(|f| f.path == [method])) {
             let at = path.len()-1;
