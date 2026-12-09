@@ -876,7 +876,8 @@ impl Lower<'_, '_, '_> {
                             body: j::Block {
                                 inline: false,
                                 stmts: body,
-                            },
+                            }
+                            .into(),
                         }];
                         // `is Some(..)` waits for a message, so the `None` case cannot happen.
                         if recv_kind == 2 {
@@ -890,7 +891,8 @@ impl Lower<'_, '_, '_> {
                                 body: j::Block {
                                     inline: false,
                                     stmts: vec![st(K::Unreachable)],
-                                },
+                                }
+                                .into(),
                             });
                         }
                         vec![st(K::Match {

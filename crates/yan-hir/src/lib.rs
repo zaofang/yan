@@ -6,6 +6,8 @@ mod claim;
 pub mod doc;
 pub mod raise;
 
+use std::sync::Arc;
+
 pub use yan_core::ast::Vis;
 use yan_diag::Span;
 
@@ -526,7 +528,14 @@ pub struct Case {
     /// The pattern's first token.
     pub span: Span,
     pub guard: Option<Expr>,
-    pub body: Block,
+    /// Alternatives may keep the same body until a pass edits it in its local scope.
+    pub body: Arc<Block>,
+}
+
+impl Case {
+    pub fn body_mut(&mut self) -> &mut Block {
+        Arc::make_mut(&mut self.body)
+    }
 }
 
 /// `m.lock()`: a `with` over it binds a guard for the block (R1036), not a handler.

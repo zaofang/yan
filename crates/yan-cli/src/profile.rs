@@ -49,20 +49,18 @@ pub fn command(o: &Opts) -> ExitCode {
     }
     let files = module_files(o.file);
     // The revision is read before anything runs, so a bad one stops the command first.
-    let scratch = std::env::temp_dir().join(format!("yan-profile-rev-{}", std::process::id()));
     let profiles = o
         .diff
-        .map(|rev| rev_file(o.file, rev, &scratch).map(|f| (rev, f)))
+        .map(|rev| rev_file(o.file, rev).map(|f| (rev, f)))
         .transpose()
         .map_err(|msg| tool_failure(&msg))
         .and_then(|old| {
             let now = profile(o.file, o.bench, &o.args, &mut std::io::stdout().lock())?;
             let base = old
-                .map(|(rev, f)| base_profile(&f, rev, o.bench, &o.args).map(|b| (rev, b)))
+                .map(|(rev, f)| base_profile(&f.path, rev, o.bench, &o.args).map(|b| (rev, b)))
                 .transpose()?;
             Ok((now, base))
         });
-    let _ = std::fs::remove_dir_all(&scratch);
     let ((run, p), base) = match profiles {
         Ok(r) => r,
         Err(code) => return code,
@@ -544,10 +542,10 @@ mod tests {
 
     #[test]
     fn a_revision_that_reads_as_an_option_is_refused() {
-        let scratch = std::env::temp_dir().join("yan-profile-rev-test");
-        let e = rev_file(Path::new("m.yag"), "--output=/tmp/x", &scratch).unwrap_err();
+        let e = rev_file(Path::new("m.yag"), "--output=/tmp/x")
+            .err()
+            .expect("option refused");
         assert_eq!(e, "`--output=/tmp/x` is neither a file nor a git revision");
-        assert!(!scratch.exists());
     }
 
     fn item(name: &str, own: u64, inclusive: u64) -> ItemCount {

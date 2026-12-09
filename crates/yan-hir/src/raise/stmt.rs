@@ -1,4 +1,5 @@
 use super::*;
+use lookahead::Lookahead;
 
 impl<'a> Fold<'a> {
     pub(super) fn bind_pending(&mut self, n: &str, x: Pending) {
@@ -18,9 +19,10 @@ impl<'a> Fold<'a> {
     pub(super) fn stmts(&mut self, ss: &[y::Stmt]) -> R<Vec<Stmt>> {
         let mut out = Vec::new();
         let mut i = 0;
+        let mut work = Lookahead::new();
         while i < ss.len() {
             i += self
-                .stmt(&ss[i..], &mut out)
+                .stmt(&ss[i..], &mut out, &mut work)
                 .map_err(|e| e.at(ss[i].span))?;
         }
         Ok(out)
@@ -41,6 +43,7 @@ impl<'a> Fold<'a> {
         from: &y::Place,
         rest: &[y::Stmt],
         out: &mut Vec<Stmt>,
+        work: &mut Lookahead,
     ) -> R<Option<usize>> {
         use y::StmtKind as K;
         let mut stores = 0;
@@ -79,7 +82,7 @@ impl<'a> Fold<'a> {
                     });
                     k += 1;
                 }
-                _ => k += self.stmt(&rest[k..], out)?,
+                _ => k += self.stmt(&rest[k..], out, work)?,
             }
         }
         let mut all = vec![arg(self.place(from)?)];
@@ -89,7 +92,7 @@ impl<'a> Fold<'a> {
     }
 
     /// Raises the statement at the head of `ss` into `out`; returns how many it consumed.
-    pub(super) fn stmt(&mut self, ss: &[y::Stmt], out: &mut Vec<Stmt>) -> R<usize> {
+    fn stmt(&mut self, ss: &[y::Stmt], out: &mut Vec<Stmt>, work: &mut Lookahead) -> R<usize> {
         if let Some(m) = self.marks.stmt_mark(&ss[0], &Mark::Hoisted)
             && matches!(
                 ss[0].kind,
@@ -102,11 +105,11 @@ impl<'a> Fold<'a> {
             // The declaration elaboration inserted before an `if` or `with` (R863): dropped only
             // when that statement follows.
             let mut decl = Vec::new();
-            let k = self.stmt_inner(ss, &mut decl)?;
+            let k = self.stmt_inner(ss, &mut decl, work)?;
             let mut rest = Vec::new();
             let mut more = 0;
             while rest.is_empty() && k + more < ss.len() {
-                more += self.stmt(&ss[k + more..], &mut rest)?;
+                more += self.stmt(&ss[k + more..], &mut rest, work)?;
             }
             let follows = matches!(
                 rest.first().map(|s| &s.kind),
@@ -131,7 +134,7 @@ impl<'a> Fold<'a> {
             ) {
                 self.marks.accept(m);
                 self.paren_tuple = true;
-                let k = self.stmt_inner(ss, out);
+                let k = self.stmt_inner(ss, out, work);
                 self.paren_tuple = false;
                 return k;
             }
@@ -156,13 +159,13 @@ impl<'a> Fold<'a> {
             // A comprehension lowered to a binding and an appending loop (R866): printed as the
             // comprehension only when the loop has the lowered shape and the binding is read once.
             let mut raised = Vec::new();
-            let mut k = self.stmt_inner(ss, &mut raised)?;
+            let mut k = self.stmt_inner(ss, &mut raised, work)?;
             while !raised
                 .iter()
                 .any(|s| matches!(s.kind, StmtKind::For { .. }))
                 && k < ss.len()
             {
-                k += self.stmt(&ss[k..], &mut raised)?;
+                k += self.stmt(&ss[k..], &mut raised, work)?;
             }
             // The accumulator's name is one a program cannot write, so the shape alone says the
             // loop was a comprehension (the bare check of RFC 0034 D7 needs it); the mark, when
@@ -190,9 +193,9 @@ impl<'a> Fold<'a> {
         {
             // N36's `list[char]` rewrite: the new list and the loop that shows each element.
             let mut raised = Vec::new();
-            let mut k = self.stmt_inner(ss, &mut raised)?;
+            let mut k = self.stmt_inner(ss, &mut raised, work)?;
             while raised.len() < 2 && k < ss.len() {
-                k += self.stmt_inner(&ss[k..], &mut raised)?;
+                k += self.stmt_inner(&ss[k..], &mut raised, work)?;
             }
             if let [
                 Stmt {
@@ -295,10 +298,10 @@ impl<'a> Fold<'a> {
         if let Some(k) = self.unpacked_local(ss, out)? {
             return Ok(k);
         }
-        if head && let Some(k) = self.parallel(ss, out)? {
+        if head && let Some(k) = self.parallel(ss, out, work)? {
             return Ok(k);
         }
-        self.stmt_inner(ss, out)
+        self.stmt_inner(ss, out, work)
     }
 
     /// The prelude `divmod(a, b)` (R801): `a // b`, `a % b` and their pair, with the operands
@@ -355,26 +358,16 @@ impl<'a> Fold<'a> {
     /// per target. The `Parallel` mark sits on its first statement and on its last store; with
     /// it the group prints as one statement. Without it the snapshots stay, since inlining
     /// them would make the stores sequential.
-    pub(super) fn parallel(&mut self, ss: &[y::Stmt], out: &mut Vec<Stmt>) -> R<Option<usize>> {
+    fn parallel(
+        &mut self,
+        ss: &[y::Stmt],
+        out: &mut Vec<Stmt>,
+        work: &mut Lookahead,
+    ) -> R<Option<usize>> {
         use y::StmtKind as K;
-        let mut temps = HashSet::new();
-        let mut p = 0;
-        while let Some(K::Let {
-            pat: y::Pat::Bind(n),
-            ..
-        }) = ss.get(p).map(|s| &s.kind)
-            && generated(n)
-        {
-            temps.insert(n.as_str());
-            p += 1;
-        }
-        // A tuple unpacked into names binds projections of one temporary: not a snapshot.
-        if ss[..p]
-            .iter()
-            .any(|s| matches!(&s.kind, K::Let { rhs: y::Rhs::Proj(pl), .. } if generated(&pl.root)))
-        {
+        let Some((p, temps)) = work.snapshots(ss)? else {
             return Ok(None);
-        }
+        };
         let mark = |i: usize| {
             ss.get(i)
                 .and_then(|s| self.marks.stmt_mark(s, &Mark::Parallel))
@@ -400,19 +393,19 @@ impl<'a> Fold<'a> {
             },
             _ => None,
         };
-        let head = (0..=p).find(|&i| mark(i).is_some());
-        let last = head.and_then(|h| (h + 1..ss.len()).find(|&i| mark(i).is_some()));
-        let (end, marks) = match (head, last) {
-            (Some(h), Some(l)) => (l + 1, vec![mark(h), mark(l)]),
-            _ => {
-                let stores: Vec<_> = ss[p..].iter().map_while(|s| store(s, false)).collect();
-                (p + stores.len(), Vec::new())
-            }
+        let head = work.find(0..=p, |i| mark(i).is_some())?;
+        let last = match head {
+            Some(h) => work.find(h + 1..ss.len(), |i| mark(i).is_some())?,
+            None => None,
         };
-        let stores: Vec<_> = ss[p.min(end)..end]
-            .iter()
-            .map_while(|s| store(s, !marks.is_empty()))
-            .collect();
+        let mut stores = Vec::new();
+        let (end, marks) = if let (Some(h), Some(l)) = (head, last) {
+            work.collect_stores(&ss[p.min(l + 1)..l + 1], |s| store(s, true), &mut stores)?;
+            (l + 1, vec![mark(h), mark(l)])
+        } else {
+            work.collect_stores(&ss[p..], |s| store(s, false), &mut stores)?;
+            (p + stores.len(), Vec::new())
+        };
         let k = end.saturating_sub(p);
         let temp_stores: Vec<_> = stores.iter().flatten().collect();
         if k < 2
@@ -426,6 +419,7 @@ impl<'a> Fold<'a> {
             return Ok(None);
         }
         if marks.is_empty() {
+            let latest = lookahead::latest_reads(&ss[..p]);
             for (j, s) in ss[..p].iter().enumerate() {
                 let K::Let {
                     pat: y::Pat::Bind(n),
@@ -441,9 +435,9 @@ impl<'a> Fold<'a> {
                 // An f-string printed into a name elaborates through one more temporary, so an
                 // operand temporary read only inside the group (by its snapshot, or by the next
                 // link of a concatenation chain) folds into that read (#2716).
-                let mut inside = HashMap::new();
-                count_stmts(&ss[j + 1..p], &mut inside);
-                if inside.contains_key(n) && matches!(value.kind, ExprKind::FStr { .. }) {
+                if latest.get(n).is_some_and(|&last| last > j)
+                    && matches!(value.kind, ExprKind::FStr { .. })
+                {
                     match self.fold_single_use(n, value) {
                         Ok(()) => continue,
                         Err(x) => value = x,
@@ -457,14 +451,14 @@ impl<'a> Fold<'a> {
             }
             let mut i = p;
             while i < end {
-                i += self.stmt_inner(&ss[i..], out)?;
+                i += self.stmt_inner(&ss[i..], out, work)?;
             }
             return Ok(Some(end));
         }
         let mut raised = Vec::new();
         let mut i = 0;
         while i < end {
-            i += self.stmt_inner(&ss[i..], &mut raised)?;
+            i += self.stmt_inner(&ss[i..], &mut raised, work)?;
         }
         let mut targets = Vec::new();
         let mut values = Vec::new();

@@ -30,12 +30,21 @@ pub const NO_LAYOUT: &str = "no_layout";
 pub const NO_FIELD: &str = "no_field";
 
 pub(super) static BINDS: &[(Id, Bind)] = &[
-    (STD_MEM_SIZE_OF, Bind::Plain(|a| mem(a, |l| l.size))),
-    (STD_MEM_ALIGN_OF, Bind::Plain(|a| mem(a, |l| l.align))),
-    (STD_MEM_OFFSET_OF, Bind::Plain(offset_of)),
+    (
+        STD_MEM_SIZE_OF,
+        Bind::Site(|vm, _, a| mem(a, |l| l.size, vm.host_deadline())),
+    ),
+    (
+        STD_MEM_ALIGN_OF,
+        Bind::Site(|vm, _, a| mem(a, |l| l.align, vm.host_deadline())),
+    ),
+    (
+        STD_MEM_OFFSET_OF,
+        Bind::Site(|vm, _, a| offset_of(a, vm.host_deadline())),
+    ),
     (
         STD_META_INFO,
-        Bind::Site(|vm, item, a| info(vm.stage0_access, item, a)),
+        Bind::Site(|vm, item, a| info(vm.stage0_access, item, a, vm.host_deadline())),
     ),
     (STD_META_IMPLEMENTS, Bind::Cap(implements)),
     (
@@ -241,18 +250,28 @@ impl Types {
     }
 
     /// The fixed layout of `ty` (5.2), or the panic that stops stage 0 for a type without one.
-    fn layout(&self, ty: &Type) -> R<yan_mir::layout::Layout> {
+    fn layout(
+        &self,
+        ty: &Type,
+        deadline: Option<std::time::Instant>,
+    ) -> R<yan_mir::layout::Layout> {
         use yan_mir::layout::NoLayout;
-        let text = yan_core::type_text(ty);
-        match yan_mir::layout::fixed(&|n| self.decl(n), Target::host(), ty) {
+        match yan_mir::layout::fixed_with(&|n| self.decl(n), Target::host(), ty, &|| {
+            deadline.is_some_and(|at| std::time::Instant::now() >= at)
+        }) {
             Ok(l) => Ok(l),
             Err(NoLayout::Default) => panic_with(
                 LAYOUT_DEFAULT,
-                format!("`{text}` has default layout, which only an ffi module or std may observe"),
+                format!(
+                    "`{}` has default layout, which only an ffi module or std may observe",
+                    yan_core::type_text(ty)
+                ),
             ),
-            Err(NoLayout::None) => {
-                panic_with(NO_LAYOUT, format!("`{text}` has no layout to ask for"))
-            }
+            Err(NoLayout::Resource) => Err(crate::Stop::Limit("layout traversal")),
+            Err(NoLayout::None) => panic_with(
+                NO_LAYOUT,
+                format!("`{}` has no layout to ask for", yan_core::type_text(ty)),
+            ),
         }
     }
 
@@ -330,18 +349,22 @@ pub(crate) fn handle(ty: Type, types: &Rc<Types>) -> Value {
 }
 
 /// `core.mem.size_of` and `align_of` of a `Type` value; a written type folds before it runs.
-fn mem(args: &[Value], get: fn(&yan_mir::layout::Layout) -> u64) -> R<Value> {
+fn mem(
+    args: &[Value],
+    get: fn(&yan_mir::layout::Layout) -> u64,
+    deadline: Option<std::time::Instant>,
+) -> R<Value> {
     let [Value::Type(h)] = args else {
         return unsupported("`core.mem` without a type");
     };
-    Ok(Value::Int(get(&h.types.layout(&h.ty)?).into()))
+    Ok(Value::Int(get(&h.types.layout(&h.ty, deadline)?).into()))
 }
 
-fn offset_of(args: &mut [Value]) -> R<Value> {
+fn offset_of(args: &[Value], deadline: Option<std::time::Instant>) -> R<Value> {
     let [Value::Type(h), Value::Str(f)] = args else {
         return unsupported("`core.mem.offset_of` without a type and a field name");
     };
-    let l = h.types.layout(&h.ty)?;
+    let l = h.types.layout(&h.ty, deadline)?;
     let text = yan_core::type_text(&h.ty);
     let names = match h.types.decl(&path_of(&h.ty)).map(|d| d.body) {
         Some(yan_core::facts::Body::Record(fs)) if !l.offsets.is_empty() => fs,
@@ -354,8 +377,8 @@ fn offset_of(args: &mut [Value]) -> R<Value> {
 }
 
 /// `info(t).layout` (17.3): the fixed layout of `ty`, or `None` for default layout (RFC 0083 D3).
-fn layout_info(ty: &Type, types: &Types) -> Value {
-    match types.layout(ty) {
+fn layout_info(ty: &Type, types: &Types, deadline: Option<std::time::Instant>) -> R<Value> {
+    Ok(match types.layout(ty, deadline) {
         Ok(l) => {
             let offsets = l.offsets.iter().map(|&o| Value::Int(o.into())).collect();
             let l = data(
@@ -368,8 +391,9 @@ fn layout_info(ty: &Type, types: &Types) -> Value {
             );
             data("Some", vec![("value", l)])
         }
-        Err(_) => data("None", Vec::new()),
-    }
+        Err(crate::Stop::Panic(_)) => data("None", Vec::new()),
+        Err(e) => return Err(e),
+    })
 }
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
@@ -384,7 +408,12 @@ fn s(x: &str) -> Value {
 }
 
 /// `std.meta.info(t)`, written in `item`.
-fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
+fn info(
+    access: Option<&Access>,
+    item: &str,
+    args: &[Value],
+    deadline: Option<std::time::Instant>,
+) -> R<Value> {
     let [Value::Type(h)] = args else {
         return unsupported("`std.meta.info` without a type");
     };
@@ -494,7 +523,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Some((attrs, kind)) => {
                     let visible =
                         |vis| access.is_none_or(|a| a(item, &name, h.types.reified_in(&name), vis));
-                    return declared(&name, targs, attrs, kind, &h.types, &visible);
+                    return declared(&name, targs, attrs, kind, &h.types, &visible, deadline);
                 }
                 None => {}
             }
@@ -633,6 +662,7 @@ fn declared(
     kind: &ItemKind,
     types: &Rc<Types>,
     visible: &dyn Fn(Vis) -> bool,
+    deadline: Option<std::time::Instant>,
 ) -> R<Value> {
     // A `Nat` argument is the handle of its literal, so `params` lines up with the declaration's.
     let params = || {
@@ -704,7 +734,7 @@ fn declared(
                     ("params", params()),
                     ("fields", fields(&r.tparams, &seen)),
                     ("annotations", annotations(attrs)),
-                    ("layout", layout_info(&applied(), types)),
+                    ("layout", layout_info(&applied(), types, deadline)?),
                     ("hidden", Value::Int((r.fields.len() - seen.len()) as i128)),
                 ],
             )
@@ -739,7 +769,7 @@ fn declared(
                     ),
                 ),
                 ("annotations", annotations(attrs)),
-                ("layout", layout_info(&applied(), types)),
+                ("layout", layout_info(&applied(), types, deadline)?),
             ],
         ),
         ItemKind::Newtype(n) => wrap(

@@ -42,7 +42,7 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
         None => {
             let (record, version) = locked_tool(&records, pkg, versions)?;
             graph::locked_source(top, record)
-                .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked))
+                .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked, None))
                 .filter(|p| {
                     p.name.as_deref() == Some(pkg) && p.manifest.version.as_deref() == Some(version)
                 })

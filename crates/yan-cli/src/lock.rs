@@ -324,11 +324,15 @@ fn verify_identity(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnosti
 
 /// The `[[package]]` records of an existing lock, with errors kept for security gates.
 pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
-    let text = match std::fs::read_to_string(root.join("yan.lock")) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(fail("E020", format!("cannot read yan.lock: {e}"))),
-    };
+    match std::fs::read_to_string(root.join("yan.lock")) {
+        Ok(text) => checked_records(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(fail("E020", format!("cannot read yan.lock: {e}"))),
+    }
+}
+
+/// The `[[package]]` records of lock text, with errors kept for security gates.
+fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
     let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
         fail(
             "E020",
@@ -344,6 +348,11 @@ pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnost
 
 pub(crate) fn records(root: &Path) -> Vec<toml::Value> {
     read_records(root).unwrap_or_default()
+}
+
+/// The `[[package]]` records of lock text, or none if it does not parse.
+pub(crate) fn parse_records(text: &str) -> Vec<toml::Value> {
+    checked_records(text).unwrap_or_default()
 }
 
 /// Whether `yan.lock` has a record for `name`, at any version.
@@ -364,7 +373,11 @@ pub fn locked_version(root: &Path, name: &str, version: &str) -> Option<String> 
 
 pub(crate) fn manifest_at(dir: &Path) -> Option<yan_elab::Manifest> {
     let src = std::fs::read_to_string(dir.join("package.yag")).ok()?;
-    let (m, _) = yan_yag::parse("package.yag", &src, false);
+    parse_manifest(&src)
+}
+
+pub(crate) fn parse_manifest(src: &str) -> Option<yan_elab::Manifest> {
+    let (m, _) = yan_yag::parse("package.yag", src, false);
     yan_elab::manifest(&m?)
 }
 

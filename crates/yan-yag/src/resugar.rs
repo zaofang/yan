@@ -255,7 +255,7 @@ impl Walk<'_> {
                 for c in cases {
                     self.pat(&mut c.pat)?;
                     self.opt(c.guard.as_mut())?;
-                    self.block(&mut c.body)?;
+                    self.block(c.body_mut())?;
                 }
                 Ok(())
             }

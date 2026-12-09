@@ -426,10 +426,15 @@ pub extern "C" fn yan_rt_par_end(h: u64) {
 /// as the interpreter keeps the last one built.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_sim_pct(depth: i64, seed: i64, steps: i64) {
-    if depth < 1 || steps < 1 {
-        crate::actor::panic_at("contract.pct_args");
+    if let Err(message) = sim_pct(depth, seed, steps) {
+        crate::abi::panic_with("contract", &message);
     }
-    with(|st| st.pct = Some(crate::pct::Pct::new(seed as u64, depth, steps)));
+}
+
+pub fn sim_pct(depth: i64, seed: i64, steps: i64) -> Result<(), String> {
+    let pct = crate::pct::Pct::new(seed as u64, depth, steps)?;
+    with(|st| st.pct = Some(pct));
+    Ok(())
 }
 
 #[cfg(test)]

@@ -400,8 +400,30 @@ impl<'o> Vm<'o> {
         self.it.limits = Some((l, 0, 0, yan_rt::heap::live()));
     }
 
+    pub(crate) fn host_deadline(&self) -> Option<std::time::Instant> {
+        self.it.limits.and_then(|(l, _, _, _)| l.deadline)
+    }
+
     pub(crate) fn steps(&self) -> u64 {
         self.it.limits.map_or(0, |(_, _, s, _)| s)
+    }
+
+    /// Check bulk native allocations before they happen; the usual tick only sees live
+    /// allocations after an instruction has returned. Repeats check their own size (#3186).
+    fn check_plain_allocation(&self, id: yan_std::registry::Id, args: &[Value]) -> R<()> {
+        use yan_std::registry::id::*;
+        let slots = mem::size_of::<Value>();
+        let bytes = match (id, args) {
+            (STD_TEXT_CONCAT, [Value::Str(x), Value::Str(y)]) => x.len().saturating_add(y.len()),
+            (STD_LIST_CONCAT, [Value::List(x), Value::List(y)]) => {
+                x.len().saturating_add(y.len()).saturating_mul(slots)
+            }
+            _ => return Ok(()),
+        };
+        if bytes > self.it.remaining_heap() {
+            return Err(Stop::Limit("heap"));
+        }
+        Ok(())
     }
 
     /// One step against the budgets; the clock is read every 4096 steps.
@@ -1839,7 +1861,10 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
-                    Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
+                    Bind::Plain(f) => {
+                        self.check_plain_allocation(id, &self.stack[new_base..])?;
+                        Ok(f(&mut self.stack[new_base..])?)
+                    }
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,

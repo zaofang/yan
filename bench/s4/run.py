@@ -15,11 +15,14 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.append(str(Path(__file__).resolve().parent.parent / "r567"))
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "r567"))
 import model  # noqa: E402
+from python_worker import run_python  # noqa: E402
 from s4tasks import GROUPS, TASKS  # noqa: E402
 
 S = Path(__file__).resolve().parent
@@ -41,6 +44,7 @@ PRELUDE = (
     "import sol\nglobals().update({k: v for k, v in vars(sol).items() if not k.startswith('__')})\n"
 )
 LOCK = threading.Lock()
+CHECK_TIMEOUT = 30
 MAX_TOKENS = int(os.environ.get("S4_MAX_TOKENS", "4000"))  # thinking-only models need more
 
 
@@ -51,26 +55,36 @@ def code_of(text: str) -> str:
 
 def check(group: str, code: str, test: str) -> tuple[bool, bool, str]:
     target = GROUPS[group][0]
-    d = Path(tempfile.mkdtemp(prefix="s4-", dir=S / "work"))
-    (d / "sol.py").write_text(code)
-    (d / "t.py").write_text(PRELUDE + test + "\n")
-    try:
-        p = subprocess.run(
-            [PY[target], "-E", "-s", "t.py"], cwd=d, capture_output=True, text=True, timeout=30
-        )
-        ok, err = p.returncode == 0, p.stderr.strip()[-1500:]
-    except subprocess.TimeoutExpired:
-        ok, err = False, "timeout"
-    try:
-        f = subprocess.run(
-            [PY["3.15"], str(S / "feature.py"), group, str(d / "sol.py"), PY[PREV[target]]],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        used = f.stdout.strip() == "1"
-    except Exception:
-        used = False
+    with tempfile.TemporaryDirectory(prefix="s4-") as work:
+        d = Path(work)
+        (d / "sol.py").write_text(code)
+        (d / "t.py").write_text(PRELUDE + test + "\n")
+        try:
+            p = run_python(PY[target], ["-E", "-s", "t.py"], d, CHECK_TIMEOUT)
+            ok, err = p.returncode == 0, p.stderr.strip()[-1500:]
+        except subprocess.TimeoutExpired:
+            ok, err = False, "timeout"
+        deadline = time.monotonic() + CHECK_TIMEOUT
+        try:
+            f = run_python(
+                PY["3.15"],
+                ["-c", (S / "feature.py").read_text(), group, "sol.py"],
+                d,
+                CHECK_TIMEOUT,
+            )
+            feature = f.stdout.strip() if f.returncode == 0 else ""
+            used = feature == "1"
+            if feature in {"NameError", "SyntaxError"}:
+                p = run_python(
+                    PY[PREV[target]],
+                    ["-E", "-s", "-c", "import sol"],
+                    d,
+                    deadline - time.monotonic(),
+                )
+                used = p.returncode != 0 and feature in p.stderr
+        except subprocess.TimeoutExpired:
+            print("S4 feature detection timed out", file=sys.stderr)
+            used = False
     return ok, used, err
 
 
@@ -127,7 +141,6 @@ def main() -> None:
     models = sys.argv[2].split(",")
     reps = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     workers = int(sys.argv[4]) if len(sys.argv) > 4 else 4
-    (S / "work").mkdir(exist_ok=True)  # scratch, not committed
     done = set()
     if out.exists():
         for line in out.read_text().splitlines():

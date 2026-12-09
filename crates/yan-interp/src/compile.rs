@@ -515,13 +515,17 @@ fn instance_key(path: &[String], args: &[TArg]) -> String {
     format!("{}[{}]", path.join("."), args.join(", "))
 }
 
-pub(crate) fn compile(m: &Module) -> Program {
+pub(crate) fn compile(m: &Module) -> Result<Program, yan_core::hash::NestingLimit> {
     compile_for(m, m, None)
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
 /// `entry` is written over.
-pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> Program {
+pub(crate) fn compile_for(
+    m: &Module,
+    written: &Module,
+    entry: Option<&str>,
+) -> Result<Program, yan_core::hash::NestingLimit> {
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -533,7 +537,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             .items
             .iter()
             .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
-            .then(|| yan_core::hash::hash_module(m)),
+            .then(|| yan_core::hash::hash_module(m)).transpose()?,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -637,7 +641,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             g.codes[id] = Some(code);
         }
     }
-    Program {
+    Ok(Program {
         codes: g
             .codes
             .into_iter()
@@ -652,7 +656,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
         fns: g.fns,
         methods: g.methods,
         ranks: Rc::new(crate::order::Ranks::of(m)),
-    }
+    })
 }
 
 fn has_requires(f: &FnDef) -> bool {
@@ -839,6 +843,7 @@ struct FnC<'g, 'm> {
     cmps: Map<Name, [Atom; 2]>,
     /// `ensures` predicates with their clause position, checked at every `ret` (R882).
     ensures: Vec<(Expr, u32)>,
+    flags: std::collections::HashMap<Name, Name>,
     item: Option<[u8; 32]>,
     /// The names each enclosing `par concurrent` task binds, innermost last.
     task_binds: Vec<Vec<Name>>,
@@ -875,6 +880,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             at: Span::default(),
             cmps: Map::default(),
             ensures: Vec::new(),
+            flags: yan_check::drop_flags(params, body.unwrap_or(&Block { stmts: Vec::new() })),
             item: None,
             task_binds: Vec::new(),
             senders: Vec::new(),
@@ -1079,10 +1085,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             Ok(o) => o,
             Err(m) => return self.unsupported(m),
         };
-        if self.ensures.is_empty() {
-            self.emit(Op::Ret(o));
-            return;
-        }
+        self.emit(Op::Ret(o));
+    }
+
+    fn check_ensures(&mut self, a: &Atom) {
+        let ty = self.ret.clone();
+        let o = match self.typed_atom(a, ty.as_ref()) {
+            Ok(o) => o,
+            Err(m) => return self.unsupported(m),
+        };
         let out = self.reg_of(&"out".to_owned());
         self.emit(Op::Move { dst: out, src: o });
         for (e, clause) in self.ensures.clone() {
@@ -1101,7 +1112,6 @@ impl<'g, 'm> FnC<'g, 'm> {
             });
             self.emit(Op::Check { src: t, info });
         }
-        self.emit(Op::Ret(Opnd(out)));
     }
 
     fn closure(&mut self, k: &Closure, names: &[Name]) -> usize {
@@ -1314,7 +1324,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             sets: None,
         });
         let top = self.scopes.len() - 1;
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
             if let StmtKind::Jp { name, params, body } = &s.kind {
                 let over = self.emit(Op::Jmp(0));
                 let start = self.pc();
@@ -1337,6 +1347,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             if let Scope::Block { sets, .. } = &mut self.scopes[top] {
                 *sets = Some(Vec::new());
+            }
+            if !self.ensures.is_empty()
+                && let Some(a) = yan_check::return_check_at(b, i, &self.flags)
+            {
+                self.check_ensures(a);
             }
             self.stmt(s);
             let Scope::Block { sets, .. } = &mut self.scopes[top] else {

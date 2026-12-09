@@ -51,6 +51,9 @@ impl Lower<'_, '_, '_> {
                 self.err("E914", span, msg);
                 return Ok(Some(err));
             }
+            Err(NoLayout::Resource) => {
+                return unsupported("fixed layout exceeds the compiler's resource limits");
+            }
             Err(NoLayout::None) => {
                 self.err(
                     "E915",

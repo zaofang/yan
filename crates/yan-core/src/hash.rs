@@ -65,12 +65,35 @@ impl Hashed {
     }
 }
 
+/// The item that is too deeply nested to canonicalize safely.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NestingLimit(pub yan_diag::Span);
+
+impl fmt::Display for NestingLimit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Core item is too deeply nested to hash at {}:{}",
+            self.0.line, self.0.col
+        )
+    }
+}
+
+impl std::error::Error for NestingLimit {}
+
 /// The hashes of `m`'s items, in item order.
-pub fn hash_module(m: &Module) -> Vec<Hashed> {
+pub fn hash_module(m: &Module) -> Result<Vec<Hashed>, NestingLimit> {
     hash_module_salted(m, SALT)
 }
 
-pub fn hash_module_salted(m: &Module, salt: &str) -> Vec<Hashed> {
+pub fn hash_module_salted(m: &Module, salt: &str) -> Result<Vec<Hashed>, NestingLimit> {
+    if let Some(item) = m
+        .items
+        .iter()
+        .find(|item| !crate::depth::within_limit(*item))
+    {
+        return Err(NestingLimit(item.span));
+    }
     let mut keys = HashMap::new();
     for (i, it) in m.items.iter().enumerate() {
         for (name, space) in defines(it) {
@@ -97,15 +120,22 @@ pub fn hash_module_salted(m: &Module, salt: &str) -> Vec<Hashed> {
         // Members are ordered by their text with in-group references blanked, so the group's
         // hash does not depend on item order (law 4).
         let mut order = scc.clone();
-        let blank = |i: usize| subst(&canon[i].text, |j| (!scc.contains(&j)).then(|| "?".into()));
+        let mut positions: HashMap<usize, usize> = scc.iter().map(|&i| (i, 0)).collect();
+        let blank = |i: usize| {
+            subst(&canon[i].text, |j| {
+                (!positions.contains_key(&j)).then(|| "?".into())
+            })
+        };
         order.sort_by_cached_key(|&i| (blank(i), defines(&m.items[i])));
+        for (p, &i) in order.iter().enumerate() {
+            positions.insert(i, p);
+        }
         for (table, salt) in [(&mut salted, Some(salt)), (&mut identity, None)] {
-            let pos = |j: usize| order.iter().position(|&k| k == j);
             let texts: Vec<String> = order
                 .iter()
                 .map(|&i| {
                     subst(&canon[i].text, |j| {
-                        Some(match pos(j) {
+                        Some(match positions.get(&j) {
                             Some(p) => format!("@{p}"),
                             None => table[j].expect("dependencies first").to_string(),
                         })
@@ -121,7 +151,7 @@ pub fn hash_module_salted(m: &Module, salt: &str) -> Vec<Hashed> {
             }
         }
     }
-    m.items
+    Ok(m.items
         .iter()
         .zip(canon)
         .enumerate()
@@ -138,7 +168,7 @@ pub fn hash_module_salted(m: &Module, salt: &str) -> Vec<Hashed> {
             names: c.names,
             refs: c.refs,
         })
-        .collect()
+        .collect())
 }
 
 fn single(text: &str, salt: Option<&str>, table: &[Option<ItemHash>]) -> ItemHash {
@@ -282,60 +312,56 @@ fn key(it: &Item) -> String {
 
 /// Tarjan's algorithm; components come out dependencies first.
 fn sccs(canon: &[Canon]) -> Vec<Vec<usize>> {
-    struct T<'a> {
-        canon: &'a [Canon],
-        index: Vec<Option<usize>>,
-        low: Vec<usize>,
-        on: Vec<bool>,
-        stack: Vec<usize>,
-        next: usize,
-        out: Vec<Vec<usize>>,
-    }
-    fn visit(t: &mut T, v: usize) {
-        t.index[v] = Some(t.next);
-        t.low[v] = t.next;
-        t.next += 1;
-        t.stack.push(v);
-        t.on[v] = true;
-        for &w in &t.canon[v].refs {
-            match t.index[w] {
-                None => {
-                    visit(t, w);
-                    t.low[v] = t.low[v].min(t.low[w]);
-                }
-                Some(iw) if t.on[w] => t.low[v] = t.low[v].min(iw),
-                Some(_) => {}
-            }
-        }
-        if Some(t.low[v]) == t.index[v] {
-            let mut c = Vec::new();
-            loop {
-                let w = t.stack.pop().expect("v is on the stack");
-                t.on[w] = false;
-                c.push(w);
-                if w == v {
-                    break;
-                }
-            }
-            t.out.push(c);
-        }
-    }
     let n = canon.len();
-    let mut t = T {
-        canon,
-        index: vec![None; n],
-        low: vec![0; n],
-        on: vec![false; n],
-        stack: Vec::new(),
-        next: 0,
-        out: Vec::new(),
-    };
-    for v in 0..n {
-        if t.index[v].is_none() {
-            visit(&mut t, v);
+    let mut index = vec![None; n];
+    let mut low = vec![0; n];
+    let mut on = vec![false; n];
+    let mut stack = Vec::new();
+    let mut frames = Vec::new();
+    let mut next = 0;
+    let mut out = Vec::new();
+    for root in 0..n {
+        if index[root].is_some() {
+            continue;
+        }
+        frames.push((root, 0));
+        while let Some((v, edge)) = frames.last_mut() {
+            let v = *v;
+            if index[v].is_none() {
+                index[v] = Some(next);
+                low[v] = next;
+                next += 1;
+                stack.push(v);
+                on[v] = true;
+            }
+            if let Some(&w) = canon[v].refs.get(*edge) {
+                *edge += 1;
+                match index[w] {
+                    None => frames.push((w, 0)),
+                    Some(iw) if on[w] => low[v] = low[v].min(iw),
+                    Some(_) => {}
+                }
+                continue;
+            }
+            if Some(low[v]) == index[v] {
+                let mut component = Vec::new();
+                loop {
+                    let w = stack.pop().expect("v is on the stack");
+                    on[w] = false;
+                    component.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                out.push(component);
+            }
+            frames.pop();
+            if let Some(&(parent, _)) = frames.last() {
+                low[parent] = low[parent].min(low[v]);
+            }
         }
     }
-    t.out
+    out
 }
 
 struct Canon {
@@ -355,6 +381,7 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
         labels: vec![HashMap::new()],
         names: Vec::new(),
         refs: Vec::new(),
+        keep_locals: false,
     };
     cx.item(&mut it);
     let mut refs = cx.refs;
@@ -377,16 +404,38 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
     }
 }
 
-#[derive(Clone, Copy)]
+/// Rename the bindings a closure captures and their uses, respecting inner shadowing.
+pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>) {
+    let mut cx = Cx {
+        keys: &HashMap::new(),
+        module: &[],
+        scopes: vec![
+            names
+                .into_iter()
+                .map(|(from, to)| (from, Binding::Renamed(to)))
+                .collect(),
+        ],
+        labels: vec![HashMap::new()],
+        names: Vec::new(),
+        refs: Vec::new(),
+        keep_locals: true,
+    };
+    cx.closure(c);
+}
+
+#[derive(Clone)]
 enum Binding {
     Written,
     Local(usize),
+    /// A capture renamed by [`rename_captures`].
+    Renamed(Name),
 }
 
 impl Binding {
     fn spelling(self, written: &str) -> String {
         match self {
             Self::Local(index) => format!("%{index}"),
+            Self::Renamed(to) => to,
             // Keep the declaration's original spelling. For a reference, defer
             // the choice to escape until we know all the item's local identities.
             Self::Written => positional_index(written)
@@ -411,6 +460,9 @@ struct Cx<'a> {
     labels: Vec<HashMap<Name, Name>>,
     names: Vec<Name>,
     refs: Vec<usize>,
+    /// Rename only the bindings in `scopes` and keep every other name as written
+    /// ([`rename_captures`]).
+    keep_locals: bool,
 }
 
 impl Cx<'_> {
@@ -421,11 +473,14 @@ impl Cx<'_> {
     }
 
     fn bind(&mut self, n: &mut Name) {
+        if self.keep_locals {
+            return self.keep(n);
+        }
         let new = self.fresh(n);
         self.scopes
             .last_mut()
             .expect("a scope")
-            .insert(n.clone(), new);
+            .insert(n.clone(), new.clone());
         *n = new.spelling(n);
     }
 
@@ -437,7 +492,7 @@ impl Cx<'_> {
     }
 
     fn local(&self, n: &str) -> Option<Binding> {
-        self.scopes.iter().rev().find_map(|s| s.get(n).copied())
+        self.scopes.iter().rev().find_map(|s| s.get(n).cloned())
     }
 
     fn scoped<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
@@ -452,7 +507,9 @@ impl Cx<'_> {
     /// A name used as a value: a local, or a reference to an item.
     fn name(&mut self, n: &mut Name) {
         if let Some(l) = self.local(n) {
-            *n = l.spelling(n);
+            if !(self.keep_locals && matches!(l, Binding::Written)) {
+                *n = l.spelling(n);
+            }
         } else if let Some(i) = self
             .keys
             .get(n.as_str())
@@ -466,6 +523,9 @@ impl Cx<'_> {
     /// A path to an item, a variant or a member of one; the longest prefix naming an item of
     /// this module is replaced by its marker.
     fn path(&mut self, p: &mut Path, space: Namespace) {
+        if self.keep_locals && matches!(space, Namespace::Type) {
+            return;
+        }
         if p.len() == 1 && self.local(&p[0]).is_some() {
             return self.name(&mut p[0]);
         }
@@ -707,7 +767,9 @@ impl Cx<'_> {
             match a {
                 Arg::Value(_, a, _) => self.atom(a),
                 Arg::Cap(n, _) if n.starts_with('%') => {
-                    if let Some(binding) = self.local(n) {
+                    if let Some(binding) = self.local(n)
+                        && !(self.keep_locals && matches!(binding, Binding::Written))
+                    {
                         *n = binding.spelling(n);
                     }
                 }
@@ -758,22 +820,24 @@ impl Cx<'_> {
             | Rhs::Dyn { place: p, .. }
             | Rhs::Widen { place: p, .. } => self.place(p),
             Rhs::Rest { root, .. } => self.name(root),
-            Rhs::Closure(c) => {
-                for (_, n, _) in &mut c.captures {
-                    self.name(n);
-                }
-                self.scoped(|cx| {
-                    for p in &mut c.params {
-                        cx.param(p);
-                    }
-                    cx.ty(&mut c.ret);
-                    if let Some(t) = &mut c.fail {
-                        cx.ty(t);
-                    }
-                    cx.block(&mut c.body);
-                });
-            }
+            Rhs::Closure(c) => self.closure(c),
         }
+    }
+
+    fn closure(&mut self, c: &mut Closure) {
+        for (_, n, _) in &mut c.captures {
+            self.name(n);
+        }
+        self.scoped(|cx| {
+            for p in &mut c.params {
+                cx.param(p);
+            }
+            cx.ty(&mut c.ret);
+            if let Some(t) = &mut c.fail {
+                cx.ty(t);
+            }
+            cx.block(&mut c.body);
+        });
     }
 
     /// A closure or join-point parameter: a local.
@@ -884,7 +948,11 @@ impl Cx<'_> {
                 decreases,
                 body,
             } => self.scoped(|cx| {
-                let new = cx.fresh(label).spelling(label);
+                let new = if cx.keep_locals {
+                    label.clone()
+                } else {
+                    cx.fresh(label).spelling(label)
+                };
                 cx.labels
                     .last_mut()
                     .expect("a scope")
@@ -972,6 +1040,7 @@ mod selftest {
         let (m, d) = crate::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
         hash_module(&m.unwrap())
+            .unwrap()
             .into_iter()
             .map(|h| (h.key, h.salted.to_string(), h.identity.to_string()))
             .collect()
@@ -1064,12 +1133,12 @@ fn field(let entry: Entry) -> i64 {
         let (m, diags) = crate::parse("t.yir", src);
         assert!(diags.is_empty(), "{diags:?}");
         let mut m = m.unwrap();
-        let before = hash_module(&m);
+        let before = hash_module(&m).unwrap();
         assert_ne!(before[0].review_key(), before[1].review_key());
         assert_eq!(before[2].refs, [0]);
         assert_eq!(before[3].refs, [1]);
         m.items.swap(0, 1);
-        let reordered = hash_module(&m);
+        let reordered = hash_module(&m).unwrap();
         assert_eq!(before[2].identity, reordered[2].identity);
         assert_eq!(before[3].identity, reordered[3].identity);
         let edited = hashes(&src.replace("ret 1", "ret 2"));
@@ -1102,7 +1171,7 @@ fn sample(let input: i64) -> i64 {
             panic!("expected a reference");
         };
         *name = "%0".into();
-        let from_parameter = hash_module(&m);
+        let from_parameter = hash_module(&m).unwrap();
         let ItemKind::Fn(f) = &mut m.items[0].kind else {
             unreachable!();
         };
@@ -1110,7 +1179,7 @@ fn sample(let input: i64) -> i64 {
             unreachable!();
         };
         *name = "result".into();
-        let from_local = hash_module(&m);
+        let from_local = hash_module(&m).unwrap();
         assert_eq!(from_parameter[0].names, from_local[0].names);
         assert_ne!(from_parameter[0].identity, from_local[0].identity);
 
@@ -1127,13 +1196,16 @@ fn sample(let input: i64) -> i64 {
         };
         *name = "%7".into();
         let expected = "fn sample(let %7: i64) -> i64 {\n    let %0: i64 = 42\n    ret %7\n}\n";
-        assert_eq!(hash_module(&m)[0].identity.group, digest(expected, None));
+        assert_eq!(
+            hash_module(&m).unwrap()[0].identity.group,
+            digest(expected, None)
+        );
     }
 
     #[test]
     fn ordinary_canonical_hash_text_is_unchanged() {
         let m = crate::parse("t.yir", BASE).0.unwrap();
-        let h = hash_module(&m);
+        let h = hash_module(&m).unwrap();
         let sq = "fn sq(let x: i64) -> i64 {
     let %0: i64 = mul_i64(let x, let x)
     ret %0
@@ -1158,7 +1230,7 @@ fn sample(let input: i64) -> i64 {
         let h = &hashes(BASE)[0];
         assert_ne!(h.1, h.2);
         let m = crate::parse("t.yir", BASE).0.unwrap();
-        let other = hash_module_salted(&m, "yan 99.0.0");
+        let other = hash_module_salted(&m, "yan 99.0.0").unwrap();
         assert_eq!(other[0].identity.to_string(), h.2);
         assert_ne!(other[0].salted.to_string(), h.1);
     }
@@ -1201,8 +1273,125 @@ fn odd(let n: i64) -> bool {
     #[test]
     fn the_name_table_keeps_written_names() {
         let (m, _) = crate::parse("t.yir", BASE);
-        let h = hash_module(&m.unwrap());
+        let h = hash_module(&m.unwrap()).unwrap();
         assert_eq!(h[0].names, ["y"]);
         assert_eq!(h[1].names, ["a"]);
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn dependency_walk_keeps_dependency_order_on_a_long_chain() {
+        let n = 10_000;
+        let canon: Vec<_> = (0..n)
+            .map(|i| Canon {
+                text: String::new(),
+                refs: (i + 1..n.min(i + 2)).collect(),
+                names: Vec::new(),
+            })
+            .collect();
+        assert!(
+            sccs(&canon)
+                .iter()
+                .eq((0..n).rev().map(|i| vec![i]).collect::<Vec<_>>().iter())
+        );
+    }
+
+    #[test]
+    fn recursive_group_uses_sorted_positions_in_both_digests() {
+        let src = "module m
+fn b() -> i64 {
+    let v: i64 = a()
+    ret v
+}
+fn a() -> i64 {
+    let v: i64 = b()
+    ret v
+}
+";
+        let (module, errors) = crate::parser::parse("m.yir", src);
+        assert!(errors.is_empty(), "{errors:?}");
+        let hashes = hash_module_salted(&module.unwrap(), "test").unwrap();
+        assert_eq!(hashes[0].identity.index, Some(1));
+        assert_eq!(hashes[1].identity.index, Some(0));
+        assert_eq!(hashes[0].identity.group, hashes[1].identity.group);
+        assert_eq!(hashes[0].salted.group, hashes[1].salted.group);
+        assert_eq!(
+            hashes[0].identity.group.to_hex().as_str(),
+            "a4477d39804138be3172e1d7a541a84e814f7e38417535f7ccabd3ba6b0e0c7d"
+        );
+        assert_eq!(
+            hashes[0].salted.group.to_hex().as_str(),
+            "3061803f5e258418d4628009b99700351ed8c232622fca7b6567af36009fa647"
+        );
+    }
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::*;
+
+    #[test]
+    fn both_hash_entrypoints_check_recursive_ast_families_before_cloning() {
+        fn nested<T>(leaf: T, wrap: impl Fn(T) -> T) -> T {
+            (0..crate::depth::MAX_DEPTH).fold(leaf, |node, _| wrap(node))
+        }
+        let (m, _) = crate::parse("m.yir", "module m\nfn f() -> i64 {\n    ret 0\n}\n");
+        let original = m.unwrap();
+        let span = original.items[0].span;
+        let mut fixtures = Vec::new();
+
+        let mut m = original.clone();
+        let ItemKind::Fn(f) = &mut m.items[0].kind else {
+            unreachable!()
+        };
+        f.ret = nested(f.ret.clone(), |t| Type::Tuple(vec![t]));
+        fixtures.push(m);
+
+        let mut m = original.clone();
+        m.items[0].attrs.push(Attr {
+            name: "test".into(),
+            args: Some(vec![AttrArg {
+                name: None,
+                value: nested(ConstVal::Lit(Literal::Unit), |v| ConstVal::List(vec![v])),
+            }]),
+        });
+        fixtures.push(m);
+
+        let mut m = original.clone();
+        let ItemKind::Fn(f) = &mut m.items[0].kind else {
+            unreachable!()
+        };
+        f.body = Some(nested(f.body.take().unwrap(), |body| Block {
+            stmts: vec![Stmt {
+                kind: StmtKind::Unsafe(body),
+                span,
+            }],
+        }));
+        fixtures.push(m);
+
+        let mut m = original;
+        let ItemKind::Fn(f) = &mut m.items[0].kind else {
+            unreachable!()
+        };
+        let body = f.body.take().unwrap();
+        f.body = Some(Block {
+            stmts: vec![Stmt {
+                kind: StmtKind::Match {
+                    scrutinee: Atom::Lit(Literal::Unit, span),
+                    arms: vec![(nested(Pat::Wild, |p| Pat::Tuple(vec![p])), body)],
+                },
+                span,
+            }],
+        });
+        fixtures.push(m);
+
+        for module in fixtures {
+            assert_eq!(hash_module(&module), Err(NestingLimit(span)));
+            assert_eq!(hash_module_salted(&module, "salt"), Err(NestingLimit(span)));
+        }
     }
 }

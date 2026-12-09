@@ -157,6 +157,7 @@ struct Raw {
 }
 
 struct Lexer<'a> {
+    interpolation_depth: usize,
     file: &'a str,
     src: &'a str,
     pos: usize,
@@ -891,7 +892,18 @@ impl<'a> Lexer<'a> {
         let expr_end = colon.unwrap_or(self.pos);
         let spec = colon.map(|c| self.src[c + 1..self.pos].to_owned());
         self.bump();
+        let limit = crate::parser::MAX_NESTING;
+        if self.interpolation_depth >= limit {
+            self.error(
+                "E100",
+                self.span_from(start),
+                "",
+                format!("Yan syntax nesting exceeds the limit of {limit}"),
+            );
+            return LexPart::Text(String::new());
+        }
         let mut sub = Lexer {
+            interpolation_depth: self.interpolation_depth + 1,
             file: self.file,
             src: self.src,
             pos: body,
@@ -1117,6 +1129,7 @@ fn unjustified_unsafe(file: &str, src: &str, tokens: &[Token], diags: &mut Vec<D
 
 pub fn lex(file: &str, src: &str) -> (Lexed, Vec<Diagnostic>) {
     let mut lx = Lexer {
+        interpolation_depth: 0,
         file,
         src,
         pos: 0,

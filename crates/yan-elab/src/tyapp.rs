@@ -183,7 +183,9 @@ pub(crate) fn stage_exprs(f: &mut j::FuncDef, v: V) {
                     els.iter_mut().for_each(|b| walk(&mut b.stmts, v));
                 }
                 j::StmtKind::Match { cases, .. } => {
-                    cases.iter_mut().for_each(|c| walk(&mut c.body.stmts, v));
+                    cases
+                        .iter_mut()
+                        .for_each(|c| walk(&mut c.body_mut().stmts, v));
                 }
                 j::StmtKind::With { body, .. } => walk(&mut body.stmts, v),
                 j::StmtKind::Par { body, .. } => match body {
@@ -252,7 +254,7 @@ fn stmts(ss: &mut [j::Stmt], v: V) {
                 expr(scrutinee, v);
                 for c in cases {
                     c.guard.iter_mut().for_each(|g| expr(g, v));
-                    stmts(&mut c.body.stmts, v);
+                    stmts(&mut c.body_mut().stmts, v);
                 }
             }
             j::StmtKind::With { body, .. } => stmts(&mut body.stmts, v),

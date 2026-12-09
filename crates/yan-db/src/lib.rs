@@ -12,7 +12,7 @@ mod layout;
 mod link;
 #[cfg(test)]
 use foreign::is_ffi_module;
-pub use foreign::{ForeignLib, ForeignSet, foreign_set};
+pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
 pub use graph::{
     GraphBuilder, Package, PackageGraph, Role, consented, dependency_roots, graph_diagnostics,
     install_graph_builder, owner,
@@ -20,6 +20,7 @@ pub use graph::{
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
     diagnostics as layout_diagnostics, locate, path_issue, scan as scan_layout,
+    scan_scoped as scan_layout_scoped,
 };
 pub use link::export_collisions;
 
@@ -75,6 +76,8 @@ pub struct SourceFile {
 pub struct FileIndex {
     #[returns(ref)]
     pub by_path: HashMap<PathBuf, SourceFile>,
+    #[returns(ref)]
+    pub read_errors: HashMap<PathBuf, String>,
 }
 
 /// How every file is checked: `--strict` (14.4) and `--level release` (8.5).
@@ -116,6 +119,7 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
+    served_root: Option<PathBuf>,
 }
 
 #[salsa::db]
@@ -131,8 +135,14 @@ impl Database {
         let db = Self::default();
         Settings::new(&db, strict, release, false, false, false);
         PackageGraph::new(&db, Vec::new());
-        FileIndex::new(&db, HashMap::new());
+        FileIndex::new(&db, HashMap::new(), HashMap::new());
         db
+    }
+
+    /// Configure a fresh database to read source only beneath the served root.
+    pub fn confined(mut self, root: &Path) -> Self {
+        self.served_root = Some(root.to_owned());
+        self
     }
 
     /// Stop stage 0 from running, for a repository the user has not trusted (R676).
@@ -165,6 +175,12 @@ impl Database {
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
         use salsa::Setter;
         self.cover(path);
+        let index = FileIndex::get(self);
+        if index.read_errors(self).contains_key(path) {
+            let mut errors = index.read_errors(self).clone();
+            errors.remove(path);
+            index.set_read_errors(self).to(errors);
+        }
         if let Some(&f) = self.files.get(path) {
             if f.text(self) != text {
                 f.set_text(self).to(text.to_owned());
@@ -186,7 +202,7 @@ impl Database {
         if !self.probed.insert(dir) {
             return;
         }
-        let found = graph::build(path);
+        let found = graph::build(path, self.served_root.as_deref());
         let graph = PackageGraph::get(self);
         let mut packages = graph.packages(self).clone();
         let before = packages.len();
@@ -209,14 +225,33 @@ impl Database {
                 .collect();
             graph.set_packages(self).to(packages);
             for f in fresh {
-                let _ = self.open(&f);
+                if let Err(e) = self.open(&f)
+                    && self.served_root.is_some()
+                {
+                    // Keep the refusal with the input so checking an importing module
+                    // can report why its sibling could not be loaded.
+                    self.set_read_error(f, e);
+                }
             }
         }
     }
 
+    fn set_read_error(&mut self, path: PathBuf, error: String) {
+        use salsa::Setter;
+        let index = FileIndex::get(self);
+        let mut errors = index.read_errors(self).clone();
+        errors.insert(path, error);
+        index.set_read_errors(self).to(errors);
+    }
+
     /// The file at `path`, read from disk.
     pub fn open(&mut self, path: &Path) -> Result<SourceFile, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = match &self.served_root {
+            Some(root) => yan_rt::beneath::read_source(root, path)?,
+            None => {
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
+            }
+        };
         Ok(self.file(path, &text))
     }
 }
@@ -357,7 +392,7 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             if reverse {
                 h.items.reverse();
             }
-            elaborate(db, file, &h, diags)
+            elaborate(db, file, &h, diags)?
         }
         Front::Stopped(d) => Loaded::Stopped(d),
     })
@@ -381,7 +416,12 @@ fn is_library(p: &Package, path: &std::path::Path) -> bool {
 }
 
 /// The shared IR to Yan Core, for both surfaces; `diags` are the front end's warnings.
-fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diagnostic>) -> Loaded {
+fn elaborate(
+    db: &dyn Db,
+    file: SourceFile,
+    m: &yan_hir::Module,
+    diags: Vec<Diagnostic>,
+) -> Result<Loaded, String> {
     let path = file.path(db);
     let settings = Settings::get(db);
     let yn = surface(path) == Some(yan_names::Surface::Yn);
@@ -446,48 +486,53 @@ fn elaborate(db: &dyn Db, file: SourceFile, m: &yan_hir::Module, diags: Vec<Diag
             let Some((_, f)) = modules.iter().find(|(n, _)| *n == used) else {
                 continue;
             };
+            if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
+                return Err(error.clone());
+            }
             if let Some(sf) = index.get(f)
                 && let Ok(Front::Stopped(d)) = front(db, *sf)
             {
-                return Loaded::Stopped(d.clone());
+                return Ok(Loaded::Stopped(d.clone()));
             }
         }
     }
-    match yan_elab::elaborate_pkg(
-        &name,
-        file.text(db),
-        m,
-        opts,
-        package_manifest(packages, path),
-        env.as_ref(),
-    ) {
-        Err(u) => Loaded::Stopped(unsupported(
+    Ok(
+        match yan_elab::elaborate_pkg(
             &name,
             file.text(db),
-            &u.what,
-            u.at,
-            u.code,
-            diags,
-        )),
-        Ok((y, table, mut errs)) => {
-            let stop = has_error(&errs);
-            errs.extend(diags);
-            if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
-                errs.extend(docs::lint(
-                    &name,
-                    index,
-                    m,
-                    sf,
-                    pkg.map_or_else(|| lone_sub_item_lint(path), |p| p.sub_item_lint),
-                ));
+            m,
+            opts,
+            package_manifest(packages, path),
+            env.as_ref(),
+        ) {
+            Err(u) => Loaded::Stopped(unsupported(
+                &name,
+                file.text(db),
+                &u.what,
+                u.at,
+                u.code,
+                diags,
+            )),
+            Ok((y, table, mut errs)) => {
+                let stop = has_error(&errs);
+                errs.extend(diags);
+                if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
+                    errs.extend(docs::lint(
+                        &name,
+                        index,
+                        m,
+                        sf,
+                        pkg.map_or_else(|| lone_sub_item_lint(path), |p| p.sub_item_lint),
+                    ));
+                }
+                if stop {
+                    Loaded::Stopped(errs)
+                } else {
+                    Loaded::Ready(y, table, errs)
+                }
             }
-            if stop {
-                Loaded::Stopped(errs)
-            } else {
-                Loaded::Ready(y, table, errs)
-            }
-        }
-    }
+        },
+    )
 }
 
 /// The modules of other packages that `file` names, directly or through each other, so a build
@@ -786,28 +831,30 @@ fn unsupported(
 
 /// The item hashes (3.6) of a module that elaborates.
 #[salsa::tracked(returns(ref))]
-pub fn hashes(db: &dyn Db, file: SourceFile) -> Option<Vec<Hashed>> {
+pub fn hashes(db: &dyn Db, file: SourceFile) -> Result<Option<Vec<Hashed>>, String> {
     match load(db, file) {
-        Ok(Loaded::Ready(m, _, _)) => Some(yan_core::hash::hash_module(m)),
-        _ => None,
+        Ok(Loaded::Ready(m, _, _)) => yan_core::hash::hash_module(m)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        _ => Ok(None),
     }
 }
 
 /// The module's items, in item order. Each is keyed by its salted hash (3.6) when the module
 /// elaborates, and otherwise, while it has errors, by the BLAKE3 hash of its written text.
 #[salsa::tracked(returns(ref))]
-pub fn items<'db>(db: &'db dyn Db, file: SourceFile) -> Vec<Item<'db>> {
-    if let Some(hs) = hashes(db, file) {
-        return hs
+pub fn items<'db>(db: &'db dyn Db, file: SourceFile) -> Result<Vec<Item<'db>>, String> {
+    if let Some(hs) = hashes(db, file).as_ref().map_err(Clone::clone)? {
+        return Ok(hs
             .iter()
             .map(|h| Item::new(db, file, h.key.clone(), h.salted.to_string()))
-            .collect();
+            .collect());
     }
     let Ok(Front::Hir(m, _)) = front(db, file) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let lines: Vec<&str> = file.text(db).lines().collect();
-    m.items
+    Ok(m.items
         .iter()
         .map(|it| {
             let from = (it.span.line as usize).saturating_sub(1).min(lines.len());
@@ -816,7 +863,7 @@ pub fn items<'db>(db: &'db dyn Db, file: SourceFile) -> Vec<Item<'db>> {
             let hash = format!("b3:{}", blake3::hash(text.as_bytes()).to_hex());
             Item::new(db, file, it.kind.name().to_owned(), hash)
         })
-        .collect()
+        .collect())
 }
 
 /// The diagnostics reported in one item.
@@ -837,11 +884,31 @@ mod tests {
     const SRC: &str =
         "def f(x: int) -> int:\n    return x + 1\n\n\ndef g() -> int:\n    return f(1)\n";
 
+    #[cfg(unix)]
+    #[test]
+    fn confined_open_checks_every_source_path_component() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir(&root).unwrap();
+        let local = root.join("local.yag");
+        std::fs::write(&local, SRC).unwrap();
+        std::fs::write(temp.path().join("m.yag"), SRC).unwrap();
+        std::os::unix::fs::symlink(temp.path(), root.join("linked")).unwrap();
+
+        let mut db = Database::new(false, false).confined(&root);
+        assert!(db.open(&root.join("linked/m.yag")).is_err());
+        assert!(db.open(&temp.path().join("m.yag")).is_err());
+        let f = db.open(&local).unwrap();
+        assert_eq!(f.text(&db), SRC);
+    }
+
     #[test]
     fn an_unchanged_item_keeps_its_key() {
         let mut db = Database::new(false, false);
         let file = db.file(Path::new("m.yag"), SRC);
         let before: Vec<_> = items(&db, file)
+            .as_ref()
+            .unwrap()
             .iter()
             .map(|i| i.hash(&db).clone())
             .collect();
@@ -849,6 +916,8 @@ mod tests {
         let edited = SRC.replace("f(1)", "f(2)");
         let file = db.file(Path::new("m.yag"), &edited);
         let after: Vec<_> = items(&db, file)
+            .as_ref()
+            .unwrap()
             .iter()
             .map(|i| i.hash(&db).clone())
             .collect();
@@ -864,7 +933,7 @@ mod tests {
         let file = db.file(Path::new("m.yag"), &SRC.replace("f(1)", "f(\"a\")"));
         let d = diagnostics(&db, file).as_ref().unwrap();
         assert!(d.iter().any(|d| d.item == "g"), "{d:?}");
-        let g = items(&db, file)[1];
+        let g = items(&db, file).as_ref().unwrap()[1];
         assert_eq!(item_diagnostics(&db, g).len(), d.len());
     }
 
