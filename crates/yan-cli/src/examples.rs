@@ -137,9 +137,10 @@ impl Example {
             .find(|s| (s.at..s.at + s.len).contains(&line))
     }
 
-    /// Whether diagnostic `d` is about this example's appended text.
-    fn covers(&self, d: &Diagnostic) -> bool {
-        self.appended(d.span.line) || d.item == self.name
+    /// Whether diagnostic `d` is about this example's appended text in `file`, the name the
+    /// augmented file's diagnostics carry.
+    fn covers(&self, file: &str, d: &Diagnostic) -> bool {
+        d.file == file && (self.appended(d.span.line) || d.item == self.name)
     }
 
     /// Whether line `line` of the augmented text is one this example appended.
@@ -1078,21 +1079,21 @@ pub fn errors(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diag
         .into_iter()
         .filter(|d| {
             d.severity == Severity::Error
-                && d.file == file
                 && d.code.starts_with('E')
-                && found.iter().any(|x| x.covers(d))
+                && found.iter().any(|x| x.covers(file, d))
         })
         .collect();
-    remap(inside, found)
+    remap(file, inside, found)
 }
 
-/// Diagnostics of the augmented text, as the written text reports them: errors in an appended
-/// function move to its `ex` line under the item of the function, and its other diagnostics go.
-pub fn remap(diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
+/// Diagnostics of the augmented text, named `file`, as the written text reports them: errors in
+/// an appended function move to its `ex` line under the item of the function, and its other
+/// diagnostics go. A diagnostic of another file, such as a stopped import's, stays as it is.
+pub fn remap(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
     diags
         .into_iter()
         .filter_map(|mut d| {
-            let Some(x) = found.iter().find(|x| x.covers(&d)) else {
+            let Some(x) = found.iter().find(|x| x.covers(file, &d)) else {
                 return Some(d);
             };
             if d.severity != Severity::Error {
