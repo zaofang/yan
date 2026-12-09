@@ -178,7 +178,7 @@ def Stmt.borrows : Stmt → List (String × String)
   | .match_ _ arms => Stmt.borrowsArms arms
   | .loop l b =>
     let out := Block.borrowsOut [] true b
-    out ++ out.flatMap fun (w, y) => (Stmt.carries p [w] (.loop l b)).map (·, y)
+    (out ++ out.flatMap fun (w, y) => (Stmt.carries p [w] (.loop l b)).map (·, y)).eraseDups
   | .jp _ ps b => Block.borrowsOut (ps.map (·.1)) true b
   | .par bs => Stmt.borrowsBranches (parExports bs) bs
   | _ => []
@@ -190,7 +190,8 @@ def Block.borrowsOut (bound : List String) (own : Bool) : Block → List (String
   | s :: ss =>
     let bd := bound ++ (if own then Stmt.topBinds s else [])
     (Stmt.borrows s).flatMap (fun (x, y) =>
-      ((x :: Block.carriesOut p [x] bd own ss).filter (· ∉ bd)).eraseDups.map (·, y)) ++
+      ((x :: if (Block.names ss).contains x then Block.carriesOut p [x] bd own ss else []).filter
+        (· ∉ bd)).eraseDups.map (·, y)) ++
       Block.borrowsOut bd own ss
 
 def Stmt.borrowsArms : List (Pat × Block) → List (String × String)

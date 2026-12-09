@@ -1226,9 +1226,10 @@ abbrev Carry := List (String × String)
 def Carry.img (R : Carry) (C : List String) : List String :=
   (R.filter fun (e : String × String) => e.1 ∈ C).map (·.2)
 
-/-- `S` run after `R`: what `S` carries from `C` with what `R` carried from `C` added. -/
-def Carry.seq (R S : Carry) : Carry :=
-  (S ++ R.flatMap fun (cm : String × String) =>
+/-- `S` run after `R`, which binds `B`: what `S` carries from `C` with what `R` carried from `C`
+added. A name of `B` that `S` reads is `R`'s binding, not the incoming name it shadows. -/
+def Carry.seq (R S : Carry) (B : List String) : Carry :=
+  (S.filter (fun (e : String × String) => e.1 ∉ B) ++ R.flatMap fun (cm : String × String) =>
     (S.filter fun (e : String × String) => e.1 == cm.2).map fun e => (cm.1, e.2)).eraseDups
 
 /-- A loop body with relations `A` (what it carries as it runs, bound in it or not) and `O`
@@ -1253,7 +1254,7 @@ def Stmt.carry (p : Prog) : Stmt → Carry
   | .loop _ b =>
     let (A, O) := Block.carry p [] true b
     Carry.loop A O (Block.names b).length
-  | .jp _ ps b => (Block.carry p (ps.map (·.1)) true b).2
+  | .jp _ ps b => (Block.carry p (ps.map (·.1)) true b).2.filter (·.1 ∉ ps.map (·.1))
   | .par bs => Stmt.carryBranches p (parExports bs) bs
   | _ => []
 
@@ -1265,14 +1266,16 @@ def Block.carry (p : Prog) (bound : List String) (own : Bool) : Block → Carry 
     let R := Stmt.carry p t
     let bd := bound ++ (if own then Stmt.topBinds t else [])
     let (A, O) := Block.carry p bd own ts
-    ((R ++ R.seq A).eraseDups, (R.filter (·.2 ∉ bd) ++ R.seq O).eraseDups)
+    let B := Stmt.topBinds t
+    ((R ++ R.seq A B).eraseDups, (R.filter (·.2 ∉ bd) ++ R.seq O B).eraseDups)
 
-/-- A `match` on the names `on`: an arm carries through its pattern's names from any of them. -/
+/-- A `match` on the names `on`: an arm carries through its pattern's names from any of them, and
+from no incoming name its pattern shadows. -/
 def Stmt.carryArms (p : Prog) (on : List String) : List (Pat × Block) → Carry
   | [] => []
   | (q, b) :: rest =>
     let O := (Block.carry p (Pat.names q) true b).2
-    O ++ on.flatMap (fun a => (O.img (Pat.names q)).map (a, ·)) ++ Stmt.carryArms p on rest
+    O.filter (·.1 ∉ Pat.names q) ++ on.flatMap (fun a => (O.img (Pat.names q)).map (a, ·)) ++ Stmt.carryArms p on rest
 
 def Stmt.carryBranches (p : Prog) (exports : Bool) : List Block → Carry
   | [] => []
@@ -1291,7 +1294,7 @@ def Block.carriesOut (p : Prog) (C bound : List String) (own : Bool) : Block →
   | t :: ts =>
     let n := Stmt.carries p C t
     let bd := bound ++ (if own then Stmt.topBinds t else [])
-    n.filter (· ∉ bd) ++ Block.carriesOut p (C ++ n) bd own ts
+    n.filter (· ∉ bd) ++ Block.carriesOut p (C.filter (· ∉ Stmt.topBinds t) ++ n) bd own ts
 
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`

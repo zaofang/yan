@@ -23,7 +23,7 @@
 //! clause, does not `become` and returns only views of the parameters it names; a failure is
 //! never a view.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use yan_core::ast::*;
@@ -133,6 +133,8 @@ struct Fx<'g, 'a> {
     /// What `carries` gave, by statement and the sorted names it carries from: a loop's fixed
     /// point runs its body more than once, so nested loops ask again with the same names.
     carried: RefCell<Carried<'a>>,
+    /// How many loop fixed points `carries` is inside: `carried` is kept only while it is in one.
+    in_loop: Cell<u32>,
     /// Each variable's type where it is first declared: parameters, then `let`s in order.
     ty: HashMap<&'a str, &'a Type>,
     /// Join point bodies' names, by block.
@@ -157,6 +159,7 @@ pub(crate) fn check(
         stmts: HashMap::new(),
         blocks: HashMap::new(),
         carried: RefCell::new(HashMap::new()),
+        in_loop: Cell::new(0),
         ty: HashMap::new(),
         jp_names: HashMap::new(),
         broken: RefCell::new(Vec::new()),
@@ -597,9 +600,10 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// `match` on one of `c` through the names its patterns bind, and a `par` that exports its
     /// bindings with them.
     fn carries(&self, c: &[&'a str], s: &'a Stmt) -> Vec<&'a str> {
-        // Only a statement with blocks is asked again, by a loop's fixed point: a leaf is asked
-        // once per carried set, so caching it would keep a set per statement of a flat block.
-        if !has_blocks(s) {
+        // Only a statement with blocks inside a loop is asked again, by the loop's fixed point;
+        // anything else is asked once per carried set, so caching it would keep a set per
+        // statement of a flat block.
+        if !has_blocks(s) || self.in_loop.get() == 0 {
             return self.carries_of(c, s);
         }
         let mut key: Vec<&'a str> = c.to_vec();
@@ -637,7 +641,9 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let mut v = Vec::new();
                 for (q, b) in arms {
                     let names = self.pat_names(q);
-                    let mut c2 = c.to_vec();
+                    // The pattern's names are the arm's own, not the incoming ones they shadow.
+                    let mut c2: Vec<&'a str> =
+                        (c.iter().copied()).filter(|n| !names.contains(n)).collect();
                     if on {
                         c2.extend(&names);
                     }
@@ -652,7 +658,9 @@ impl<'g, 'a> Fx<'g, 'a> {
                     StmtKind::ComptimeFor { name, .. } => vec![name],
                     _ => Vec::new(),
                 };
-                let mut c2 = c.to_vec();
+                let mut c2: Vec<&'a str> =
+                    (c.iter().copied()).filter(|n| !bound.contains(n)).collect();
+                self.in_loop.set(self.in_loop.get() + 1);
                 loop {
                     let new: Vec<&'a str> = (self.carries_all(&c2, &body.stmts).into_iter())
                         .filter(|w| !c2.contains(w))
@@ -666,14 +674,21 @@ impl<'g, 'a> Fx<'g, 'a> {
                         }
                     }
                 }
-                return self.carries_out(&c2, &bound, true, &body.stmts);
+                let v = self.carries_out(&c2, &bound, true, &body.stmts);
+                self.in_loop.set(self.in_loop.get() - 1);
+                if self.in_loop.get() == 0 {
+                    self.carried.borrow_mut().clear();
+                }
+                return v;
             }
             StmtKind::Jp { params, body, .. } => {
                 let bound: Vec<&'a str> = params.iter().map(param_name).collect();
-                return self.carries_out(c, &bound, true, &body.stmts);
+                let c2: Vec<&'a str> = (c.iter().copied()).filter(|n| !bound.contains(n)).collect();
+                return self.carries_out(&c2, &bound, true, &body.stmts);
             }
             StmtKind::With { name, body, .. } => {
-                return self.carries_out(c, &[name.as_str()], true, &body.stmts);
+                let c2: Vec<&'a str> = (c.iter().copied()).filter(|n| n != name).collect();
+                return self.carries_out(&c2, &[name.as_str()], true, &body.stmts);
             }
             StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => {
                 return self.carries_out(c, &[], true, &body.stmts);
@@ -702,6 +717,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         let mut out = Vec::new();
         for t in ss {
             let n = self.carries(&c, t);
+            // What `t` binds is its own from here on, not an incoming name it shadows.
+            let binds = self.top_binds(t);
+            c.retain(|x| !binds.contains(x));
             c.extend(&n);
             out.extend(n);
         }
@@ -727,6 +745,8 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             let n = self.carries(&c, t);
             out.extend(n.iter().copied().filter(|w| !bound.contains(w)));
+            let binds = self.top_binds(t);
+            c.retain(|x| !binds.contains(x));
             c.extend(n);
         }
         out
@@ -826,6 +846,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// The borrows the statements of `b` make that outlive it (`Block.borrowsOut`): the view, or
     /// each copy of it the rest of the block makes, to a name the block has not bound by then.
     fn borrows_out(&self, bound: &[&'a str], own: bool, b: &'a Block) -> Vec<(&'a str, &'a str)> {
+        let at = &self.blocks[&(b as *const Block)];
         let mut bound = bound.to_vec();
         let mut out = Vec::new();
         for (i, s) in b.stmts.iter().enumerate() {
@@ -834,7 +855,10 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             for (x, y) in self.borrows(s) {
                 let mut ws = vec![x];
-                ws.extend(self.carries_out(&[x], &bound, own, &b.stmts[i + 1..]));
+                // Only a later statement that names `x` can carry it on.
+                if at.get(x).is_some_and(|&(_, last)| last > i) {
+                    ws.extend(self.carries_out(&[x], &bound, own, &b.stmts[i + 1..]));
+                }
                 for w in ws {
                     if !bound.contains(&w) && !out.contains(&(w, y)) {
                         out.push((w, y));
@@ -1504,6 +1528,18 @@ fn eat(sink t: Str) -> Unit {
         assert!(!e402(
             "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\njp k() {\n    ret ()\n}\npar {\n    { let v: StrView = std.text.view(let y)\n      jump k() }\n}\ny = \"bye\"\nlet v: StrView = w\nshow(cap io, let v)"
         ));
+        // A name bound in a block is its own: an arm binder or an inner `let` that shadows a
+        // carried view carries nothing of it.
+        let shadow = "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\nlet v: StrView = std.text.view(let y)\nvar e: StrView = w\nlet c: bool = true\n";
+        assert!(!e402(&format!(
+            "{shadow}match w {{\n    v => {{ e = v }}\n}}\ny = \"bye\"\nshow(cap io, let e)"
+        )));
+        assert!(!e402(&format!(
+            "{shadow}if c {{\n    let v: StrView = w\n    e = v\n}}\ny = \"bye\"\nshow(cap io, let e)"
+        )));
+        assert!(e402(&format!(
+            "{shadow}if c {{\n    e = v\n    let v: StrView = w\n}}\ny = \"bye\"\nshow(cap io, let e)"
+        )));
         // What a `par` exports is bound in the block around it, not past that block.
         assert!(!e402(&format!(
             "{head}if c {{\n    par {{\n        {{ let d: StrView = std.text.view(let y) }}\n    }}\n}}\n{tail}"

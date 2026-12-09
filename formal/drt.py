@@ -578,6 +578,36 @@ y = "bye"
 show(cap io, let d)""",
     ),
     (
+        "arm_binder_shadows_carried_view",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let y)
+var d: StrView = w
+match w {
+    v => { d = v }
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "inner_let_shadows_carried_view",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let d: StrView = std.text.view(let y)
+var e: StrView = w
+let t: bool = ge_i64(let 1, let 0)
+if t {
+    let d: StrView = w
+    e = d
+}
+y = "bye"
+show(cap io, let e)""",
+    ),
+    (
         "copy_in_one_branch_write_in_other",
         False,
         """var y: Str = "hello"
@@ -750,6 +780,8 @@ COPIES = {
     "copy_in_one_branch_write_in_other",
     "par_jump_exports_nothing",
     "par_export_bound_in_branch",
+    "arm_binder_shadows_carried_view",
+    "inner_let_shadows_carried_view",
 }
 
 
