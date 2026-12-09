@@ -7,13 +7,14 @@
 //! and its `inout` arguments are seen after the callee returns. Frames are told apart by their
 //! stack base: an op at a lower base than the innermost frame means that frame returned.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::{CapRead, Db, Def, DefKind, Dep, End, FrameRec, Step, effects};
-use crate::Value;
 use crate::compile::{ArgC, Callee, Code, Op, Opnd, Reg};
+use crate::{R, Stop, Value, value_storage};
+use std::mem::size_of;
 
 const NONE: u32 = u32::MAX;
 
@@ -50,6 +51,9 @@ struct Builder {
     reads: Vec<Opnd>,
     writes: Vec<Reg>,
     max_ops: usize,
+    retained: Cell<usize>,
+    available: Cell<usize>,
+    exhausted: Cell<bool>,
 }
 
 thread_local! {
@@ -57,7 +61,7 @@ thread_local! {
 }
 
 /// Start recording on this thread, at most `max_ops` ops.
-pub(super) fn begin(db: Db, max_ops: usize) {
+pub(super) fn begin(db: Db, max_ops: usize, heap: usize) {
     SINK.set(Some(Builder {
         db,
         live: Vec::new(),
@@ -66,6 +70,9 @@ pub(super) fn begin(db: Db, max_ops: usize) {
         reads: Vec::new(),
         writes: Vec::new(),
         max_ops,
+        retained: Cell::new(heap),
+        available: Cell::new(heap),
+        exhausted: Cell::new(false),
     }));
 }
 
@@ -89,29 +96,68 @@ fn with(f: impl FnOnce(&mut Builder)) {
 
 /// A VM made under the debug sink runs `codes`.
 pub(crate) fn register(codes: &[Rc<Code>]) {
-    with(|b| b.db.codes = codes.to_vec());
+    with(|b| {
+        if b.charge(codes.len(), size_of::<Rc<Code>>()) {
+            b.db.codes = codes.to_vec();
+        }
+    });
 }
 
 /// Code `f` is entered with its frame laid out at `base`; `clo` is the closure called.
 #[cold]
 #[inline(never)]
-pub(crate) fn enter(f: usize, base: usize, stack: &[Value], clo: Option<&crate::vm::Clo>) {
-    with(|b| b.enter(f, base, stack, clo));
+pub(crate) fn enter(
+    f: usize,
+    base: usize,
+    stack: &[Value],
+    clo: Option<&crate::vm::Clo>,
+    heap: usize,
+) {
+    with(|b| {
+        b.available.set(heap);
+        b.enter(f, base, stack, clo);
+    });
 }
 
 /// Op `pc` of `code` is about to run in the frame at `base`. False once the op budget is spent:
 /// the run stops there.
 #[inline(never)]
-pub(crate) fn op(code: &Code, pc: usize, base: usize, stack: &[Value]) -> bool {
+pub(crate) fn op(code: &Code, pc: usize, base: usize, stack: &[Value], heap: usize) -> R<()> {
     SINK.with_borrow_mut(|s| match s.as_mut() {
-        Some(b) => b.op(code, pc, base, stack),
-        None => true,
+        Some(b) => {
+            b.available.set(heap);
+            let ran = !b.exhausted.get() && b.op(code, pc, base, stack);
+            if b.exhausted.get() {
+                Err(Stop::Limit("heap"))
+            } else if !ran {
+                Err(Stop::Limit("debug"))
+            } else {
+                Ok(())
+            }
+        }
+        None => Ok(()),
+    })
+}
+
+/// Report a refused snapshot even when the last native call had no following op.
+pub(crate) fn check() -> R<()> {
+    SINK.with_borrow(|s| {
+        if s.as_ref().is_some_and(|b| b.exhausted.get()) {
+            return Err(Stop::Limit("heap"));
+        }
+        Ok(())
     })
 }
 
 /// The capability operation just run was trace entry `index` of `task` (7.6).
 pub(crate) fn cap(task: String, index: i128, capability: &str, op: &str) {
     with(|b| {
+        if !b.charge(
+            1,
+            size_of::<CapRead>() + task.len() + capability.len() + op.len(),
+        ) {
+            return;
+        }
         let id = b.db.caps.len() as u32;
         b.db.caps.push(CapRead {
             task,
@@ -126,9 +172,40 @@ pub(crate) fn cap(task: String, index: i128, capability: &str, op: &str) {
 }
 
 impl Builder {
+    fn charge(&self, count: usize, width: usize) -> bool {
+        let left = self.retained.get().min(self.available.get());
+        let Ok(bytes) = crate::allocation(count, width, left) else {
+            self.exhausted.set(true);
+            return false;
+        };
+        if self.exhausted.get() {
+            return false;
+        }
+        self.retained.set(self.retained.get() - bytes);
+        self.available.set(self.available.get() - bytes);
+        true
+    }
+
+    fn snapshot(&self, v: Option<&Value>) -> Option<Value> {
+        let Some(v) = v else { return Some(Value::Unit) };
+        let left = self.retained.get().min(self.available.get());
+        let mut after = left;
+        if value_storage::value(v, &mut after, true).is_err() {
+            self.exhausted.set(true);
+            return None;
+        }
+        self.charge(left - after, 1).then(|| v.clone())
+    }
+
     fn dep(&self, cur: &[u32], code: &Code, o: Opnd) -> Option<Dep> {
         match o.konst() {
-            Some(k) => Some(Dep::Const(code.consts[k].clone())),
+            Some(k) => {
+                if !self.charge(1, size_of::<Value>() + 2 * size_of::<usize>()) {
+                    return None;
+                }
+                self.snapshot(Some(&code.consts[k]))
+                    .map(|v| Dep::Const(Rc::new(v)))
+            }
             None => match cur.get(o.idx()) {
                 Some(&d) if d != NONE => Some(Dep::Def(d)),
                 _ => None,
@@ -159,7 +236,14 @@ impl Builder {
         };
         let base = self.live[top].base;
         for (k, &r) in p.writes.iter().enumerate() {
-            let v = stack.get(base + r as usize).cloned().unwrap_or_default();
+            if !self.charge(1, size_of::<Def>() + size_of::<u32>())
+                || !self.charge(p.deps.len(), size_of::<Dep>())
+            {
+                return;
+            }
+            let Some(v) = self.snapshot(stack.get(base + r as usize)) else {
+                return;
+            };
             let cap = if k == 0 { p.cap } else { None };
             self.def(
                 top,
@@ -190,12 +274,21 @@ impl Builder {
     }
 
     fn enter(&mut self, f: usize, base: usize, stack: &[Value], clo: Option<&crate::vm::Clo>) {
-        if self.db.steps.len() >= self.max_ops {
+        if self.exhausted.get() || self.db.steps.len() >= self.max_ops {
             return;
         }
         let Some(code) = self.db.codes.get(f).cloned() else {
             return;
         };
+        if !self.charge(1, size_of::<FrameRec>() + size_of::<Live>())
+            || !self.charge(code.nregs as usize, size_of::<u32>())
+            || !self.charge(
+                code.nparams as usize + code.capture_regs.len(),
+                size_of::<Def>() + size_of::<u32>(),
+            )
+        {
+            return;
+        }
         let call = self.db.steps.len().checked_sub(1).map(|s| s as u32);
         // What each parameter was computed from: the argument the calling op passed when it
         // calls code directly, every argument of the std call that calls a closure.
@@ -208,6 +301,14 @@ impl Builder {
             {
                 let site = &caller.sites[site as usize];
                 args = if matches!(site.callee, Callee::Native | Callee::Extern(_)) {
+                    let n = l.pending.as_ref().map_or(0, |p| p.deps.len());
+                    let Some(bytes) = n.checked_mul(size_of::<Dep>()) else {
+                        self.exhausted.set(true);
+                        return;
+                    };
+                    if !self.charge(code.nparams as usize, bytes + size_of::<Vec<Dep>>()) {
+                        return;
+                    }
                     let all: Vec<Dep> = l
                         .pending
                         .as_ref()
@@ -215,6 +316,9 @@ impl Builder {
                         .unwrap_or_default();
                     vec![all; code.nparams as usize]
                 } else {
+                    if !self.charge(site.args.len(), size_of::<Vec<Dep>>() + size_of::<Dep>()) {
+                        return;
+                    }
                     site.args
                         .iter()
                         .map(|a| {
@@ -253,7 +357,13 @@ impl Builder {
         let top = self.live.len() - 1;
         let at = call.unwrap_or(self.db.steps.len() as u32);
         for i in 0..code.nparams as usize {
-            let v = stack.get(base + i).cloned().unwrap_or_default();
+            let deps_len = args.get(i).map_or(0, Vec::len);
+            if !self.charge(deps_len, size_of::<Dep>()) {
+                return;
+            }
+            let Some(v) = self.snapshot(stack.get(base + i)) else {
+                return;
+            };
             let deps = args.get(i).cloned().unwrap_or_default();
             self.def(
                 top,
@@ -277,7 +387,12 @@ impl Builder {
                 if r < code.nparams {
                     continue;
                 }
-                let v = stack.get(base + r as usize).cloned().unwrap_or_default();
+                if !self.charge(1, size_of::<Dep>()) {
+                    return;
+                }
+                let Some(v) = self.snapshot(stack.get(base + r as usize)) else {
+                    return;
+                };
                 let deps = from.map(Dep::Def).into_iter().collect();
                 self.def(
                     top,
@@ -322,7 +437,13 @@ impl Builder {
                 None => self.enter(code.id as usize, base, stack, None),
             }
         }
+        if self.exhausted.get() || !self.charge(1, size_of::<Step>()) {
+            return false;
+        }
         self.resolve(stack);
+        if self.exhausted.get() {
+            return false;
+        }
         let step = self.db.steps.len() as u32;
         let top = self.live.len() - 1;
         let line = code.spans[pc].line;
@@ -351,6 +472,11 @@ impl Builder {
                 self.live[top].ret = r;
             }
             _ if !writes.is_empty() => {
+                if !self.charge(reads.len(), size_of::<Dep>())
+                    || !self.charge(writes.len(), size_of::<Reg>())
+                {
+                    return false;
+                }
                 let deps = reads
                     .iter()
                     .filter_map(|o| self.dep(&l.cur, code, *o))
@@ -368,4 +494,17 @@ impl Builder {
         (self.reads, self.writes) = (reads, writes);
         true
     }
+}
+
+#[cfg(test)]
+#[test]
+fn snapshots_share_one_retained_budget_even_for_shared_values() {
+    begin(Db::default(), 10, 9);
+    let value = Value::Str("hello".into());
+    with(|b| {
+        assert_eq!(b.snapshot(Some(&value)), Some(value.clone()));
+        assert!(b.snapshot(Some(&value)).is_none());
+        assert!(b.exhausted.get());
+    });
+    end(End::Returned);
 }

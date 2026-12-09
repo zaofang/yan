@@ -1037,7 +1037,10 @@ pub extern "C" fn yan_rt_copysign(x: f64, y: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_str_repeat(s: *const String, n: i64) -> *mut String {
     // SAFETY: the caller's contract.
-    str_block(&unsafe { &*s }.repeat(n.max(0) as usize))
+    let s = unsafe { &*s };
+    let n = usize::try_from(n.max(0)).unwrap_or_else(|_| panic("alloc"));
+    crate::heap::checked_size(s.len(), n, usize::MAX).unwrap_or_else(|| panic("alloc"));
+    leak(s.repeat(n))
 }
 
 /// # Safety

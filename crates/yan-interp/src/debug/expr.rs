@@ -126,9 +126,20 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
 struct Parser {
     toks: Vec<Tok>,
     at: usize,
+    depth: usize,
 }
 
+const MAX_NESTING: usize = 128;
+
 impl Parser {
+    fn nested(&mut self, f: fn(&mut Self) -> Result<Expr, String>) -> Result<Expr, String> {
+        check_nesting(self.depth + 1)?;
+        self.depth += 1;
+        let result = f(self);
+        self.depth -= 1;
+        result
+    }
+
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.at)
     }
@@ -155,7 +166,10 @@ impl Parser {
 
     fn or(&mut self) -> Result<Expr, String> {
         let mut e = self.and()?;
+        let mut chain = self.depth;
         while self.eat("or") {
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin("or", Box::new(e), Box::new(self.and()?));
         }
         Ok(e)
@@ -163,7 +177,10 @@ impl Parser {
 
     fn and(&mut self) -> Result<Expr, String> {
         let mut e = self.not()?;
+        let mut chain = self.depth;
         while self.eat("and") {
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin("and", Box::new(e), Box::new(self.not()?));
         }
         Ok(e)
@@ -171,7 +188,7 @@ impl Parser {
 
     fn not(&mut self) -> Result<Expr, String> {
         if self.eat("not") {
-            return Ok(Expr::Not(Box::new(self.not()?)));
+            return Ok(Expr::Not(Box::new(self.nested(Self::not)?)));
         }
         self.cmp()
     }
@@ -188,6 +205,7 @@ impl Parser {
 
     fn sum(&mut self) -> Result<Expr, String> {
         let mut e = self.product()?;
+        let mut chain = self.depth;
         loop {
             let op = if self.eat("+") {
                 "+"
@@ -196,29 +214,37 @@ impl Parser {
             } else {
                 return Ok(e);
             };
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin(op, Box::new(e), Box::new(self.product()?));
         }
     }
 
     fn product(&mut self) -> Result<Expr, String> {
         let mut e = self.unary()?;
+        let mut chain = self.depth;
         loop {
             let op = ["*", "//", "/", "%"].into_iter().find(|op| self.eat(op));
             let Some(op) = op else { return Ok(e) };
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin(op, Box::new(e), Box::new(self.unary()?));
         }
     }
 
     fn unary(&mut self) -> Result<Expr, String> {
         if self.eat("-") {
-            return Ok(Expr::Neg(Box::new(self.unary()?)));
+            return Ok(Expr::Neg(Box::new(self.nested(Self::unary)?)));
         }
         self.postfix()
     }
 
     fn postfix(&mut self) -> Result<Expr, String> {
         let mut e = self.primary()?;
+        let mut chain = self.depth;
         loop {
+            chain += 1;
+            check_nesting(chain)?;
             if self.eat(".") {
                 match self.toks.get(self.at).cloned() {
                     Some(Tok::Name(n)) => e = Expr::Field(Box::new(e), n),
@@ -227,7 +253,7 @@ impl Parser {
                 }
                 self.at += 1;
             } else if self.eat("[") {
-                let i = self.or()?;
+                let i = self.nested(Self::or)?;
                 self.expect("]")?;
                 e = Expr::Index(Box::new(e), Box::new(i));
             } else {
@@ -253,14 +279,14 @@ impl Parser {
                             "not supported yet: calling `{n}` in a debugger expression; only `len` is evaluated (R306)"
                         ));
                     }
-                    let a = self.or()?;
+                    let a = self.nested(Self::or)?;
                     self.expect(")")?;
                     Expr::Len(Box::new(a))
                 }
                 _ => Expr::Name(n),
             },
             Some(Tok::Sym("(")) => {
-                let e = self.or()?;
+                let e = self.nested(Self::or)?;
                 self.expect(")")?;
                 e
             }
@@ -270,11 +296,19 @@ impl Parser {
     }
 }
 
+fn check_nesting(depth: usize) -> Result<(), String> {
+    if depth > MAX_NESTING {
+        return Err("debugger expression nesting limit exceeded".into());
+    }
+    Ok(())
+}
+
 /// Parse a debugger expression.
 pub(crate) fn parse(s: &str) -> Result<Expr, String> {
     let mut p = Parser {
         toks: lex(s)?,
         at: 0,
+        depth: 0,
     };
     let e = p.or()?;
     match p.peek() {
@@ -570,4 +604,16 @@ mod tests {
         names(&parse("xs[x] + x").unwrap(), &mut ns);
         assert_eq!(ns, ["xs", "x"]);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn parser_caps_expression_nesting() {
+    assert!(parse("len((x[0]))").is_ok());
+    let input = format!(
+        "{}x{}",
+        "(".repeat(MAX_NESTING + 1),
+        ")".repeat(MAX_NESTING + 1)
+    );
+    assert!(matches!(parse(&input), Err(e) if e.contains("nesting limit")));
 }

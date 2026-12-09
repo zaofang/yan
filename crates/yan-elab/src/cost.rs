@@ -154,7 +154,7 @@ fn refute(
         };
         let limits = Limits {
             steps: RUN_STEPS,
-            ..Limits::default()
+            ..Limits::stage0()
         };
         let (std_fns, std_records) = (&g.std_fns, &g.std_records);
         let (std_fn, std_record) = (

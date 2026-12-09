@@ -478,8 +478,9 @@ fn parse(src: &str, delim: &str, sc: &str) -> Result<Value, Value> {
     if src.len() > lim.bytes {
         return Err(top(Why::Limit));
     }
-    let rows = csv::parse_cells(src, d).map_err(|e| {
+    let rows = csv::parse_cells_bounded(src, d, lim.len, lim.bytes).map_err(|e| {
         let why = match e.reason {
+            Kernel::Limit => return top(Why::Limit),
             Kernel::Syntax(m) => Why::Syntax(m.into()),
             Kernel::Ragged { expected, found } => {
                 Why::Syntax(format!("row has {found} fields, expected {expected}"))
@@ -499,9 +500,7 @@ fn parse(src: &str, delim: &str, sc: &str) -> Result<Value, Value> {
     if rows.is_empty() {
         return Err(top(Why::Header("missing header".into())));
     }
-    if rows.len() > lim.len || rows.iter().flatten().any(|c| c.text.len() > lim.len) {
-        return Err(top(Why::Limit));
-    }
+
     cx.decode(&rows).map_err(|f| error(src, f))
 }
 

@@ -10,6 +10,13 @@ static REPORT: AtomicBool = AtomicBool::new(false);
 
 pub struct Counting;
 
+/// Bytes needed for an allocation, if representable and within the caller's allowance.
+pub fn checked_size(count: usize, width: usize, remaining: usize) -> Option<usize> {
+    count
+        .checked_mul(width)
+        .filter(|&n| n <= remaining.min(isize::MAX as usize))
+}
+
 pub fn live() -> usize {
     LIVE.load(Relaxed)
 }
@@ -98,4 +105,12 @@ mod tests {
         super::block_freed(0);
         assert_eq!(super::live_blocks(), n);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn allocation_size_rejects_overflow_and_an_exhausted_allowance() {
+    assert_eq!(checked_size(3, 4, 12), Some(12));
+    assert_eq!(checked_size(3, 4, 11), None);
+    assert_eq!(checked_size(usize::MAX, 2, usize::MAX), None);
 }

@@ -169,6 +169,20 @@ impl Query {
     }
 }
 
+const WHY_LIMIT: &str = "debugger explanation byte budget exceeded";
+
+fn why_charge(left: &mut usize, bytes: usize) -> Result<(), String> {
+    *left = left
+        .checked_sub(bytes)
+        .ok_or_else(|| WHY_LIMIT.to_owned())?;
+    Ok(())
+}
+
+fn why_indent(depth: u32) -> &'static str {
+    const SPACES: &str = "                                ";
+    &SPACES[..(depth as usize).min(SPACES.len() / 2) * 2]
+}
+
 /// One answer: a head, then a list cut to the budget.
 #[derive(Debug)]
 pub struct Answer {
@@ -482,27 +496,40 @@ impl Db {
     }
 
     /// The shown defs and constants `deps` come from, looking through temporaries.
-    fn causes(&self, deps: &[Dep], out: &mut Vec<Dep>, seen: &mut HashSet<u32>) {
-        for dep in deps {
+    fn causes<'a>(
+        &'a self,
+        deps: &'a [Dep],
+        seen: &mut HashSet<u32>,
+        left: &mut usize,
+    ) -> Result<Vec<&'a Dep>, String> {
+        let mut out: Vec<&Dep> = Vec::new();
+        let mut todo = vec![deps.iter()];
+        while let Some(iter) = todo.last_mut() {
+            let Some(dep) = iter.next() else {
+                todo.pop();
+                continue;
+            };
+            why_charge(left, std::mem::size_of::<&Dep>())?;
             match dep {
                 Dep::Const(v) => {
                     if !out.iter().any(|o| matches!(o, Dep::Const(w) if w == v)) {
-                        out.push(dep.clone());
+                        out.push(dep);
                     }
                 }
                 Dep::Def(d) if self.handle(*d) => {}
                 Dep::Def(d) if self.shown(*d) => {
                     if !out.iter().any(|o| matches!(o, Dep::Def(e) if e == d)) {
-                        out.push(dep.clone());
+                        out.push(dep);
                     }
                 }
                 Dep::Def(d) => {
                     if seen.insert(*d) {
-                        self.causes(&self.defs[*d as usize].deps, out, seen);
+                        todo.push(self.defs[*d as usize].deps.iter());
                     }
                 }
             }
         }
+        Ok(out)
     }
 
     fn notes(&self, a: &mut Answer) {
@@ -522,9 +549,14 @@ impl Db {
 
     /// Answer a query; `diverge` needs a second run, so it is answered by [`diverge`].
     pub fn answer(&self, q: &Query) -> Result<Answer, String> {
+        self.answer_with_heap(q, usize::MAX)
+    }
+
+    /// Answer a query within the host's remaining heap allowance.
+    pub fn answer_with_heap(&self, q: &Query, heap: usize) -> Result<Answer, String> {
         let mut a = match q {
             Query::At(p, e) => self.answer_at(p, e)?,
-            Query::Why(p, e) => self.answer_why(p, e)?,
+            Query::Why(p, e) => self.answer_why(p, e, heap)?,
             Query::LastWrite(p, e) => self.answer_last_write(p, e)?,
             Query::Move(m, p) => {
                 let from = self.step_at(p)?;
@@ -618,11 +650,16 @@ impl Db {
         Ok(a)
     }
 
-    fn answer_why(&self, p: &Pos, text: &str) -> Result<Answer, String> {
+    fn answer_why(&self, p: &Pos, text: &str, heap: usize) -> Result<Answer, String> {
+        // Bound construction as well as rendering. Keep the full depth in JSON.
+        const MAX_BYTES: usize = 1 << 20;
+        let mut left = MAX_BYTES.min(heap);
+        why_charge(&mut left, text.len())?;
         let e = expr::parse(text)?;
         let s = self.step_at(p)?;
         let f = self.steps[s as usize].frame;
-        let value = show(&self.eval(f, s, &e)?);
+        let value = crate::bounded_display(&self.eval(f, s, &e)?, &mut left, show)
+            .map_err(|_| WHY_LIMIT.to_owned())?;
         let mut names = Vec::new();
         expr::names(&e, &mut names);
         let mut a = Answer::new(
@@ -649,19 +686,27 @@ impl Db {
             if !listed.insert(d) {
                 continue;
             }
-            let mut causes = Vec::new();
-            self.causes(&self.defs[d as usize].deps, &mut causes, &mut temps);
+            let causes = self.causes(&self.defs[d as usize].deps, &mut temps, &mut left)?;
             let mut from = Vec::new();
             let mut consts = Vec::new();
             for c in causes {
                 match c {
                     Dep::Def(x) => {
-                        from.push(self.defs[x as usize].step);
-                        queue.push_back((x, depth + 1));
+                        why_charge(&mut left, 32)?;
+                        from.push(self.defs[*x as usize].step);
+                        queue.push_back((*x, depth + 1));
                     }
-                    Dep::Const(v) => consts.push(show(&v)),
+                    Dep::Const(v) => {
+                        why_charge(&mut left, 24)?;
+                        consts.push(
+                            crate::bounded_display(v, &mut left, show)
+                                .map_err(|_| WHY_LIMIT.to_owned())?,
+                        );
+                    }
                 }
             }
+            crate::check_display(&self.defs[d as usize].value, left / 4)
+                .map_err(|_| WHY_LIMIT.to_owned())?;
             let mut j = self.def_json(d);
             j["depth"] = json!(depth);
             j["from"] = json!(from);
@@ -670,7 +715,7 @@ impl Db {
             }
             let mut line = format!(
                 "{}@{} {} in {}: {}",
-                "  ".repeat(depth as usize),
+                why_indent(depth),
                 self.defs[d as usize].step,
                 self.at(self.defs[d as usize].step),
                 self.func(self.defs[d as usize].frame),
@@ -683,6 +728,7 @@ impl Db {
                 parts.extend(consts.iter().cloned());
                 line += &format!("  <- {}", parts.join(", "));
             }
+            why_charge(&mut left, line.len().saturating_mul(2))?;
             a.items.push((j, line));
         }
         if a.items.is_empty() {
@@ -973,4 +1019,14 @@ impl<'a> Session<'a> {
             },
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn explanation_indentation_and_retained_lines_are_bounded() {
+    assert_eq!(why_indent(2), "    ");
+    assert_eq!(why_indent(128).len(), why_indent(64).len());
+    let mut left = 6;
+    why_charge(&mut left, 4).unwrap();
+    assert_eq!(why_charge(&mut left, 3), Err(WHY_LIMIT.into()));
 }

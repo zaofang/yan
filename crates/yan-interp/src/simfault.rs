@@ -1,7 +1,7 @@
 //! The faults of a `sim` cluster (RFC 0063 D3, D5): drops, delays and partitions drawn per ordered
 //! node pair from the seed, plus the listed cuts.
 
-use super::{Interp, Value};
+use super::{Interp, Key, R, Value};
 use crate::time::{mono_now, wait_until};
 
 /// A call through `Remote` that crossed from `from` to `to`, until its reply arrives.
@@ -14,13 +14,7 @@ pub(crate) struct Pending {
     pub(crate) mismatch: bool,
 }
 
-struct Cut {
-    at: i128,
-    heal: i128,
-    side: Vec<i128>,
-}
-
-struct Faults {
+pub(crate) struct Faults {
     seed: i128,
     epoch: i128,
     nodes: usize,
@@ -28,7 +22,7 @@ struct Faults {
     delay: i128,
     partition: i128,
     heal: i128,
-    cuts: Vec<Cut>,
+    cuts: Vec<Value>,
 }
 
 fn field(v: &Value, k: usize) -> &Value {
@@ -46,7 +40,7 @@ fn int(v: &Value) -> i128 {
 }
 
 impl Faults {
-    fn of(sim: &Value) -> Faults {
+    pub(crate) fn of(sim: &Value, it: &mut Interp) -> R<Self> {
         let f = field(sim, 1);
         let Value::Float(drop) = field(f, 0) else {
             unreachable!("a float")
@@ -54,21 +48,10 @@ impl Faults {
         let Value::List(cuts) = field(f, 4) else {
             unreachable!("a list")
         };
-        let cuts = cuts
-            .iter()
-            .map(|c| Cut {
-                at: int(field(c, 0)),
-                heal: int(field(c, 1)),
-                side: match field(c, 2) {
-                    Value::Set(s) => s.iter().map(|k| int(&k.0)).collect(),
-                    _ => unreachable!("a set"),
-                },
-            })
-            .collect();
         let Value::List(ns) = field(sim, 0) else {
             unreachable!("the nodes")
         };
-        Faults {
+        let mut faults = Faults {
             seed: int(field(sim, 2)),
             epoch: int(field(sim, 3)),
             nodes: ns.len(),
@@ -76,8 +59,21 @@ impl Faults {
             delay: int(field(f, 1)),
             partition: int(field(f, 2)),
             heal: int(field(f, 3)),
-            cuts,
+            cuts: Vec::new(),
+        };
+        if faults.delay < 0 || faults.partition < 0 || faults.heal < 0 {
+            return crate::panic("value");
         }
+        for c in cuts {
+            it.budget_step()?;
+            if int(field(c, 0)) < 0 || int(field(c, 1)) < 0 {
+                return crate::panic("value");
+            }
+        }
+        let mut left = it.remaining_heap();
+        crate::value_storage::slice(cuts, &mut left)?;
+        faults.cuts = cuts.clone();
+        Ok(faults)
     }
 
     /// A uniform draw in [0, 1) from the stream named by `tag` and the indices `ix`.
@@ -94,34 +90,59 @@ impl Faults {
     }
 
     /// Whether a seeded or listed partition separates `a` and `b` at `t` since the binding.
-    fn cut(&self, a: usize, b: usize, t: i128) -> bool {
+    fn cut(&self, a: usize, b: usize, t: i128, meter: &mut impl FnMut() -> R<()>) -> R<bool> {
         let apart = |side: &dyn Fn(usize) -> bool| side(a) != side(b);
-        if self
-            .cuts
-            .iter()
-            .any(|c| c.at <= t && t < c.at + c.heal && apart(&|n| c.side.contains(&(n as i128))))
-        {
-            return true;
+        for c in &self.cuts {
+            meter()?;
+            let at = int(field(c, 0));
+            let heal = int(field(c, 1));
+            let Value::Set(side) = field(c, 2) else {
+                unreachable!("a set")
+            };
+            if at <= t
+                && t < at.saturating_add(heal)
+                && apart(&|n| side.contains(&Key(Value::Int(n as i128))))
+            {
+                return Ok(true);
+            }
         }
-        if self.partition <= 0 || self.nodes < 2 {
-            return false;
+        if self.partition == 0 || self.heal == 0 || self.nodes < 2 {
+            return Ok(false);
         }
         let mut end = 0i128;
         for k in 0u64.. {
+            meter()?;
             let gap = (self.draw(b"gap", [k, 0, 0]) * 2.0 * self.partition as f64) as i128;
-            let (start, stop) = (end + gap, end + gap + self.heal);
+            let start = end.saturating_add(gap);
+            let stop = start.saturating_add(self.heal);
             if start > t {
-                return false;
+                return Ok(false);
             }
             if t < stop {
-                let mut side: Vec<bool> = (0..self.nodes)
-                    .map(|n| self.draw(b"side", [k, n as u64, 0]) < 0.5)
-                    .collect();
-                // Both sides are non-empty.
-                if side.iter().all(|s| *s) || side.iter().all(|s| !*s) {
-                    side[(k as usize) % self.nodes] ^= true;
+                let mut side_a = false;
+                let mut side_b = false;
+                let mut ones = 0;
+                for n in 0..self.nodes {
+                    meter()?;
+                    let side = self.draw(b"side", [k, n as u64, 0]) < 0.5;
+                    ones += usize::from(side);
+                    if n == a {
+                        side_a = side;
+                    }
+                    if n == b {
+                        side_b = side;
+                    }
                 }
-                return side[a] != side[b];
+                // Both sides are non-empty.
+                if ones == 0 || ones == self.nodes {
+                    let flip = (k as usize) % self.nodes;
+                    side_a ^= a == flip;
+                    side_b ^= b == flip;
+                }
+                return Ok(side_a != side_b);
+            }
+            if stop <= end {
+                return crate::panic("value");
             }
             end = stop;
         }
@@ -130,55 +151,65 @@ impl Faults {
 }
 
 /// Message `seq` from `from` to `to`: its delay in nanoseconds and whether it is lost.
-fn message(f: &Faults, from: usize, to: usize, seq: u64, t: i128) -> (i128, bool) {
+fn message(
+    f: &Faults,
+    from: usize,
+    to: usize,
+    seq: u64,
+    t: i128,
+    meter: &mut impl FnMut() -> R<()>,
+) -> R<(i128, bool)> {
     let ix = [from as u64, to as u64, seq];
     let delay = (f.draw(b"delay", ix) * f.delay as f64) as i128;
-    let lost = f.cut(from, to, t + delay) || f.draw(b"drop", ix) < f.drop;
-    (delay, lost)
+    let lost = f.cut(from, to, t.saturating_add(delay), meter)? || f.draw(b"drop", ix) < f.drop;
+    Ok((delay, lost))
 }
 
 /// Sends one message over the pair; the failure a caller sees, if any (D5).
-fn send(it: &mut Interp, from: usize, to: usize) -> Option<Value> {
-    let sim = it.sim.clone()?;
-    let f = Faults::of(&sim);
+fn send(it: &mut Interp, from: usize, to: usize) -> R<Option<Value>> {
+    let Some(f) = it.sim.clone() else {
+        return Ok(None);
+    };
     let seq = it.seq.entry((from, to)).or_insert(0);
     let k = *seq;
     *seq += 1;
     let now = mono_now(it);
-    let (delay, lost) = message(&f, from, to, k, now - f.epoch);
+    let (delay, lost) = message(&f, from, to, k, now - f.epoch, &mut || it.budget_step())?;
     if delay > 0 {
         let due = now + delay;
         if it.deadline.is_some_and(|d| due > d) {
             let d = it.deadline.expect("checked");
-            return Some(wait_until(it, d));
+            return wait_until(it, d).map(Some);
         }
         if let Some(c) = it.clocks.last_mut() {
             *c += delay;
         } else {
-            std::thread::sleep(std::time::Duration::from_nanos(delay as u64));
+            crate::time::sleep_host(it, delay)?;
         }
     }
-    lost.then(|| crate::sync::failure("Unreachable"))
+    Ok(lost.then(|| crate::sync::failure("Unreachable")))
 }
 
 /// Tells each monitor whose watcher a partition now separates from the actor's node that the
 /// actor's node is down (RFC 0063 D7). It runs wherever the virtual clock is read or advanced,
 /// so delivery is a function of the seed and the clock.
-pub(crate) fn sweep(it: &mut Interp) {
+pub(crate) fn sweep(it: &mut Interp) -> R<()> {
     if it.monitors.is_empty() {
-        return;
+        return Ok(());
     }
-    let Some(sim) = it.sim.clone() else { return };
-    let f = Faults::of(&sim);
+    let Some(f) = it.sim.clone() else {
+        return Ok(());
+    };
     let t = mono_now(it) - f.epoch;
-    let (down, rest): (Vec<_>, Vec<_>) =
-        std::mem::take(&mut it.monitors)
-            .into_iter()
-            .partition(|&(id, _, owner)| {
-                let home = it.actors[id].home;
-                owner != home && f.cut(owner, home, t)
-            });
-    it.monitors = rest;
+    let mut down = Vec::new();
+    for (id, c, owner) in std::mem::take(&mut it.monitors) {
+        let home = it.actors[id].home;
+        if owner != home && f.cut(owner, home, t, &mut || it.budget_step())? {
+            down.push((id, c, owner));
+        } else {
+            it.monitors.push((id, c, owner));
+        }
+    }
     for (_, c, _) in down {
         let reason = crate::sync::failure("NodeDown");
         it.chans[c].q.push_back(Value::Data {
@@ -187,11 +218,16 @@ pub(crate) fn sweep(it: &mut Interp) {
         });
         it.progress += 1;
     }
+    Ok(())
 }
 
 /// A call through `Remote` leaves its caller's node for the actor's: the request message.
-pub(crate) fn request(it: &mut Interp, path: &[usize], from: usize, to: usize) {
-    let failed = if from == to { None } else { send(it, from, to) };
+pub(crate) fn request(it: &mut Interp, path: &[usize], from: usize, to: usize) -> R<()> {
+    let failed = if from == to {
+        None
+    } else {
+        send(it, from, to)?
+    };
     it.remote.push((
         path.to_vec(),
         Pending {
@@ -201,11 +237,18 @@ pub(crate) fn request(it: &mut Interp, path: &[usize], from: usize, to: usize) {
             mismatch: false,
         },
     ));
+    Ok(())
 }
 
 /// A send through `Remote` leaves its node for the actor's; `taken` then fails it when lost.
-pub(crate) fn request_send(it: &mut Interp, path: &[usize], from: usize, to: usize) {
-    it.sending = if from == to { None } else { send(it, from, to) }.map(|e| (path.to_vec(), e));
+pub(crate) fn request_send(it: &mut Interp, path: &[usize], from: usize, to: usize) -> R<()> {
+    it.sending = if from == to {
+        None
+    } else {
+        send(it, from, to)?
+    }
+    .map(|e| (path.to_vec(), e));
+    Ok(())
 }
 
 /// The failure of the send of `path` that `request_send` faulted.
@@ -231,10 +274,10 @@ pub(crate) fn forget(it: &mut Interp, path: &[usize]) {
 }
 
 /// The reply message of the call `outcome` answers: its failure when the reply is lost or late.
-pub(crate) fn reply(it: &mut Interp, path: &[usize], outcome: Value) -> Value {
+pub(crate) fn reply(it: &mut Interp, path: &[usize], outcome: Value) -> R<Value> {
     it.replied = true;
     let Some(k) = it.remote.iter().rposition(|(p, _)| p == path) else {
-        return outcome;
+        return Ok(outcome);
     };
     let p = it.remote.remove(k).1;
     let err = if p.mismatch {
@@ -242,16 +285,16 @@ pub(crate) fn reply(it: &mut Interp, path: &[usize], outcome: Value) -> Value {
     } else if p.from == p.to {
         None
     } else {
-        send(it, p.to, p.from)
+        send(it, p.to, p.from)?
     };
     it.replied = err.is_none();
-    match err {
+    Ok(match err {
         Some(e) => Value::Data {
             name: "Err".into(),
             fields: vec![("error".into(), e)],
         },
         None => outcome,
-    }
+    })
 }
 
 /// The reply of the innermost call of `path` through `Remote` cannot be encoded.
@@ -269,4 +312,31 @@ pub(crate) fn admit(it: &mut Interp, path: &[usize]) -> Option<Value> {
     }
     it.remote.remove(k);
     Some(crate::sync::failure("SchemaMismatch"))
+}
+
+#[cfg(test)]
+#[test]
+fn seeded_partition_schedule_charges_each_window() {
+    let mut f = Faults {
+        seed: 7,
+        epoch: 0,
+        nodes: 2,
+        drop: 0.0,
+        delay: 0,
+        partition: 10,
+        heal: 0,
+        cuts: vec![],
+    };
+    assert!(
+        !f.cut(0, 1, 100, &mut || panic!(
+            "empty partitions need no schedule"
+        ))
+        .unwrap()
+    );
+    f.heal = 1;
+    let stop = &mut || Err(crate::Stop::Limit("steps"));
+    assert!(matches!(
+        f.cut(0, 1, 100, stop),
+        Err(crate::Stop::Limit("steps"))
+    ));
 }

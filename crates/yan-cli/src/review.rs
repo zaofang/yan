@@ -327,15 +327,18 @@ fn facts(root: &Path) -> Result<(BTreeMap<String, Facts>, Vec<String>), String> 
             bare.attrs.retain(|a| a.name != "doc");
             let text = test::yan_text(&m, &bare);
             let contracts = match &source {
-                Some(src) => patch::find(&src.items, &h.key)
+                Some(src) if matches!(it.kind, ItemKind::Fn(_) | ItemKind::Gen(_)) => src
+                    .items
+                    .iter()
+                    .find(|x| matches!(&x.kind, yan_hir::ItemKind::Func(f) if f.name == h.key))
                     .map(|x| contract_lines(&patch::item_text(x), &SURFACE_CONTRACTS))
                     .unwrap_or_default(),
-                None => contract_lines(&header(&text), &YAN_CONTRACTS),
+                _ => contract_lines(&header(&text), &YAN_CONTRACTS),
             };
             let is_test = matches!(&it.kind, ItemKind::Fn(fd) if fd.path.join(".").starts_with("test_"))
                 || matches!(it.kind, ItemKind::Test(_));
             out.insert(
-                format!("{name}.{}", h.key),
+                format!("{name}.{}", h.review_key()),
                 Facts {
                     header: header(&text),
                     text,
