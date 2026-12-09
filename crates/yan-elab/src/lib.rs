@@ -79,10 +79,11 @@ use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
 pub use config::{Config, config};
 pub use decor_marks::test_support;
-pub use desugar::{DepKind, DepName, Manifest, manifest, package_args};
+pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
 pub use refs::contract_references;
+pub use stage0::{Analysis, with_analysis};
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
 pub use stdsrc::{StdSrc, install_std_src};
@@ -458,6 +459,8 @@ pub(crate) struct Cx<'s> {
     pub untrusted: bool,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
+    pub(crate) unroll: yan_core::budget::Work,
+    pub(crate) unroll_depth: usize,
     pub diags: Vec<Diagnostic>,
     /// Spelling marks waiting for their node's path (RFC 0034 D1).
     pub marks: Vec<marks::Pending>,
@@ -977,6 +980,8 @@ pub fn elaborate_pkg(
         ffi: opts.ffi,
         library: opts.library,
         untrusted: opts.untrusted,
+        unroll: stage0::unroll_budget(),
+        unroll_depth: 0,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),
@@ -1352,7 +1357,11 @@ pub fn elaborate_pkg(
         path: vec![stem],
         items,
     };
-    let hashes = yan_core::hash::hash_module(&module);
+    let hashes = yan_core::hash::hash_module(&module).map_err(|e| Unsupported {
+        what: e.to_string(),
+        at: Some(e.0),
+        code: None,
+    })?;
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {

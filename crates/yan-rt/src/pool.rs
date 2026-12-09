@@ -6,21 +6,24 @@
 //! panics or leaves by `?`, `fail` or `return` is recorded; the lowest such arm decides the block
 //! once every arm has settled, as it would if the arms ran in source order (RFC 0086 D8). Arms
 //! above it that have not started are skipped; those that ran have their output and exits dropped.
-//! A panicking arm parks its worker, so the heap blocks it still owns are freed first.
+//! A panicking arm unwinds to its worker and the join reclaims unreachable blocks.
 //!
 //! The worker count is `YAN_THREADS`, one per core when unset; 1 runs every `par` inline.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
+
+use crate::{abi::List, map::Map};
 
 /// A worker's stack, as large as the machine thread's, for deep recursion in an arm.
 const STACK: usize = 256 << 20;
 
 thread_local! {
     /// The heap blocks the running arm took and has not freed, with how to free each.
-    static OWNED: RefCell<HashMap<usize, unsafe fn(usize)>> = RefCell::new(HashMap::new());
+    static BLOCKS: RefCell<Blocks> = RefCell::new(Blocks::default());
     /// The arm this thread is running, when it is a pool worker.
     static ARM: Cell<Option<usize>> = const { Cell::new(None) };
     /// What the running arm wrote, held back so the join can emit it in arm order.
@@ -29,13 +32,40 @@ thread_local! {
 
 pub(crate) fn track(p: usize, release: unsafe fn(usize)) {
     if ARM.with(Cell::get).is_some() {
-        OWNED.with_borrow_mut(|o| o.insert(p, release));
+        BLOCKS.with_borrow_mut(|blocks| blocks.owned.insert(p, release));
     }
 }
 
 pub(crate) fn untrack(p: usize) {
     if ARM.with(Cell::get).is_some() {
-        OWNED.with_borrow_mut(|o| o.remove(&p));
+        BLOCKS.with_borrow_mut(|blocks| {
+            blocks.owned.remove(&p);
+            blocks.containers.remove(&p);
+        });
+    }
+}
+
+#[derive(Default)]
+struct Blocks {
+    owned: HashMap<usize, unsafe fn(usize)>,
+    containers: HashMap<usize, Container>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Container {
+    List,
+    Map,
+}
+
+/// Record a container allocated by the arm or exposed to it as writable element slots.
+///
+///
+/// # Safety
+/// The pointer must designate a live runtime block of this kind. Its words must be safe
+/// to read at the join unless the arm untracks the container before freeing it.
+pub(crate) unsafe fn track_container(p: usize, kind: Container) {
+    if on_worker() {
+        BLOCKS.with_borrow_mut(|blocks| blocks.containers.insert(p, kind));
     }
 }
 
@@ -85,10 +115,10 @@ struct Region {
     n: usize,
     frame: usize,
     next: AtomicUsize,
-    state: Mutex<Settled>,
+    /// The lowest arm that left.
+    failed: Mutex<Option<(usize, Left)>>,
     /// Per arm, what it wrote.
     out: Mutex<Vec<Held>>,
-    done: Condvar,
 }
 
 /// How an arm left its block, other than by falling out of its end.
@@ -99,26 +129,21 @@ enum Left {
     Exit(i64),
 }
 
-#[derive(Default)]
-struct Settled {
-    count: usize,
-    /// The lowest arm that left.
-    failed: Option<(usize, Left)>,
-}
+struct ArmPanic(String, i32);
 
-type Arms = Arc<Region>;
-
-thread_local! {
-    /// The region this worker's arm belongs to.
-    static CURRENT: RefCell<Option<Arms>> = const { RefCell::new(None) };
-}
+/// Whether generated native code has unwind tables on this host.
+pub const NATIVE_UNWIND: bool = cfg!(all(
+    any(target_os = "linux", target_os = "macos"),
+    panic = "unwind"
+));
 
 /// 1 when a plain `par` of `n` arms runs on the pool: the pool is on, there is more than one
 /// arm, and this is not a worker (arms of a nested `par` run inline) nor a `pct` scheduler.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_pool_begin(n: u64) -> u64 {
     u64::from(
-        n > 1
+        NATIVE_UNWIND
+            && n > 1
             && threads() > 1
             && ARM.with(Cell::get).is_none()
             && !crate::sched::pct_bound()
@@ -126,81 +151,103 @@ pub extern "C" fn yan_rt_pool_begin(n: u64) -> u64 {
     )
 }
 
-fn work(r: &Arms) {
+fn work(r: &Region) -> Option<Blocks> {
     loop {
         let k = r.next.fetch_add(1, SeqCst);
-        if k >= r.n {
-            return;
-        }
-        if r.state
-            .lock()
-            .expect("not poisoned")
-            .failed
-            .as_ref()
-            .is_some_and(|f| f.0 < k)
+        if k >= r.n
+            || r.failed
+                .lock()
+                .expect("not poisoned")
+                .as_ref()
+                .is_some_and(|f| f.0 < k)
         {
-            settle(r, None);
-            continue;
+            return None;
         }
         ARM.with(|a| a.set(Some(k)));
-        OWNED.with_borrow_mut(HashMap::clear);
-        CURRENT.with(|c| *c.borrow_mut() = Some(Arc::clone(r)));
-        // SAFETY: words `0..n` of the frame are the arms' code addresses, and the frame
-        // outlives the arm because the forking thread waits for every arm to settle.
-        unsafe {
-            let code = *(r.frame as *const usize).add(k);
-            let code: extern "C" fn(*mut u64) -> i64 = std::mem::transmute(code);
-            let exit = code(r.frame as *mut u64);
-            ARM.with(|a| a.set(None));
-            keep_output(r, k);
-            settle(r, (exit != 0).then_some((k, Left::Exit(exit))));
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: words `0..n` are arm code addresses and the frame outlives every worker.
+            unsafe {
+                let code = *(r.frame as *const usize).add(k);
+                let code: extern "C-unwind" fn(*mut u64) -> i64 = std::mem::transmute(code);
+                code(r.frame as *mut u64)
+            }
+        }));
+        let (failed, abandoned) = match result {
+            Ok(exit) => {
+                BLOCKS.with_borrow_mut(|blocks| {
+                    blocks.owned.clear();
+                    blocks.containers.clear();
+                });
+                ((exit != 0).then_some(Left::Exit(exit)), None)
+            }
+            Err(payload) => match payload.downcast::<ArmPanic>() {
+                Ok(panic) => (
+                    Some(Left::Panic(panic.0, panic.1)),
+                    Some(BLOCKS.with_borrow_mut(std::mem::take)),
+                ),
+                Err(payload) => resume_unwind(payload),
+            },
+        };
+        ARM.with(|a| a.set(None));
+        r.out.lock().expect("not poisoned")[k] = OUT.with_borrow_mut(std::mem::take);
+        if let Some(failed) = failed {
+            let mut first = r.failed.lock().expect("not poisoned");
+            if first.as_ref().is_none_or(|(i, _)| k < *i) {
+                *first = Some((k, failed));
+            }
+            // Every unclaimed arm is above k. Other workers finish any lower arms already running.
+            return abandoned;
         }
     }
 }
 
-fn keep_output(r: &Region, k: usize) {
-    let bytes = OUT.with_borrow_mut(std::mem::take);
-    r.out.lock().expect("not poisoned")[k] = bytes;
-}
-
-fn settle(r: &Region, failed: Option<(usize, Left)>) {
-    let mut s = r.state.lock().expect("not poisoned");
-    s.count += 1;
-    if let Some(f) = failed
-        && s.failed.as_ref().is_none_or(|g| f.0 < g.0)
-    {
-        s.failed = Some(f);
+impl Blocks {
+    fn reclaim(self) {
+        let Self { owned, containers } = self;
+        if owned.is_empty() {
+            return;
+        }
+        // Containers that predate this arm survive it. Follow their slots through any
+        // containers allocated by the arm, including nested lists.
+        let mut pending: Vec<_> = containers
+            .keys()
+            .copied()
+            .filter(|p| !owned.contains_key(p))
+            .collect();
+        let mut retains = HashMap::<usize, usize>::new();
+        while let Some(p) = pending.pop() {
+            // SAFETY: only registered, live containers are read, after workers have joined.
+            let words = unsafe {
+                match containers[&p] {
+                    Container::List => &(*(p as *const List)).data,
+                    Container::Map => (*(p as *const Map)).slots(),
+                }
+            };
+            for &word in words {
+                let child = word as usize;
+                if owned.contains_key(&child) {
+                    let count = retains.entry(child).or_default();
+                    if *count == 0 && containers.contains_key(&child) {
+                        pending.push(child);
+                    }
+                    *count += 1;
+                }
+            }
+        }
+        // Slots are untyped. An integer matching a live block address can conservatively keep
+        // that block alive; no slot is dereferenced as a pointer without a registered container.
+        for (p, release) in owned {
+            if retains.get(&p).copied().unwrap_or(0) == 0 {
+                crate::heap::block_released(p, release);
+            }
+        }
     }
-    r.done.notify_all();
 }
 
-fn spawn(r: &Arms) {
-    let r = Arc::clone(r);
-    std::thread::Builder::new()
-        .stack_size(STACK)
-        .spawn(move || work(&r))
-        .expect("a worker starts");
-}
-
-/// The running arm panicked with `report` on stderr and exit status `code`. Inside a pool arm
-/// the panic is kept for the join, a replacement worker takes over this one's share, and this
-/// thread parks for good; otherwise it returns.
+/// Transfer a Yan panic to the worker boundary. Outside an arm, the caller reports and exits.
 pub(crate) fn arm_failed(report: String, code: i32) {
-    let Some(k) = ARM.with(Cell::get) else {
-        return;
-    };
-    let r = CURRENT
-        .with(|c| c.borrow().clone())
-        .expect("a worker has its region");
-    keep_output(&r, k);
-    // The arm's output is discarded and nothing resumes it, so what it still owns is freed here.
-    for (p, release) in OWNED.with_borrow_mut(std::mem::take) {
-        crate::heap::block_released(p, release);
-    }
-    settle(&r, Some((k, Left::Panic(report, code))));
-    spawn(&r);
-    loop {
-        std::thread::park();
+    if on_worker() {
+        resume_unwind(Box::new(ArmPanic(report, code)));
     }
 }
 
@@ -209,31 +256,49 @@ pub(crate) fn arm_failed(report: String, code: i32) {
 /// Returns 0 when every arm fell out of its end.
 ///
 /// # Safety
-/// Words `0..n` of `frame` are the code addresses of arms `(frame) -> i64` that are pool-safe.
+/// Words `0..n` of `frame` are the code addresses of arms `(frame) -> i64` that are pool-safe
+/// and permit unwinding, including through any generated functions they call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_pool_run(frame: *mut u64, n: u64) -> i64 {
-    let n = n as usize;
-    let r = Arc::new(Region {
+    run(frame, n as usize, threads())
+}
+
+fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
+    let r = Region {
         n,
         frame: frame as usize,
         next: AtomicUsize::new(0),
-        state: Mutex::default(),
+        failed: Mutex::default(),
         out: Mutex::new(vec![Vec::new(); n]),
-        done: Condvar::new(),
+    };
+    let abandoned: Vec<_> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..width.min(n))
+            .map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(STACK)
+                    .spawn_scoped(scope, || work(&r))
+                    .expect("a worker starts")
+            })
+            .collect();
+        workers
+            .into_iter()
+            .filter_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|payload| resume_unwind(payload))
+            })
+            .collect()
     });
-    for _ in 0..threads().min(n) {
-        spawn(&r);
+    for blocks in abandoned {
+        blocks.reclaim();
     }
-    let mut s = r.state.lock().expect("not poisoned");
-    while s.count < n {
-        s = r.done.wait(s).expect("not poisoned");
-    }
+    let failed = r.failed.into_inner().expect("not poisoned");
     // Output as the arms would have written it in source order: all of it, or up to and
     // including the lowest failing arm.
-    let upto = s.failed.as_ref().map_or(n, |f| f.0 + 1);
+    let upto = failed.as_ref().map_or(n, |f| f.0 + 1);
     {
         use std::io::Write;
-        let out = r.out.lock().expect("not poisoned");
+        let out = r.out.into_inner().expect("not poisoned");
         let (mut o, mut e) = (std::io::stdout().lock(), std::io::stderr().lock());
         for (to, b) in out[..upto].iter().flatten() {
             match to {
@@ -248,12 +313,113 @@ pub unsafe extern "C" fn yan_rt_pool_run(frame: *mut u64, n: u64) -> i64 {
             }
         }
     }
-    match s.failed.take() {
+    match failed {
         Some((_, Left::Panic(report, code))) => {
             eprintln!("{report}");
             std::process::exit(code);
         }
         Some((_, Left::Exit(code))) => code,
         None => 0,
+    }
+}
+
+#[cfg(all(test, panic = "unwind"))]
+mod tests {
+    use super::*;
+    use crate::abi::{leak, yan_rt_list_free, yan_rt_list_new, yan_rt_list_push};
+    use std::sync::Barrier;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc::{Sender, channel};
+    use std::time::Duration;
+
+    #[test]
+    fn panic_cleanup_keeps_blocks_reachable_from_a_surviving_list() {
+        struct Block<'a>(&'a AtomicBool);
+        impl Drop for Block<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, SeqCst);
+            }
+        }
+
+        let kept = AtomicBool::new(false);
+        let abandoned = AtomicBool::new(false);
+        let outer = yan_rt_list_new(1);
+        ARM.with(|a| a.set(Some(0)));
+        let inner = yan_rt_list_new(1);
+        let element = leak(Block(&kept));
+        let _unused = leak(Block(&abandoned));
+        // SAFETY: each list is live and exclusively owned, and each slot has one word.
+        unsafe {
+            *yan_rt_list_push(outer) = inner as u64;
+            *yan_rt_list_push(inner) = element as u64;
+        }
+
+        BLOCKS.with_borrow_mut(std::mem::take).reclaim();
+        ARM.with(|a| a.set(None));
+
+        assert!(abandoned.load(SeqCst));
+        assert!(!kept.load(SeqCst));
+        // SAFETY: the inner list and element survived the reclamation; we own all three blocks.
+        unsafe {
+            assert_eq!((*outer).data.as_slice(), &[inner as u64]);
+            assert_eq!((*inner).data.as_slice(), &[element as u64]);
+            crate::heap::block_freed(element as usize);
+            drop(Box::from_raw(element));
+            yan_rt_list_free(inner);
+            yan_rt_list_free(outer);
+        }
+        assert!(kept.load(SeqCst));
+    }
+
+    #[test]
+    fn worker_exits_when_its_panic_is_discarded() {
+        struct Exited(Sender<()>);
+        impl Drop for Exited {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        thread_local! {
+            static EXITED: RefCell<Option<Exited>> = const { RefCell::new(None) };
+        }
+
+        struct Inputs {
+            started: Barrier,
+            exited: Sender<()>,
+        }
+        extern "C-unwind" fn lower(frame: *mut u64) -> i64 {
+            // SAFETY: the test puts a live Inputs reference after the two code addresses.
+            let inputs = unsafe { &*(*frame.add(2) as *const Inputs) };
+            inputs.started.wait();
+            7
+        }
+        extern "C-unwind" fn higher(frame: *mut u64) -> i64 {
+            // SAFETY: as in lower.
+            let inputs = unsafe { &*(*frame.add(2) as *const Inputs) };
+            EXITED.with(|e| *e.borrow_mut() = Some(Exited(inputs.exited.clone())));
+            inputs.started.wait();
+            crate::abi::panic("value")
+        }
+
+        let (exited, worker_exit) = channel();
+        let (settled, outcome) = channel();
+        let runner = std::thread::spawn(move || {
+            let inputs = Inputs {
+                started: Barrier::new(2),
+                exited,
+            };
+            let mut frame = [
+                lower as *const () as u64,
+                higher as *const () as u64,
+                &inputs as *const Inputs as u64,
+            ];
+            settled.send(run(frame.as_mut_ptr(), 2, 2)).unwrap();
+        });
+        let timeout = Duration::from_secs(5);
+        assert_eq!(outcome.recv_timeout(timeout).unwrap(), 7);
+        worker_exit
+            .recv_timeout(timeout)
+            .expect("panic worker exited");
+        runner.join().unwrap();
     }
 }

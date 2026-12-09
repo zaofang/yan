@@ -1,6 +1,13 @@
 //! Static package indexes served from a directory (19.3, R636, R895): `registries` from
 //! `.yan/config.yag`, `<index>/@org/name/@v/list` and `<ver>.info`.
 
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use ureq::http::Uri;
+
 use std::path::{Path, PathBuf};
 
 use yan_diag::Diagnostic;
@@ -9,7 +16,43 @@ use crate::lock::{fail, parts};
 
 /// `min_release_age`'s default in days (19.4).
 const DEFAULT_AGE_DAYS: i64 = 7;
+const DAY_SECONDS: i64 = 86400;
+const METADATA_TIMEOUT: Duration = Duration::from_secs(60);
+const MAX_METADATA_REQUESTS: usize = 1024;
 
+#[derive(Default)]
+struct Metadata {
+    deadline: Option<Instant>,
+    requests: usize,
+    info: HashMap<(String, String, String), Option<Info>>,
+    lists: HashMap<(String, String), Option<Vec<String>>>,
+}
+
+impl Metadata {
+    fn remaining(&mut self) -> Result<Duration, Box<Diagnostic>> {
+        let deadline = *self
+            .deadline
+            .get_or_insert_with(|| Instant::now() + METADATA_TIMEOUT);
+        deadline
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+            .ok_or_else(|| fail("E017", "registry metadata time limit exceeded".into()))
+    }
+
+    fn request(&mut self) -> Result<Duration, Box<Diagnostic>> {
+        let remaining = self.remaining()?;
+        if self.requests >= MAX_METADATA_REQUESTS {
+            return Err(fail(
+                "E017",
+                "registry metadata request limit exceeded".into(),
+            ));
+        }
+        self.requests += 1;
+        Ok(remaining)
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Info {
     pub version: String,
     pub digest: String,
@@ -44,22 +87,46 @@ pub struct Index {
     pub source: String,
     location: Location,
     cool_off: i64,
+    metadata: Rc<RefCell<Metadata>>,
 }
 
 /// Namespace to index and the cool-off, from the workspace's `.yan/config.yag` and then the
 /// user's (R943).
 pub struct Registries {
     entries: Vec<(String, String, PathBuf)>,
-    min_release_age: i64,
+    cool_off: i64,
+    metadata: Rc<RefCell<Metadata>>,
 }
 
 fn read(base: &Path) -> Result<yan_elab::Config, Box<Diagnostic>> {
     let path = base.join(".yan/config.yag");
-    let Ok(src) = std::fs::read_to_string(&path) else {
-        return Ok(Default::default());
+    let src = match std::fs::read_to_string(&path) {
+        Ok(src) => src,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
+        Err(e) => return Err(fail("E018", format!("{}: {e}", path.display()))),
     };
-    let (m, _) = yan_yag::parse("config.yag", &src, false);
+    let (m, diagnostics) = yan_yag::parse("config.yag", &src, false);
+    if let Some(d) = diagnostics
+        .into_iter()
+        .find(|d| d.severity == yan_diag::Severity::Error)
+    {
+        return Err(fail("E018", format!("{}: {}", path.display(), d.message)));
+    }
     let config = m.map(|m| yan_elab::config(&m)).unwrap_or_default();
+    if config.invalid_release_age
+        || config
+            .min_release_age
+            .is_some_and(|days| days.checked_mul(DAY_SECONDS).is_none())
+    {
+        return Err(fail(
+            "E018",
+            format!(
+                "{}: min_release_age must be an integer between 0 and {} days",
+                path.display(),
+                i64::MAX / DAY_SECONDS
+            ),
+        ));
+    }
     match config.unknown.first() {
         Some(n) => Err(fail(
             "E018",
@@ -106,7 +173,16 @@ impl Registries {
         let floor = user.min_release_age.unwrap_or(DEFAULT_AGE_DAYS);
         Ok(Self {
             entries,
-            min_release_age: floor.max(workspace.min_release_age.unwrap_or(0)),
+            cool_off: floor
+                .max(workspace.min_release_age.unwrap_or(0))
+                .checked_mul(DAY_SECONDS)
+                .ok_or_else(|| {
+                    fail(
+                        "E018",
+                        "min_release_age exceeds the supported duration".into(),
+                    )
+                })?,
+            metadata: Default::default(),
         })
     }
 
@@ -127,62 +203,75 @@ impl Registries {
         Ok(Index {
             source: source.clone(),
             location,
-            cool_off: self.min_release_age * 86400,
+            cool_off: self.cool_off,
+            metadata: self.metadata.clone(),
         })
     }
 }
 
 /// `https://`, or `http://` on a loopback host, for tests (R946); anything else is E017.
 fn http_base(source: &str) -> Result<String, Box<Diagnostic>> {
-    let loopback = |rest: &str| {
-        let host = match rest.strip_prefix('[') {
-            Some(v6) => &rest[..v6.find(']').map_or(0, |i| i + 2)],
-            None => rest.split(['/', ':']).next().unwrap_or(""),
-        };
-        matches!(host, "127.0.0.1" | "[::1]")
-    };
-    let ok = source.starts_with("https://") || source.strip_prefix("http://").is_some_and(loopback);
-    if ok {
-        Ok(source.trim_end_matches('/').to_owned())
-    } else {
-        Err(fail(
+    destination(source)?;
+    if source.contains(['?', '#']) {
+        return Err(fail(
             "E017",
-            yan_diag::message("E017.scheme", &[("source", source)]),
-        ))
+            "registry base URL cannot contain a query or fragment".into(),
+        ));
     }
+    Ok(source.trim_end_matches('/').to_owned())
+}
+
+fn destination(url: &str) -> Result<Uri, Box<Diagnostic>> {
+    let uri = url.parse::<Uri>().ok().filter(|uri| {
+        let Some(authority) = uri.authority() else {
+            return false;
+        };
+        !authority.as_str().contains('@')
+            && match (uri.scheme_str(), uri.host()) {
+                (Some("https"), Some(host)) => !host.is_empty(),
+                (Some("http"), Some("127.0.0.1" | "[::1]")) => true,
+                _ => false,
+            }
+    });
+    uri.ok_or_else(|| fail("E017", yan_diag::message("E017.scheme", &[("source", url)])))
 }
 
 const LIST_LIMIT: u64 = 1 << 20;
 const ARCHIVE_LIMIT: u64 = 256 << 20;
 
-fn host_of(url: &str) -> &str {
-    url.split("://")
-        .nth(1)
-        .unwrap_or("")
-        .split('/')
-        .next()
-        .unwrap_or("")
-}
-
-/// GET `url`: `None` on 404. Redirects are followed by hand, only to the same host and, from
-/// `https://`, only over `https://`.
-fn get(url: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(std::time::Duration::from_secs(10)))
-        .timeout_global(Some(std::time::Duration::from_secs(60)))
-        .build()
-        .into();
+/// GET a validated destination, following only same-authority HTTPS redirects.
+fn get(
+    url: &str,
+    limit: u64,
+    metadata: Option<&RefCell<Metadata>>,
+) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
     let refuse = |why: String| {
         fail(
             "E017",
             yan_diag::message("E017.fetch", &[("url", url), ("why", &why)]),
         )
     };
-    let mut at = url.to_owned();
+    let mut at = destination(url)?;
     for _ in 0..5 {
-        let mut resp = agent.get(&at).call().map_err(|e| refuse(e.to_string()))?;
+        let timeout = metadata
+            .map(|m| m.borrow_mut().request())
+            .transpose()?
+            .unwrap_or(METADATA_TIMEOUT);
+        let config = ureq::Agent::config_builder()
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_global(Some(timeout));
+        let config = if at.scheme_str() == Some("http") {
+            config.proxy(None)
+        } else {
+            config
+        };
+        let agent: ureq::Agent = config.build().into();
+        let mut resp = agent
+            .get(at.clone())
+            .call()
+            .map_err(|e| refuse(e.to_string()))?;
         let status = resp.status().as_u16();
         match status {
             404 => return Ok(None),
@@ -201,12 +290,11 @@ fn get(url: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
                     .get("location")
                     .and_then(|l| l.to_str().ok())
                     .ok_or_else(|| refuse(yan_diag::message("E017.no_location", &[])))?;
-                let same_host = host_of(to) == host_of(&at);
-                let downgrade = at.starts_with("https://") && !to.starts_with("https://");
-                if !to.contains("://") || !same_host || downgrade {
+                let next = destination(to)?;
+                if next.authority() != at.authority() || next.scheme_str() != Some("https") {
                     return Err(refuse(yan_diag::message("E017.off_host", &[("to", to)])));
                 }
-                at = to.to_owned();
+                at = next;
             }
             _ => {
                 return Err(refuse(yan_diag::message(
@@ -221,34 +309,94 @@ fn get(url: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
 
 impl Index {
     fn read(&self, name: &str, file: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
+        let metadata = (limit == LIST_LIMIT).then_some(self.metadata.as_ref());
         match &self.location {
-            Location::Dir(dir) => Ok(std::fs::read(dir.join(name).join("@v").join(file)).ok()),
-            Location::Http(base) => get(&format!("{base}/{name}/@v/{file}"), limit),
+            Location::Dir(dir) => {
+                if let Some(m) = metadata {
+                    m.borrow_mut().request()?;
+                }
+                let path = dir.join(name).join("@v").join(file);
+                let input = match std::fs::File::open(&path) {
+                    Ok(input) => input,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                    Err(e) => return Err(fail("E017", format!("{}: {e}", path.display()))),
+                };
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                input
+                    .take(limit + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| fail("E017", format!("{}: {e}", path.display())))?;
+                if bytes.len() as u64 > limit {
+                    return Err(fail(
+                        "E017",
+                        format!("{} exceeds the registry body limit", path.display()),
+                    ));
+                }
+                Ok(Some(bytes))
+            }
+            Location::Http(base) => get(&format!("{base}/{name}/@v/{file}"), limit, metadata),
         }
     }
 
     /// Every published version, or `None` when the index has no such package.
     pub fn versions(&self, name: &str) -> Result<Option<Vec<String>>, Box<Diagnostic>> {
-        Ok(self.read(name, "list", LIST_LIMIT)?.map(|b| {
-            String::from_utf8_lossy(&b)
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(str::to_owned)
-                .collect()
-        }))
+        self.metadata.borrow_mut().remaining()?;
+        let key = (self.source.clone(), name.to_owned());
+        if let Some(list) = self.metadata.borrow().lists.get(&key) {
+            return Ok(list.clone());
+        }
+        let Some(bytes) = self.read(name, "list", LIST_LIMIT)? else {
+            self.metadata.borrow_mut().lists.insert(key, None);
+            return Ok(None);
+        };
+        let text = std::str::from_utf8(&bytes).map_err(|_| {
+            fail(
+                "E017",
+                format!("registry version list for {name} is not UTF-8"),
+            )
+        })?;
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for version in text.lines().map(str::trim).filter(|v| !v.is_empty()) {
+            validate_version(version)?;
+            if seen.insert(version) {
+                out.push(version.to_owned());
+            }
+        }
+        self.metadata
+            .borrow_mut()
+            .lists
+            .insert(key, Some(out.clone()));
+        Ok(Some(out))
     }
 
     /// The archive bytes of `version`, or `None` when the index has none.
     pub fn archive(&self, name: &str, version: &str) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
+        validate_version(version)?;
         self.read(name, &format!("{version}.zip"), ARCHIVE_LIMIT)
     }
 
     pub fn info(&self, name: &str, version: &str) -> Result<Option<Info>, Box<Diagnostic>> {
-        let Some(text) = self.read(name, &format!("{version}.info"), LIST_LIMIT)? else {
-            return Ok(None);
-        };
-        Ok(parse_info(&text, version))
+        validate_version(version)?;
+        self.metadata.borrow_mut().remaining()?;
+        let key = (self.source.clone(), name.to_owned(), version.to_owned());
+        if let Some(info) = self.metadata.borrow().info.get(&key) {
+            return Ok(info.clone());
+        }
+        let info = self
+            .read(name, &format!("{version}.info"), LIST_LIMIT)?
+            .map(|text| {
+                parse_info(&text, version).ok_or_else(|| {
+                    fail(
+                        "E017",
+                        format!("invalid registry metadata for {name} {version}"),
+                    )
+                })
+            })
+            .transpose()?;
+        self.metadata.borrow_mut().info.insert(key, info.clone());
+        Ok(info)
     }
 
     /// The names in `name`'s namespace nearest to it (E003).
@@ -271,6 +419,60 @@ impl Index {
             .map(|(_, n)| format!("{ns}/{n}"))
             .collect()
     }
+}
+
+fn dotted_version(core: &str, min_components: usize) -> bool {
+    (min_components..=3).contains(&core.split('.').count())
+        && core.split('.').all(|p| {
+            !p.is_empty()
+                && p.bytes().all(|b| b.is_ascii_digit())
+                && (p.len() == 1 || !p.starts_with('0'))
+                && p.parse::<u64>().is_ok()
+        })
+}
+
+pub(crate) fn version_core(version: &str) -> &str {
+    version.split(['-', '+']).next().unwrap_or("")
+}
+
+pub(crate) fn is_prerelease(version: &str) -> bool {
+    version
+        .split('+')
+        .next()
+        .is_some_and(|core| core.contains('-'))
+}
+
+/// A complete published semver version (19.1, R643).
+fn published_version(version: &str) -> bool {
+    let (release, build) = version
+        .split_once('+')
+        .map_or((version, None), |(r, b)| (r, Some(b)));
+    let (core, pre) = release
+        .split_once('-')
+        .map_or((release, None), |(c, p)| (c, Some(p)));
+    let identifiers = |suffix: &str, prerelease: bool| {
+        suffix.split('.').all(|part| {
+            !part.is_empty()
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                && !(prerelease
+                    && part.len() > 1
+                    && part.starts_with('0')
+                    && part.bytes().all(|b| b.is_ascii_digit()))
+        })
+    };
+    dotted_version(core, 3)
+        && pre.is_none_or(|p| identifiers(p, true))
+        && build.is_none_or(|b| identifiers(b, false))
+}
+
+fn validate_version(version: &str) -> Result<(), Box<Diagnostic>> {
+    if published_version(version) {
+        return Ok(());
+    }
+    Err(fail(
+        "E017",
+        format!("invalid registry version {version:?}"),
+    ))
 }
 
 fn parse_info(text: &[u8], version: &str) -> Option<Info> {
@@ -350,13 +552,14 @@ fn epoch(t: &str) -> Option<i64> {
     let [y, m, d, h, mi, s] = n[..] else {
         return None;
     };
+    let [y, m, d, h, mi, s] = [y, m, d, h, mi, s].map(i128::from);
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
     let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
-    Some(days * 86400 + h * 3600 + mi * 60 + s)
+    i64::try_from(days * i128::from(DAY_SECONDS) + h * 3600 + mi * 60 + s).ok()
 }
 
 pub fn now() -> i64 {
@@ -368,7 +571,12 @@ pub fn now() -> i64 {
 /// Whether `version` satisfies the requirement text `want` (`1`, `1.4`, `1.4.2`): the same
 /// major (the minor in 0.y.z) and not below it.
 pub fn satisfies(version: &str, want: &str) -> bool {
-    crate::lock::identity("", version) == crate::lock::identity("", want)
+    if is_prerelease(version) || is_prerelease(want) {
+        return version == want && published_version(version);
+    }
+    (dotted_version(version, 1) || published_version(version))
+        && (dotted_version(want, 1) || published_version(want))
+        && crate::lock::identity("", version) == crate::lock::identity("", want)
         && parts(version) >= parts(want)
 }
 
@@ -385,7 +593,7 @@ pub fn reason_line(reason: &str) -> String {
 impl Index {
     /// Whether `info` is younger than the cool-off (19.4).
     pub fn cooling(&self, info: &Info, now: i64) -> bool {
-        info.published + self.cool_off > now
+        i128::from(info.published) + i128::from(self.cool_off) > i128::from(now)
     }
 }
 
@@ -401,7 +609,7 @@ pub fn candidates(
 ) -> Result<Vec<Info>, Box<Diagnostic>> {
     let mut out = Vec::new();
     for v in index.versions(name)?.iter().flatten() {
-        if !satisfies(v, want) || v.contains('-') {
+        if !satisfies(v, want) {
             continue;
         }
         let Some(i) = index.info(name, v)? else {
@@ -423,6 +631,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unsupported_cool_off_is_a_config_error_and_time_comparison_does_not_wrap() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".yan")).unwrap();
+        for days in [i64::MAX.to_string(), format!("{}0", i64::MAX), "-1".into()] {
+            std::fs::write(
+                dir.path().join(".yan/config.yag"),
+                format!("config: Config = Config(min_release_age={days})"),
+            )
+            .unwrap();
+            assert!(
+                matches!(Registries::load(dir.path()), Err(e) if e.code == "E018" && e.message.contains("min_release_age"))
+            );
+        }
+        let mut index = http_index("http://127.0.0.1");
+        index.cool_off = i64::MAX;
+        let mut info = parse_info(
+            br#"{"digest":"sha256:ab","publisher":"p","time":"2020-01-01T00:00:00Z"}"#,
+            "1.0.0",
+        )
+        .unwrap();
+        info.published = i64::MAX;
+        assert!(index.cooling(&info, i64::MAX));
+    }
+
+    #[test]
+    fn repeated_versions_use_one_metadata_lookup_and_limits_fail_loudly() {
+        let response = r#"{"digest":"sha256:ab","publisher":"p","time":"2020-01-01T00:00:00Z"}"#;
+        let index = http_index(&serve(vec![ok("1.0.0\n1.0.0\n1.0.0\n"), ok(response)]));
+        for _ in 0..2 {
+            let found = candidates(&index, "@a/b", "1", false, &[], now()).unwrap();
+            assert_eq!(found.len(), 1);
+        }
+        assert_eq!(index.metadata.borrow().requests, 2);
+        index.metadata.borrow_mut().requests = MAX_METADATA_REQUESTS;
+        assert!(
+            matches!(index.info("@a/b", "1.1.0"), Err(e) if e.message.contains("request limit"))
+        );
+        index.metadata.borrow_mut().deadline = Some(Instant::now());
+        assert!(matches!(index.info("@a/b", "1.1.0"), Err(e) if e.message.contains("time limit")));
+    }
+
+    #[test]
     fn epoch_matches_known_dates() {
         assert_eq!(epoch("1970-01-01T00:00:00Z"), Some(0));
         assert_eq!(epoch("2000-03-01T00:00:00Z"), Some(951_868_800));
@@ -435,6 +685,11 @@ mod tests {
         assert!(!satisfies("2.0.0", "1.4"));
         assert!(satisfies("0.3.2", "0.3.1"));
         assert!(!satisfies("0.4.0", "0.3.1"));
+        assert!(satisfies("1.4.2+local-build", "1.4.2"));
+        assert!(!satisfies("1.4.2-rc.1", "1.4"));
+        assert!(satisfies("1.4.2-rc.1", "1.4.2-rc.1"));
+        assert!(!published_version("1.04.2"));
+        assert!(!published_version("1.4.2-rc.01"));
     }
 
     #[test]
@@ -471,6 +726,7 @@ mod tests {
             source: base.into(),
             location: Location::Http(http_base(base).unwrap()),
             cool_off: 0,
+            metadata: Default::default(),
         }
     }
 
@@ -508,6 +764,9 @@ mod tests {
         assert!(http_base("http://127.0.0.1:8080").is_ok());
         assert!(http_base("http://[::1]:8080").is_ok());
         assert!(http_base("http://example.org").is_err());
+        assert!(http_base("https://user@example.org").is_err());
+        assert!(http_base("http://user@127.0.0.1").is_err());
+        assert!(http_base("http://127.0.0.1.example.org").is_err());
         assert!(http_base("ftp://example.org").is_err());
     }
 

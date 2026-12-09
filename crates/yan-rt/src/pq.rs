@@ -184,6 +184,8 @@ pub unsafe extern "C" fn yan_rt_heap_pushpop(
     x: *const u64,
     out: *mut u64,
 ) {
+    // SAFETY: the caller supplies a live list, whose slots may retain the pushed block.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: forwarded.
     unsafe {
         with(l, schema, |h| {

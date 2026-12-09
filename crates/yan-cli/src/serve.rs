@@ -55,7 +55,7 @@ impl Package {
             ));
         }
         let path = entry_module(&root)?;
-        let mut db = Database::new(false, false).tools();
+        let mut db = Database::new(false, false).tools().confined(&root);
         let module = crate::checked_or(&mut db, &path)
             .map_err(|e| match e {
                 Ok(diags) => diags

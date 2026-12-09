@@ -10,6 +10,8 @@
       return words.every((w) => text.includes(w));
     }).slice(0, 20);
     for (const e of found) {
+      // The generator supplies an encoded path relative to the current page.
+      if (!e.url.startsWith("./")) continue;
       const li = document.createElement("li");
       const a = document.createElement("a");
       a.href = e.url;

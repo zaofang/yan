@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 
 use yan_core::ast::{AttrArg, ConstVal};
 use yan_interp::Snap;
+use yan_rt::beneath::ArtifactKind;
+
+use crate::artifact;
 
 /// The directory of the snapshot files.
 pub const DIR: &str = "snapshots";
@@ -101,30 +104,15 @@ fn number(file: &str, test: &str) -> Option<usize> {
         .flatten()
 }
 
-fn read(p: &Path) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(p) {
-        Ok(t) => Ok(Some(t)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{}: {e}", p.display())),
-    }
-}
-
-/// The names of the files in `d`, none when it does not exist.
-fn names(d: &Path) -> Result<Vec<String>, String> {
-    let entries = match std::fs::read_dir(d) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", d.display())),
-    };
-    let mut out = Vec::new();
-    for e in entries {
-        let e = e.map_err(|e| format!("{}: {e}", d.display()))?;
-        if e.path().is_file() {
-            out.push(e.file_name().to_string_lossy().into_owned());
-        }
-    }
-    out.sort();
-    Ok(out)
+fn names(root: &Path, dir: &Path, kind: ArtifactKind) -> Result<Vec<String>, String> {
+    artifact::list(root, dir)?
+        .into_iter()
+        .filter(|(_, entry_kind)| *entry_kind == kind)
+        .map(|(name, _)| {
+            name.into_string()
+                .map_err(|name| format!("{}: non-UTF-8 snapshot name", dir.join(name).display()))
+        })
+        .collect()
 }
 
 /// Compares the snapshots `snaps` test `test` of `module` took with its stored files, writing
@@ -141,7 +129,7 @@ pub fn check(
     let mut taken = Vec::new();
     for (i, s) in snaps.iter().enumerate() {
         let name = format!("{test}.{}.{}", i + 1, if s.raw { "txt" } else { "yir" });
-        let stored = read(&d.join(&name))?;
+        let stored = artifact::read_text(root, &d.join(&name))?;
         let state = match &stored {
             Some(old) if *old == s.text => State::Same,
             Some(old) if s.raw => State::Changed(lines(old, &s.text)),
@@ -157,13 +145,13 @@ pub fn check(
         });
         taken.push(name);
     }
-    for name in names(&d)? {
+    for name in names(root, &d, ArtifactKind::File)? {
         if number(&name, test).is_some() && !taken.contains(&name) {
             out.push(Outcome {
                 path: rel(&name),
                 state: State::NotTaken,
                 text: None,
-                stored: read(&d.join(&name))?,
+                stored: artifact::read_text(root, &d.join(&name))?,
                 updated: false,
             });
         }
@@ -178,18 +166,18 @@ pub fn propose(root: &Path, module: &str, test: &str, outcomes: &[Outcome]) -> R
     for o in outcomes {
         if let (State::New | State::Changed(_), Some(text)) = (&o.state, &o.text) {
             let p = root.join(format!("{}.new", o.path));
-            crate::artifact::write(root, &p, text)?;
+            artifact::write(root, &p, text)?;
             written.push(format!("{}.new", o.path));
         }
     }
     let d = dir(root, module);
-    for name in names(&d)? {
+    for name in names(root, &d, ArtifactKind::File)? {
         let stale = name
             .strip_suffix(".new")
             .is_some_and(|f| number(f, test).is_some());
         if stale && !written.contains(&format!("{DIR}/{module}/{name}")) {
             let p = d.join(&name);
-            crate::artifact::remove(root, &p, false)?;
+            artifact::remove(root, &p, false)?;
         }
     }
     Ok(())
@@ -222,11 +210,11 @@ pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, Strin
     for o in outcomes.iter_mut().filter(|o| o.differs()) {
         let p = root.join(&o.path);
         match &o.text {
-            Some(text) => crate::artifact::write(root, &p, text)?,
-            None => crate::artifact::remove(root, &p, false)?,
+            Some(text) => artifact::write(root, &p, text)?,
+            None => artifact::remove(root, &p, false)?,
         }
         let new = root.join(format!("{}.new", o.path));
-        crate::artifact::remove(root, &new, true)?;
+        artifact::remove(root, &new, true)?;
         crate::patch::log_change(root, &p, o.stored.as_deref(), o.text.as_deref())?;
         o.updated = true;
         files.push(o.path.clone());
@@ -237,33 +225,17 @@ pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, Strin
 /// Every stored snapshot file under `root`, by its path there, with its hash (R300).
 pub fn files(root: &Path) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
-    for module in names_of_dirs(&root.join(DIR))? {
+    for module in names(root, &root.join(DIR), ArtifactKind::Directory)? {
         let d = root.join(DIR).join(&module);
-        for name in names(&d)? {
+        for name in names(root, &d, ArtifactKind::File)? {
             if name.ends_with(".yir") || name.ends_with(".txt") {
                 let p = d.join(&name);
-                let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                let bytes = artifact::read(root, &p)?
+                    .ok_or_else(|| format!("{}: snapshot disappeared", p.display()))?;
                 out.push((format!("{DIR}/{module}/{name}"), hash(&bytes)));
             }
         }
     }
-    Ok(out)
-}
-
-fn names_of_dirs(d: &Path) -> Result<Vec<String>, String> {
-    let entries = match std::fs::read_dir(d) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", d.display())),
-    };
-    let mut out = Vec::new();
-    for e in entries {
-        let e = e.map_err(|e| format!("{}: {e}", d.display()))?;
-        if e.path().is_dir() {
-            out.push(e.file_name().to_string_lossy().into_owned());
-        }
-    }
-    out.sort();
     Ok(out)
 }
 
@@ -397,6 +369,41 @@ fn diff(a: &ConstVal, b: &ConstVal, at: String, out: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn snapshot_reads_and_proposal_cleanup_refuse_symlinks() {
+        use std::{fs, os::unix::fs::symlink};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        let module = root.join("snapshots/m");
+        fs::create_dir_all(&module).unwrap();
+        let outside = tmp.path().join("outside");
+        fs::write(&outside, "keep").unwrap();
+
+        let stored = module.join("test_a.1.txt");
+        symlink(&outside, &stored).unwrap();
+        let snaps = [Snap {
+            text: "new".into(),
+            raw: true,
+        }];
+        assert!(check(&root, "m", "test_a", &snaps).is_err());
+        assert!(files(&root).is_err());
+        fs::remove_file(&stored).unwrap();
+
+        let proposal = module.join("test_a.1.txt.new");
+        symlink(&outside, &proposal).unwrap();
+        assert!(propose(&root, "m", "test_a", &[]).is_err());
+        assert!(proposal.is_symlink());
+        fs::remove_dir_all(&module).unwrap();
+
+        symlink(tmp.path(), &module).unwrap();
+        assert!(check(&root, "m", "test_a", &[]).is_err());
+        assert!(propose(&root, "m", "test_a", &[]).is_err());
+        assert!(files(&root).is_err());
+        assert_eq!(fs::read_to_string(outside).unwrap(), "keep");
+    }
 
     #[test]
     fn diffs_report_changed_field_paths() {

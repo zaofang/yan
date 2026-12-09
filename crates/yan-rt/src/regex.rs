@@ -112,14 +112,41 @@ pub fn sub(re: &Regex, repl: &str, s: &str) -> String {
     re.replace_all(s, replacement(repl).as_str()).into_owned()
 }
 
-/// The char offset of byte offset `byte` in `s`.
-pub fn chars(s: &str, byte: usize) -> usize {
-    s[..byte].chars().count()
+/// Converts nondecreasing byte offsets to character offsets in a single pass.
+pub struct CharOffsets<'a> {
+    subject: &'a str,
+    byte: usize,
+    chars: usize,
+}
+
+impl<'a> CharOffsets<'a> {
+    pub fn new(subject: &'a str) -> Self {
+        Self {
+            subject,
+            byte: 0,
+            chars: 0,
+        }
+    }
+
+    pub fn at(&mut self, byte: usize) -> usize {
+        self.chars += self.subject[self.byte..byte].chars().count();
+        self.byte = byte;
+        self.chars
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advances_over_unicode_gaps_and_empty_matches() {
+        let mut offsets = CharOffsets::new("aé🦀z");
+        assert_eq!(
+            [0, 1, 3, 3, 7, 8].map(|b| offsets.at(b)),
+            [0, 1, 2, 2, 3, 4]
+        );
+    }
 
     #[test]
     fn rejects_what_linear_time_cannot_do() {

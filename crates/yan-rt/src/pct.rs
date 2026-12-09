@@ -10,8 +10,24 @@ pub struct Pct {
     step: u64,
 }
 
+/// Bound memory and per-step work for the change-point schedule.
+const MAX_DEPTH: i64 = 1024;
+
 impl Pct {
-    pub fn new(seed: u64, depth: i64, steps: i64) -> Pct {
+    pub fn validate(depth: i64, steps: i64) -> Result<(), String> {
+        if depth < 1 || steps < 1 {
+            Err(crate::panic_text::describe("contract.pct_args", &[]).1)
+        } else if depth > MAX_DEPTH {
+            Err(format!(
+                "PCT depth exceeds the scheduler budget (maximum {MAX_DEPTH})"
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn new(seed: u64, depth: i64, steps: i64) -> Result<Pct, String> {
+        Self::validate(depth, steps)?;
         let mut p = Pct {
             state: seed,
             depth,
@@ -22,7 +38,7 @@ impl Pct {
             let at = 1 + p.next() % steps as u64;
             p.changes.push(at);
         }
-        p
+        Ok(p)
     }
 
     /// SplitMix64.
@@ -67,9 +83,15 @@ mod tests {
     use super::Pct;
 
     fn run(seed: u64) -> Vec<Option<usize>> {
-        let mut p = Pct::new(seed, 3, 8);
+        let mut p = Pct::new(seed, 3, 8).unwrap();
         let mut prios = p.priorities(3);
         (0..8).map(|_| p.pick(&mut prios, &[true; 3])).collect()
+    }
+
+    #[test]
+    fn limits_change_point_storage() {
+        assert!(Pct::new(1, super::MAX_DEPTH, 10).is_ok());
+        assert!(Pct::new(1, super::MAX_DEPTH + 1, 10).is_err());
     }
 
     #[test]
@@ -80,7 +102,7 @@ mod tests {
 
     #[test]
     fn priorities_are_distinct_and_above_changes() {
-        let mut p = Pct::new(1, 4, 10);
+        let mut p = Pct::new(1, 4, 10).unwrap();
         let mut ps = p.priorities(5);
         ps.sort();
         assert_eq!(ps, vec![4, 5, 6, 7, 8]);
@@ -89,7 +111,7 @@ mod tests {
 
     #[test]
     fn nothing_runnable_picks_nothing() {
-        let mut p = Pct::new(1, 2, 10);
+        let mut p = Pct::new(1, 2, 10).unwrap();
         assert_eq!(p.pick(&mut [2, 3], &[false, false]), None);
     }
 }

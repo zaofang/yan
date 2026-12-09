@@ -20,7 +20,8 @@ mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
 pub use lower::refusal::{Refusal, lower_located};
-pub use lower::{Shape, layout_of, lower, lower_reporting};
+pub use lower::shape::layout_of;
+pub use lower::{Shape, lower, lower_reporting};
 pub use parse::ParseError;
 pub use pool::Inline;
 pub use text::VERSION as TEXT_VERSION;
@@ -790,6 +791,8 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
+    /// `(words, drop thunk) -> Ptr`: an owned closure environment.
+    ClosureAlloc,
     /// `(Str)`: free the block; a literal's block is left alone.
     StrFree,
     /// `(List)`: free the block, not its elements.

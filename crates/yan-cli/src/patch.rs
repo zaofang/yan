@@ -38,7 +38,7 @@ pub fn apply_file(
         Ops::Json(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", patch.display()))?)
     } else {
         let target = match module {
-            Some(m) => module_path(dir, m)?,
+            Some(m) => module_name_path(dir, m)?,
             None => plain_target(patch, dir)?,
         };
         Ops::Plain(target, text)
@@ -50,9 +50,16 @@ pub fn apply_file(
     Ok(r)
 }
 
-/// The file of `module` under `dir`. A module name is dotted identifiers, and the file must
-/// resolve beneath `dir` after symlinks, so a name never reaches a file outside the root (21.4).
+/// Validate that an existing module is a regular file beneath the root (21.4).
 pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
+    let path = module_name_path(dir, module)?;
+    let rel = relative(dir, &path)?;
+    yan_rt::beneath::open_regular(dir, rel).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// The relative name of a module, as a path rooted at `dir`.
+pub(crate) fn module_name_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
     let ident = |s: &str| {
         s.chars()
             .next()
@@ -62,13 +69,40 @@ pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
     if !module.split('.').all(ident) {
         return Err(format!("`{module}` is not a module name"));
     }
-    let path = dir.join(format!("{}.yag", module.replace('.', "/")));
+    Ok(dir.join(format!("{}.yag", module.replace('.', "/"))))
+}
+
+// Agent creation and spec checks can name a module that is not on disk yet.
+pub(crate) fn module_create_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
+    let path = module_name_path(dir, module)?;
     if let (Ok(root), Ok(real)) = (dir.canonicalize(), path.canonicalize())
         && !real.starts_with(&root)
     {
         return Err(format!("`{module}` resolves outside {}", dir.display()));
     }
     Ok(path)
+}
+
+/// Writes the agent's accepted module, validating the existing parent at the point of creation.
+pub(crate) fn write_agent_module(root: &Path, path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+
+    yan_rt::beneath::open_output(root, relative(root, path)?, false, false)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
+    path.strip_prefix(root)
+        .map_err(|_| format!("{} is outside {}", path.display(), root.display()))
+}
+
+pub(crate) const MODULE_BYTES: u64 = 4 << 20;
+
+pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String, String> {
+    let raw = yan_rt::beneath::read_regular(root, relative(root, path)?, limit)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    String::from_utf8(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Writes an applied patch and appends it to the oplog (18.3 rule 7).
@@ -85,14 +119,14 @@ pub fn plan(
     diagnose: Diagnose,
 ) -> Result<Result<Applied, Refusal>, String> {
     let target = match &ops {
-        Ops::Json(v) => module_path(
+        Ops::Json(v) => module_name_path(
             dir,
             v["module"].as_str().ok_or("the patch has no `module`")?,
         )?,
         Ops::Plain(t, _) => t.clone(),
     };
     let file = target.display().to_string();
-    let before = read(&target)?;
+    let before = read_module(dir, &target, MODULE_BYTES)?;
     let m = parse(&file, &before)?;
     let refuse = |code: &str, at: Span, msg: String| {
         Ok(Err(vec![Diagnostic::error(code, &file, at, "", msg)]))
@@ -453,7 +487,7 @@ fn contract_scopes(stmts: &mut Vec<Stmt>, names: &mut HashSet<String>) {
             K::Match { cases, .. } => {
                 let mut has = false;
                 for c in cases {
-                    has |= nested(&mut c.body.stmts);
+                    has |= nested(&mut c.body_mut().stmts);
                 }
                 has
             }
@@ -572,20 +606,11 @@ pub fn log_change(
     );
     op.created = before.is_none();
     op.deleted = after.is_none();
-    crate::artifact::append(dir, &dir.join(OPLOG), &format!("{}\n", op.json()))
+    append(dir, &op)
 }
 
 fn append(dir: &Path, op: &Op) -> Result<(), String> {
-    use std::io::Write;
-    let log = dir.join(OPLOG);
-    std::fs::create_dir_all(log.parent().expect("the log has a directory"))
-        .map_err(|e| format!("{}: {e}", log.display()))?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-        .and_then(|mut f| writeln!(f, "{}", op.json()))
-        .map_err(|e| format!("oplog: {e}"))
+    crate::artifact::append(dir, &dir.join(OPLOG), &format!("{}\n", op.json()))
 }
 
 /// One logged operation.
@@ -644,10 +669,8 @@ fn text_hash(text: &str) -> String {
 /// The logged operations under `dir`, oldest first.
 pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
     let path = dir.join(OPLOG);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+    let Some(text) = crate::artifact::read_text(dir, &path)? else {
+        return Ok(Vec::new());
     };
     text.lines()
         .map(|l| {
@@ -669,6 +692,40 @@ pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
         .collect()
 }
 
+/// Existing records contain the displayed target path. Accept an absolute target under the
+/// selected project, a target prefixed by the original relative project path, or a bare path
+/// relative to the selected project. Never resolve an untrusted component through the filesystem.
+fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a Path, String> {
+    use std::path::Component;
+
+    let invalid = || {
+        format!(
+            "{}: unsupported undo destination for {}",
+            recorded.display(),
+            dir.display()
+        )
+    };
+    if recorded.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid());
+    }
+    let relative = if recorded.is_absolute() {
+        recorded.strip_prefix(absolute).map_err(|_| invalid())?
+    } else {
+        let recorded = recorded.strip_prefix(".").unwrap_or(recorded);
+        let dir = dir.strip_prefix(".").unwrap_or(dir);
+        recorded.strip_prefix(dir).unwrap_or(recorded)
+    };
+    if relative.as_os_str().is_empty()
+        || relative == Path::new(OPLOG)
+        || relative
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(invalid());
+    }
+    Ok(relative)
+}
+
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
 /// nothing, when a file no longer holds what the operation wrote.
 pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
@@ -677,13 +734,13 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         return Err(format!("cannot undo {n}: the log holds {}", ops.len()));
     }
     let undone = ops.split_off(ops.len() - n);
+    let absolute = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut state: Vec<(PathBuf, Option<String>)> = Vec::new();
     for op in undone.iter().rev() {
-        let path = PathBuf::from(&op.file);
+        let path = dir.join(undo_path(dir, &absolute, Path::new(&op.file))?);
         let now = match state.iter().find(|(p, _)| *p == path) {
             Some((_, t)) => t.clone(),
-            None if !path.exists() => None,
-            None => Some(read(&path)?),
+            None => crate::artifact::read_text(dir, &path)?,
         };
         if now.as_deref() != op.is() {
             return Err(format!("{}: changed since the operation", op.file));
@@ -692,25 +749,36 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         state.push((path, op.was().map(str::to_owned)));
     }
     for (path, text) in &state {
-        let err = |e: std::io::Error| format!("{}: {e}", path.display());
         match text {
-            Some(text) => {
-                if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(d).map_err(err)?;
-                }
-                std::fs::write(path, text).map_err(err)?;
-            }
-            None if path.exists() => std::fs::remove_file(path).map_err(err)?,
-            None => {}
+            Some(text) => crate::artifact::write(dir, path, text)?,
+            None => crate::artifact::remove(dir, path, true)?,
         }
     }
     let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
-    std::fs::write(dir.join(OPLOG), kept).map_err(|e| format!("oplog: {e}"))?;
+    crate::artifact::write(dir, &dir.join(OPLOG), &kept)?;
     Ok(undone)
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn agent_module_creation_checks_the_parent_of_a_missing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let outside = temp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("linked")).unwrap();
+        let path = super::module_create_path(&root, "linked.m").unwrap();
+        assert!(super::write_agent_module(&root, &path, "new").is_err());
+        assert!(!outside.join("m.yag").exists());
+        std::fs::create_dir(root.join("real")).unwrap();
+        let path = super::module_create_path(&root, "real.m").unwrap();
+        super::write_agent_module(&root, &path, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "new");
+    }
+
     use super::*;
 
     /// The P006 refusal message of applying `patch` to a module holding `before`, if any.
@@ -747,6 +815,41 @@ mod tests {
 
     const SPEC: &str =
         "def dedup(xs: list[int]) -> list[int]:\n    ex len(dedup([1, 1])) == 1\n    ...\n";
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_refuses_unsafe_paths_before_reverting_any_operation() {
+        use std::{fs, os::unix::fs::symlink};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("local"), "after").unwrap();
+        symlink(tmp.path(), root.join("linked")).unwrap();
+        symlink(tmp.path().join("missing"), root.join("dangling")).unwrap();
+
+        for path in [
+            root.join("linked/missing"),
+            root.join("dangling"),
+            root.join("../missing"),
+            tmp.path().join("missing"),
+        ] {
+            let mut refused = Op::edit(path.to_str().unwrap(), "before", "");
+            refused.deleted = true;
+            let valid = Op::edit("local", "before", "after");
+            let history = format!("{}\n{}\n", refused.json(), valid.json());
+            crate::artifact::write(&root, &root.join(OPLOG), &history).unwrap();
+            assert!(undo(&root, 2).is_err(), "{}", path.display());
+            assert_eq!(fs::read_to_string(root.join("local")).unwrap(), "after");
+            assert_eq!(fs::read_to_string(root.join(OPLOG)).unwrap(), history);
+            assert!(!tmp.path().join("missing").exists());
+        }
+
+        let dest = root.join("sub/restored");
+        log_change(&root, &dest, Some("before"), None).unwrap();
+        undo(&root, 1).unwrap();
+        assert_eq!(fs::read_to_string(dest).unwrap(), "before");
+    }
 
     #[test]
     fn parsed_function_and_loop_contracts_stay_in_their_scopes() {

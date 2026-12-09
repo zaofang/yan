@@ -51,13 +51,13 @@ pub fn last_code() -> i32 {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn errno_slot() -> *mut i32 {
+pub(crate) fn errno_slot() -> *mut i32 {
     // SAFETY: returns the calling thread's `errno`.
     unsafe { libc::__errno_location() }
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
-fn errno_slot() -> *mut i32 {
+pub(crate) fn errno_slot() -> *mut i32 {
     // SAFETY: as above.
     unsafe { libc::__error() }
 }

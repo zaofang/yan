@@ -112,8 +112,11 @@ pub fn test_prop(
     cases: u32,
     replay: &[Vec<u64>],
 ) -> Prop {
-    on_test_thread(|| Runner::new(m, f, limits, spent, sim).run(out, seed, cases, replay))
-        .unwrap_or_else(Prop::crashed)
+    on_test_thread(|| match Runner::new(m, f, limits, spent, sim) {
+        Ok(mut runner) => runner.run(out, seed, cases, replay),
+        Err(e) => Prop::unsupported(e.to_string(), 0),
+    })
+    .unwrap_or_else(Prop::crashed)
 }
 
 /// Run `f` on a thread of its own with a deep stack, as every property test case runs; `None`
@@ -134,6 +137,12 @@ pub(crate) fn on_test_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T>
 }
 
 impl Prop {
+    pub(crate) fn limited(limit: &'static str, cases: u32) -> Prop {
+        let mut result = Self::unsupported(String::new(), cases);
+        result.result = Err(Stop::Limit(limit));
+        result
+    }
+
     /// The interpreter itself crashed running the test.
     pub(crate) fn crashed() -> Prop {
         Prop::unsupported("the interpreter crashed".into(), 0)
@@ -163,6 +172,7 @@ pub(crate) enum Outcome {
     Fail(String),
     Discard,
     Unsupported(String),
+    Limit(&'static str),
 }
 
 pub(crate) struct Runner<'m, 's> {
@@ -170,6 +180,8 @@ pub(crate) struct Runner<'m, 's> {
     f: &'m str,
     program: compile::Program,
     limits: Limits,
+    heap_base: usize,
+    exhausted: Option<&'static str>,
     spent: &'s mut u64,
     sim: Option<i128>,
     /// The `target` score of the last case run, if it called `target`.
@@ -189,17 +201,19 @@ impl<'m, 's> Runner<'m, 's> {
         limits: Limits,
         spent: &'s mut u64,
         sim: Option<i128>,
-    ) -> Self {
-        Runner {
+    ) -> Result<Self, yan_core::hash::NestingLimit> {
+        Ok(Runner {
             m,
             f,
-            program: compile::compile(m),
+            program: compile::compile(m)?,
             limits,
+            heap_base: yan_rt::heap::live(),
+            exhausted: None,
             spent,
             sim,
             score: None,
             bounds: Vec::new(),
-        }
+        })
     }
 
     fn run(
@@ -217,6 +231,7 @@ impl<'m, 's> Runner<'m, 's> {
                     failing = Some((k, drawn));
                     break;
                 }
+                (Outcome::Limit(l), _) => return Prop::limited(l, 0),
                 (Outcome::Pass, drawn) => self.keep_best(&mut best, drawn),
                 _ => {}
             }
@@ -240,12 +255,16 @@ impl<'m, 's> Runner<'m, 's> {
                     }
                 }
                 (Outcome::Unsupported(what), _) => return Prop::unsupported(what, ran),
+                (Outcome::Limit(l), _) => return Prop::limited(l, ran),
             }
         }
         if failing.is_none()
             && let Some(b) = best.as_mut()
         {
             failing = self.optimise(b, &mut ran, cases);
+        }
+        if let Some(l) = self.exhausted {
+            return Prop::limited(l, ran);
         }
         match failing {
             Some((kind, drawn)) => self.minimize(out, &kind, drawn, ran),
@@ -265,10 +284,14 @@ impl<'m, 's> Runner<'m, 's> {
         ran: u32,
     ) -> Prop {
         let least = shrink(drawn, |c| match self.case(c, None, &mut Vec::new()) {
-            (Outcome::Fail(k), d) if k == kind => Some(d),
-            _ => None,
+            (Outcome::Fail(k), d) if k == kind => Ok(Some(d)),
+            (Outcome::Limit(l), _) => Err(l),
+            _ => Ok(None),
         });
-        self.report(out, least, ran, false, Vec::new())
+        match least {
+            Ok(least) => self.report(out, least, ran, false, Vec::new()),
+            Err(l) => Prop::limited(l, ran),
+        }
     }
 
     fn keep_best(&self, best: &mut Best, drawn: Vec<u64>) {
@@ -296,7 +319,7 @@ impl<'m, 's> Runner<'m, 's> {
                 for up in [true, false] {
                     let base = best.1.clone();
                     find_integer(|k| {
-                        if failing.is_some() || *ran >= cases {
+                        if failing.is_some() || self.exhausted.is_some() || *ran >= cases {
                             return false;
                         }
                         let moved = if up {
@@ -326,7 +349,7 @@ impl<'m, 's> Runner<'m, 's> {
                 }
                 i += 1;
             }
-            if failing.is_some() || *ran >= cases || best.0 <= before {
+            if failing.is_some() || self.exhausted.is_some() || *ran >= cases || best.0 <= before {
                 return failing;
             }
         }
@@ -353,12 +376,16 @@ impl<'m, 's> Runner<'m, 's> {
                 (r, fault::take_fired())
             }
             Ok(None) => (Ok(true), Vec::new()),
-            Err(what) => (super::unsupported(what), Vec::new()),
+            Err(e) => (Err(e), Vec::new()),
         };
         let _ = out.write_all(&buf);
         let failed = !matches!(result, Ok(true));
         Prop {
-            result: if gave_up { Ok(false) } else { result },
+            result: if gave_up && !matches!(result, Err(Stop::Limit(_))) {
+                Ok(false)
+            } else {
+                result
+            },
             fired,
             args: if failed { args } else { Vec::new() },
             choices: if failed { choices } else { Vec::new() },
@@ -378,7 +405,12 @@ impl<'m, 's> Runner<'m, 's> {
         let (vals, drawn) = match self.generate(prefix, rng, args) {
             Ok(Some(v)) => v,
             Ok(None) => return (Outcome::Discard, Vec::new()),
-            Err(what) => return (Outcome::Unsupported(what), Vec::new()),
+            Err(Stop::Limit(l)) => {
+                self.exhausted = Some(l);
+                return (Outcome::Limit(l), Vec::new());
+            }
+            Err(Stop::Unsupported(what)) => return (Outcome::Unsupported(what), Vec::new()),
+            Err(e) => return (Outcome::Unsupported(format!("{e:?}")), Vec::new()),
         };
         fault::begin(self.sim);
         let r = self.call(vals, &mut Vec::new());
@@ -394,7 +426,10 @@ impl<'m, 's> Runner<'m, 's> {
                 p.message.split(':').next().unwrap_or("")
             )),
             Err(Stop::Panic(p)) => Outcome::Fail(p.kind),
-            Err(Stop::Limit(l)) => Outcome::Fail(format!("limit {l}")),
+            Err(Stop::Limit(l)) => {
+                self.exhausted = Some(l);
+                Outcome::Limit(l)
+            }
             Err(Stop::Unsupported(what)) => Outcome::Unsupported(what),
         };
         (o, drawn)
@@ -407,7 +442,8 @@ impl<'m, 's> Runner<'m, 's> {
         prefix: &[u64],
         rng: Option<ChaCha8>,
         args: &mut Vec<String>,
-    ) -> Result<Option<Drawn>, String> {
+    ) -> R<Option<Drawn>> {
+        self.charge()?;
         let def = self
             .m
             .items
@@ -417,9 +453,10 @@ impl<'m, 's> Runner<'m, 's> {
                 ItemKind::Fn(d) if d.path.join(".") == self.f => Some(d),
                 _ => None,
             })
-            .ok_or_else(|| format!("no `fn {}` in the module", self.f))?;
+            .ok_or_else(|| Stop::Unsupported(format!("no `fn {}` in the module", self.f)))?;
         let mut g = Gen {
             m: self.m,
+            meter: &mut || self.charge(),
             src: Source {
                 prefix,
                 rng,
@@ -437,11 +474,39 @@ impl<'m, 's> Runner<'m, 's> {
                 vals.push(v);
             }
         }
-        self.bounds = g.src.bounds;
-        Ok((!g.src.overrun).then_some((vals, g.src.drawn)))
+        let Source {
+            bounds,
+            drawn,
+            overrun,
+            ..
+        } = g.src;
+        self.bounds = bounds;
+        Ok((!overrun).then_some((vals, drawn)))
+    }
+
+    fn charge(&mut self) -> R<()> {
+        if let Some(l) = self.exhausted {
+            return Err(Stop::Limit(l));
+        }
+        self.limits.check_time()?;
+        if yan_rt::heap::live().saturating_sub(self.heap_base) > self.limits.heap {
+            return Err(Stop::Limit("heap"));
+        }
+        self.limits.steps = self
+            .limits
+            .steps
+            .checked_sub(1)
+            .ok_or(Stop::Limit("steps"))?;
+        *self.spent += 1;
+        Ok(())
     }
 
     fn call(&mut self, vals: Vec<Value>, out: &mut Vec<u8>) -> R<bool> {
+        let mut used = 0;
+        let limits = Limits {
+            heap: self.limits.remaining_heap(self.heap_base),
+            ..self.limits
+        };
         IN_CASE.set(true);
         DISCARDED.set(false);
         SCORE.set(None);
@@ -450,14 +515,16 @@ impl<'m, 's> Runner<'m, 's> {
             self.program.clone(),
             self.f,
             out,
-            Some(self.limits),
+            Some(limits),
             Vec::new(),
-            self.spent,
+            &mut used,
             Mode::Args(vals),
             &mut None,
         )
         .map(|r| r.is_ok());
         IN_CASE.set(false);
+        *self.spent += used;
+        self.limits.steps = self.limits.steps.saturating_sub(used);
         r
     }
 }
@@ -492,20 +559,23 @@ fn find_integer(mut f: impl FnMut(u64) -> bool) -> u64 {
 /// The sequence `test` still fails on that is smallest in shortlex order among those reached by
 /// deleting blocks, zeroing blocks and lowering single choices. `test` returns the choices the
 /// candidate actually drew when it fails the same way.
-fn shrink(mut best: Vec<u64>, mut test: impl FnMut(&[u64]) -> Option<Vec<u64>>) -> Vec<u64> {
+fn shrink(
+    mut best: Vec<u64>,
+    mut test: impl FnMut(&[u64]) -> Result<Option<Vec<u64>>, &'static str>,
+) -> Result<Vec<u64>, &'static str> {
     let mut budget = MAX_SHRINKS;
-    let mut try_ = |best: &mut Vec<u64>, c: &[u64]| -> bool {
+    let mut try_ = |best: &mut Vec<u64>, c: &[u64]| -> Result<bool, &'static str> {
         if budget == 0 || !shortlex_lt(c, best) {
-            return false;
+            return Ok(false);
         }
         budget -= 1;
-        match test(c) {
+        Ok(match test(c)? {
             Some(d) if shortlex_lt(&d, best) => {
                 *best = d;
                 true
             }
             _ => false,
-        }
+        })
     };
     loop {
         let before = best.clone();
@@ -514,7 +584,7 @@ fn shrink(mut best: Vec<u64>, mut test: impl FnMut(&[u64]) -> Option<Vec<u64>>) 
             while i + k <= best.len() {
                 let mut c = best.clone();
                 c.drain(i..i + k);
-                if !try_(&mut best, &c) {
+                if !try_(&mut best, &c)? {
                     i += 1;
                 }
             }
@@ -524,7 +594,7 @@ fn shrink(mut best: Vec<u64>, mut test: impl FnMut(&[u64]) -> Option<Vec<u64>>) 
             while i + k <= best.len() {
                 let mut c = best.clone();
                 c[i..i + k].fill(0);
-                try_(&mut best, &c);
+                try_(&mut best, &c)?;
                 i += 1;
             }
         }
@@ -536,7 +606,7 @@ fn shrink(mut best: Vec<u64>, mut test: impl FnMut(&[u64]) -> Option<Vec<u64>>) 
                 let mid = lo + (hi - lo) / 2;
                 let mut c = best.clone();
                 c[i] = mid;
-                if try_(&mut best, &c) {
+                if try_(&mut best, &c)? {
                     hi = best.get(i).copied().unwrap_or(0).min(mid);
                 } else {
                     lo = mid + 1;
@@ -547,19 +617,32 @@ fn shrink(mut best: Vec<u64>, mut test: impl FnMut(&[u64]) -> Option<Vec<u64>>) 
             // fail, as Hypothesis's integer shrinker does.
             for k in [2, 1] {
                 let Some(&base) = best.get(i) else { break };
+                let mut stopped = None;
                 find_integer(|n| {
+                    if stopped.is_some() {
+                        return false;
+                    }
                     let Some(v) = n.checked_mul(k).and_then(|d| base.checked_sub(d)) else {
                         return false;
                     };
                     let mut c = best.clone();
                     c[i] = v;
-                    try_(&mut best, &c)
+                    match try_(&mut best, &c) {
+                        Ok(accepted) => accepted,
+                        Err(l) => {
+                            stopped = Some(l);
+                            false
+                        }
+                    }
                 });
+                if let Some(l) = stopped {
+                    return Err(l);
+                }
             }
             i += 1;
         }
         if best == before {
-            return best;
+            return Ok(best);
         }
     }
 }
@@ -639,7 +722,8 @@ fn uniform(g: &mut ChaCha8, n: u64) -> u64 {
 
 /// The derived `Arbitrary` of every type (R301): smaller choices give simpler values, so the
 /// shrinker reaches zero, `False`, empty and the first variant.
-struct Gen<'m, 'p> {
+struct Gen<'m, 'p, 'b> {
+    meter: &'b mut dyn FnMut() -> R<()>,
     m: &'m Module,
     src: Source<'p>,
 }
@@ -648,9 +732,10 @@ struct Gen<'m, 'p> {
 const ASCII: &[u8] = b"a0bcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789 \
     !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\n\t\0";
 
-impl Gen<'_, '_> {
-    fn value(&mut self, t: &Type, depth: u32) -> Result<Value, String> {
-        let no = || format!("no generator for `{}` yet", yan_core::type_text(t));
+impl Gen<'_, '_, '_> {
+    fn value(&mut self, t: &Type, depth: u32) -> R<Value> {
+        (self.meter)()?;
+        let no = || Stop::Unsupported(format!("no generator for `{}` yet", yan_core::type_text(t)));
         let Type::Named(n) = t else {
             return match t {
                 Type::Tuple(ts) => Ok(Value::Tuple(
@@ -747,12 +832,7 @@ impl Gen<'_, '_> {
     }
 
     /// A record or sum of the module, or `None` when `path` names neither.
-    fn data(
-        &mut self,
-        path: &[String],
-        args: &[TArg],
-        depth: u32,
-    ) -> Option<Result<Value, String>> {
+    fn data(&mut self, path: &[String], args: &[TArg], depth: u32) -> Option<R<Value>> {
         let item = self.m.items.iter().find_map(|i| match &i.kind {
             ItemKind::Record(r) if r.path == path => Some(&i.kind),
             ItemKind::Sum(s) if s.path == path => Some(&i.kind),
@@ -765,7 +845,7 @@ impl Gen<'_, '_> {
                     let t = yan_core::subst::apply(&f.ty, ps, args);
                     Ok((f.name.as_str().into(), g.value(&t, depth + 1)?))
                 })
-                .collect::<Result<Vec<_>, String>>()
+                .collect::<R<Vec<_>>>()
         };
         Some(match item {
             ItemKind::Record(r) => fields(self, &r.fields, &r.tparams).map(|fields| Value::Data {
@@ -801,14 +881,11 @@ impl Gen<'_, '_> {
     }
 
     /// Elements while a continue choice is nonzero: zeroing one ends the collection there.
-    fn elems<T>(
-        &mut self,
-        depth: u32,
-        mut one: impl FnMut(&mut Self, u32) -> Result<T, String>,
-    ) -> Result<Vec<T>, String> {
+    fn elems<T>(&mut self, depth: u32, mut one: impl FnMut(&mut Self, u32) -> R<T>) -> R<Vec<T>> {
         let more = if depth >= MAX_DEPTH { 1 } else { 7 };
         let mut out = Vec::new();
         while out.len() < MAX_LEN && !self.src.overrun && self.src.draw(more) != 0 {
+            (self.meter)()?;
             out.push(one(self, depth + 1)?);
         }
         Ok(out)
@@ -886,7 +963,10 @@ mod tests {
     fn shrinking_deletes_and_lowers_choices_while_the_failure_holds() {
         // Fails when some choice is at least 5 and there are at least two choices.
         let fails = |c: &[u64]| (c.len() >= 2 && c.iter().any(|&x| x >= 5)).then(|| c.to_vec());
-        assert_eq!(shrink(vec![9, 3, 70, 0, 8], fails), [0, 5]);
+        assert_eq!(
+            shrink(vec![9, 3, 70, 0, 8], |c| Ok(fails(c))).unwrap(),
+            [0, 5]
+        );
     }
 
     #[test]
@@ -897,6 +977,27 @@ mod tests {
                 .is_some_and(|&x| x % 2 == 0 && x >= 10)
                 .then(|| c.to_vec())
         };
-        assert_eq!(shrink(vec![1594], fails), [10]);
+        assert_eq!(shrink(vec![1594], |c| Ok(fails(c))).unwrap(), [10]);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn property_cases_draw_from_one_step_allowance() {
+    let m = crate::selftest::checked_module("fn check() -> Unit {\n ret ()\n}\n");
+    let mut spent = 0;
+    let mut runner = Runner::new(
+        &m,
+        "check",
+        Limits {
+            steps: 1,
+            ..Limits::default()
+        },
+        &mut spent,
+        None,
+    )
+    .expect("module within the nesting limit");
+    assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Pass);
+    assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("steps"));
+    assert_eq!(spent, 1);
 }

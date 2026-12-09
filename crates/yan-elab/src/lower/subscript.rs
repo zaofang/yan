@@ -149,7 +149,7 @@ fn blocks_mut(s: &mut j::Stmt) -> Vec<&mut Vec<j::Stmt>> {
             .map(|(_, b)| &mut b.stmts)
             .chain(els.iter_mut().map(|b| &mut b.stmts))
             .collect(),
-        K::Match { cases, .. } => cases.iter_mut().map(|c| &mut c.body.stmts).collect(),
+        K::Match { cases, .. } => cases.iter_mut().map(|c| &mut c.body_mut().stmts).collect(),
         K::While { body, .. } | K::For { body, .. } => vec![body],
         _ => Vec::new(),
     }

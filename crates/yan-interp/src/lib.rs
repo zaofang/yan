@@ -93,6 +93,7 @@ mod sync;
 mod time;
 mod toolchain;
 mod tracewire;
+mod value_storage;
 mod vm;
 mod widen;
 
@@ -195,15 +196,31 @@ pub(crate) enum Value {
 }
 
 /// Held by the arena value alone: dropping it marks the arena dead for every `Ref` into it.
-#[derive(Debug, PartialEq)]
 pub(crate) struct ArenaToken {
     id: usize,
     dead: Rc<Cell<bool>>,
+    reclaim: Rc<std::cell::RefCell<Vec<usize>>>,
+}
+
+impl std::fmt::Debug for ArenaToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArenaToken")
+            .field("id", &self.id)
+            .field("dead", &self.dead)
+            .finish()
+    }
+}
+
+impl PartialEq for ArenaToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.dead == other.dead
+    }
 }
 
 impl Drop for ArenaToken {
     fn drop(&mut self) {
         self.dead.set(true);
+        self.reclaim.borrow_mut().push(self.id);
     }
 }
 
@@ -291,15 +308,47 @@ pub enum Stop {
 /// The panic kind the elaborator reports as E268 for a stage-0 foreign call.
 pub const STAGE0_EXTERN: &str = "stage0_extern";
 
+/// Allocator for hosts that run metered interpreter evaluations.
+pub use yan_rt::heap::Counting as MeteredAllocator;
+
 /// Budgets (10.4, R487, R676): call depth, steps counted as executed calls and loop
 /// iterations, bytes allocated above what the process held at the start (counted only under
 /// [`yan_rt::heap::Counting`]), and a wall-clock deadline.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub depth: usize,
     pub steps: u64,
     pub heap: usize,
     pub deadline: Option<std::time::Instant>,
+}
+
+impl Limits {
+    /// The deterministic budgets for compile-time evaluation (10.4).
+    pub fn stage0() -> Self {
+        Self {
+            heap: 1 << 30,
+            ..Self::default()
+        }
+    }
+
+    fn remaining_heap(self, base: usize) -> usize {
+        self.heap
+            .saturating_sub(yan_rt::heap::live().saturating_sub(base))
+    }
+
+    fn check_time(self) -> R<()> {
+        if self
+            .deadline
+            .is_some_and(|d| std::time::Instant::now() >= d)
+        {
+            return Err(Stop::Limit("time"));
+        }
+        Ok(())
+    }
+}
+
+fn allocation(count: usize, width: usize, remaining: usize) -> R<usize> {
+    yan_rt::heap::checked_size(count, width, remaining).ok_or(Stop::Limit("heap"))
 }
 
 impl Default for Limits {
@@ -309,6 +358,21 @@ impl Default for Limits {
             steps: 50_000_000,
             heap: usize::MAX,
             deadline: None,
+        }
+    }
+}
+
+impl Limits {
+    /// Each budget at the tighter of `self` and `host`; the earlier deadline.
+    pub fn capped_by(self, host: Self) -> Self {
+        Self {
+            depth: self.depth.min(host.depth),
+            steps: self.steps.min(host.steps),
+            heap: self.heap.min(host.heap),
+            deadline: match (self.deadline, host.deadline) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
         }
     }
 }
@@ -382,64 +446,20 @@ fn stage0_here(
     limits: Limits,
     access: &Access,
 ) -> R<Stage0> {
-    let program = compile::compile_for(m, written, Some(f));
+    limits.check_time()?;
+    // The host ceiling is applied by the caller (`yan_elab::stage0::host_limits`); an
+    // unbounded heap here still gets the finite stage-zero default.
+    let mut limits = limits;
+    if limits.heap == usize::MAX {
+        limits.heap = Limits::stage0().heap;
+    }
+    let program =
+        compile::compile_for(m, written, Some(f)).map_err(|e| Stop::Unsupported(e.to_string()))?;
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };
     let mut sink = std::io::sink();
-    let mut vm = vm::Vm::new(
-        program,
-        Interp {
-            out: &mut sink,
-            clocks: Vec::new(),
-            rngs: Vec::new(),
-            args: Vec::new(),
-            ceiling: Default::default(),
-            deadline: None,
-            chans: Vec::new(),
-            arenas: Vec::new(),
-            atoms: Vec::new(),
-            futex: Vec::new(),
-            woken: Vec::new(),
-            atom_tys: Vec::new(),
-            mutexes: Vec::new(),
-            onces: Vec::new(),
-            actors: Vec::new(),
-            sups: Default::default(),
-            actor_waits: Vec::new(),
-            nodes: Vec::new(),
-            placed: None,
-            sim: None,
-            recs: record::Recs::default(),
-            replays: Vec::new(),
-            pct: None,
-            monitors: Vec::new(),
-            groups: Vec::new(),
-            seq: Default::default(),
-            remote: Vec::new(),
-            replied: true,
-            sending: None,
-            wait_since: Vec::new(),
-            doomed: Vec::new(),
-            net: Default::default(),
-            test: false,
-            progress: 0,
-            waiting_recv: Vec::new(),
-            park_ok: false,
-            park: None,
-            park_timer: None,
-            force: false,
-            in_par: 0,
-            cancel: Vec::new(),
-            scopes: yan_rt::scope::Scopes::default(),
-            scope: yan_rt::scope::ROOT,
-            shield_floor: 0,
-            shielded: false,
-            shield_hit: std::cell::Cell::new(false),
-            task_done: false,
-            host: None,
-        },
-    );
+    let mut vm = vm::Vm::new(program, Interp::new(&mut sink));
     vm.limit(limits);
     vm.stage0_access = Some(access);
     match vm.call(code, Vec::new())?.0 {
@@ -560,8 +580,109 @@ pub fn site(at: Span, item: &str, path: &str, file_of: &dyn Fn(&str) -> Option<S
 
 pub(crate) type R<T> = Result<T, Stop>;
 
+impl<'o> Interp<'o> {
+    fn new(out: &'o mut dyn Write) -> Self {
+        Self {
+            out,
+            clocks: Vec::new(),
+            rngs: Vec::new(),
+            args: Vec::new(),
+            ceiling: Default::default(),
+            deadline: None,
+            chans: Vec::new(),
+            arenas: Vec::new(),
+            reclaim_arenas: Default::default(),
+            limits: None,
+            atoms: Vec::new(),
+            futex: Vec::new(),
+            woken: Vec::new(),
+            atom_tys: Vec::new(),
+            mutexes: Vec::new(),
+            onces: Vec::new(),
+            actors: Vec::new(),
+            sups: Default::default(),
+            actor_waits: Vec::new(),
+            nodes: Vec::new(),
+            placed: None,
+            sim: None,
+            recs: record::Recs::default(),
+            replays: Vec::new(),
+            pct: None,
+            monitors: Vec::new(),
+            groups: Vec::new(),
+            seq: Default::default(),
+            remote: Vec::new(),
+            replied: true,
+            sending: None,
+            wait_since: Vec::new(),
+            doomed: Vec::new(),
+            net: Default::default(),
+            test: false,
+            progress: 0,
+            waiting_recv: Vec::new(),
+            park_ok: false,
+            park: None,
+            park_timer: None,
+            force: false,
+            in_par: 0,
+            cancel: Vec::new(),
+            scopes: yan_rt::scope::Scopes::default(),
+            scope: yan_rt::scope::ROOT,
+            shield_floor: 0,
+            shielded: false,
+            shield_hit: std::cell::Cell::new(false),
+            task_done: false,
+            host: None,
+        }
+    }
+
+    fn check_heap(&self) -> R<()> {
+        if let Some((l, _, _, base)) = self.limits
+            && yan_rt::heap::live().saturating_sub(base) > l.heap
+        {
+            return Err(Stop::Limit("heap"));
+        }
+        Ok(())
+    }
+
+    fn heap_limit(&self) -> usize {
+        self.limits.map_or(usize::MAX, |(l, ..)| l.heap)
+    }
+
+    fn remaining_heap(&self) -> usize {
+        self.limits
+            .map_or(usize::MAX, |(l, _, _, base)| l.remaining_heap(base))
+    }
+
+    fn host_deadline(&self) -> Option<std::time::Instant> {
+        self.limits.and_then(|(l, ..)| l.deadline)
+    }
+
+    fn check_host_time(&self) -> R<()> {
+        self.limits.map_or(Ok(()), |(l, ..)| l.check_time())
+    }
+
+    fn budget_step(&mut self) -> R<()> {
+        let Some((l, _, steps, base)) = &mut self.limits else {
+            return Ok(());
+        };
+        if *steps >= l.steps {
+            return Err(Stop::Limit("steps"));
+        }
+        *steps += 1;
+        if yan_rt::heap::live().saturating_sub(*base) > l.heap {
+            return Err(Stop::Limit("heap"));
+        }
+        if *steps == 1 || *steps % 4096 == 0 {
+            l.check_time()?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct Interp<'o> {
     out: &'o mut dyn Write,
+    limits: Option<(Limits, usize, u64, usize)>,
     /// Nanoseconds slept under each `fixed_time` or `virtual` handler, by handler.
     clocks: Vec<i128>,
     /// The generator of each `seeded` handler, by handler.
@@ -580,6 +701,7 @@ pub(crate) struct Interp<'o> {
     chans: Vec<sync::Chan>,
     /// The slots of each arena, by arena; a `Ref` is (arena, slot).
     arenas: Vec<ArenaSlots>,
+    reclaim_arenas: Rc<std::cell::RefCell<Vec<usize>>>,
     /// The value of each `Atomic`, by atomic; every interleaving the interpreter runs is
     /// sequentially consistent, so an ordering has no effect here.
     atoms: Vec<Value>,
@@ -604,8 +726,8 @@ pub(crate) struct Interp<'o> {
     nodes: Vec<(Vec<usize>, usize)>,
     /// The node a `cluster.spawn` placed its start on, when not the caller's (RFC 0063 D2).
     placed: Option<usize>,
-    /// The `sim` handler last built: nodes, faults, seed and the clock at its binding (RFC 0063 D3).
-    sim: Option<Value>,
+    /// The last simulation schedule and its binding clock (RFC 0063 D3).
+    sim: Option<Rc<simfault::Faults>>,
     /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
@@ -1020,7 +1142,8 @@ pub fn query(
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                entry(
+                let base = yan_rt::heap::live();
+                let result = entry(
                     m,
                     f,
                     out,
@@ -1029,8 +1152,13 @@ pub fn query(
                     spent,
                     Mode::Query(host),
                     &mut None,
-                )
-                .map(|r| r.map(|v| json_of(&v)).map_err(|v| prelude::show(&v, false)))
+                )?;
+                limits.check_time()?;
+                let mut left = limits.remaining_heap(base);
+                Ok(match result {
+                    Ok(v) => Ok(json_of(&v, &mut left)?),
+                    Err(v) => Err(bounded_show(&v, &mut left)?),
+                })
             })
             .expect("spawn the query thread")
             .join()
@@ -1128,17 +1256,45 @@ struct ToolCall {
     root: String,
 }
 
-fn json_of(v: &Value) -> serde_json::Value {
+fn json_of(v: &Value, left: &mut usize) -> R<serde_json::Value> {
     use serde_json::Value as J;
-    match v {
+    use value_storage::take;
+    Ok(match v {
         Value::Unit => J::Null,
         Value::Bool(b) => J::Bool(*b),
-        Value::Int(n) => i64::try_from(*n).map_or_else(|_| J::String(n.to_string()), J::from),
+        Value::Int(n) => match i64::try_from(*n) {
+            Ok(n) => J::from(n),
+            Err(_) => J::String(bounded_show(v, left)?),
+        },
         Value::Float(x) => serde_json::Number::from_f64(*x).map_or(J::Null, J::Number),
-        Value::Str(s) => J::String(s.to_string()),
-        Value::List(xs) | Value::Tuple(xs) => J::Array(xs.iter().map(json_of).collect()),
-        v => J::String(prelude::show(v, false)),
-    }
+        Value::Str(s) => {
+            take(left, s.len(), 1)?;
+            J::String(s.to_string())
+        }
+        Value::List(xs) | Value::Tuple(xs) => {
+            take(left, xs.len(), std::mem::size_of::<J>())?;
+            J::Array(xs.iter().map(|x| json_of(x, left)).collect::<R<_>>()?)
+        }
+        v => J::String(bounded_show(v, left)?),
+    })
+}
+
+/// Preflight the expansion of shared values before the display formatter copies them.
+fn bounded_show(v: &Value, left: &mut usize) -> R<String> {
+    bounded_display(v, left, |v| prelude::show(v, false))
+}
+
+fn bounded_display(v: &Value, left: &mut usize, show: impl FnOnce(&Value) -> String) -> R<String> {
+    check_display(v, *left)?;
+    let shown = show(v);
+    value_storage::take(left, shown.len(), 1)?;
+    Ok(shown)
+}
+
+fn check_display(v: &Value, left: usize) -> R<()> {
+    // Escaping can expand an input byte to six output bytes.
+    let mut estimate = left / 6;
+    value_storage::value(v, &mut estimate, true)
 }
 
 /// Call `fn f` of `m` with its capabilities bound; `false` when it returns a failure.
@@ -1153,7 +1309,7 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let program = compile::compile(m);
+    let program = compile::compile(m).map_err(|e| Stop::Unsupported(e.to_string()))?;
     entry_in(m, program, f, out, limits, argv, spent, mode, exit)
 }
 
@@ -1243,54 +1399,12 @@ fn entry_in(
         })
         .collect::<R<Vec<_>>>()?;
     let mut it = Interp {
-        out,
-        clocks: Vec::new(),
-        rngs: Vec::new(),
         args: argv,
         ceiling: proc::ceiling(&args),
-        deadline: None,
-        chans: Vec::new(),
-        arenas: Vec::new(),
-        atoms: Vec::new(),
-        futex: Vec::new(),
-        woken: Vec::new(),
-        atom_tys: Vec::new(),
-        mutexes: Vec::new(),
-        onces: Vec::new(),
-        actors: Vec::new(),
-        sups: Default::default(),
-        actor_waits: Vec::new(),
-        nodes: Vec::new(),
-        placed: None,
-        sim: None,
         recs: record::Recs::new(record.is_some()),
-        replays: Vec::new(),
-        pct: None,
-        monitors: Vec::new(),
-        groups: Vec::new(),
-        seq: Default::default(),
-        remote: Vec::new(),
-        replied: true,
-        sending: None,
-        wait_since: Vec::new(),
-        doomed: Vec::new(),
-        net: Default::default(),
         test: limits.is_some() && root.is_none(),
-        progress: 0,
-        waiting_recv: Vec::new(),
-        park_ok: false,
-        park: None,
-        park_timer: None,
-        force: false,
-        in_par: 0,
-        cancel: Vec::new(),
-        scopes: yan_rt::scope::Scopes::default(),
-        scope: yan_rt::scope::ROOT,
-        shield_floor: 0,
-        shielded: false,
-        shield_hit: std::cell::Cell::new(false),
-        task_done: false,
         host,
+        ..Interp::new(out)
     };
     // Under a replayed trace no capability is live: each one replays (R306).
     let replaying = replayed.is_some();
@@ -1313,9 +1427,18 @@ fn entry_in(
     if let Some(l) = limits {
         vm.limit(l);
     }
-    let r = vm.call(code, args);
+    let r = vm.call(code, args).and_then(|r| {
+        vm.it.check_heap()?;
+        vm.it.check_host_time()?;
+        debug::sink::check()?;
+        Ok(r)
+    });
     *spent += vm.steps();
-    if let (Some(buf), Some(file)) = (record, vm.it.recs.file()) {
+    // A resource refusal must not publish or serialize a partial trace.
+    if let Some(buf) = record
+        && !matches!(r, Err(Stop::Limit(reason)) if reason != "debug")
+        && let Some(file) = vm.it.recs.file(vm.it.remaining_heap())?
+    {
         *buf = file;
     }
     let r = r?.0;
@@ -1408,7 +1531,12 @@ fn ty_static(ty: &str) -> &'static str {
 }
 
 /// `<op>_<scalar>` intrinsics (assumption Y4). `None` when `name` is not an intrinsic.
+#[cfg(test)]
 pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
+    intrinsic_with_heap(name, args, usize::MAX)
+}
+
+pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Option<R<Value>> {
     if name == "exclusive_check" {
         return Some(match args {
             [a, b] if a == b => panic("exclusivity"),
@@ -1420,7 +1548,7 @@ pub(crate) fn intrinsic(name: &str, args: &[Value]) -> Option<R<Value>> {
     }
     let (op, ty) = name.rsplit_once('_')?;
     if let Some(r) = if ty == "bigint" {
-        bits::bigint(op, args)
+        bits::bigint(op, args, heap)
     } else if ty == "u128" {
         uint128::op(op, args)
     } else {
@@ -1589,6 +1717,27 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
 #[cfg(test)]
 mod selftest {
     use super::*;
+
+    pub(crate) fn checked_module(body: &str) -> Module {
+        let (m, d) = yan_core::parse("t.yir", &format!("module t\n{body}"));
+        assert!(d.is_empty(), "{d:?}");
+        m.unwrap()
+    }
+
+    #[test]
+    fn query_conversion_charges_each_copy_of_shared_text() {
+        let text = Value::Str("hello".into());
+        let list = Value::List(vec![text.clone(), text]);
+        let slots = 2 * std::mem::size_of::<serde_json::Value>();
+        assert!(matches!(
+            json_of(&list, &mut (slots + 9)),
+            Err(Stop::Limit("heap"))
+        ));
+        assert_eq!(
+            json_of(&list, &mut (slots + 10)).unwrap(),
+            serde_json::json!(["hello", "hello"])
+        );
+    }
 
     fn run_src(body: &str) -> (i32, String) {
         let src = format!("module t\n{body}");

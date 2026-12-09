@@ -154,7 +154,7 @@ fn refute(
         };
         let limits = Limits {
             steps: RUN_STEPS,
-            ..Limits::default()
+            ..Limits::stage0()
         };
         let (std_fns, std_records) = (&g.std_fns, &g.std_records);
         let (std_fn, std_record) = (
@@ -163,7 +163,13 @@ fn refute(
         );
         let ran = {
             let access = crate::package::reflects(&cx.links.homes, &std_fn, &std_record);
-            yan_interp::stage0(&module, &module, PROBE, limits, &access)
+            yan_interp::stage0(
+                &module,
+                &module,
+                PROBE,
+                crate::stage0::host_limits(limits),
+                &access,
+            )
         };
         match ran {
             Err(Stop::Panic(p))

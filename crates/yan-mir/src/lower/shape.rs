@@ -251,19 +251,67 @@ pub(super) struct Types<'m> {
     pub(super) ctors: yan_check::own::Ctors,
 }
 
+/// The default-target layout of `ty` against the records and sums in `items`, or what it uses that
+/// native code cannot lay out yet.
+pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::Type) -> R<Layout> {
+    let mut types = Types {
+        recs: HashMap::new(),
+        sums: HashMap::new(),
+        externs: HashMap::new(),
+        ctors: Default::default(),
+    };
+    for it in items {
+        match it {
+            y::ItemKind::Record(r) => {
+                types.recs.insert(r.path.last().expect("named"), r);
+            }
+            y::ItemKind::Sum(s) => {
+                types.sums.insert(s.path.last().expect("named"), s);
+            }
+            _ => {}
+        }
+    }
+    let mut stack = Stack {
+        memo: Some(HashMap::new()),
+        ..Stack::new()
+    };
+    let shape = types.shape_in(ty, &mut stack)?;
+    layout::layout_checked(&shape, &mut stack.work)
+        .map_err(|_| "native layout query exceeding its analysis budget or size".into())
+}
+
 /// The records and sums being built, outermost first, each with the knot its recurrences share.
-pub(super) type Stack = Vec<(String, Rc<OnceCell<Shape>>)>;
+pub(super) struct Stack {
+    active: Vec<(String, Rc<OnceCell<Shape>>)>,
+    work: yan_core::budget::Work,
+    depth: usize,
+    memo: Option<HashMap<String, Knot>>,
+    recurrences: usize,
+}
+
+impl Stack {
+    fn new() -> Self {
+        Self {
+            active: Vec::new(),
+            work: yan_core::budget::Work::new(65_536),
+            depth: 0,
+            memo: None,
+            recurrences: 0,
+        }
+    }
+}
 
 /// The back-reference to `name` if it is being built.
-fn knot(stack: &Stack, name: &str) -> Option<Shape> {
-    let (n, cell) = stack.iter().find(|(n, _)| n == name)?;
+fn knot(stack: &mut Stack, name: &str) -> Option<Shape> {
+    let (n, cell) = stack.active.iter().find(|(n, _)| n == name)?;
+    stack.recurrences += 1;
     Some(Shape::Named(Knot(n.clone(), cell.clone())))
 }
 
 /// Ties the knot of the type `built` on top of `stack`. Its fields that recur in its own slots
 /// were boxed, so a recurrence left there is one boxing missed.
 fn tie(stack: &mut Stack, built: R<Shape>) -> R<Shape> {
-    let (name, cell) = stack.pop().expect("a type being built");
+    let (name, cell) = stack.active.pop().expect("a type being built");
     let s = built?;
     if Rc::strong_count(&cell) > 1 {
         if s.recurs_inline(&name) {
@@ -288,7 +336,7 @@ impl Types<'_> {
     }
 
     pub(super) fn shape(&self, t: &y::Type) -> R<Shape> {
-        self.shape_in(t, &mut Vec::new())
+        self.shape_in(t, &mut Stack::new())
     }
 
     /// The shape of the field type `t` (`decl` as written) of the record or sum `owner`: boxed
@@ -351,7 +399,7 @@ impl Types<'_> {
         if let Some(k) = knot(stack, &inst) {
             return Some(Ok(k));
         }
-        stack.push((inst.clone(), Rc::default()));
+        stack.active.push((inst.clone(), Rc::default()));
         let built = (|| {
             let mut out = Vec::new();
             for (vname, fs) in &fields {
@@ -373,7 +421,43 @@ impl Types<'_> {
         Some(tie(stack, built))
     }
 
-    pub(super) fn shape_in(&self, t: &y::Type, stack: &mut Stack) -> R<Shape> {
+    fn shape_in(&self, t: &y::Type, stack: &mut Stack) -> R<Shape> {
+        if stack.depth >= 256 || !stack.work.charge(1) {
+            return unsupported("native type shape exceeding its expansion budget");
+        }
+        stack.depth += 1;
+        let shape = self.shape_cached(t, stack);
+        stack.depth -= 1;
+        shape
+    }
+
+    fn shape_cached(&self, t: &y::Type, stack: &mut Stack) -> R<Shape> {
+        let y::Type::Named(n) = t else {
+            return self.shape_node(t, stack);
+        };
+        if stack.memo.is_none() || n.path.len() != 1 || !self.declares(&n.path[0]) {
+            return self.shape_node(t, stack);
+        }
+        let key = yan_core::subst::instance(&n.path, &n.args);
+        if let Some(k) = stack.memo.as_ref().and_then(|memo| memo.get(&key)) {
+            return Ok(Shape::Named(k.clone()));
+        }
+        let recurrences = stack.recurrences;
+        let shape = self.shape_node(t, stack)?;
+        // A shape which used a knot from the active stack can depend on its context.
+        if stack.recurrences != recurrences || !matches!(shape, Shape::Rec(..) | Shape::Sum(..)) {
+            return Ok(shape);
+        }
+        let shared = Knot(key.clone(), Rc::new(OnceCell::from(shape)));
+        stack
+            .memo
+            .as_mut()
+            .expect("layout query memo")
+            .insert(key, shared.clone());
+        Ok(Shape::Named(shared))
+    }
+
+    fn shape_node(&self, t: &y::Type, stack: &mut Stack) -> R<Shape> {
         match t {
             y::Type::Tuple(ts) => Ok(Shape::Tuple(
                 ts.iter()
@@ -531,7 +615,7 @@ impl Types<'_> {
                 if let Some(k) = knot(stack, name) {
                     return Ok(k);
                 }
-                stack.push((name.to_owned(), Rc::default()));
+                stack.active.push((name.to_owned(), Rc::default()));
                 let fields = |fs: &[y::Field], stack: &mut Stack| {
                     fs.iter()
                         .map(|f| Ok((f.name.clone(), self.field_shape(name, &f.ty, &f.ty, stack)?)))
@@ -717,4 +801,44 @@ fn prelude_sum(name: &str, args: &[Shape]) -> Shape {
         (v.name.clone(), fs.collect())
     });
     Shape::Sum(name.into(), variants.collect())
+}
+
+#[cfg(test)]
+#[test]
+fn default_layout_query_shares_completed_nominal_shapes() {
+    let src = "module t\nrecord Part { f: u8 }\nrecord Pair { a: Part, b: Part }\n";
+    let (m, d) = yan_core::parse("t.yir", src);
+    assert!(d.is_empty(), "{d:?}");
+    let m = m.unwrap();
+    let mut types = Types {
+        recs: HashMap::new(),
+        sums: HashMap::new(),
+        externs: HashMap::new(),
+        ctors: Default::default(),
+    };
+    for i in &m.items {
+        if let y::ItemKind::Record(r) = &i.kind {
+            types.recs.insert(r.path[0].as_str(), r);
+        }
+    }
+    let ty = y::Type::Named(y::Named {
+        path: vec!["Pair".into()],
+        args: Vec::new(),
+    });
+    let mut stack = Stack {
+        memo: Some(HashMap::new()),
+        ..Stack::new()
+    };
+    let Shape::Named(pair) = types.shape_in(&ty, &mut stack).expect("shape") else {
+        panic!("expected a shared shape");
+    };
+    let Shape::Rec(_, fs) = pair.get() else {
+        panic!("expected a record")
+    };
+    let (Shape::Named(a), Shape::Named(b)) = (&fs[0].1, &fs[1].1) else {
+        panic!("expected shared fields");
+    };
+    assert!(std::ptr::eq(a.get(), b.get()));
+    let l = layout_of(m.items.iter().map(|i| &i.kind), &ty).expect("layout");
+    assert_eq!(l.offsets, [0, 1]);
 }

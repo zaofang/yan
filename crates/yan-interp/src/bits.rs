@@ -170,7 +170,7 @@ pub(crate) fn int_float(name: &str, args: &[Value]) -> Option<R<Value>> {
 }
 
 /// `op` on `bigint`, as Python's infinite two's complement.
-pub(crate) fn bigint(op: &str, args: &[Value]) -> Option<R<Value>> {
+pub(crate) fn bigint(op: &str, args: &[Value], heap: usize) -> Option<R<Value>> {
     let shift = |n: &i128| match usize::try_from(*n) {
         Ok(n) => Ok(n),
         Err(_) => panic("overflow"),
@@ -180,7 +180,29 @@ pub(crate) fn bigint(op: &str, args: &[Value]) -> Option<R<Value>> {
         ("and", [Value::BigInt(a), Value::BigInt(b)]) => big(a & b),
         ("or", [Value::BigInt(a), Value::BigInt(b)]) => big(a | b),
         ("xor", [Value::BigInt(a), Value::BigInt(b)]) => big(a ^ b),
-        ("shl", [Value::BigInt(a), Value::Int(n)]) => shift(n).and_then(|n| big(a << n)),
+        ("shl", [Value::BigInt(a), Value::Int(n)]) => shift(n).and_then(|n| {
+            if a.is_zero() {
+                return big(BigInt::ZERO);
+            }
+            let input = usize::try_from(a.bits()).map_err(|_| crate::Stop::Limit("heap"))?;
+            let bits = input.checked_add(n).ok_or(crate::Stop::Limit("heap"))?;
+            let limb = usize::BITS as usize;
+            let storage = if n >= limb {
+                // Whole-limb shifts reserve space for the original magnitude plus a carry.
+                n / limb + input.div_ceil(limb) + 1
+            } else if bits <= limb {
+                0 // The magnitude stays in its inline digit.
+            } else if input <= limb {
+                2 // The inline magnitude grows to two heap digits.
+            } else if bits.div_ceil(limb) > input.div_ceil(limb) {
+                // A partial-limb shift clones the original digits, then may grow the Vec.
+                (2 * input.div_ceil(limb)).max(4)
+            } else {
+                input.div_ceil(limb)
+            };
+            crate::allocation(storage, limb / 8, heap)?;
+            big(a << n)
+        }),
         ("shr", [Value::BigInt(a), Value::Int(n)]) => shift(n).and_then(|n| big(a >> n)),
         ("not", [Value::BigInt(a)]) => big(!a),
         ("count_ones", [Value::BigInt(a)]) => Ok(Value::Int(a.magnitude().count_ones().into())),
@@ -213,3 +235,17 @@ pub(crate) static BINDS: &[(yan_std::registry::Id, crate::bind::Bind)] = {
         (STD_BITS_WRAPPING_SHL, UNTYPED),
     ]
 };
+
+#[cfg(test)]
+#[test]
+fn bigint_shift_checks_result_storage() {
+    let args = [Value::BigInt(BigInt::from(3)), Value::Int(128)];
+    assert!(matches!(
+        bigint("shl", &args, 8),
+        Some(Err(crate::Stop::Limit("heap")))
+    ));
+    assert_eq!(
+        bigint("shl", &args, 64).unwrap().unwrap(),
+        Value::BigInt(BigInt::from(3) << 128usize)
+    );
+}

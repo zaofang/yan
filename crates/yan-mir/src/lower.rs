@@ -47,7 +47,7 @@ mod regex;
 mod replay;
 mod scope;
 mod sets;
-mod shape;
+pub(super) mod shape;
 mod show;
 mod site;
 mod sorted;
@@ -143,29 +143,6 @@ impl Sig {
     }
 }
 
-/// The default-target layout of `ty` against the records and sums in `items`, or what it uses that
-/// native code cannot lay out yet.
-pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::Type) -> R<Layout> {
-    let mut types = Types {
-        recs: HashMap::new(),
-        sums: HashMap::new(),
-        externs: HashMap::new(),
-        ctors: Default::default(),
-    };
-    for it in items {
-        match it {
-            y::ItemKind::Record(r) => {
-                types.recs.insert(r.path.last().expect("named"), r);
-            }
-            y::ItemKind::Sum(s) => {
-                types.sums.insert(s.path.last().expect("named"), s);
-            }
-            _ => {}
-        }
-    }
-    types.shape(ty).map(|s| layout::layout(&s))
-}
-
 /// The MIR of `m`, or what it uses that native code cannot run yet.
 pub fn lower(m: &y::Module) -> R<Program> {
     lower_reporting(m).map(|(p, _)| p)
@@ -191,7 +168,9 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 .any(|k| matches!(k, y::Contract::Requires(_))),
             _ => false,
         })
-        .then(|| yan_core::hash::hash_module(m));
+        .then(|| yan_core::hash::hash_module(m))
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
     let mut consts = Vec::new();
     for (ix, i) in m.items.iter().enumerate() {
@@ -565,35 +544,6 @@ type Leaf = (BlockId, Vec<(String, Vec<Operand>, Shape)>);
 
 static WILD: y::Pat = y::Pat::Wild;
 
-/// Split or-patterns into rows and turn bindings into wildcards.
-fn normalize<'p>(rows: Vec<Row<'p>>, cols: &[Occ]) -> Vec<Row<'p>> {
-    fn expand<'p>(mut row: Row<'p>, cols: &[Occ], out: &mut Vec<Row<'p>>) {
-        for (i, c) in cols.iter().enumerate() {
-            match row.pats[i] {
-                y::Pat::Or(ps) => {
-                    for p in ps {
-                        let mut r = row.clone();
-                        r.pats[i] = p;
-                        expand(r, cols, out);
-                    }
-                    return;
-                }
-                y::Pat::Bind(n) if c.shape.variant(n).is_none() => {
-                    row.binds.push((n, c.clone()));
-                    row.pats[i] = &WILD;
-                }
-                _ => {}
-            }
-        }
-        out.push(row);
-    }
-    let mut out = Vec::new();
-    for r in rows {
-        expand(r, cols, &mut out);
-    }
-    out
-}
-
 /// The variant a pattern names; a bare name is a fieldless variant when the sum has one.
 fn ctor_name<'p>(p: &'p y::Pat, s: &Shape) -> Option<&'p str> {
     match p {
@@ -690,7 +640,7 @@ struct Fn<'a, 'm> {
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
-    ensures: Vec<(y::Expr, i128)>,
+    ensures: contracts::Ensures,
     /// The `inout` parameters' slots, returned with every result.
     inout: Vec<Local>,
     blocks: Vec<Block>,
@@ -758,7 +708,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             views: HashMap::new(),
             tys: HashMap::new(),
             item: None,
-            ensures: Vec::new(),
+            ensures: contracts::Ensures::default(),
             inout: Vec::new(),
             blocks: Vec::new(),
             done: Vec::new(),
@@ -915,7 +865,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     clause += 1;
                 }
                 y::Contract::Ensures(e) => {
-                    self.ensures.push((e.clone(), clause));
+                    self.ensures.clauses.push((e.clone(), clause));
                     clause += 1;
                 }
                 y::Contract::Cost { steps, alloc } => {
@@ -939,7 +889,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
-        self.bind_olds();
+        self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));
         Ok(Func {

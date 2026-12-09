@@ -10,6 +10,65 @@ use yan_interp::{Limits, Stage0, Stop};
 
 use crate::{Cx, Globals, R, lower, unsupported};
 
+/// Host policy for stage-zero evaluations during one analysis.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Analysis {
+    #[default]
+    Batch,
+    Playground,
+    Editor,
+}
+
+thread_local! {
+    static HOST: std::cell::Cell<Option<Limits>> = const { std::cell::Cell::new(None) };
+}
+
+/// Installs a host ceiling for an analysis, including any nested elaboration it performs.
+pub fn with_analysis<T>(analysis: Analysis, f: impl FnOnce() -> T) -> T {
+    let host = match analysis {
+        Analysis::Batch => return f(),
+        Analysis::Playground => Limits {
+            depth: 128,
+            steps: 100_000,
+            heap: 16 << 20,
+            deadline: None,
+        },
+        Analysis::Editor => Limits {
+            depth: 256,
+            steps: 500_000,
+            heap: 32 << 20,
+            deadline: Some(std::time::Instant::now() + std::time::Duration::from_millis(250)),
+        },
+    };
+    struct Restore(Option<Limits>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            HOST.set(self.0);
+        }
+    }
+    let _restore = Restore(HOST.replace(Some(host)));
+    f()
+}
+
+pub(crate) fn host_limits(requested: Limits) -> Limits {
+    let batch = Limits {
+        heap: 2 << 30,
+        ..requested
+    };
+    requested.capped_by(HOST.get().unwrap_or(batch))
+}
+
+pub(crate) fn unroll_budget() -> yan_core::budget::Work {
+    yan_core::budget::Work::new(host_limits(Limits::stage0()).steps.min(100_000) as usize)
+}
+
+pub(crate) fn expansion_limit<T>(resource: &str) -> R<T> {
+    crate::refuse(
+        "E261",
+        yan_diag::message("stage0.stage_evaluation_exceeded", &[("what", resource)]),
+    )
+}
+
 /// The value of the stage-0 constant `name = #e`, or none after reporting why it has none.
 pub(crate) fn constant(
     g: &Globals,
@@ -136,9 +195,9 @@ pub(crate) fn extern_diagnostic(what: &str, callee: &str) -> String {
     yan_diag::message("E268", &[("what", what), ("callee", callee)])
 }
 
-/// The budgets of 10.4, raised by `@limit(stage0_depth: n, stage0_steps: n)`.
+/// An item may request a per-evaluation budget within the host ceiling.
 pub(crate) fn limits(it: &j::Item) -> R<Limits> {
-    let mut l = Limits::default();
+    let mut l = Limits::stage0();
     for d in it.decorators.iter().filter(|d| d.path == ["limit"]) {
         for a in d.args.iter().flatten() {
             let j::ArgKind::Expr(j::Expr {
@@ -155,14 +214,14 @@ pub(crate) fn limits(it: &j::Item) -> R<Limits> {
                 ))
             })?;
             match a.name.as_deref() {
-                Some("stage0_depth") => l.depth = n as usize,
+                Some("stage0_depth") => l.depth = usize::try_from(n).unwrap_or(usize::MAX),
                 Some("stage0_steps") => l.steps = n,
-                Some("stage0_heap") => {}
+                Some("stage0_heap") => l.heap = usize::try_from(n).unwrap_or(usize::MAX),
                 _ => return unsupported(yan_diag::message("E017.limit", &[])),
             }
         }
     }
-    Ok(l)
+    Ok(host_limits(l))
 }
 
 /// `#embed(path)`: the file's text, from inside the package root (E267). The root is the
@@ -313,4 +372,69 @@ pub(crate) fn in_dependency_order(items: &[j::Item]) -> Vec<(&j::Item, &str, &j:
         visit(i, &reads, &mut state, &mut order);
     }
     order.into_iter().map(|i| stage0[i]).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hir(source: &str) -> j::Module {
+        let (ast, d) = yan_yn::parse("budget.yn", source);
+        assert!(d.is_empty(), "{d:?}");
+        let (h, d) = yan_yn::lower("budget.yn", source, &ast).expect("lowers");
+        assert!(d.is_empty(), "{d:?}");
+        h
+    }
+
+    fn request(source: &str) -> Limits {
+        limits(&hir(source).items[0]).expect("valid decorator")
+    }
+
+    #[test]
+    fn nested_loop_iterations_and_statements_share_the_budget() {
+        let source = "sum_it() -> int =\n  var t = 0\n  #for i in [1, 2]\n    #for j in [3, 4]\n      t += i + j\n  t\n";
+        let m = hir(source);
+        let opts = crate::Options {
+            yn: true,
+            ..Default::default()
+        };
+        let result = with_analysis(Analysis::Playground, || {
+            HOST.set(Some(Limits {
+                steps: 6,
+                ..Limits::stage0()
+            }));
+            crate::elaborate("budget.yn", source, &m, opts)
+        });
+        match result {
+            Ok((_, d)) => assert!(d.iter().any(|d| d.code == "E261"), "{d:?}"),
+            Err(d) => assert_eq!(d.code, Some("E261")),
+        }
+    }
+
+    #[test]
+    fn playground_requests_cannot_raise_the_host_ceiling() {
+        let source = "@limit(stage0_steps: 1000000000, stage0_heap: 1000000000)\nlet x: int = #1\n";
+        let requested = with_analysis(Analysis::Playground, || request(source));
+        assert_eq!(requested.steps, 100_000);
+        assert_eq!(requested.heap, 16 << 20);
+    }
+
+    #[test]
+    fn editor_requests_inherit_the_analysis_deadline() {
+        let source = "@limit(stage0_depth: 100000, stage0_steps: 1000000000)\nlet x: int = #1\n";
+        let requested = with_analysis(Analysis::Editor, || request(source));
+        assert_eq!(requested.steps, 500_000);
+        assert_eq!(requested.depth, 256);
+        assert!(requested.deadline.is_some());
+        assert!(request(source).deadline.is_none());
+    }
+
+    #[test]
+    fn heap_defaults_to_one_gib_and_accepts_a_request_in_bytes() {
+        assert_eq!(request("let x: int = #1\n").heap, 1 << 30);
+        assert_eq!(
+            request("@limit(stage0_heap: 4_096)\nlet x: int = #1\n").heap,
+            4096
+        );
+    }
 }

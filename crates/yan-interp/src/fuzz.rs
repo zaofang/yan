@@ -299,7 +299,10 @@ pub fn fuzz_prop(
     until: Option<Instant>,
 ) -> Option<Prop> {
     on_test_thread(|| {
-        let mut runner = Runner::new(m, f, limits, spent, sim);
+        let mut runner = match Runner::new(m, f, limits, spent, sim) {
+            Ok(runner) => runner,
+            Err(e) => return Some(Prop::unsupported(e.to_string(), 0)),
+        };
         let end = fuzz.execs.saturating_add(execs);
         // A test runs at least one case, so a pass under `--for` never rests on none.
         while fuzz.execs < end && (fuzz.execs == 0 || until.is_none_or(|t| Instant::now() < t)) {
@@ -310,6 +313,7 @@ pub fn fuzz_prop(
             fuzz.execs += 1;
             let ran = u32::try_from(fuzz.execs).unwrap_or(u32::MAX);
             match o {
+                Outcome::Limit(l) => return Some(Prop::limited(l, ran)),
                 Outcome::Fail(kind) => return Some(runner.minimize(out, &kind, drawn, ran)),
                 Outcome::Unsupported(what) => return Some(Prop::unsupported(what, ran)),
                 Outcome::Pass | Outcome::Discard if new => {

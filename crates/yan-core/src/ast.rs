@@ -101,7 +101,7 @@ pub struct Inst {
     pub def: FnDef,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Conv {
     Let,
     Inout,
@@ -305,19 +305,19 @@ pub enum Kind {
     Dim,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TArg {
     Type(Type),
     Nat(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Named {
     pub path: Path,
     pub args: Vec<TArg>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Type {
     Named(Named),
     Tuple(Vec<Type>),
@@ -332,7 +332,7 @@ pub enum Type {
     Union(Vec<Type>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FnType {
     /// `par Fn(..)`: a closure of this type may run in several tasks at once (R436).
     pub par: bool,
@@ -342,7 +342,7 @@ pub struct FnType {
     pub fail: Option<Box<Type>>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CapSet {
     None,
     Names(Vec<Name>),
@@ -493,7 +493,7 @@ pub enum Rhs {
     Closure(Box<Closure>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Call {
     pub path: Path,
     pub span: Span,
@@ -501,7 +501,7 @@ pub struct Call {
     pub args: Vec<Arg>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// The span is the argument's first token.
 pub enum Arg {
     Value(Conv, Atom, Span),
@@ -561,7 +561,7 @@ pub enum Pat {
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Atom {
     Name(Name, Span),
     Lit(Literal, Span),
@@ -576,13 +576,13 @@ impl Atom {
 }
 
 /// Pure expressions, used only in contracts and predicates.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Expr {
     Atom(Atom),
     Call(Call),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Literal {
     Int(String),
     Float(String),

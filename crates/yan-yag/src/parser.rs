@@ -2,6 +2,7 @@
 //! normalizations that are purely syntactic (14.4). Errors recover at item boundaries (22.3).
 
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 use yan_cst::{Builder, Cst, Kind, LineIndex};
 use yan_diag::{Severity, Span};
@@ -89,6 +90,8 @@ struct Parser {
     /// N29: the parameter names a clause-form body (`case` arms) matches on.
     clause_params: Vec<String>,
     comps: usize,
+    nesting: usize,
+    deadline: Option<Instant>,
 }
 
 /// Parse a `.yag` file. The module is `None` only when the lexer stopped early.
@@ -99,6 +102,14 @@ pub fn parse(src: &str, strict: bool) -> (Option<Module>, Vec<Issue>) {
 
 /// `parse` and the lossless tree over `src` (R995), built even when lexing stops early.
 pub fn parse_with_syntax(src: &str, strict: bool) -> (Option<Module>, Vec<Issue>, Cst) {
+    parse_with_deadline(src, strict, None)
+}
+
+pub(crate) fn parse_with_deadline(
+    src: &str,
+    strict: bool,
+    deadline: Option<Instant>,
+) -> (Option<Module>, Vec<Issue>, Cst) {
     let lexed = lex(src);
     let mut p = Parser {
         toks: lexed.tokens,
@@ -112,6 +123,8 @@ pub fn parse_with_syntax(src: &str, strict: bool) -> (Option<Module>, Vec<Issue>
         in_simple: false,
         clause_params: Vec::new(),
         comps: 0,
+        nesting: 0,
+        deadline,
     };
     let m = (!lexed.fatal).then(|| {
         p.check_names();
@@ -145,21 +158,40 @@ fn syntax(
     };
     let code = |t: &&Token| !matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof);
     let mut b = Builder::new(src);
-    for t in toks.iter().filter(code) {
+    // Lenient normalization may move tokens out of source order. A range tree keeps the
+    // min and max semantics for those tokens without walking the range for every node.
+    let n = toks.len().next_power_of_two();
+    let empty = (usize::MAX, 0);
+    let mut bounds = vec![empty; 2 * n];
+    let merge = |(lo, hi): (usize, usize), (l, h): (usize, usize)| (lo.min(l), hi.max(h));
+    for (i, t) in toks.iter().enumerate().filter(|(_, t)| code(t)) {
         let (lo, hi) = range(t);
+        bounds[n + i] = (lo, hi);
         b.token(lo, hi);
+    }
+    for i in (1..n).rev() {
+        bounds[i] = merge(bounds[2 * i], bounds[2 * i + 1]);
     }
     for &(lo, hi) in comments {
         b.comment(lo, hi, false);
     }
     for &(kind, from, to) in nodes {
-        let span = toks[from..to]
-            .iter()
-            .filter(code)
-            .map(range)
-            .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)));
-        if let Some((lo, hi)) = span {
-            b.node(kind, lo, hi);
+        let (mut left, mut right) = (n + from, n + to);
+        let mut span = empty;
+        while left < right {
+            if left % 2 == 1 {
+                span = merge(span, bounds[left]);
+                left += 1;
+            }
+            if right % 2 == 1 {
+                right -= 1;
+                span = merge(span, bounds[right]);
+            }
+            left /= 2;
+            right /= 2;
+        }
+        if span != empty {
+            b.node(kind, span.0, span.1);
         }
     }
     b.finish()
@@ -222,7 +254,42 @@ fn op_of(e: &Expr) -> Option<&'static str> {
     }
 }
 
+/// Brackets and blocks a parse may open before it stops with [`nesting_limit`].
+pub(crate) const MAX_NESTING: usize = 32;
+
+/// The message of a parse stopped by its host's deadline.
+pub(crate) const CANCELLED: &str = "Agent syntax parsing cancelled";
+
+/// The message of a parse stopped at [`MAX_NESTING`].
+pub(crate) fn nesting_limit() -> String {
+    format!("Agent syntax nesting exceeds the limit of {MAX_NESTING}")
+}
+
 impl Parser {
+    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> P<T>) -> P<T> {
+        let message = if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            Some(CANCELLED.to_owned())
+        } else if self.nesting >= MAX_NESTING {
+            Some(nesting_limit())
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            return Err(PErr {
+                code: "E100",
+                span: self.span(),
+                message,
+            });
+        }
+        self.nesting += 1;
+        let result = parse(self);
+        self.nesting -= 1;
+        result
+    }
+
     fn node<T>(&mut self, kind: Kind, f: impl FnOnce(&mut Self) -> P<T>) -> P<T> {
         let from = self.pos;
         let r = f(self);
@@ -957,7 +1024,7 @@ impl Parser {
                 }
                 StmtKind::Match { cases, .. } => {
                     for c in cases {
-                        self.normalize_returns(&mut c.body.stmts);
+                        self.normalize_returns(&mut c.body_mut().stmts);
                     }
                 }
                 StmtKind::With { body, .. } => self.normalize_returns(&mut body.stmts),
@@ -1219,7 +1286,7 @@ impl Parser {
                 pat,
                 span,
                 guard,
-                body: self.colon_block()?,
+                body: self.colon_block()?.into(),
             });
         }
         if !matches!(self.tok(), Tok::Dedent) {
@@ -1797,7 +1864,7 @@ impl Parser {
     // ---- types ----
 
     fn ty(&mut self) -> P<Type> {
-        self.node(Kind::Type, Self::ty_)
+        self.nested(|p| p.node(Kind::Type, Self::ty_))
     }
 
     fn ty_(&mut self) -> P<Type> {
@@ -2041,7 +2108,7 @@ impl Parser {
 
     /// One statement, or `None` for a rejected one that was reported and skipped.
     fn stmt(&mut self) -> P<Option<Stmt>> {
-        self.node(Kind::Stmt, Self::stmt_)
+        self.nested(|p| p.node(Kind::Stmt, Self::stmt_))
     }
 
     fn stmt_(&mut self) -> P<Option<Stmt>> {
@@ -2345,7 +2412,7 @@ impl Parser {
     // ---- patterns ----
 
     fn pattern(&mut self) -> P<Pat> {
-        self.node(Kind::Pattern, Self::pattern_)
+        self.nested(|p| p.node(Kind::Pattern, Self::pattern_))
     }
 
     fn pattern_(&mut self) -> P<Pat> {
@@ -2433,7 +2500,7 @@ impl Parser {
     }
 
     fn expr(&mut self) -> P<Expr> {
-        self.node(Kind::Expr, Self::expr_)
+        self.nested(|p| p.node(Kind::Expr, Self::expr_))
     }
 
     fn expr_(&mut self) -> P<Expr> {
@@ -2508,7 +2575,7 @@ impl Parser {
         self.bump();
         let cond = self.disj()?;
         self.expect_kw("else")?;
-        let els = self.cond()?;
+        let els = self.nested(Self::cond)?;
         Ok(Expr {
             kind: ExprKind::Cond {
                 then: Box::new(then),
@@ -2547,7 +2614,7 @@ impl Parser {
         }
         let span = self.span();
         self.bump();
-        let e = self.neg()?;
+        let e = self.nested(Self::neg)?;
         if !self.strict
             && !e.paren
             && let ExprKind::Compare(op @ ("in" | "is"), l, r) = &e.kind
@@ -2718,7 +2785,7 @@ impl Parser {
             let op = *o;
             let span = self.span();
             self.bump();
-            let e = self.unary()?;
+            let e = self.nested(Self::unary)?;
             if op == "-" && op_of(&e) == Some("**") {
                 self.mix(span, &yan_diag::message("E101.what.unary_power", &[]));
             }
@@ -2750,7 +2817,7 @@ impl Parser {
     fn power(&mut self) -> P<Expr> {
         let l = self.postfix()?;
         if self.eat_op("**") {
-            let r = self.unary()?;
+            let r = self.nested(Self::unary)?;
             return Ok(bin("**", l, r));
         }
         Ok(l)
@@ -3302,6 +3369,8 @@ impl Parser {
             in_simple: false,
             clause_params: Vec::new(),
             comps: 0,
+            nesting: self.nesting,
+            deadline: self.deadline,
         };
         let r = sub.expr();
         self.issues.append(&mut sub.issues);
@@ -3399,4 +3468,25 @@ fn init_fields(f: &FuncDef) -> Option<Vec<Field>> {
         });
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn type_spans_and_expired_deadlines() {
+        let src = "def q(x: list[list[int]]) -> None: ...\n";
+        let (_, issues, _) = parse_with_syntax(src, false);
+        assert!(issues.is_empty());
+        let (_, issues, _) = parse_with_deadline(src, false, Some(Instant::now()));
+        assert!(issues.iter().any(|i| i.message.contains("cancelled")));
+        let src = format!(
+            "def q(x: {}int{}) -> None: ...\n",
+            "list[".repeat(48),
+            "]".repeat(48)
+        );
+        let (_, issues, _) = parse_with_syntax(&src, false);
+        assert!(issues.iter().any(|i| i.message.contains("nesting")));
+    }
 }

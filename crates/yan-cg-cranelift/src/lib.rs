@@ -22,6 +22,7 @@ use cranelift_module::{
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 mod debug;
+mod jit_unwind;
 mod nan;
 use yan_mir::{
     AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
@@ -95,6 +96,7 @@ enum Strs<'a> {
 
 /// The module and what it takes to define more functions in it.
 struct State<M: Module> {
+    unwind: jit_unwind::Frames,
     module: M,
     program: Program,
     sigs: Vec<Signature>,
@@ -131,6 +133,7 @@ impl<M: Module> State<M> {
     /// Define function `i`, calling the others directly or through the jump table at `table`.
     fn define(&mut self, i: usize, table: Option<i64>) -> R<()> {
         let State {
+            unwind,
             module,
             program,
             sigs,
@@ -184,6 +187,7 @@ impl<M: Module> State<M> {
             ret_area: None,
             vars: Vec::new(),
             pins: Vec::new(),
+            deferred: Vec::new(),
             blocks: Vec::new(),
             calls,
             rt,
@@ -193,6 +197,7 @@ impl<M: Module> State<M> {
         .func();
         b.finalize(module.target_config());
         module.define_function(ids[i], ctx).map_err(err)?;
+        unwind.define(ctx, module.isa(), ids[i])?;
         if let Some(code) = ctx.compiled_code() {
             let base = ctx.func.params.base_srcloc();
             let rows = code
@@ -221,6 +226,8 @@ impl Lazy {
         let mut st = self.state.borrow_mut();
         st.define(i, Some(self.table_addr()))?;
         st.module.finalize_definitions().map_err(err)?;
+        let State { unwind, module, .. } = &mut *st;
+        unwind.register(module)?;
         let code = st.module.get_finalized_function(st.ids[i]) as usize;
         self.table[i].set(code);
         self.done.borrow_mut()[i] = true;
@@ -287,6 +294,21 @@ fn line_of(loc: cranelift_codegen::ir::MaybeRelSourceLoc, base: SourceLoc) -> u3
     if loc.is_default() { 0 } else { loc.bits() }
 }
 
+fn pool_unwinds(p: &Program) -> bool {
+    pool::NATIVE_UNWIND
+        && p.funcs.iter().flat_map(|f| &f.blocks).any(|b| {
+            b.insts.iter().any(|i| {
+                matches!(
+                    i,
+                    Inst::Rt {
+                        f: RtFn::PoolRun,
+                        ..
+                    }
+                )
+            })
+        })
+}
+
 fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
     let mut flags = settings::builder();
     flags.set("opt_level", "none").map_err(err)?;
@@ -329,8 +351,9 @@ type Source<'a> = (
 );
 
 fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
-    let builder =
+    let mut builder =
         ObjectBuilder::new(host_isa(true)?, "yan", default_libcall_names()).map_err(err)?;
+    builder.unwind_info(pool_unwinds(p));
     let mut module = ObjectModule::new(builder);
     let ptr = module.target_config().pointer_type();
     let (panic, exit, rt_ids) = declare_rt(&mut module)?;
@@ -375,6 +398,7 @@ fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
         kinds.insert(k, id);
     }
     let mut st = State {
+        unwind: jit_unwind::Frames::default(),
         module,
         program: p.clone(),
         sigs,
@@ -494,6 +518,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let n = p.funcs.len();
     let lazy = Box::new(Lazy {
         state: RefCell::new(State {
+            unwind: jit_unwind::Frames::new(pool_unwinds(p)),
             module,
             program: p.clone(),
             sigs,
@@ -652,7 +677,11 @@ fn stubs(st: &mut State<JITModule>, lazy: &Lazy, resolve: CFuncId) -> R<Vec<CFun
 /// finalize the module.
 fn entry_point(st: &mut State<JITModule>, main: CFuncId) -> R<extern "C" fn()> {
     let State {
-        module, fctx, ctx, ..
+        unwind,
+        module,
+        fctx,
+        ctx,
+        ..
     } = st;
     let entry_sig = module.make_signature();
     let entry = module
@@ -672,6 +701,7 @@ fn entry_point(st: &mut State<JITModule>, main: CFuncId) -> R<extern "C" fn()> {
     module.define_function(entry, ctx).map_err(err)?;
     module.clear_context(ctx);
     module.finalize_definitions().map_err(err)?;
+    unwind.register(module)?;
     let code = module.get_finalized_function(entry);
     #[allow(unsafe_code)]
     // SAFETY: `yan.entry` was defined above with the host's default C signature, no arguments
@@ -948,6 +978,7 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::ClosureAlloc,
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
@@ -2523,6 +2554,12 @@ fn rt_fn(
             &[I64],
             Some(I64),
         ),
+        RtFn::ClosureAlloc => (
+            "yan_rt_closure_alloc",
+            abi::yan_rt_closure_alloc as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
         RtFn::StrFree => (
             "yan_rt_str_free",
             abi::yan_rt_str_free as *const u8,
@@ -3043,6 +3080,8 @@ struct Gen<'a, 'b> {
     vars: Vec<Option<Variable>>,
     /// The stack slot and byte offset of each local in a [`Func::pinned`] group.
     pins: Vec<Option<(StackSlot, i32)>>,
+    /// Locals whose NaN canonicalization waits for a read that sees the bits ([`nan::deferred`]).
+    deferred: Vec<bool>,
     blocks: Vec<CBlock>,
     calls: Calls,
     rt: Rt,
@@ -3068,6 +3107,7 @@ impl Gen<'_, '_> {
             .map(|t| clif(*t).map(|t| self.b.declare_var(t)))
             .collect();
         self.pins = vec![None; self.f.locals.len()];
+        self.deferred = nan::deferred(self.f);
         for group in &self.f.pinned {
             let slot = self.b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
@@ -3198,7 +3238,17 @@ impl Gen<'_, '_> {
         self.b.switch_to_block(next);
     }
 
+    /// `o`'s value, a [`deferred`](nan::deferred) local's NaN made canonical.
     fn val(&mut self, o: &Operand) -> Option<Value> {
+        let v = self.raw(o)?;
+        Some(match o {
+            Operand::Local(l) if self.deferred[*l as usize] => nan::canonical(self.b, v),
+            _ => v,
+        })
+    }
+
+    /// `o`'s value with any NaN as it is, for a read that cannot see a NaN's bits.
+    fn raw(&mut self, o: &Operand) -> Option<Value> {
         Some(match o {
             Operand::Local(l) => {
                 let v = self.vars[*l as usize]?;
@@ -3260,7 +3310,11 @@ impl Gen<'_, '_> {
     fn inst(&mut self, i: &Inst) {
         match i {
             Inst::Copy { dst, src } => {
-                let v = self.val(src);
+                let v = if self.deferred[*dst as usize] {
+                    self.raw(src)
+                } else {
+                    self.val(src)
+                };
                 self.set(Some(*dst), v);
             }
             Inst::Call { dst, func, args } => {
@@ -3361,8 +3415,19 @@ impl Gen<'_, '_> {
             Inst::Scalar {
                 dst, op, ty, args, ..
             } => {
-                let args = self.vals(args);
-                let v = self.scalar(*op, *ty, &args);
+                let args: Vec<Value> = if nan::blind(*op, *ty) {
+                    args.iter().filter_map(|o| self.raw(o)).collect()
+                } else {
+                    self.vals(args)
+                };
+                let v = match (op, ty) {
+                    (ScalarOp::Add | ScalarOp::Sub | ScalarOp::Mul | ScalarOp::Div, Ty::F64)
+                        if dst.is_some_and(|d| self.deferred[d as usize]) =>
+                    {
+                        Some(nan::op(self.b, *op, args[0], args[1]))
+                    }
+                    _ => self.scalar(*op, *ty, &args),
+                };
                 self.set(*dst, v);
             }
         }
@@ -3387,11 +3452,8 @@ impl Gen<'_, '_> {
                 let otherwise = self.blocks[*otherwise as usize];
                 // A jump table costs about as much as four compares, so a switch with at most
                 // that many cases besides its most common target branches instead.
-                let common = *targets
-                    .iter()
-                    .max_by_key(|t| targets.iter().filter(|u| u == t).count())
-                    .expect("a switch has targets");
-                if targets.iter().filter(|t| **t != common).count() <= 4 {
+                let (common, count) = switch_mode(targets);
+                if targets.len() - count <= 4 {
                     let out = self.b.ins().icmp_imm_u(
                         IntCC::UnsignedGreaterThanOrEqual,
                         v,
@@ -4353,4 +4415,25 @@ fn main() -> Unit {
             }
         }
     }
+}
+
+/// Select the most common target, breaking ties by the last occurrence.
+fn switch_mode<T: Copy + Eq + std::hash::Hash>(targets: &[T]) -> (T, usize) {
+    let mut counts = HashMap::new();
+    let mut best = (*targets.first().expect("a switch has targets"), 0);
+    for &target in targets {
+        let count = counts.entry(target).or_insert(0);
+        *count += 1;
+        if *count >= best.1 {
+            best = (target, *count);
+        }
+    }
+    best
+}
+
+#[cfg(test)]
+#[test]
+fn switch_mode_preserves_last_target_on_ties() {
+    assert_eq!(switch_mode(&[1, 2, 2, 1]), (1, 2));
+    assert_eq!(switch_mode(&[1, 1, 2, 1, 2]), (1, 3));
 }
