@@ -5354,7 +5354,7 @@ theorem QSeq.stepJ (hj : (∀ u ∈ C, u ∉ Block.names (s :: ss) ++ jpsNames j
   · exact .inr (.inr (.inl hm))
   · exact .inr (.inr (.inr hm))
 
-/-- Past a statement that makes no views: the group grows by the copies it makes. -/
+/-- Past a statement that makes no views. -/
 theorem QSeq.skip (h : QSeq p jps later (s :: ss) w y) : QSeq p jps later ss w y := by
   obtain ⟨C, hw, h, hj⟩ := h
   simp only [Block.vkeeps, Bool.and_eq_true] at h
@@ -5380,7 +5380,7 @@ theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true)
       unfold Stmt.vcar
       rw [show (vnames (Stmt.vlets p s)).any (· ∈ C) = true from List.any_eq_true.2 ⟨w', hw', by simpa using hwC⟩,
         if_pos rfl]
-      exact List.mem_append_left _ hk
+      exact hk
     refine ⟨C ++ Stmt.vcar p C s, List.mem_append_right _ hc, h.2, .inr ?_⟩
     rcases hj with hj | hj
     · exact (hj w' hwC (by
@@ -6440,7 +6440,8 @@ theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', Runs
 
 theorem good_of_typeOk (h : m.typeOk = true) (hc : m.clean = true) : Good (Prog.ofModule m) := by
   simp only [Module.typeOk, Bool.and_eq_true, List.all_eq_true] at h
-  simp only [Module.clean, List.all_eq_true] at hc
+  simp only [Module.clean, List.all_eq_true, Bool.and_eq_true] at hc
+  replace hc := fun f hf => (hc f hf).1
   obtain ⟨⟨hsh, -⟩, _⟩ := h
   refine ⟨fun x hx => ?_, fun g f hg => ?_⟩
   · simp only [Prog.nul, beq_iff_eq] at hx

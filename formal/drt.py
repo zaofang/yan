@@ -9,10 +9,11 @@ write a view's source before or after the view's last use, each run on both and 
 `yancore check` and `yan check`, which must each report E402 exactly for those that write it while
 the view is in use (4.5 with 4.3); `run` checks first on both sides. The probes that write a
 source only after its view's last use, outside a loop, must also meet T2's premise
-(`yancore clean`). `gen` writes N random Yan-K
-programs and runs each on both. A run is compared on stdout, exit status and panic kind. Exit
-status 2 from either side means "not supported yet" and skips the program. Any other difference
-is a bug in one implementation or a gap in the spec; the program is kept for a report.
+(`yancore clean`), and those that read a copy of a view after its source is written must not.
+`gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
+status and panic kind. Exit status 2 from either side means "not supported yet" and skips the
+program. Any other difference is a bug in one implementation or a gap in the spec; the program is
+kept for a report.
 `--typecheck` runs only the model's checker (`yancore check`: T1's checker, the view rules and the
 caller's borrow) and counts the programs it accepts.
 """
@@ -215,6 +216,19 @@ if c {
 std.io.print(cap io, let t)""",
     ),
     (
+        "of_view_in_branch",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+var o: Str = ""
+let c: bool = true
+if c {
+    o = std.text.of_view(let v)
+}
+t = "bye"
+std.io.print(cap io, let o)""",
+    ),
+    (
         "branch_in_use",
         True,
         """var t: Str = "hello"
@@ -350,16 +364,47 @@ loop 'l {
 ]
 
 
+# Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133):
+# a copy out of a branch, which E402 misses too (#3132), and a `match` binding of a view.
+# `copy_in_use` (above) is the third.
+NOT_CLEAN = [
+    (
+        "copy_out_of_branch",
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let c: bool = true
+if c {
+    let v: StrView = std.text.view(let y)
+    d = v
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "match_copy",
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+match v {
+    c => {
+        y = "new"
+        show(cap io, let c)
+    }
+}""",
+    ),
+]
+
+
+def probe(d: Path, name: str, body: str) -> Path:
+    f = d / f"borrow_{name}.yir"
+    main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
+    f.write_text(f"module drt.{name}\n\n{BORROW_FNS}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n")
+    return f
+
+
 def borrow_programs(d: Path) -> list[tuple[Path, bool]]:
-    out = []
-    for name, bad, body in BORROW:
-        f = d / f"borrow_{name}.yir"
-        main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
-        f.write_text(
-            f"module drt.{name}\n\n{BORROW_FNS}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n"
-        )
-        out.append((f, bad))
-    return out
+    return [(probe(d, name, body), bad) for name, bad, body in BORROW]
 
 
 def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int:
@@ -385,20 +430,24 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 
 def clean_check(d: Path, yancore: str) -> int:
     """Every probe that writes a source only after its view's last use meets T2's premise
-    (`yancore clean`, `Module.clean`, #3074). Probes that make a view in a loop body are left
-    out: T2 does not cover views made in a loop body yet (#3035)."""
-    wrong = n = 0
-    for name, bad, body in BORROW:
-        if bad or "loop '" in body:
-            continue
-        n += 1
-        f = d / f"borrow_{name}.yir"
+    (`yancore clean`, `Module.clean`, #3074), and no probe that reads a copy of a view after its
+    source is written does (#3133). Probes that make a view in a loop body are left out: T2 does
+    not cover views made in a loop body yet (#3035)."""
+    want = [
+        (d / f"borrow_{name}.yir", 0)
+        for name, bad, body in BORROW
+        if not bad and "loop '" not in body
+    ]
+    want += [(probe(d, name, body), 1) for name, body in NOT_CLEAN]
+    want.append((d / "borrow_copy_in_use.yir", 1))
+    wrong = 0
+    for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
-        if p.returncode != 0:
+        if p.returncode != rc:
             wrong += 1
-            print(f"CLEAN {f.name}: expected T2's premise to hold, got exit {p.returncode}")
+            print(f"CLEAN {f.name}: expected `yancore clean` exit {rc}, got {p.returncode}")
             print(f"  {(p.stdout + p.stderr).strip()[:300]}")
-    print(f"{n - wrong} write-after-last-use probes meet T2's premise, {wrong} not")
+    print(f"{len(want) - wrong} probes meet or miss T2's premise as expected, {wrong} not")
     return 1 if wrong else 0
 
 

@@ -53,6 +53,7 @@ def main (args : List String) : IO UInt32 := do
       if m.clean then return 0
       let p := Prog.ofModule m
       for f in m.fns do
-        if !f.clean p then IO.eprintln s!"not clean: fn `{f.name}`"
+        if !(f.clean p && (!f.copiesView p || f.cleanStrict p)) then
+          IO.eprintln s!"not clean: fn `{f.name}`{if f.copiesView p then " (copies a view: the strict rule)" else ""}"
       return 1
   | _ => IO.eprintln usage; return 2

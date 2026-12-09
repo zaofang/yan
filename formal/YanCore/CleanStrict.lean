@@ -4,59 +4,10 @@ import YanCore.VKeep
 
 Up to #3043, `Block.clean` kept a view's source for the rest of the block: no later statement
 wrote the view or what it views, and no join point of the block wrote either. #3074 keeps the
-source only while the view is still to be read (`Block.vsrcOk`). The strict rule is kept here as
-`Module.cleanStrict`, and `Module.clean_of_strict` shows every module it accepts is clean, so T2
-holds on every module it held on before. -/
-
-namespace YanCore
-
-/-- No join point of the block writes a variable of a view the block makes. -/
-def Block.jpsKeepStrict (p : Prog) (b : Block) : Bool :=
-  (vnames (Block.vlets p b)).all fun x => jpsNoWrite x (blockJps b)
-
-mutual
-def Stmt.cleanStrict (p : Prog) (io : List (Option String)) : Stmt → Bool
-  | .let_ _ pat _ r => r.clean p && vletOk p pat r
-  | .assign _ r | .assert r | .rhs r => r.clean p
-  | .if_ _ t e => Block.cleanStrict p io t && Block.cleanStrict p io e && Block.jpsKeepStrict p t &&
-      Block.jpsKeepStrict p e
-  | .match_ _ arms => Stmt.cleanArmsStrict p io arms
-  | .loop _ b => Block.cleanStrict p io b && (Block.vlets p b).isEmpty
-  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.cleanStrict p io b && (Block.vlets p b).isEmpty
-  | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
-  | .par bs => Stmt.cleanBranchesStrict p io bs && (Stmt.vletsBranches p bs).isEmpty
-  | _ => true
-
-/-- Once a statement makes a view, no later statement of the block writes the view or what it
-views. -/
-def Block.cleanStrict (p : Prog) (io : List (Option String)) : Block → Bool
-  | [] => true
-  | s :: ss => Stmt.cleanStrict p io s && Block.cleanStrict p io ss &&
-      (vnames (Stmt.vlets p s)).all fun x => Block.noWrite x ss
-
-def Stmt.cleanArmsStrict (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
-  | [] => true
-  | (_, b) :: rest => Block.cleanStrict p io b && Block.jpsKeepStrict p b && Stmt.cleanArmsStrict p io rest
-
-def Stmt.cleanBranchesStrict (p : Prog) (io : List (Option String)) : List Block → Bool
-  | [] => true
-  | b :: bs => Block.cleanStrict p io b && Stmt.cleanBranchesStrict p io bs
-end
-
-def Fn.viewsCleanStrict (p : Prog) (f : Fn) : Bool :=
-  Block.jpsKeepStrict p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
-    (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
-    f.params.all fun q => !f.borrows q || f.keeps q.name
-
-def Fn.cleanStrict (p : Prog) (f : Fn) : Bool :=
-  f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" &&
-    f.requires.all (Rhs.clean p) && f.ensures.all (Rhs.clean p) && Block.cleanStrict p f.inouts f.body &&
-    f.viewsCleanStrict p
-
-/-- The rule up to #3043. -/
-def Module.cleanStrict (m : Module) : Bool := m.fns.all (·.cleanStrict (Prog.ofModule m))
-
-end YanCore
+source only while the view is still to be read (`Block.vsrcOk`), unless the function copies a
+view, where it keeps the strict rule. The strict rule is `Module.cleanStrict` (in `Typing.lean`),
+and `Module.clean_of_strict` shows every module it accepts is clean, so T2 holds on every module it
+held on before. -/
 
 namespace YanCore.Ref
 
@@ -155,7 +106,7 @@ theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true) : f.clean p = t
 /-- The relaxed rule is a strict generalisation: every module the rule up to #3043 accepted is
 clean, so T2 and `t2_equiv` hold on it. -/
 theorem Module.clean_of_strict {m : Module} (h : m.cleanStrict = true) : m.clean = true := by
-  simp only [Module.cleanStrict, Module.clean, List.all_eq_true] at h ⊢
-  exact fun f hf => Fn.clean_of_strict (h f hf)
+  simp only [Module.cleanStrict, Module.clean, List.all_eq_true, Bool.and_eq_true, Bool.or_eq_true] at h ⊢
+  exact fun f hf => ⟨Fn.clean_of_strict (h f hf), .inr (h f hf)⟩
 
 end YanCore.Ref

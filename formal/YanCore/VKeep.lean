@@ -146,23 +146,9 @@ end
 theorem any_mem_false {N C : List String} (h : ∀ u ∈ C, u ∉ N) : N.any (· ∈ C) = false := by
   simp only [List.any_eq_false, decide_eq_true_eq]; exact fun x hx hc => h x hc hx
 
-theorem copies_false {r : Rhs} (h : ∀ u ∈ C, u ∉ Rhs.names r) : Rhs.copies C r = false := by
-  cases r <;> simp only [Rhs.copies] <;> exact any_mem_false h
-
-/-- A statement that names no view of `C` copies none. -/
-theorem vcopies_nil (h : ∀ u ∈ C, u ∉ Stmt.names s) : Stmt.vcopies C s = [] := by
-  cases s with
-  | let_ _ pat _ r =>
-    simp only [Stmt.vcopies, copies_false (r := r) fun u hu hm => h u hu (by simp [Stmt.names, hm])]; rfl
-  | assign pl r =>
-    simp only [Stmt.vcopies, copies_false (r := r) fun u hu hm => h u hu (by simp [Stmt.names, hm])]; rfl
-  | assert r => rfl
-  | rhs r => rfl
-  | _ => simp only [Stmt.vcopies]; rw [any_mem_false h]; rfl
-
 theorem vcar_nil (h : ∀ u ∈ C, u ∉ Stmt.names s) : Stmt.vcar p C s = [] := by
   unfold Stmt.vcar
-  rw [any_mem_false fun u hu hm => h u hu (vlets_names_stmt s u hm), vcopies_nil h]; rfl
+  rw [any_mem_false fun u hu hm => h u hu (vlets_names_stmt s u hm)]; rfl
 
 /-- A statement that is not an `if` or `match`: it keeps `y` as `Stmt.vleaf` says, or whole while a
 view of `C` is read after it. -/

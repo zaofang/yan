@@ -44,12 +44,14 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   `out` or a nullary variant; once a view is made, no later statement, join point of its block or
   `ensures` clause binds, assigns, passes `inout`, captures by reference or `become`s the view
   (`Block.clean`, `Block.jpsKeep` on `vkeys`); its source is kept the same way only while the
-  view, a view made from it or a copy of it is still to be read by a later statement, a join
-  point of an enclosing block or an `ensures` clause, and may be written after that last read
+  view, or a view made from it, is still to be read by a later statement, a join point of an
+  enclosing block or an `ensures` clause, and may be written after that last read
   (`Block.vsrcOk`, `Block.vkeeps`, #3074); no loop, join point or `par` body makes a view, and no
-  view is a parameter (`Fn.viewsClean`). The rule that kept the source for the rest of its block
-  is `Module.cleanStrict` (`YanCore.CleanStrict`), and every module it passes passes this one
-  (`Module.clean_of_strict`). Views made in a loop body are #3035;
+  view is a parameter (`Fn.viewsClean`). `YanCore.Ref` reads a copy of a view as the string it
+  held, so this check does not follow copies: a function that may copy a view (`Fn.copiesView`)
+  keeps the rule that kept the source for the rest of its block, `Fn.cleanStrict` (#3133). Every
+  module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). Views made in a
+  loop body are #3035;
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
@@ -761,27 +763,10 @@ def jpsNames (jps : List (String × (List String × Block))) : List String :=
 /-- The variables the `ensures` clauses of `f` name: what is read after its body. -/
 def Fn.ensNames (f : Fn) : List String := f.ensures.flatMap Rhs.names
 
-/-- A right-hand side that copies a value naming one of `C`, a view or a value holding one. A call
-makes no copy: a view it returns is a view `let` (`Stmt.vlets`). -/
-def Rhs.copies (C : List String) : Rhs → Bool
-  | .call _ | .prop _ | .try_ _ => false
-  | r => (Rhs.names r).any (· ∈ C)
-
-/-- The variables a statement may copy a view of `C` into: a copy of a view borrows what the view
-borrows (4.5, E402), so it keeps its source as the view does. A `let` or assignment copies into
-what it binds or assigns; an `if`, `match`, loop, join point or `par` that names a view of `C`
-into every variable it writes. -/
-def Stmt.vcopies (C : List String) : Stmt → List String
-  | .let_ _ pat _ r => if Rhs.copies C r then Pat.names pat else []
-  | .assign pl r => if Rhs.copies C r then [pl.root] else []
-  | .assert _ | .rhs _ => []
-  | s => if (Stmt.names s).any (· ∈ C) then (Stmt.names s).filter (!Stmt.noWrite · s) else []
-
-/-- The views a statement makes, where one of them is or views one of `C`, and the copies it makes
-of one of `C`: a view made from a view of `C` points where that view points, and a copy of one
-borrows what it borrows, so each carries the same borrow. -/
+/-- The views a statement makes, where one of them is or views one of `C`: a view made from a view
+of `C` points where that view points, so it carries the same borrow. -/
 def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
-  (if (vnames (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []) ++ Stmt.vcopies C s
+  if (vnames (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
 
 /-- What a statement after which no view of `C` is read needs, to write `y`: a statement that names
 no view of `C` may write it; one that reads one may write it only once that read is done, by
@@ -928,6 +913,109 @@ def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
     f.params.all fun q => !f.borrows q || f.keeps q.name
 
+/-! ### The rule up to #3043
+
+Up to #3043, `Block.clean` kept a view's source for the rest of the block: no later statement
+wrote the view or what it views, and no join point of the block wrote either. -/
+
+/-- No join point of the block writes a variable of a view the block makes. -/
+def Block.jpsKeepStrict (p : Prog) (b : Block) : Bool :=
+  (vnames (Block.vlets p b)).all fun x => jpsNoWrite x (blockJps b)
+
+mutual
+def Stmt.cleanStrict (p : Prog) (io : List (Option String)) : Stmt → Bool
+  | .let_ _ pat _ r => r.clean p && vletOk p pat r
+  | .assign _ r | .assert r | .rhs r => r.clean p
+  | .if_ _ t e => Block.cleanStrict p io t && Block.cleanStrict p io e && Block.jpsKeepStrict p t &&
+      Block.jpsKeepStrict p e
+  | .match_ _ arms => Stmt.cleanArmsStrict p io arms
+  | .loop _ b => Block.cleanStrict p io b && (Block.vlets p b).isEmpty
+  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.cleanStrict p io b && (Block.vlets p b).isEmpty
+  | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
+  | .par bs => Stmt.cleanBranchesStrict p io bs && (Stmt.vletsBranches p bs).isEmpty
+  | _ => true
+
+/-- Once a statement makes a view, no later statement of the block writes the view or what it
+views. -/
+def Block.cleanStrict (p : Prog) (io : List (Option String)) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.cleanStrict p io s && Block.cleanStrict p io ss &&
+      (vnames (Stmt.vlets p s)).all fun x => Block.noWrite x ss
+
+def Stmt.cleanArmsStrict (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.cleanStrict p io b && Block.jpsKeepStrict p b && Stmt.cleanArmsStrict p io rest
+
+def Stmt.cleanBranchesStrict (p : Prog) (io : List (Option String)) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.cleanStrict p io b && Stmt.cleanBranchesStrict p io bs
+end
+
+def Fn.viewsCleanStrict (p : Prog) (f : Fn) : Bool :=
+  Block.jpsKeepStrict p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
+    (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
+    f.params.all fun q => !f.borrows q || f.keeps q.name
+
+def Fn.cleanStrict (p : Prog) (f : Fn) : Bool :=
+  f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" &&
+    f.requires.all (Rhs.clean p) && f.ensures.all (Rhs.clean p) && Block.cleanStrict p f.inouts f.body &&
+    f.viewsCleanStrict p
+
+/-- The rule up to #3043. -/
+def Module.cleanStrict (m : Module) : Bool := m.fns.all (·.cleanStrict (Prog.ofModule m))
+
+/-- A right-hand side that copies a value naming one of `V`. A call makes no copy: a view it
+returns is a view `let` (`Stmt.vlets`). -/
+def Rhs.copies (V : List String) : Rhs → Bool
+  | .call _ | .prop _ | .try_ _ => false
+  | r => (Rhs.names r).any (· ∈ V)
+
+/-- A call that may copy one of `V` where the caller can read it: into a closure it passes, or into
+a variable it writes. -/
+def Call.copies (V : List String) (c : Call) : Bool :=
+  c.args.any (fun | .clos _ caps => caps.any (·.2 ∈ V) | _ => false) ||
+    ((Call.names c).any (· ∈ V) && !(c.args.flatMap Arg.writes).isEmpty)
+
+def Rhs.callCopies (V : List String) : Rhs → Bool
+  | .call c | .prop c | .try_ c => Call.copies V c
+  | _ => false
+
+mutual
+/-- The statement may copy one of `V` into another variable: by a `let` or assignment of it, a
+`match` on it, a `jump` or `break` that passes it, or a call that may store it. -/
+def Stmt.copies (V : List String) : Stmt → Bool
+  | .let_ _ _ _ r | .assign _ r => Rhs.copies V r || Rhs.callCopies V r
+  | .assert r | .rhs r => Rhs.callCopies V r
+  | .if_ _ t e => Block.copies V t || Block.copies V e
+  | .match_ a arms => (Atom.names a).any (· ∈ V) || Stmt.copiesArms V arms
+  | .loop _ b | .jp _ _ b => Block.copies V b
+  | .jump _ as => (as.flatMap Atom.names).any (· ∈ V)
+  | .break_ _ v => ((v.map Atom.names).getD []).any (· ∈ V)
+  | .become c => Call.copies V c
+  | .par bs => Stmt.copiesBranches V bs
+  | _ => false
+
+def Block.copies (V : List String) : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.copies V s || Block.copies V ss
+
+def Stmt.copiesArms (V : List String) : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.copies V b || Stmt.copiesArms V rest
+
+def Stmt.copiesBranches (V : List String) : List Block → Bool
+  | [] => false
+  | b :: bs => Block.copies V b || Stmt.copiesBranches V bs
+end
+
+/-- `f` may copy a view: one its body makes or a parameter of view type. `YanCore.Ref` reads a
+copy of a view as the string it held (only a view `let` records an entry), while 4.5 has the copy
+borrow what the view borrows, so `Block.vsrcOk` does not follow copies, and a function that may
+make one keeps the strict rule (`Fn.cleanStrict`, #3133) until the copy carries the entry (#3134). -/
+def Fn.copiesView (p : Prog) (f : Fn) : Bool :=
+  Block.copies (vkeys (Block.vlets p f.body) ++
+    (f.params.filter (·.ty == tyName "StrView")).map (·.name)) f.body
+
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
     f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body && f.viewsClean p &&
@@ -950,7 +1038,8 @@ def Module.typeOk (m : Module) : Bool :=
 reference; one that captures by reference goes only to a parameter its callee keeps, in a call of
 a function of the module, and its by-reference captures are named once among the call's
 arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
-def Module.clean (m : Module) : Bool := m.fns.all (·.clean (Prog.ofModule m))
+def Module.clean (m : Module) : Bool :=
+  m.fns.all fun f => f.clean (Prog.ofModule m) && (!f.copiesView (Prog.ofModule m) || f.cleanStrict (Prog.ofModule m))
 
 /-! ### The caller's borrow (4.5 with 4.3)
 
