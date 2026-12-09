@@ -18,6 +18,8 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment; a view is an entry of `St.views`, its source's location and a char range, read through the table |
 | `YanCore/RefViews.lean` | facts about the view table under each reference judgment: which steps add entries and which leave them alone |
 | `YanCore/RefRet.lean` | the entry a `ret` hands back under each reference judgment: a body that ends with `ret` hands back the entry of a variable it returns, which holds the value (`rets_execBlock`) |
+| `YanCore/VKeep.lean` | lemmas on `Stmt.vkeep`, `Block.vkeeps` and `Block.vsrcOk` (in `Typing.lean`), which say how long a view's source is kept unwritten under `Module.clean` |
+| `YanCore/CleanStrict.lean` | the earlier, stricter `Module.cleanStrict`, and `Module.clean_of_strict`: every module it passes passes `Module.clean` |
 | `YanCore/T2.lean` | T2, forward: a copy-in, copy-out run of a clean module (`Module.clean`: the law of exclusivity, and closures passed on capture by copy or go by reference to a parameter the callee keeps, and `Fn.viewsClean` for views within a frame) is a reference run with the same outcome and output (`t2`, `t2_typed`) |
 | `YanCore/T2Back.lean` | T2, converse and equivalence: a module ends under one semantics exactly when it ends under the other, and the runs agree (`t2_equiv`, `t2_equiv_typed`) |
 | `Main.lean` | `yancore run FILE`, with the exit statuses of the conformance runner (0, 1, 101; 2 for unsupported), after the view rules and the caller's borrow; `yancore check FILE` runs the T1 checker, the view rules and the caller's borrow |
@@ -140,7 +142,15 @@ takes `later`, the variables read after it (a loop body's own, the join points',
 relates the states on entry for the code's variables and `later`, and on exit for `later`.
 `Inv.vsync` holds only for those, `Inv.vstr` keeps every view a string, and `Inv.vfor` keeps an
 entry whose source is a location of an older frame in sync whatever is read, since no write of
-the frame reaches it. T2 holds unchanged on `Module.clean`. The second relaxes `Module.clean` to a
-check that keeps a written source's views out of `later`. Views made in a loop body come after
+the frame reaches it. T2 holds unchanged on `Module.clean`. The second (#3074) relaxes
+`Module.clean`: a view's source is kept unwritten only while the view, a view made from it or a copy
+of it is still to be read (`Block.vsrcOk`, with `Stmt.vkeep` reading "still to be read" as for the borrow),
+and may be written after that last read. `Kept` now asks only that a view's entry or a pointer
+names a variable of `later`, and `VKept` that a source stays unwritten while a view of it is in
+`later`, so the entry of a view out of `later` may go out of sync. `t2` and `t2_equiv` hold on the
+relaxed rule with their statements unchanged, and `Module.clean_of_strict` shows it accepts every
+module the old rule (`Module.cleanStrict`) did. `yancore clean` runs the check, and `drt.py cases`
+checks that the probes that write a source after its view's last use meet it. The relaxed rule and
+E402 still differ both ways (#3130: #3128, #3129), and views made in a loop body come after
 (#3035). Then phases 3
 and 4 add T3 to T5 of the study. A proof with `sorry` never merges.
