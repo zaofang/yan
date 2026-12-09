@@ -1704,41 +1704,6 @@ impl Lower<'_, '_, '_> {
         );
     }
 
-    fn stmts(&mut self, stmts: &[j::Stmt]) -> R<()> {
-        for (k, s) in stmts.iter().enumerate() {
-            if k > 0
-                && let Some(v) = guard_after_binding(&stmts[k - 1], s)
-                && matches!(
-                    self.locals.get(v),
-                    Some(Local {
-                        ty: Ty::Option(_),
-                        ..
-                    })
-                )
-            {
-                let item = self.item.clone();
-                self.cx.warn(
-                    "W824",
-                    s.span,
-                    &item,
-                    yan_diag::message("W824", &[("v", v)]),
-                );
-            }
-            self.hoist(s)?;
-            let start = self.writeback.len();
-            self.stmt(s)?;
-            if self.stage_jump.is_some() {
-                return Ok(());
-            }
-            // Each lent place is stored back by the call that took it (`copyback`); one left
-            // is a call no statement made, as a tail call (`become`).
-            if self.writeback.len() > start {
-                return unsupported(yan_diag::message("E017.field_element_statement", &[]));
-            }
-        }
-        Ok(())
-    }
-
     fn label(&mut self) -> String {
         self.fresh("l")
     }

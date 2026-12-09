@@ -12,10 +12,14 @@ use yan_ide::ViewError;
 use yan_interp::Stop;
 use yan_names::Surface;
 
+#[cfg(target_family = "wasm")]
+#[global_allocator]
+static HEAP: yan_interp::MeteredAllocator = yan_interp::MeteredAllocator;
+
 const SURFACES: [Surface; 3] = [Surface::Yir, Surface::Yag, Surface::Yn];
 
 thread_local! {
-    static DB: RefCell<Database> = RefCell::new(Database::new(false, false));
+    static DB: RefCell<Database> = RefCell::new(Database::new(false, false).with_analysis(yan_db::Analysis::Playground));
     static REPLY: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 

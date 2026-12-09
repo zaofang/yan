@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use yan_core::ast::Type;
+use yan_core::budget::Work;
 use yan_core::facts::{self, Base, Body, Class, Decls, Repr, Traversal};
 use yan_core::target::Target;
 
@@ -44,34 +45,30 @@ fn scalar(t: Ty) -> (u64, u64) {
     }
 }
 
-fn round_up(n: u64, a: u64) -> u64 {
-    n.div_ceil(a) * a
-}
-
 /// Places `fields` after `start` bytes, largest alignment first; returns offsets in declaration
 /// order and the end of the last field.
-fn place(start: u64, fields: &[Layout]) -> (Vec<u64>, u64) {
+fn place(start: u64, fields: &[Rc<Layout>]) -> Result<(Vec<u64>, u64), NoLayout> {
     let mut order: Vec<usize> = (0..fields.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(fields[i].align));
     let mut offsets = vec![0; fields.len()];
     let mut at = start;
     for i in order {
-        at = round_up(at, fields[i].align);
+        at = checked_round_up(at, fields[i].align)?;
         offsets[i] = at;
-        at += fields[i].size;
+        at = at.checked_add(fields[i].size).ok_or(NoLayout::Resource)?;
     }
-    (offsets, at)
+    Ok((offsets, at))
 }
 
-fn aggregate(fields: &[Layout]) -> Layout {
+fn aggregate(fields: &[Rc<Layout>]) -> Result<Layout, NoLayout> {
     let align = fields.iter().map(|f| f.align).max().unwrap_or(1);
-    let (offsets, end) = place(0, fields);
-    Layout {
-        size: round_up(end, align),
+    let (offsets, end) = place(0, fields)?;
+    Ok(Layout {
+        size: checked_round_up(end, align)?,
         align,
         offsets,
         sum: None,
-    }
+    })
 }
 
 fn plain(size: u64, align: u64) -> Layout {
@@ -320,68 +317,113 @@ fn in_order(
 }
 
 pub fn layout(s: &Shape) -> Layout {
-    match s {
-        Shape::Scalar(t) => {
-            let (size, align) = scalar(*t);
-            plain(size, align)
+    let mut work = Work::new(usize::MAX);
+    layout_checked(s, &mut work).expect("a representable native layout")
+}
+
+pub(crate) fn layout_checked(s: &Shape, work: &mut Work) -> Result<Layout, NoLayout> {
+    DefaultLayout {
+        work,
+        memo: HashMap::new(),
+    }
+    .ty(s)
+    .map(|l| (*l).clone())
+}
+
+struct DefaultLayout<'a> {
+    work: &'a mut Work,
+    memo: HashMap<String, Rc<Layout>>,
+}
+
+impl DefaultLayout<'_> {
+    fn ty(&mut self, s: &Shape) -> Result<Rc<Layout>, NoLayout> {
+        if !self.work.charge(1) {
+            return Err(NoLayout::Resource);
         }
-        Shape::Char => plain(8, 8),
-        Shape::Str
-        | Shape::Bytes
-        | Shape::ByteArray
-        | Shape::BigInt
-        | Shape::Path
-        | Shape::WinPath
-        | Shape::List(_)
-        | Shape::Map(..)
-        | Shape::Heap(_)
-        | Shape::Deque(_)
-        | Shape::Chan(..)
-        | Shape::Actor(_)
-        | Shape::Arena
-        | Shape::Ref(_)
-        | Shape::Atomic(_)
-        | Shape::Mutex(_)
-        | Shape::Once(_)
-        | Shape::Lazy(_)
-        | Shape::Guard(_)
-        | Shape::Set(_)
-        | Shape::Boxed(_) => plain(8, 8),
-        Shape::Fn(..) | Shape::Ptr => plain(16, 8),
-        Shape::View(e) if e.byte_elems() => plain(32, 8),
-        Shape::View(_) | Shape::StrView => plain(24, 8),
-        Shape::Named(k) => layout(k.get()),
-        Shape::Tuple(ss) => aggregate(&ss.iter().map(layout).collect::<Vec<_>>()),
-        Shape::Rec(_, fs) => aggregate(&fs.iter().map(|(_, s)| layout(s)).collect::<Vec<_>>()),
-        Shape::Sum(_, vs) => {
-            if let Some(t) = niche_payload(vs) {
-                return Layout {
-                    sum: Some(SumLayout::Niche),
-                    ..layout(t)
+        Ok(Rc::new(match s {
+            Shape::Scalar(t) => {
+                let (size, align) = scalar(*t);
+                plain(size, align)
+            }
+            Shape::Char => plain(8, 8),
+            Shape::Str
+            | Shape::Bytes
+            | Shape::ByteArray
+            | Shape::BigInt
+            | Shape::Path
+            | Shape::WinPath
+            | Shape::List(_)
+            | Shape::Map(..)
+            | Shape::Heap(_)
+            | Shape::Deque(_)
+            | Shape::Chan(..)
+            | Shape::Actor(_)
+            | Shape::Arena
+            | Shape::Ref(_)
+            | Shape::Atomic(_)
+            | Shape::Mutex(_)
+            | Shape::Once(_)
+            | Shape::Lazy(_)
+            | Shape::Guard(_)
+            | Shape::Set(_)
+            | Shape::Boxed(_) => plain(8, 8),
+            Shape::Fn(..) | Shape::Ptr => plain(16, 8),
+            Shape::View(e) if e.byte_elems() => plain(32, 8),
+            Shape::View(_) | Shape::StrView => plain(24, 8),
+            Shape::Named(k) => {
+                if let Some(l) = self.memo.get(&k.0) {
+                    return Ok(Rc::clone(l));
+                }
+                let l = self.ty(k.get())?;
+                self.memo.insert(k.0.clone(), Rc::clone(&l));
+                return Ok(l);
+            }
+            Shape::Tuple(ss) => aggregate(
+                &ss.iter()
+                    .map(|s| self.ty(s))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )?,
+            Shape::Rec(_, fs) => aggregate(
+                &fs.iter()
+                    .map(|(_, s)| self.ty(s))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )?,
+            Shape::Sum(_, vs) => {
+                if let Some(t) = niche_payload(vs) {
+                    return Ok(Rc::new(Layout {
+                        sum: Some(SumLayout::Niche),
+                        ..(*self.ty(t)?).clone()
+                    }));
+                }
+                let tag_size = match vs.len() {
+                    0..=256 => 1,
+                    257..=65536 => 2,
+                    _ => 4,
                 };
+                let mut align = tag_size;
+                let mut end = tag_size;
+                if !self.work.charge(vs.len()) {
+                    return Err(NoLayout::Resource);
+                }
+                let mut variants = Vec::new();
+                for (_, fs) in vs {
+                    let fields = fs
+                        .iter()
+                        .map(|(_, s)| self.ty(s))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let (offsets, e) = place(tag_size, &fields)?;
+                    align = align.max(fields.iter().map(|f| f.align).max().unwrap_or(1));
+                    end = end.max(e);
+                    variants.push(offsets);
+                }
+                Layout {
+                    size: checked_round_up(end, align)?,
+                    align,
+                    offsets: Vec::new(),
+                    sum: Some(SumLayout::Tagged { tag_size, variants }),
+                }
             }
-            let tag_size = match vs.len() {
-                0..=256 => 1,
-                257..=65536 => 2,
-                _ => 4,
-            };
-            let mut align = tag_size;
-            let mut end = tag_size;
-            let mut variants = Vec::new();
-            for (_, fs) in vs {
-                let fields: Vec<Layout> = fs.iter().map(|(_, s)| layout(s)).collect();
-                let (offsets, e) = place(tag_size, &fields);
-                align = align.max(fields.iter().map(|f| f.align).max().unwrap_or(1));
-                end = end.max(e);
-                variants.push(offsets);
-            }
-            Layout {
-                size: round_up(end, align),
-                align,
-                offsets: Vec::new(),
-                sum: Some(SumLayout::Tagged { tag_size, variants }),
-            }
-        }
+        }))
     }
 }
 
@@ -707,5 +749,52 @@ mod layout_budget_tests {
         };
         let ty = wrap(wrap(named("u32".into())));
         assert_eq!(fixed(&decl, Target::host(), &ty), Ok(plain(4, 4)));
+    }
+
+    fn named_args(name: &str, args: Vec<TArg>) -> Type {
+        Type::Named(Named {
+            path: vec![name.into()],
+            args,
+        })
+    }
+
+    fn rec(fields: Vec<Type>) -> Decl {
+        Decl {
+            params: Vec::new(),
+            body: Body::Record(
+                fields
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, t)| (format!("f{i}"), t))
+                    .collect(),
+            ),
+            repr: Some(Repr {
+                base: Base::Ordered { tag: None },
+                packed: None,
+                align: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn inline_cycle_is_rejected_but_pointer_cycle_terminates() {
+        let d = |name: &str| match name {
+            "Inline" => Some(rec(vec![named_args("Inline", vec![])])),
+            "Indirect" => Some(rec(vec![named_args(
+                "Ptr",
+                vec![TArg::Type(named_args("Indirect", vec![]))],
+            )])),
+            _ => None,
+        };
+        assert_eq!(
+            fixed(&d, Target::host(), &named_args("Inline", vec![])),
+            Err(NoLayout::Resource)
+        );
+        assert_eq!(
+            fixed(&d, Target::host(), &named_args("Indirect", vec![]))
+                .unwrap()
+                .size,
+            u64::from(Target::host().pointer_size)
+        );
     }
 }

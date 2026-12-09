@@ -90,6 +90,8 @@ pub struct Settings {
     /// Stage 0 does not run (R676).
     #[returns(copy)]
     pub untrusted: bool,
+    #[returns(copy)]
+    pub analysis: yan_elab::Analysis,
     /// Public functions carry tool schemas for `yan mcp package` (RFC 0062).
     #[returns(copy)]
     pub tools: bool,
@@ -111,6 +113,7 @@ pub struct Item<'db> {
 }
 
 pub use salsa::Database as Db;
+pub use yan_elab::Analysis;
 
 #[salsa::db]
 #[derive(Clone, Default)]
@@ -133,10 +136,25 @@ impl Database {
             yan_elab::install_std_src(std_yn_modules);
         });
         let db = Self::default();
-        Settings::new(&db, strict, release, false, false, false);
+        Settings::new(
+            &db,
+            strict,
+            release,
+            false,
+            yan_elab::Analysis::Batch,
+            false,
+            false,
+        );
         PackageGraph::new(&db, Vec::new());
         FileIndex::new(&db, HashMap::new(), HashMap::new());
         db
+    }
+
+    /// Select the stage-zero budget enforced for interactive analysis.
+    pub fn with_analysis(mut self, analysis: yan_elab::Analysis) -> Self {
+        use salsa::Setter;
+        Settings::get(&self).set_analysis(&mut self).to(analysis);
+        self
     }
 
     /// Configure a fresh database to read source only beneath the served root.
@@ -497,14 +515,16 @@ fn elaborate(
         }
     }
     Ok(
-        match yan_elab::elaborate_pkg(
-            &name,
-            file.text(db),
-            m,
-            opts,
-            package_manifest(packages, path),
-            env.as_ref(),
-        ) {
+        match yan_elab::with_analysis(settings.analysis(db), || {
+            yan_elab::elaborate_pkg(
+                &name,
+                file.text(db),
+                m,
+                opts,
+                package_manifest(packages, path),
+                env.as_ref(),
+            )
+        }) {
             Err(u) => Loaded::Stopped(unsupported(
                 &name,
                 file.text(db),

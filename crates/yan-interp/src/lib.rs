@@ -308,10 +308,13 @@ pub enum Stop {
 /// The panic kind the elaborator reports as E268 for a stage-0 foreign call.
 pub const STAGE0_EXTERN: &str = "stage0_extern";
 
+/// Allocator for hosts that run metered interpreter evaluations.
+pub use yan_rt::heap::Counting as MeteredAllocator;
+
 /// Budgets (10.4, R487, R676): call depth, steps counted as executed calls and loop
 /// iterations, bytes allocated above what the process held at the start (counted only under
 /// [`yan_rt::heap::Counting`]), and a wall-clock deadline.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub depth: usize,
     pub steps: u64,
@@ -355,6 +358,21 @@ impl Default for Limits {
             steps: 50_000_000,
             heap: usize::MAX,
             deadline: None,
+        }
+    }
+}
+
+impl Limits {
+    /// Each budget at the tighter of `self` and `host`; the earlier deadline.
+    pub fn capped_by(self, host: Self) -> Self {
+        Self {
+            depth: self.depth.min(host.depth),
+            steps: self.steps.min(host.steps),
+            heap: self.heap.min(host.heap),
+            deadline: match (self.deadline, host.deadline) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
         }
     }
 }
@@ -428,6 +446,13 @@ fn stage0_here(
     limits: Limits,
     access: &Access,
 ) -> R<Stage0> {
+    limits.check_time()?;
+    // The host ceiling is applied by the caller (`yan_elab::stage0::host_limits`); an
+    // unbounded heap here still gets the finite stage-zero default.
+    let mut limits = limits;
+    if limits.heap == usize::MAX {
+        limits.heap = Limits::stage0().heap;
+    }
     let program =
         compile::compile_for(m, written, Some(f)).map_err(|e| Stop::Unsupported(e.to_string()))?;
     let Some(code) = program.fns.get(f).copied() else {

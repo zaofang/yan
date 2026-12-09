@@ -3452,11 +3452,8 @@ impl Gen<'_, '_> {
                 let otherwise = self.blocks[*otherwise as usize];
                 // A jump table costs about as much as four compares, so a switch with at most
                 // that many cases besides its most common target branches instead.
-                let common = *targets
-                    .iter()
-                    .max_by_key(|t| targets.iter().filter(|u| u == t).count())
-                    .expect("a switch has targets");
-                if targets.iter().filter(|t| **t != common).count() <= 4 {
+                let (common, count) = switch_mode(targets);
+                if targets.len() - count <= 4 {
                     let out = self.b.ins().icmp_imm_u(
                         IntCC::UnsignedGreaterThanOrEqual,
                         v,
@@ -4418,4 +4415,25 @@ fn main() -> Unit {
             }
         }
     }
+}
+
+/// Select the most common target, breaking ties by the last occurrence.
+fn switch_mode<T: Copy + Eq + std::hash::Hash>(targets: &[T]) -> (T, usize) {
+    let mut counts = HashMap::new();
+    let mut best = (*targets.first().expect("a switch has targets"), 0);
+    for &target in targets {
+        let count = counts.entry(target).or_insert(0);
+        *count += 1;
+        if *count >= best.1 {
+            best = (target, *count);
+        }
+    }
+    best
+}
+
+#[cfg(test)]
+#[test]
+fn switch_mode_preserves_last_target_on_ties() {
+    assert_eq!(switch_mode(&[1, 2, 2, 1]), (1, 2));
+    assert_eq!(switch_mode(&[1, 1, 2, 1, 2]), (1, 3));
 }

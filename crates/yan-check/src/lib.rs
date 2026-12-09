@@ -233,20 +233,51 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     // Facts about type parameters are decided where the type arguments are known (#2775).
+    let mut analysis = inst::Analysis::new();
     let (generic_calls, dispatches, deep) =
-        inst::resolved(&g, dispatches.take(), generic_calls.take());
-    let sent = inst::forwarded(&g, sent.take(), &generic_calls, |t, ()| {
-        inst::not_send(&g, t)
-    });
-    let through = inst::forwarded(&g, bound_calls.take(), &generic_calls, |_, _| false);
+        inst::resolved(&g, dispatches.take(), generic_calls.take(), &mut analysis);
+    let sent = inst::forwarded(
+        &g,
+        sent.take(),
+        &generic_calls,
+        |t, ()| inst::not_send(&g, t),
+        &mut analysis,
+    );
+    let through = inst::forwarded(
+        &g,
+        bound_calls.take(),
+        &generic_calls,
+        |_, _| false,
+        &mut analysis,
+    );
     let facts: Vec<(&String, &Type)> = (sent.iter())
         .flat_map(|(k, f)| f.values().map(move |t| (k, t)))
         .chain((through.iter()).flat_map(|(k, f)| f.values().map(move |t| (k, t))))
         .chain((dispatches.iter()).flat_map(|(k, d)| d.values().map(move |d| (k, d.receiver()))))
         .collect();
-    inst::undecided(&g, file, src, &generic_calls, &facts, deep, &mut diags);
-    inst::generic_sends(&g, file, src, &sent, &generic_calls, &mut diags);
-    generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
+    inst::undecided(
+        &g,
+        (file, src),
+        &generic_calls,
+        &facts,
+        deep,
+        &mut diags,
+        &mut analysis,
+    );
+    inst::generic_sends(
+        &g,
+        file,
+        src,
+        &sent,
+        &generic_calls,
+        &mut diags,
+        &mut analysis,
+    );
+    if let Some(d) = analysis.diagnostic(file, src) {
+        diags.push(d);
+    } else {
+        generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
+    }
     if release {
         // The platform binds a default handler for each capability `main` reaches (7.3).
         let users = graph.users(g.fns.contains_key("main").then_some("main"), |c| {

@@ -409,19 +409,28 @@ impl<'o> Vm<'o> {
     }
 
     /// Check bulk native allocations before they happen; the usual tick only sees live
-    /// allocations after an instruction has returned. Repeats check their own size (#3186).
-    fn check_plain_allocation(&self, id: yan_std::registry::Id, args: &[Value]) -> R<()> {
+    /// allocations after an instruction has returned. Repetition checks its own size in the
+    /// binding (`prelude`, #3186).
+    fn check_allocation(&self, id: yan_std::registry::Id, args: &[Value]) -> R<()> {
         use yan_std::registry::id::*;
-        let slots = mem::size_of::<Value>();
-        let bytes = match (id, args) {
-            (STD_TEXT_CONCAT, [Value::Str(x), Value::Str(y)]) => x.len().saturating_add(y.len()),
-            (STD_LIST_CONCAT, [Value::List(x), Value::List(y)]) => {
-                x.len().saturating_add(y.len()).saturating_mul(slots)
+        if self.it.limits.is_none() {
+            return Ok(());
+        }
+        let mut left = self.it.remaining_heap();
+        match (id, args) {
+            (STD_TEXT_CONCAT, [Value::Str(x), Value::Str(y)]) => {
+                crate::allocation(x.len().saturating_add(y.len()), 1, left)?;
             }
-            _ => return Ok(()),
-        };
-        if bytes > self.it.remaining_heap() {
-            return Err(Stop::Limit("heap"));
+            (STD_LIST_CONCAT, [Value::List(x), Value::List(y)]) => {
+                crate::value_storage::slice(x, &mut left)?;
+                crate::value_storage::slice(y, &mut left)?;
+            }
+            (STD_LIST_APPEND | STD_LIST_INSERT, [Value::List(xs), ..])
+                if xs.len() == xs.capacity() =>
+            {
+                crate::allocation(xs.len().saturating_mul(2).max(4), size_of::<Value>(), left)?;
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -1854,6 +1863,7 @@ impl<'o> Vm<'o> {
                 // not log it (7.3, 7.6, #2490). The driver's replay of a trace file stands in for
                 // the live capabilities, and its operations are logged as they were.
                 let served = replayed.is_some_and(|(h, _)| self.it.replays[h].made);
+                self.check_allocation(id, &self.stack[new_base..])?;
                 let mut r = match b {
                     _ if let Some((h, args)) = replayed => {
                         let mut r = self.it.replay_step(h, id, &self.task_path, args)?;
@@ -1861,10 +1871,7 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
-                    Bind::Plain(f) => {
-                        self.check_plain_allocation(id, &self.stack[new_base..])?;
-                        Ok(f(&mut self.stack[new_base..])?)
-                    }
+                    Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,

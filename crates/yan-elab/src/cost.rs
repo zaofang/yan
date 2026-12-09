@@ -163,7 +163,13 @@ fn refute(
         );
         let ran = {
             let access = crate::package::reflects(&cx.links.homes, &std_fn, &std_record);
-            yan_interp::stage0(&module, &module, PROBE, limits, &access)
+            yan_interp::stage0(
+                &module,
+                &module,
+                PROBE,
+                crate::stage0::host_limits(limits),
+                &access,
+            )
         };
         match ran {
             Err(Stop::Panic(p))

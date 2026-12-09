@@ -39,25 +39,32 @@ use yan_flow::Binding;
 type Pos = (usize, usize);
 
 pub fn elaborate(m: &Module) -> Result<Module, Error> {
+    elaborate_in("", m)
+}
+
+pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
     let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
     let names = Names::new(m);
     let mut out = m.clone();
+    let mut joins = yan_core::budget::Work::new(1_000_000);
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(&names, &obs, &copy, &f.params, b)?);
+                    f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(&names, &obs, &copy, &f.params, b)?);
+                        f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
                     }
                 }
             }
-            ItemKind::Test(t) => t.body = settle(&names, &obs, &copy, &[], &t.body)?,
+            ItemKind::Test(t) => {
+                t.body = settle(&names, &obs, &copy, &[], &t.body, &mut joins, file)?
+            }
             _ => {}
         }
     }
@@ -71,9 +78,11 @@ fn settle(
     copy: &own::Ctors,
     params: &[Param],
     body: &Block,
+    joins: &mut yan_core::budget::Work,
+    file: &str,
 ) -> Result<Block, Error> {
     let mut reserved = reserved.clone();
-    let body = &crate::joins::split(body, &mut reserved);
+    let body = &crate::joins::split(body, &mut reserved, joins, file)?;
     let facts = Facts::new(params, body, copy);
     let mut flags: HashMap<Name, Name> = HashMap::new();
     for _ in 0..8 {
