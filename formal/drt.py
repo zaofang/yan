@@ -361,14 +361,145 @@ loop 'l {
     i = add_checked_i64(let i, let 1)
 }""",
     ),
+    (
+        "copy_out_of_branch_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let c: bool = true
+if c {
+    let v: StrView = std.text.view(let y)
+    d = v
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "copy_in_branch_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let v: StrView = std.text.view(let y)
+let c: bool = true
+if c {
+    d = v
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "copy_out_of_loop_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 1)
+    if c { break 'l }
+    let v: StrView = std.text.view(let y)
+    d = v
+    i = add_checked_i64(let i, let 1)
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "copy_out_of_match_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let v: StrView = std.text.view(let y)
+match v {
+    c => {
+        d = c
+    }
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "assign_from_call_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+d = whole(let y)
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "assign_view_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+d = std.text.view(let y)
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "assign_from_call_after_last_use",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+d = whole(let y)
+show(cap io, let d)
+y = "bye"
+std.io.print(cap io, let y)""",
+    ),
+    (
+        "copy_out_of_branch_after_last_use",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let c: bool = true
+if c {
+    let v: StrView = std.text.view(let y)
+    d = v
+}
+show(cap io, let d)
+y = "bye"
+std.io.print(cap io, let y)""",
+    ),
+    (
+        "copy_in_one_branch_write_in_other",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let v: StrView = std.text.view(let y)
+let c: bool = true
+if c {
+    d = v
+} else {
+    y = "bye"
+}
+show(cap io, let d)""",
+    ),
 ]
 
 
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
-# `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch,
-# which E402 misses too (#3132), a `match` binding of a view, a view a call returns assigned to an
-# `inout` parameter, a view a fallible call returns through `?` and through `try`, and a view in a
-# module's own sum named `Option`, which is not the std one.
+# `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch
+# (E402 too, as its source is written while the copy is in use, #3132), a `match` binding of a
+# view, a view a call returns assigned to an `inout` parameter, a view a fallible call returns
+# through `?` and through `try`, and a view in a module's own sum named `Option`, which is not the
+# std one.
 # `copy_in_use` (above) is another. Each entry is (name, extra functions, body of `main`).
 PICKF = """\
 record Bad { code: i64 }
@@ -510,15 +641,20 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
+# Accepted probes that copy a view out of a branch, which T2's premise leaves to the strict rule
+# (`Fn.copiesView`, #3133) until `YanCore.Ref` tracks such a copy (#3134).
+COPIES = {"copy_out_of_branch_after_last_use", "copy_in_one_branch_write_in_other"}
+
+
 def clean_check(d: Path, yancore: str) -> int:
     """Every probe that writes a source only after its view's last use meets T2's premise
     (`yancore clean`, `Module.clean`, #3074), and no probe that reads a copy of a view after its
     source is written does (#3133). Probes that make a view in a loop body are left out: T2 does
-    not cover views made in a loop body yet (#3035)."""
+    not cover views made in a loop body yet (#3035), and so are those in `COPIES`."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
-        if not bad and "loop '" not in body
+        if not bad and "loop '" not in body and name not in COPIES
     ]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))

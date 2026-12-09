@@ -1,13 +1,15 @@
 //! The view rules of 4.5 over Yan Core: the `from` clause (E414) and the caller's borrow (E402).
 //!
-//! A view borrows its sources until its last use. The sources of a view a statement binds are
-//! the variables a call passes at the `from` positions of a function that returns a view: a
-//! function of the module, or a std function whose declaration says so (`std.text.view(let t)`,
-//! `slice_clamped`, read from the std sources by `yan_std::registry::view_from`). A variable that
+//! A view borrows its sources until its last use. The sources of a view a statement binds or
+//! assigns are the variables a call passes at the `from` positions of a function that returns a
+//! view: a function of the module, or a std function whose declaration says so
+//! (`std.text.view(let t)`, `slice_clamped`, read from the std sources by
+//! `yan_std::registry::view_from`). A variable that
 //! is itself a view is no source: a view of a view borrows what that view borrows, which the
 //! first view's own borrow covers. While the view, a view made from it or a copy of one is still
 //! to be read, a source is not assigned, rebound, passed `inout` or `sink`, or moved (4.5 with
-//! 4.3); after the last read it may be.
+//! 4.3); after the last read it may be. A copy a nested block leaves in a variable of an
+//! enclosing block is still to be read where that block reads it (#3132).
 //!
 //! The rule is the Lean model's (`Block.borrowKeeps` and `Block.borrowBadAt` in
 //! `formal/YanCore`, decision #3045), so `yan check` and `yancore check` agree on Yan Core text:
@@ -51,6 +53,8 @@ struct Info<'a> {
     names: HashSet<&'a str>,
     writes: HashSet<&'a str>,
     moves: HashSet<&'a str>,
+    /// The names it binds (`Stmt.binds`): none is read after the block that binds it.
+    binds: HashSet<&'a str>,
     /// A `become`, which leaves nothing of the frame.
     becomes: bool,
 }
@@ -60,6 +64,7 @@ impl<'a> Info<'a> {
         self.names.extend(&o.names);
         self.writes.extend(&o.writes);
         self.moves.extend(&o.moves);
+        self.binds.extend(&o.binds);
         self.becomes |= o.becomes;
     }
 
@@ -125,6 +130,8 @@ struct Fx<'g, 'a> {
     def: &'a FnDef,
     stmts: HashMap<*const Stmt, Info<'a>>,
     blocks: HashMap<*const Block, Span2<'a>>,
+    /// The names each block binds, nested blocks included (`Block.bindNames`).
+    bound: HashMap<*const Block, HashSet<&'a str>>,
     /// Each variable's type where it is first declared: parameters, then `let`s in order.
     ty: HashMap<&'a str, &'a Type>,
     /// Join point bodies' names, by block.
@@ -148,6 +155,7 @@ pub(crate) fn check(
         def,
         stmts: HashMap::new(),
         blocks: HashMap::new(),
+        bound: HashMap::new(),
         ty: HashMap::new(),
         jp_names: HashMap::new(),
         broken: RefCell::new(Vec::new()),
@@ -305,6 +313,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         self.blocks.insert(b, at);
         self.jp_names.insert(b, jn);
+        self.bound.insert(b, all.binds.clone());
         all
     }
 
@@ -321,6 +330,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     let n: &'a str = self.binder(pat, &n);
                     i.names.insert(n);
                     i.writes.insert(n);
+                    i.binds.insert(n);
                 }
                 if let Pat::Bind(n) = pat {
                     self.ty.entry(n).or_insert(ty);
@@ -348,6 +358,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         let n: &'a str = self.binder(p, &n);
                         i.names.insert(n);
                         i.writes.insert(n);
+                        i.binds.insert(n);
                     }
                     i.add(&self.block_info(b));
                 }
@@ -367,6 +378,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     let (Param::Value { name, .. } | Param::Cap { name, .. }) = p;
                     i.names.insert(name);
                     i.writes.insert(name);
+                    i.binds.insert(name);
                 }
                 i.add(&self.block_info(body));
             }
@@ -378,6 +390,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             } => {
                 i.names.insert(name);
                 i.writes.insert(name);
+                i.binds.insert(name);
                 i.names.extend(atom_name(handler));
                 i.add(&self.block_info(body));
             }
@@ -386,6 +399,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             } => {
                 i.names.insert(name);
                 i.writes.insert(name);
+                i.binds.insert(name);
                 i.names.extend(atom_name(iter));
                 i.add(&self.block_info(body));
             }
@@ -519,9 +533,18 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// The variable a statement binds or assigns to a value that carries a borrow of one of `c`
-    /// (`Stmt.carries`).
-    fn carries(&self, c: &[&'a str], s: &'a Stmt) -> Option<&'a str> {
+    /// The variables a statement binds or assigns to a value that carries a borrow of one of `c`
+    /// (`Stmt.carries`): a view made from one of `c`, or a copy of one. A statement with blocks
+    /// carries what its blocks assign such a value to and do not bind themselves, the variables
+    /// of an enclosing block (#3132); a loop body as often as it runs, and a `match` on one of
+    /// `c` through the names its patterns bind.
+    fn carries(&self, c: &[&'a str], s: &'a Stmt) -> Vec<&'a str> {
+        let out = |b: &'a Block, c: &[&'a str]| -> Vec<&'a str> {
+            let bound = self.bound_in(b);
+            (self.carries_all(c, &b.stmts).into_iter())
+                .filter(|w| !bound.contains(w))
+                .collect()
+        };
         let (w, r) = match &s.kind {
             StmtKind::Let {
                 pat: Pat::Bind(w),
@@ -531,31 +554,146 @@ impl<'g, 'a> Fx<'g, 'a> {
             StmtKind::Assign { place, rhs, .. } if place.projs.is_empty() => {
                 (place.root.as_str(), rhs)
             }
-            _ => return None,
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                let mut v = out(then, c);
+                v.extend(els.iter().flat_map(|e| out(e, c)));
+                return v;
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let on = atom_name(scrutinee).is_some_and(|n| c.contains(&n));
+                let mut v = Vec::new();
+                for (q, b) in arms {
+                    let mut c2 = c.to_vec();
+                    let names: Vec<&'a str> =
+                        (binders(q).iter()).map(|n| self.binder(q, n)).collect();
+                    if on {
+                        c2.extend(&names);
+                    }
+                    v.extend(out(b, &c2).into_iter().filter(|w| !names.contains(w)));
+                }
+                return v;
+            }
+            StmtKind::Loop { body, .. } | StmtKind::ComptimeFor { body, .. } => {
+                // The body runs again: what it carries grows until nothing new comes.
+                let mut d: Vec<&'a str> = Vec::new();
+                loop {
+                    let mut c2 = c.to_vec();
+                    c2.extend(&d);
+                    let new: Vec<&'a str> = (self.carries_all(&c2, &body.stmts).into_iter())
+                        .filter(|w| !d.contains(w))
+                        .collect();
+                    if new.is_empty() {
+                        break;
+                    }
+                    for w in new {
+                        if !d.contains(&w) {
+                            d.push(w);
+                        }
+                    }
+                }
+                let bound = self.bound_in(body);
+                return d.into_iter().filter(|w| !bound.contains(w)).collect();
+            }
+            StmtKind::Jp { body, .. }
+            | StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::Unsafe(body) => return out(body, c),
+            StmtKind::Par { blocks, .. } => return blocks.iter().flat_map(|b| out(b, c)).collect(),
+            _ => return Vec::new(),
         };
         let mut from = self.borrow_srcs(r);
         from.extend(Self::copy_of(r));
-        from.iter().any(|y| c.contains(y)).then_some(w)
+        if from.iter().any(|y| c.contains(y)) {
+            vec![w]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// What the statements `ss` carry from `c` as they run, in order (`Block.carriesAll`).
+    fn carries_all(&self, c: &[&'a str], ss: &'a [Stmt]) -> Vec<&'a str> {
+        let mut c = c.to_vec();
+        let mut out = Vec::new();
+        for t in ss {
+            let n = self.carries(&c, t);
+            c.extend(&n);
+            out.extend(n);
+        }
+        out
+    }
+
+    fn bound_in(&self, b: &Block) -> &HashSet<&'a str> {
+        &self.bound[&(b as *const Block)]
     }
 
     fn is_view_var(&self, y: &str) -> bool {
         self.ty.get(y).is_some_and(|t| own::is_view(t))
     }
 
-    /// The borrows `s` makes: the view it binds and each source that is not a view.
+    /// The borrows `s` makes (`Stmt.borrows`), each a view with a source that is not a view: one
+    /// it binds, or assigns from a call that returns a view (#3136), and one a block of it makes
+    /// and leaves, by itself or by a copy, in a variable of an enclosing block (#3132).
     fn borrows(&self, s: &'a Stmt) -> Vec<(&'a str, &'a str)> {
-        let StmtKind::Let {
-            pat: Pat::Bind(x),
-            rhs,
-            ..
-        } = &s.kind
-        else {
-            return Vec::new();
+        let (x, rhs) = match &s.kind {
+            StmtKind::Let {
+                pat: Pat::Bind(x),
+                rhs,
+                ..
+            } => (x.as_str(), rhs),
+            StmtKind::Assign { place, rhs, .. } if place.projs.is_empty() => {
+                (place.root.as_str(), rhs)
+            }
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                let mut v = self.borrows_out(self.bound_in(then), then);
+                if let Some(e) = els {
+                    v.extend(self.borrows_out(self.bound_in(e), e));
+                }
+                return v;
+            }
+            StmtKind::Match { arms, .. } => {
+                let mut v = Vec::new();
+                for (q, b) in arms {
+                    let mut bound = self.bound_in(b).clone();
+                    bound.extend(binders(q).iter().map(|n| self.binder(q, n)));
+                    v.extend(self.borrows_out(&bound, b));
+                }
+                return v;
+            }
+            StmtKind::Loop { body, .. }
+            | StmtKind::ComptimeFor { body, .. }
+            | StmtKind::Jp { body, .. }
+            | StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::Unsafe(body) => return self.borrows_out(self.bound_in(body), body),
+            StmtKind::Par { blocks, .. } => {
+                return (blocks.iter())
+                    .flat_map(|b| self.borrows_out(self.bound_in(b), b))
+                    .collect();
+            }
+            _ => return Vec::new(),
         };
         let mut out: Vec<(&str, &str)> = Vec::new();
         for y in self.borrow_srcs(rhs) {
             if !self.is_view_var(y) && !out.iter().any(|(_, z)| *z == y) {
                 out.push((x, y));
+            }
+        }
+        out
+    }
+
+    /// The borrows the statements of `b` make that outlive it (`Block.borrowsOut`): the view, or
+    /// each copy of it the rest of the block makes, that is not bound in `bound`.
+    fn borrows_out(&self, bound: &HashSet<&'a str>, b: &'a Block) -> Vec<(&'a str, &'a str)> {
+        let mut out = Vec::new();
+        for (i, s) in b.stmts.iter().enumerate() {
+            for (x, y) in self.borrows(s) {
+                let mut ws = vec![x];
+                ws.extend(self.carries_all(&[x], &b.stmts[i + 1..]));
+                for w in ws {
+                    if !bound.contains(w) && !out.contains(&(w, y)) {
+                        out.push((w, y));
+                    }
+                }
             }
         }
         out
@@ -639,27 +777,32 @@ impl<'g, 'a> Fx<'g, 'a> {
         from: usize,
     ) -> Option<Break> {
         let at = &self.blocks[&(b as *const Block)];
+        let read_after =
+            |n: &&str, k: usize| at.get(n).is_some_and(|&(_, last)| last > k) || later.contains(n);
         for k in from..b.stmts.len() {
             let t = &b.stmts[k];
-            let mut c2 = c.clone();
-            if let Some(w) = self.carries(&c, t)
-                && !c2.contains(&w)
-            {
-                c2.push(w);
-            }
-            let read_later = c2
-                .iter()
-                .any(|n| at.get(n).is_some_and(|&(_, last)| last > k) || later.contains(n));
-            if !read_later {
+            let n = self.carries(&c, t);
+            if c.iter().any(|v| read_after(v, k)) {
+                if !self.info(t).keeps(y) {
+                    let used = (b.stmts[k + 1..].iter())
+                        .find(|u| (c.iter().chain(&n)).any(|v| self.info(u).names.contains(v)))
+                        .map(|u| u.span);
+                    return Some(self.broke(y, t, used));
+                }
+            } else if n.iter().any(|v| read_after(v, k)) {
+                // Only the copies `t` makes are read after it: `t` reads `c` last, with what
+                // follows it read later (#3132).
+                if let Some(br) = self.last(&later.with(Part::From(at, k + 1)), &c, y, t) {
+                    return Some(br);
+                }
+            } else {
                 return self.last(later, &c, y, t);
             }
-            if !self.info(t).keeps(y) {
-                let used = (b.stmts[k + 1..].iter())
-                    .find(|u| c2.iter().any(|n| self.info(u).names.contains(n)))
-                    .map(|u| u.span);
-                return Some(self.broke(y, t, used));
+            for w in n {
+                if !c.contains(&w) {
+                    c.push(w);
+                }
             }
-            c = c2;
         }
         None
     }
@@ -1151,6 +1294,67 @@ fn eat(sink t: Str) -> Unit {
         // After the branch, nothing reads `v`: the write there is fine.
         assert!(!e402(&format!(
             "{head}if c {{\n{jp}    jump k(1)\n}}\nt = \"bye\"\nstd.io.print(cap io, let t)\n"
+        )));
+    }
+
+    #[test]
+    fn a_copy_left_in_an_enclosing_block_keeps_the_source() {
+        // #3132: the copy `d = v`, made in a branch, is read after the branch.
+        let head = "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\nvar d: StrView = w\nlet c: bool = true\n";
+        let tail = "y = \"bye\"\nshow(cap io, let d)";
+        assert!(e402(&format!(
+            "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    d = v\n}}\n{tail}"
+        )));
+        // A view of the enclosing block copied in a branch, a loop body or a `match` arm.
+        assert!(e402(&format!(
+            "{head}let v: StrView = std.text.view(let y)\nif c {{\n    d = v\n}}\n{tail}"
+        )));
+        assert!(e402(&format!(
+            "{head}var i: i64 = 0\nloop 'l {{\n    let e: bool = ge_i64(let i, let 1)\n    if e {{ break 'l }}\n    let v: StrView = std.text.view(let y)\n    d = v\n    i = add_checked_i64(let i, let 1)\n}}\n{tail}"
+        )));
+        assert!(e402(&format!(
+            "{head}let v: StrView = std.text.view(let y)\nmatch v {{\n    k => {{\n        d = k\n    }}\n}}\n{tail}"
+        )));
+        // A copy of a copy, made in a nested branch, and a write within the branch.
+        assert!(e402(&format!(
+            "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    if c {{\n        let u: StrView = v\n        d = u\n    }}\n}}\n{tail}"
+        )));
+        assert!(e402(&format!(
+            "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    d = v\n    y = \"x\"\n}}\nshow(cap io, let d)"
+        )));
+        // After the copy's last read the source may change, and a branch that does not copy
+        // may change it.
+        assert!(!e402(&format!(
+            "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    d = v\n}}\nshow(cap io, let d)\ny = \"bye\"\nstd.io.print(cap io, let y)"
+        )));
+        assert!(!e402(&format!(
+            "{head}let v: StrView = std.text.view(let y)\nif c {{\n    d = v\n}} else {{\n    y = \"bye\"\n}}\nshow(cap io, let d)"
+        )));
+        // A copy into a name the branch binds ends with the branch.
+        assert!(!e402(&format!(
+            "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    let u: StrView = v\n    show(cap io, let u)\n}}\n{tail}"
+        )));
+    }
+
+    #[test]
+    fn a_view_assigned_from_a_call_borrows_its_from_arguments() {
+        // #3136: `d = whole(let y)` makes a view of `y`, as `let` does.
+        let head = "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\nvar d: StrView = w\n";
+        assert!(e402(&format!(
+            "{head}d = whole(let y)\ny = \"bye\"\nshow(cap io, let d)"
+        )));
+        assert!(e402(&format!(
+            "{head}d = std.text.view(let y)\ny = \"bye\"\nshow(cap io, let d)"
+        )));
+        assert!(e402(&format!(
+            "{head}d = whole(let y)\neat(sink y)\nshow(cap io, let d)"
+        )));
+        assert!(!e402(&format!(
+            "{head}d = whole(let y)\nshow(cap io, let d)\ny = \"bye\"\nstd.io.print(cap io, let y)"
+        )));
+        // Assigned in a branch, it is read after the branch.
+        assert!(e402(&format!(
+            "{head}let c: bool = true\nif c {{\n    d = whole(let y)\n}}\ny = \"bye\"\nshow(cap io, let d)"
         )));
     }
 

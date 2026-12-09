@@ -165,11 +165,36 @@ read later too. The check assumes the module is well typed: a variable is read o
 section
 variable (p : Prog) (Γ : List (String × Ty))
 
-/-- The borrows a statement makes, each a view it binds with a source that is not a view. -/
+mutual
+/-- The borrows a statement makes, each a view with a source that is not a view: one it binds, or
+assigns from a call that returns a view (#3136), and one a block of it makes and leaves, by
+itself or by a copy, in a variable of an enclosing block (#3132). -/
 def Stmt.borrows : Stmt → List (String × String)
-  | .let_ _ (.bind x) _ r =>
+  | .let_ _ (.bind x) _ r | .assign ⟨x, []⟩ r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
+  | .if_ _ t e => Block.borrowsOut (Block.bindNames t) t ++ Block.borrowsOut (Block.bindNames e) e
+  | .match_ _ arms => Stmt.borrowsArms arms
+  | .loop _ b | .jp _ _ b => Block.borrowsOut (Block.bindNames b) b
+  | .par bs => Stmt.borrowsBranches bs
   | _ => []
+
+/-- The borrows the statements of a block make that outlive it: the view, or each copy of it the
+rest of the block makes, that is no name of `bound`. -/
+def Block.borrowsOut (bound : List String) : Block → List (String × String)
+  | [] => []
+  | s :: ss =>
+    (Stmt.borrows s).flatMap (fun (x, y) =>
+      ((x :: Block.carriesAll p [x] ss).filter (· ∉ bound)).eraseDups.map (·, y)) ++
+      Block.borrowsOut bound ss
+
+def Stmt.borrowsArms : List (Pat × Block) → List (String × String)
+  | [] => []
+  | (q, b) :: rest => Block.borrowsOut (Pat.names q ++ Block.bindNames b) b ++ Stmt.borrowsArms rest
+
+def Stmt.borrowsBranches : List Block → List (String × String)
+  | [] => []
+  | b :: bs => Block.borrowsOut (Block.bindNames b) b ++ Stmt.borrowsBranches bs
+end
 
 mutual
 /-- The borrows broken inside a statement's blocks, as source and view. `later` are the names
@@ -240,7 +265,10 @@ theorem borrowKeeps_of_keeps : ∀ (later : List String) (b : Block) (C : List S
     rw [Block.borrowKeeps]
     split
     · simp only [Stmt.keepsSrc, hw.1, hm.1, Bool.and_self, borrowKeeps_of_keeps later ts _ hw.2 hm.2]
-    · exact borrowLast_of_keeps later t C hw.1 hm.1
+    · split
+      · simp only [borrowLast_of_keeps _ t C hw.1 hm.1, borrowKeeps_of_keeps later ts _ hw.2 hm.2,
+          Bool.and_self]
+      · exact borrowLast_of_keeps later t C hw.1 hm.1
 
 theorem borrowLast_of_keeps : ∀ (later : List String) (s : Stmt) (C : List String), Stmt.noWrite y s = true →
     Stmt.noMove y s = true → Stmt.borrowLast p later C y s = true
