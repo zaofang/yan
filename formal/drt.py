@@ -365,8 +365,22 @@ loop 'l {
 
 
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133):
-# a copy out of a branch, which E402 misses too (#3132), and a `match` binding of a view.
-# `copy_in_use` (above) is the third.
+# a copy out of a branch, which E402 misses too (#3132), a `match` binding of a view, and a view a
+# call returns assigned to an `inout` parameter in a branch. `copy_in_use` (above) is another.
+KEEPD = """\
+fn keepd(cap io: Io, inout d: StrView) -> Unit {
+    var y: Str = "hello"
+    let c: bool = true
+    if c {
+        let v: StrView = std.text.view(let y)
+        d = pick(let v, let v, let c)
+    }
+    y = "bye"
+    show(cap io, let d)
+    ret ()
+}
+"""
+
 NOT_CLEAN = [
     (
         "copy_out_of_branch",
@@ -381,6 +395,13 @@ if c {
 }
 y = "bye"
 show(cap io, let d)""",
+    ),
+    (
+        "assign_view_call",
+        """let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+keepd(cap io, inout d)""",
     ),
     (
         "match_copy",
@@ -399,7 +420,8 @@ match v {
 def probe(d: Path, name: str, body: str) -> Path:
     f = d / f"borrow_{name}.yir"
     main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
-    f.write_text(f"module drt.{name}\n\n{BORROW_FNS}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n")
+    fns = BORROW_FNS + ("\n" + KEEPD if "keepd(" in body else "")
+    f.write_text(f"module drt.{name}\n\n{fns}\nfn main(cap io: Io) -> Unit {{\n{main}\n}}\n")
     return f
 
 

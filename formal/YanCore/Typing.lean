@@ -976,36 +976,41 @@ def Call.copies (V : List String) (c : Call) : Bool :=
   c.args.any (fun | .clos _ caps => caps.any (·.2 ∈ V) | _ => false) ||
     ((Call.names c).any (· ∈ V) && !(c.args.flatMap Arg.writes).isEmpty)
 
+/-- A call that may copy one of `V`: one `Call.copies` names, or a call through a variable passed
+one of `V`, whose result may be a view of it (only a direct call's `from` clause says it is not). -/
 def Rhs.callCopies (V : List String) : Rhs → Bool
-  | .call c | .prop c | .try_ c => Call.copies V c
+  | .call c | .prop c | .try_ c => Call.copies V c || (c.viaVar && (Call.names c).any (· ∈ V))
   | _ => false
 
 mutual
 /-- The statement may copy one of `V` into another variable: by a `let` or assignment of it, a
-`match` on it, a `jump` or `break` that passes it, or a call that may store it. -/
-def Stmt.copies (V : List String) : Stmt → Bool
-  | .let_ _ _ _ r | .assign _ r => Rhs.copies V r || Rhs.callCopies V r
+`match` on it, a `jump` or `break` that passes it, or a call that may store it. An assignment of a
+call that makes a view (`Rhs.viewSrcs`) stores a view where no view `let` tracks it, so it counts
+as a copy too. -/
+def Stmt.copies (p : Prog) (V : List String) : Stmt → Bool
+  | .let_ _ _ _ r => Rhs.copies V r || Rhs.callCopies V r
+  | .assign _ r => Rhs.copies V r || Rhs.callCopies V r || !(Rhs.viewSrcs p r).isEmpty
   | .assert r | .rhs r => Rhs.callCopies V r
-  | .if_ _ t e => Block.copies V t || Block.copies V e
-  | .match_ a arms => (Atom.names a).any (· ∈ V) || Stmt.copiesArms V arms
-  | .loop _ b | .jp _ _ b => Block.copies V b
+  | .if_ _ t e => Block.copies p V t || Block.copies p V e
+  | .match_ a arms => (Atom.names a).any (· ∈ V) || Stmt.copiesArms p V arms
+  | .loop _ b | .jp _ _ b => Block.copies p V b
   | .jump _ as => (as.flatMap Atom.names).any (· ∈ V)
   | .break_ _ v => ((v.map Atom.names).getD []).any (· ∈ V)
   | .become c => Call.copies V c
-  | .par bs => Stmt.copiesBranches V bs
+  | .par bs => Stmt.copiesBranches p V bs
   | _ => false
 
-def Block.copies (V : List String) : Block → Bool
+def Block.copies (p : Prog) (V : List String) : Block → Bool
   | [] => false
-  | s :: ss => Stmt.copies V s || Block.copies V ss
+  | s :: ss => Stmt.copies p V s || Block.copies p V ss
 
-def Stmt.copiesArms (V : List String) : List (Pat × Block) → Bool
+def Stmt.copiesArms (p : Prog) (V : List String) : List (Pat × Block) → Bool
   | [] => false
-  | (_, b) :: rest => Block.copies V b || Stmt.copiesArms V rest
+  | (_, b) :: rest => Block.copies p V b || Stmt.copiesArms p V rest
 
-def Stmt.copiesBranches (V : List String) : List Block → Bool
+def Stmt.copiesBranches (p : Prog) (V : List String) : List Block → Bool
   | [] => false
-  | b :: bs => Block.copies V b || Stmt.copiesBranches V bs
+  | b :: bs => Block.copies p V b || Stmt.copiesBranches p V bs
 end
 
 /-- `f` may copy a view: one its body makes or a parameter of view type. `YanCore.Ref` reads a
@@ -1014,7 +1019,7 @@ borrow what the view borrows, so `Block.vsrcOk` does not follow copies, and a fu
 make one keeps the strict rule (`Fn.cleanStrict`, #3133) until a copy carries the entry
 (#3134). -/
 def Fn.copiesView (p : Prog) (f : Fn) : Bool :=
-  Block.copies (vkeys (Block.vlets p f.body) ++
+  Block.copies p (vkeys (Block.vlets p f.body) ++
     (f.params.filter (·.ty == tyName "StrView")).map (·.name)) f.body
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
