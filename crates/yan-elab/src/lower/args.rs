@@ -57,15 +57,7 @@ impl Lower<'_, '_, '_> {
                     }
                 },
             };
-            // A keyword argument is reported at its value: `&` sits just before the place.
-            let sp = match (&a.name, is_ref) {
-                (None, _) => a.span,
-                (Some(_), false) => e.span,
-                (Some(_), true) => Span {
-                    col: e.span.col.saturating_sub(1),
-                    ..e.span
-                },
-            };
+            let sp = arg_span(a, e, is_ref);
             if is_ref {
                 self.packed_borrow(e, e.span);
             }
@@ -121,7 +113,7 @@ impl Lower<'_, '_, '_> {
         order.extend((0..ps.len()).filter(|&k| lambda(&slots[k])));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
         // The sources of the `MutView` arguments, for E402.
-        let mut views: Vec<String> = Vec::new();
+        let mut views: Vec<(String, Option<super::borrows::Cut>)> = Vec::new();
         let mut view_args: Vec<usize> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
@@ -241,7 +233,8 @@ impl Lower<'_, '_, '_> {
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
-                        self.mut_view_overlap(&mut views, src, sp);
+                        let cut = super::borrows::cut(e);
+                        self.mut_view_overlap(&mut views, src, cut, sp);
                     }
                     view_args.push(k);
                     *out = Some(Arg::Value(p.conv, a, sp));
@@ -292,7 +285,7 @@ impl Lower<'_, '_, '_> {
                         continue;
                     }
                     if let (Ty::MutView(_), Some(src)) = (&t, root(e)) {
-                        self.mut_view_overlap(&mut views, src.to_owned(), sp);
+                        self.mut_view_overlap(&mut views, src.to_owned(), None, sp);
                         view_args.push(k);
                     }
                     let (a, t) = if std {
@@ -322,7 +315,7 @@ impl Lower<'_, '_, '_> {
         // E402: a `MutView`'s source passed again in the call (4.5, 4.3).
         for (k, a) in done.iter().enumerate() {
             if let Some(Arg::Value(_, Atom::Name(n, sp), _)) = a
-                && views.contains(n)
+                && views.iter().any(|(s, _)| s == n)
                 && !view_args.contains(&k)
             {
                 let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", n)]);
@@ -332,15 +325,23 @@ impl Lower<'_, '_, '_> {
         Ok(Some(done.into_iter().flatten().collect()))
     }
 
-    /// E402: two `MutView` arguments of one call borrowing one source (4.5); else `src` joins
-    /// `views`.
-    fn mut_view_overlap(&mut self, views: &mut Vec<String>, src: String, sp: Span) {
-        if views.contains(&src) {
+    /// E402: two `MutView` arguments of one call borrowing one source (4.5), unless both are
+    /// slices of one place that cannot meet; else `src` joins `views`.
+    fn mut_view_overlap(
+        &mut self,
+        views: &mut Vec<(String, Option<super::borrows::Cut>)>,
+        src: String,
+        cut: Option<super::borrows::Cut>,
+        sp: Span,
+    ) {
+        let overlaps = views
+            .iter()
+            .any(|(s, c)| *s == src && !matches!((c, &cut), (Some(a), Some(b)) if a.apart(b)));
+        if overlaps {
             let msg = yan_diag::message("E402.place_overlaps_another", &[("root", &src)]);
             self.err("E402", sp, msg);
-        } else {
-            views.push(src);
         }
+        views.push((src, cut));
     }
 
     /// `guard_escape` for a bound value: a guard name, or one held directly by a list, set,
@@ -728,5 +729,18 @@ impl Lower<'_, '_, '_> {
             call: None,
             mark,
         });
+    }
+}
+
+/// Where argument `a`, whose value is `e`, is reported: a keyword argument at its value, with
+/// the `&` that sits just before a lent place.
+pub(super) fn arg_span(a: &j::Arg, e: &j::Expr, is_ref: bool) -> Span {
+    match (&a.name, is_ref) {
+        (None, _) => a.span,
+        (Some(_), false) => e.span,
+        (Some(_), true) => Span {
+            col: e.span.col.saturating_sub(1),
+            ..e.span
+        },
     }
 }
