@@ -2088,7 +2088,7 @@ fn check(
             Err(msg) => Err(msg.clone()),
         };
         match found {
-            Ok(d) => diags.extend(examples::errors(d, &exs)),
+            Ok(d) => diags.extend(examples::errors(&key, d, &exs)),
             Err(msg) => return tool_failure(&msg),
         }
     }

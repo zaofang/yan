@@ -108,3 +108,32 @@ fn ex_errors_quote_and_fix_the_written_text() {
         }
     }
 }
+
+/// A written function named as an appended one would be does not clash with it.
+#[test]
+fn a_written_ex_of_name_does_not_clash() {
+    let src = "def f(n: int) -> int:\n    ex f(1) == 1\n    return n\n\ndef ex_of_f_1() -> int:\n    return 0\n";
+    let (ok, out) = run(
+        "clash",
+        "m.yag",
+        src,
+        &["check", "--format", "line", "m.yag"],
+    );
+    assert!(ok, "{out}");
+}
+
+/// A quote holds written text only: `'a'` is appended printed as `"a"`, which the file lacks.
+#[test]
+fn ex_quotes_never_hold_printed_spelling() {
+    let src = "def f(xs: list[int]) -> int:\n    ex f([1, 'a']) == 0\n    return len(xs)\n";
+    let (ok, out) = run(
+        "spelling",
+        "m.yag",
+        src,
+        &["check", "--format", "json", "m.yag"],
+    );
+    assert!(!ok, "{out}");
+    let diags: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap();
+    let e = diags.iter().find(|d| d["code"] == "E201").expect(&out);
+    assert!(src.contains(e["quote"].as_str().unwrap()), "{out}");
+}
