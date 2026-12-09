@@ -69,6 +69,31 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// What `value`, assigned to the place `target`, borrows: what [`Self::borrowed_by`] finds,
+    /// and what it lends at the type the place already has, at which a display is built and a
+    /// list where a view is expected is viewed (`out = [xs]` with `out: list[View[int]]`,
+    /// #2454). A value at a type that holds no view lends nothing more.
+    pub(super) fn assigned_by(
+        &self,
+        target: &j::Expr,
+        value: &j::Expr,
+        ty: Option<&j::Type>,
+    ) -> Option<Vec<String>> {
+        let mut from = self.borrowed_by(value, ty);
+        if let Some(t) = self
+            .ty_of_local(target)
+            .filter(|t| self.g.views.holds_ty(t))
+        {
+            for s in self.lent_at(value, &t) {
+                let f = from.get_or_insert_with(Vec::new);
+                if !f.contains(&s) {
+                    f.push(s);
+                }
+            }
+        }
+        from
+    }
+
     /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
     pub(super) fn sources(&self, e: &j::Expr) -> Option<Vec<String>> {
         let out = match &e.kind {
@@ -192,8 +217,8 @@ impl Lower<'_, '_, '_> {
 
     /// What `e` lends where a value of type `ty` is expected: at a view type, what [`Self::lent_by`]
     /// says (a list, `str` or `bytes` place is viewed, so it lends itself); through a tuple,
-    /// list or set display or a `Some` at a type that holds a view, what each element lends at
-    /// its own type; otherwise its sources (4.5: a type that contains a view carries its
+    /// list or set display or a `Some`, `Ok` or `Err` at a type that holds a view, what each
+    /// element lends at its own type; otherwise its sources (4.5: a type that contains a view carries its
     /// sources, #2454).
     pub(super) fn lent_at(&self, e: &j::Expr, ty: &Ty) -> Vec<String> {
         match (&e.kind, ty) {
@@ -205,7 +230,10 @@ impl Lower<'_, '_, '_> {
             (j::ExprKind::List(xs), Ty::List(t)) | (j::ExprKind::Set(xs), Ty::Set(t)) => {
                 xs.iter().flat_map(|x| self.lent_at(x, t)).collect()
             }
-            (j::ExprKind::Call(f, args), Ty::Option(t)) if matches!(&f.kind, j::ExprKind::Name(n) if n == "Some") => {
+            // `Some(v)`, `Ok(v)` and `Err(v)` lend what `v` does at the type they hold it at.
+            (j::ExprKind::Call(f, args), Ty::Option(_) | Ty::Result(..))
+                if let Some(t) = held_at(f, ty) =>
+            {
                 match args.as_slice() {
                     [
                         j::Arg {
@@ -304,9 +332,11 @@ impl Lower<'_, '_, '_> {
             return Vec::new();
         };
         let parts: Vec<Option<Vec<String>>> = match &value.kind {
-            j::ExprKind::Tuple(xs) if xs.len() == ts.len() => {
-                xs.iter().map(|x| self.borrowed_by(x, None)).collect()
-            }
+            j::ExprKind::Tuple(xs) if xs.len() == ts.len() => xs
+                .iter()
+                .zip(ts)
+                .map(|(x, t)| self.assigned_by(t, x, None))
+                .collect(),
             // Each part of one tuple value borrows all it does, and is marked as that part:
             // the value was made by a statement that kept no two overlapping views of it, one
             // lent for writing (E402 below), so its parts are apart (`Loan::together`).
@@ -425,6 +455,8 @@ impl Lower<'_, '_, '_> {
             return;
         }
         let held = self.borrows.entry(n.to_owned()).or_default();
+        // A part of an unpacked tuple that more is stored into holds more than its part.
+        held.retain(|s| part_of(s).is_none());
         for s in from {
             if !held.contains(&s) {
                 held.push(s);
@@ -613,6 +645,9 @@ pub(super) struct Loan {
     arms: Vec<(Span, bool)>,
     /// For a slice without a step, its base place and its bounds (`Cut`).
     cut: Option<Cut>,
+    /// The part of one unpacked tuple value it lies in, when that part is all it can reach
+    /// (`Lower::part_lent`).
+    part: Option<String>,
 }
 
 /// A slice `b[lo:hi]` of the place `b` (a name and fields), with each bound written as a name
@@ -622,24 +657,42 @@ pub(super) struct Cut {
     base: String,
     lo: Option<String>,
     hi: Option<String>,
+    /// Whether each bound (`lo`, `hi`) holds one value wherever it is read in the statement:
+    /// a literal does, and a name does once [`Cut::settle`] finds nothing in the statement that
+    /// can change it. Until then a name proves no split.
+    fixed: (bool, bool),
 }
 
 impl Cut {
+    /// Marks each bound named in the statement as fixed unless `written` holds it: a name that
+    /// the statement lends with `&`, rebinds or may change between two slices can stand for two
+    /// values there (`f(&m[:k], reset(&k), &m[k:])`), so equal names prove nothing (#3079).
+    pub(super) fn settle(mut self, written: &HashSet<String>) -> Cut {
+        let fixed = |b: &Option<String>| match b {
+            Some(n) if !is_literal(n) => !written.contains(n),
+            _ => true,
+        };
+        self.fixed = (fixed(&self.lo), fixed(&self.hi));
+        self
+    }
+
     /// Whether the two runs are disjoint whatever the values: one ends where the other starts,
-    /// at the same name or literal (`m[:k]` and `m[k:]`, which split at one position however
-    /// `k` clamps), or both are literal runs that do not meet.
+    /// at the same literal or the same name, fixed over the statement (`m[:k]` and `m[k:]`,
+    /// which split at one position however `k` clamps), or both are literal runs that do not
+    /// meet.
     pub(super) fn apart(&self, o: &Cut) -> bool {
         if self.base != o.base {
             return false;
         }
-        let meets = |a: &Cut, b: &Cut| a.hi.is_some() && a.hi == b.lo;
+        let meets = |a: &Cut, b: &Cut| a.hi.is_some() && a.hi == b.lo && a.fixed.1 && b.fixed.0;
+        let int = |t: &str| t.strip_prefix(LITERAL)?.parse::<u64>().ok();
         let lit = |b: &Option<String>, open: u64| match b {
             None => Some(open),
-            Some(t) => t.parse::<u64>().ok(),
+            Some(t) => int(t),
         };
         let below = |a: &Cut, b: &Cut| {
-            a.hi.as_ref()
-                .and_then(|h| h.parse::<u64>().ok())
+            a.hi.as_deref()
+                .and_then(int)
                 .zip(lit(&b.lo, 0))
                 .is_some_and(|(h, l)| h <= l)
         };
@@ -649,16 +702,15 @@ impl Cut {
 
 impl Loan {
     /// Whether the two can be live together over one run: not in different arms of one
-    /// conditional, not two slices of one place that cannot meet, and not two parts of one
-    /// unpacked tuple value.
+    /// conditional, not two slices of one place that cannot meet, and not two different parts
+    /// of one unpacked tuple value, each of which is all its loan can reach. A loan that may
+    /// reach more than one part, or a part and anything else, proves nothing (#3079).
     fn together(&self, o: &Loan) -> bool {
+        let parts = self.part.as_deref().and_then(part_of);
         let apart = matches!((&self.cut, &o.cut), (Some(a), Some(b)) if a.apart(b))
-            || self.from.iter().filter_map(|s| part_of(s)).any(|(v, k)| {
-                o.from
-                    .iter()
-                    .filter_map(|s| part_of(s))
-                    .any(|(w, l)| v == w && k != l)
-            });
+            || parts
+                .zip(o.part.as_deref().and_then(part_of))
+                .is_some_and(|((v, k), (w, l))| v == w && k != l);
         !apart
             && !self
                 .arms
@@ -696,9 +748,14 @@ impl Lower<'_, '_, '_> {
         };
         let mut units = Vec::new();
         for (e, u) in roots {
-            let mut out = Vec::new();
+            let (mut out, from) = (Vec::new(), units.len());
             self.loans(e, u, &mut Vec::new(), &mut out, &mut units);
             units.push(out);
+            // A bound the evaluation may change proves no split, here or in its lambdas.
+            let written = written_names([e]);
+            for l in units[from..].iter_mut().flatten() {
+                l.cut = l.cut.take().map(|c| c.settle(&written));
+            }
         }
         units
     }
@@ -754,6 +811,7 @@ impl Lower<'_, '_, '_> {
         units: &mut Vec<Vec<Loan>>,
     ) {
         use j::ExprKind as E;
+        let part = self.part_lent(e);
         let mut push = |from: Vec<String>, write: bool, at: Span, arms: &[(Span, bool)]| {
             if !from.is_empty() {
                 out.push(Loan {
@@ -763,6 +821,7 @@ impl Lower<'_, '_, '_> {
                     whole: at,
                     arms: arms.to_vec(),
                     cut: cut(e),
+                    part: part.clone(),
                 });
             }
         };
@@ -826,6 +885,7 @@ impl Lower<'_, '_, '_> {
                                 },
                                 arms: arms.clone(),
                                 cut: cut(x),
+                                part: self.part_lent(x),
                             });
                             self.subscripts(x, arms, out, units);
                         }
@@ -961,6 +1021,23 @@ impl Lower<'_, '_, '_> {
             .collect()
     }
 
+    /// The part of one unpacked tuple value that the place `e` reaches, when the local at its
+    /// root holds that part and nothing else: bound by the unpacking itself (`a, b =
+    /// halves(&xs, k)`), not through a local that holds a part (`c = a if f else b` may be
+    /// either), and not stored into since (`holds_sources` drops the mark).
+    fn part_lent(&self, e: &j::Expr) -> Option<String> {
+        let (n, _) = root_name(e)?;
+        let from = self.borrows.get(&n)?;
+        let mut marks = from.iter().filter(|s| part_of(s).is_some());
+        let mark = marks.next()?;
+        let carried = |s: &String| {
+            self.borrows
+                .get(s)
+                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some()))
+        };
+        (marks.next().is_none() && !from.iter().any(carried)).then(|| mark.clone())
+    }
+
     /// Whether the place `e` is or holds a view, and if so whether a write can go through it:
     /// `Some(true)` for a `MutView` or a value that holds one.
     fn view_place(&self, e: &j::Expr) -> Option<bool> {
@@ -1027,6 +1104,18 @@ impl Lower<'_, '_, '_> {
     }
 }
 
+/// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
+/// type `ty` is expected.
+fn held_at<'t>(f: &j::Expr, ty: &'t Ty) -> Option<&'t Ty> {
+    let j::ExprKind::Name(n) = &f.kind else {
+        return None;
+    };
+    match (n.as_str(), ty) {
+        ("Some", Ty::Option(t)) | ("Ok", Ty::Result(t, _)) | ("Err", Ty::Result(_, t)) => Some(t),
+        _ => None,
+    }
+}
+
 /// Whether `s` lies inside `outer`.
 fn within(s: Span, outer: Span) -> bool {
     (s.line, s.col) >= (outer.line, outer.col)
@@ -1050,14 +1139,63 @@ pub(super) fn cut(e: &j::Expr) -> Option<Cut> {
         match e.as_deref().map(|e| &e.kind) {
             None => Some(None),
             Some(j::ExprKind::Name(n)) => Some(Some(n.clone())),
-            Some(j::ExprKind::Lit(j::Lit::Int(t))) => Some(Some(t.clone())),
+            Some(j::ExprKind::Lit(j::Lit::Int(t))) => Some(Some(format!("{LITERAL}{t}"))),
             _ => None,
         }
     }
+    let (lo, hi) = (bound(lo)?, bound(hi)?);
+    let lit = |b: &Option<String>| b.as_deref().is_none_or(is_literal);
     Some(Cut {
         base: place(b)?,
-        lo: bound(lo)?,
-        hi: bound(hi)?,
+        fixed: (lit(&lo), lit(&hi)),
+        lo,
+        hi,
+    })
+}
+
+/// The mark that starts a literal bound of a [`Cut`], so no name reads as one.
+const LITERAL: char = '\u{3}';
+
+/// Whether the bound `b` of a [`Cut`] is a literal.
+fn is_literal(b: &str) -> bool {
+    b.starts_with(LITERAL)
+}
+
+/// The locals whose value evaluating `es` may change or rebind between two of its reads: the
+/// root of a place lent with `&` (an `inout` or `MutView` argument, `reset(&k)`), of a method's
+/// receiver (a `var self` method writes it) or of a value passed with `become`, and a name a
+/// comprehension or fallback binds over part of the statement. A slice bound that one of them
+/// names may hold two values in one statement (#3079). A lambda's parameters bind only in its
+/// body, whose views are checked on their own.
+pub(super) fn written_names<'e>(es: impl IntoIterator<Item = &'e j::Expr>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for e in es {
+        walk(e, &mut |x| match &x.kind {
+            j::ExprKind::Call(f, args) => {
+                if let j::ExprKind::Attr(r, ..) = &f.kind
+                    && let Some((n, _)) = root_name(r)
+                {
+                    out.insert(n);
+                }
+                out.extend(args_written(args));
+            }
+            j::ExprKind::Comp { target, .. } => out.extend(target.iter().cloned()),
+            j::ExprKind::Fallback(_, fb) => {
+                if let j::Fallback::Bind(n, _) = &**fb {
+                    out.insert(n.clone());
+                }
+            }
+            _ => {}
+        });
+    }
+    out
+}
+
+/// The roots of the arguments of `args` lent with `&` or passed with `become`.
+pub(super) fn args_written(args: &[j::Arg]) -> impl Iterator<Item = String> + '_ {
+    args.iter().filter_map(|a| match &a.kind {
+        j::ArgKind::Ref(x) | j::ArgKind::Become(x) => root_name(x).map(|(n, _)| n),
+        j::ArgKind::Expr(_) => None,
     })
 }
 

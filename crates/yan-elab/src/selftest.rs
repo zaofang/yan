@@ -2021,6 +2021,99 @@ fn overlapping_views_in_one_statement_are_e402() {
 }
 
 #[test]
+fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
+    // `m[:k]` and `m[k:]` split at one position only while `k` holds one value: here the first
+    // slice is taken before `reset(&k)` changes `k` and the second after, so the two
+    // `MutView`s may overlap (4.3, 4.5, #3079).
+    let fns = "def reset(var k: int) -> int:\n    k = 0\n    return 0\n\n\
+               def use_views(a: MutView[int], z: int, b: MutView[int]) -> int:\n\
+               \x20   a[0] = 7\n    return len(a) + len(b) + z\n\n\
+               def keep(m: MutView[int]) -> MutView[int] from m:\n    return m\n\n";
+    for body in [
+        "    var j = k\n    return use_views(&m[:j], reset(&j), &m[j:])\n",
+        "    var j = k\n    t = (keep(&m[:j]), reset(&j), keep(&m[j:]))\n    return len(t[0])\n",
+    ] {
+        let src = format!("{fns}def f(m: MutView[int], k: int) -> int:\n{body}");
+        assert!(view_codes(&src).contains(&"E402".to_owned()), "{src}");
+    }
+    // The bound fixed over the statement still proves the split, and so does a literal one
+    // beside a changed bound.
+    let ok = format!(
+        "{fns}def f(m: MutView[int], k: int) -> int:\n    var j = k\n\
+         \x20   n = use_views(&m[:j], 0, &m[j:])\n    n = n + reset(&j)\n\
+         \x20   n = n + use_views(&m[:2], reset(&j), &m[2:])\n\
+         \x20   t = (keep(&m[:j]), keep(&m[j:]))\n    return n + len(t[0])\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+#[test]
+fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
+    // #2454: `out = [xs]` builds the list at `out`'s own type, `list[View[int]]`, so `xs` is
+    // viewed and the view outlives it through the caller's list (4.5). The same at an element
+    // and through an unpacking.
+    for body in [
+        "def fill(var out: list[View[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n",
+        "def fill(var out: list[View[int]]) -> None:\n    xs = [1, 2, 3]\n    out[0] = xs\n",
+        "def fill(var out: View[int], var n: int) -> None:\n    xs = [1, 2, 3]\n    n, out = (1, xs)\n",
+    ] {
+        assert_eq!(view_codes(body), ["E414"], "{body}");
+    }
+    // An owned element stays owned, and a view of a parameter is not a local's.
+    let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
+              def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n";
+    assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
+}
+
+#[test]
+fn an_ok_or_err_holding_a_view_of_a_local_returned_is_e414() {
+    // #2454: `Ok(v)` and `Err(v)` hold `v` at the `Result`'s own component type, so a local
+    // list there is viewed and escapes (4.5).
+    let head = "def leak(p: View[int]) -> ";
+    let local = ":\n    xs = [1, 2, 3]\n    return ";
+    for (ret, value) in [
+        (
+            "tuple[Result[View[int], int], int] from p",
+            "(Ok(xs), len(p))",
+        ),
+        ("list[Result[View[int], int]] from p", "[Ok(xs), Ok(p)]"),
+        ("list[Result[int, View[int]]] from p", "[Err(xs)]"),
+    ] {
+        let src = format!("{head}{ret}{local}{value}\n");
+        assert_eq!(view_codes(&src), ["E414"], "{src}");
+    }
+    // A payload that borrows the parameter named in `from`, or an owned one, is legal.
+    let ok = "def keep(p: View[int]) -> tuple[Result[View[int], int], int] from p:\n\
+              \x20   return (Ok(p[0:1]), 1)\n\n\
+              def own(p: View[int]) -> tuple[Result[list[int], int], View[int]] from p:\n\
+              \x20   xs = [1]\n    return (Ok(xs), p)\n";
+    assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
+}
+
+#[test]
+fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
+    // #3079: `c = a if flag else b` may be either part, so it overlaps `a`; two parts are
+    // apart only when each loan can reach its one part and nothing else (4.3, 4.5).
+    let fns = "def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:\n\
+               \x20   return (m[:k], m[k:])\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3, 4]\n    flag = len(xs) > 2\n\
+               \x20   a, b = halves(&xs, 2)\n";
+    for body in [
+        "    c = a if flag else b\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+        "    c = a if flag else b\n    n = both(&b, &c)\n    print(f\"{n}\")\n",
+        "    c = a\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+    let ok = format!(
+        "{fns}    n = both(&b, &a)\n    m = both(&a[0:1], &b)\n    print(f\"{{n}} {{m}}\")\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+#[test]
 fn yan_reports_the_same_view_holes() {
     // #2454 and #3079 in Yan: the surfaces share one borrow analysis.
     let codes = |src: &str| -> Vec<String> {

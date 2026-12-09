@@ -112,8 +112,14 @@ impl Lower<'_, '_, '_> {
         let mut order: Vec<usize> = (0..ps.len()).filter(|&k| !lambda(&slots[k])).collect();
         order.extend((0..ps.len()).filter(|&k| lambda(&slots[k])));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
-        // The sources of the `MutView` arguments, for E402.
+        // The sources of the `MutView` arguments, for E402, and the locals the arguments may
+        // change, which no slice bound may name to prove two slices apart.
         let mut views: Vec<(String, Option<super::borrows::Cut>)> = Vec::new();
+        let mut written = super::borrows::written_names(args.iter().map(|a| match &a.kind {
+            j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => x,
+        }));
+        written.extend(super::borrows::args_written(args));
+        written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
         let mut view_args: Vec<usize> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
@@ -233,7 +239,7 @@ impl Lower<'_, '_, '_> {
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
-                        let cut = super::borrows::cut(e);
+                        let cut = super::borrows::cut(e).map(|c| c.settle(&written));
                         self.mut_view_overlap(&mut views, src, cut, sp);
                     }
                     view_args.push(k);

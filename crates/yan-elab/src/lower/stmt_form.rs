@@ -107,7 +107,7 @@ impl Lower<'_, '_, '_> {
                         mark: yan_surface::Mark::Expanded,
                     });
                 }
-                let borrowed = self.borrowed_by(value, ty.as_ref());
+                let borrowed = self.assigned_by(target, value, ty.as_ref());
                 let parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
