@@ -1,0 +1,95 @@
+{
+ "final": "def capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space between words in str1 that start with capital letters.\n\n    Uses a regex substitution: any word character immediately followed by an\n    uppercase letter gets a space inserted between the two, so a camel-case\n    run like \"PythonExercises\" becomes \"Python Exercises\". A leading capital\n    or a capital preceded by a space is left untouched.\n    \"\"\"\n    ex capital_words_spaces(\"Python\") == \"Python\"\n    ex capital_words_spaces(\"PythonExercises\") == \"Python Exercises\"\n    ex capital_words_spaces(\n        \"PythonExercisesPracticeSolution\",\n    ) == \"Python Exercises Practice Solution\"\n    ex capital_words_spaces(\"Hello World\") == \"Hello World\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 1375,
+    "reasoning": 1217
+   },
+   "out_bytes": 716
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2060,
+    "out": 1351,
+    "reasoning": 1172
+   },
+   "out_bytes": 758
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/748",
+ "tokens": {
+  "body": {
+   "in": 2060,
+   "out": 1351,
+   "reasoning": 1172,
+   "out_bytes": 758
+  },
+  "spec": {
+   "in": 1835,
+   "out": 1375,
+   "reasoning": 1217,
+   "out_bytes": 716
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space between words in str1 that start with capital letters.\n\n    Uses a regex substitution: any word character immediately followed by an\n    uppercase letter gets a space inserted between the two, so a camel-case\n    run like \"PythonExercises\" becomes \"Python Exercises\". A leading capital\n    or a capital preceded by a space is left untouched.\n    \"\"\"\n    ex capital_words_spaces(\"Python\") == \"Python\"\n    ex capital_words_spaces(\"PythonExercises\") == \"Python Exercises\"\n    ex capital_words_spaces(\"PythonExercisesPracticeSolution\") == \"Python Exercises Practice Solution\"\n    ex capital_words_spaces(\"Hello World\") == \"Hello World\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

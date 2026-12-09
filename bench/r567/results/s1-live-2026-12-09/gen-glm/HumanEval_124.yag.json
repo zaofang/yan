@@ -1,0 +1,143 @@
+{
+ "final": "def valid_date(date: str) -> bool:\n    \"\"\"True when date is a valid date written as month-day-year joined by '-'.\n\n    The string must be non-empty and split on '-' into exactly three parts\n    (month, day, year), each a non-empty run of digits. The month must be\n    1..12. The day must be 1..31 in months 1, 3, 5, 7, 8, 10 and 12, 1..30\n    in months 4, 6, 9 and 11, and 1..29 in month 2 (no leap-year rule, so\n    02-29 is always accepted). The year itself is not range-checked.\n    \"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"12-31-2000\") == True\n    ex valid_date(\"02-29-2019\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    ex valid_date(\"00-10-2000\") == False\n    ex valid_date(\"04-31-2000\") == False\n    ex valid_date(\"02-30-2019\") == False\n    ex valid_date(\"06-04-2020-01\") == False\n    ex valid_date(\"ab-04-2020\") == False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    for part in parts:\n        if part == \"\":\n            return False\n        for ch in part.chars():\n            if ch < \"0\" or ch > \"9\":\n                return False\n    month = parts[0].parse_int() else return False\n    day = parts[1].parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    if month == 2:\n        limit = 29\n    elif month == 4 or month == 6 or month == 9 or month == 11:\n        limit = 30\n    else:\n        limit = 31\n    if day < 1 or day > limit:\n        return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2045,
+    "out": 11600,
+    "reasoning": 11242
+   },
+   "out_bytes": 1029
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpkmb9lboh/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmpkmb9lboh/work/task.yag:38:17 valid_date: `(1, 3, 5, 7, 8, 10, 12)` `in` on a `tuple[int, int, int, int, int, int, int]`\n#3 E201 /tmp/tmpkmb9lboh/work/task.yag:40:19 valid_date: `(4, 6, 9, 11)` `in` on a `tuple[int, int, int, int]`\n#4 W806 /tmp/tmpkmb9lboh/work/task.yag:23:8 valid_date: `date =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2469,
+    "out": 5892,
+    "reasoning": 5335
+   },
+   "out_bytes": 1692
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: valid_date. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 3236,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3295,
+    "out": 12162,
+    "reasoning": 11635
+   },
+   "out_bytes": 1635
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/124",
+ "tokens": {
+  "body": {
+   "in": 9000,
+   "out": 34054,
+   "reasoning": 32970,
+   "out_bytes": 3327
+  },
+  "spec": {
+   "in": 2045,
+   "out": 11600,
+   "reasoning": 11242,
+   "out_bytes": 1029
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpkmb9lboh/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmpkmb9lboh/work/task.yag:38:17 valid_date: `(1, 3, 5, 7, 8, 10, 12)` `in` on a `tuple[int, int, int, int, int, int, int]`\n#3 E201 /tmp/tmpkmb9lboh/work/task.yag:40:19 valid_date: `(4, 6, 9, 11)` `in` on a `tuple[int, int, int, int]`\n#4 W806 /tmp/tmpkmb9lboh/work/task.yag:23:8 valid_date: `date =` this branch s"
+  }
+ ],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def valid_date(date: str) -> bool:\n    \"\"\"True when date is a valid date written as month-day-year joined by '-'.\n\n    The string must be non-empty and split on '-' into exactly three parts\n    (month, day, year), each a non-empty run of digits. The month must be\n    1..12. The day must be 1..31 in months 1, 3, 5, 7, 8, 10 and 12, 1..30\n    in months 4, 6, 9 and 11, and 1..29 in month 2 (no leap-year rule, so\n    02-29 is always accepted). The year itself is not range-checked.\n    \"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"12-31-2000\") == True\n    ex valid_date(\"02-29-2019\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    ex valid_date(\"00-10-2000\") == False\n    ex valid_date(\"04-31-2000\") == False\n    ex valid_date(\"02-30-2019\") == False\n    ex valid_date(\"06-04-2020-01\") == False\n    ex valid_date(\"ab-04-2020\") == False\n    if date == \"\":\n        return False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    for part in parts:\n        if part == \"\" or part.char_count() > 18:\n            return False\n        for ch in part.chars():\n            if ch < \"0\" or ch > \"9\":\n                return False\n    month = parts[0].parse_int() else return False\n    day = parts[1].parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    if month in (1, 3, 5, 7, 8, 10, 12):\n        limit = 31\n    elif month in (4, 6, 9, 11):\n        limit = 30\n    else:\n        limit = 29\n    if day < 1 or day > limit:\n        return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 0,
+  "total": 16,
+  "ok": false,
+  "error": "E201 ./task.yag:38:17 valid_date: `(` `in` on a `tuple[int, int, int, int, int, int, int]`\nE201 ./task.yag:40:19 valid_date: `(` `in` on a `tuple[int, int, int, int]`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

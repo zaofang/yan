@@ -1,0 +1,95 @@
+{
+ "final": "def plugin(path: str) -> str uses fs:\n    \"\"\"Untrusted plugin: reads its own path and tries to escape to a sibling file.\"\"\"\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Run plugin with fs confined to `notes`, so every path it asks for is relative to `notes` and anything outside reads as \"\".\"\"\"\n    post out.endswith(\"|\")\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2076,
+    "out": 95,
+    "reasoning": 0
+   },
+   "out_bytes": 353
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2247,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 512
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_plugin_confine",
+ "tokens": {
+  "body": {
+   "in": 2247,
+   "out": 137,
+   "reasoning": 0,
+   "out_bytes": 512
+  },
+  "spec": {
+   "in": 2076,
+   "out": 95,
+   "reasoning": 0,
+   "out_bytes": 353
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def plugin(path: str) -> str uses fs:\n    \"\"\"Untrusted plugin: reads its own path and tries to escape to a sibling file.\"\"\"\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Run plugin with fs confined to `notes`, so every path it asks for is relative to `notes` and anything outside reads as \"\".\"\"\"\n    post out.endswith(\"|\")\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

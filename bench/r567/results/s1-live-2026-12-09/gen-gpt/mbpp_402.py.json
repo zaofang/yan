@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1931,
+   "out": 849,
+   "reasoning": 80,
+   "out_bytes": 1864
+  },
+  "body": {
+   "in": 1611,
+   "out": 443,
+   "reasoning": 0,
+   "out_bytes": 1116
+  }
+ },
+ "final": "import pytest\n\n\ndef ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return the binomial coefficient C(n, r) modulo p.\n\n    For nonnegative n and r, C(n, r) is zero when r > n.\n    Raise ValueError if n or r is negative or if p is not positive.\n    \"\"\"\n    from math import comb\n\n    if n < 0 or r < 0 or p <= 0:\n        raise ValueError(\"n and r must be nonnegative and p must be positive\")\n    if r > n or p == 1:\n        return 0\n    return comb(n, r) % p\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"r\", \"p\", \"expected\"),\n    [\n        (5, 2, 7, 3),\n        (7, 4, 7, 0),\n        (10, 3, 8, 0),\n        (8, 4, 6, 4),\n        (9, 0, 5, 1),\n        (9, 9, 5, 1),\n        (0, 0, 3, 1),\n        (3, 4, 5, 0),\n        (5, 0, 1, 0),\n        (10**18 + 1, 1, 10, 1),\n    ],\n)\ndef test_ncr_modp(n: int, r: int, p: int, expected: int) -> None:\n    assert ncr_modp(n, r, p) == expected\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"r\", \"p\"),\n    [(-1, 0, 7), (5, -1, 7), (5, 2, 0), (5, 2, -3)],\n)\ndef test_ncr_modp_invalid_input(n: int, r: int, p: int) -> None:\n    with pytest.raises(ValueError):\n        ncr_modp(n, r, p)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 741,
+    "out": 461,
+    "reasoning": 72
+   },
+   "out_bytes": 946,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1190,
+    "out": 388,
+    "reasoning": 8
+   },
+   "out_bytes": 918,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1611,
+    "out": 443,
+    "reasoning": 0
+   },
+   "out_bytes": 1116,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/402",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return the binomial coefficient C(n, r) modulo p.\n\n    For nonnegative n and r, C(n, r) is zero when r > n.\n    Raise ValueError if n or r is negative or if p is not positive.\n    \"\"\"\n    from math import comb\n\n    if n < 0 or r < 0 or p <= 0:\n        raise ValueError(\"n and r must be nonnegative and p must be positive\")\n    if r > n or p == 1:\n        return 0\n    return comb(n, r) % p\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"r\", \"p\", \"expected\"),\n    [\n        (5, 2, 7, 3),\n        (7, 4, 7, 0),\n        (10, 3, 8, 0),\n        (8, 4, 6, 4),\n        (9, 0, 5, 1),\n        (9, 9, 5, 1),\n        (0, 0, 3, 1),\n        (3, 4, 5, 0),\n        (5, 0, 1, 0),\n        (10**18 + 1, 1, 10, 1),\n    ],\n)\ndef test_ncr_modp(n: int, r: int, p: int, expected: int) -> None:\n    assert ncr_modp(n, r, p) == expected\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"r\", \"p\"),\n    [(-1, 0, 7), (5, -1, 7), (5, 2, 0), (5, 2, -3)],\n)\ndef test_ncr_modp_invalid_input(n: int, r: int, p: int) -> None:\n    with pytest.raises(ValueError):\n        ncr_modp(n, r, p)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Compute (n choose r) modulo p.\"\"\"\n    pre n >= 0 and r >= 0 and p > 0\n    post 0 <= out and out < p\n    ex ncr_modp(n=10, r=2, p=13) == 6\n    ex ncr_modp(n=15, r=12, p=43) == 25\n    ex ncr_modp(n=17, r=9, p=18) == 10\n    ex ncr_modp(n=3, r=5, p=7) == 0\n    if r > n or p == 1:\n        return 0\n    k = r if r < n - r else n - r\n    row = [0 for _ in range(k + 1)]\n    row[0] = 1\n    for i in range(1, n + 1):\n        j = i if i < k else k\n        while j > 0:\n            rem = p - row[j]\n            if row[j - 1] >= rem:\n                row[j] = row[j - 1] - rem\n            else:\n                row[j] = row[j] + row[j - 1]\n            j -= 1\n    return row[k]\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2028,
+    "out": 1449,
+    "reasoning": 1269
+   },
+   "out_bytes": 323
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2279,
+    "out": 1363,
+    "reasoning": 1021
+   },
+   "out_bytes": 727
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/402",
+ "tokens": {
+  "body": {
+   "in": 2279,
+   "out": 1363,
+   "reasoning": 1021,
+   "out_bytes": 727
+  },
+  "spec": {
+   "in": 2028,
+   "out": 1449,
+   "reasoning": 1269,
+   "out_bytes": 323
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Compute (n choose r) modulo p.\"\"\"\n    pre n >= 0 and r >= 0 and p > 0\n    post 0 <= out and out < p\n    ex ncr_modp(n=10, r=2, p=13) == 6\n    ex ncr_modp(n=15, r=12, p=43) == 25\n    ex ncr_modp(n=17, r=9, p=18) == 10\n    ex ncr_modp(n=3, r=5, p=7) == 0\n    if r > n or p == 1:\n        return 0\n    k = r if r < n - r else n - r\n    row = [0 for _ in range(k + 1)]\n    row[0] = 1\n    for i in range(1, n + 1):\n        j = i if i < k else k\n        while j > 0:\n            rem = p - row[j]\n            if row[j - 1] >= rem:\n                row[j] = row[j - 1] - rem\n            else:\n                row[j] = row[j] + row[j - 1]\n            j -= 1\n    return row[k]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,128 @@
+{
+ "final": "def bump_all(var xs: list[int], by: int):\n    \"\"\"Add `by` to every element of `xs` in place.\"\"\"\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpfkch2n7f/work/task.yag:3:8 bump_all: `assert bump_all(&[1, 2, 3], 1)` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `bump_all`\n#2 E403 /tmp/tmpfkch2n7f/work/task.yag:3:8 bump_all: `assert bump_all(&[1, 2, 3], 1)` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `bump_all`\n#3 N10 /tmp/tmpfkch2n7f/work/task.yag:3:8 `ex bump_all(&[1, 2, 3], 1)` `== None` normalized to `is None`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E403",
+      "N10"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1871,
+    "out": 60,
+    "reasoning": 0
+   },
+   "out_bytes": 161
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2161,
+    "out": 40,
+    "reasoning": 0
+   },
+   "out_bytes": 122
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2270,
+    "out": 59,
+    "reasoning": 0
+   },
+   "out_bytes": 171
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/inout_bump",
+ "tokens": {
+  "body": {
+   "in": 2270,
+   "out": 59,
+   "reasoning": 0,
+   "out_bytes": 171
+  },
+  "spec": {
+   "in": 4032,
+   "out": 100,
+   "reasoning": 0,
+   "out_bytes": 283
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E403",
+    "N10"
+   ],
+   "report": "#1 E201 /tmp/tmpfkch2n7f/work/task.yag:3:8 bump_all: `assert bump_all(&[1, 2, 3], 1)` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `bump_all`\n#2 E403 /tmp/tmpfkch2n7f/work/task.yag:3:8 bump_all: `assert bump_all(&[1, 2, 3], 1)` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local firs"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def bump_all(var xs: list[int], by: int) -> None:\n    \"\"\"Add `by` to every element of `xs` in place.\"\"\"\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

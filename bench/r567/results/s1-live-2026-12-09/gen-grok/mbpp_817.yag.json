@@ -1,0 +1,95 @@
+{
+ "final": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Numbers from nums divisible by m or by n, in the same order.\"\"\"\n    pre m != 0 and n != 0\n    post out == [x for x in nums if x % m == 0 or x % n == 0]\n    ex div_of_nums(\n        [19, 65, 57, 39, 152, 639, 121, 44, 90, 190],\n        19,\n        13,\n    ) == [19, 65, 57, 39, 152, 190]\n    ex div_of_nums([1, 2, 3, 4, 5, 6], 2, 3) == [2, 3, 4, 6]\n    ex div_of_nums([1, 5, 7], 2, 3) == []\n    divisible = lambda x: x % m == 0 or x % n == 0\n    return [x for x in nums if divisible(x)]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3162,
+    "out": 2287,
+    "reasoning": 2066
+   },
+   "out_bytes": 446
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3456,
+    "out": 1735,
+    "reasoning": 1483
+   },
+   "out_bytes": 534
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/817",
+ "tokens": {
+  "body": {
+   "in": 3456,
+   "out": 1735,
+   "reasoning": 1483,
+   "out_bytes": 534
+  },
+  "spec": {
+   "in": 3162,
+   "out": 2287,
+   "reasoning": 2066,
+   "out_bytes": 446
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Numbers from nums divisible by m or by n, in the same order.\"\"\"\n    pre m != 0 and n != 0\n    post out == [x for x in nums if x % m == 0 or x % n == 0]\n    ex div_of_nums([19, 65, 57, 39, 152, 639, 121, 44, 90, 190], 19, 13) == [19, 65, 57, 39, 152, 190]\n    ex div_of_nums([1, 2, 3, 4, 5, 6], 2, 3) == [2, 3, 4, 6]\n    ex div_of_nums([1, 5, 7], 2, 3) == []\n    divisible = lambda x: x % m == 0 or x % n == 0\n    return [x for x in nums if divisible(x)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

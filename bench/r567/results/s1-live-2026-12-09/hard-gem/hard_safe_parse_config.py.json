@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 894,
+   "out": 875,
+   "reasoning": 562,
+   "out_bytes": 899
+  },
+  "body": {
+   "in": 1250,
+   "out": 1203,
+   "reasoning": 820,
+   "out_bytes": 1164
+  }
+ },
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for key in name=value config text, or '' if absent.\"\"\"\n    result = \"\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        k, sep, val = line.partition(\"=\")\n        if sep and k.strip() == key:\n            result = val.strip()\n    return result\n\n\ndef test_config_value_basic() -> None:\n    cfg = \"host=localhost\\nport=8080\"\n    assert config_value(cfg, \"host\") == \"localhost\"\n    assert config_value(cfg, \"port\") == \"8080\"\n    assert config_value(cfg, \"user\") == \"\"\n\n\ndef test_config_value_whitespace_and_comments() -> None:\n    cfg = \"# server settings\\n\\n  host = example.com  \\n# host=ignored\\n\"\n    assert config_value(cfg, \"host\") == \"example.com\"\n    assert config_value(cfg, \"# host\") == \"\"\n\n\ndef test_config_value_equals_in_value_and_empty() -> None:\n    cfg = \"query=a=1&b=2\\nempty=\\nmalformed_line\"\n    assert config_value(cfg, \"query\") == \"a=1&b=2\"\n    assert config_value(cfg, \"empty\") == \"\"\n    assert config_value(cfg, \"malformed_line\") == \"\"\n    assert config_value(\"\", \"any\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 894,
+    "out": 875,
+    "reasoning": 562
+   },
+   "out_bytes": 899,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1250,
+    "out": 1203,
+    "reasoning": 820
+   },
+   "out_bytes": 1164,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for key in name=value config text, or '' if absent.\"\"\"\n    result = \"\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        k, sep, val = line.partition(\"=\")\n        if sep and k.strip() == key:\n            result = val.strip()\n    return result\n\n\ndef test_config_value_basic() -> None:\n    cfg = \"host=localhost\\nport=8080\"\n    assert config_value(cfg, \"host\") == \"localhost\"\n    assert config_value(cfg, \"port\") == \"8080\"\n    assert config_value(cfg, \"user\") == \"\"\n\n\ndef test_config_value_whitespace_and_comments() -> None:\n    cfg = \"# server settings\\n\\n  host = example.com  \\n# host=ignored\\n\"\n    assert config_value(cfg, \"host\") == \"example.com\"\n    assert config_value(cfg, \"# host\") == \"\"\n\n\ndef test_config_value_equals_in_value_and_empty() -> None:\n    cfg = \"query=a=1&b=2\\nempty=\\nmalformed_line\"\n    assert config_value(cfg, \"query\") == \"a=1&b=2\"\n    assert config_value(cfg, \"empty\") == \"\"\n    assert config_value(cfg, \"malformed_line\") == \"\"\n    assert config_value(\"\", \"any\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

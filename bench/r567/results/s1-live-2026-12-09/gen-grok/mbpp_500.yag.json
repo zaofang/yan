@@ -1,0 +1,95 @@
+{
+ "final": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a string.\"\"\"\n    ex concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n    ex concatenate_elements([]) == \"\"\n    return \"\".join(list)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3145,
+    "out": 1677,
+    "reasoning": 1614
+   },
+   "out_bytes": 228
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3281,
+    "out": 577,
+    "reasoning": 510
+   },
+   "out_bytes": 245
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/500",
+ "tokens": {
+  "body": {
+   "in": 3281,
+   "out": 577,
+   "reasoning": 510,
+   "out_bytes": 245
+  },
+  "spec": {
+   "in": 3145,
+   "out": 1677,
+   "reasoning": 1614,
+   "out_bytes": 228
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a string.\"\"\"\n    ex concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n    ex concatenate_elements([]) == \"\"\n    return \"\".join(list)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

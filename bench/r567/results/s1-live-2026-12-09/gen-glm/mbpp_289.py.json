@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 2832,
+   "reasoning": 2574,
+   "out_bytes": 828
+  },
+  "body": {
+   "in": 1032,
+   "out": 638,
+   "reasoning": 333,
+   "out_bytes": 945
+  }
+ },
+ "final": "def odd_days(n: int) -> int:\n    \"\"\"Return the number of odd days in the Gregorian year ``n``.\n\n    \"Odd days\" are the leftover days beyond complete weeks in a year:\n    an ordinary year has 365 days (52 weeks + 1 day) and a leap year\n    has 366 days (52 weeks + 2 days). A year is leap when it is\n    divisible by 4, except century years, which are leap only when\n    divisible by 400.\n    \"\"\"\n    if n % 4 != 0:\n        return 1\n    if n % 100 != 0:\n        return 2\n    if n % 400 != 0:\n        return 1\n    return 2\n\n\ndef test_ordinary_year() -> None:\n    assert odd_days(2023) == 1\n\n\ndef test_leap_year() -> None:\n    assert odd_days(2024) == 2\n\n\ndef test_century_year_not_divisible_by_400() -> None:\n    assert odd_days(1900) == 1\n\n\ndef test_century_year_divisible_by_400() -> None:\n    assert odd_days(2000) == 2\n\n\ndef test_sequence_of_years() -> None:\n    assert [odd_days(y) for y in range(2018, 2023)] == [1, 1, 2, 1, 1]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 2832,
+    "reasoning": 2574
+   },
+   "out_bytes": 828,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1032,
+    "out": 638,
+    "reasoning": 333
+   },
+   "out_bytes": 945,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/289",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def odd_days(n: int) -> int:\n    \"\"\"Return the number of odd days in the Gregorian year ``n``.\n\n    \"Odd days\" are the leftover days beyond complete weeks in a year:\n    an ordinary year has 365 days (52 weeks + 1 day) and a leap year\n    has 366 days (52 weeks + 2 days). A year is leap when it is\n    divisible by 4, except century years, which are leap only when\n    divisible by 400.\n    \"\"\"\n    if n % 4 != 0:\n        return 1\n    if n % 100 != 0:\n        return 2\n    if n % 400 != 0:\n        return 1\n    return 2\n\n\ndef test_ordinary_year() -> None:\n    assert odd_days(2023) == 1\n\n\ndef test_leap_year() -> None:\n    assert odd_days(2024) == 2\n\n\ndef test_century_year_not_divisible_by_400() -> None:\n    assert odd_days(1900) == 1\n\n\ndef test_century_year_divisible_by_400() -> None:\n    assert odd_days(2000) == 2\n\n\ndef test_sequence_of_years() -> None:\n    assert [odd_days(y) for y in range(2018, 2023)] == [1, 1, 2, 1, 1]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

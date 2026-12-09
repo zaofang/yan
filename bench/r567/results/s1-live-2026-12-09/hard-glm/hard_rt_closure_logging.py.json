@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 770,
+   "out": 812,
+   "reasoning": 517,
+   "out_bytes": 1206
+  },
+  "body": {
+   "in": 1104,
+   "out": 363,
+   "reasoning": 59,
+   "out_bytes": 1235
+  }
+ },
+ "final": "from collections.abc import Callable\n\nimport pytest\n\n\ndef wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Run the caller's job and return 'start:' + its result + ':end'.\n\n    The job may exercise the caller's own capabilities; this helper uses\n    none of its own: it prints nothing and logs nothing, and any exception\n    raised by the job propagates unchanged.\n    \"\"\"\n    return \"start:\" + job() + \":end\"\n\n\ndef test_wrapped_basic() -> None:\n    assert wrapped(lambda: \"hi\") == \"start:hi:end\"\n\n\ndef test_wrapped_empty_result() -> None:\n    assert wrapped(lambda: \"\") == \"start::end\"\n\n\ndef test_wrapped_calls_job_exactly_once() -> None:\n    calls: list[str] = []\n\n    def job() -> str:\n        calls.append(\"job\")\n        return \"x\"\n\n    assert wrapped(job) == \"start:x:end\"\n    assert calls == [\"job\"]\n\n\ndef test_wrapped_prints_and_logs_nothing(\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    wrapped(lambda: \"quiet\")\n    captured = capsys.readouterr()\n    assert captured.out == \"\"\n    assert captured.err == \"\"\n\n\ndef test_wrapped_propagates_job_exception() -> None:\n    def boom() -> str:\n        raise RuntimeError(\"job failed\")\n\n    with pytest.raises(RuntimeError, match=\"job failed\"):\n        wrapped(boom)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 770,
+    "out": 812,
+    "reasoning": 517
+   },
+   "out_bytes": 1206,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1104,
+    "out": 363,
+    "reasoning": 59
+   },
+   "out_bytes": 1235,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_closure_logging",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from collections.abc import Callable\n\nimport pytest\n\n\ndef wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Run the caller's job and return 'start:' + its result + ':end'.\n\n    The job may exercise the caller's own capabilities; this helper uses\n    none of its own: it prints nothing and logs nothing, and any exception\n    raised by the job propagates unchanged.\n    \"\"\"\n    return \"start:\" + job() + \":end\"\n\n\ndef test_wrapped_basic() -> None:\n    assert wrapped(lambda: \"hi\") == \"start:hi:end\"\n\n\ndef test_wrapped_empty_result() -> None:\n    assert wrapped(lambda: \"\") == \"start::end\"\n\n\ndef test_wrapped_calls_job_exactly_once() -> None:\n    calls: list[str] = []\n\n    def job() -> str:\n        calls.append(\"job\")\n        return \"x\"\n\n    assert wrapped(job) == \"start:x:end\"\n    assert calls == [\"job\"]\n\n\ndef test_wrapped_prints_and_logs_nothing(\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    wrapped(lambda: \"quiet\")\n    captured = capsys.readouterr()\n    assert captured.out == \"\"\n    assert captured.err == \"\"\n\n\ndef test_wrapped_propagates_job_exception() -> None:\n    def boom() -> str:\n        raise RuntimeError(\"job failed\")\n\n    with pytest.raises(RuntimeError, match=\"job failed\"):\n        wrapped(boom)\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 741,
+   "out": 2653,
+   "reasoning": 2373,
+   "out_bytes": 1215
+  },
+  "body": {
+   "in": 1060,
+   "out": 687,
+   "reasoning": 387,
+   "out_bytes": 1257
+  }
+ },
+ "final": "import re\n\n\ndef capital_words_spaces(str1: str) -> str:\n    r\"\"\"Return str1 with a space inserted before each capital letter that\n    directly follows a word character.\n\n    Implemented with re.sub using the pattern r\"(\\w)([A-Z])\" and the\n    replacement r\"\\1 \\2\", so camelCase text such as \"PythonExercises\"\n    becomes \"Python Exercises\". A capital letter at the start of the\n    string is left alone, as is one that already follows a space.\n    \"\"\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n\n\ndef test_single_word_is_unchanged() -> None:\n    assert capital_words_spaces(\"Python\") == \"Python\"\n\n\ndef test_two_capital_words_get_a_space() -> None:\n    assert capital_words_spaces(\"PythonExercises\") == \"Python Exercises\"\n\n\ndef test_many_capital_words_get_spaces() -> None:\n    assert capital_words_spaces(\"PythonExercisesPracticeSolution\") == (\n        \"Python Exercises Practice Solution\"\n    )\n\n\ndef test_leading_lowercase_word_keeps_prefix() -> None:\n    assert capital_words_spaces(\"helloWorld\") == \"hello World\"\n\n\ndef test_already_spaced_words_are_unchanged() -> None:\n    assert capital_words_spaces(\"Python Exercises\") == \"Python Exercises\"\n\n\ndef test_empty_string_stays_empty() -> None:\n    assert capital_words_spaces(\"\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 741,
+    "out": 2653,
+    "reasoning": 2373
+   },
+   "out_bytes": 1215,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1060,
+    "out": 687,
+    "reasoning": 387
+   },
+   "out_bytes": 1257,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/748",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef capital_words_spaces(str1: str) -> str:\n    r\"\"\"Return str1 with a space inserted before each capital letter that\n    directly follows a word character.\n\n    Implemented with re.sub using the pattern r\"(\\w)([A-Z])\" and the\n    replacement r\"\\1 \\2\", so camelCase text such as \"PythonExercises\"\n    becomes \"Python Exercises\". A capital letter at the start of the\n    string is left alone, as is one that already follows a space.\n    \"\"\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n\n\ndef test_single_word_is_unchanged() -> None:\n    assert capital_words_spaces(\"Python\") == \"Python\"\n\n\ndef test_two_capital_words_get_a_space() -> None:\n    assert capital_words_spaces(\"PythonExercises\") == \"Python Exercises\"\n\n\ndef test_many_capital_words_get_spaces() -> None:\n    assert capital_words_spaces(\"PythonExercisesPracticeSolution\") == (\n        \"Python Exercises Practice Solution\"\n    )\n\n\ndef test_leading_lowercase_word_keeps_prefix() -> None:\n    assert capital_words_spaces(\"helloWorld\") == \"hello World\"\n\n\ndef test_already_spaced_words_are_unchanged() -> None:\n    assert capital_words_spaces(\"Python Exercises\") == \"Python Exercises\"\n\n\ndef test_empty_string_stays_empty() -> None:\n    assert capital_words_spaces(\"\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

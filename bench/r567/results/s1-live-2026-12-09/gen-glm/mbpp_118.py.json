@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 790,
+   "reasoning": 586,
+   "out_bytes": 743
+  },
+  "body": {
+   "in": 994,
+   "out": 262,
+   "reasoning": 56,
+   "out_bytes": 759
+  }
+ },
+ "final": "def string_to_list(string: str) -> list[str]:\n    \"\"\"Convert a string into a list of its individual characters.\n\n    >>> string_to_list(\"abc\")\n    ['a', 'b', 'c']\n    \"\"\"\n    return list(string)\n\n\ndef test_string_to_list_basic() -> None:\n    assert string_to_list(\"abc\") == [\"a\", \"b\", \"c\"]\n\n\ndef test_string_to_list_empty() -> None:\n    assert string_to_list(\"\") == []\n\n\ndef test_string_to_list_single_char() -> None:\n    assert string_to_list(\"x\") == [\"x\"]\n\n\ndef test_string_to_list_preserves_spaces_and_punct() -> None:\n    assert string_to_list(\"a b!\") == [\"a\", \" \", \"b\", \"!\"]\n\n\ndef test_string_to_list_returns_new_list() -> None:\n    s = \"hi\"\n    result = string_to_list(s)\n    assert result == [\"h\", \"i\"]\n    assert isinstance(result, list)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 790,
+    "reasoning": 586
+   },
+   "out_bytes": 743,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 994,
+    "out": 262,
+    "reasoning": 56
+   },
+   "out_bytes": 759,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/118",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_to_list(string: str) -> list[str]:\n    \"\"\"Convert a string into a list of its individual characters.\n\n    >>> string_to_list(\"abc\")\n    ['a', 'b', 'c']\n    \"\"\"\n    return list(string)\n\n\ndef test_string_to_list_basic() -> None:\n    assert string_to_list(\"abc\") == [\"a\", \"b\", \"c\"]\n\n\ndef test_string_to_list_empty() -> None:\n    assert string_to_list(\"\") == []\n\n\ndef test_string_to_list_single_char() -> None:\n    assert string_to_list(\"x\") == [\"x\"]\n\n\ndef test_string_to_list_preserves_spaces_and_punct() -> None:\n    assert string_to_list(\"a b!\") == [\"a\", \" \", \"b\", \"!\"]\n\n\ndef test_string_to_list_returns_new_list() -> None:\n    s = \"hi\"\n    result = string_to_list(s)\n    assert result == [\"h\", \"i\"]\n    assert isinstance(result, list)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

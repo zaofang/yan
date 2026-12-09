@@ -1,0 +1,160 @@
+{
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Return the text between the first <title> and the next </title>, or \"\".\"\"\"\n    ex title_of(\"<html><title>Hello</title></html>\") == \"Hello\"\n    ex title_of(\"<p>No title</p>\") == \"\"\n    ex title_of(\"<title>Unclosed\") == \"\"\n    start = html.find(\"<title>\")\n    if start < 0:\n        return \"\"\n    end = html[start + 7:].find(\"</title>\")\n    if end < 0:\n        return \"\"\n    return html[start + 7:start + 7 + end]\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1861,
+    "out": 89,
+    "reasoning": 0
+   },
+   "out_bytes": 278
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpkmpo4v4s/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpkmpo4v4s/work/task.yag:7:8 title_of: `start is` a `int` is never `None`\n#3 E202 /tmp/tmpkmpo4v4s/work/task.yag:9:33 title_of: `, start +` expected 2 arguments",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E202"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2036,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 455
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpkmpo4v4s/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpkmpo4v4s/work/task.yag:6:13 title_of: `html.find` `else` needs an optional or a fallible call, found `int`\n#3 E201 /tmp/tmpkmpo4v4s/work/task.yag:7:11 title_of: `html[start + 7:].find` `else` needs an optional or a fallible call, found `int`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2314,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 420
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2611,
+    "out": 143,
+    "reasoning": 0
+   },
+   "out_bytes": 460
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_title_of",
+ "tokens": {
+  "body": {
+   "in": 6961,
+   "out": 409,
+   "reasoning": 0,
+   "out_bytes": 1335
+  },
+  "spec": {
+   "in": 1861,
+   "out": 89,
+   "reasoning": 0,
+   "out_bytes": 278
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E202",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpkmpo4v4s/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpkmpo4v4s/work/task.yag:7:8 title_of: `start is` a `int` is never `None`\n#3 E202 /tmp/tmpkmpo4v4s/work/task.yag:9:33 title_of: `, start +` expected 2 arguments"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpkmpo4v4s/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpkmpo4v4s/work/task.yag:6:13 title_of: `html.find` `else` needs an optional or a fallible call, found `int`\n#3 E201 /tmp/tmpkmpo4v4s/work/task.yag:7:11 title_of: `html[start + 7:].find` `else` needs an optional or a fallible call, found `int`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Return the text between the first <title> and the next </title>, or \"\".\"\"\"\n    ex title_of(\"<html><title>Hello</title></html>\") == \"Hello\"\n    ex title_of(\"<p>No title</p>\") == \"\"\n    ex title_of(\"<title>Unclosed\") == \"\"\n    start = html.find(\"<title>\")\n    if start is None:\n        return \"\"\n    end = html.find(\"</title>\", start + 7)\n    if end is None:\n        return \"\"\n    return html[start + 7:end]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E201 ./task.yag:7:8 title_of: `start` a `int` is never `None`\nE202 ./task.yag:9:33 title_of: `start` expected 2 arguments\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

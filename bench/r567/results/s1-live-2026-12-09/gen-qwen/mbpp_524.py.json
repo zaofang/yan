@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 795,
+   "out": 640,
+   "reasoning": 0,
+   "out_bytes": 1913
+  },
+  "body": {
+   "in": 1483,
+   "out": 757,
+   "reasoning": 0,
+   "out_bytes": 2281
+  }
+ },
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the maximum sum of a strictly increasing subsequence of arr[:n].\n\n    A subsequence keeps the original order of elements but need not be\n    contiguous.  The empty subsequence has sum 0, so the result is 0 when\n    n <= 0 or arr is empty.  For an all-negative array the result is the\n    largest (least negative) element, since a single element is a valid\n    increasing subsequence.\n\n    Uses dynamic programming in O(n^2) time and O(n) space.\n    \"\"\"\n    size = min(n, len(arr))\n    if size <= 0:\n        return 0\n\n    # best[i] = maximum sum of an increasing subsequence ending at index i.\n    best: list[int] = [arr[i] for i in range(size)]\n    for i in range(1, size):\n        for j in range(i):\n            if arr[j] < arr[i] and best[j] + arr[i] > best[i]:\n                best[i] = best[j] + arr[i]\n\n    return max(best)\n\n\ndef test_example_case() -> None:\n    assert max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n\n\ndef test_whole_array_increasing() -> None:\n    assert max_sum_increasing_subsequence([1, 2, 3, 4], 4) == 10\n\n\ndef test_strictly_decreasing_picks_largest_element() -> None:\n    assert max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n\n\ndef test_single_element() -> None:\n    assert max_sum_increasing_subsequence([7], 1) == 7\n\n\ndef test_empty_array() -> None:\n    assert max_sum_increasing_subsequence([], 0) == 0\n\n\ndef test_zero_length_prefix() -> None:\n    assert max_sum_increasing_subsequence([1, 2, 3], 0) == 0\n\n\ndef test_n_limits_the_prefix() -> None:\n    assert max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 4) == 102\n\n\ndef test_all_equal_elements() -> None:\n    assert max_sum_increasing_subsequence([5, 5, 5], 3) == 5\n\n\ndef test_all_negative() -> None:\n    assert max_sum_increasing_subsequence([-3, -1, -2], 3) == -1\n\n\ndef test_mixed_signs() -> None:\n    assert max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    assert max_sum_increasing_subsequence([-1, 2, 3], 3) == 5\n\n\ndef test_skipping_large_early_value() -> None:\n    assert max_sum_increasing_subsequence([10, 1, 2, 3, 4, 5], 6) == 15\n\n\ndef test_duplicates_are_not_increasing() -> None:\n    assert max_sum_increasing_subsequence([1, 2, 2, 3], 4) == 6\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 795,
+    "out": 640,
+    "reasoning": 0
+   },
+   "out_bytes": 1913,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1483,
+    "out": 757,
+    "reasoning": 0
+   },
+   "out_bytes": 2281,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/524",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the maximum sum of a strictly increasing subsequence of arr[:n].\n\n    A subsequence keeps the original order of elements but need not be\n    contiguous.  The empty subsequence has sum 0, so the result is 0 when\n    n <= 0 or arr is empty.  For an all-negative array the result is the\n    largest (least negative) element, since a single element is a valid\n    increasing subsequence.\n\n    Uses dynamic programming in O(n^2) time and O(n) space.\n    \"\"\"\n    size = min(n, len(arr))\n    if size <= 0:\n        return 0\n\n    # best[i] = maximum sum of an increasing subsequence ending at index i.\n    best: list[int] = [arr[i] for i in range(size)]\n    for i in range(1, size):\n        for j in range(i):\n            if arr[j] < arr[i] and best[j] + arr[i] > best[i]:\n                best[i] = best[j] + arr[i]\n\n    return max(best)\n\n\ndef test_example_case() -> None:\n    assert max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n\n\ndef test_whole_array_increasing() -> None:\n    assert max_sum_increasing_subsequence([1, 2, 3, 4], 4) == 10\n\n\ndef test_strictly_decreasing_picks_largest_element() -> None:\n    assert max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n\n\ndef test_single_element() -> None:\n    assert max_sum_increasing_subsequence([7], 1) == 7\n\n\ndef test_empty_array() -> None:\n    assert max_sum_increasing_subsequence([], 0) == 0\n\n\ndef test_zero_length_prefix() -> None:\n    assert max_sum_increasing_subsequence([1, 2, 3], 0) == 0\n\n\ndef test_n_limits_the_prefix() -> None:\n    assert max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 4) == 102\n\n\ndef test_all_equal_elements() -> None:\n    assert max_sum_increasing_subsequence([5, 5, 5], 3) == 5\n\n\ndef test_all_negative() -> None:\n    assert max_sum_increasing_subsequence([-3, -1, -2], 3) == -1\n\n\ndef test_mixed_signs() -> None:\n    assert max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    assert max_sum_increasing_subsequence([-1, 2, 3], 3) == 5\n\n\ndef test_skipping_large_early_value() -> None:\n    assert max_sum_increasing_subsequence([10, 1, 2, 3, 4, 5], 6) == 15\n\n\ndef test_duplicates_are_not_increasing() -> None:\n    assert max_sum_increasing_subsequence([1, 2, 2, 3], 4) == 6\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 898
+  },
+  "body": {
+   "in": 1041,
+   "out": 278,
+   "reasoning": 0,
+   "out_bytes": 1006
+  }
+ },
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Return the (start, exclusive end) of the first exact, literal match.\n\n    Return (-1, -1) if not found. An empty pattern matches at (0, 0).\n    \"\"\"\n    start = text.find(pattern)\n    if start == -1:\n        return (-1, -1)\n    return (start, start + len(pattern))\n\n\ndef test_search_literal_first_occurrence() -> None:\n    assert search_literal(\"ana\", \"banana\") == (1, 4)\n\n\ndef test_search_literal_metacharacters() -> None:\n    assert search_literal(\"a.b\", \"acb a.b\") == (4, 7)\n\n\ndef test_search_literal_whole_text() -> None:\n    assert search_literal(\"hello\", \"hello\") == (0, 5)\n\n\ndef test_search_literal_case_sensitive() -> None:\n    assert search_literal(\"cat\", \"Cat\") == (-1, -1)\n\n\ndef test_search_literal_empty_pattern() -> None:\n    assert search_literal(\"\", \"abc\") == (0, 0)\n    assert search_literal(\"\", \"\") == (0, 0)\n\n\ndef test_search_literal_empty_text() -> None:\n    assert search_literal(\"abc\", \"\") == (-1, -1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 898,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1041,
+    "out": 278,
+    "reasoning": 0
+   },
+   "out_bytes": 1006,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/534",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Return the (start, exclusive end) of the first exact, literal match.\n\n    Return (-1, -1) if not found. An empty pattern matches at (0, 0).\n    \"\"\"\n    start = text.find(pattern)\n    if start == -1:\n        return (-1, -1)\n    return (start, start + len(pattern))\n\n\ndef test_search_literal_first_occurrence() -> None:\n    assert search_literal(\"ana\", \"banana\") == (1, 4)\n\n\ndef test_search_literal_metacharacters() -> None:\n    assert search_literal(\"a.b\", \"acb a.b\") == (4, 7)\n\n\ndef test_search_literal_whole_text() -> None:\n    assert search_literal(\"hello\", \"hello\") == (0, 5)\n\n\ndef test_search_literal_case_sensitive() -> None:\n    assert search_literal(\"cat\", \"Cat\") == (-1, -1)\n\n\ndef test_search_literal_empty_pattern() -> None:\n    assert search_literal(\"\", \"abc\") == (0, 0)\n    assert search_literal(\"\", \"\") == (0, 0)\n\n\ndef test_search_literal_empty_text() -> None:\n    assert search_literal(\"abc\", \"\") == (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

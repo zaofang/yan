@@ -1,0 +1,128 @@
+{
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the ASCII codes of all characters, counting repetitions.\"\"\"\n    pre all([ord(c) < 128 for c in str1.chars()])\n    post out == sum([ord(c) for c in str1.chars()])\n    ex ascii_value_string(\"ABA\") == 196\n    ex ascii_value_string(\"\") == 0\n    total = 0\n    for c in str1.chars():\n        total += ord(c)\n    return total\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E203 /tmp/tmplsextibc/work/task.yag:3:14 ascii_value_string: `pre str1.isascii()` `str` has no method `isascii`\n#2 N18 /tmp/tmplsextibc/work/task.yag:4:21 `ord` generator argument normalized to a list comprehension\n#3 E203 /tmp/tmplsextibc/work/task.yag:5:8 ascii_value_string: `assert (str1.isascii())` `str` has no method `isascii` | in `pre` for an `ex` line of `ascii_value_string`\n#4 E203 /tmp/tmplsextibc/work/task.yag:6:8 ascii_value_string: `assert (str1.isascii())` `str` has no method `isascii` | in `pre` for an `ex` line of `ascii_value_string`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E203",
+      "N18",
+      "E203",
+      "E203"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1832,
+    "out": 84,
+    "reasoning": 0
+   },
+   "out_bytes": 293
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2133,
+    "out": 96,
+    "reasoning": 0
+   },
+   "out_bytes": 322
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2300,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 396
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/146",
+ "tokens": {
+  "body": {
+   "in": 2300,
+   "out": 119,
+   "reasoning": 0,
+   "out_bytes": 396
+  },
+  "spec": {
+   "in": 3965,
+   "out": 180,
+   "reasoning": 0,
+   "out_bytes": 615
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E203",
+    "N18"
+   ],
+   "report": "#1 E203 /tmp/tmplsextibc/work/task.yag:3:14 ascii_value_string: `pre str1.isascii()` `str` has no method `isascii`\n#2 N18 /tmp/tmplsextibc/work/task.yag:4:21 `ord` generator argument normalized to a list comprehension\n#3 E203 /tmp/tmplsextibc/work/task.yag:5:8 ascii_value_string: `assert (str1.isascii())` `str` has no method `isascii` | in `pre` for an `ex` line of `ascii_value_string`\n#4 E203 /tm"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the ASCII codes of all characters, counting repetitions.\"\"\"\n    pre all([ord(c) < 128 for c in str1.chars()])\n    post out == sum([ord(c) for c in str1.chars()])\n    ex ascii_value_string(\"ABA\") == 196\n    ex ascii_value_string(\"\") == 0\n    total = 0\n    for c in str1.chars():\n        total += ord(c)\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

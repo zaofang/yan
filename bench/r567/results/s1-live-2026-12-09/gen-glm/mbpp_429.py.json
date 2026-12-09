@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 766,
+   "out": 1948,
+   "reasoning": 1593,
+   "out_bytes": 882
+  },
+  "body": {
+   "in": 1160,
+   "out": 1210,
+   "reasoning": 795,
+   "out_bytes": 984
+  }
+ },
+ "final": "def and_tuples(\n    test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the elementwise bitwise AND of two 4-tuples.\n\n    Each element of the result is the bitwise AND of the elements at\n    the same index in test_tup1 and test_tup2.\n    \"\"\"\n    a0, a1, a2, a3 = test_tup1\n    b0, b1, b2, b3 = test_tup2\n    return (a0 & b0, a1 & b1, a2 & b2, a3 & b3)\n\n\ndef test_and_tuples_mixed() -> None:\n    assert and_tuples((10, 4, 6, 9), (2, 5, 3, 3)) == (2, 4, 2, 1)\n\n\ndef test_and_tuples_zero_bits() -> None:\n    assert and_tuples((5, 6, 7, 8), (8, 4, 12, 15)) == (0, 4, 4, 8)\n\n\ndef test_and_tuples_high_bits() -> None:\n    assert and_tuples((9, 10, 11, 12), (7, 7, 14, 13)) == (1, 2, 10, 12)\n\n\ndef test_and_tuples_all_zero() -> None:\n    assert and_tuples((0, 0, 0, 0), (1, 2, 4, 8)) == (0, 0, 0, 0)\n\n\ndef test_and_tuples_identical() -> None:\n    assert and_tuples((1, 2, 3, 4), (1, 2, 3, 4)) == (1, 2, 3, 4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 766,
+    "out": 1948,
+    "reasoning": 1593
+   },
+   "out_bytes": 882,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1160,
+    "out": 1210,
+    "reasoning": 795
+   },
+   "out_bytes": 984,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/429",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def and_tuples(\n    test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the elementwise bitwise AND of two 4-tuples.\n\n    Each element of the result is the bitwise AND of the elements at\n    the same index in test_tup1 and test_tup2.\n    \"\"\"\n    a0, a1, a2, a3 = test_tup1\n    b0, b1, b2, b3 = test_tup2\n    return (a0 & b0, a1 & b1, a2 & b2, a3 & b3)\n\n\ndef test_and_tuples_mixed() -> None:\n    assert and_tuples((10, 4, 6, 9), (2, 5, 3, 3)) == (2, 4, 2, 1)\n\n\ndef test_and_tuples_zero_bits() -> None:\n    assert and_tuples((5, 6, 7, 8), (8, 4, 12, 15)) == (0, 4, 4, 8)\n\n\ndef test_and_tuples_high_bits() -> None:\n    assert and_tuples((9, 10, 11, 12), (7, 7, 14, 13)) == (1, 2, 10, 12)\n\n\ndef test_and_tuples_all_zero() -> None:\n    assert and_tuples((0, 0, 0, 0), (1, 2, 4, 8)) == (0, 0, 0, 0)\n\n\ndef test_and_tuples_identical() -> None:\n    assert and_tuples((1, 2, 3, 4), (1, 2, 3, 4)) == (1, 2, 3, 4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

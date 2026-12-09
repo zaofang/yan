@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 758,
+   "out": 125,
+   "reasoning": 0,
+   "out_bytes": 459
+  },
+  "body": {
+   "in": 941,
+   "out": 136,
+   "reasoning": 0,
+   "out_bytes": 492
+  }
+ },
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list containing each string in stringlist reversed.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list() -> None:\n    assert reverse_string_list([\"abc\", \"def\", \"ghi\"]) == [\"cba\", \"fed\", \"ihg\"]\n    assert reverse_string_list([\"hello\", \"world\"]) == [\"olleh\", \"dlrow\"]\n    assert reverse_string_list([]) == []\n    assert reverse_string_list([\"a\", \"\", \"ab\"]) == [\"a\", \"\", \"ba\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 758,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 459,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 941,
+    "out": 136,
+    "reasoning": 0
+   },
+   "out_bytes": 492,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/456",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list containing each string in stringlist reversed.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list() -> None:\n    assert reverse_string_list([\"abc\", \"def\", \"ghi\"]) == [\"cba\", \"fed\", \"ihg\"]\n    assert reverse_string_list([\"hello\", \"world\"]) == [\"olleh\", \"dlrow\"]\n    assert reverse_string_list([]) == []\n    assert reverse_string_list([\"a\", \"\", \"ab\"]) == [\"a\", \"\", \"ba\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

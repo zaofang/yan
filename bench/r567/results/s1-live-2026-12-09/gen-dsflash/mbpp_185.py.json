@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 448,
+   "reasoning": 0,
+   "out_bytes": 1129
+  },
+  "body": {
+   "in": 1248,
+   "out": 505,
+   "reasoning": 0,
+   "out_bytes": 1279
+  }
+ },
+ "final": "import pytest\n\n\ndef parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus (x, y) of the parabola y = a*x**2 + b*x + c.\n\n    Raises ValueError if a == 0 (not a parabola).\n    \"\"\"\n    if a == 0:\n        raise ValueError(\"not a parabola: a must be nonzero\")\n    h = -b / (2 * a)\n    k = c - b * b / (4 * a)\n    return (h, k + 1 / (4 * a))\n\n\ndef test_parabola_focus_simple() -> None:\n    assert parabola_focus(1, 0, 0) == pytest.approx((0.0, 0.25))\n\n\ndef test_parabola_focus_shifted() -> None:\n    # y = (x - 2)**2 = x**2 - 4x + 4, vertex (2, 0), focus (2, 0.25)\n    assert parabola_focus(1, -4, 4) == pytest.approx((2.0, 0.25))\n\n\ndef test_parabola_focus_scaled() -> None:\n    # y = 2x**2, vertex (0, 0), focus (0, 1/8)\n    assert parabola_focus(2, 0, 0) == pytest.approx((0.0, 0.125))\n\n\ndef test_parabola_focus_negative_a() -> None:\n    # y = -x**2, vertex (0, 0), focus (0, -0.25)\n    assert parabola_focus(-1, 0, 0) == pytest.approx((0.0, -0.25))\n\n\ndef test_parabola_focus_general() -> None:\n    # y = x**2 + 2x + 3, vertex (-1, 2), focus (-1, 2.25)\n    assert parabola_focus(1, 2, 3) == pytest.approx((-1.0, 2.25))\n\n\ndef test_parabola_focus_not_parabola() -> None:\n    with pytest.raises(ValueError):\n        parabola_focus(0, 1, 2)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 448,
+    "reasoning": 0
+   },
+   "out_bytes": 1129,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1248,
+    "out": 505,
+    "reasoning": 0
+   },
+   "out_bytes": 1279,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/185",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus (x, y) of the parabola y = a*x**2 + b*x + c.\n\n    Raises ValueError if a == 0 (not a parabola).\n    \"\"\"\n    if a == 0:\n        raise ValueError(\"not a parabola: a must be nonzero\")\n    h = -b / (2 * a)\n    k = c - b * b / (4 * a)\n    return (h, k + 1 / (4 * a))\n\n\ndef test_parabola_focus_simple() -> None:\n    assert parabola_focus(1, 0, 0) == pytest.approx((0.0, 0.25))\n\n\ndef test_parabola_focus_shifted() -> None:\n    # y = (x - 2)**2 = x**2 - 4x + 4, vertex (2, 0), focus (2, 0.25)\n    assert parabola_focus(1, -4, 4) == pytest.approx((2.0, 0.25))\n\n\ndef test_parabola_focus_scaled() -> None:\n    # y = 2x**2, vertex (0, 0), focus (0, 1/8)\n    assert parabola_focus(2, 0, 0) == pytest.approx((0.0, 0.125))\n\n\ndef test_parabola_focus_negative_a() -> None:\n    # y = -x**2, vertex (0, 0), focus (0, -0.25)\n    assert parabola_focus(-1, 0, 0) == pytest.approx((0.0, -0.25))\n\n\ndef test_parabola_focus_general() -> None:\n    # y = x**2 + 2x + 3, vertex (-1, 2), focus (-1, 2.25)\n    assert parabola_focus(1, 2, 3) == pytest.approx((-1.0, 2.25))\n\n\ndef test_parabola_focus_not_parabola() -> None:\n    with pytest.raises(ValueError):\n        parabola_focus(0, 1, 2)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

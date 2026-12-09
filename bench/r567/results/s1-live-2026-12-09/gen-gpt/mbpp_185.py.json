@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1842,
+   "out": 598,
+   "reasoning": 17,
+   "out_bytes": 1494
+  },
+  "body": {
+   "in": 1427,
+   "out": 349,
+   "reasoning": 0,
+   "out_bytes": 904
+  }
+ },
+ "final": "import pytest\n\n\ndef parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus (x, y) of y = ax\u00b2 + bx + c. Raise ValueError if a is zero.\"\"\"\n    if a == 0:\n        raise ValueError(\"a must be nonzero for a parabola\")\n    focus_x = -b / (2 * a)\n    focus_y = (4 * a * c - b * b + 1) / (4 * a)\n    return focus_x, focus_y\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\", \"c\", \"expected\"),\n    [\n        (1, 0, 0, (0.0, 0.25)),\n        (1, -4, 7, (2.0, 3.25)),       # y = (x - 2)\u00b2 + 3\n        (-2, -4, 1, (-1.0, 2.875)),    # y = -2(x + 1)\u00b2 + 3\n        (3, 1, -2, (-1.0 / 6.0, -2.0)),\n    ],\n)\ndef test_parabola_focus(\n    a: int, b: int, c: int, expected: tuple[float, float]\n) -> None:\n    assert parabola_focus(a, b, c) == pytest.approx(expected)\n\n\ndef test_parabola_focus_rejects_line() -> None:\n    with pytest.raises(ValueError):\n        parabola_focus(0, 2, 3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 313,
+    "reasoning": 17
+   },
+   "out_bytes": 761,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1099,
+    "out": 285,
+    "reasoning": 0
+   },
+   "out_bytes": 733,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1427,
+    "out": 349,
+    "reasoning": 0
+   },
+   "out_bytes": 904,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/185",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus (x, y) of y = ax\u00b2 + bx + c. Raise ValueError if a is zero.\"\"\"\n    if a == 0:\n        raise ValueError(\"a must be nonzero for a parabola\")\n    focus_x = -b / (2 * a)\n    focus_y = (4 * a * c - b * b + 1) / (4 * a)\n    return focus_x, focus_y\n\n\n@pytest.mark.parametrize(\n    (\"a\", \"b\", \"c\", \"expected\"),\n    [\n        (1, 0, 0, (0.0, 0.25)),\n        (1, -4, 7, (2.0, 3.25)),       # y = (x - 2)\u00b2 + 3\n        (-2, -4, 1, (-1.0, 2.875)),    # y = -2(x + 1)\u00b2 + 3\n        (3, 1, -2, (-1.0 / 6.0, -2.0)),\n    ],\n)\ndef test_parabola_focus(\n    a: int, b: int, c: int, expected: tuple[float, float]\n) -> None:\n    assert parabola_focus(a, b, c) == pytest.approx(expected)\n\n\ndef test_parabola_focus_rejects_line() -> None:\n    with pytest.raises(ValueError):\n        parabola_focus(0, 2, 3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

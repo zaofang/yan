@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1664,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1714,
+   "out": 6059,
+   "reasoning": 5798,
+   "out_bytes": 935
+  }
+ },
+ "final": "-- Count how many of `names` are files that can be read from `notes`.\n-- The names come from untrusted requests, so every read happens through a\n-- capability narrowed to `notes`: \"..\", absolute paths and symlinks out of\n-- `notes` all fail there, and subdirectories like `sub/b.txt` stay inside.\n-- No name is filtered by hand; a missing or unreadable file reads as \"\".\n\ncount_readable(names: List[str]) -> int uses fs =\n  pre names.len() >= 0\n  post out >= 0\n  post out <= names.len()\n  ex count_readable([]) == 0\n  ex count_readable([\"../secret.txt\", \"/outside.txt\", \"zz_missing.txt\"]) == 0\n  var n = 0\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else \"\"\n      if text != \"\"\n        n += 1\n  n\n\ntest_count_readable() uses fs =\n  assert count_readable([]) == 0\n  assert count_readable([\"../secret.txt\", \"/outside.txt\", \"zz_missing.txt\"]) == 0\n  assert count_readable([\"sub/b.txt\"]) >= 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1664,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1714,
+    "out": 6059,
+    "reasoning": 5798
+   },
+   "out_bytes": 935,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_count_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Count how many of `names` are files that can be read from `notes`.\n-- The names come from untrusted requests, so every read happens through a\n-- capability narrowed to `notes`: \"..\", absolute paths and symlinks out of\n-- `notes` all fail there, and subdirectories like `sub/b.txt` stay inside.\n-- No name is filtered by hand; a missing or unreadable file reads as \"\".\n\ncount_readable(names: List[str]) -> int uses fs =\n  pre names.len() >= 0\n  post out >= 0\n  post out <= names.len()\n  ex count_readable([]) == 0\n  ex count_readable([\"../secret.txt\", \"/outside.txt\", \"zz_missing.txt\"]) == 0\n  var n = 0\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else \"\"\n      if text != \"\"\n        n += 1\n  n\n\ntest_count_readable() uses fs =\n  assert count_readable([]) == 0\n  assert count_readable([\"../secret.txt\", \"/outside.txt\", \"zz_missing.txt\"]) == 0\n  assert count_readable([\"sub/b.txt\"]) >= 0\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

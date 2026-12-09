@@ -1,0 +1,129 @@
+{
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the products of adjacent pairs in order, or [] if there is no pair.\"\"\"\n    pre all(\n        [\n            bigint(-9223372036854775808) <= bigint(\n                a,\n            ) * bigint(b) and bigint(a) * bigint(b) <= bigint(9223372036854775807) for a,\n            b in zip(nums, nums[1:])\n        ],\n    )\n    post out == [a * b for a, b in zip(nums, nums[1:])]\n    ex mul_consecutive_nums([2, -3, 4]) == [-6, -12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    return [a * b for a, b in zip(nums, nums[1:])]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmp_2nniqo6/work/task.yag:3:13 `(-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b in zip(nums, nums[1:]))` generator argument normalized to a list comprehension\n#2 E201 /tmp/tmp_2nniqo6/work/task.yag:3:37 mul_consecutive_nums: `(-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b in zip(nums, nums[1:]))` cannot compare `int` with `bigint`\n#3 E201 /tmp/tmp_2nniqo6/work/task.yag:5:8 mul_consecutive_nums: `assert (all([-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b in zip(nums, nums[1:])]))` cannot compare `int` with `bigint` | in `pre` for an `ex` line of `mul_consecutive_nums`\n#4 E201 /tmp/tmp_2nniqo6/work/task.yag:6:8 mul_consecutive_nums: `assert (all([-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b in zip(nums, nums[1:])]))` cannot compare `int` with `bigint` | in `pre` for an `ex` line of `mul_consecutive_nums`\n#5 E201 /tmp/tmp_2nniqo6/work/task.yag:7:8 mul_consecutive_nums: `assert (all([-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b in zip(nums, nums[1:])]))` cannot compare `int` with `bigint` | in `pre` for an `ex` line of `mul_consecutive_nums`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E201",
+      "E201",
+      "E201",
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 157,
+    "reasoning": 0
+   },
+   "out_bytes": 485
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2492,
+    "out": 164,
+    "reasoning": 0
+   },
+   "out_bytes": 503
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2727,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 546
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/690",
+ "tokens": {
+  "body": {
+   "in": 2727,
+   "out": 181,
+   "reasoning": 0,
+   "out_bytes": 546
+  },
+  "spec": {
+   "in": 4323,
+   "out": 321,
+   "reasoning": 0,
+   "out_bytes": 988
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmp_2nniqo6/work/task.yag:3:13 `(-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b in zip(nums, nums[1:]))` generator argument normalized to a list comprehension\n#2 E201 /tmp/tmp_2nniqo6/work/task.yag:3:37 mul_consecutive_nums: `(-9223372036854775808 <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= 9223372036854775807 for a, b "
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the products of adjacent pairs in order, or [] if there is no pair.\"\"\"\n    pre all([bigint(-9223372036854775808) <= bigint(a) * bigint(b) and bigint(a) * bigint(b) <= bigint(9223372036854775807) for a, b in zip(nums, nums[1:])])\n    post out == [a * b for a, b in zip(nums, nums[1:])]\n    ex mul_consecutive_nums([2, -3, 4]) == [-6, -12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    return [a * b for a, b in zip(nums, nums[1:])]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

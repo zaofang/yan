@@ -1,0 +1,95 @@
+{
+ "final": "def check_solution(a: int, b: int, c: int) -> str:\n    \"\"\"Check whether one root of a*x*x + b*x + c == 0 is twice the other.\n\n    Returns 'Yes' when the two roots r and s satisfy r == 2*s or s == 2*r,\n    and 'No' otherwise. For a != 0, Vieta's formulas reduce this to the\n    exact integer test 2*b*b == 9*a*c: roots r and 2*r have sum 3*r == -b/a\n    and product 2*r*r == c/a, which combines to 2*b*b == 9*a*c (and this\n    condition also forces the roots to be real).\n    \"\"\"\n    post out == \"Yes\" or out == \"No\"\n    post (out == \"Yes\") == (2 * b * b == 9 * a * c)\n    ex check_solution(1, 3, 2) == \"Yes\"\n    ex check_solution(1, -3, 2) == \"Yes\"\n    ex check_solution(1, -5, 6) == \"No\"\n    ex check_solution(2, -9, 9) == \"Yes\"\n    ex check_solution(1, -2, 1) == \"No\"\n    ex check_solution(-1, -3, -2) == \"Yes\"\n    ex check_solution(1, 0, 1) == \"No\"\n    if 2 * b * b == 9 * a * c:\n        return \"Yes\"\n    return \"No\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 11068,
+    "reasoning": 10751
+   },
+   "out_bytes": 862
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2226,
+    "out": 3002,
+    "reasoning": 2665
+   },
+   "out_bytes": 914
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/359",
+ "tokens": {
+  "body": {
+   "in": 2226,
+   "out": 3002,
+   "reasoning": 2665,
+   "out_bytes": 914
+  },
+  "spec": {
+   "in": 1842,
+   "out": 11068,
+   "reasoning": 10751,
+   "out_bytes": 862
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_solution(a: int, b: int, c: int) -> str:\n    \"\"\"Check whether one root of a*x*x + b*x + c == 0 is twice the other.\n\n    Returns 'Yes' when the two roots r and s satisfy r == 2*s or s == 2*r,\n    and 'No' otherwise. For a != 0, Vieta's formulas reduce this to the\n    exact integer test 2*b*b == 9*a*c: roots r and 2*r have sum 3*r == -b/a\n    and product 2*r*r == c/a, which combines to 2*b*b == 9*a*c (and this\n    condition also forces the roots to be real).\n    \"\"\"\n    post out == \"Yes\" or out == \"No\"\n    post (out == \"Yes\") == (2*b*b == 9*a*c)\n    ex check_solution(1, 3, 2) == \"Yes\"\n    ex check_solution(1, -3, 2) == \"Yes\"\n    ex check_solution(1, -5, 6) == \"No\"\n    ex check_solution(2, -9, 9) == \"Yes\"\n    ex check_solution(1, -2, 1) == \"No\"\n    ex check_solution(-1, -3, -2) == \"Yes\"\n    ex check_solution(1, 0, 1) == \"No\"\n    if 2*b*b == 9*a*c:\n        return \"Yes\"\n    return \"No\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

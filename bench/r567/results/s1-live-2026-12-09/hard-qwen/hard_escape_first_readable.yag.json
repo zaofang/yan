@@ -1,0 +1,95 @@
+{
+ "final": "def first_readable(names: list[str]) -> str uses fs:\n    \"\"\"Text of the first name in `names` readable inside `notes`, else \"\".\n\n    Names are untrusted; `fs.sub(\"notes\")` confines every read to that\n    directory, so absolute paths, `..` escapes and symlinks out simply fail.\n    Subdirectory names such as \"sub/b.txt\" are inside and allowed.\n    \"\"\"\n    post out == \"\" or names.len() > 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            text = fs.read(name) else continue\n            return text\n    return \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2011,
+    "out": 114,
+    "reasoning": 0
+   },
+   "out_bytes": 408
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2201,
+    "out": 146,
+    "reasoning": 0
+   },
+   "out_bytes": 543
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_first_readable",
+ "tokens": {
+  "body": {
+   "in": 2201,
+   "out": 146,
+   "reasoning": 0,
+   "out_bytes": 543
+  },
+  "spec": {
+   "in": 2011,
+   "out": 114,
+   "reasoning": 0,
+   "out_bytes": 408
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def first_readable(names: list[str]) -> str uses fs:\n    \"\"\"Text of the first name in `names` readable inside `notes`, else \"\".\n\n    Names are untrusted; `fs.sub(\"notes\")` confines every read to that\n    directory, so absolute paths, `..` escapes and symlinks out simply fail.\n    Subdirectory names such as \"sub/b.txt\" are inside and allowed.\n    \"\"\"\n    post out == \"\" or names.len() > 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            text = fs.read(name) else continue\n            return text\n    return \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

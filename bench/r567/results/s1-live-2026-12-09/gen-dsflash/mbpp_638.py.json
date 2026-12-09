@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 258,
+   "reasoning": 0,
+   "out_bytes": 768
+  },
+  "body": {
+   "in": 4526,
+   "out": 913,
+   "reasoning": 0,
+   "out_bytes": 2578
+  }
+ },
+ "final": "import pytest\n\n\ndef wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index (rounded) for wind speed v (km/h) and temperature t (\u00b0C).\n\n    Uses the Environment Canada formula:\n        13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16\n    Valid for v >= 5 km/h and t <= 10 \u00b0C; outside that range the\n    formula is still applied as-is.\n    \"\"\"\n    vf = float(v) ** 0.16\n    result = 13.12 + 0.6215 * t - 11.37 * vf + 0.3965 * t * vf\n    return int(round(result))\n\n\ndef test_wind_chill_typical() -> None:\n    assert wind_chill(20, -10) == -18\n\n\ndef test_wind_chill_zero_wind() -> None:\n    assert wind_chill(0, 0) == 13\n\n\ndef test_wind_chill_warm() -> None:\n    assert wind_chill(10, 10) == 9\n\n\ndef test_wind_chill_cold() -> None:\n    assert wind_chill(50, -30) == -49\n\n\ndef test_wind_chill_returns_int() -> None:\n    assert isinstance(wind_chill(15, -5), int)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 258,
+    "reasoning": 0
+   },
+   "out_bytes": 768,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1048,
+    "out": 300,
+    "reasoning": 0
+   },
+   "out_bytes": 845,
+   "ok": false,
+   "report": "test_task.py:13: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)\n\nF\n=================================== FAILURES ===================================\n___________________________ test_wind_chill_typical ____________________________\n\n    def test_wind_chill_typical() -> None:\n>       assert wind_chill(20, -10) == -20\nE       assert -18 == -20\nE        +  where -18 = wind_chill(20, -10)\n\ntest_task.py:17: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_wind_chill_typical - assert -18 == -20\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1555,
+    "out": 303,
+    "reasoning": 0
+   },
+   "out_bytes": 854,
+   "ok": false,
+   "report": "test_task.py:13: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1923,
+    "out": 310,
+    "reasoning": 0
+   },
+   "out_bytes": 879,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/638",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index (rounded) for wind speed v (km/h) and temperature t (\u00b0C).\n\n    Uses the Environment Canada formula:\n        13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16\n    Valid for v >= 5 km/h and t <= 10 \u00b0C; outside that range the\n    formula is still applied as-is.\n    \"\"\"\n    vf = v**0.16\n    return round(13.12 + 0.6215 * t - 11.37 * vf + 0.3965 * t * vf)\n\n\ndef test_wind_chill_typical() -> None:\n    assert wind_chill(20, -10) == -20\n\n\ndef test_wind_chill_zero_wind() -> None:\n    assert wind_chill(0, 0) == 13\n\n\ndef test_wind_chill_warm() -> None:\n    assert wind_chill(10, 10) == 9\n\n\ndef test_wind_chill_cold() -> None:\n    assert wind_chill(50, -30) == -49\n\n\ndef test_wind_chill_returns_int() -> None:\n    assert isinstance(wind_chill(15, -5), int)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

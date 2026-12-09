@@ -1,0 +1,95 @@
+{
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"Return True when s has at least 3 characters and every 3 consecutive characters are pairwise distinct.\"\"\"\n    ex is_happy(\"a\") == False\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aabb\") == False\n    ex is_happy(\"adb\") == True\n    ex is_happy(\"xyy\") == False\n    chars = s.chars()\n    if chars.len() < 3:\n        return False\n    for i in range(chars.len() - 2):\n        a = chars[i]\n        b = chars[i + 1]\n        c = chars[i + 2]\n        if a == b or a == c or b == c:\n            return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1920,
+    "out": 115,
+    "reasoning": 0
+   },
+   "out_bytes": 350
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2121,
+    "out": 191,
+    "reasoning": 0
+   },
+   "out_bytes": 597
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/80",
+ "tokens": {
+  "body": {
+   "in": 2121,
+   "out": 191,
+   "reasoning": 0,
+   "out_bytes": 597
+  },
+  "spec": {
+   "in": 1920,
+   "out": 115,
+   "reasoning": 0,
+   "out_bytes": 350
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"Return True when s has at least 3 characters and every 3 consecutive characters are pairwise distinct.\"\"\"\n    ex is_happy(\"a\") == False\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aabb\") == False\n    ex is_happy(\"adb\") == True\n    ex is_happy(\"xyy\") == False\n    chars = s.chars()\n    if chars.len() < 3:\n        return False\n    for i in range(chars.len() - 2):\n        a = chars[i]\n        b = chars[i + 1]\n        c = chars[i + 2]\n        if a == b or a == c or b == c:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

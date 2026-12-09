@@ -1,0 +1,95 @@
+{
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Return the zero-based (start, end) character offsets of the first case-sensitive literal match in text, with end exclusive. Return (-1, -1) if absent. An empty pattern matches at (0, 0).\"\"\"\n    post out == (-1, -1) or (\n        0 <= out[0] and out[\n            0\n        ] <= out[1] and out[1] <= text.char_count() and out[1] - out[0] == pattern.char_count()\n    )\n    ex search_literal(pattern=\".\", text=\"\u00e9.x.\") == (1, 2)\n    ex search_literal(pattern=\"ab\", text=\"AB\") == (-1, -1)\n    ex search_literal(pattern=\"\", text=\"abc\") == (0, 0)\n    width = pattern.char_count()\n    if width == 0:\n        return (0, 0)\n    chars = [c for c in text.chars()]\n    needle = [c for c in pattern.chars()]\n    for start in range(chars.len() - width + 1):\n        offset = 0\n        while offset < width and chars[start + offset] == needle[offset]:\n            offset += 1\n        if offset == width:\n            return (start, start + width)\n    return (-1, -1)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1847,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 592
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2103,
+    "out": 330,
+    "reasoning": 35
+   },
+   "out_bytes": 994
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/534",
+ "tokens": {
+  "body": {
+   "in": 2103,
+   "out": 330,
+   "reasoning": 35,
+   "out_bytes": 994
+  },
+  "spec": {
+   "in": 1847,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 592
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Return the zero-based (start, end) character offsets of the first case-sensitive literal match in text, with end exclusive. Return (-1, -1) if absent. An empty pattern matches at (0, 0).\"\"\"\n    post out == (-1, -1) or (0 <= out[0] and out[0] <= out[1] and out[1] <= text.char_count() and out[1] - out[0] == pattern.char_count())\n    ex search_literal(pattern=\".\", text=\"\u00e9.x.\") == (1, 2)\n    ex search_literal(pattern=\"ab\", text=\"AB\") == (-1, -1)\n    ex search_literal(pattern=\"\", text=\"abc\") == (0, 0)\n    width = pattern.char_count()\n    if width == 0:\n        return (0, 0)\n    chars = [c for c in text.chars()]\n    needle = [c for c in pattern.chars()]\n    for start in range(chars.len() - width + 1):\n        offset = 0\n        while offset < width and chars[start + offset] == needle[offset]:\n            offset += 1\n        if offset == width:\n            return (start, start + width)\n    return (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

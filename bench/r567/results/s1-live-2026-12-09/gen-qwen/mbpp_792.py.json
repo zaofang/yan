@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 789,
+   "out": 188,
+   "reasoning": 0,
+   "out_bytes": 581
+  },
+  "body": {
+   "in": 1025,
+   "out": 192,
+   "reasoning": 0,
+   "out_bytes": 600
+  }
+ },
+ "final": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Count the number of lists in the given list of lists.\"\"\"\n    return len(input_list)\n\n\ndef test_count_list_empty() -> None:\n    assert count_list([]) == 0\n\n\ndef test_count_list_single() -> None:\n    assert count_list([[1, 2, 3]]) == 1\n\n\ndef test_count_list_multiple() -> None:\n    assert count_list([[1, 2], [3, 4], [5, 6]]) == 3\n\n\ndef test_count_list_with_empty_sublists() -> None:\n    assert count_list([[], [1], []]) == 3\n\n\ndef test_count_list_mixed_lengths() -> None:\n    assert count_list([[1], [2, 3], [4, 5, 6], []]) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 789,
+    "out": 188,
+    "reasoning": 0
+   },
+   "out_bytes": 581,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1025,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 600,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/792",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Count the number of lists in the given list of lists.\"\"\"\n    return len(input_list)\n\n\ndef test_count_list_empty() -> None:\n    assert count_list([]) == 0\n\n\ndef test_count_list_single() -> None:\n    assert count_list([[1, 2, 3]]) == 1\n\n\ndef test_count_list_multiple() -> None:\n    assert count_list([[1, 2], [3, 4], [5, 6]]) == 3\n\n\ndef test_count_list_with_empty_sublists() -> None:\n    assert count_list([[], [1], []]) == 3\n\n\ndef test_count_list_mixed_lengths() -> None:\n    assert count_list([[1], [2, 3], [4, 5, 6], []]) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

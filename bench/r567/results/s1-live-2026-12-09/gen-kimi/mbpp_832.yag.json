@@ -1,0 +1,160 @@
+{
+ "final": "def extract_max(input: str) -> int:\n    \"\"\"Extract the maximum numeric value from a string using regex.\"\"\"\n    ex extract_max(\"abc 12 def 34 ghi 5\") == 34\n    matches = re.findall(r\"\\d+\", input)\n    if matches.len() == 0:\n        return 0\n    return max([(m.group(0) else \"\").parse_int() else 0 for m in matches])\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1838,
+    "out": 57,
+    "reasoning": 0
+   },
+   "out_bytes": 173
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpgij3bgox/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpgij3bgox/work/task.yag:7:21 extract_max: `(m)` `int` does not take a `Match`\n#3 E201 /tmp/tmpgij3bgox/work/task.yag:7:12 extract_max: `return max([int(m) for m in matches])` expected `int`, found `T`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 1981,
+    "out": 92,
+    "reasoning": 0
+   },
+   "out_bytes": 291
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpgij3bgox/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmpgij3bgox/work/task.yag:7:28 extract_max: `parse_int` `str | None` has no method `parse_int`\n#3 E201 /tmp/tmpgij3bgox/work/task.yag:7:12 extract_max: `return max([m.group(0).parse_int() else 0 for m in matches])` expected `int`, found `T`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2221,
+    "out": 100,
+    "reasoning": 0
+   },
+   "out_bytes": 314
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2480,
+    "out": 102,
+    "reasoning": 0
+   },
+   "out_bytes": 324
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/832",
+ "tokens": {
+  "body": {
+   "in": 6682,
+   "out": 294,
+   "reasoning": 0,
+   "out_bytes": 929
+  },
+  "spec": {
+   "in": 1838,
+   "out": 57,
+   "reasoning": 0,
+   "out_bytes": 173
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpgij3bgox/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpgij3bgox/work/task.yag:7:21 extract_max: `(m)` `int` does not take a `Match`\n#3 E201 /tmp/tmpgij3bgox/work/task.yag:7:12 extract_max: `return max([int(m) for m in matches])` expected `int`, found `T`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpgij3bgox/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmpgij3bgox/work/task.yag:7:28 extract_max: `parse_int` `str | None` has no method `parse_int`\n#3 E201 /tmp/tmpgij3bgox/work/task.yag:7:12 extract_max: `return max([m.group(0).parse_int() else 0 for m in matches])` expected `int`, found `T`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def extract_max(input: str) -> int:\n    \"\"\"Extract the maximum numeric value from a string using regex.\"\"\"\n    ex extract_max(\"abc 12 def 34 ghi 5\") == 34\n    matches = re.findall(r\"\\d+\", input)\n    if matches.len() == 0:\n        return 0\n    return max([int(m) for m in matches])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:7:12 extract_max: `max` expected `int`, found `T`\nE201 ./task.yag:7:21 extract_max: `m` `int` does not take a `Match`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

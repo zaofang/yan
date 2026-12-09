@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 885,
+   "out": 425,
+   "reasoning": 134,
+   "out_bytes": 775
+  },
+  "body": {
+   "in": 1219,
+   "out": 1015,
+   "reasoning": 607,
+   "out_bytes": 1084
+  }
+ },
+ "final": "import math\nimport pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r >= 0 such that r * r <= n.\"\"\"\n    assert n >= 0, \"n must not be negative\"\n    if n == 0:\n        r = 0\n    else:\n        r = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            nxt = (r + n // r) // 2\n            if nxt >= r:\n                break\n            r = nxt\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt_small() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n\n\ndef test_isqrt_large() -> None:\n    for exp in (10, 32, 64, 128):\n        base = 1 << exp\n        for offset in (-1, 0, 1):\n            val = base * base + offset\n            assert isqrt(val) == math.isqrt(val)\n\n\ndef test_isqrt_precondition() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n    with pytest.raises(AssertionError):\n        isqrt(-100)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 885,
+    "out": 425,
+    "reasoning": 134
+   },
+   "out_bytes": 775,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1219,
+    "out": 1015,
+    "reasoning": 607
+   },
+   "out_bytes": 1084,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "import math\nimport pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r >= 0 such that r * r <= n.\"\"\"\n    assert n >= 0, \"n must not be negative\"\n    if n == 0:\n        r = 0\n    else:\n        r = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            nxt = (r + n // r) // 2\n            if nxt >= r:\n                break\n            r = nxt\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1)\n    return r\n\n\ndef test_isqrt_small() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n\n\ndef test_isqrt_large() -> None:\n    for exp in (10, 32, 64, 128):\n        base = 1 << exp\n        for offset in (-1, 0, 1):\n            val = base * base + offset\n            assert isqrt(val) == math.isqrt(val)\n\n\ndef test_isqrt_precondition() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n    with pytest.raises(AssertionError):\n        isqrt(-100)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

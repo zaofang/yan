@@ -1,0 +1,81 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 801,
+   "out": 492,
+   "reasoning": 0,
+   "out_bytes": 1216
+  },
+  "body": {
+   "in": 3398,
+   "out": 1016,
+   "reasoning": 0,
+   "out_bytes": 2548
+  }
+ },
+ "final": "def age_at(born: int, now: int) -> int:\n    \"\"\"Whole years elapsed from `born` to `now`.\n\n    Both arguments are calendar years supplied by the caller; the clock is\n    never read. The result is `now - born` when `now >= born`, and 0 when\n    `now < born` (a birth year in the future means no years have elapsed).\n    \"\"\"\n    elapsed = now - born\n    return elapsed if elapsed > 0 else 0\n\n\ndef test_age_at_basic() -> None:\n    assert age_at(1990, 2024) == 34\n    assert age_at(2000, 2001) == 1\n\n\ndef test_age_at_same_year() -> None:\n    assert age_at(2024, 2024) == 0\n\n\ndef test_age_at_future_birth() -> None:\n    assert age_at(2030, 2024) == 0\n    assert age_at(9999, 0) == 0\n\n\ndef test_age_at_zero_and_large_years() -> None:\n    assert age_at(0, 2024) == 2024\n    assert age_at(1, 10000) == 9999\n\n\ndef test_age_at_negative_years() -> None:\n    assert age_at(-500, -400) == 100\n    assert age_at(-44, 2024) == 2068\n\n\ndef test_age_at_is_pure_and_deterministic() -> None:\n    assert age_at(1985, 2020) == age_at(1985, 2020)\n    assert age_at(1985, 2021) == age_at(1985, 2020) + 1\n\n\ndef test_age_at_monotone_in_now() -> None:\n    ages = [age_at(1970, y) for y in range(1965, 1976)]\n    assert ages == sorted(ages)\n    assert ages[0] == 0\n    assert ages[-1] == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 801,
+    "out": 492,
+    "reasoning": 0
+   },
+   "out_bytes": 1216,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1341,
+    "out": 508,
+    "reasoning": 0
+   },
+   "out_bytes": 1274,
+   "ok": false,
+   "report": "......F\n=================================== FAILURES ===================================\n_________________________ test_age_at_monotone_in_now __________________________\n\n    def test_age_at_monotone_in_now() -> None:\n        ages = [age_at(1970, y) for y in range(1965, 1976)]\n        assert ages == sorted(ages)\n        assert ages[0] == 0\n>       assert ages[-1] == 6\nE       assert 5 == 6\n\ntest_task.py:45: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_age_at_monotone_in_now - assert 5 == 6\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 6 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2057,
+    "out": 508,
+    "reasoning": 0
+   },
+   "out_bytes": 1274,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_age_at",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def age_at(born: int, now: int) -> int:\n    \"\"\"Whole years elapsed from `born` to `now`.\n\n    Both arguments are calendar years supplied by the caller; the clock is\n    never read. The result is `now - born` when `now >= born`, and 0 when\n    `now < born` (a birth year in the future means no years have elapsed).\n    \"\"\"\n    elapsed = now - born\n    return elapsed if elapsed > 0 else 0\n\n\ndef test_age_at_basic() -> None:\n    assert age_at(1990, 2024) == 34\n    assert age_at(2000, 2001) == 1\n\n\ndef test_age_at_same_year() -> None:\n    assert age_at(2024, 2024) == 0\n\n\ndef test_age_at_future_birth() -> None:\n    assert age_at(2030, 2024) == 0\n    assert age_at(9999, 0) == 0\n\n\ndef test_age_at_zero_and_large_years() -> None:\n    assert age_at(0, 2024) == 2024\n    assert age_at(1, 10000) == 9999\n\n\ndef test_age_at_negative_years() -> None:\n    assert age_at(-500, -400) == 100\n    assert age_at(-44, 2024) == 2068\n\n\ndef test_age_at_is_pure_and_deterministic() -> None:\n    assert age_at(1985, 2020) == age_at(1985, 2020)\n    assert age_at(1985, 2021) == age_at(1985, 2020) + 1\n\n\ndef test_age_at_monotone_in_now() -> None:\n    ages = [age_at(1970, y) for y in range(1965, 1976)]\n    assert ages == sorted(ages)\n    assert ages[0] == 0\n    assert ages[-1] == 6\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "......F..                                                                [100%]\n=================================== FAILURES ===================================\nE   assert 5 == 6\n/tmp/tmpl9z08lvo/test_hidden.py:45: assert 5 == 6\n=========================== short test summary info ==================="
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

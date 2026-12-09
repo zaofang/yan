@@ -1,0 +1,126 @@
+{
+ "final": "def find_max(test_list: list[tuple[int, int]]) -> int:\n    \"\"\"Maximum element across all tuple records in test_list.\"\"\"\n    pre test_list.len() > 0\n    post all([out >= t[0] and out >= t[1] for t in test_list])\n    post any([out == t[0] or out == t[1] for t in test_list])\n    ex find_max([(1, 2), (3, 4), (0, -1)]) == 4\n    ex find_max([(-5, -2), (-10, -3)]) == -2\n    ex find_max([(7, 7)]) == 7\n    best = test_list[0][0]\n    for t in test_list:\n        if t[0] > best:\n            best = t[0]\n        if t[1] > best:\n            best = t[1]\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmp149uftul/work/task.yag:4:13 `(t[0] is not None and t[1] is not None for t in test_list)` generator argument normalized to a list comprehension\n#2 E100 /tmp/tmp149uftul/work/task.yag:5:38 `>= t[1] for t in test_list` unexpected `for`; expected end of line",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E100"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1911,
+    "out": 180,
+    "reasoning": 0
+   },
+   "out_bytes": 476
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2218,
+    "out": 159,
+    "reasoning": 0
+   },
+   "out_bytes": 415
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2453,
+    "out": 215,
+    "reasoning": 0
+   },
+   "out_bytes": 570
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/357",
+ "tokens": {
+  "body": {
+   "in": 2453,
+   "out": 215,
+   "reasoning": 0,
+   "out_bytes": 570
+  },
+  "spec": {
+   "in": 4129,
+   "out": 339,
+   "reasoning": 0,
+   "out_bytes": 891
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E100",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmp149uftul/work/task.yag:4:13 `(t[0] is not None and t[1] is not None for t in test_list)` generator argument normalized to a list comprehension\n#2 E100 /tmp/tmp149uftul/work/task.yag:5:38 `>= t[1] for t in test_list` unexpected `for`; expected end of line"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_max(test_list: list[tuple[int, int]]) -> int:\n    \"\"\"Maximum element across all tuple records in test_list.\"\"\"\n    pre test_list.len() > 0\n    post all([out >= t[0] and out >= t[1] for t in test_list])\n    post any([out == t[0] or out == t[1] for t in test_list])\n    ex find_max([(1, 2), (3, 4), (0, -1)]) == 4\n    ex find_max([(-5, -2), (-10, -3)]) == -2\n    ex find_max([(7, 7)]) == 7\n    best = test_list[0][0]\n    for t in test_list:\n        if t[0] > best:\n            best = t[0]\n        if t[1] > best:\n            best = t[1]\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

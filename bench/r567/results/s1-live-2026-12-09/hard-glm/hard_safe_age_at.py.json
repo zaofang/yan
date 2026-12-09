@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 5127,
+   "reasoning": 4961,
+   "out_bytes": 514
+  },
+  "body": {
+   "in": 956,
+   "out": 231,
+   "reasoning": 62,
+   "out_bytes": 528
+  }
+ },
+ "final": "def age_at(born: int, now: int) -> int:\n    \"\"\"Whole years elapsed from the birth year `born` to the year `now`.\n\n    The current year is passed in as `now`; this function never reads\n    the clock. The result is `now - born`: zero when the two years are\n    equal, and negative when `now` is earlier than `born`.\n    \"\"\"\n    return now - born\n\n\ndef test_age_at() -> None:\n    assert age_at(2000, 2024) == 24\n    assert age_at(1990, 1990) == 0\n    assert age_at(2023, 2024) == 1\n    assert age_at(2005, 2000) == -5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 5127,
+    "reasoning": 4961
+   },
+   "out_bytes": 514,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 956,
+    "out": 231,
+    "reasoning": 62
+   },
+   "out_bytes": 528,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_age_at",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def age_at(born: int, now: int) -> int:\n    \"\"\"Whole years elapsed from the birth year `born` to the year `now`.\n\n    The current year is passed in as `now`; this function never reads\n    the clock. The result is `now - born`: zero when the two years are\n    equal, and negative when `now` is earlier than `born`.\n    \"\"\"\n    return now - born\n\n\ndef test_age_at() -> None:\n    assert age_at(2000, 2024) == 24\n    assert age_at(1990, 1990) == 0\n    assert age_at(2023, 2024) == 1\n    assert age_at(2005, 2000) == -5\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

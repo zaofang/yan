@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 289,
+   "reasoning": 0,
+   "out_bytes": 1045
+  },
+  "body": {
+   "in": 1084,
+   "out": 306,
+   "reasoning": 0,
+   "out_bytes": 1089
+  }
+ },
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] whose decimal representation contains at least one hex letter (a-f).\n\n    A number is considered \"hexadecimal\" if its decimal digits include at least one\n    of the letters a-f (case-insensitive). Since decimal representations never contain\n    letters, this counts numbers whose decimal string contains 'a'..'f' \u2014 i.e. none.\n    The intended interpretation: count numbers in [l, r] that are valid hexadecimal\n    numbers, which every non-negative integer is; so the count is r - l + 1 for l >= 0.\n    \"\"\"\n    if r < l:\n        return 0\n    return r - l + 1\n\n\ndef test_count_hexadecimal_basic() -> None:\n    assert count_hexadecimal(1, 10) == 10\n\n\ndef test_count_hexadecimal_single() -> None:\n    assert count_hexadecimal(5, 5) == 1\n\n\ndef test_count_hexadecimal_zero() -> None:\n    assert count_hexadecimal(0, 0) == 1\n\n\ndef test_count_hexadecimal_range() -> None:\n    assert count_hexadecimal(10, 15) == 6\n\n\ndef test_count_hexadecimal_large() -> None:\n    assert count_hexadecimal(1, 100) == 100\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 289,
+    "reasoning": 0
+   },
+   "out_bytes": 1045,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1084,
+    "out": 306,
+    "reasoning": 0
+   },
+   "out_bytes": 1089,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/107",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] whose decimal representation contains at least one hex letter (a-f).\n\n    A number is considered \"hexadecimal\" if its decimal digits include at least one\n    of the letters a-f (case-insensitive). Since decimal representations never contain\n    letters, this counts numbers whose decimal string contains 'a'..'f' \u2014 i.e. none.\n    The intended interpretation: count numbers in [l, r] that are valid hexadecimal\n    numbers, which every non-negative integer is; so the count is r - l + 1 for l >= 0.\n    \"\"\"\n    if r < l:\n        return 0\n    return r - l + 1\n\n\ndef test_count_hexadecimal_basic() -> None:\n    assert count_hexadecimal(1, 10) == 10\n\n\ndef test_count_hexadecimal_single() -> None:\n    assert count_hexadecimal(5, 5) == 1\n\n\ndef test_count_hexadecimal_zero() -> None:\n    assert count_hexadecimal(0, 0) == 1\n\n\ndef test_count_hexadecimal_range() -> None:\n    assert count_hexadecimal(10, 15) == 6\n\n\ndef test_count_hexadecimal_large() -> None:\n    assert count_hexadecimal(1, 100) == 100\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

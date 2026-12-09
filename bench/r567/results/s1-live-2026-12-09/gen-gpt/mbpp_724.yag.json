@@ -1,0 +1,127 @@
+{
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum the decimal digits of the magnitude of base raised to power. A power of zero gives 1, even for base zero.\"\"\"\n    pre power >= 0\n    post out >= 0\n    ex power_base_sum(base=2, power=15) == 26\n    ex power_base_sum(base=-12, power=3) == 18\n    ex power_base_sum(base=0, power=4) == 0\n    ex power_base_sum(base=0, power=0) == 1\n    factor = bigint(base)\n    if base < 0:\n        factor = -factor\n    magnitude = factor ** power\n    total = 0\n    for digit in str(magnitude).chars():\n        total += digit.parse_int() else 0\n    return total\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1838,
+    "out": 136,
+    "reasoning": 0
+   },
+   "out_bytes": 406
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpuaw6c2na/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpuaw6c2na/work/task.yag:9:21 power_base_sum: `bigint` `abs` does not take a `bigint`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2045,
+    "out": 198,
+    "reasoning": 19
+   },
+   "out_bytes": 557
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2316,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 614
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/724",
+ "tokens": {
+  "body": {
+   "in": 4361,
+   "out": 390,
+   "reasoning": 19,
+   "out_bytes": 1171
+  },
+  "spec": {
+   "in": 1838,
+   "out": 136,
+   "reasoning": 0,
+   "out_bytes": 406
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpuaw6c2na/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpuaw6c2na/work/task.yag:9:21 power_base_sum: `bigint` `abs` does not take a `bigint`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum the decimal digits of the magnitude of base raised to power. A power of zero gives 1, even for base zero.\"\"\"\n    pre power >= 0\n    post out >= 0\n    ex power_base_sum(base=2, power=15) == 26\n    ex power_base_sum(base=-12, power=3) == 18\n    ex power_base_sum(base=0, power=4) == 0\n    ex power_base_sum(base=0, power=0) == 1\n    magnitude = abs(bigint(base)) ** power\n    total = 0\n    for digit in str(magnitude).chars():\n        total += (digit.parse_int() else 0)\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:9:21 power_base_sum: `bigint` `abs` does not take a `bigint`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

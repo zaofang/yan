@@ -1,0 +1,95 @@
+{
+ "final": "def count(lst: list[bool]) -> int:\n    \"\"\"Count how many values in lst are True.\"\"\"\n    post out >= 0 and out <= lst.len()\n    ex count([True, False, True]) == 2\n    ex count([]) == 0\n    n = 0\n    for b in lst:\n        if b:\n            n += 1\n    return n\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3142,
+    "out": 1710,
+    "reasoning": 1643
+   },
+   "out_bytes": 202
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3282,
+    "out": 344,
+    "reasoning": 254
+   },
+   "out_bytes": 268
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/105",
+ "tokens": {
+  "body": {
+   "in": 3282,
+   "out": 344,
+   "reasoning": 254,
+   "out_bytes": 268
+  },
+  "spec": {
+   "in": 3142,
+   "out": 1710,
+   "reasoning": 1643,
+   "out_bytes": 202
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(lst: list[bool]) -> int:\n    \"\"\"Count how many values in lst are True.\"\"\"\n    post out >= 0 and out <= lst.len()\n    ex count([True, False, True]) == 2\n    ex count([]) == 0\n    n = 0\n    for b in lst:\n        if b:\n            n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

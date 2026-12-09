@@ -1,0 +1,95 @@
+{
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r such that r*r <= n.\"\"\"\n    pre n >= 0\n    post out >= 0\n    post out * out <= n\n    post (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(15) == 3\n    ex isqrt(16) == 4\n    if n == 0:\n        return 0\n    x = n\n    y = (x + 1) // 2\n    while y < x:\n        x = y\n        y = (x + n // x) // 2\n    return x\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1855,
+    "out": 122,
+    "reasoning": 0
+   },
+   "out_bytes": 281
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2063,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 410
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/isqrt_contract",
+ "tokens": {
+  "body": {
+   "in": 2063,
+   "out": 179,
+   "reasoning": 0,
+   "out_bytes": 410
+  },
+  "spec": {
+   "in": 1855,
+   "out": 122,
+   "reasoning": 0,
+   "out_bytes": 281
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r such that r*r <= n.\"\"\"\n    pre n >= 0\n    post out >= 0\n    post out * out <= n\n    post (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(15) == 3\n    ex isqrt(16) == 4\n    if n == 0:\n        return 0\n    x = n\n    y = (x + 1) // 2\n    while y < x:\n        x = y\n        y = (x + n // x) // 2\n    return x\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

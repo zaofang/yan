@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 762,
+   "out": 134,
+   "reasoning": 0,
+   "out_bytes": 577
+  },
+  "body": {
+   "in": 4040,
+   "out": 477,
+   "reasoning": 0,
+   "out_bytes": 1886
+  }
+ },
+ "final": "import re\n\n\ndef capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert spaces before capitalized words using a regular expression.\"\"\"\n    return re.sub(r\"([A-Z])\", r\" \\1\", str1).strip()\n\n\ndef test_capital_words_spaces() -> None:\n    assert capital_words_spaces(\"Python\") == \"Python\"\n    assert capital_words_spaces(\"PythonProgrammingLanguage\") == \"Python Programming Language\"\n    assert capital_words_spaces(\"HelloWorld\") == \"Hello World\"\n    assert capital_words_spaces(\"ThisIsATest\") == \"This Is A Test\"\n    assert capital_words_spaces(\"lowercase\") == \"lowercase\"\n    assert capital_words_spaces(\"\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 762,
+    "out": 134,
+    "reasoning": 0
+   },
+   "out_bytes": 577,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 954,
+    "out": 154,
+    "reasoning": 0
+   },
+   "out_bytes": 619,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n__________________________ test_capital_words_spaces ___________________________\n\n    def test_capital_words_spaces() -> None:\n        assert capital_words_spaces(\"Python\") == \"Python\"\n        assert capital_words_spaces(\"PythonProgrammingLanguage\") == \"Python Programming Language\"\n        assert capital_words_spaces(\"HelloWorld\") == \"Hello World\"\n>       assert capital_words_spaces(\"ThisIsATest\") == \"This Is A Test\"\nE       AssertionError: assert 'This Is ATest' == 'This Is A Test'\nE         \nE         - This Is A Test\nE         ?          -\nE         + This Is ATest\n\ntest_task.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_capital_words_spaces - AssertionError: assert 'This...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.03s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1341,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 646,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n__________________________ test_capital_words_spaces ___________________________\n\n    def test_capital_words_spaces() -> None:\n        assert capital_words_spaces(\"Python\") == \"Python\"\n        assert capital_words_spaces(\"PythonProgrammingLanguage\") == \"Python Programming Language\"\n        assert capital_words_spaces(\"HelloWorld\") == \"Hello World\"\n>       assert capital_words_spaces(\"ThisIsATest\") == \"This Is A Test\"\nE       AssertionError: assert 'This Is ATest' == 'This Is A Test'\nE         \nE         - This Is A Test\nE         ?          -\nE         + This Is ATest\n\ntest_task.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_capital_words_spaces - AssertionError: assert 'This...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1745,
+    "out": 152,
+    "reasoning": 0
+   },
+   "out_bytes": 621,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/748",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert spaces before capitalized words using a regular expression.\"\"\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n\n\ndef test_capital_words_spaces() -> None:\n    assert capital_words_spaces(\"Python\") == \"Python\"\n    assert capital_words_spaces(\"PythonProgrammingLanguage\") == \"Python Programming Language\"\n    assert capital_words_spaces(\"HelloWorld\") == \"Hello World\"\n    assert capital_words_spaces(\"ThisIsATest\") == \"This Is A Test\"\n    assert capital_words_spaces(\"lowercase\") == \"lowercase\"\n    assert capital_words_spaces(\"\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

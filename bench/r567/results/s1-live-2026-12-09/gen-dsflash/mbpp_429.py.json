@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 211,
+   "reasoning": 0,
+   "out_bytes": 447
+  },
+  "body": {
+   "in": 1036,
+   "out": 278,
+   "reasoning": 0,
+   "out_bytes": 606
+  }
+ },
+ "final": "def and_tuples(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the elementwise bitwise AND of two 4-tuples.\"\"\"\n    return (\n        test_tup1[0] & test_tup2[0],\n        test_tup1[1] & test_tup2[1],\n        test_tup1[2] & test_tup2[2],\n        test_tup1[3] & test_tup2[3],\n    )\n\n\ndef test_and_tuples() -> None:\n    assert and_tuples((10, 4, 6, 9), (5, 2, 3, 3)) == (0, 0, 2, 1)\n    assert and_tuples((1, 2, 3, 4), (1, 2, 3, 4)) == (1, 2, 3, 4)\n    assert and_tuples((0, 0, 0, 0), (7, 7, 7, 7)) == (0, 0, 0, 0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 211,
+    "reasoning": 0
+   },
+   "out_bytes": 447,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1036,
+    "out": 278,
+    "reasoning": 0
+   },
+   "out_bytes": 606,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/429",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def and_tuples(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the elementwise bitwise AND of two 4-tuples.\"\"\"\n    return (\n        test_tup1[0] & test_tup2[0],\n        test_tup1[1] & test_tup2[1],\n        test_tup1[2] & test_tup2[2],\n        test_tup1[3] & test_tup2[3],\n    )\n\n\ndef test_and_tuples() -> None:\n    assert and_tuples((10, 4, 6, 9), (5, 2, 3, 3)) == (0, 0, 2, 1)\n    assert and_tuples((1, 2, 3, 4), (1, 2, 3, 4)) == (1, 2, 3, 4)\n    assert and_tuples((0, 0, 0, 0), (7, 7, 7, 7)) == (0, 0, 0, 0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

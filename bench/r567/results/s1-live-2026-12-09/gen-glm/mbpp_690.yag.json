@@ -1,0 +1,97 @@
+{
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Products of each pair of adjacent numbers in nums.\n\n    Entry i of the result is nums[i] * nums[i + 1], so a list of length n\n    yields n - 1 products; a list with fewer than two numbers yields [].\n    \"\"\"\n    post nums.len() < 2 or out.len() == nums.len() - 1\n    post all([out[i] == nums[i] * nums[i + 1] for i in range(out.len())])\n    ex mul_consecutive_nums([1, 1, 3, 4, 4, 5, 6, 7]) == [1, 3, 12, 16, 20, 30, 42]\n    ex mul_consecutive_nums([4, 5, 8, 9, 6, 10]) == [20, 40, 72, 54, 60]\n    ex mul_consecutive_nums([1, 2, 3]) == [2, 6]\n    ex mul_consecutive_nums([-2, 3, -4]) == [-6, -12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for a, b in zip(nums, nums[1:]):\n        out.append(a * b)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1829,
+    "out": 2138,
+    "reasoning": 1858
+   },
+   "out_bytes": 752
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2176,
+    "out": 987,
+    "reasoning": 676
+   },
+   "out_bytes": 846
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/690",
+ "tokens": {
+  "body": {
+   "in": 2176,
+   "out": 987,
+   "reasoning": 676,
+   "out_bytes": 846
+  },
+  "spec": {
+   "in": 1829,
+   "out": 2138,
+   "reasoning": 1858,
+   "out_bytes": 752
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Products of each pair of adjacent numbers in nums.\n\n    Entry i of the result is nums[i] * nums[i + 1], so a list of length n\n    yields n - 1 products; a list with fewer than two numbers yields [].\n    \"\"\"\n    post nums.len() < 2 or out.len() == nums.len() - 1\n    post all(out[i] == nums[i] * nums[i + 1] for i in range(out.len()))\n    ex mul_consecutive_nums([1, 1, 3, 4, 4, 5, 6, 7]) == [1, 3, 12, 16, 20, 30, 42]\n    ex mul_consecutive_nums([4, 5, 8, 9, 6, 10]) == [20, 40, 72, 54, 60]\n    ex mul_consecutive_nums([1, 2, 3]) == [2, 6]\n    ex mul_consecutive_nums([-2, 3, -4]) == [-6, -12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for a, b in zip(nums, nums[1:]):\n        out.append(a * b)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Start and end of the first literal occurrence of pattern in text.\n\n    The pattern is matched as literal text, not a regular expression, and\n    matching is case-sensitive. The end index is exclusive. When pattern\n    does not occur, the result is (-1, -1).\n    \"\"\"\n    pre pattern.char_count() > 0\n    post out == (-1, -1) or (out[0] >= 0 and out[1] == out[0] + pattern.char_count())\n    ex search_literal(\"fox\", \"The quick brown fox jumps over the lazy dog.\") == (16, 19)\n    ex search_literal(\"ab\", \"xxabyy\") == (2, 4)\n    ex search_literal(\"cat\", \"The quick brown fox jumps over the lazy dog.\") == (-1, -1)\n    pat = [c for c in pattern.chars()]\n    src = [c for c in text.chars()]\n    n = pat.len()\n    m = src.len()\n    for i in range(m - n + 1):\n        found = True\n        for j in range(n):\n            if src[i + j] != pat[j]:\n                found = False\n                break\n        if found:\n            return (i, i + n)\n    return (-1, -1)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3161,
+    "out": 4921,
+    "reasoning": 4706
+   },
+   "out_bytes": 700
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3449,
+    "out": 4644,
+    "reasoning": 4321
+   },
+   "out_bytes": 1039
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/534",
+ "tokens": {
+  "body": {
+   "in": 3449,
+   "out": 4644,
+   "reasoning": 4321,
+   "out_bytes": 1039
+  },
+  "spec": {
+   "in": 3161,
+   "out": 4921,
+   "reasoning": 4706,
+   "out_bytes": 700
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Start and end of the first literal occurrence of pattern in text.\n\n    The pattern is matched as literal text, not a regular expression, and\n    matching is case-sensitive. The end index is exclusive. When pattern\n    does not occur, the result is (-1, -1).\n    \"\"\"\n    pre pattern.char_count() > 0\n    post out == (-1, -1) or (out[0] >= 0 and out[1] == out[0] + pattern.char_count())\n    ex search_literal(\"fox\", \"The quick brown fox jumps over the lazy dog.\") == (16, 19)\n    ex search_literal(\"ab\", \"xxabyy\") == (2, 4)\n    ex search_literal(\"cat\", \"The quick brown fox jumps over the lazy dog.\") == (-1, -1)\n    pat = [c for c in pattern.chars()]\n    src = [c for c in text.chars()]\n    n = pat.len()\n    m = src.len()\n    for i in range(m - n + 1):\n        found = True\n        for j in range(n):\n            if src[i + j] != pat[j]:\n                found = False\n                break\n        if found:\n            return (i, i + n)\n    return (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 780,
+   "out": 298,
+   "reasoning": 0,
+   "out_bytes": 1046
+  },
+  "body": {
+   "in": 1126,
+   "out": 304,
+   "reasoning": 0,
+   "out_bytes": 1072
+  }
+ },
+ "final": "def remove_spaces(text: str) -> str:\n    \"\"\"Collapse runs of whitespace in text into single spaces, trimming the ends.\"\"\"\n    return \" \".join(text.split())\n\n\ndef test_collapses_runs() -> None:\n    assert remove_spaces(\"a  b   c\") == \"a b c\"\n\n\ndef test_trims_edges() -> None:\n    assert remove_spaces(\"   hello   world   \") == \"hello world\"\n\n\ndef test_single_spaces_unchanged() -> None:\n    assert remove_spaces(\"hello world\") == \"hello world\"\n\n\ndef test_tabs_and_newlines() -> None:\n    assert remove_spaces(\"a\\t\\tb\\n\\nc \\t d\") == \"a b c d\"\n\n\ndef test_empty_string() -> None:\n    assert remove_spaces(\"\") == \"\"\n\n\ndef test_all_whitespace() -> None:\n    assert remove_spaces(\" \\t\\n  \") == \"\"\n\n\ndef test_no_whitespace() -> None:\n    assert remove_spaces(\"abc\") == \"abc\"\n\n\ndef test_single_character() -> None:\n    assert remove_spaces(\"  x  \") == \"x\"\n\n\ndef test_punctuation_kept() -> None:\n    assert remove_spaces(\"hi ,   there !\") == \"hi , there !\"\n\n\ndef test_idempotent() -> None:\n    once = remove_spaces(\"  a   b  c \")\n    assert remove_spaces(once) == once\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 780,
+    "out": 298,
+    "reasoning": 0
+   },
+   "out_bytes": 1046,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1126,
+    "out": 304,
+    "reasoning": 0
+   },
+   "out_bytes": 1072,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/892",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_spaces(text: str) -> str:\n    \"\"\"Collapse runs of whitespace in text into single spaces, trimming the ends.\"\"\"\n    return \" \".join(text.split())\n\n\ndef test_collapses_runs() -> None:\n    assert remove_spaces(\"a  b   c\") == \"a b c\"\n\n\ndef test_trims_edges() -> None:\n    assert remove_spaces(\"   hello   world   \") == \"hello world\"\n\n\ndef test_single_spaces_unchanged() -> None:\n    assert remove_spaces(\"hello world\") == \"hello world\"\n\n\ndef test_tabs_and_newlines() -> None:\n    assert remove_spaces(\"a\\t\\tb\\n\\nc \\t d\") == \"a b c d\"\n\n\ndef test_empty_string() -> None:\n    assert remove_spaces(\"\") == \"\"\n\n\ndef test_all_whitespace() -> None:\n    assert remove_spaces(\" \\t\\n  \") == \"\"\n\n\ndef test_no_whitespace() -> None:\n    assert remove_spaces(\"abc\") == \"abc\"\n\n\ndef test_single_character() -> None:\n    assert remove_spaces(\"  x  \") == \"x\"\n\n\ndef test_punctuation_kept() -> None:\n    assert remove_spaces(\"hi ,   there !\") == \"hi , there !\"\n\n\ndef test_idempotent() -> None:\n    once = remove_spaces(\"  a   b  c \")\n    assert remove_spaces(once) == once\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

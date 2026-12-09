@@ -1,0 +1,128 @@
+{
+ "final": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum path sum from the top to the bottom row of a right triangle.\"\"\"\n    pre n >= 0\n    pre tri.len() >= n\n    pre all([tri[i].len() > i for i in range(n)])\n    ex max_sum([[1], [2, 3], [4, 5, 6]], 3) == 10\n    ex max_sum([[7]], 1) == 7\n    ex max_sum([], 0) == 0\n    dp: list[int] = [0] * (n + 1)\n    for i in range(n - 1, -1, -1):\n        for j in range(i + 1):\n            dp[j] = tri[i][j] + max(dp[j], dp[j + 1])\n    return dp[0]\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 351
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpiepnslcb/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpiepnslcb/work/task.yag:9:8 max_sum: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2068,
+    "out": 213,
+    "reasoning": 0
+   },
+   "out_bytes": 543
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2387,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 514
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/231",
+ "tokens": {
+  "body": {
+   "in": 4455,
+   "out": 418,
+   "reasoning": 0,
+   "out_bytes": 1057
+  },
+  "spec": {
+   "in": 1845,
+   "out": 137,
+   "reasoning": 0,
+   "out_bytes": 351
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpiepnslcb/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpiepnslcb/work/task.yag:9:8 max_sum: `n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum path sum from the top to the bottom row of a right triangle.\"\"\"\n    pre n >= 0\n    pre tri.len() >= n\n    pre all(tri[i].len() > i for i in range(n))\n    ex max_sum([[1], [2, 3], [4, 5, 6]], 3) == 10\n    ex max_sum([[7]], 1) == 7\n    ex max_sum([], 0) == 0\n    if n == 0:\n        return 0\n    dp = tri[n - 1][:n].copy()\n    for i in range(n - 2, -1, -1):\n        for j in range(i + 1):\n            dp[j] = tri[i][j] + max(dp[j], dp[j + 1])\n    return dp[0]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,113 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 3929,
+   "out": 1197,
+   "reasoning": 0,
+   "out_bytes": 3015
+  },
+  "body": {
+   "in": 11821,
+   "out": 2104,
+   "reasoning": 0,
+   "out_bytes": 5178
+  }
+ },
+ "final": "-- Phase 1: specification only. Bodies are `unreachable` for now.\n\n-- Factorial over the arbitrary-precision integers.\n-- `n` is a checked int, so the input is bounded by the caller, but the\n-- result never overflows: 21! already exceeds int, hence bigint.\n--\n-- Note: a bare integer literal is an `int`, so it must fit in 64 bits.\n-- Big expected values are written as products of small literals, which\n-- `bigint` multiplies without ever touching `int` arithmetic.\nfact(n: int) -> bigint =\n  pre n >= 0\n  post out >= bigint(1)\n  ex fact(0) == bigint(1)\n  ex fact(1) == bigint(1)\n  ex fact(5) == bigint(120)\n  ex fact(25) == bigint(1551121004333098598) * bigint(10000000) + bigint(4000000)\n  fact_go(n, bigint(1))\n\n-- Helper carrying the running product.\n-- Kept separate so `fact` only has to validate and seed the accumulator.\nfact_go(n: int, acc: bigint) -> bigint =\n  pre n >= 0\n  pre acc >= bigint(1)\n  post out >= acc\n  ex fact_go(0, bigint(1)) == bigint(1)\n  ex fact_go(5, bigint(1)) == bigint(120)\n  ex fact_go(3, bigint(2)) == bigint(12)\n  decreases n\n  if n == 0\n    acc\n  else\n    fact_go(n - 1, acc * bigint(n))\n\ntest_fact_small() =\n  assert fact(0) == bigint(1)\n  assert fact(1) == bigint(1)\n  assert fact(10) == bigint(3628800)\n\ntest_fact_big() =\n  -- 20! is the last factorial that fits in int; 21! must still work.\n  assert fact(20) == bigint(2432902008176640000)\n  -- 21! = 51090942171709440000\n  assert fact(21) == bigint(5109094217170944) * bigint(10000)\n  -- 25! = 15511210043330985984000000\n  assert fact(25) == bigint(1551121004333098598) * bigint(10000000) + bigint(4000000)\n\ntest_fact_recurrence() =\n  -- fact(n) == n * fact(n - 1), checked in bigint so nothing overflows.\n  assert fact(25) == bigint(25) * fact(24)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1602,
+    "out": 534,
+    "reasoning": 0
+   },
+   "out_bytes": 1360,
+   "ok": false,
+   "report": "E201 task.yn:35:29 test_fact_big: `51090942171709440000` `51090942171709440000` does not fit in `int`; use `bigint`\nE201 task.yn:36:29 test_fact_big: `15511210043330985984000000` `15511210043330985984000000` does not fit in `int`; use `bigint`",
+   "codes": [
+    "E201"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2327,
+    "out": 663,
+    "reasoning": 0
+   },
+   "out_bytes": 1655,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3047,
+    "out": 694,
+    "reasoning": 0
+   },
+   "out_bytes": 1714,
+   "ok": false,
+   "report": "FAIL task.test_fact_big (proposed) failed: assert failed at task.yn:45: `fact(25) == bigint(1551121004333098598) * bigint(10000000)`; left is 15511210043330985984000000, right is 15511210043330985980000000 | repro: yan test --only task.test_fact_big\nFAIL task.fact#ex4 (proposed) failed: `fact(25) == bigint(1551121004333098598) * bigint(10000000)` does not hold | repro: yan test --only task.fact#ex4\n8 of 10 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3987,
+    "out": 694,
+    "reasoning": 0
+   },
+   "out_bytes": 1714,
+   "ok": false,
+   "report": "E201 task.yn:45:29 test_fact_big: `(15511210043330985984)` `15511210043330985984` does not fit in `int`; use `bigint`",
+   "codes": [
+    "E201"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 4787,
+    "out": 716,
+    "reasoning": 0
+   },
+   "out_bytes": 1750,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/factorial_big",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "-- Phase 1: specification only. Bodies are `unreachable` for now.\n\n-- Factorial over the arbitrary-precision integers.\n-- `n` is a checked int, so the input is bounded by the caller, but the\n-- result never overflows: 21! already exceeds int, hence bigint.\n--\n-- Note: a bare integer literal is an `int`, so it must fit in 64 bits.\n-- Big expected values are written as products of small literals, which\n-- `bigint` multiplies without ever touching `int` arithmetic.\nfact(n: int) -> bigint =\n  pre n >= 0\n  post out >= bigint(1)\n  ex fact(0) == bigint(1)\n  ex fact(1) == bigint(1)\n  ex fact(5) == bigint(120)\n  ex fact(25) == bigint(1551121004333098598) * bigint(10000000)\n  fact_go(n, bigint(1))\n\n-- Helper carrying the running product.\n-- Kept separate so `fact` only has to validate and seed the accumulator.\nfact_go(n: int, acc: bigint) -> bigint =\n  pre n >= 0\n  pre acc >= bigint(1)\n  post out >= acc\n  ex fact_go(0, bigint(1)) == bigint(1)\n  ex fact_go(5, bigint(1)) == bigint(120)\n  ex fact_go(3, bigint(2)) == bigint(12)\n  decreases n\n  if n == 0\n    acc\n  else\n    fact_go(n - 1, acc * bigint(n))\n\ntest_fact_small() =\n  assert fact(0) == bigint(1)\n  assert fact(1) == bigint(1)\n  assert fact(10) == bigint(3628800)\n\ntest_fact_big() =\n  -- 20! is the last factorial that fits in int; 21! must still work.\n  assert fact(20) == bigint(2432902008176640000)\n  -- 21! = 51090942171709440000\n  assert fact(21) == bigint(5109094217170944) * bigint(10000)\n  -- 25! = 15511210043330985984000000\n  assert fact(25) == bigint(1551121004333098598) * bigint(10000000)\n\ntest_fact_recurrence() =\n  -- fact(n) == n * fact(n - 1), checked in bigint so nothing overflows.\n  assert fact(25) == bigint(25) * fact(24)\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

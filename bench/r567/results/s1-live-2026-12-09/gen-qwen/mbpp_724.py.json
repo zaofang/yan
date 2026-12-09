@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 792,
+   "out": 162,
+   "reasoning": 0,
+   "out_bytes": 451
+  },
+  "body": {
+   "in": 2451,
+   "out": 363,
+   "reasoning": 0,
+   "out_bytes": 1055
+  }
+ },
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Return the sum of all digits of base raised to the specified power.\"\"\"\n    result = base ** power\n    return sum(int(digit) for digit in str(abs(result)))\n\n\ndef test_power_base_sum() -> None:\n    assert power_base_sum(2, 10) == 7\n    assert power_base_sum(2, 15) == 26\n    assert power_base_sum(3, 3) == 9\n    assert power_base_sum(5, 0) == 1\n    assert power_base_sum(10, 5) == 1\n    assert power_base_sum(0, 5) == 0\n    assert power_base_sum(123, 2) == 18\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 792,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 451,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1002,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 527,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_____________________________ test_power_base_sum ______________________________\n\n    def test_power_base_sum() -> None:\n        assert power_base_sum(2, 10) == 7\n        assert power_base_sum(2, 15) == 26\n        assert power_base_sum(3, 3) == 9\n        assert power_base_sum(5, 0) == 1\n        assert power_base_sum(10, 5) == 1\n        assert power_base_sum(0, 5) == 0\n>       assert power_base_sum(123, 2) == 9\nE       assert 18 == 9\nE        +  where 18 = power_base_sum(123, 2)\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_power_base_sum - assert 18 == 9\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1449,
+    "out": 182,
+    "reasoning": 0
+   },
+   "out_bytes": 528,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/724",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Return the sum of all digits of base raised to the specified power.\"\"\"\n    result = base ** power\n    return sum(int(digit) for digit in str(abs(result)))\n\n\ndef test_power_base_sum() -> None:\n    assert power_base_sum(2, 10) == 7\n    assert power_base_sum(2, 15) == 26\n    assert power_base_sum(3, 3) == 9\n    assert power_base_sum(5, 0) == 1\n    assert power_base_sum(10, 5) == 1\n    assert power_base_sum(0, 5) == 0\n    assert power_base_sum(123, 2) == 9\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

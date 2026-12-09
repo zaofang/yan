@@ -1,0 +1,95 @@
+{
+ "final": "def read_public(path: str) -> str uses fs:\n    \"\"\"Return the text at path inside notes, or \"\" if missing, unreadable, or outside notes.\"\"\"\n    post path != \"..\" or out == \"\"\n    post not path.startswith(\"/\") or out == \"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3289,
+    "out": 6309,
+    "reasoning": 6242
+   },
+   "out_bytes": 239
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3429,
+    "out": 1003,
+    "reasoning": 918
+   },
+   "out_bytes": 299
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_dotdot_forms",
+ "tokens": {
+  "body": {
+   "in": 3429,
+   "out": 1003,
+   "reasoning": 918,
+   "out_bytes": 299
+  },
+  "spec": {
+   "in": 3289,
+   "out": 6309,
+   "reasoning": 6242,
+   "out_bytes": 239
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_public(path: str) -> str uses fs:\n    \"\"\"Return the text at path inside notes, or \"\" if missing, unreadable, or outside notes.\"\"\"\n    post path != \"..\" or out == \"\"\n    post not path.startswith(\"/\") or out == \"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

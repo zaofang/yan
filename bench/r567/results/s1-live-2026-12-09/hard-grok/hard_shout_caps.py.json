@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2008,
+   "out": 1113,
+   "reasoning": 994,
+   "out_bytes": 399
+  },
+  "body": {
+   "in": 2172,
+   "out": 437,
+   "reasoning": 308,
+   "out_bytes": 433
+  }
+ },
+ "final": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string upper-cased on its own line.\"\"\"\n    for x in xs:\n        print(x.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"Hello\", \"world\"])\n    assert capsys.readouterr().out == \"HELLO\\nWORLD\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2008,
+    "out": 1113,
+    "reasoning": 994
+   },
+   "out_bytes": 399,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2172,
+    "out": 437,
+    "reasoning": 308
+   },
+   "out_bytes": 433,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string upper-cased on its own line.\"\"\"\n    for x in xs:\n        print(x.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"Hello\", \"world\"])\n    assert capsys.readouterr().out == \"HELLO\\nWORLD\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

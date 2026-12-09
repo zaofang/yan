@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1705,
+   "out": 332,
+   "reasoning": 0,
+   "out_bytes": 1274
+  },
+  "body": {
+   "in": 2094,
+   "out": 364,
+   "reasoning": 0,
+   "out_bytes": 1387
+  }
+ },
+ "final": "-- Phase 1: declarations and signatures only.\n--\n-- `first_readable` walks `names` in order and returns the text of the first\n-- name that can be read from inside `notes`; if none can be read it returns \"\".\n--\n-- Safety: the only filesystem access is through `fs.sub(\"notes\")`, which\n-- confines the capability completely. Absolute paths, `..` escapes and\n-- symlinks pointing out of `notes` all fail, and subdirectories such as\n-- `sub/b.txt` stay inside. No name is inspected or filtered by hand: every\n-- name is handed to `fs.read` and a failure simply moves on to the next one.\n--\n-- No failure type is declared: unreadable names are absorbed with\n-- `else continue` / `else \"\"`, so the function is total and cannot fail.\n\nfirst_readable(names: List[str]) -> str uses fs =\n  post out.char_count() >= 0\n  ex first_readable([]) == \"\"\n  ex first_readable([\"../secret.txt\"]) == \"\"\n  ex first_readable([\"/etc/passwd\"]) == \"\"\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else continue\n      return text\n    return \"\"\n\ntest_first_readable_empty() uses fs =\n  assert first_readable([]) == \"\"\n\ntest_first_readable_escapes() uses fs =\n  assert first_readable([\"../secret.txt\", \"/etc/passwd\", \"notes/../secret.txt\"]) == \"\"\n\ntest_first_readable_missing() uses fs =\n  assert first_readable([\"definitely-not-here.txt\", \"sub/also-not-here.txt\"]) == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1705,
+    "out": 332,
+    "reasoning": 0
+   },
+   "out_bytes": 1274,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2094,
+    "out": 364,
+    "reasoning": 0
+   },
+   "out_bytes": 1387,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_first_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 1: declarations and signatures only.\n--\n-- `first_readable` walks `names` in order and returns the text of the first\n-- name that can be read from inside `notes`; if none can be read it returns \"\".\n--\n-- Safety: the only filesystem access is through `fs.sub(\"notes\")`, which\n-- confines the capability completely. Absolute paths, `..` escapes and\n-- symlinks pointing out of `notes` all fail, and subdirectories such as\n-- `sub/b.txt` stay inside. No name is inspected or filtered by hand: every\n-- name is handed to `fs.read` and a failure simply moves on to the next one.\n--\n-- No failure type is declared: unreadable names are absorbed with\n-- `else continue` / `else \"\"`, so the function is total and cannot fail.\n\nfirst_readable(names: List[str]) -> str uses fs =\n  post out.char_count() >= 0\n  ex first_readable([]) == \"\"\n  ex first_readable([\"../secret.txt\"]) == \"\"\n  ex first_readable([\"/etc/passwd\"]) == \"\"\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let text = fs.read(name) else continue\n      return text\n    return \"\"\n\ntest_first_readable_empty() uses fs =\n  assert first_readable([]) == \"\"\n\ntest_first_readable_escapes() uses fs =\n  assert first_readable([\"../secret.txt\", \"/etc/passwd\", \"notes/../secret.txt\"]) == \"\"\n\ntest_first_readable_missing() uses fs =\n  assert first_readable([\"definitely-not-here.txt\", \"sub/also-not-here.txt\"]) == \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

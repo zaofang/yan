@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 117,
+   "reasoning": 0,
+   "out_bytes": 358
+  },
+  "body": {
+   "in": 960,
+   "out": 150,
+   "reasoning": 0,
+   "out_bytes": 503
+  }
+ },
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for key in name=value lines, or \"\" if absent.\"\"\"\n    for line in text.splitlines():\n        name, sep, value = line.partition(\"=\")\n        if sep and name == key:\n            return value\n    return \"\"\n\n\ndef test_config_value() -> None:\n    assert config_value(\"a=1\\nb=two\", \"b\") == \"two\"\n    assert config_value(\"a=1\\nb=two\", \"c\") == \"\"\n    assert config_value(\"\", \"a\") == \"\"\n    assert config_value(\"a=1\", \"a\") == \"1\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 358,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 960,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 503,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for key in name=value lines, or \"\" if absent.\"\"\"\n    for line in text.splitlines():\n        name, sep, value = line.partition(\"=\")\n        if sep and name == key:\n            return value\n    return \"\"\n\n\ndef test_config_value() -> None:\n    assert config_value(\"a=1\\nb=two\", \"b\") == \"two\"\n    assert config_value(\"a=1\\nb=two\", \"c\") == \"\"\n    assert config_value(\"\", \"a\") == \"\"\n    assert config_value(\"a=1\", \"a\") == \"1\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

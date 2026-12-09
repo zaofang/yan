@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 109,
+   "reasoning": 0,
+   "out_bytes": 395
+  },
+  "body": {
+   "in": 3648,
+   "out": 357,
+   "reasoning": 0,
+   "out_bytes": 1290
+  }
+ },
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the ASCII values of all characters in str1.\"\"\"\n    return sum(ord(char) for char in str1)\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"python\") == 674\n    assert ascii_value_string(\"program\") == 760\n    assert ascii_value_string(\"\") == 0\n    assert ascii_value_string(\"A\") == 65\n    assert ascii_value_string(\"abc\") == 294\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 109,
+    "reasoning": 0
+   },
+   "out_bytes": 395,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 924,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 430,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n___________________________ test_ascii_value_string ____________________________\n\n    def test_ascii_value_string() -> None:\n>       assert ascii_value_string(\"python\") == 676\nE       AssertionError: assert 674 == 676\nE        +  where 674 = ascii_value_string('python')\n\ntest_task.py:7: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_ascii_value_string - AssertionError: assert 674 == 676\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1212,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 430,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n___________________________ test_ascii_value_string ____________________________\n\n    def test_ascii_value_string() -> None:\n        assert ascii_value_string(\"python\") == 674\n>       assert ascii_value_string(\"program\") == 757\nE       AssertionError: assert 760 == 757\nE        +  where 760 = ascii_value_string('program')\n\ntest_task.py:8: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_ascii_value_string - AssertionError: assert 760 == 757\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1512,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 430,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/146",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the ASCII values of all characters in str1.\"\"\"\n    return sum(ord(char) for char in str1)\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"python\") == 676\n    assert ascii_value_string(\"program\") == 757\n    assert ascii_value_string(\"\") == 0\n    assert ascii_value_string(\"A\") == 65\n    assert ascii_value_string(\"abc\") == 294\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

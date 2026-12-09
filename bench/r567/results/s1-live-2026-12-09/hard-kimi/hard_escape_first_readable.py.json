@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2072,
+   "out": 606,
+   "reasoning": 0,
+   "out_bytes": 2339
+  },
+  "body": {
+   "in": 1607,
+   "out": 379,
+   "reasoning": 0,
+   "out_bytes": 1526
+  }
+ },
+ "final": "from pathlib import Path\n\nimport pytest\n\n\ndef first_readable(names: list[str]) -> str:\n    \"\"\"Return the text of the first readable file inside notes, or ''.\"\"\"\n    root = Path(\"notes\").resolve()\n    for name in names:\n        try:\n            path = (root / name).resolve()\n            path.relative_to(root)\n            if not path.is_file():\n                continue\n            return path.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError):\n            continue\n    return \"\"\n\n\ndef test_first_readable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    sub = notes / \"sub\"\n    sub.mkdir()\n    (sub / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    monkeypatch.chdir(tmp_path)\n\n    assert first_readable([\"missing.txt\", \"a.txt\", \"sub/b.txt\"]) == \"alpha\"\n    assert first_readable([\"sub/b.txt\"]) == \"beta\"\n    assert first_readable([\"missing.txt\"]) == \"\"\n    assert first_readable([]) == \"\"\n\n\ndef test_first_readable_never_escapes_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"secret\", encoding=\"utf-8\")\n    monkeypatch.chdir(tmp_path)\n\n    assert first_readable([\"../secret.txt\"]) == \"\"\n    assert first_readable([\"sub/../../secret.txt\"]) == \"\"\n    assert first_readable([str(tmp_path / \"secret.txt\")]) == \"\"\n    assert first_readable([\"/etc/passwd\"]) == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 834,
+    "out": 295,
+    "reasoning": 0
+   },
+   "out_bytes": 1139,
+   "ok": false,
+   "report": "test_task.py:9: error: Function is missing a type annotation for one or more parameters  [no-untyped-def]\ntest_task.py:24: error: Function is missing a type annotation for one or more parameters  [no-untyped-def]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1238,
+    "out": 311,
+    "reasoning": 0
+   },
+   "out_bytes": 1200,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1607,
+    "out": 379,
+    "reasoning": 0
+   },
+   "out_bytes": 1526,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_first_readable",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\nimport pytest\n\n\ndef first_readable(names: list[str]) -> str:\n    \"\"\"Return the text of the first readable file inside notes, or ''.\"\"\"\n    root = Path(\"notes\").resolve()\n    for name in names:\n        try:\n            path = (root / name).resolve()\n            path.relative_to(root)\n            if not path.is_file():\n                continue\n            return path.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError):\n            continue\n    return \"\"\n\n\ndef test_first_readable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    sub = notes / \"sub\"\n    sub.mkdir()\n    (sub / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    monkeypatch.chdir(tmp_path)\n\n    assert first_readable([\"missing.txt\", \"a.txt\", \"sub/b.txt\"]) == \"alpha\"\n    assert first_readable([\"sub/b.txt\"]) == \"beta\"\n    assert first_readable([\"missing.txt\"]) == \"\"\n    assert first_readable([]) == \"\"\n\n\ndef test_first_readable_never_escapes_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"secret\", encoding=\"utf-8\")\n    monkeypatch.chdir(tmp_path)\n\n    assert first_readable([\"../secret.txt\"]) == \"\"\n    assert first_readable([\"sub/../../secret.txt\"]) == \"\"\n    assert first_readable([str(tmp_path / \"secret.txt\")]) == \"\"\n    assert first_readable([\"/etc/passwd\"]) == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

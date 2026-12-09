@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 3201,
+   "reasoning": 2837,
+   "out_bytes": 1047
+  },
+  "body": {
+   "in": 1158,
+   "out": 1067,
+   "reasoning": 635,
+   "out_bytes": 1288
+  }
+ },
+ "final": "def count_element_freq(\n    test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int],\n) -> dict[int, int]:\n    \"\"\"Count the frequency of each integer in a mixed nested tuple.\n\n    Inner tuples are flattened, so every int at any nesting level\n    contributes to the count; the nested tuples themselves are not\n    counted as elements.\n    \"\"\"\n    out: dict[int, int] = {}\n    for elem in test_tuple:\n        if isinstance(elem, tuple):\n            for inner in elem:\n                out[inner] = out.get(inner, 0) + 1\n        else:\n            out[elem] = out.get(elem, 0) + 1\n    return out\n\n\ndef test_count_element_freq() -> None:\n    assert count_element_freq((5, 6, (5, 6), 7, (6, 5), 8)) == {\n        5: 3,\n        6: 3,\n        7: 1,\n        8: 1,\n    }\n\n\ndef test_count_element_freq_all_distinct() -> None:\n    assert count_element_freq((1, 2, (3, 4), 5, (6, 7), 8)) == {\n        1: 1,\n        2: 1,\n        3: 1,\n        4: 1,\n        5: 1,\n        6: 1,\n        7: 1,\n        8: 1,\n    }\n\n\ndef test_count_element_freq_single_value() -> None:\n    assert count_element_freq((2, 2, (2, 2), 2, (2, 2), 2)) == {2: 8}\n\n\ndef test_count_element_freq_negative_and_zero() -> None:\n    assert count_element_freq((-1, 0, (-1, 0), -1, (0, -1), 0)) == {-1: 4, 0: 4}\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 3201,
+    "reasoning": 2837
+   },
+   "out_bytes": 1047,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1158,
+    "out": 1067,
+    "reasoning": 635
+   },
+   "out_bytes": 1288,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/512",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_element_freq(\n    test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int],\n) -> dict[int, int]:\n    \"\"\"Count the frequency of each integer in a mixed nested tuple.\n\n    Inner tuples are flattened, so every int at any nesting level\n    contributes to the count; the nested tuples themselves are not\n    counted as elements.\n    \"\"\"\n    out: dict[int, int] = {}\n    for elem in test_tuple:\n        if isinstance(elem, tuple):\n            for inner in elem:\n                out[inner] = out.get(inner, 0) + 1\n        else:\n            out[elem] = out.get(elem, 0) + 1\n    return out\n\n\ndef test_count_element_freq() -> None:\n    assert count_element_freq((5, 6, (5, 6), 7, (6, 5), 8)) == {\n        5: 3,\n        6: 3,\n        7: 1,\n        8: 1,\n    }\n\n\ndef test_count_element_freq_all_distinct() -> None:\n    assert count_element_freq((1, 2, (3, 4), 5, (6, 7), 8)) == {\n        1: 1,\n        2: 1,\n        3: 1,\n        4: 1,\n        5: 1,\n        6: 1,\n        7: 1,\n        8: 1,\n    }\n\n\ndef test_count_element_freq_single_value() -> None:\n    assert count_element_freq((2, 2, (2, 2), 2, (2, 2), 2)) == {2: 8}\n\n\ndef test_count_element_freq_negative_and_zero() -> None:\n    assert count_element_freq((-1, 0, (-1, 0), -1, (0, -1), 0)) == {-1: 4, 0: 4}\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

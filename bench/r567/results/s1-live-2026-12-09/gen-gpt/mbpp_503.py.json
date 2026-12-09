@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1710,
+   "out": 383,
+   "reasoning": 28,
+   "out_bytes": 1160
+  },
+  "body": {
+   "in": 1190,
+   "out": 193,
+   "reasoning": 0,
+   "out_bytes": 622
+  }
+ },
+ "final": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the sums of adjacent pairs in order, or [] if there are no pairs.\"\"\"\n    return [nums[i - 1] + nums[i] for i in range(1, len(nums))]\n\n\ndef test_overlapping_pairs() -> None:\n    assert add_consecutive_nums([1, 4, 9, 2]) == [5, 13, 11]\n\n\ndef test_one_pair() -> None:\n    assert add_consecutive_nums([5, 5]) == [10]\n\n\ndef test_negative_numbers_and_zero() -> None:\n    assert add_consecutive_nums([-3, 0, 3, -3]) == [-3, 3, 0]\n\n\ndef test_no_pairs() -> None:\n    assert add_consecutive_nums([]) == []\n    assert add_consecutive_nums([7]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 199,
+    "reasoning": 17
+   },
+   "out_bytes": 594,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 976,
+    "out": 184,
+    "reasoning": 11
+   },
+   "out_bytes": 566,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1190,
+    "out": 193,
+    "reasoning": 0
+   },
+   "out_bytes": 622,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/503",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the sums of adjacent pairs in order, or [] if there are no pairs.\"\"\"\n    return [nums[i - 1] + nums[i] for i in range(1, len(nums))]\n\n\ndef test_overlapping_pairs() -> None:\n    assert add_consecutive_nums([1, 4, 9, 2]) == [5, 13, 11]\n\n\ndef test_one_pair() -> None:\n    assert add_consecutive_nums([5, 5]) == [10]\n\n\ndef test_negative_numbers_and_zero() -> None:\n    assert add_consecutive_nums([-3, 0, 3, -3]) == [-3, 3, 0]\n\n\ndef test_no_pairs() -> None:\n    assert add_consecutive_nums([]) == []\n    assert add_consecutive_nums([7]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

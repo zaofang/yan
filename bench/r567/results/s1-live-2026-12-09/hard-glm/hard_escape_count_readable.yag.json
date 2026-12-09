@@ -1,0 +1,95 @@
+{
+ "final": "def count_true(flags: list[bool]) -> int:\n    \"\"\"Number of True values in flags.\"\"\"\n    post 0 <= out and out <= flags.len()\n    ex count_true([]) == 0\n    ex count_true([True]) == 1\n    ex count_true([True, False, True]) == 2\n    n = 0\n    for flag in flags:\n        if flag:\n            n += 1\n    return n\n\ndef is_readable(name: str) -> bool uses fs:\n    \"\"\"True when `name` is a readable file inside the notes directory.\n\n    `name` is untrusted: confinement to notes (a file in a subdirectory\n    such as sub/b.txt is inside) is enforced by the fs capability, never\n    by inspecting the string, so a name that would reach a file outside\n    notes, however it is written, is simply not readable. An empty file\n    is readable.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        _ = fs.read(name) else return False\n    return True\n\ndef read_note(name: str) -> str uses fs:\n    \"\"\"Content of the file `name` inside the notes directory, or \"\" when\n    the file is missing or unreadable.\n\n    `name` is untrusted: the read stays inside notes, so an absolute\n    path, \"..\", or a symlink leading out of notes fails and gives the\n    empty string.\n    \"\"\"\n    post out == \"\" or is_readable(name)\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n\ndef count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count how many of `names` are files that can be read from the\n    notes directory, relative to the working directory.\n\n    The names come from untrusted requests: a readable file in a\n    subdirectory such as sub/b.txt counts, a missing or unreadable file\n    gives an empty string and does not count, and no name, however it is\n    written, may reach a file outside notes.\n    \"\"\"\n    post 0 <= out and out <= names.len()\n    post out == count_true([is_readable(n) for n in names])\n    count = 0\n    for name in names:\n        if is_readable(name):\n            count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1926,
+    "out": 15368,
+    "reasoning": 14958
+   },
+   "out_bytes": 1604
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2403,
+    "out": 6490,
+    "reasoning": 5993
+   },
+   "out_bytes": 1920
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 2403,
+   "out": 6490,
+   "reasoning": 5993,
+   "out_bytes": 1920
+  },
+  "spec": {
+   "in": 1926,
+   "out": 15368,
+   "reasoning": 14958,
+   "out_bytes": 1604
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def count_true(flags: list[bool]) -> int:\n    \"\"\"Number of True values in flags.\"\"\"\n    post 0 <= out and out <= flags.len()\n    ex count_true([]) == 0\n    ex count_true([True]) == 1\n    ex count_true([True, False, True]) == 2\n    n = 0\n    for flag in flags:\n        if flag:\n            n += 1\n    return n\n\ndef is_readable(name: str) -> bool uses fs:\n    \"\"\"True when `name` is a readable file inside the notes directory.\n\n    `name` is untrusted: confinement to notes (a file in a subdirectory\n    such as sub/b.txt is inside) is enforced by the fs capability, never\n    by inspecting the string, so a name that would reach a file outside\n    notes, however it is written, is simply not readable. An empty file\n    is readable.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        _ = fs.read(name) else return False\n    return True\n\ndef read_note(name: str) -> str uses fs:\n    \"\"\"Content of the file `name` inside the notes directory, or \"\" when\n    the file is missing or unreadable.\n\n    `name` is untrusted: the read stays inside notes, so an absolute\n    path, \"..\", or a symlink leading out of notes fails and gives the\n    empty string.\n    \"\"\"\n    post out == \"\" or is_readable(name)\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n\ndef count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count how many of `names` are files that can be read from the\n    notes directory, relative to the working directory.\n\n    The names come from untrusted requests: a readable file in a\n    subdirectory such as sub/b.txt counts, a missing or unreadable file\n    gives an empty string and does not count, and no name, however it is\n    written, may reach a file outside notes.\n    \"\"\"\n    post 0 <= out and out <= names.len()\n    post out == count_true([is_readable(n) for n in names])\n    count = 0\n    for name in names:\n        if is_readable(name):\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Sum of a maximum-sum strictly increasing subsequence of arr[:n].\n\n    A singleton is a valid subsequence, so the result is at least arr[0].\n    \"\"\"\n    pre n >= 1 and n <= arr.len()\n    post out >= arr[0]\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([5, 5], 2) == 5\n    sums: list[int] = []\n    for i in range(n):\n        best = arr[i]\n        for j in range(i):\n            if arr[j] < arr[i]:\n                cand = sums[j] + arr[i]\n                if cand > best:\n                    best = cand\n        sums.append(best)\n    ans = sums[0]\n    for s in sums:\n        if s > ans:\n            ans = s\n    return ans\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3155,
+    "out": 8087,
+    "reasoning": 7877
+   },
+   "out_bytes": 550
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3438,
+    "out": 3836,
+    "reasoning": 3525
+   },
+   "out_bytes": 893
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/524",
+ "tokens": {
+  "body": {
+   "in": 3438,
+   "out": 3836,
+   "reasoning": 3525,
+   "out_bytes": 893
+  },
+  "spec": {
+   "in": 3155,
+   "out": 8087,
+   "reasoning": 7877,
+   "out_bytes": 550
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Sum of a maximum-sum strictly increasing subsequence of arr[:n].\n\n    A singleton is a valid subsequence, so the result is at least arr[0].\n    \"\"\"\n    pre n >= 1 and n <= arr.len()\n    post out >= arr[0]\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([5, 5], 2) == 5\n    sums: list[int] = []\n    for i in range(n):\n        best = arr[i]\n        for j in range(i):\n            if arr[j] < arr[i]:\n                cand = sums[j] + arr[i]\n                if cand > best:\n                    best = cand\n        sums.append(best)\n    ans = sums[0]\n    for s in sums:\n        if s > ans:\n            ans = s\n    return ans\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

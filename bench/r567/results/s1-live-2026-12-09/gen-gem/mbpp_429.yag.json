@@ -1,0 +1,95 @@
+{
+ "final": "def and_tuples(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Compute the elementwise bitwise AND of two 4-element integer tuples.\"\"\"\n    ex and_tuples(test_tup1=(10, 4, 6, 9), test_tup2=(5, 2, 3, 3)) == (0, 0, 2, 1)\n    ex and_tuples(test_tup1=(1, 2, 3, 4), test_tup2=(5, 6, 7, 8)) == (1, 2, 3, 0)\n    a1, b1, c1, d1 = test_tup1\n    a2, b2, c2, d2 = test_tup2\n    return (a1 & a2, b1 & b2, c1 & c2, d1 & d2)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2056,
+    "out": 414,
+    "reasoning": 232
+   },
+   "out_bytes": 383
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2309,
+    "out": 810,
+    "reasoning": 567
+   },
+   "out_bytes": 485
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/429",
+ "tokens": {
+  "body": {
+   "in": 2309,
+   "out": 810,
+   "reasoning": 567,
+   "out_bytes": 485
+  },
+  "spec": {
+   "in": 2056,
+   "out": 414,
+   "reasoning": 232,
+   "out_bytes": 383
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def and_tuples(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Compute the elementwise bitwise AND of two 4-element integer tuples.\"\"\"\n    ex and_tuples(test_tup1=(10, 4, 6, 9), test_tup2=(5, 2, 3, 3)) == (0, 0, 2, 1)\n    ex and_tuples(test_tup1=(1, 2, 3, 4), test_tup2=(5, 6, 7, 8)) == (1, 2, 3, 0)\n    a1, b1, c1, d1 = test_tup1\n    a2, b2, c2, d2 = test_tup2\n    return (a1 & a2, b1 & b2, c1 & c2, d1 & d2)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

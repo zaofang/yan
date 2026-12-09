@@ -1,0 +1,95 @@
+{
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"True when s has at least 3 characters and every window of 3 consecutive characters is distinct.\"\"\"\n    post out == False or s.char_count() >= 3\n    ex is_happy(\"a\") == False\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aabb\") == False\n    ex is_happy(\"adb\") == True\n    ex is_happy(\"xyy\") == False\n    ex is_happy(\"\") == False\n    ex is_happy(\"abcabc\") == True\n    cs = s.chars()\n    if cs.len() < 3:\n        return False\n    for i in range(2, cs.len()):\n        a = cs[i - 2]\n        b = cs[i - 1]\n        c = cs[i]\n        if a == b or b == c or a == c:\n            return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1989,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 451
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2212,
+    "out": 227,
+    "reasoning": 0
+   },
+   "out_bytes": 679
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/80",
+ "tokens": {
+  "body": {
+   "in": 2212,
+   "out": 227,
+   "reasoning": 0,
+   "out_bytes": 679
+  },
+  "spec": {
+   "in": 1989,
+   "out": 147,
+   "reasoning": 0,
+   "out_bytes": 451
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"True when s has at least 3 characters and every window of 3 consecutive characters is distinct.\"\"\"\n    ex is_happy(\"a\") == False\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aabb\") == False\n    ex is_happy(\"adb\") == True\n    ex is_happy(\"xyy\") == False\n    ex is_happy(\"\") == False\n    ex is_happy(\"abcabc\") == True\n    post out == False or s.char_count() >= 3\n    cs = s.chars()\n    if cs.len() < 3:\n        return False\n    for i in range(2, cs.len()):\n        a = cs[i - 2]\n        b = cs[i - 1]\n        c = cs[i]\n        if a == b or b == c or a == c:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

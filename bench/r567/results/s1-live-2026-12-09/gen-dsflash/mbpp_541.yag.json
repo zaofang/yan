@@ -1,0 +1,95 @@
+{
+ "final": "def proper_divisor_sum(n: int) -> int:\n    \"\"\"Sum of the proper divisors of n (divisors less than n).\"\"\"\n    pre n >= 1\n    ex proper_divisor_sum(1) == 0\n    ex proper_divisor_sum(12) == 16\n    ex proper_divisor_sum(28) == 28\n    total = 0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            if i < n:\n                total += i\n            other = n // i\n            if other != i and other < n:\n                total += other\n        i += 1\n    return total\n\ndef check_abundant(n: int) -> bool:\n    \"\"\"True when n is abundant: its proper divisors sum to more than n.\"\"\"\n    pre n >= 1\n    ex check_abundant(12) == True\n    ex check_abundant(28) == False\n    ex check_abundant(1) == False\n    ex check_abundant(24) == True\n    return proper_divisor_sum(n) > n\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1860,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 516
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2098,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 786
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/541",
+ "tokens": {
+  "body": {
+   "in": 2098,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 786
+  },
+  "spec": {
+   "in": 1860,
+   "out": 169,
+   "reasoning": 0,
+   "out_bytes": 516
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def proper_divisor_sum(n: int) -> int:\n    \"\"\"Sum of the proper divisors of n (divisors less than n).\"\"\"\n    pre n >= 1\n    ex proper_divisor_sum(1) == 0\n    ex proper_divisor_sum(12) == 16\n    ex proper_divisor_sum(28) == 28\n    total = 0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            if i < n:\n                total += i\n            other = n // i\n            if other != i and other < n:\n                total += other\n        i += 1\n    return total\n\ndef check_abundant(n: int) -> bool:\n    \"\"\"True when n is abundant: its proper divisors sum to more than n.\"\"\"\n    pre n >= 1\n    ex check_abundant(12) == True\n    ex check_abundant(28) == False\n    ex check_abundant(1) == False\n    ex check_abundant(24) == True\n    return proper_divisor_sum(n) > n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

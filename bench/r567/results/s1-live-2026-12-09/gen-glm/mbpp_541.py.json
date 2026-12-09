@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 2113,
+   "reasoning": 1787,
+   "out_bytes": 1109
+  },
+  "body": {
+   "in": 1100,
+   "out": 1708,
+   "reasoning": 1300,
+   "out_bytes": 1390
+  }
+ },
+ "final": "import math\n\n\ndef check_abundant(n: int) -> bool:\n    \"\"\"Return True when n is an abundant number.\n\n    A positive integer is abundant when the sum of its proper divisors\n    (all positive divisors of n other than n itself) is strictly greater\n    than n; e.g. 12 -> 1+2+3+4+6 = 16 > 12. Numbers <= 0 are never\n    abundant.\n    \"\"\"\n    if n <= 1:\n        return False\n    total = 1  # 1 divides every n > 1\n    for i in range(2, math.isqrt(n) + 1):\n        if n % i == 0:\n            total += i\n            partner = n // i\n            if partner != i:\n                total += partner\n    return total > n\n\n\ndef test_check_abundant_abundant_numbers() -> None:\n    assert check_abundant(12) is True\n    assert check_abundant(18) is True\n    assert check_abundant(20) is True\n    assert check_abundant(24) is True\n    assert check_abundant(945) is True  # smallest odd abundant number\n\n\ndef test_check_abundant_deficient_numbers() -> None:\n    assert check_abundant(11) is False  # prime\n    assert check_abundant(8) is False\n    assert check_abundant(15) is False\n\n\ndef test_check_abundant_perfect_numbers_are_not_abundant() -> None:\n    assert check_abundant(6) is False\n    assert check_abundant(28) is False\n\n\ndef test_check_abundant_nonpositive() -> None:\n    assert check_abundant(1) is False\n    assert check_abundant(0) is False\n    assert check_abundant(-12) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 2113,
+    "reasoning": 1787
+   },
+   "out_bytes": 1109,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1100,
+    "out": 1708,
+    "reasoning": 1300
+   },
+   "out_bytes": 1390,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/541",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef check_abundant(n: int) -> bool:\n    \"\"\"Return True when n is an abundant number.\n\n    A positive integer is abundant when the sum of its proper divisors\n    (all positive divisors of n other than n itself) is strictly greater\n    than n; e.g. 12 -> 1+2+3+4+6 = 16 > 12. Numbers <= 0 are never\n    abundant.\n    \"\"\"\n    if n <= 1:\n        return False\n    total = 1  # 1 divides every n > 1\n    for i in range(2, math.isqrt(n) + 1):\n        if n % i == 0:\n            total += i\n            partner = n // i\n            if partner != i:\n                total += partner\n    return total > n\n\n\ndef test_check_abundant_abundant_numbers() -> None:\n    assert check_abundant(12) is True\n    assert check_abundant(18) is True\n    assert check_abundant(20) is True\n    assert check_abundant(24) is True\n    assert check_abundant(945) is True  # smallest odd abundant number\n\n\ndef test_check_abundant_deficient_numbers() -> None:\n    assert check_abundant(11) is False  # prime\n    assert check_abundant(8) is False\n    assert check_abundant(15) is False\n\n\ndef test_check_abundant_perfect_numbers_are_not_abundant() -> None:\n    assert check_abundant(6) is False\n    assert check_abundant(28) is False\n\n\ndef test_check_abundant_nonpositive() -> None:\n    assert check_abundant(1) is False\n    assert check_abundant(0) is False\n    assert check_abundant(-12) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

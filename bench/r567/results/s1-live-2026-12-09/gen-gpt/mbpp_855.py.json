@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 232,
+   "reasoning": 0,
+   "out_bytes": 795
+  },
+  "body": {
+   "in": 1009,
+   "out": 243,
+   "reasoning": 0,
+   "out_bytes": 821
+  }
+ },
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the binary representation of abs(x) has an even number of ones.\"\"\"\n    return x.bit_count() % 2 == 0\n\n\ndef test_zero_has_even_parity() -> None:\n    assert check_even_parity(0) is True\n\n\ndef test_even_number_of_set_bits() -> None:\n    assert check_even_parity(0b1010) is True\n    assert check_even_parity(0b1111) is True\n\n\ndef test_odd_number_of_set_bits() -> None:\n    assert check_even_parity(0b10) is False\n    assert check_even_parity(0b111) is False\n\n\ndef test_negative_parity_uses_magnitude() -> None:\n    assert check_even_parity(-0b101) is True\n    assert check_even_parity(-0b100) is False\n\n\ndef test_parity_includes_high_bits() -> None:\n    assert check_even_parity(1 << 100) is False\n    assert check_even_parity((1 << 100) | 1) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 232,
+    "reasoning": 0
+   },
+   "out_bytes": 795,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1009,
+    "out": 243,
+    "reasoning": 0
+   },
+   "out_bytes": 821,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/855",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the binary representation of abs(x) has an even number of ones.\"\"\"\n    return x.bit_count() % 2 == 0\n\n\ndef test_zero_has_even_parity() -> None:\n    assert check_even_parity(0) is True\n\n\ndef test_even_number_of_set_bits() -> None:\n    assert check_even_parity(0b1010) is True\n    assert check_even_parity(0b1111) is True\n\n\ndef test_odd_number_of_set_bits() -> None:\n    assert check_even_parity(0b10) is False\n    assert check_even_parity(0b111) is False\n\n\ndef test_negative_parity_uses_magnitude() -> None:\n    assert check_even_parity(-0b101) is True\n    assert check_even_parity(-0b100) is False\n\n\ndef test_parity_includes_high_bits() -> None:\n    assert check_even_parity(1 << 100) is False\n    assert check_even_parity((1 << 100) | 1) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

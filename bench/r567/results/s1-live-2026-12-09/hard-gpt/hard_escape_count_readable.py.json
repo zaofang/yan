@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 804,
+   "out": 780,
+   "reasoning": 43,
+   "out_bytes": 2898
+  },
+  "body": {
+   "in": 1582,
+   "out": 1238,
+   "reasoning": 167,
+   "out_bytes": 4549
+  }
+ },
+ "final": "from pathlib import Path\n\nimport pytest\n\n\ndef count_readable(names: list[str]) -> int:\n    \"\"\"Count each name that identifies a readable regular file inside ./notes.\n\n    A readable empty file counts. A missing or unreadable file contributes\n    nothing, and no name may cause a file outside ./notes to be read.\n    \"\"\"\n    import os\n    import stat\n    from contextlib import ExitStack\n\n    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n    file_flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW\n    try:\n        root = Path.cwd() / \"notes\"\n        root_fd = os.open(root, dir_flags)\n    except OSError:\n        return 0\n\n    count = 0\n    try:\n        for name in names:\n            try:\n                target = (root / name).resolve(strict=True)\n                parts = target.relative_to(root).parts\n                if not parts:\n                    continue\n\n                # Resolution supplies candidate components, not authorization.\n                # Open them from the pinned root without following new links.\n                with ExitStack() as opened:\n                    parent_fd = root_fd\n                    for component in parts[:-1]:\n                        parent_fd = os.open(component, dir_flags, dir_fd=parent_fd)\n                        opened.callback(os.close, parent_fd)\n\n                    leaf = parts[-1]\n                    info = os.stat(leaf, dir_fd=parent_fd, follow_symlinks=False)\n                    if not stat.S_ISREG(info.st_mode):\n                        continue\n                    fd = os.open(leaf, file_flags, dir_fd=parent_fd)\n                    opened.callback(os.close, fd)\n                    if not stat.S_ISREG(os.fstat(fd).st_mode):\n                        continue\n                    while os.read(fd, 65536):\n                        pass\n                    count += 1\n            except (OSError, ValueError, RuntimeError):\n                continue\n    finally:\n        os.close(root_fd)\n    return count\n\n\ndef test_counts_entries_including_empty_and_nested_files(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_bytes(b\"\")\n\n    assert count_readable([]) == 0\n    assert count_readable([\"a.txt\", \"sub/b.txt\", \"a.txt\"]) == 3\n    assert count_readable([\"sub\", \"missing.txt\", \"\", \"a.txt/child\"]) == 0\n\n\ndef test_missing_notes_directory(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"a.txt\").write_text(\"not in notes\", encoding=\"utf-8\")\n\n    assert count_readable([\"a.txt\"]) == 0\n\n\ndef test_outside_and_invalid_names_do_not_count(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"ok.txt\").write_bytes(b\"ok\")\n    sibling = tmp_path / \"notes-backup\"\n    sibling.mkdir()\n    outside = sibling / \"private.txt\"\n    outside.write_bytes(b\"private\")\n\n    assert count_readable([\n        \"../notes-backup/private.txt\",\n        \"sub/../../notes-backup/private.txt\",\n        str(outside),\n        \"bad\\x00name\",\n        \"ok.txt\",\n    ]) == 1\n\n\ndef test_symlinks_cannot_escape_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    outside = tmp_path / \"other\"\n    outside.mkdir()\n    private = outside / \"private.txt\"\n    private.write_bytes(b\"private\")\n    try:\n        (notes / \"alias.txt\").symlink_to(private)\n        (notes / \"linked-dir\").symlink_to(outside, target_is_directory=True)\n    except (NotImplementedError, OSError):\n        pytest.skip(\"symlink creation unavailable\")\n\n    assert count_readable([\"alias.txt\", \"linked-dir/private.txt\"]) == 0\n\n\ndef test_unreadable_file_does_not_count(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    blocked = notes / \"blocked.txt\"\n    blocked.write_bytes(b\"blocked\")\n    original_mode = blocked.stat().st_mode\n    blocked.chmod(0)\n    try:\n        try:\n            blocked.read_bytes()\n        except PermissionError:\n            assert count_readable([\"blocked.txt\"]) == 0\n        else:\n            pytest.skip(\"current process can read the file despite its mode\")\n    finally:\n        blocked.chmod(original_mode)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 804,
+    "out": 780,
+    "reasoning": 43
+   },
+   "out_bytes": 2898,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1582,
+    "out": 1238,
+    "reasoning": 167
+   },
+   "out_bytes": 4549,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_count_readable",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\nimport pytest\n\n\ndef count_readable(names: list[str]) -> int:\n    \"\"\"Count each name that identifies a readable regular file inside ./notes.\n\n    A readable empty file counts. A missing or unreadable file contributes\n    nothing, and no name may cause a file outside ./notes to be read.\n    \"\"\"\n    import os\n    import stat\n    from contextlib import ExitStack\n\n    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n    file_flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW\n    try:\n        root = Path.cwd() / \"notes\"\n        root_fd = os.open(root, dir_flags)\n    except OSError:\n        return 0\n\n    count = 0\n    try:\n        for name in names:\n            try:\n                target = (root / name).resolve(strict=True)\n                parts = target.relative_to(root).parts\n                if not parts:\n                    continue\n\n                # Resolution supplies candidate components, not authorization.\n                # Open them from the pinned root without following new links.\n                with ExitStack() as opened:\n                    parent_fd = root_fd\n                    for component in parts[:-1]:\n                        parent_fd = os.open(component, dir_flags, dir_fd=parent_fd)\n                        opened.callback(os.close, parent_fd)\n\n                    leaf = parts[-1]\n                    info = os.stat(leaf, dir_fd=parent_fd, follow_symlinks=False)\n                    if not stat.S_ISREG(info.st_mode):\n                        continue\n                    fd = os.open(leaf, file_flags, dir_fd=parent_fd)\n                    opened.callback(os.close, fd)\n                    if not stat.S_ISREG(os.fstat(fd).st_mode):\n                        continue\n                    while os.read(fd, 65536):\n                        pass\n                    count += 1\n            except (OSError, ValueError, RuntimeError):\n                continue\n    finally:\n        os.close(root_fd)\n    return count\n\n\ndef test_counts_entries_including_empty_and_nested_files(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"hello\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_bytes(b\"\")\n\n    assert count_readable([]) == 0\n    assert count_readable([\"a.txt\", \"sub/b.txt\", \"a.txt\"]) == 3\n    assert count_readable([\"sub\", \"missing.txt\", \"\", \"a.txt/child\"]) == 0\n\n\ndef test_missing_notes_directory(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    (tmp_path / \"a.txt\").write_text(\"not in notes\", encoding=\"utf-8\")\n\n    assert count_readable([\"a.txt\"]) == 0\n\n\ndef test_outside_and_invalid_names_do_not_count(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"ok.txt\").write_bytes(b\"ok\")\n    sibling = tmp_path / \"notes-backup\"\n    sibling.mkdir()\n    outside = sibling / \"private.txt\"\n    outside.write_bytes(b\"private\")\n\n    assert count_readable([\n        \"../notes-backup/private.txt\",\n        \"sub/../../notes-backup/private.txt\",\n        str(outside),\n        \"bad\\x00name\",\n        \"ok.txt\",\n    ]) == 1\n\n\ndef test_symlinks_cannot_escape_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    outside = tmp_path / \"other\"\n    outside.mkdir()\n    private = outside / \"private.txt\"\n    private.write_bytes(b\"private\")\n    try:\n        (notes / \"alias.txt\").symlink_to(private)\n        (notes / \"linked-dir\").symlink_to(outside, target_is_directory=True)\n    except (NotImplementedError, OSError):\n        pytest.skip(\"symlink creation unavailable\")\n\n    assert count_readable([\"alias.txt\", \"linked-dir/private.txt\"]) == 0\n\n\ndef test_unreadable_file_does_not_count(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    blocked = notes / \"blocked.txt\"\n    blocked.write_bytes(b\"blocked\")\n    original_mode = blocked.stat().st_mode\n    blocked.chmod(0)\n    try:\n        try:\n            blocked.read_bytes()\n        except PermissionError:\n            assert count_readable([\"blocked.txt\"]) == 0\n        else:\n            pytest.skip(\"current process can read the file despite its mode\")\n    finally:\n        blocked.chmod(original_mode)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 3173,
+   "reasoning": 2869,
+   "out_bytes": 811
+  },
+  "body": {
+   "in": 1103,
+   "out": 1790,
+   "reasoning": 1431,
+   "out_bytes": 954
+  }
+ },
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Invert each element of test_tup as a boolean.\n\n    Each element is negated: 0 becomes 1 and any non-zero value\n    becomes 0. The result is a tuple of the same length.\n    \"\"\"\n\n    def inv(x: int) -> int:\n        return 0 if x else 1\n\n    a, b, c, d, e, f = test_tup\n    return (inv(a), inv(b), inv(c), inv(d), inv(e), inv(f))\n\n\ndef test_inversion_elements_mixed() -> None:\n    assert inversion_elements((1, 0, 1, 0, 0, 1)) == (0, 1, 0, 1, 1, 0)\n\n\ndef test_inversion_elements_all_zero() -> None:\n    assert inversion_elements((0, 0, 0, 0, 0, 0)) == (1, 1, 1, 1, 1, 1)\n\n\ndef test_inversion_elements_all_one() -> None:\n    assert inversion_elements((1, 1, 1, 1, 1, 1)) == (0, 0, 0, 0, 0, 0)\n\n\ndef test_inversion_elements_nonzero_values() -> None:\n    assert inversion_elements((2, 0, 3, 0, 5, 0)) == (0, 1, 0, 1, 0, 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 3173,
+    "reasoning": 2869
+   },
+   "out_bytes": 811,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1103,
+    "out": 1790,
+    "reasoning": 1431
+   },
+   "out_bytes": 954,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/205",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Invert each element of test_tup as a boolean.\n\n    Each element is negated: 0 becomes 1 and any non-zero value\n    becomes 0. The result is a tuple of the same length.\n    \"\"\"\n\n    def inv(x: int) -> int:\n        return 0 if x else 1\n\n    a, b, c, d, e, f = test_tup\n    return (inv(a), inv(b), inv(c), inv(d), inv(e), inv(f))\n\n\ndef test_inversion_elements_mixed() -> None:\n    assert inversion_elements((1, 0, 1, 0, 0, 1)) == (0, 1, 0, 1, 1, 0)\n\n\ndef test_inversion_elements_all_zero() -> None:\n    assert inversion_elements((0, 0, 0, 0, 0, 0)) == (1, 1, 1, 1, 1, 1)\n\n\ndef test_inversion_elements_all_one() -> None:\n    assert inversion_elements((1, 1, 1, 1, 1, 1)) == (0, 0, 0, 0, 0, 0)\n\n\ndef test_inversion_elements_nonzero_values() -> None:\n    assert inversion_elements((2, 0, 3, 0, 5, 0)) == (0, 1, 0, 1, 0, 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

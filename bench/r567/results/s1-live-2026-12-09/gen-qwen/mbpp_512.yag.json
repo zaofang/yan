@@ -1,0 +1,170 @@
+{
+ "final": "def count_element_freq(\n    test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int],\n) -> dict[int, int]:\n    \"\"\"Count how often each int occurs in the mixed nested tuple.\n\n    The four top-level ints and the two ints inside each nested pair all\n    count towards the same frequency table, so the counts always sum to 8.\n    Keys appear in order of first occurrence.\n    \"\"\"\n    ex count_element_freq((4, 5, (4, 5), 6, (7, 8), 9)) == {4: 2, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1}\n    ex count_element_freq((1, 1, (1, 1), 1, (1, 1), 1)) == {1: 8}\n    ex count_element_freq((0, 2, (3, 2), 0, (2, 3), 4)) == {0: 2, 2: 3, 3: 2, 4: 1}\n    flat: list[int] = [\n        test_tuple[0],\n        test_tuple[1],\n        test_tuple[2][0],\n        test_tuple[2][1],\n        test_tuple[3],\n        test_tuple[4][0],\n        test_tuple[4][1],\n        test_tuple[5],\n    ]\n    counts: dict[int, int] = {}\n    for v in flat:\n        counts[v] = (counts.get(v) else 0) + 1\n    return counts\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1927,
+    "out": 249,
+    "reasoning": 0
+   },
+   "out_bytes": 600
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.count_element_freq#ex2 (proposed) failed: `count_element_freq((1, 1, (1, 1), 1, (1, 1), 1)) == {1: 6}` does not hold | repro: yan test --only task.count_element_freq#ex2\n2 of 3 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.count_element_freq#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2252,
+    "out": 362,
+    "reasoning": 0
+   },
+   "out_bytes": 934
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: count_element_freq. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2719,
+    "out": 362,
+    "reasoning": 0
+   },
+   "out_bytes": 934
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen ex line `count_element_freq((1, 1, (1, 1), 1, (1, 1), 1)) == {1: 6}` is wrong \u2014 the tuple holds 8 ints (4 top-level plus 2 in each of the two nested pairs), so the correct result is `{1: 8}`; the spec cannot be satisfied as accepted.",
+   "tools": [],
+   "usage": {
+    "in": 3151,
+    "out": 86,
+    "reasoning": 0
+   },
+   "out_bytes": 252
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3451,
+    "out": 263,
+    "reasoning": 0
+   },
+   "out_bytes": 648
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3790,
+    "out": 376,
+    "reasoning": 0
+   },
+   "out_bytes": 982
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/512",
+ "tokens": {
+  "body": {
+   "in": 11912,
+   "out": 1186,
+   "reasoning": 0,
+   "out_bytes": 3102
+  },
+  "spec": {
+   "in": 5378,
+   "out": 512,
+   "reasoning": 0,
+   "out_bytes": 1248
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_element_freq(test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int]) -> dict[int, int]:\n    \"\"\"Count how often each int occurs in the mixed nested tuple.\n\n    Top-level ints and the ints inside the nested pairs all count towards\n    the same frequency table. Keys appear in order of first occurrence.\n    \"\"\"\n    ex count_element_freq((4, 5, (4, 5), 6, (7, 8), 9)) == {4: 2, 5: 2, 6: 1, 7: 1, 8: 1, 9: 1}\n    ex count_element_freq((1, 1, (1, 1), 1, (1, 1), 1)) == {1: 6}\n    ex count_element_freq((0, 2, (3, 2), 0, (2, 3), 4)) == {0: 2, 2: 3, 3: 2, 4: 1}\n    flat: list[int] = [\n        test_tuple[0],\n        test_tuple[1],\n        test_tuple[2][0],\n        test_tuple[2][1],\n        test_tuple[3],\n        test_tuple[4][0],\n        test_tuple[4][1],\n        test_tuple[5],\n    ]\n    counts: dict[int, int] = {}\n    for v in flat:\n        counts[v] = (counts.get(v) else 0) + 1\n    return counts\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 807,
+   "out": 590,
+   "reasoning": 0,
+   "out_bytes": 1525
+  },
+  "body": {
+   "in": 1445,
+   "out": 739,
+   "reasoning": 0,
+   "out_bytes": 1962
+  }
+ },
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Integer square root: the largest r >= 0 with r*r <= n.\n\n    Precondition: n >= 0.\n    Postcondition: r*r <= n < (r+1)*(r+1).\n    \"\"\"\n    assert n >= 0, \"precondition: n must be non-negative\"\n    if n == 0:\n        r = 0\n    else:\n        # Initial guess: a power of two strictly greater than the root.\n        x = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            y = (x + n // x) // 2\n            if y >= x:\n                break\n            x = y\n        r = x\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1), \"postcondition: r pins isqrt(n)\"\n    return r\n\n\ndef test_isqrt_zero() -> None:\n    assert isqrt(0) == 0\n\n\ndef test_isqrt_one() -> None:\n    assert isqrt(1) == 1\n\n\ndef test_isqrt_small_perfect_squares() -> None:\n    for r in range(0, 20):\n        assert isqrt(r * r) == r\n\n\ndef test_isqrt_just_below_squares() -> None:\n    for r in range(1, 20):\n        assert isqrt(r * r - 1) == r - 1\n\n\ndef test_isqrt_just_above_squares() -> None:\n    for r in range(0, 20):\n        assert isqrt(r * r + 1) == r if r > 0 else isqrt(1) == 1\n\n\ndef test_isqrt_known_values() -> None:\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(8) == 2\n    assert isqrt(10) == 3\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    assert isqrt(101) == 10\n\n\ndef test_isqrt_postcondition_pins_result() -> None:\n    for n in range(0, 500):\n        r = isqrt(n)\n        assert r >= 0\n        assert r * r <= n < (r + 1) * (r + 1)\n\n\ndef test_isqrt_large_values() -> None:\n    n = 10**30\n    assert isqrt(n) == 10**15\n    assert isqrt(n - 1) == 10**15 - 1\n    assert isqrt(n + 1) == 10**15\n\n\ndef test_isqrt_huge_postcondition() -> None:\n    n = 2**127 - 1\n    r = isqrt(n)\n    assert r * r <= n < (r + 1) * (r + 1)\n\n\ndef test_isqrt_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n    with pytest.raises(AssertionError):\n        isqrt(-100)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 807,
+    "out": 590,
+    "reasoning": 0
+   },
+   "out_bytes": 1525,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1445,
+    "out": 739,
+    "reasoning": 0
+   },
+   "out_bytes": 1962,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Integer square root: the largest r >= 0 with r*r <= n.\n\n    Precondition: n >= 0.\n    Postcondition: r*r <= n < (r+1)*(r+1).\n    \"\"\"\n    assert n >= 0, \"precondition: n must be non-negative\"\n    if n == 0:\n        r = 0\n    else:\n        # Initial guess: a power of two strictly greater than the root.\n        x = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            y = (x + n // x) // 2\n            if y >= x:\n                break\n            x = y\n        r = x\n    assert r >= 0 and r * r <= n < (r + 1) * (r + 1), \"postcondition: r pins isqrt(n)\"\n    return r\n\n\ndef test_isqrt_zero() -> None:\n    assert isqrt(0) == 0\n\n\ndef test_isqrt_one() -> None:\n    assert isqrt(1) == 1\n\n\ndef test_isqrt_small_perfect_squares() -> None:\n    for r in range(0, 20):\n        assert isqrt(r * r) == r\n\n\ndef test_isqrt_just_below_squares() -> None:\n    for r in range(1, 20):\n        assert isqrt(r * r - 1) == r - 1\n\n\ndef test_isqrt_just_above_squares() -> None:\n    for r in range(0, 20):\n        assert isqrt(r * r + 1) == r if r > 0 else isqrt(1) == 1\n\n\ndef test_isqrt_known_values() -> None:\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(8) == 2\n    assert isqrt(10) == 3\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    assert isqrt(101) == 10\n\n\ndef test_isqrt_postcondition_pins_result() -> None:\n    for n in range(0, 500):\n        r = isqrt(n)\n        assert r >= 0\n        assert r * r <= n < (r + 1) * (r + 1)\n\n\ndef test_isqrt_large_values() -> None:\n    n = 10**30\n    assert isqrt(n) == 10**15\n    assert isqrt(n - 1) == 10**15 - 1\n    assert isqrt(n + 1) == 10**15\n\n\ndef test_isqrt_huge_postcondition() -> None:\n    n = 2**127 - 1\n    r = isqrt(n)\n    assert r * r <= n < (r + 1) * (r + 1)\n\n\ndef test_isqrt_negative_raises() -> None:\n    import pytest\n\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n    with pytest.raises(AssertionError):\n        isqrt(-100)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

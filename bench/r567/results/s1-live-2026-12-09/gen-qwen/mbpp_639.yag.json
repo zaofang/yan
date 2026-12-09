@@ -1,0 +1,127 @@
+{
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum of the character counts of the names that do not start with a lowercase letter.\"\"\"\n    ex sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    ex sample_nam([\"abc\", \"Abc\", \"aBC\"]) == 3\n    ex sample_nam([]) == 0\n    ex sample_nam([\"\", \"Bob\"]) == 3\n    total = 0\n    for name in sample_names:\n        first = \"\"\n        for c in name.chars():\n            first = c\n            break\n        if first != \"\" and first.islower():\n            continue\n        total += name.char_count()\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1920,
+    "out": 122,
+    "reasoning": 0
+   },
+   "out_bytes": 352
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpj6a68msp/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpj6a68msp/work/task.yag:9:30 sample_nam: `get` `iter[char]` has no method `get`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2118,
+    "out": 172,
+    "reasoning": 0
+   },
+   "out_bytes": 549
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2396,
+    "out": 180,
+    "reasoning": 0
+   },
+   "out_bytes": 595
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/639",
+ "tokens": {
+  "body": {
+   "in": 4514,
+   "out": 352,
+   "reasoning": 0,
+   "out_bytes": 1144
+  },
+  "spec": {
+   "in": 1920,
+   "out": 122,
+   "reasoning": 0,
+   "out_bytes": 352
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpj6a68msp/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpj6a68msp/work/task.yag:9:30 sample_nam: `get` `iter[char]` has no method `get`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum of the character counts of the names that do not start with a lowercase letter.\"\"\"\n    ex sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    ex sample_nam([\"abc\", \"Abc\", \"aBC\"]) == 3\n    ex sample_nam([]) == 0\n    ex sample_nam([\"\", \"Bob\"]) == 3\n    total = 0\n    for name in sample_names:\n        first = name.chars().get(0) else \"\"\n        if first != \"\" and first.islower():\n            continue\n        total += name.char_count()\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:9:30 sample_nam: `get` `iter[char]` has no method `get` | maybe: get -> next\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

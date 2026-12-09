@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 247,
+   "reasoning": 0,
+   "out_bytes": 836
+  },
+  "body": {
+   "in": 1061,
+   "out": 260,
+   "reasoning": 0,
+   "out_bytes": 866
+  }
+ },
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the binary representation of x has an even number of 1s.\"\"\"\n    return bin(x).count(\"1\") % 2 == 0\n\n\ndef test_check_even_parity() -> None:\n    assert check_even_parity(0) is True\n    assert check_even_parity(1) is False\n    assert check_even_parity(2) is False\n    assert check_even_parity(3) is True\n    assert check_even_parity(4) is False\n    assert check_even_parity(5) is True\n    assert check_even_parity(6) is True\n    assert check_even_parity(7) is False\n    assert check_even_parity(8) is False\n    assert check_even_parity(9) is True\n    assert check_even_parity(10) is True\n    assert check_even_parity(11) is False\n    assert check_even_parity(12) is True\n    assert check_even_parity(13) is False\n    assert check_even_parity(14) is False\n    assert check_even_parity(15) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 836,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1061,
+    "out": 260,
+    "reasoning": 0
+   },
+   "out_bytes": 866,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/855",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the binary representation of x has an even number of 1s.\"\"\"\n    return bin(x).count(\"1\") % 2 == 0\n\n\ndef test_check_even_parity() -> None:\n    assert check_even_parity(0) is True\n    assert check_even_parity(1) is False\n    assert check_even_parity(2) is False\n    assert check_even_parity(3) is True\n    assert check_even_parity(4) is False\n    assert check_even_parity(5) is True\n    assert check_even_parity(6) is True\n    assert check_even_parity(7) is False\n    assert check_even_parity(8) is False\n    assert check_even_parity(9) is True\n    assert check_even_parity(10) is True\n    assert check_even_parity(11) is False\n    assert check_even_parity(12) is True\n    assert check_even_parity(13) is False\n    assert check_even_parity(14) is False\n    assert check_even_parity(15) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

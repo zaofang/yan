@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 773,
+   "out": 277,
+   "reasoning": 0,
+   "out_bytes": 834
+  },
+  "body": {
+   "in": 1108,
+   "out": 284,
+   "reasoning": 0,
+   "out_bytes": 856
+  }
+ },
+ "final": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return a deterministic element of a non-empty list based on the seed.\"\"\"\n    return xs[seed % len(xs)]\n\n\ndef test_pick_same_seed_same_element() -> None:\n    xs = [10, 20, 30, 40]\n    assert pick(xs, 42) == pick(xs, 42)\n\n\ndef test_pick_returns_element_from_list() -> None:\n    xs = [10, 20, 30, 40]\n    for seed in range(100):\n        assert pick(xs, seed) in xs\n\n\ndef test_pick_single_element_list() -> None:\n    assert pick([7], 0) == 7\n    assert pick([7], 123) == 7\n    assert pick([7], -5) == 7\n\n\ndef test_pick_negative_seed() -> None:\n    xs = [1, 2, 3]\n    assert pick(xs, -1) in xs\n    assert pick(xs, -1) == pick(xs, -1)\n\n\ndef test_pick_different_seeds_can_cover_list() -> None:\n    xs = [1, 2, 3, 4]\n    results = {pick(xs, seed) for seed in range(100)}\n    assert results == set(xs)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 773,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 834,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1108,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 856,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_pick_seeded",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return a deterministic element of a non-empty list based on the seed.\"\"\"\n    return xs[seed % len(xs)]\n\n\ndef test_pick_same_seed_same_element() -> None:\n    xs = [10, 20, 30, 40]\n    assert pick(xs, 42) == pick(xs, 42)\n\n\ndef test_pick_returns_element_from_list() -> None:\n    xs = [10, 20, 30, 40]\n    for seed in range(100):\n        assert pick(xs, seed) in xs\n\n\ndef test_pick_single_element_list() -> None:\n    assert pick([7], 0) == 7\n    assert pick([7], 123) == 7\n    assert pick([7], -5) == 7\n\n\ndef test_pick_negative_seed() -> None:\n    xs = [1, 2, 3]\n    assert pick(xs, -1) in xs\n    assert pick(xs, -1) == pick(xs, -1)\n\n\ndef test_pick_different_seeds_can_cover_list() -> None:\n    xs = [1, 2, 3, 4]\n    results = {pick(xs, seed) for seed in range(100)}\n    assert results == set(xs)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

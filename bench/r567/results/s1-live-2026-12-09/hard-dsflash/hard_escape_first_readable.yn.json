@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1699,
+   "out": 44,
+   "reasoning": 0,
+   "out_bytes": 138
+  },
+  "body": {
+   "in": 1793,
+   "out": 72,
+   "reasoning": 0,
+   "out_bytes": 236
+  }
+ },
+ "final": "first_readable(names: List[str]) -> str uses fs =\n  pre names.len() >= 0\n  post True\n  ex first_readable([]) == \"\"\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let t = fs.read(name) else continue\n      return t\n  \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1699,
+    "out": 44,
+    "reasoning": 0
+   },
+   "out_bytes": 138,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1793,
+    "out": 72,
+    "reasoning": 0
+   },
+   "out_bytes": 236,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_first_readable",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "first_readable(names: List[str]) -> str uses fs =\n  pre names.len() >= 0\n  post True\n  ex first_readable([]) == \"\"\n  with fs = fs.sub(\"notes\")\n    for name in names\n      let t = fs.read(name) else continue\n      return t\n  \"\"\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

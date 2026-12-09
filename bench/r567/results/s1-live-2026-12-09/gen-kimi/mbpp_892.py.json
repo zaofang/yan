@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 640
+  },
+  "body": {
+   "in": 980,
+   "out": 232,
+   "reasoning": 0,
+   "out_bytes": 909
+  }
+ },
+ "final": "def remove_spaces(text: str) -> str:\n    \"\"\"Return text with runs of multiple spaces reduced to single spaces.\"\"\"\n    out: list[str] = []\n    prev_space = False\n    for ch in text:\n        if ch == \" \":\n            if not prev_space:\n                out.append(ch)\n            prev_space = True\n        else:\n            out.append(ch)\n            prev_space = False\n    return \"\".join(out)\n\n\ndef test_remove_spaces() -> None:\n    assert remove_spaces(\"hello   world\") == \"hello world\"\n    assert remove_spaces(\"a  b    c\") == \"a b c\"\n    assert remove_spaces(\"no extra spaces\") == \"no extra spaces\"\n    assert remove_spaces(\"\") == \"\"\n    assert remove_spaces(\"   \") == \" \"\n    assert remove_spaces(\"  leading and trailing  \") == \" leading and trailing \"\n    assert remove_spaces(\"single\") == \"single\"\n    assert remove_spaces(\"a\\t\\tb\") == \"a\\t\\tb\"\n    assert remove_spaces(\"a\\n\\nb\") == \"a\\n\\nb\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 640,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 980,
+    "out": 232,
+    "reasoning": 0
+   },
+   "out_bytes": 909,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/892",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_spaces(text: str) -> str:\n    \"\"\"Return text with runs of multiple spaces reduced to single spaces.\"\"\"\n    out: list[str] = []\n    prev_space = False\n    for ch in text:\n        if ch == \" \":\n            if not prev_space:\n                out.append(ch)\n            prev_space = True\n        else:\n            out.append(ch)\n            prev_space = False\n    return \"\".join(out)\n\n\ndef test_remove_spaces() -> None:\n    assert remove_spaces(\"hello   world\") == \"hello world\"\n    assert remove_spaces(\"a  b    c\") == \"a b c\"\n    assert remove_spaces(\"no extra spaces\") == \"no extra spaces\"\n    assert remove_spaces(\"\") == \"\"\n    assert remove_spaces(\"   \") == \" \"\n    assert remove_spaces(\"  leading and trailing  \") == \" leading and trailing \"\n    assert remove_spaces(\"single\") == \"single\"\n    assert remove_spaces(\"a\\t\\tb\") == \"a\\t\\tb\"\n    assert remove_spaces(\"a\\n\\nb\") == \"a\\n\\nb\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 749,
+   "out": 1205,
+   "reasoning": 915,
+   "out_bytes": 1059
+  },
+  "body": {
+   "in": 1078,
+   "out": 778,
+   "reasoning": 454,
+   "out_bytes": 1199
+  }
+ },
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the lengths of names that do not start with a lowercase letter.\n\n    Names beginning with a lowercase letter are removed before summing.\n    Every other name \u2014 including ones starting with an uppercase letter,\n    a digit, or a symbol \u2014 contributes its full length.\n    \"\"\"\n    total = 0\n    for name in sample_names:\n        if name and name[0].islower():\n            continue\n        total += len(name)\n    return total\n\n\ndef test_sample_nam_mixed_case() -> None:\n    assert (\n        sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    )\n\n\ndef test_sample_nam_all_uppercase() -> None:\n    assert sample_nam([\"Alice\", \"Bob\"]) == 8\n\n\ndef test_sample_nam_all_lowercase() -> None:\n    assert sample_nam([\"anna\", \"bruce\", \"carol\"]) == 0\n\n\ndef test_sample_nam_empty_list() -> None:\n    assert sample_nam([]) == 0\n\n\ndef test_sample_nam_non_letter_starts_are_kept() -> None:\n    # \"123\" and \"!x\" do not start with a lowercase letter, so they stay.\n    assert sample_nam([\"123\", \"abc\", \"!x\"]) == 5\n\n\ndef test_sample_nam_empty_string_contributes_zero() -> None:\n    assert sample_nam([\"\", \"Amy\"]) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 749,
+    "out": 1205,
+    "reasoning": 915
+   },
+   "out_bytes": 1059,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1078,
+    "out": 778,
+    "reasoning": 454
+   },
+   "out_bytes": 1199,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/639",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the lengths of names that do not start with a lowercase letter.\n\n    Names beginning with a lowercase letter are removed before summing.\n    Every other name \u2014 including ones starting with an uppercase letter,\n    a digit, or a symbol \u2014 contributes its full length.\n    \"\"\"\n    total = 0\n    for name in sample_names:\n        if name and name[0].islower():\n            continue\n        total += len(name)\n    return total\n\n\ndef test_sample_nam_mixed_case() -> None:\n    assert (\n        sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    )\n\n\ndef test_sample_nam_all_uppercase() -> None:\n    assert sample_nam([\"Alice\", \"Bob\"]) == 8\n\n\ndef test_sample_nam_all_lowercase() -> None:\n    assert sample_nam([\"anna\", \"bruce\", \"carol\"]) == 0\n\n\ndef test_sample_nam_empty_list() -> None:\n    assert sample_nam([]) == 0\n\n\ndef test_sample_nam_non_letter_starts_are_kept() -> None:\n    # \"123\" and \"!x\" do not start with a lowercase letter, so they stay.\n    assert sample_nam([\"123\", \"abc\", \"!x\"]) == 5\n\n\ndef test_sample_nam_empty_string_contributes_zero() -> None:\n    assert sample_nam([\"\", \"Amy\"]) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

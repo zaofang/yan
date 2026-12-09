@@ -1,0 +1,95 @@
+{
+ "final": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Check whether all values in list are greater than num.\"\"\"\n    ex greater_specificnum([220, 330, 500], 200) == True\n    ex greater_specificnum([12, 17, 21], 20) == False\n    for value in list:\n        if value <= num:\n            return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1847,
+    "out": 83,
+    "reasoning": 0
+   },
+   "out_bytes": 254
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2016,
+    "out": 101,
+    "reasoning": 0
+   },
+   "out_bytes": 335
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/184",
+ "tokens": {
+  "body": {
+   "in": 2016,
+   "out": 101,
+   "reasoning": 0,
+   "out_bytes": 335
+  },
+  "spec": {
+   "in": 1847,
+   "out": 83,
+   "reasoning": 0,
+   "out_bytes": 254
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Check whether all values in list are greater than num.\"\"\"\n    ex greater_specificnum([220, 330, 500], 200) == True\n    ex greater_specificnum([12, 17, 21], 20) == False\n    for value in list:\n        if value <= num:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 2009,
+   "out": 2950,
+   "reasoning": 2824,
+   "out_bytes": 325
+  },
+  "body": {
+   "in": 4570,
+   "out": 1276,
+   "reasoning": 992,
+   "out_bytes": 716
+  }
+ },
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number, (2**n - 1)**2 - 2.\"\"\"\n    base = (1 << n) - 1\n    return base * base - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(1) == -1\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n    assert get_carol(6) == 3967\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2009,
+    "out": 2950,
+    "reasoning": 2824
+   },
+   "out_bytes": 325,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2180,
+    "out": 434,
+    "reasoning": 294
+   },
+   "out_bytes": 348,
+   "ok": false,
+   "report": "test_task.py:3: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2390,
+    "out": 842,
+    "reasoning": 698
+   },
+   "out_bytes": 368,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number, (2**n - 1)**2 - 2.\"\"\"\n    return (2**n - 1) ** 2 - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(1) == -1\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n    assert get_carol(6) == 3967\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

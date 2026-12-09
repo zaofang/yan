@@ -1,0 +1,95 @@
+{
+ "final": "def square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    ex square(3) == 9\n    ex square(-2) == 4\n    return x * x\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Return the sum of the squares of every element, computing the squares in parallel; the result is independent of thread count.\"\"\"\n    ex sum_squares([]) == 0\n    ex sum_squares([1, 2, 3]) == 14\n    ex sum_squares([-2, 2]) == 8\n    squares = par [square(x) for x in xs]\n    total = 0\n    for value in squares:\n        total += value\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1865,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 405
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2086,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 528
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/det_par_sum",
+ "tokens": {
+  "body": {
+   "in": 2086,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 528
+  },
+  "spec": {
+   "in": 1865,
+   "out": 135,
+   "reasoning": 0,
+   "out_bytes": 405
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "def square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    ex square(3) == 9\n    ex square(-2) == 4\n    return x * x\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Return the sum of the squares of every element, computing the squares in parallel; the result is independent of thread count.\"\"\"\n    ex sum_squares([]) == 0\n    ex sum_squares([1, 2, 3]) == 14\n    ex sum_squares([-2, 2]) == 8\n    squares = par [square(x) for x in xs]\n    total = 0\n    for value in squares:\n        total += value\n    return total\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

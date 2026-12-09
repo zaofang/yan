@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 128,
+   "reasoning": 0,
+   "out_bytes": 358
+  },
+  "body": {
+   "in": 2317,
+   "out": 333,
+   "reasoning": 0,
+   "out_bytes": 861
+  }
+ },
+ "final": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Calculate the wind chill index using the wind speed and temperature.\"\"\"\n    return int(round(13.12 + 0.6215 * t - 11.37 * v**0.16 + 0.3965 * t * v**0.16))\n\n\ndef test_wind_chill() -> None:\n    assert wind_chill(10, 0) == -3\n    assert wind_chill(20, -5) == -12\n    assert wind_chill(30, -10) == -20\n    assert wind_chill(40, -15) == -27\n    assert wind_chill(50, -20) == -35\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 358,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 940,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 428,
+   "ok": false,
+   "report": "test_task.py:3: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)\n\nF\n=================================== FAILURES ===================================\n_______________________________ test_wind_chill ________________________________\n\n    def test_wind_chill() -> None:\n        assert wind_chill(10, 0) == -3\n        assert wind_chill(20, -5) == -12\n        assert wind_chill(30, -10) == -20\n        assert wind_chill(40, -15) == -27\n>       assert wind_chill(50, -20) == -34\nE       assert -35 == -34\nE        +  where -35 = wind_chill(50, -20)\n\ntest_task.py:11: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_wind_chill - assert -35 == -34\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1377,
+    "out": 167,
+    "reasoning": 0
+   },
+   "out_bytes": 433,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/638",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Calculate the wind chill index using the wind speed and temperature.\"\"\"\n    return round(13.12 + 0.6215 * t - 11.37 * v**0.16 + 0.3965 * t * v**0.16)\n\n\ndef test_wind_chill() -> None:\n    assert wind_chill(10, 0) == -3\n    assert wind_chill(20, -5) == -12\n    assert wind_chill(30, -10) == -20\n    assert wind_chill(40, -15) == -27\n    assert wind_chill(50, -20) == -34\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

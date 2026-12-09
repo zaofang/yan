@@ -1,0 +1,95 @@
+{
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the bitwise inversion (~x) of each element in the 6-element tuple.\"\"\"\n    post out[\n        0\n    ] == -test_tup[0] - 1 and out[1] == -test_tup[1] - 1 and out[2] == -test_tup[2] - 1 and out[3] == -test_tup[3] - 1 and out[4] == -test_tup[4] - 1 and out[5] == -test_tup[5] - 1\n    ex inversion_elements((7, 8, 9, 1, 10, 7)) == (-8, -9, -10, -2, -11, -8)\n    ex inversion_elements((2, 4, 5, 6, 1, 7)) == (-3, -5, -6, -7, -2, -8)\n    a, b, c, d, e, f = test_tup\n    return (-a - 1, -b - 1, -c - 1, -d - 1, -e - 1, -f - 1)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 368,
+    "reasoning": 109
+   },
+   "out_bytes": 554
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2378,
+    "out": 1197,
+    "reasoning": 885
+   },
+   "out_bytes": 638
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/205",
+ "tokens": {
+  "body": {
+   "in": 2378,
+   "out": 1197,
+   "reasoning": 885,
+   "out_bytes": 638
+  },
+  "spec": {
+   "in": 2048,
+   "out": 368,
+   "reasoning": 109,
+   "out_bytes": 554
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the bitwise inversion (~x) of each element in the 6-element tuple.\"\"\"\n    post out[0] == -test_tup[0] - 1 and out[1] == -test_tup[1] - 1 and out[2] == -test_tup[2] - 1 and out[3] == -test_tup[3] - 1 and out[4] == -test_tup[4] - 1 and out[5] == -test_tup[5] - 1\n    ex inversion_elements((7, 8, 9, 1, 10, 7)) == (-8, -9, -10, -2, -11, -8)\n    ex inversion_elements((2, 4, 5, 6, 1, 7)) == (-3, -5, -6, -7, -2, -8)\n    a, b, c, d, e, f = test_tup\n    return (-a - 1, -b - 1, -c - 1, -d - 1, -e - 1, -f - 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 1429,
+   "reasoning": 1097,
+   "out_bytes": 1214
+  },
+  "body": {
+   "in": 1106,
+   "out": 777,
+   "reasoning": 417,
+   "out_bytes": 1306
+  }
+ },
+ "final": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Return the largest integer formed by a run of digits in input.\n\n    All maximal runs of digits (regex \"\\\\d+\") are interpreted as base-10\n    integers, and the largest one is returned. If input contains no digits\n    (including the empty string), returns 0.\n    \"\"\"\n    nums = [int(m.group()) for m in re.finditer(r\"\\d+\", input)]\n    return max(nums) if nums else 0\n\n\ndef test_extract_max_mixed_alnum() -> None:\n    assert extract_max(\"100klh564abc365bg\") == 564\n\n\ndef test_extract_max_no_digits() -> None:\n    assert extract_max(\"hello world\") == 0\n\n\ndef test_extract_max_empty() -> None:\n    assert extract_max(\"\") == 0\n\n\ndef test_extract_max_single_run() -> None:\n    assert extract_max(\"abc123def\") == 123\n\n\ndef test_extract_max_separated_by_spaces() -> None:\n    assert extract_max(\"1 22 333\") == 333\n\n\ndef test_extract_max_zero_only() -> None:\n    assert extract_max(\"0\") == 0\n\n\ndef test_extract_max_tied_values() -> None:\n    assert extract_max(\"9abc9\") == 9\n\n\ndef test_extract_max_numeric_not_lexicographic() -> None:\n    # 1000 > 100 numerically, even though \"100\" is a prefix of \"1000\".\n    assert extract_max(\"1000abc100\") == 1000\n\n\ndef test_extract_max_with_punctuation() -> None:\n    assert extract_max(\"v:12,w:34;x=7\") == 34\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 1429,
+    "reasoning": 1097
+   },
+   "out_bytes": 1214,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1106,
+    "out": 777,
+    "reasoning": 417
+   },
+   "out_bytes": 1306,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/832",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Return the largest integer formed by a run of digits in input.\n\n    All maximal runs of digits (regex \"\\\\d+\") are interpreted as base-10\n    integers, and the largest one is returned. If input contains no digits\n    (including the empty string), returns 0.\n    \"\"\"\n    nums = [int(m.group()) for m in re.finditer(r\"\\d+\", input)]\n    return max(nums) if nums else 0\n\n\ndef test_extract_max_mixed_alnum() -> None:\n    assert extract_max(\"100klh564abc365bg\") == 564\n\n\ndef test_extract_max_no_digits() -> None:\n    assert extract_max(\"hello world\") == 0\n\n\ndef test_extract_max_empty() -> None:\n    assert extract_max(\"\") == 0\n\n\ndef test_extract_max_single_run() -> None:\n    assert extract_max(\"abc123def\") == 123\n\n\ndef test_extract_max_separated_by_spaces() -> None:\n    assert extract_max(\"1 22 333\") == 333\n\n\ndef test_extract_max_zero_only() -> None:\n    assert extract_max(\"0\") == 0\n\n\ndef test_extract_max_tied_values() -> None:\n    assert extract_max(\"9abc9\") == 9\n\n\ndef test_extract_max_numeric_not_lexicographic() -> None:\n    # 1000 > 100 numerically, even though \"100\" is a prefix of \"1000\".\n    assert extract_max(\"1000abc100\") == 1000\n\n\ndef test_extract_max_with_punctuation() -> None:\n    assert extract_max(\"v:12,w:34;x=7\") == 34\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

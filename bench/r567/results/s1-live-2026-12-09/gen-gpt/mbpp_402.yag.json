@@ -1,0 +1,127 @@
+{
+ "final": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return the number of ways to choose r items from n distinct items, modulo p. If r > n, return 0.\"\"\"\n    pre n >= 0 and r >= 0 and p > 0\n    post 0 <= out and out < p\n    ex ncr_modp(n=5, r=2, p=7) == 3\n    ex ncr_modp(n=6, r=3, p=8) == 4\n    ex ncr_modp(n=3, r=4, p=5) == 0\n    ex ncr_modp(n=0, r=0, p=1) == 0\n    if r > n or p == 1:\n        return 0\n    k = min(r, n - r)\n    if k == 0:\n        return 1\n    if k == 1:\n        return n % p\n    row = [0 for j in range(k + 1)]\n    row[0] = 1\n    for i in range(n):\n        j = min(k, i + 1)\n        while j > 0:\n            gap = p - row[j - 1]\n            if row[j] >= gap:\n                row[j] = row[j] - gap\n            else:\n                row[j] = row[j] + row[j - 1]\n            j -= 1\n    return row[k]\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1838,
+    "out": 175,
+    "reasoning": 0
+   },
+   "out_bytes": 380
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp28jzujjc/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp28jzujjc/work/task.yag:15:16 ncr_modp: `ways %` `int` does not take a `bigint`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2084,
+    "out": 266,
+    "reasoning": 19
+   },
+   "out_bytes": 574
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2422,
+    "out": 361,
+    "reasoning": 17
+   },
+   "out_bytes": 898
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/402",
+ "tokens": {
+  "body": {
+   "in": 4506,
+   "out": 627,
+   "reasoning": 36,
+   "out_bytes": 1472
+  },
+  "spec": {
+   "in": 1838,
+   "out": 175,
+   "reasoning": 0,
+   "out_bytes": 380
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp28jzujjc/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp28jzujjc/work/task.yag:15:16 ncr_modp: `ways %` `int` does not take a `bigint`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return the number of ways to choose r items from n distinct items, modulo p. If r > n, return 0.\"\"\"\n    pre n >= 0 and r >= 0 and p > 0\n    post 0 <= out and out < p\n    ex ncr_modp(n=5, r=2, p=7) == 3\n    ex ncr_modp(n=6, r=3, p=8) == 4\n    ex ncr_modp(n=3, r=4, p=5) == 0\n    ex ncr_modp(n=0, r=0, p=1) == 0\n    if r > n or p == 1:\n        return 0\n    k = min(r, n - r)\n    ways = bigint(1)\n    for i in range(1, k + 1):\n        ways = (ways * bigint(n - k + i)) // bigint(i)\n    return int(ways % bigint(p))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:15:16 ncr_modp: `ways` `int` does not take a `bigint`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

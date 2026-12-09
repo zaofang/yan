@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 858,
+   "out": 933,
+   "reasoning": 0,
+   "out_bytes": 3020
+  },
+  "body": {
+   "in": 1839,
+   "out": 1121,
+   "reasoning": 0,
+   "out_bytes": 3790
+  }
+ },
+ "final": "\"\"\"Parallel even-check: raise the Bad of the lowest-index bad element.\n\nPhase 1: declarations, signatures, docstrings and tests only.\n\"\"\"\n\nfrom concurrent.futures import Future, ThreadPoolExecutor\nfrom threading import Event\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised for an odd element; carries the offending value.\"\"\"\n\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even, else raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs concurrently in a thread pool.\n\n    Return the elements in their original order when all are even.\n    Otherwise raise the Bad of the lowest-index odd element, no matter\n    which worker thread finishes (or fails) first.  An empty list yields\n    an empty list.  xs is not modified.\n    \"\"\"\n    if not xs:\n        return []\n\n    stop = Event()\n    results: list[int] = []\n\n    def worker(x: int) -> int:\n        if stop.is_set():\n            return x\n        return check(x)\n\n    with ThreadPoolExecutor() as pool:\n        futures: list[Future[int]] = [pool.submit(worker, x) for x in xs]\n        first_bad: Bad | None = None\n        for i, future in enumerate(futures):\n            try:\n                value = future.result()\n            except Bad as exc:\n                first_bad = exc\n                stop.set()\n                break\n            results.append(value)\n        if first_bad is not None:\n            for pending in futures:\n                pending.cancel()\n            raise first_bad\n    return results\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_single() -> None:\n    assert all_even([4]) == [4]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    xs = [8, 2, 6, 2, 0, -4]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    all_even(xs)\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_returns_new_list() -> None:\n    xs = [2, 4]\n    out = all_even(xs)\n    assert out == xs\n    assert out is not xs\n\n\ndef test_all_even_raises_bad() -> None:\n    with pytest.raises(Bad) as info:\n        all_even([2, 3, 4])\n    assert info.value.n == 3\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    xs = [2, 7, 4, 9, 6, 11]\n    with pytest.raises(Bad) as info:\n        all_even(xs)\n    assert info.value.n == 7\n\n\ndef test_all_even_first_element_bad() -> None:\n    with pytest.raises(Bad) as info:\n        all_even([1, 3, 5])\n    assert info.value.n == 1\n\n\ndef test_all_even_last_element_bad() -> None:\n    with pytest.raises(Bad) as info:\n        all_even([2, 4, 6, 8, 5])\n    assert info.value.n == 5\n\n\ndef test_all_even_many_elements() -> None:\n    xs = [2 * i for i in range(200)]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_many_elements_one_bad() -> None:\n    xs = [2 * i for i in range(200)]\n    xs[137] = 273\n    with pytest.raises(Bad) as info:\n        all_even(xs)\n    assert info.value.n == 273\n\n\ndef test_all_even_repeated_calls_are_independent() -> None:\n    assert all_even([2, 4]) == [2, 4]\n    with pytest.raises(Bad) as info:\n        all_even([5, 2])\n    assert info.value.n == 5\n    assert all_even([6, 8]) == [6, 8]\n\n\ndef test_all_even_slow_early_bad_beats_fast_late_bad(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    \"\"\"A late index finishing first must not decide which Bad is raised.\"\"\"\n    import time\n\n    def slow_check(x: int) -> int:\n        if x == 3:\n            time.sleep(0.2)\n            raise Bad(x)\n        if x == 5:\n            raise Bad(x)\n        return x\n\n    monkeypatch.setitem(globals(), \"check\", slow_check)\n    with pytest.raises(Bad) as info:\n        all_even([3, 5])\n    assert info.value.n == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 858,
+    "out": 933,
+    "reasoning": 0
+   },
+   "out_bytes": 3020,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1839,
+    "out": 1121,
+    "reasoning": 0
+   },
+   "out_bytes": 3790,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "\"\"\"Parallel even-check: raise the Bad of the lowest-index bad element.\n\nPhase 1: declarations, signatures, docstrings and tests only.\n\"\"\"\n\nfrom concurrent.futures import Future, ThreadPoolExecutor\nfrom threading import Event\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised for an odd element; carries the offending value.\"\"\"\n\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when it is even, else raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element of xs concurrently in a thread pool.\n\n    Return the elements in their original order when all are even.\n    Otherwise raise the Bad of the lowest-index odd element, no matter\n    which worker thread finishes (or fails) first.  An empty list yields\n    an empty list.  xs is not modified.\n    \"\"\"\n    if not xs:\n        return []\n\n    stop = Event()\n    results: list[int] = []\n\n    def worker(x: int) -> int:\n        if stop.is_set():\n            return x\n        return check(x)\n\n    with ThreadPoolExecutor() as pool:\n        futures: list[Future[int]] = [pool.submit(worker, x) for x in xs]\n        first_bad: Bad | None = None\n        for i, future in enumerate(futures):\n            try:\n                value = future.result()\n            except Bad as exc:\n                first_bad = exc\n                stop.set()\n                break\n            results.append(value)\n        if first_bad is not None:\n            for pending in futures:\n                pending.cancel()\n            raise first_bad\n    return results\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_single() -> None:\n    assert all_even([4]) == [4]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    xs = [8, 2, 6, 2, 0, -4]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    all_even(xs)\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_returns_new_list() -> None:\n    xs = [2, 4]\n    out = all_even(xs)\n    assert out == xs\n    assert out is not xs\n\n\ndef test_all_even_raises_bad() -> None:\n    with pytest.raises(Bad) as info:\n        all_even([2, 3, 4])\n    assert info.value.n == 3\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    xs = [2, 7, 4, 9, 6, 11]\n    with pytest.raises(Bad) as info:\n        all_even(xs)\n    assert info.value.n == 7\n\n\ndef test_all_even_first_element_bad() -> None:\n    with pytest.raises(Bad) as info:\n        all_even([1, 3, 5])\n    assert info.value.n == 1\n\n\ndef test_all_even_last_element_bad() -> None:\n    with pytest.raises(Bad) as info:\n        all_even([2, 4, 6, 8, 5])\n    assert info.value.n == 5\n\n\ndef test_all_even_many_elements() -> None:\n    xs = [2 * i for i in range(200)]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_many_elements_one_bad() -> None:\n    xs = [2 * i for i in range(200)]\n    xs[137] = 273\n    with pytest.raises(Bad) as info:\n        all_even(xs)\n    assert info.value.n == 273\n\n\ndef test_all_even_repeated_calls_are_independent() -> None:\n    assert all_even([2, 4]) == [2, 4]\n    with pytest.raises(Bad) as info:\n        all_even([5, 2])\n    assert info.value.n == 5\n    assert all_even([6, 8]) == [6, 8]\n\n\ndef test_all_even_slow_early_bad_beats_fast_late_bad(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    \"\"\"A late index finishing first must not decide which Bad is raised.\"\"\"\n    import time\n\n    def slow_check(x: int) -> int:\n        if x == 3:\n            time.sleep(0.2)\n            raise Bad(x)\n        if x == 5:\n            raise Bad(x)\n        return x\n\n    monkeypatch.setitem(globals(), \"check\", slow_check)\n    with pytest.raises(Bad) as info:\n        all_even([3, 5])\n    assert info.value.n == 3\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

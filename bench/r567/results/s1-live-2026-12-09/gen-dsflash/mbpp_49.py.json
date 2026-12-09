@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 761,
+   "out": 201,
+   "reasoning": 0,
+   "out_bytes": 554
+  },
+  "body": {
+   "in": 1002,
+   "out": 230,
+   "reasoning": 0,
+   "out_bytes": 662
+  }
+ },
+ "final": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Return the n-th element (0-based) of each non-empty sublist in nums.\"\"\"\n    out: list[int] = []\n    for row in nums:\n        if len(row) > n:\n            out.append(row[n])\n    return out\n\n\ndef test_specified_element() -> None:\n    assert specified_element([[1, 2, 3], [4, 5, 6]], 0) == [1, 4]\n    assert specified_element([[1, 2, 3], [4, 5, 6]], 1) == [2, 5]\n    assert specified_element([[1, 2, 3], [4, 5, 6]], 2) == [3, 6]\n    assert specified_element([], 0) == []\n    assert specified_element([[], [1, 2]], 0) == [1]\n    assert specified_element([[1], [2, 3]], 1) == [3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 761,
+    "out": 201,
+    "reasoning": 0
+   },
+   "out_bytes": 554,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1002,
+    "out": 230,
+    "reasoning": 0
+   },
+   "out_bytes": 662,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/49",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Return the n-th element (0-based) of each non-empty sublist in nums.\"\"\"\n    out: list[int] = []\n    for row in nums:\n        if len(row) > n:\n            out.append(row[n])\n    return out\n\n\ndef test_specified_element() -> None:\n    assert specified_element([[1, 2, 3], [4, 5, 6]], 0) == [1, 4]\n    assert specified_element([[1, 2, 3], [4, 5, 6]], 1) == [2, 5]\n    assert specified_element([[1, 2, 3], [4, 5, 6]], 2) == [3, 6]\n    assert specified_element([], 0) == []\n    assert specified_element([[], [1, 2]], 0) == [1]\n    assert specified_element([[1], [2, 3]], 1) == [3]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 763,
+   "out": 286,
+   "reasoning": 0,
+   "out_bytes": 821
+  },
+  "body": {
+   "in": 5046,
+   "out": 1080,
+   "reasoning": 0,
+   "out_bytes": 3096
+  }
+ },
+ "final": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum path sum from the top to the bottom of a right triangle.\n\n    The triangle has ``n`` rows, where row ``i`` contains ``i + 1`` numbers.\n    A path starts at ``tri[0][0]`` and moves to an adjacent number in the row\n    below, either directly below or diagonally to the right.\n    \"\"\"\n    if n == 0:\n        return 0\n    sums = tri[n - 1][:n]\n    for row in range(n - 2, -1, -1):\n        for col in range(row + 1):\n            sums[col] = tri[row][col] + max(sums[col], sums[col + 1])\n    return sums[0]\n\n\ndef test_max_sum_small_triangle() -> None:\n    tri = [[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_max_sum_single_row() -> None:\n    assert max_sum([[5]], 1) == 5\n\n\ndef test_max_sum_negative_numbers() -> None:\n    tri = [[-1], [-2, -3], [-4, -5, -6]]\n    assert max_sum(tri, 3) == -7\n\n\ndef test_max_sum_chooses_best_path() -> None:\n    tri = [[1], [2, 100], [3, 4, 5]]\n    assert max_sum(tri, 3) == 106\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 286,
+    "reasoning": 0
+   },
+   "out_bytes": 821,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1107,
+    "out": 360,
+    "reasoning": 0
+   },
+   "out_bytes": 1032,
+   "ok": false,
+   "report": "..F\n=================================== FAILURES ===================================\n________________________ test_max_sum_negative_numbers _________________________\n\n    def test_max_sum_negative_numbers() -> None:\n        tri = [[-1], [-2, -3], [-4, -5, -6]]\n>       assert max_sum(tri, 3) == -8\nE       assert -7 == -8\nE        +  where -7 = max_sum([[-1], [-2, -3], [-4, -5, -6]], 3)\n\ntest_task.py:28: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_max_sum_negative_numbers - assert -7 == -8\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1680,
+    "out": 360,
+    "reasoning": 0
+   },
+   "out_bytes": 1032,
+   "ok": false,
+   "report": "...F\n=================================== FAILURES ===================================\n________________________ test_max_sum_chooses_best_path ________________________\n\n    def test_max_sum_chooses_best_path() -> None:\n        tri = [[1], [2, 100], [3, 4, 5]]\n>       assert max_sum(tri, 3) == 105\nE       assert 106 == 105\nE        +  where 106 = max_sum([[1], [2, 100], [3, 4, 5]], 3)\n\ntest_task.py:33: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_max_sum_chooses_best_path - assert 106 == 105\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 3 passed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2259,
+    "out": 360,
+    "reasoning": 0
+   },
+   "out_bytes": 1032,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/231",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum path sum from the top to the bottom of a right triangle.\n\n    The triangle has ``n`` rows, where row ``i`` contains ``i + 1`` numbers.\n    A path starts at ``tri[0][0]`` and moves to an adjacent number in the row\n    below, either directly below or diagonally to the right.\n    \"\"\"\n    if n == 0:\n        return 0\n    sums = tri[n - 1][:n]\n    for row in range(n - 2, -1, -1):\n        for col in range(row + 1):\n            sums[col] = tri[row][col] + max(sums[col], sums[col + 1])\n    return sums[0]\n\n\ndef test_max_sum_small_triangle() -> None:\n    tri = [[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_max_sum_single_row() -> None:\n    assert max_sum([[5]], 1) == 5\n\n\ndef test_max_sum_negative_numbers() -> None:\n    tri = [[-1], [-2, -3], [-4, -5, -6]]\n    assert max_sum(tri, 3) == -8\n\n\ndef test_max_sum_chooses_best_path() -> None:\n    tri = [[1], [2, 100], [3, 4, 5]]\n    assert max_sum(tri, 3) == 105\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

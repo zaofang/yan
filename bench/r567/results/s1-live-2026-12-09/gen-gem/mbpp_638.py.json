@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 860,
+   "out": 537,
+   "reasoning": 418,
+   "out_bytes": 312
+  },
+  "body": {
+   "in": 1022,
+   "out": 1308,
+   "reasoning": 1122,
+   "out_bytes": 426
+  }
+ },
+ "final": "import math\n\n\ndef wind_chill(v: int, t: int) -> int:\n    \"\"\"Calculate the rounded wind chill index for wind speed v (km/h) and temperature t (\u00b0C).\"\"\"\n    v_pow = math.pow(v, 0.16)\n    index = 13.12 + 0.6215 * t - 11.37 * v_pow + 0.3965 * t * v_pow\n    return round(index)\n\n\ndef test_wind_chill() -> None:\n    assert wind_chill(120, 35) == 40\n    assert wind_chill(40, 20) == 19\n    assert wind_chill(10, 8) == 6\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 860,
+    "out": 537,
+    "reasoning": 418
+   },
+   "out_bytes": 312,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1022,
+    "out": 1308,
+    "reasoning": 1122
+   },
+   "out_bytes": 426,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/638",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef wind_chill(v: int, t: int) -> int:\n    \"\"\"Calculate the rounded wind chill index for wind speed v (km/h) and temperature t (\u00b0C).\"\"\"\n    v_pow = math.pow(v, 0.16)\n    index = 13.12 + 0.6215 * t - 11.37 * v_pow + 0.3965 * t * v_pow\n    return round(index)\n\n\ndef test_wind_chill() -> None:\n    assert wind_chill(120, 35) == 40\n    assert wind_chill(40, 20) == 19\n    assert wind_chill(10, 8) == 6\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

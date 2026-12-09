@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 882,
+   "out": 328,
+   "reasoning": 0,
+   "out_bytes": 616
+  },
+  "body": {
+   "in": 1253,
+   "out": 351,
+   "reasoning": 0,
+   "out_bytes": 674
+  }
+ },
+ "final": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return numbers from nums that are divisible by m or n using a lambda function.\"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums() -> None:\n    assert div_of_nums([19, 65, 57, 39, 152, 639, 121, 44, 90, 190], 19, 13) == [\n        19,\n        65,\n        57,\n        39,\n        152,\n        190,\n    ]\n    assert div_of_nums([1, 2, 3, 5, 7, 8, 10], 2, 5) == [2, 5, 8, 10]\n    assert div_of_nums([10, 15, 14, 13, 18, 12, 20], 10, 5) == [10, 15, 20]\n    assert div_of_nums([], 3, 5) == []\n    assert div_of_nums([0, -6, 7, -10], 3, 5) == [0, -6, -10]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 882,
+    "out": 328,
+    "reasoning": 0
+   },
+   "out_bytes": 616,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1253,
+    "out": 351,
+    "reasoning": 0
+   },
+   "out_bytes": 674,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/817",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return numbers from nums that are divisible by m or n using a lambda function.\"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums() -> None:\n    assert div_of_nums([19, 65, 57, 39, 152, 639, 121, 44, 90, 190], 19, 13) == [\n        19,\n        65,\n        57,\n        39,\n        152,\n        190,\n    ]\n    assert div_of_nums([1, 2, 3, 5, 7, 8, 10], 2, 5) == [2, 5, 8, 10]\n    assert div_of_nums([10, 15, 14, 13, 18, 12, 20], 10, 5) == [10, 15, 20]\n    assert div_of_nums([], 3, 5) == []\n    assert div_of_nums([0, -6, 7, -10], 3, 5) == [0, -6, -10]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,104 @@
+{
+ "status": "green",
+ "rounds_to_green": 4,
+ "tokens": {
+  "spec": {
+   "in": 790,
+   "out": 181,
+   "reasoning": 0,
+   "out_bytes": 530
+  },
+  "body": {
+   "in": 6903,
+   "out": 1088,
+   "reasoning": 0,
+   "out_bytes": 3245
+  }
+ },
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters which have vowels as their neighbors.\"\"\"\n    vowels = set(\"aeiouAEIOU\")\n    count = 0\n    for i in range(len(test_str)):\n        left_vowel = i > 0 and test_str[i - 1] in vowels\n        right_vowel = i < len(test_str) - 1 and test_str[i + 1] in vowels\n        if left_vowel or right_vowel:\n            count += 1\n    return count\n\n\ndef test_count_vowels() -> None:\n    assert count_vowels(\"apple\") == 2\n    assert count_vowels(\"banana\") == 3\n    assert count_vowels(\"rhythm\") == 0\n    assert count_vowels(\"aeiou\") == 5\n    assert count_vowels(\"a\") == 0\n    assert count_vowels(\"\") == 0\n    assert count_vowels(\"xyz\") == 0\n    assert count_vowels(\"bAcEdIf\") == 4\n    assert count_vowels(\"a b\") == 1\n    assert count_vowels(\"a!b\") == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 790,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 530,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1019,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 812,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n______________________________ test_count_vowels _______________________________\n\n    def test_count_vowels() -> None:\n>       assert count_vowels(\"apple\") == 2\nE       AssertionError: assert 0 == 2\nE        +  where 0 = count_vowels('apple')\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_count_vowels - AssertionError: assert 0 == 2\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.06s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1460,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 811,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n______________________________ test_count_vowels _______________________________\n\n    def test_count_vowels() -> None:\n        assert count_vowels(\"apple\") == 2\n        assert count_vowels(\"banana\") == 3\n        assert count_vowels(\"rhythm\") == 0\n>       assert count_vowels(\"aeiou\") == 3\nE       AssertionError: assert 5 == 3\nE        +  where 5 = count_vowels('aeiou')\n\ntest_task.py:17: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_count_vowels - AssertionError: assert 5 == 3\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1943,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 811,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n______________________________ test_count_vowels _______________________________\n\n    def test_count_vowels() -> None:\n        assert count_vowels(\"apple\") == 2\n        assert count_vowels(\"banana\") == 3\n        assert count_vowels(\"rhythm\") == 0\n        assert count_vowels(\"aeiou\") == 5\n        assert count_vowels(\"a\") == 0\n        assert count_vowels(\"\") == 0\n        assert count_vowels(\"xyz\") == 0\n>       assert count_vowels(\"bAcEdIf\") == 3\nE       AssertionError: assert 4 == 3\nE        +  where 4 = count_vowels('bAcEdIf')\n\ntest_task.py:21: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_count_vowels - AssertionError: assert 4 == 3\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 2481,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 811,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/776",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters which have vowels as their neighbors.\"\"\"\n    vowels = set(\"aeiouAEIOU\")\n    count = 0\n    for i in range(len(test_str)):\n        left_vowel = i > 0 and test_str[i - 1] in vowels\n        right_vowel = i < len(test_str) - 1 and test_str[i + 1] in vowels\n        if left_vowel and right_vowel:\n            count += 1\n    return count\n\n\ndef test_count_vowels() -> None:\n    assert count_vowels(\"apple\") == 2\n    assert count_vowels(\"banana\") == 3\n    assert count_vowels(\"rhythm\") == 0\n    assert count_vowels(\"aeiou\") == 3\n    assert count_vowels(\"a\") == 0\n    assert count_vowels(\"\") == 0\n    assert count_vowels(\"xyz\") == 0\n    assert count_vowels(\"bAcEdIf\") == 3\n    assert count_vowels(\"a b\") == 1\n    assert count_vowels(\"a!b\") == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

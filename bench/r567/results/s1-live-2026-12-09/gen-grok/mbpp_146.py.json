@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 1498,
+   "reasoning": 1381,
+   "out_bytes": 379
+  },
+  "body": {
+   "in": 2177,
+   "out": 301,
+   "reasoning": 173,
+   "out_bytes": 408
+  }
+ },
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII code points of every character in str1.\"\"\"\n    return sum(ord(c) for c in str1)\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"\") == 0\n    assert ascii_value_string(\"A\") == 65\n    assert ascii_value_string(\"abc\") == 294\n    assert ascii_value_string(\" \") == 32\n    assert ascii_value_string(\"Ab\") == 163\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 1498,
+    "reasoning": 1381
+   },
+   "out_bytes": 379,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2177,
+    "out": 301,
+    "reasoning": 173
+   },
+   "out_bytes": 408,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/146",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII code points of every character in str1.\"\"\"\n    return sum(ord(c) for c in str1)\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"\") == 0\n    assert ascii_value_string(\"A\") == 65\n    assert ascii_value_string(\"abc\") == 294\n    assert ascii_value_string(\" \") == 32\n    assert ascii_value_string(\"Ab\") == 163\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

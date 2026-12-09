@@ -1,0 +1,99 @@
+{
+ "final": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"For each space-separated group of nested parentheses, return its maximum nesting depth.\"\"\"\n    ex parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    ex parse_nested_parens(\"()\") == [1]\n    ex parse_nested_parens(\"\") == []\n    out: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        best = 0\n        for ch in group.chars():\n            if ch == \"(\":\n                depth += 1\n                if depth > best:\n                    best = depth\n            elif ch == \")\":\n                depth -= 1\n        out.append(best)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N03",
+      "N03",
+      "N03"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1931,
+    "out": 103,
+    "reasoning": 0
+   },
+   "out_bytes": 324
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2103,
+    "out": 183,
+    "reasoning": 0
+   },
+   "out_bytes": 661
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/6",
+ "tokens": {
+  "body": {
+   "in": 2103,
+   "out": 183,
+   "reasoning": 0,
+   "out_bytes": 661
+  },
+  "spec": {
+   "in": 1931,
+   "out": 103,
+   "reasoning": 0,
+   "out_bytes": 324
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"For each space-separated group of nested parentheses, return its maximum nesting depth.\"\"\"\n    ex parse_nested_parens('(()()) ((())) () ((())()())') == [2, 3, 1, 3]\n    ex parse_nested_parens('()') == [1]\n    ex parse_nested_parens('') == []\n    out: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        best = 0\n        for ch in group.chars():\n            if ch == \"(\":\n                depth += 1\n                if depth > best:\n                    best = depth\n            elif ch == \")\":\n                depth -= 1\n        out.append(best)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

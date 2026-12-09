@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 781,
+   "out": 272,
+   "reasoning": 0,
+   "out_bytes": 748
+  },
+  "body": {
+   "in": 1101,
+   "out": 280,
+   "reasoning": 0,
+   "out_bytes": 763
+  }
+ },
+ "final": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular (pronic) number, n * (n + 1), for n >= 0.\"\"\"\n    return n * (n + 1)\n\n\ndef test_first_rectangular_numbers() -> None:\n    assert [find_rect_num(i) for i in range(6)] == [0, 2, 6, 12, 20, 30]\n\n\ndef test_larger_index() -> None:\n    assert find_rect_num(10) == 110\n    assert find_rect_num(100) == 10100\n\n\ndef test_zero() -> None:\n    assert find_rect_num(0) == 0\n\n\ndef test_matches_formula() -> None:\n    for n in range(50):\n        assert find_rect_num(n) == n * (n + 1)\n\n\ndef test_differences_are_even() -> None:\n    values = [find_rect_num(i) for i in range(1, 20)]\n    assert [b - a for a, b in zip(values, values[1:], strict=False)] == [\n        2 * i for i in range(2, 20)\n    ]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 781,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 748,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1101,
+    "out": 280,
+    "reasoning": 0
+   },
+   "out_bytes": 763,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/35",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular (pronic) number, n * (n + 1), for n >= 0.\"\"\"\n    return n * (n + 1)\n\n\ndef test_first_rectangular_numbers() -> None:\n    assert [find_rect_num(i) for i in range(6)] == [0, 2, 6, 12, 20, 30]\n\n\ndef test_larger_index() -> None:\n    assert find_rect_num(10) == 110\n    assert find_rect_num(100) == 10100\n\n\ndef test_zero() -> None:\n    assert find_rect_num(0) == 0\n\n\ndef test_matches_formula() -> None:\n    for n in range(50):\n        assert find_rect_num(n) == n * (n + 1)\n\n\ndef test_differences_are_even() -> None:\n    values = [find_rect_num(i) for i in range(1, 20)]\n    assert [b - a for a, b in zip(values, values[1:], strict=False)] == [\n        2 * i for i in range(2, 20)\n    ]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

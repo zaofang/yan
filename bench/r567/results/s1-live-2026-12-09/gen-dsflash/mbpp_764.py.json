@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 128,
+   "reasoning": 0,
+   "out_bytes": 373
+  },
+  "body": {
+   "in": 918,
+   "out": 140,
+   "reasoning": 0,
+   "out_bytes": 411
+  }
+ },
+ "final": "def number_ctr(s: str) -> int:\n    \"\"\"Return the count of numeric digit characters in s.\"\"\"\n    return sum(1 for ch in s if ch.isdigit())\n\n\ndef test_number_ctr() -> None:\n    assert number_ctr(\"abc123\") == 3\n    assert number_ctr(\"\") == 0\n    assert number_ctr(\"no digits here\") == 0\n    assert number_ctr(\"0\") == 1\n    assert number_ctr(\"a1b2c3d4e5\") == 5\n    assert number_ctr(\"2024-06-15\") == 8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 373,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 918,
+    "out": 140,
+    "reasoning": 0
+   },
+   "out_bytes": 411,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/764",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def number_ctr(s: str) -> int:\n    \"\"\"Return the count of numeric digit characters in s.\"\"\"\n    return sum(1 for ch in s if ch.isdigit())\n\n\ndef test_number_ctr() -> None:\n    assert number_ctr(\"abc123\") == 3\n    assert number_ctr(\"\") == 0\n    assert number_ctr(\"no digits here\") == 0\n    assert number_ctr(\"0\") == 1\n    assert number_ctr(\"a1b2c3d4e5\") == 5\n    assert number_ctr(\"2024-06-15\") == 8\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

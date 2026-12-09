@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 730,
+   "out": 1035,
+   "reasoning": 766,
+   "out_bytes": 1056
+  },
+  "body": {
+   "in": 1038,
+   "out": 697,
+   "reasoning": 417,
+   "out_bytes": 1095
+  }
+ },
+ "final": "import re\n\n\ndef remove_spaces(text: str) -> str:\n    \"\"\"Collapse each run of consecutive spaces into a single space.\n\n    Single spaces are left unchanged, and other whitespace characters\n    (tabs, newlines) are not affected. Leading or trailing runs of\n    spaces collapse to one space but are not stripped.\n    \"\"\"\n    return re.sub(\" +\", \" \", text)\n\n\ndef test_remove_spaces_collapses_runs() -> None:\n    assert remove_spaces(\"a  b\") == \"a b\"\n    assert remove_spaces(\"hello   world\") == \"hello world\"\n    assert remove_spaces(\"x     y  z\") == \"x y z\"\n\n\ndef test_remove_spaces_keeps_single_spaces() -> None:\n    assert remove_spaces(\"one two three\") == \"one two three\"\n\n\ndef test_remove_spaces_no_spaces() -> None:\n    assert remove_spaces(\"no-spaces\") == \"no-spaces\"\n    assert remove_spaces(\"\") == \"\"\n\n\ndef test_remove_spaces_leaves_other_whitespace() -> None:\n    assert remove_spaces(\"a\\t\\tb\") == \"a\\t\\tb\"\n    assert remove_spaces(\"a \\n b\") == \"a \\n b\"\n\n\ndef test_remove_spaces_edges() -> None:\n    assert remove_spaces(\"  a\") == \" a\"\n    assert remove_spaces(\"a  \") == \"a \"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 1035,
+    "reasoning": 766
+   },
+   "out_bytes": 1056,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1038,
+    "out": 697,
+    "reasoning": 417
+   },
+   "out_bytes": 1095,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/892",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef remove_spaces(text: str) -> str:\n    \"\"\"Collapse each run of consecutive spaces into a single space.\n\n    Single spaces are left unchanged, and other whitespace characters\n    (tabs, newlines) are not affected. Leading or trailing runs of\n    spaces collapse to one space but are not stripped.\n    \"\"\"\n    return re.sub(\" +\", \" \", text)\n\n\ndef test_remove_spaces_collapses_runs() -> None:\n    assert remove_spaces(\"a  b\") == \"a b\"\n    assert remove_spaces(\"hello   world\") == \"hello world\"\n    assert remove_spaces(\"x     y  z\") == \"x y z\"\n\n\ndef test_remove_spaces_keeps_single_spaces() -> None:\n    assert remove_spaces(\"one two three\") == \"one two three\"\n\n\ndef test_remove_spaces_no_spaces() -> None:\n    assert remove_spaces(\"no-spaces\") == \"no-spaces\"\n    assert remove_spaces(\"\") == \"\"\n\n\ndef test_remove_spaces_leaves_other_whitespace() -> None:\n    assert remove_spaces(\"a\\t\\tb\") == \"a\\t\\tb\"\n    assert remove_spaces(\"a \\n b\") == \"a \\n b\"\n\n\ndef test_remove_spaces_edges() -> None:\n    assert remove_spaces(\"  a\") == \" a\"\n    assert remove_spaces(\"a  \") == \"a \"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

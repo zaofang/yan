@@ -1,0 +1,98 @@
+{
+ "final": "def format_log_line(level: str, message: str) -> str:\n    \"\"\"Format a log entry as '[level] message'.\"\"\"\n    ex format_log_line(level=\"INFO\", message=\"started\") == \"[INFO] started\"\n    return \"[\" + level + \"] \" + message\n\ndef log_line(level: str, message: str) uses io:\n    \"\"\"Format a log line as '[level] message' and print it.\"\"\"\n    io.print(format_log_line(level=level, message=message))\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W831",
+      "W831"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2046,
+    "out": 680,
+    "reasoning": 573
+   },
+   "out_bytes": 327
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2224,
+    "out": 567,
+    "reasoning": 435
+   },
+   "out_bytes": 411
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_log_line",
+ "tokens": {
+  "body": {
+   "in": 2224,
+   "out": 567,
+   "reasoning": 435,
+   "out_bytes": 411
+  },
+  "spec": {
+   "in": 2046,
+   "out": 680,
+   "reasoning": 573,
+   "out_bytes": 327
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def format_log_line(level: str, message: str) -> str:\n    \"\"\"Format a log entry as '[level] message'.\"\"\"\n    ex format_log_line(level=\"INFO\", message=\"started\") == \"[INFO] started\"\n    return \"[\" + level + \"] \" + message\n\ndef log_line(level: str, message: str) -> None uses io:\n    \"\"\"Format a log line as '[level] message' and print it.\"\"\"\n    io.print(format_log_line(level=level, message=message))\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

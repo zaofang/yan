@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 949,
+   "out": 1049,
+   "reasoning": 819,
+   "out_bytes": 714
+  },
+  "body": {
+   "in": 1222,
+   "out": 309,
+   "reasoning": 0,
+   "out_bytes": 892
+  }
+ },
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"True when len(s) >= 3 and every 3 consecutive characters are distinct.\"\"\"\n    if len(s) < 3:\n        return False\n    for i in range(len(s) - 2):\n        if s[i] == s[i + 1] or s[i] == s[i + 2] or s[i + 1] == s[i + 2]:\n            return False\n    return True\n\n\ndef test_is_happy_examples() -> None:\n    assert is_happy(\"a\") is False\n    assert is_happy(\"aa\") is False\n    assert is_happy(\"abcd\") is True\n    assert is_happy(\"aabb\") is False\n    assert is_happy(\"adb\") is True\n    assert is_happy(\"xyy\") is False\n\n\ndef test_is_happy_edge_cases() -> None:\n    assert is_happy(\"\") is False\n    assert is_happy(\"ab\") is False\n    assert is_happy(\"aba\") is False\n    assert is_happy(\"aab\") is False\n    assert is_happy(\"aaa\") is False\n    assert is_happy(\"abca\") is True\n    assert is_happy(\"abcabc\") is True\n    assert is_happy(\"abcb\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 949,
+    "out": 1049,
+    "reasoning": 819
+   },
+   "out_bytes": 714,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1222,
+    "out": 309,
+    "reasoning": 0
+   },
+   "out_bytes": 892,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/80",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"True when len(s) >= 3 and every 3 consecutive characters are distinct.\"\"\"\n    if len(s) < 3:\n        return False\n    for i in range(len(s) - 2):\n        if s[i] == s[i + 1] or s[i] == s[i + 2] or s[i + 1] == s[i + 2]:\n            return False\n    return True\n\n\ndef test_is_happy_examples() -> None:\n    assert is_happy(\"a\") is False\n    assert is_happy(\"aa\") is False\n    assert is_happy(\"abcd\") is True\n    assert is_happy(\"aabb\") is False\n    assert is_happy(\"adb\") is True\n    assert is_happy(\"xyy\") is False\n\n\ndef test_is_happy_edge_cases() -> None:\n    assert is_happy(\"\") is False\n    assert is_happy(\"ab\") is False\n    assert is_happy(\"aba\") is False\n    assert is_happy(\"aab\") is False\n    assert is_happy(\"aaa\") is False\n    assert is_happy(\"abca\") is True\n    assert is_happy(\"abcabc\") is True\n    assert is_happy(\"abcb\") is False\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

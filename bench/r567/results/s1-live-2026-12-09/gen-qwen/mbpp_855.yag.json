@@ -1,0 +1,95 @@
+{
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when the binary representation of x has an even number of 1 bits.\"\"\"\n    pre x >= 0\n    post out == (bits.count_ones(wrap_as[uint64](x)) % 2 == 0)\n    ex check_even_parity(0) == True\n    ex check_even_parity(1) == False\n    ex check_even_parity(3) == True\n    ex check_even_parity(7) == False\n    ex check_even_parity(10) == True\n    n = x\n    ones = 0\n    while n > 0:\n        ones += n % 2\n        n = n // 2\n    return ones % 2 == 0\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1906,
+    "out": 136,
+    "reasoning": 0
+   },
+   "out_bytes": 399
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2118,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 501
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/855",
+ "tokens": {
+  "body": {
+   "in": 2118,
+   "out": 179,
+   "reasoning": 0,
+   "out_bytes": 501
+  },
+  "spec": {
+   "in": 1906,
+   "out": 136,
+   "reasoning": 0,
+   "out_bytes": 399
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when the binary representation of x has an even number of 1 bits.\"\"\"\n    pre x >= 0\n    post out == (bits.count_ones(wrap_as[uint64](x)) % 2 == 0)\n    ex check_even_parity(0) == True\n    ex check_even_parity(1) == False\n    ex check_even_parity(3) == True\n    ex check_even_parity(7) == False\n    ex check_even_parity(10) == True\n    var n = x\n    ones = 0\n    while n > 0:\n        ones += n % 2\n        n = n // 2\n    return ones % 2 == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

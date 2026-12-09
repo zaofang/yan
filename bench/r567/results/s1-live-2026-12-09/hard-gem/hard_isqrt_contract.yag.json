@@ -1,0 +1,95 @@
+{
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Largest integer r with r * r <= n.\"\"\"\n    pre n >= 0\n    post out >= 0 and (out == 0 or out <= n // out) and n - out * out < 2 * out + 1\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(8) == 2\n    ex isqrt(9) == 3\n    ex isqrt(100) == 10\n    if n < 2:\n        return n\n    lo = 1\n    hi = n // 2 + 1\n    ans = 1\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n        if mid <= n // mid:\n            ans = mid\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return ans\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2038,
+    "out": 1063,
+    "reasoning": 927
+   },
+   "out_bytes": 296
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2245,
+    "out": 1418,
+    "reasoning": 1191
+   },
+   "out_bytes": 545
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/isqrt_contract",
+ "tokens": {
+  "body": {
+   "in": 2245,
+   "out": 1418,
+   "reasoning": 1191,
+   "out_bytes": 545
+  },
+  "spec": {
+   "in": 2038,
+   "out": 1063,
+   "reasoning": 927,
+   "out_bytes": 296
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Largest integer r with r * r <= n.\"\"\"\n    pre n >= 0\n    post out >= 0 and (out == 0 or out <= n // out) and n - out * out < 2 * out + 1\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(8) == 2\n    ex isqrt(9) == 3\n    ex isqrt(100) == 10\n    if n < 2:\n        return n\n    lo = 1\n    hi = n // 2 + 1\n    ans = 1\n    while lo <= hi:\n        mid = lo + (hi - lo) // 2\n        if mid <= n // mid:\n            ans = mid\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return ans\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

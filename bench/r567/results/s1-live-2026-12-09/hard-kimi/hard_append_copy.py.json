@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1800,
+   "out": 324,
+   "reasoning": 0,
+   "out_bytes": 1033
+  },
+  "body": {
+   "in": 1243,
+   "out": 160,
+   "reasoning": 0,
+   "out_bytes": 509
+  }
+ },
+ "final": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst in place and return None.\"\"\"\n    dst.append(s)\n\n\ndef test_add_name_appends() -> None:\n    dst = [\"a\"]\n    add_name(dst, \"b\")\n    assert dst == [\"a\", \"b\"]\n\n\ndef test_add_name_empty_list() -> None:\n    dst: list[str] = []\n    add_name(dst, \"x\")\n    assert dst == [\"x\"]\n\n\ndef test_add_name_in_place() -> None:\n    dst = [\"a\"]\n    alias = dst\n    add_name(dst, \"b\")\n    assert alias == [\"a\", \"b\"]\n    assert alias is dst\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 773,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 534,
+   "ok": false,
+   "report": "test_task.py:8: error: \"add_name\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1027,
+    "out": 158,
+    "reasoning": 0
+   },
+   "out_bytes": 499,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1243,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 509,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst in place and return None.\"\"\"\n    dst.append(s)\n\n\ndef test_add_name_appends() -> None:\n    dst = [\"a\"]\n    add_name(dst, \"b\")\n    assert dst == [\"a\", \"b\"]\n\n\ndef test_add_name_empty_list() -> None:\n    dst: list[str] = []\n    add_name(dst, \"x\")\n    assert dst == [\"x\"]\n\n\ndef test_add_name_in_place() -> None:\n    dst = [\"a\"]\n    alias = dst\n    add_name(dst, \"b\")\n    assert alias == [\"a\", \"b\"]\n    assert alias is dst\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

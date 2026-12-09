@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1582,
+   "out": 42,
+   "reasoning": 0,
+   "out_bytes": 113
+  },
+  "body": {
+   "in": 1674,
+   "out": 51,
+   "reasoning": 0,
+   "out_bytes": 137
+  }
+ },
+ "final": "shout(xs: List[str]) -> () uses io =\n  pre xs.len() >= 0\n  post True\n  ex shout([]) == ()\n  for s in xs\n    io.print(s.upper())\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1582,
+    "out": 42,
+    "reasoning": 0
+   },
+   "out_bytes": 113,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1674,
+    "out": 51,
+    "reasoning": 0
+   },
+   "out_bytes": 137,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "shout(xs: List[str]) -> () uses io =\n  pre xs.len() >= 0\n  post True\n  ex shout([]) == ()\n  for s in xs\n    io.print(s.upper())\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

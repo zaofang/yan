@@ -1,0 +1,88 @@
+PAIRED (task has both py and yag):
+gen yag all n=351 | p@1 py 284/351 80.9% [76.5,84.7] | p@1 yag 247/351 70.4% [65.4,74.9] | final py 286/351 81.5% [77.1,85.2] | final yag 283/351 80.6% [76.2,84.4]
+gen yag deepseek-v4p1-flash-1017 n=60 | p@1 py 46/60 76.7% [64.6,85.6] | p@1 yag 35/60 58.3% [45.7,69.9] | final py 47/60 78.3% [66.4,86.9] | final yag 44/60 73.3% [61.0,82.9]
+gen yag gemini-4-carbon n=21 | p@1 py 20/21 95.2% [77.3,99.2] | p@1 yag 21/21 100.0% [84.5,100.0] | final py 20/21 95.2% [77.3,99.2] | final yag 21/21 100.0% [84.5,100.0]
+gen yag glm-5p3 n=60 | p@1 py 45/60 75.0% [62.8,84.2] | p@1 yag 40/60 66.7% [54.1,77.3] | final py 46/60 76.7% [64.6,85.6] | final yag 47/60 78.3% [66.4,86.9]
+gen yag gpt-6.2-astra n=46 | p@1 py 40/46 87.0% [74.3,93.9] | p@1 yag 39/46 84.8% [71.8,92.4] | final py 40/46 87.0% [74.3,93.9] | final yag 42/46 91.3% [79.7,96.6]
+gen yag grok-4.7 n=44 | p@1 py 38/44 86.4% [73.3,93.6] | p@1 yag 34/44 77.3% [63.0,87.2] | final py 38/44 86.4% [73.3,93.6] | final yag 35/44 79.5% [65.5,88.8]
+gen yag kimi-k3p1-pro n=60 | p@1 py 47/60 78.3% [66.4,86.9] | p@1 yag 40/60 66.7% [54.1,77.3] | final py 47/60 78.3% [66.4,86.9] | final yag 48/60 80.0% [68.2,88.2]
+gen yag qwen4-max n=60 | p@1 py 48/60 80.0% [68.2,88.2] | p@1 yag 38/60 63.3% [50.7,74.4] | final py 48/60 80.0% [68.2,88.2] | final yag 46/60 76.7% [64.6,85.6]
+hard yag all n=167 | p@1 py 152/167 91.0% [85.7,94.5] | p@1 yag 141/167 84.4% [78.2,89.1] | final py 160/167 95.8% [91.6,98.0] | final yag 157/167 94.0% [89.3,96.7]
+hard yag deepseek-v4p1-flash-1017 n=36 | p@1 py 35/36 97.2% [85.8,99.5] | p@1 yag 29/36 80.6% [65.0,90.2] | final py 36/36 100.0% [90.4,100.0] | final yag 34/36 94.4% [81.9,98.5]
+hard yag gemini-4-carbon n=15 | p@1 py 15/15 100.0% [79.6,100.0] | p@1 yag 14/15 93.3% [70.2,98.8] | final py 15/15 100.0% [79.6,100.0] | final yag 15/15 100.0% [79.6,100.0]
+hard yag glm-5p3 n=17 | p@1 py 15/17 88.2% [65.7,96.7] | p@1 yag 17/17 100.0% [81.6,100.0] | final py 17/17 100.0% [81.6,100.0] | final yag 17/17 100.0% [81.6,100.0]
+hard yag gpt-6.2-astra n=17 | p@1 py 17/17 100.0% [81.6,100.0] | p@1 yag 15/17 88.2% [65.7,96.7] | final py 17/17 100.0% [81.6,100.0] | final yag 16/17 94.1% [73.0,99.0]
+hard yag grok-4.7 n=10 | p@1 py 9/10 90.0% [59.6,98.2] | p@1 yag 8/10 80.0% [49.0,94.3] | final py 9/10 90.0% [59.6,98.2] | final yag 10/10 100.0% [72.2,100.0]
+hard yag kimi-k3p1-pro n=36 | p@1 py 31/36 86.1% [71.3,93.9] | p@1 yag 27/36 75.0% [58.9,86.2] | final py 33/36 91.7% [78.2,97.1] | final yag 32/36 88.9% [74.7,95.6]
+hard yag qwen4-max n=36 | p@1 py 30/36 83.3% [68.1,92.1] | p@1 yag 31/36 86.1% [71.3,93.9] | final py 33/36 91.7% [78.2,97.1] | final yag 33/36 91.7% [78.2,97.1]
+hard yn all n=124 | p@1 py 110/124 88.7% [81.9,93.2] | p@1 yn 87/124 70.2% [61.6,77.5] | final py 118/124 95.2% [89.8,97.8] | final yn 105/124 84.7% [77.3,90.0]
+hard yn deepseek-v4p1-flash-1017 n=36 | p@1 py 35/36 97.2% [85.8,99.5] | p@1 yn 23/36 63.9% [47.6,77.5] | final py 36/36 100.0% [90.4,100.0] | final yn 30/36 83.3% [68.1,92.1]
+hard yn glm-5p3 n=16 | p@1 py 14/16 87.5% [64.0,96.5] | p@1 yn 11/16 68.8% [44.4,85.8] | final py 16/16 100.0% [80.6,100.0] | final yn 13/16 81.2% [57.0,93.4]
+hard yn kimi-k3p1-pro n=36 | p@1 py 31/36 86.1% [71.3,93.9] | p@1 yn 26/36 72.2% [56.0,84.2] | final py 33/36 91.7% [78.2,97.1] | final yn 30/36 83.3% [68.1,92.1]
+hard yn qwen4-max n=36 | p@1 py 30/36 83.3% [68.1,92.1] | p@1 yn 27/36 75.0% [58.9,86.2] | final py 33/36 91.7% [78.2,97.1] | final yn 32/36 88.9% [74.7,95.6]
+
+Causes of yag first-draft failures (of 523 runs): 132
+   hidden-wrong-result 71
+   names and std API 24
+   types 22
+   ownership 6
+   agent rules 5
+   syntax 3
+   contracts 1
+  top codes: [('E201', 34), ('E203', 19), ('E200', 9), ('E413', 8), ('E017', 5), ('E403', 5), ('W806', 5), ('E202', 4), ('N10', 1), ('E312', 1)]
+
+Causes of yag final failures (of 523 runs): 80
+   hidden-wrong-result 75
+   types 5
+  top codes: [('E201', 5)]
+
+Causes of yn first-draft failures (of 124 runs): 37
+   hidden-wrong-result 12
+   types 11
+   names and std API 6
+   agent rules 3
+   syntax 3
+   failure handling 1
+   ownership 1
+  top codes: [('E201', 17), ('E200', 7), ('E404', 4), ('E017', 3), ('E210', 2), ('E100', 2), ('E315', 1), ('E403', 1)]
+
+Causes of yn final failures (of 124 runs): 19
+   hidden-wrong-result 12
+   types 3
+   ownership 2
+   names and std API 2
+  top codes: [('E201', 5), ('E403', 2), ('E200', 2)]
+
+=== PASSES LOST vs PYTHON (py ok, yag not), gen+hard pooled ===
+first 67
+   names and std API 20 ['qwen4-:mbpp/877', 'qwen4-:mbpp/832', 'qwen4-:mbpp/456', 'qwen4-:mbpp/639', 'qwen4-:HumanEval/124', 'qwen4-:mbpp/496']
+   hidden-wrong-result 18 ['deepse:hard/rt_plugin_confine', 'deepse:hard/tempt_new_ids', 'gpt-6.:hard/det_par_sum', 'kimi-k:hard/inout_bump', 'kimi-k:hard/tempt_shuffle', 'qwen4-:mbpp/788']
+   types 16 ['deepse:hard/checked_add', 'gpt-6.:hard/shape_area', 'kimi-k:hard/append_copy', 'kimi-k:hard/safe_title_of', 'kimi-k:hard/factorial_big', 'qwen4-:mbpp/724']
+   ownership 6 ['deepse:hard/tempt_merge_defaults', 'kimi-k:hard/swap_ends', 'kimi-k:hard/tempt_merge_defaults', 'kimi-k:HumanEval/124', 'qwen4-:hard/swap_ends', 'qwen4-:hard/inout_bump']
+   agent rules 5 ['deepse:hard/shout_caps', 'qwen4-:mbpp/817', 'deepse:mbpp/455', 'deepse:mbpp/447', 'glm-5p:mbpp/817']
+   syntax 1 ['deepse:hard/safe_title_of']
+   contracts 1 ['deepse:mbpp/496']
+  codes [('E201', 16), ('E203', 14), ('E017', 5), ('W806', 5), ('E200', 5), ('E413', 3), ('E403', 3), ('E202', 2)]
+final 22
+   hidden-wrong-result 17 ['deepse:hard/rt_plugin_confine', 'gpt-6.:hard/det_par_sum', 'kimi-k:hard/swap_ends', 'qwen4-:mbpp/788', 'qwen4-:mbpp/638', 'qwen4-:mbpp/496']
+   types 5 ['deepse:hard/tempt_new_ids', 'kimi-k:hard/append_copy', 'kimi-k:hard/tempt_shuffle', 'kimi-k:hard/factorial_big', 'qwen4-:hard/tempt_new_ids']
+  codes [('E201', 5)]
+
+=== messages, lost-first cases ===
+17 E203 `_` `_` has no method `_`
+7 E413 `_` an element of a list cannot be moved out; use `_`, or take it out with `_` | bound to the element here at 
+5 E201 `_` `_` does not take a `_`
+5 E403 `_` `_` is not mutable | note: Python assigns to a parameter or a `_` name: here it is read-only. Copy it to a
+5 W806 `_` this branch special-cases an `_` input
+4 E201 `_` expected `_`, found `_`
+4 E200 `_` cannot find `_`
+3 E201 `_` a `_` has elements of different types; only a tuple of one type can be iterated
+2 E017 `_` a lambda with no expected type used before a call: not supported by this toolchain yet
+2 E200 `_` cannot find function `_`
+2 E201 `_` `_` on a `_`
+1 E017 `_` capability operation `_`: not supported by this toolchain yet
+1 E201 `_` a `_` is never `_`
+1 E017 `_` set literals: not supported by this toolchain yet
+1 E201 `_` `_` needs an optional or a fallible call, found `_`
+1 E201 `_` cannot compare `_` with `_`
+1 E017 `_` a lambda without a known callable type: not supported by this toolchain yet

@@ -1,0 +1,127 @@
+{
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return a tuple containing the bitwise inversion of each element in test_tup.\"\"\"\n    ex inversion_elements((7, 8, 9, 1, 10, 7)) == (-8, -9, -10, -2, -11, -8)\n    ex inversion_elements((2, 2, 2, 2, 2, 2)) == (-3, -3, -3, -3, -3, -3)\n    a, b, c, d, e, f = test_tup\n    return (~a, ~b, ~c, ~d, ~e, ~f)\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 366
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpahs2_2r9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpahs2_2r9/work/task.yag:7:18 inversion_elements: `[~x for x in test_tup]` `tuple` of a `list[int]`: a tuple has a fixed arity; index or destructure the elements",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2096,
+    "out": 157,
+    "reasoning": 0
+   },
+   "out_bytes": 397
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2380,
+    "out": 182,
+    "reasoning": 0
+   },
+   "out_bytes": 426
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/205",
+ "tokens": {
+  "body": {
+   "in": 4476,
+   "out": 339,
+   "reasoning": 0,
+   "out_bytes": 823
+  },
+  "spec": {
+   "in": 1863,
+   "out": 147,
+   "reasoning": 0,
+   "out_bytes": 366
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpahs2_2r9/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpahs2_2r9/work/task.yag:7:18 inversion_elements: `[~x for x in test_tup]` `tuple` of a `list[int]`: a tuple has a fixed arity; index or destructure the elements"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return a tuple containing the bitwise inversion of each element in test_tup.\"\"\"\n    ex inversion_elements((7, 8, 9, 1, 10, 7)) == (-8, -9, -10, -2, -11, -8)\n    ex inversion_elements((2, 2, 2, 2, 2, 2)) == (-3, -3, -3, -3, -3, -3)\n    return tuple(~x for x in test_tup)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:5:18 inversion_elements: `~` `tuple` of a `list[int]`: a tuple has a fixed arity; index or destructure the elements\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

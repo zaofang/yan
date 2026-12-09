@@ -1,0 +1,99 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 1595,
+   "out": 264,
+   "reasoning": 0,
+   "out_bytes": 668
+  },
+  "body": {
+   "in": 7025,
+   "out": 1053,
+   "reasoning": 0,
+   "out_bytes": 2566
+  }
+ },
+ "final": "-- Swap the first and last elements of `xs` in place.\n-- An empty or one-element list is left unchanged.\n\n-- Pure witness of the swap, so the contract can state a boolean fact.\nswapped(xs: List[int]) -> List[int] =\n  let n = xs.len()\n  if n < 2\n    return copy xs\n  var ys = copy xs\n  let first = xs[0]\n  let last = xs[n - 1]\n  ys[0] = last\n  ys[n - 1] = first\n  ys\n\nswap_ends(var xs: List[int]) =\n  post xs.len() >= 0\n  ex swapped([1, 2, 3]) == [3, 2, 1]\n  let n = xs.len()\n  if n < 2\n    return\n  let first = xs[0]\n  let last = xs[n - 1]\n  xs[0] = last\n  xs[n - 1] = first\n\ntest_swap_ends_empty() =\n  var xs: List[int] = []\n  swap_ends(&xs)\n  assert xs.len() == 0\n\ntest_swap_ends_single() =\n  var xs: List[int] = [7]\n  swap_ends(&xs)\n  assert xs[0] == 7\n\ntest_swap_ends_two() =\n  var xs: List[int] = [1, 2]\n  swap_ends(&xs)\n  assert xs[0] == 2\n  assert xs[1] == 1\n\ntest_swap_ends_many() =\n  var xs: List[int] = [1, 2, 3, 4]\n  swap_ends(&xs)\n  assert xs[0] == 4\n  assert xs[1] == 2\n  assert xs[2] == 3\n  assert xs[3] == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1595,
+    "out": 264,
+    "reasoning": 0
+   },
+   "out_bytes": 668,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1916,
+    "out": 317,
+    "reasoning": 0
+   },
+   "out_bytes": 773,
+   "ok": false,
+   "report": "E200 task.yn:5:20 swap_ends: `old(xs.len())` cannot find function `old`\nE200 task.yn:5:20 swap_ends: `old(xs.len())` cannot find function `old`",
+   "codes": [
+    "E200"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2322,
+    "out": 315,
+    "reasoning": 0
+   },
+   "out_bytes": 761,
+   "ok": false,
+   "report": "E201 ./task.yn:6:6 swap_ends: `swap_ends(&[1, 2, 3])` expected `bool`, found `()` | in `ex` of `swap_ends`\nE403 ./task.yn:6:6 swap_ends: `&[1, 2, 3]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2787,
+    "out": 421,
+    "reasoning": 0
+   },
+   "out_bytes": 1032,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "-- Swap the first and last elements of `xs` in place.\n-- An empty or one-element list is left unchanged.\n\nswap_ends(var xs: List[int]) =\n  post xs.len() == old(xs.len())\n  ex swap_ends(&[1, 2, 3])\n  let n = xs.len()\n  if n < 2\n    return\n  let first = xs[0]\n  let last = xs[n - 1]\n  xs[0] = last\n  xs[n - 1] = first\n\ntest_swap_ends_empty() =\n  var xs: List[int] = []\n  swap_ends(&xs)\n  assert xs.len() == 0\n\ntest_swap_ends_single() =\n  var xs: List[int] = [7]\n  swap_ends(&xs)\n  assert xs[0] == 7\n\ntest_swap_ends_two() =\n  var xs: List[int] = [1, 2]\n  swap_ends(&xs)\n  assert xs[0] == 2\n  assert xs[1] == 1\n\ntest_swap_ends_many() =\n  var xs: List[int] = [1, 2, 3, 4]\n  swap_ends(&xs)\n  assert xs[0] == 4\n  assert xs[1] == 2\n  assert xs[2] == 3\n  assert xs[3] == 1\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yn:5:20 swap_ends: `old(xs.len())` cannot find function `old` | maybe: old(xs.len()) -> ord | maybe: old(xs.len()) -> all\nE201 ./task.yn:6:6 swap_ends: `swap_ends(&[1, 2, 3])` expected `bool`, found `()` | in `ex` of `swap_ends`\nE403 ./task.yn:6:6 swap_ends: `&[1, 2, 3]` this call change"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

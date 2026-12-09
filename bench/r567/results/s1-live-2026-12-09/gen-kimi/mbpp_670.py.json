@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 154,
+   "reasoning": 0,
+   "out_bytes": 473
+  },
+  "body": {
+   "in": 972,
+   "out": 172,
+   "reasoning": 0,
+   "out_bytes": 533
+  }
+ },
+ "final": "def decreasing_trend(nums: list[int]) -> bool:\n    \"\"\"Return True if the sequence is strictly decreasing, False otherwise.\"\"\"\n    return all(a > b for a, b in zip(nums, nums[1:], strict=False))\n\n\ndef test_decreasing_trend() -> None:\n    assert decreasing_trend([5, 4, 3, 2, 1]) is True\n    assert decreasing_trend([1, 2, 3, 4, 5]) is False\n    assert decreasing_trend([5, 4, 4, 3]) is False\n    assert decreasing_trend([3, 2, 3]) is False\n    assert decreasing_trend([]) is True\n    assert decreasing_trend([1]) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 154,
+    "reasoning": 0
+   },
+   "out_bytes": 473,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 972,
+    "out": 172,
+    "reasoning": 0
+   },
+   "out_bytes": 533,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/670",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def decreasing_trend(nums: list[int]) -> bool:\n    \"\"\"Return True if the sequence is strictly decreasing, False otherwise.\"\"\"\n    return all(a > b for a, b in zip(nums, nums[1:], strict=False))\n\n\ndef test_decreasing_trend() -> None:\n    assert decreasing_trend([5, 4, 3, 2, 1]) is True\n    assert decreasing_trend([1, 2, 3, 4, 5]) is False\n    assert decreasing_trend([5, 4, 4, 3]) is False\n    assert decreasing_trend([3, 2, 3]) is False\n    assert decreasing_trend([]) is True\n    assert decreasing_trend([1]) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

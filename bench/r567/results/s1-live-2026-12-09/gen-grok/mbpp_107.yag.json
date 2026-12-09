@@ -1,0 +1,95 @@
+{
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count hexadecimal numbers in the inclusive range [l, r].\n\n    A number is hexadecimal when every character of its decimal text is a\n    hex digit (0-9, A-F, a-f). Every n >= 0 qualifies; negatives do not,\n    because of the minus sign. If l > r the count is 0.\n    \"\"\"\n    post out >= 0\n    ex count_hexadecimal(10, 15) == 6\n    ex count_hexadecimal(44, 66) == 23\n    ex count_hexadecimal(99, 102) == 4\n    ex count_hexadecimal(-5, 2) == 3\n    ex count_hexadecimal(5, 1) == 0\n    if l > r or r < 0:\n        return 0\n    start = l\n    if start < 0:\n        start = 0\n    return r - start + 1\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3146,
+    "out": 16017,
+    "reasoning": 15828
+   },
+   "out_bytes": 547
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3408,
+    "out": 5494,
+    "reasoning": 5265
+   },
+   "out_bytes": 654
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/107",
+ "tokens": {
+  "body": {
+   "in": 3408,
+   "out": 5494,
+   "reasoning": 5265,
+   "out_bytes": 654
+  },
+  "spec": {
+   "in": 3146,
+   "out": 16017,
+   "reasoning": 15828,
+   "out_bytes": 547
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count hexadecimal numbers in the inclusive range [l, r].\n\n    A number is hexadecimal when every character of its decimal text is a\n    hex digit (0-9, A-F, a-f). Every n >= 0 qualifies; negatives do not,\n    because of the minus sign. If l > r the count is 0.\n    \"\"\"\n    post out >= 0\n    ex count_hexadecimal(10, 15) == 6\n    ex count_hexadecimal(44, 66) == 23\n    ex count_hexadecimal(99, 102) == 4\n    ex count_hexadecimal(-5, 2) == 3\n    ex count_hexadecimal(5, 1) == 0\n    if l > r or r < 0:\n        return 0\n    start = l\n    if start < 0:\n        start = 0\n    return r - start + 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

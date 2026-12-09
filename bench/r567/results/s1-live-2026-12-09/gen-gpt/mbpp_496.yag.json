@@ -1,0 +1,95 @@
+{
+ "final": "def heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Use a heap queue to return up to n smallest values in ascending order, keeping duplicates. Return an empty list when n <= 0.\"\"\"\n    post out == sorted(nums)[:max(0, n)]\n    ex heap_queue_smallest([5, 2, 4, 1, 2], 3) == [1, 2, 2]\n    ex heap_queue_smallest([3, 1], 5) == [1, 3]\n    ex heap_queue_smallest([3, 1], 0) == []\n    out: list[int] = []\n    if n <= 0:\n        return out\n    heap = nums.copy()\n    size = heap.len()\n    start = size // 2\n    limit = min(n, size)\n    while start > 0 or out.len() < limit:\n        if start > 0:\n            start -= 1\n            root = start\n        else:\n            out.append(heap[0])\n            size -= 1\n            heap[0] = heap[size]\n            root = 0\n        while root < size // 2:\n            child = 2 * root + 1\n            if child + 1 < size and heap[child + 1] < heap[child]:\n                child += 1\n            if heap[root] <= heap[child]:\n                break\n            heap[root], heap[child] = heap[child], heap[root]\n            root = child\n    return out\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 179,
+    "reasoning": 31
+   },
+   "out_bytes": 409
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2059,
+    "out": 389,
+    "reasoning": 22
+   },
+   "out_bytes": 1246
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/496",
+ "tokens": {
+  "body": {
+   "in": 2059,
+   "out": 389,
+   "reasoning": 22,
+   "out_bytes": 1246
+  },
+  "spec": {
+   "in": 1842,
+   "out": 179,
+   "reasoning": 31,
+   "out_bytes": 409
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Use a heap queue to return up to n smallest values in ascending order, keeping duplicates. Return an empty list when n <= 0.\"\"\"\n    post out == sorted(nums)[:max(0, n)]\n    ex heap_queue_smallest([5, 2, 4, 1, 2], 3) == [1, 2, 2]\n    ex heap_queue_smallest([3, 1], 5) == [1, 3]\n    ex heap_queue_smallest([3, 1], 0) == []\n    out: list[int] = []\n    if n <= 0:\n        return out\n\n    heap = nums.copy()\n    size = heap.len()\n    start = size // 2\n    limit = min(n, size)\n    while start > 0 or out.len() < limit:\n        if start > 0:\n            # Build the min-heap from the last parent back to the root.\n            start -= 1\n            root = start\n        else:\n            # Extract the minimum and shrink the active heap.\n            out.append(heap[0])\n            size -= 1\n            heap[0] = heap[size]\n            root = 0\n\n        while root < size // 2:\n            child = 2 * root + 1\n            if child + 1 < size and heap[child + 1] < heap[child]:\n                child += 1\n            if heap[root] <= heap[child]:\n                break\n            heap[root], heap[child] = heap[child], heap[root]\n            root = child\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

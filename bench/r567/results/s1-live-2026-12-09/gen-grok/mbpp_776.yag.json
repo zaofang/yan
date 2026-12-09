@@ -1,0 +1,95 @@
+{
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters whose immediate left and right neighbors are both vowels.\n\n    Vowels are a, e, i, o, u in either case. Ends have fewer than two\n    neighbors and are never counted; the character itself may be anything.\n    \"\"\"\n    post out >= 0\n    ex count_vowels(\"aeiobe\") == 3\n    ex count_vowels(\"aXa\") == 1\n    ex count_vowels(\"AeA\") == 1\n    ex count_vowels(\"geeksforgeeks\") == 0\n    ex count_vowels(\"\") == 0\n    vowels = \"aeiou\"\n    chars = [c.copy() for c in test_str.chars()]\n    n = chars.len()\n    count = 0\n    for i in range(1, n - 1):\n        left = chars[i - 1].lower()\n        right = chars[i + 1].lower()\n        if left in vowels and right in vowels:\n            count += 1\n    return count\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3149,
+    "out": 11064,
+    "reasoning": 10910
+   },
+   "out_bytes": 482
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3376,
+    "out": 6539,
+    "reasoning": 6291
+   },
+   "out_bytes": 768
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/776",
+ "tokens": {
+  "body": {
+   "in": 3376,
+   "out": 6539,
+   "reasoning": 6291,
+   "out_bytes": 768
+  },
+  "spec": {
+   "in": 3149,
+   "out": 11064,
+   "reasoning": 10910,
+   "out_bytes": 482
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters whose immediate left and right neighbors are both vowels.\n\n    Vowels are a, e, i, o, u in either case. Ends have fewer than two\n    neighbors and are never counted; the character itself may be anything.\n    \"\"\"\n    post out >= 0\n    ex count_vowels(\"aeiobe\") == 3\n    ex count_vowels(\"aXa\") == 1\n    ex count_vowels(\"AeA\") == 1\n    ex count_vowels(\"geeksforgeeks\") == 0\n    ex count_vowels(\"\") == 0\n    vowels = \"aeiou\"\n    chars = [c.copy() for c in test_str.chars()]\n    n = chars.len()\n    count = 0\n    for i in range(1, n - 1):\n        left = chars[i - 1].lower()\n        right = chars[i + 1].lower()\n        if left in vowels and right in vowels:\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

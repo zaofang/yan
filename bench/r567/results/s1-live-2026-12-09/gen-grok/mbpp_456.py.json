@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2018,
+   "out": 927,
+   "reasoning": 790,
+   "out_bytes": 446
+  },
+  "body": {
+   "in": 2200,
+   "out": 372,
+   "reasoning": 224,
+   "out_bytes": 479
+  }
+ },
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with each string reversed.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list() -> None:\n    assert reverse_string_list([\"ab\", \"cde\"]) == [\"ba\", \"edc\"]\n    assert reverse_string_list([]) == []\n    assert reverse_string_list([\"\"]) == [\"\"]\n    assert reverse_string_list([\"a\"]) == [\"a\"]\n    assert reverse_string_list([\"racecar\", \"xy\"]) == [\"racecar\", \"yx\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2018,
+    "out": 927,
+    "reasoning": 790
+   },
+   "out_bytes": 446,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2200,
+    "out": 372,
+    "reasoning": 224
+   },
+   "out_bytes": 479,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/456",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with each string reversed.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list() -> None:\n    assert reverse_string_list([\"ab\", \"cde\"]) == [\"ba\", \"edc\"]\n    assert reverse_string_list([]) == []\n    assert reverse_string_list([\"\"]) == [\"\"]\n    assert reverse_string_list([\"a\"]) == [\"a\"]\n    assert reverse_string_list([\"racecar\", \"xy\"]) == [\"racecar\", \"yx\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2083,
+   "out": 2976,
+   "reasoning": 2782,
+   "out_bytes": 633
+  },
+  "body": {
+   "in": 2322,
+   "out": 919,
+   "reasoning": 643,
+   "out_bytes": 974
+  }
+ },
+ "final": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Deepest nesting level of each space-separated parentheses group.\"\"\"\n    out: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        deepest = 0\n        for ch in group:\n            if ch == \"(\":\n                depth += 1\n                if depth > deepest:\n                    deepest = depth\n            elif ch == \")\":\n                depth -= 1\n        out.append(deepest)\n    return out\n\n\ndef test_parse_nested_parens_example() -> None:\n    assert parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n\n\ndef test_parse_nested_parens_groups() -> None:\n    assert parse_nested_parens(\"(()())\") == [2]\n    assert parse_nested_parens(\"((()))\") == [3]\n    assert parse_nested_parens(\"()\") == [1]\n    assert parse_nested_parens(\"((())()())\") == [3]\n\n\ndef test_parse_nested_parens_deeper() -> None:\n    assert parse_nested_parens(\"(((()))) (()(()))\") == [4, 3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2083,
+    "out": 2976,
+    "reasoning": 2782
+   },
+   "out_bytes": 633,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2322,
+    "out": 919,
+    "reasoning": 643
+   },
+   "out_bytes": 974,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/6",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Deepest nesting level of each space-separated parentheses group.\"\"\"\n    out: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        deepest = 0\n        for ch in group:\n            if ch == \"(\":\n                depth += 1\n                if depth > deepest:\n                    deepest = depth\n            elif ch == \")\":\n                depth -= 1\n        out.append(deepest)\n    return out\n\n\ndef test_parse_nested_parens_example() -> None:\n    assert parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n\n\ndef test_parse_nested_parens_groups() -> None:\n    assert parse_nested_parens(\"(()())\") == [2]\n    assert parse_nested_parens(\"((()))\") == [3]\n    assert parse_nested_parens(\"()\") == [1]\n    assert parse_nested_parens(\"((())()())\") == [3]\n\n\ndef test_parse_nested_parens_deeper() -> None:\n    assert parse_nested_parens(\"(((()))) (()(()))\") == [4, 3]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

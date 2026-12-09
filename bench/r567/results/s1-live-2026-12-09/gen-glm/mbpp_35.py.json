@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 731,
+   "out": 791,
+   "reasoning": 491,
+   "out_bytes": 910
+  },
+  "body": {
+   "in": 2637,
+   "out": 996,
+   "reasoning": 382,
+   "out_bytes": 1850
+  }
+ },
+ "final": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular (pronic) number.\n\n    Rectangular numbers are the products of two consecutive integers,\n    n * (n + 1), giving the sequence 2, 6, 12, 20, 30, ... for\n    n = 1, 2, 3, 4, 5, ... (n = 0 yields 0).\n    \"\"\"\n    return n * (n + 1)\n\n\ndef test_find_rect_num() -> None:\n    assert find_rect_num(1) == 2\n    assert find_rect_num(2) == 6\n    assert find_rect_num(3) == 12\n    assert find_rect_num(4) == 20\n    assert find_rect_num(5) == 30\n\n\ndef test_find_rect_num_larger() -> None:\n    assert find_rect_num(10) == 110\n    assert find_rect_num(100) == 10100\n\n\ndef test_find_rect_num_zero() -> None:\n    assert find_rect_num(0) == 0\n\n\ndef test_find_rect_num_matches_sum_of_evens() -> None:\n    # n(n+1) equals the sum of the first n positive even numbers.\n    for n in range(1, 8):\n        assert find_rect_num(n) == sum(2 * k for k in range(1, n + 1))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 731,
+    "out": 791,
+    "reasoning": 491
+   },
+   "out_bytes": 910,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1070,
+    "out": 358,
+    "reasoning": 51
+   },
+   "out_bytes": 925,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n______________________________ test_find_rect_num ______________________________\n\n    def test_find_rect_num() -> None:\n        assert find_rect_num(1) == 2\n        assert find_rect_num(2) == 6\n        assert find_rect_num(3) == 12\n        assert find_rect_num(4) == 20\n>       assert find_rect_num(5) == 28\nE       assert 30 == 28\nE        +  where 30 = find_rect_num(5)\n\ntest_task.py:16: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_find_rect_num - assert 30 == 28\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1567,
+    "out": 638,
+    "reasoning": 331
+   },
+   "out_bytes": 925,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/35",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular (pronic) number.\n\n    Rectangular numbers are the products of two consecutive integers,\n    n * (n + 1), giving the sequence 2, 6, 12, 20, 28, ... for\n    n = 1, 2, 3, 4, 5, ... (n = 0 yields 0).\n    \"\"\"\n    return n * (n + 1)\n\n\ndef test_find_rect_num() -> None:\n    assert find_rect_num(1) == 2\n    assert find_rect_num(2) == 6\n    assert find_rect_num(3) == 12\n    assert find_rect_num(4) == 20\n    assert find_rect_num(5) == 28\n\n\ndef test_find_rect_num_larger() -> None:\n    assert find_rect_num(10) == 110\n    assert find_rect_num(100) == 10100\n\n\ndef test_find_rect_num_zero() -> None:\n    assert find_rect_num(0) == 0\n\n\ndef test_find_rect_num_matches_sum_of_evens() -> None:\n    # n(n+1) equals the sum of the first n positive even numbers.\n    for n in range(1, 8):\n        assert find_rect_num(n) == sum(2 * k for k in range(1, n + 1))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

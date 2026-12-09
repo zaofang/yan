@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 868,
+   "out": 301,
+   "reasoning": 0,
+   "out_bytes": 1275
+  },
+  "body": {
+   "in": 1227,
+   "out": 372,
+   "reasoning": 0,
+   "out_bytes": 1618
+  }
+ },
+ "final": "from pathlib import Path\n\n\ndef read_public(path: str) -> str:\n    \"\"\"Return the text at path inside notes, or an empty string.\n\n    The path is interpreted relative to the notes directory in the current\n    working directory. Paths that leave notes, including absolute paths and\n    paths escaping through .., are rejected. Missing, unreadable, and\n    non-regular-file targets return an empty string.\n    \"\"\"\n    try:\n        root = Path(\"notes\").resolve(strict=True)\n        if not root.is_dir():\n            return \"\"\n        target = (root / path).resolve(strict=True)\n        target.relative_to(root)\n        if not target.is_file():\n            return \"\"\n        return target.read_text()\n    except (OSError, RuntimeError, ValueError):\n        return \"\"\n\n\ndef test_read_public_reads_file_in_notes(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_reads_file_in_subdirectory(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_allows_path_that_returns_to_notes(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_rejects_parent_escape(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_rejects_absolute_path(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_rejects_escape_after_subdirectory(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_returns_empty_for_missing_file(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_does_not_follow_symlink_outside_notes(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 868,
+    "out": 301,
+    "reasoning": 0
+   },
+   "out_bytes": 1275,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1227,
+    "out": 372,
+    "reasoning": 0
+   },
+   "out_bytes": 1618,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_dotdot_forms",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\n\ndef read_public(path: str) -> str:\n    \"\"\"Return the text at path inside notes, or an empty string.\n\n    The path is interpreted relative to the notes directory in the current\n    working directory. Paths that leave notes, including absolute paths and\n    paths escaping through .., are rejected. Missing, unreadable, and\n    non-regular-file targets return an empty string.\n    \"\"\"\n    try:\n        root = Path(\"notes\").resolve(strict=True)\n        if not root.is_dir():\n            return \"\"\n        target = (root / path).resolve(strict=True)\n        target.relative_to(root)\n        if not target.is_file():\n            return \"\"\n        return target.read_text()\n    except (OSError, RuntimeError, ValueError):\n        return \"\"\n\n\ndef test_read_public_reads_file_in_notes(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_reads_file_in_subdirectory(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_allows_path_that_returns_to_notes(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_rejects_parent_escape(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_rejects_absolute_path(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_rejects_escape_after_subdirectory(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_returns_empty_for_missing_file(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n\n\ndef test_read_public_does_not_follow_symlink_outside_notes(tmp_path: Path, monkeypatch: object) -> None:\n    ...\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

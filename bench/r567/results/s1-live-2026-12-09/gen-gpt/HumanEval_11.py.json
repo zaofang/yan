@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1747,
+   "out": 311,
+   "reasoning": 20,
+   "out_bytes": 988
+  },
+  "body": {
+   "in": 1162,
+   "out": 166,
+   "reasoning": 0,
+   "out_bytes": 550
+  }
+ },
+ "final": "def string_xor(a: str, b: str) -> str:\n    \"\"\"Return the bitwise XOR of two equal-length binary strings.\"\"\"\n    return \"\".join(\"1\" if x != y else \"0\" for x, y in zip(a, b, strict=True))\n\n\ndef test_string_xor_example() -> None:\n    assert string_xor(\"010\", \"110\") == \"100\"\n\n\ndef test_string_xor_all_bit_pairs() -> None:\n    assert string_xor(\"0011\", \"0101\") == \"0110\"\n\n\ndef test_string_xor_identical_inputs() -> None:\n    assert string_xor(\"101\", \"101\") == \"000\"\n\n\ndef test_string_xor_empty() -> None:\n    assert string_xor(\"\", \"\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 768,
+    "out": 171,
+    "reasoning": 20
+   },
+   "out_bytes": 508,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 979,
+    "out": 140,
+    "reasoning": 0
+   },
+   "out_bytes": 480,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1162,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 550,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/11",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_xor(a: str, b: str) -> str:\n    \"\"\"Return the bitwise XOR of two equal-length binary strings.\"\"\"\n    return \"\".join(\"1\" if x != y else \"0\" for x, y in zip(a, b, strict=True))\n\n\ndef test_string_xor_example() -> None:\n    assert string_xor(\"010\", \"110\") == \"100\"\n\n\ndef test_string_xor_all_bit_pairs() -> None:\n    assert string_xor(\"0011\", \"0101\") == \"0110\"\n\n\ndef test_string_xor_identical_inputs() -> None:\n    assert string_xor(\"101\", \"101\") == \"000\"\n\n\ndef test_string_xor_empty() -> None:\n    assert string_xor(\"\", \"\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

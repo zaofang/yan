@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2013,
+   "out": 4760,
+   "reasoning": 4498,
+   "out_bytes": 780
+  },
+  "body": {
+   "in": 2320,
+   "out": 824,
+   "reasoning": 523,
+   "out_bytes": 894
+  }
+ },
+ "final": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Maximum int from consecutive digit runs in input, or 0 if none.\"\"\"\n    nums = [int(m) for m in re.findall(r\"\\d+\", input)]\n    if not nums:\n        return 0\n    return max(nums)\n\n\ndef test_extract_max_examples() -> None:\n    assert extract_max(\"100klh564abc365bg\") == 564\n    assert extract_max(\"abchsd0sdhs\") == 0\n\n\ndef test_extract_max_compares_as_ints() -> None:\n    assert extract_max(\"99abc100\") == 100\n    assert extract_max(\"9abc10\") == 10\n    assert extract_max(\"a001b10c2\") == 10\n    assert extract_max(\"99999999999999999999a8\") == 99999999999999999999\n\n\ndef test_extract_max_edges() -> None:\n    assert extract_max(\"\") == 0\n    assert extract_max(\"no-digits\") == 0\n    assert extract_max(\"12.99\") == 99\n    assert extract_max(\"temp-5and20\") == 20\n    assert extract_max(\"000\") == 0\n    assert extract_max(\"42\") == 42\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2013,
+    "out": 4760,
+    "reasoning": 4498
+   },
+   "out_bytes": 780,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2320,
+    "out": 824,
+    "reasoning": 523
+   },
+   "out_bytes": 894,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/832",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Maximum int from consecutive digit runs in input, or 0 if none.\"\"\"\n    nums = [int(m) for m in re.findall(r\"\\d+\", input)]\n    if not nums:\n        return 0\n    return max(nums)\n\n\ndef test_extract_max_examples() -> None:\n    assert extract_max(\"100klh564abc365bg\") == 564\n    assert extract_max(\"abchsd0sdhs\") == 0\n\n\ndef test_extract_max_compares_as_ints() -> None:\n    assert extract_max(\"99abc100\") == 100\n    assert extract_max(\"9abc10\") == 10\n    assert extract_max(\"a001b10c2\") == 10\n    assert extract_max(\"99999999999999999999a8\") == 99999999999999999999\n\n\ndef test_extract_max_edges() -> None:\n    assert extract_max(\"\") == 0\n    assert extract_max(\"no-digits\") == 0\n    assert extract_max(\"12.99\") == 99\n    assert extract_max(\"temp-5and20\") == 20\n    assert extract_max(\"000\") == 0\n    assert extract_max(\"42\") == 42\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

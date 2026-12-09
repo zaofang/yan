@@ -1,0 +1,95 @@
+{
+ "final": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Count the number of axis-aligned cubes of size k inside a cube of size n.\"\"\"\n    pre n >= 0 and k >= 1\n    post out >= 0\n    ex no_of_cubes(2, 1) == 8\n    ex no_of_cubes(5, 2) == 64\n    ex no_of_cubes(1, 1) == 1\n    if n < k:\n        return 0\n    d = n - k + 1\n    return d * d * d\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2030,
+    "out": 1351,
+    "reasoning": 1228
+   },
+   "out_bytes": 277
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2224,
+    "out": 760,
+    "reasoning": 610
+   },
+   "out_bytes": 339
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/646",
+ "tokens": {
+  "body": {
+   "in": 2224,
+   "out": 760,
+   "reasoning": 610,
+   "out_bytes": 339
+  },
+  "spec": {
+   "in": 2030,
+   "out": 1351,
+   "reasoning": 1228,
+   "out_bytes": 277
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Count the number of axis-aligned cubes of size k inside a cube of size n.\"\"\"\n    pre n >= 0 and k >= 1\n    post out >= 0\n    ex no_of_cubes(2, 1) == 8\n    ex no_of_cubes(5, 2) == 64\n    ex no_of_cubes(1, 1) == 1\n    if n < k:\n        return 0\n    d = n - k + 1\n    return d * d * d\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

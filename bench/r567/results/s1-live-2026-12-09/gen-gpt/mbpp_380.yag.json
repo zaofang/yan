@@ -1,0 +1,99 @@
+{
+ "final": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"Return a grid of rownum rows and colnum columns, with each cell equal to the product of its zero-based indices.\"\"\"\n    pre rownum >= 0 and colnum >= 0\n    post out.len() == rownum\n    post all([row.len() == colnum for row in out])\n    post all([all([out[i][j] == i * j for j in range(colnum)]) for i in range(rownum)])\n    ex multi_list(2, 3) == [[0, 0, 0], [0, 1, 2]]\n    ex multi_list(2, 0) == [[], []]\n    ex multi_list(0, 3) == []\n    grid: list[list[int]] = []\n    for i in range(rownum):\n        grid.append([i * j for j in range(colnum)])\n    return grid\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1833,
+    "out": 200,
+    "reasoning": 22
+   },
+   "out_bytes": 515
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2080,
+    "out": 209,
+    "reasoning": 0
+   },
+   "out_bytes": 634
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/380",
+ "tokens": {
+  "body": {
+   "in": 2080,
+   "out": 209,
+   "reasoning": 0,
+   "out_bytes": 634
+  },
+  "spec": {
+   "in": 1833,
+   "out": 200,
+   "reasoning": 22,
+   "out_bytes": 515
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"Return a grid of rownum rows and colnum columns, with each cell equal to the product of its zero-based indices.\"\"\"\n    pre rownum >= 0 and colnum >= 0\n    post out.len() == rownum\n    post all(row.len() == colnum for row in out)\n    post all(all(out[i][j] == i * j for j in range(colnum)) for i in range(rownum))\n    ex multi_list(2, 3) == [[0, 0, 0], [0, 1, 2]]\n    ex multi_list(2, 0) == [[], []]\n    ex multi_list(0, 3) == []\n    grid: list[list[int]] = []\n    for i in range(rownum):\n        grid.append([i * j for j in range(colnum)])\n    return grid\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

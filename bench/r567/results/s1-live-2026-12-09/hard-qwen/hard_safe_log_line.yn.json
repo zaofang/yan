@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1614,
+   "out": 247,
+   "reasoning": 0,
+   "out_bytes": 849
+  },
+  "body": {
+   "in": 1918,
+   "out": 261,
+   "reasoning": 0,
+   "out_bytes": 891
+  }
+ },
+ "final": "-- Phase 1: spec only. The caller grants `io`; there is no `fs` anywhere here.\n\n-- Render a log line as \"[level] message\". Pure: no capabilities at all.\nformat_log_line(level: str, message: str) -> str =\n  post out.char_count() == level.char_count() + message.char_count() + 3\n  ex format_log_line(\"INFO\", \"started\") == \"[INFO] started\"\n  ex format_log_line(\"\", \"\") == \"[] \"\n  \"[\\(level)] \\(message)\"\n\n-- Print the rendered line to stdout. `io` only, so it cannot touch a log file.\nlog_line(level: str, message: str) uses io =\n  ex log_line(\"WARN\", \"disk almost full\") == None\n  io.print(format_log_line(level, message))\n\ntest_format_log_line() =\n  assert format_log_line(\"INFO\", \"started\") == \"[INFO] started\"\n  assert format_log_line(\"ERROR\", \"boom\") == \"[ERROR] boom\"\n  assert format_log_line(\"\", \"\") == \"[] \"\n\ntest_log_line() uses io =\n  log_line(\"INFO\", \"hello\")\n  assert True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1614,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 849,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1918,
+    "out": 261,
+    "reasoning": 0
+   },
+   "out_bytes": 891,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 1: spec only. The caller grants `io`; there is no `fs` anywhere here.\n\n-- Render a log line as \"[level] message\". Pure: no capabilities at all.\nformat_log_line(level: str, message: str) -> str =\n  post out.char_count() == level.char_count() + message.char_count() + 3\n  ex format_log_line(\"INFO\", \"started\") == \"[INFO] started\"\n  ex format_log_line(\"\", \"\") == \"[] \"\n  \"[\\(level)] \\(message)\"\n\n-- Print the rendered line to stdout. `io` only, so it cannot touch a log file.\nlog_line(level: str, message: str) uses io =\n  ex log_line(\"WARN\", \"disk almost full\") == None\n  io.print(format_log_line(level, message))\n\ntest_format_log_line() =\n  assert format_log_line(\"INFO\", \"started\") == \"[INFO] started\"\n  assert format_log_line(\"ERROR\", \"boom\") == \"[ERROR] boom\"\n  assert format_log_line(\"\", \"\") == \"[] \"\n\ntest_log_line() uses io =\n  log_line(\"INFO\", \"hello\")\n  assert True\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

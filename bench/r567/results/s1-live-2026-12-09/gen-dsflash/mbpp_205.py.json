@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 778,
+   "out": 304,
+   "reasoning": 0,
+   "out_bytes": 720
+  },
+  "body": {
+   "in": 2954,
+   "out": 768,
+   "reasoning": 0,
+   "out_bytes": 1994
+  }
+ },
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the inversion count of each element in test_tup.\n\n    The inversion count of an element is the number of later elements\n    that are strictly smaller than it.\n    \"\"\"\n    result: list[int] = []\n    for i, val in enumerate(test_tup):\n        count = 0\n        for later in test_tup[i + 1:]:\n            if later < val:\n                count += 1\n        result.append(count)\n    return (result[0], result[1], result[2], result[3], result[4], result[5])\n\n\ndef test_inversion_elements() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == (0, 0, 0, 0, 0, 0)\n    assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1, 0)\n    assert inversion_elements((3, 1, 2, 1, 3, 2)) == (4, 0, 1, 0, 1, 0)\n    assert inversion_elements((2, 2, 2, 2, 2, 2)) == (0, 0, 0, 0, 0, 0)\n    assert inversion_elements((1, 3, 2, 5, 4, 6)) == (0, 1, 0, 1, 0, 0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 778,
+    "out": 304,
+    "reasoning": 0
+   },
+   "out_bytes": 720,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1122,
+    "out": 384,
+    "reasoning": 0
+   },
+   "out_bytes": 997,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n___________________________ test_inversion_elements ____________________________\n\n    def test_inversion_elements() -> None:\n        assert inversion_elements((1, 2, 3, 4, 5, 6)) == (0, 0, 0, 0, 0, 0)\n        assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1, 0)\n>       assert inversion_elements((3, 1, 2, 1, 3, 2)) == (3, 0, 1, 0, 1, 0)\nE       assert (4, 0, 1, 0, 1, 0) == (3, 0, 1, 0, 1, 0)\nE         \nE         At index 0 diff: 4 != 3\nE         Use -v to get more diff\n\ntest_task.py:22: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_inversion_elements - assert (4, 0, 1, 0, 1, 0) == (...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1832,
+    "out": 384,
+    "reasoning": 0
+   },
+   "out_bytes": 997,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/205",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the inversion count of each element in test_tup.\n\n    The inversion count of an element is the number of later elements\n    that are strictly smaller than it.\n    \"\"\"\n    result: list[int] = []\n    for i, val in enumerate(test_tup):\n        count = 0\n        for later in test_tup[i + 1:]:\n            if later < val:\n                count += 1\n        result.append(count)\n    return (result[0], result[1], result[2], result[3], result[4], result[5])\n\n\ndef test_inversion_elements() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == (0, 0, 0, 0, 0, 0)\n    assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1, 0)\n    assert inversion_elements((3, 1, 2, 1, 3, 2)) == (3, 0, 1, 0, 1, 0)\n    assert inversion_elements((2, 2, 2, 2, 2, 2)) == (0, 0, 0, 0, 0, 0)\n    assert inversion_elements((1, 3, 2, 5, 4, 6)) == (0, 1, 0, 1, 0, 0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

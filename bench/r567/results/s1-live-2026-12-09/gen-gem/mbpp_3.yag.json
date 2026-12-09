@@ -1,0 +1,126 @@
+{
+ "final": "def is_not_prime(n: int) -> bool:\n    \"\"\"True if n is not a prime number, False if n is prime.\"\"\"\n    ex is_not_prime(1) == True\n    ex is_not_prime(2) == False\n    ex is_not_prime(10) == True\n    ex is_not_prime(35) == True\n    ex is_not_prime(37) == False\n    if n <= 1:\n        return True\n    i = 2\n    while i <= n // i:\n        if n % i == 0:\n            return True\n        i += 1\n    return False\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2018,
+    "out": 344,
+    "reasoning": 231
+   },
+   "out_bytes": 276
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpqfyrt8nz/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpqfyrt8nz/work/task.yag:10:8 is_not_prime: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2202,
+    "out": 837,
+    "reasoning": 649
+   },
+   "out_bytes": 490
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2501,
+    "out": 291,
+    "reasoning": 130
+   },
+   "out_bytes": 415
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/3",
+ "tokens": {
+  "body": {
+   "in": 4703,
+   "out": 1128,
+   "reasoning": 779,
+   "out_bytes": 905
+  },
+  "spec": {
+   "in": 2018,
+   "out": 344,
+   "reasoning": 231,
+   "out_bytes": 276
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpqfyrt8nz/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpqfyrt8nz/work/task.yag:10:8 is_not_prime: `n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_not_prime(n: int) -> bool:\n    \"\"\"True if n is not a prime number, False if n is prime.\"\"\"\n    ex is_not_prime(1) == True\n    ex is_not_prime(2) == False\n    ex is_not_prime(10) == True\n    ex is_not_prime(35) == True\n    ex is_not_prime(37) == False\n    if n <= 1:\n        return True\n    if n == 2:\n        return False\n    if n % 2 == 0:\n        return True\n    i = 3\n    while i <= n // i:\n        if n % i == 0:\n            return True\n        i += 2\n    return False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

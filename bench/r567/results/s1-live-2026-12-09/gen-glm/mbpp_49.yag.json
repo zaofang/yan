@@ -1,0 +1,97 @@
+{
+ "final": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Element at index n of every row of nums; n = 0 extracts each row's first element.\"\"\"\n    pre n >= 0\n    pre all([row.len() > n for row in nums])\n    post out.len() == nums.len()\n    ex specified_element([[1, 2, 3], [2, 4, 5], [1, 1, 1]], 0) == [1, 2, 1]\n    ex specified_element([[1, 2, 3], [2, 4, 5], [1, 1, 1]], 1) == [2, 4, 1]\n    ex specified_element([[1, 2, 3], [2, 4, 5], [1, 1, 1]], 2) == [3, 5, 1]\n    ex specified_element([[7]], 0) == [7]\n    ex specified_element([], 0) == []\n    return [row[n] for row in nums]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1837,
+    "out": 2039,
+    "reasoning": 1805
+   },
+   "out_bytes": 576
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2138,
+    "out": 760,
+    "reasoning": 517
+   },
+   "out_bytes": 604
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/49",
+ "tokens": {
+  "body": {
+   "in": 2138,
+   "out": 760,
+   "reasoning": 517,
+   "out_bytes": 604
+  },
+  "spec": {
+   "in": 1837,
+   "out": 2039,
+   "reasoning": 1805,
+   "out_bytes": 576
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Element at index n of every row of nums; n = 0 extracts each row's first element.\"\"\"\n    pre n >= 0\n    pre all(row.len() > n for row in nums)\n    post out.len() == nums.len()\n    ex specified_element([[1, 2, 3], [2, 4, 5], [1, 1, 1]], 0) == [1, 2, 1]\n    ex specified_element([[1, 2, 3], [2, 4, 5], [1, 1, 1]], 1) == [2, 4, 1]\n    ex specified_element([[1, 2, 3], [2, 4, 5], [1, 1, 1]], 2) == [3, 5, 1]\n    ex specified_element([[7]], 0) == [7]\n    ex specified_element([], 0) == []\n    return [row[n] for row in nums]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 149,
+   "reasoning": 0,
+   "out_bytes": 426
+  },
+  "body": {
+   "in": 985,
+   "out": 165,
+   "reasoning": 0,
+   "out_bytes": 481
+  }
+ },
+ "final": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"Generate a two-dimensional array with specified dimensions.\"\"\"\n    return [[0 for _ in range(colnum)] for _ in range(rownum)]\n\n\ndef test_multi_list() -> None:\n    \"\"\"Test the multi_list function with various inputs.\"\"\"\n    assert multi_list(2, 3) == [[0, 0, 0], [0, 0, 0]]\n    assert multi_list(1, 1) == [[0]]\n    assert multi_list(0, 0) == []\n    assert multi_list(3, 2) == [[0, 0], [0, 0], [0, 0]]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 426,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 985,
+    "out": 165,
+    "reasoning": 0
+   },
+   "out_bytes": 481,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/380",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"Generate a two-dimensional array with specified dimensions.\"\"\"\n    return [[0 for _ in range(colnum)] for _ in range(rownum)]\n\n\ndef test_multi_list() -> None:\n    \"\"\"Test the multi_list function with various inputs.\"\"\"\n    assert multi_list(2, 3) == [[0, 0, 0], [0, 0, 0]]\n    assert multi_list(1, 1) == [[0]]\n    assert multi_list(0, 0) == []\n    assert multi_list(3, 2) == [[0, 0], [0, 0], [0, 0]]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

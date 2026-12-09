@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 12542,
+   "reasoning": 12283,
+   "out_bytes": 745
+  },
+  "body": {
+   "in": 2319,
+   "out": 1850,
+   "reasoning": 1536,
+   "out_bytes": 901
+  }
+ },
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] whose hex form contains a letter a-f.\n\n    Inclusive. Empty when l > r. A value n counts when hex(n) contains\n    a digit from a to f.\n    \"\"\"\n    if l > r:\n        return 0\n    total = 0\n    for n in range(l, r + 1):\n        if any(ch in \"abcdef\" for ch in hex(n)):\n            total += 1\n    return total\n\n\ndef test_count_hexadecimal() -> None:\n    assert count_hexadecimal(10, 15) == 6\n    assert count_hexadecimal(2, 4) == 0\n    assert count_hexadecimal(15, 16) == 1\n\n\ndef test_count_hexadecimal_edges() -> None:\n    assert count_hexadecimal(10, 10) == 1\n    assert count_hexadecimal(16, 16) == 0\n    assert count_hexadecimal(0, 16) == 6\n    assert count_hexadecimal(26, 32) == 6\n    assert count_hexadecimal(5, 1) == 0\n    assert count_hexadecimal(-15, -10) == 6\n    assert count_hexadecimal(-1, -1) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 12542,
+    "reasoning": 12283
+   },
+   "out_bytes": 745,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2319,
+    "out": 1850,
+    "reasoning": 1536
+   },
+   "out_bytes": 901,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/107",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] whose hex form contains a letter a-f.\n\n    Inclusive. Empty when l > r. A value n counts when hex(n) contains\n    a digit from a to f.\n    \"\"\"\n    if l > r:\n        return 0\n    total = 0\n    for n in range(l, r + 1):\n        if any(ch in \"abcdef\" for ch in hex(n)):\n            total += 1\n    return total\n\n\ndef test_count_hexadecimal() -> None:\n    assert count_hexadecimal(10, 15) == 6\n    assert count_hexadecimal(2, 4) == 0\n    assert count_hexadecimal(15, 16) == 1\n\n\ndef test_count_hexadecimal_edges() -> None:\n    assert count_hexadecimal(10, 10) == 1\n    assert count_hexadecimal(16, 16) == 0\n    assert count_hexadecimal(0, 16) == 6\n    assert count_hexadecimal(26, 32) == 6\n    assert count_hexadecimal(5, 1) == 0\n    assert count_hexadecimal(-15, -10) == 6\n    assert count_hexadecimal(-1, -1) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

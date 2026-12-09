@@ -1,0 +1,219 @@
+{
+ "final": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Compute C(n, r) modulo p, where p is a prime greater than n.\n\n    Uses multiplicative formula with modular inverses via Fermat's little theorem.\n    \"\"\"\n    pre n >= 0\n    pre r >= 0\n    pre r <= n\n    pre p > 1\n    ex ncr_modp(5, 2, 7) == 3\n    ex ncr_modp(10, 3, 13) == 3\n    ex ncr_modp(0, 0, 7) == 1\n    k = r\n    if k > n - k:\n        k = n - k\n    num = 1\n    den = 1\n    for i in range(k):\n        num = (num * (n - i)) % p\n        den = (den * (i + 1)) % p\n    inv = 1\n    base = den % p\n    e = p - 2\n    while e > 0:\n        if e % 2 == 1:\n            inv = (inv * base) % p\n        base = (base * base) % p\n        e = e // 2\n    return (num * inv) % p\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 376
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpros38hk0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmpros38hk0/work/task.yag:20:19 ncr_modp: `pow` `pow` takes 2 arguments",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E202"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2085,
+    "out": 229,
+    "reasoning": 0
+   },
+   "out_bytes": 561
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpros38hk0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpros38hk0/work/task.yag:14:9 task.ncr_modp: `r =` `r` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2405,
+    "out": 288,
+    "reasoning": 0
+   },
+   "out_bytes": 718
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.ncr_modp#ex2 (proposed) failed: `ncr_modp(10, 3, 13) == 120` does not hold | repro: yan test --only task.ncr_modp#ex2\n2 of 3 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.ncr_modp#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2838,
+    "out": 293,
+    "reasoning": 0
+   },
+   "out_bytes": 728
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "ex line `ncr_modp(10, 3, 13) == 120` is wrong; C(10,3)=120 and 120 mod 13 = 3, so it should be `== 3`.",
+   "tools": [],
+   "usage": {
+    "in": 3214,
+    "out": 53,
+    "reasoning": 0
+   },
+   "out_bytes": 108
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3423,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 374
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3641,
+    "out": 293,
+    "reasoning": 0
+   },
+   "out_bytes": 726
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/402",
+ "tokens": {
+  "body": {
+   "in": 14183,
+   "out": 1156,
+   "reasoning": 0,
+   "out_bytes": 2841
+  },
+  "spec": {
+   "in": 5290,
+   "out": 298,
+   "reasoning": 0,
+   "out_bytes": 750
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E202",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpros38hk0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmpros38hk0/work/task.yag:20:19 ncr_modp: `pow` `pow` takes 2 arguments"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpros38hk0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpros38hk0/work/task.yag:14:9 task.ncr_modp: `r =` `r` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Compute C(n, r) modulo p, where p is a prime greater than n.\n\n    Uses multiplicative formula with modular inverses via Fermat's little theorem.\n    \"\"\"\n    pre n >= 0\n    pre r >= 0\n    pre r <= n\n    pre p > 1\n    ex ncr_modp(5, 2, 7) == 3\n    ex ncr_modp(10, 3, 13) == 120\n    ex ncr_modp(0, 0, 7) == 1\n    if r > n - r:\n        r = n - r\n    num = 1\n    den = 1\n    for i in range(r):\n        num = (num * (n - i)) % p\n        den = (den * (i + 1)) % p\n    return (num * pow(den, p - 2, p)) % p\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E202 ./task.yag:20:19 ncr_modp: `pow` `pow` takes 2 arguments\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

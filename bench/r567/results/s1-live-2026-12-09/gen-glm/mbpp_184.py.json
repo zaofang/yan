@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 744,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1604,
+   "out": 26714,
+   "reasoning": 26452,
+   "out_bytes": 935
+  }
+ },
+ "final": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Check whether all the values in ``list`` are greater than ``num``.\n\n    Returns True when every value in ``list`` is greater than the\n    specified number ``num``.  An empty list contains no value that\n    fails the check, so it returns True vacuously.\n    \"\"\"\n    return all(x > num for x in list)\n\n\ndef test_all_values_greater() -> None:\n    assert greater_specificnum([3, 4, 5], 2) is True\n\n\ndef test_some_values_not_greater() -> None:\n    assert greater_specificnum([1, 2, 3, 4, 5], 2) is False\n\n\ndef test_value_equal_to_num_is_not_greater() -> None:\n    assert greater_specificnum([2, 3, 4], 2) is False\n\n\ndef test_empty_list_is_vacuously_true() -> None:\n    assert greater_specificnum([], 100) is True\n\n\ndef test_negative_numbers() -> None:\n    assert greater_specificnum([-1, -5], -10) is True\n    assert greater_specificnum([-1, -5], -2) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 744,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 819,
+    "out": 10714,
+    "reasoning": 10452
+   },
+   "out_bytes": 935,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/184",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

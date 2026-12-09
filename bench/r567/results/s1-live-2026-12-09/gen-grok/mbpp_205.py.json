@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2040,
+   "out": 3374,
+   "reasoning": 3174,
+   "out_bytes": 468
+  },
+  "body": {
+   "in": 2285,
+   "out": 712,
+   "reasoning": 456,
+   "out_bytes": 611
+  }
+ },
+ "final": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Bitwise inversion of each element (~x == -x - 1).\"\"\"\n    return (\n        ~test_tup[0],\n        ~test_tup[1],\n        ~test_tup[2],\n        ~test_tup[3],\n        ~test_tup[4],\n        ~test_tup[5],\n    )\n\n\ndef test_inversion_elements() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == (-2, -3, -4, -5, -6, -7)\n    assert inversion_elements((0, -1, 7, -8, 10, -3)) == (-1, 0, -8, 7, -11, 2)\n    assert inversion_elements((-5, -2, 0, 1, 8, -9)) == (4, 1, -1, -2, -9, 8)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2040,
+    "out": 3374,
+    "reasoning": 3174
+   },
+   "out_bytes": 468,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2285,
+    "out": 712,
+    "reasoning": 456
+   },
+   "out_bytes": 611,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/205",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Bitwise inversion of each element (~x == -x - 1).\"\"\"\n    return (\n        ~test_tup[0],\n        ~test_tup[1],\n        ~test_tup[2],\n        ~test_tup[3],\n        ~test_tup[4],\n        ~test_tup[5],\n    )\n\n\ndef test_inversion_elements() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == (-2, -3, -4, -5, -6, -7)\n    assert inversion_elements((0, -1, 7, -8, 10, -3)) == (-1, 0, -8, 7, -11, 2)\n    assert inversion_elements((-5, -2, 0, 1, 8, -9)) == (4, 1, -1, -2, -9, 8)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 786,
+   "out": 400,
+   "reasoning": 0,
+   "out_bytes": 1242
+  },
+  "body": {
+   "in": 1234,
+   "out": 419,
+   "reasoning": 0,
+   "out_bytes": 1299
+  }
+ },
+ "final": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return sums of each pair of consecutive elements in nums.\n\n    The result has len(nums) - 1 items (empty when len(nums) < 2), where\n    result[i] == nums[i] + nums[i + 1]. The input list is not modified.\n    \"\"\"\n    return [a + b for a, b in zip(nums, nums[1:], strict=False)]\n\n\ndef test_add_consecutive_nums_basic() -> None:\n    assert add_consecutive_nums([1, 2, 3, 4]) == [3, 5, 7]\n\n\ndef test_add_consecutive_nums_two_elements() -> None:\n    assert add_consecutive_nums([10, 20]) == [30]\n\n\ndef test_add_consecutive_nums_single_element() -> None:\n    assert add_consecutive_nums([7]) == []\n\n\ndef test_add_consecutive_nums_empty() -> None:\n    assert add_consecutive_nums([]) == []\n\n\ndef test_add_consecutive_nums_negatives() -> None:\n    assert add_consecutive_nums([-1, 1, -2, 2]) == [0, -1, 0]\n\n\ndef test_add_consecutive_nums_zeros() -> None:\n    assert add_consecutive_nums([0, 0, 0]) == [0, 0]\n\n\ndef test_add_consecutive_nums_does_not_mutate_input() -> None:\n    nums = [1, 2, 3]\n    result = add_consecutive_nums(nums)\n    assert nums == [1, 2, 3]\n    assert result == [3, 5]\n\n\ndef test_add_consecutive_nums_length() -> None:\n    nums = [5, 1, 4, 2, 8, 0]\n    assert len(add_consecutive_nums(nums)) == len(nums) - 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 786,
+    "out": 400,
+    "reasoning": 0
+   },
+   "out_bytes": 1242,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1234,
+    "out": 419,
+    "reasoning": 0
+   },
+   "out_bytes": 1299,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/503",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return sums of each pair of consecutive elements in nums.\n\n    The result has len(nums) - 1 items (empty when len(nums) < 2), where\n    result[i] == nums[i] + nums[i + 1]. The input list is not modified.\n    \"\"\"\n    return [a + b for a, b in zip(nums, nums[1:], strict=False)]\n\n\ndef test_add_consecutive_nums_basic() -> None:\n    assert add_consecutive_nums([1, 2, 3, 4]) == [3, 5, 7]\n\n\ndef test_add_consecutive_nums_two_elements() -> None:\n    assert add_consecutive_nums([10, 20]) == [30]\n\n\ndef test_add_consecutive_nums_single_element() -> None:\n    assert add_consecutive_nums([7]) == []\n\n\ndef test_add_consecutive_nums_empty() -> None:\n    assert add_consecutive_nums([]) == []\n\n\ndef test_add_consecutive_nums_negatives() -> None:\n    assert add_consecutive_nums([-1, 1, -2, 2]) == [0, -1, 0]\n\n\ndef test_add_consecutive_nums_zeros() -> None:\n    assert add_consecutive_nums([0, 0, 0]) == [0, 0]\n\n\ndef test_add_consecutive_nums_does_not_mutate_input() -> None:\n    nums = [1, 2, 3]\n    result = add_consecutive_nums(nums)\n    assert nums == [1, 2, 3]\n    assert result == [3, 5]\n\n\ndef test_add_consecutive_nums_length() -> None:\n    nums = [5, 1, 4, 2, 8, 0]\n    assert len(add_consecutive_nums(nums)) == len(nums) - 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the sums of each pair of consecutive elements of nums.\"\"\"\n    ex add_consecutive_nums([1, 2, 3, 4]) == [3, 5, 7]\n    ex add_consecutive_nums([5]) == []\n    ex add_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] + nums[i])\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 93,
+    "reasoning": 0
+   },
+   "out_bytes": 278
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2024,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 386
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/503",
+ "tokens": {
+  "body": {
+   "in": 2024,
+   "out": 128,
+   "reasoning": 0,
+   "out_bytes": 386
+  },
+  "spec": {
+   "in": 1862,
+   "out": 93,
+   "reasoning": 0,
+   "out_bytes": 278
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the sums of each pair of consecutive elements of nums.\"\"\"\n    ex add_consecutive_nums([1, 2, 3, 4]) == [3, 5, 7]\n    ex add_consecutive_nums([5]) == []\n    ex add_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] + nums[i])\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

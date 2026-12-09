@@ -1,0 +1,153 @@
+{
+ "final": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Compute n choose r modulo p using dynamic programming.\"\"\"\n    pre n >= 0\n    pre r >= 0\n    pre p > 0\n    post 0 <= out and out < p\n    ex ncr_modp(5, 2, 13) == 10\n    ex ncr_modp(10, 5, 13) == 5\n    ex ncr_modp(5, 6, 13) == 0\n    if r > n:\n        return 0\n    if p == 1:\n        return 0\n    k = r\n    if k > n - r:\n        k = n - r\n    c: list[int] = []\n    for _ in range(k + 1):\n        c.append(0)\n    c[0] = 1 % p\n    for i in range(1, n + 1):\n        j = i\n        if j > k:\n            j = k\n        while j >= 1:\n            c[j] = (c[j] + c[j - 1]) % p\n            j -= 1\n    return c[k]\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 297
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.ncr_modp#ex2 (proposed) failed: `ncr_modp(10, 5, 13) == 7` does not hold | repro: yan test --only task.ncr_modp#ex2\n2 of 3 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.ncr_modp#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2066,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 662
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: ncr_modp. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2442,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 662
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.ncr_modp#ex2 (proposed) failed: `ncr_modp(10, 5, 13) == 7` does not hold | repro: yan test --only task.ncr_modp#ex2\n2 of 3 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.ncr_modp#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2797,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 662
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: ncr_modp. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 3,
+   "tools": [],
+   "usage": {
+    "in": 3173,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 662
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/402",
+ "tokens": {
+  "body": {
+   "in": 10478,
+   "out": 1108,
+   "reasoning": 0,
+   "out_bytes": 2648
+  },
+  "spec": {
+   "in": 1845,
+   "out": 135,
+   "reasoning": 0,
+   "out_bytes": 297
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Compute n choose r modulo p using dynamic programming.\"\"\"\n    pre n >= 0\n    pre r >= 0\n    pre p > 0\n    post 0 <= out and out < p\n    ex ncr_modp(5, 2, 13) == 10\n    ex ncr_modp(10, 5, 13) == 7\n    ex ncr_modp(5, 6, 13) == 0\n    if r > n:\n        return 0\n    if p == 1:\n        return 0\n    k = r\n    if k > n - r:\n        k = n - r\n    c: list[int] = []\n    for _ in range(k + 1):\n        c.append(0)\n    c[0] = 1 % p\n    for i in range(1, n + 1):\n        j = i\n        if j > k:\n            j = k\n        while j >= 1:\n            c[j] = (c[j] + c[j - 1]) % p\n            j -= 1\n    return c[k]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

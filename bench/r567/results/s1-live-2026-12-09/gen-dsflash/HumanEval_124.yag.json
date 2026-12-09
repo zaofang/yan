@@ -1,0 +1,95 @@
+{
+ "final": "def valid_date(date: str) -> bool:\n    \"\"\"True when date is a valid mm-dd-yyyy date string.\"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    if date == \"\":\n        return False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    mm = parts[0]\n    dd = parts[1]\n    yyyy = parts[2]\n    if mm.len() != 2 or dd.len() != 2 or yyyy.len() != 4:\n        return False\n    for ch in mm.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    for ch in dd.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    for ch in yyyy.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    month = mm.parse_int() else return False\n    day = dd.parse_int() else return False\n    _ = yyyy.parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    if day < 1:\n        return False\n    if month == 2:\n        return day <= 29\n    if month == 4 or month == 6 or month == 9 or month == 11:\n        return day <= 30\n    return day <= 31\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2078,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 346
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2265,
+    "out": 387,
+    "reasoning": 0
+   },
+   "out_bytes": 1214
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/124",
+ "tokens": {
+  "body": {
+   "in": 2265,
+   "out": 387,
+   "reasoning": 0,
+   "out_bytes": 1214
+  },
+  "spec": {
+   "in": 2078,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 346
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def valid_date(date: str) -> bool:\n    \"\"\"True when date is a valid mm-dd-yyyy date string.\"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    if date == \"\":\n        return False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    mm = parts[0]\n    dd = parts[1]\n    yyyy = parts[2]\n    if mm.len() != 2 or dd.len() != 2 or yyyy.len() != 4:\n        return False\n    for ch in mm.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    for ch in dd.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    for ch in yyyy.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    month = mm.parse_int() else return False\n    day = dd.parse_int() else return False\n    _ = yyyy.parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    if day < 1:\n        return False\n    if month == 2:\n        return day <= 29\n    if month == 4 or month == 6 or month == 9 or month == 11:\n        return day <= 30\n    return day <= 31\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

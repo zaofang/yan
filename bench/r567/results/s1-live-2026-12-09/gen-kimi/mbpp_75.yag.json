@@ -1,0 +1,95 @@
+{
+ "final": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return a string representation of tuples whose elements are all divisible by k.\"\"\"\n    pre k != 0\n    ex find_tuples([(6, 24, 12), (7, 9, 6), (1, 2, 3)], 6) == \"[(6, 24, 12)]\"\n    ex find_tuples([(10, 20, 30), (15, 25, 35), (5, 10, 16)], 5) == \"[(10, 20, 30), (15, 25, 35)]\"\n    result: list[tuple[int, int, int]] = []\n    for t in test_list:\n        if t[0] % k == 0 and t[1] % k == 0 and t[2] % k == 0:\n            result.append(t)\n    return str(result)\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1855,
+    "out": 163,
+    "reasoning": 0
+   },
+   "out_bytes": 371
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2104,
+    "out": 224,
+    "reasoning": 0
+   },
+   "out_bytes": 545
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/75",
+ "tokens": {
+  "body": {
+   "in": 2104,
+   "out": 224,
+   "reasoning": 0,
+   "out_bytes": 545
+  },
+  "spec": {
+   "in": 1855,
+   "out": 163,
+   "reasoning": 0,
+   "out_bytes": 371
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return a string representation of tuples whose elements are all divisible by k.\"\"\"\n    pre k != 0\n    ex find_tuples([(6, 24, 12), (7, 9, 6), (1, 2, 3)], 6) == \"[(6, 24, 12)]\"\n    ex find_tuples([(10, 20, 30), (15, 25, 35), (5, 10, 16)], 5) == \"[(10, 20, 30), (15, 25, 35)]\"\n    result: list[tuple[int, int, int]] = []\n    for t in test_list:\n        if t[0] % k == 0 and t[1] % k == 0 and t[2] % k == 0:\n            result.append(t)\n    return str(result)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

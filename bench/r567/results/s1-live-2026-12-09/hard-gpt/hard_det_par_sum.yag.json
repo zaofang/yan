@@ -1,0 +1,93 @@
+{
+ "final": "def square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    pre x >= -3037000499 and x <= 3037000499\n    post out == x * x\n    ex square(-3) == 9\n    return x * x\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Compute every square in parallel and return their sum at any thread count.\"\"\"\n    pre sum([bigint(x) * bigint(x) for x in xs]) <= bigint(9223372036854775807)\n    post out == sum([square(x) for x in xs])\n    ex sum_squares([]) == 0\n    ex sum_squares([-3, 2, 2]) == 17\n    squares = par [square(x) for x in xs]\n    return sum(squares)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1858,
+    "out": 199,
+    "reasoning": 32
+   },
+   "out_bytes": 492
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "run_tests: task.sum_squares#ex1: not supported yet: call of `le_bigint`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    }
+   ],
+   "usage": {
+    "in": 2094,
+    "out": 186,
+    "reasoning": 0
+   },
+   "out_bytes": 559
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "hard/det_par_sum",
+ "tokens": {
+  "body": {
+   "in": 2094,
+   "out": 186,
+   "reasoning": 0,
+   "out_bytes": 559
+  },
+  "spec": {
+   "in": 1858,
+   "out": 199,
+   "reasoning": 32,
+   "out_bytes": 492
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "unsupported": "run_tests: task.sum_squares#ex1: not supported yet: call of `le_bigint`",
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "def square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    pre x >= -3037000499 and x <= 3037000499\n    post out == x * x\n    ex square(-3) == 9\n    return x * x\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Compute every square in parallel and return their sum at any thread count.\"\"\"\n    pre sum([bigint(x) * bigint(x) for x in xs]) <= bigint(9223372036854775807)\n    post out == sum([square(x) for x in xs])\n    ex sum_squares([]) == 0\n    ex sum_squares([-3, 2, 2]) == 17\n    squares = par [square(x) for x in xs]\n    return sum(squares)\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "yan: task.test_hidden_0: not supported yet: call of `le_bigint`\nyan: task.test_hidden_0: not supported yet: call of `le_bigint`\nyan: task.test_hidden_0: not supported yet: call of `le_bigint`\nyan: task.test_hidden_0: not supported yet: call of `le_bigint`"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "yan: task.test_hidden_0: not supported yet: call of `le_bigint`\nyan: task.test_hidden_0: not supported yet: call of `le_bigint`\nyan: task.test_hidden_0: not supported yet: call of `le_bigint`\nyan: task.test_hidden_0: not supported yet: call of `le_bigint`"
+ }
+}

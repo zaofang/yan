@@ -1,0 +1,95 @@
+{
+ "final": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular number, n * (n + 1).\"\"\"\n    pre n >= 0\n    post out == n * (n + 1)\n    ex find_rect_num(1) == 2\n    ex find_rect_num(5) == 30\n    return n * (n + 1)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3142,
+    "out": 2987,
+    "reasoning": 2898
+   },
+   "out_bytes": 213
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3304,
+    "out": 416,
+    "reasoning": 320
+   },
+   "out_bytes": 228
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/35",
+ "tokens": {
+  "body": {
+   "in": 3304,
+   "out": 416,
+   "reasoning": 320,
+   "out_bytes": 228
+  },
+  "spec": {
+   "in": 3142,
+   "out": 2987,
+   "reasoning": 2898,
+   "out_bytes": 213
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular number, n * (n + 1).\"\"\"\n    pre n >= 0\n    post out == n * (n + 1)\n    ex find_rect_num(1) == 2\n    ex find_rect_num(5) == 30\n    return n * (n + 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

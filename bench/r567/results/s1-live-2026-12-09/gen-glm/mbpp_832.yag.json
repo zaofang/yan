@@ -1,0 +1,185 @@
+{
+ "final": "def extract_max(input: str) -> int:\n    \"\"\"Largest integer appearing as a run of digits in input, located with the\n    regex \\\\d+ via re.findall; -1 when input contains no digits at all.\"\"\"\n    ex extract_max(\"100klh564abc365bg\") == 564\n    ex extract_max(\"w3resource\") == 3\n    ex extract_max(\"no digits here!\") == -1\n    ex extract_max(\"\") == -1\n    matches = re.findall(r\"\\d+\", input)\n    best = -1\n    for m in matches:\n        text = m.group(0) else \"\"\n        n = text.parse_int() else -1\n        if n > best:\n            best = n\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E100 /tmp/tmpp_5fu3ba/work/task.yag:3:11 `\\d` unknown escape `\\d`; a string takes `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\\"`, `\\'`, `\\xHH` and `\\u{H}`; write `\\\\` for a backslash, or use a raw string",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E100"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1829,
+    "out": 2391,
+    "reasoning": 2281
+   },
+   "out_bytes": 365
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2039,
+    "out": 411,
+    "reasoning": 301
+   },
+   "out_bytes": 366
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpp_5fu3ba/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpp_5fu3ba/work/task.yag:11:15 extract_max: `parse_int` `Match` has no method `parse_int`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2216,
+    "out": 1321,
+    "reasoning": 1164
+   },
+   "out_bytes": 526
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpp_5fu3ba/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpp_5fu3ba/work/task.yag:11:24 extract_max: `parse_int` `str | None` has no method `parse_int`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2462,
+    "out": 12779,
+    "reasoning": 12618
+   },
+   "out_bytes": 535
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2714,
+    "out": 453,
+    "reasoning": 286
+   },
+   "out_bytes": 563
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/832",
+ "tokens": {
+  "body": {
+   "in": 7392,
+   "out": 14553,
+   "reasoning": 14068,
+   "out_bytes": 1624
+  },
+  "spec": {
+   "in": 3868,
+   "out": 2802,
+   "reasoning": 2582,
+   "out_bytes": 731
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E100"
+   ],
+   "report": "#1 E100 /tmp/tmpp_5fu3ba/work/task.yag:3:11 `\\d` unknown escape `\\d`; a string takes `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\\"`, `\\'`, `\\xHH` and `\\u{H}`; write `\\\\` for a backslash, or use a raw string"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpp_5fu3ba/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpp_5fu3ba/work/task.yag:11:15 extract_max: `parse_int` `Match` has no method `parse_int`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpp_5fu3ba/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpp_5fu3ba/work/task.yag:11:24 extract_max: `parse_int` `str | None` has no method `parse_int`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def extract_max(input: str) -> int:\n    \"\"\"Largest integer appearing as a run of digits in input, located with the\n    regex \\\\d+ via re.findall; -1 when input contains no digits at all.\"\"\"\n    ex extract_max(\"100klh564abc365bg\") == 564\n    ex extract_max(\"w3resource\") == 3\n    ex extract_max(\"no digits here!\") == -1\n    ex extract_max(\"\") == -1\n    matches = re.findall(r\"\\d+\", input)\n    best = -1\n    for m in matches:\n        n = m.parse_int() else -1\n        if n > best:\n            best = n\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:11:15 extract_max: `parse_int` `Match` has no method `parse_int`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

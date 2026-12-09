@@ -1,0 +1,97 @@
+{
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Find the first literal occurrence of pattern in text.\n\n    Returns (start, end) as a half-open slice of text, so\n    text[start:end] == pattern. Returns (-1, -1) when pattern does not\n    occur. An empty pattern matches at position 0, giving (0, 0).\n    \"\"\"\n    post out == (-1, -1) or (out[0] >= 0 and out[1] == out[0] + pattern.char_count())\n    post out == (-1, -1) or text[out[0]:out[1]] == pattern\n    ex search_literal(\"world\", \"hello world\") == (6, 11)\n    ex search_literal(\"l\", \"hello\") == (2, 3)\n    ex search_literal(\"xyz\", \"hello\") == (-1, -1)\n    ex search_literal(\"\", \"hello\") == (0, 0)\n    ex search_literal(\"a.b\", \"a.b aXb\") == (0, 3)\n    plen = pattern.char_count()\n    tlen = text.char_count()\n    if plen == 0:\n        return (0, 0)\n    if plen > tlen:\n        return (-1, -1)\n    pchars = pattern.chars()\n    tchars = text.chars()\n    for start in range(0, tlen - plen + 1):\n        matched = True\n        for j in range(plen):\n            if tchars[start + j] != pchars[j]:\n                matched = False\n                break\n        if matched:\n            return (start, start + plen)\n    return (-1, -1)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N50"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1923,
+    "out": 253,
+    "reasoning": 0
+   },
+   "out_bytes": 740
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2252,
+    "out": 394,
+    "reasoning": 0
+   },
+   "out_bytes": 1211
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/534",
+ "tokens": {
+  "body": {
+   "in": 2252,
+   "out": 394,
+   "reasoning": 0,
+   "out_bytes": 1211
+  },
+  "spec": {
+   "in": 1923,
+   "out": 253,
+   "reasoning": 0,
+   "out_bytes": 740
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Find the first literal occurrence of pattern in text.\n\n    Returns (start, end) as a half-open slice of text, so\n    text[start:end] == pattern. Returns (-1, -1) when pattern does not\n    occur. An empty pattern matches at position 0, giving (0, 0).\n    \"\"\"\n    post out == (-1, -1) or (out[0] >= 0 and out[1] == out[0] + pattern.char_count())\n    post out == (-1, -1) or text[out[0]:out[1]] == pattern\n    ex search_literal(\"world\", \"hello world\") == (6, 11)\n    ex search_literal(\"l\", \"hello\") == (2, 3)\n    ex search_literal(\"xyz\", \"hello\") == (-1, -1)\n    ex search_literal(\"\", \"hello\") == (0, 0)\n    ex search_literal(\"a.b\", \"a.b aXb\") == (0, 3)\n    plen = pattern.char_count()\n    tlen = text.char_count()\n    if plen == 0:\n        return (0, 0)\n    if plen > tlen:\n        return (-1, -1)\n    pchars = pattern.chars()\n    tchars = text.chars()\n    for start in range(0, tlen - plen + 1):\n        matched = True\n        for j in range(plen):\n            if tchars[start + j] != pchars[j]:\n                matched = False\n                break\n        if matched:\n            return (start, start + plen)\n    return (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

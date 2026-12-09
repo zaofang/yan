@@ -1,0 +1,95 @@
+{
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in nums.\n\n    Returns a list of length max(0, len(nums) - 1) where element i is\n    nums[i] * nums[i + 1].\n    \"\"\"\n    pre True\n    post out.len() == (nums.len() - 1 if nums.len() > 0 else 0)\n    post nums.len() < 2 or out[0] == nums[0] * nums[1]\n    ex mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] * nums[i])\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 176,
+    "reasoning": 0
+   },
+   "out_bytes": 503
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2107,
+    "out": 211,
+    "reasoning": 0
+   },
+   "out_bytes": 611
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/690",
+ "tokens": {
+  "body": {
+   "in": 2107,
+   "out": 211,
+   "reasoning": 0,
+   "out_bytes": 611
+  },
+  "spec": {
+   "in": 1862,
+   "out": 176,
+   "reasoning": 0,
+   "out_bytes": 503
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in nums.\n\n    Returns a list of length max(0, len(nums) - 1) where element i is\n    nums[i] * nums[i + 1].\n    \"\"\"\n    pre True\n    post out.len() == (nums.len() - 1 if nums.len() > 0 else 0)\n    post nums.len() < 2 or out[0] == nums[0] * nums[1]\n    ex mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    ex mul_consecutive_nums([5]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] * nums[i])\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

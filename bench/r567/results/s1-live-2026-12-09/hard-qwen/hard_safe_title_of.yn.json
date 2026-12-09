@@ -1,0 +1,113 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 1614,
+   "out": 293,
+   "reasoning": 0,
+   "out_bytes": 937
+  },
+  "body": {
+   "in": 13878,
+   "out": 2830,
+   "reasoning": 0,
+   "out_bytes": 8852
+  }
+ },
+ "final": "-- Phase 2: bodies. Signatures and contract lines are unchanged from phase 1.\n\n-- Returns the text between the first `<title>` and its closing `</title>`,\n-- or \"\" when the page has no such pair. Nothing is trimmed or unescaped.\ntitle_of(html: str) -> str =\n  post out.char_count() <= html.char_count()\n  ex title_of(\"<html><title>Hi</title></html>\") == \"Hi\"\n  ex title_of(\"<title></title>\") == \"\"\n  ex title_of(\"<p>no title here</p>\") == \"\"\n  ex title_of(\"<title>Hi\") == \"\"\n  let open_at = index_from(s: html, needle: \"<title>\", start: 0) else return \"\"\n  let text_at = open_at + 7\n  let close_at = index_from(s: html, needle: \"</title>\", start: text_at) else return \"\"\n  var out = \"\"\n  var i = text_at\n  for c in html.chars()\n    if i >= close_at\n      break\n    if i >= text_at\n      out += \"\\(c)\"\n    i += 1\n  out\n\n-- Index of the first `needle` in `s` at or after `start`, or None.\n-- Helper: keeps title_of free of manual index arithmetic on strings.\nindex_from(s: str, needle: str, start: int) -> int? =\n  pre start >= 0\n  post out == None or out != None\n  ex index_from(\"abcdef\", \"cd\", 0) == 2\n  ex index_from(\"abcdef\", \"cd\", 3) == None\n  ex index_from(\"abcabc\", \"abc\", 1) == 3\n  let parts = s.split(needle)\n  if parts.len() < 2\n    return None\n  let first = parts.get(0) else return None\n  var idx = first.char_count()\n  if idx >= start\n    return idx\n  for k in range(1, parts.len() - 1)\n    let piece = parts.get(k) else return None\n    idx += needle.char_count() + piece.char_count()\n    if idx >= start\n      return idx\n  None\n\ntest_title_basic() =\n  assert title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n  assert title_of(\"<title>a<b>c</b></title>\") == \"a<b>c\"\n\ntest_title_missing() =\n  assert title_of(\"\") == \"\"\n  assert title_of(\"<title>unclosed\") == \"\"\n  assert title_of(\"</title>before any open\") == \"\"\n\ntest_title_empty_and_first() =\n  assert title_of(\"<title></title>\") == \"\"\n  assert title_of(\"<title>one</title><title>two</title>\") == \"one\"\n\ntest_index_from() =\n  assert index_from(\"abcdef\", \"cd\", 0) == 2\n  assert index_from(\"abcdef\", \"cd\", 2) == 2\n  assert index_from(\"abcdef\", \"cd\", 3) == None\n  assert index_from(\"abc\", \"zz\", 0) == None\n  assert index_from(\"aaa\", \"a\", 1) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1614,
+    "out": 293,
+    "reasoning": 0
+   },
+   "out_bytes": 937,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1964,
+    "out": 695,
+    "reasoning": 0
+   },
+   "out_bytes": 2178,
+   "ok": false,
+   "report": "E210 task.yn:11:28 title_of: `= index_from(html, \"<title>\", 0)` pass `s` by keyword: another parameter has type `str`\nE210 task.yn:13:29 title_of: `= index_from(html, \"</title>\", text_at)` pass `s` by keyword: another parameter has type `str`\nE201 task.yn:20:14 title_of: `+= c` `+` between `str` and `char`",
+   "codes": [
+    "E201",
+    "E210"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2810,
+    "out": 709,
+    "reasoning": 0
+   },
+   "out_bytes": 2219,
+   "ok": false,
+   "report": "FAIL task.test_title_basic (proposed) failed: assert failed at task.yn:48: `title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"`; left is '<html', right is 'Hello' | repro: yan test --only task.test_title_basic\nFAIL task.test_title_missing (proposed) failed: assert failed at task.yn:28: `post out != None`; left is None, right is None | repro: yan test --only task.test_title_missing\nFAIL task.test_title_empty_and_first (proposed) failed: assert failed at task.yn:58: `title_of(\"<title>one</title><title>two</title>\") == \"one\"`; left is '<ti', right is 'one' | repro: yan test --only task.test_title_empty_and_first\nFAIL task.test_index_from (proposed) failed: assert failed at task.yn:63: `index_from(\"abcdef\", \"cd\", 3) == None`; left is 4, right is None | repro: yan test --only task.test_index_from\nFAIL task.title_of#ex1 (proposed) failed: `title_of(\"<html><title>Hi</title></html>\") == \"Hi\"` does not hold | repro: yan test --only task.title_of#ex1\nFAIL task.title_of#ex3 (proposed) failed: `title_of(\"<p>no title here</p>\") == \"\"` does not hold | repro: yan test --only task.title_of#ex3\nFAIL task.title_of#ex4 (proposed) failed: `title_of(\"<title>Hi\") == \"\"` does not hold | repro: yan test --only task.title_of#ex4\nFAIL task.index_from#ex2 (proposed) failed: `index_from(\"abcdef\", \"cd\", 3) == None` does not hold | repro: yan test --only task.index_from#ex2\n3 of 11 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 3974,
+    "out": 711,
+    "reasoning": 0
+   },
+   "out_bytes": 2220,
+   "ok": false,
+   "report": "FAIL task.test_title_basic (proposed) failed: assert failed at task.yn:47: `title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"`; left is '<html', right is 'Hello' | repro: yan test --only task.test_title_basic\nFAIL task.test_title_missing (proposed) failed: assert failed at task.yn:28: `post out != None`; left is None, right is None | repro: yan test --only task.test_title_missing\nFAIL task.test_title_empty_and_first (proposed) failed: assert failed at task.yn:57: `title_of(\"<title>one</title><title>two</title>\") == \"one\"`; left is '<ti', right is 'one' | repro: yan test --only task.test_title_empty_and_first\nFAIL task.test_index_from (proposed) failed: assert failed at task.yn:28: `post out != None`; left is None, right is None | repro: yan test --only task.test_index_from\nFAIL task.title_of#ex1 (proposed) failed: `title_of(\"<html><title>Hi</title></html>\") == \"Hi\"` does not hold | repro: yan test --only task.title_of#ex1\nFAIL task.title_of#ex3 (proposed) failed: `title_of(\"<p>no title here</p>\") == \"\"` does not hold | repro: yan test --only task.title_of#ex3\nFAIL task.title_of#ex4 (proposed) failed: `title_of(\"<title>Hi\") == \"\"` does not hold | repro: yan test --only task.title_of#ex4\nFAIL task.index_from#ex2 (proposed) failed: `index_from(\"abcdef\", \"cd\", 3) == None` does not hold | repro: yan test --only task.index_from#ex2\n3 of 11 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 5130,
+    "out": 715,
+    "reasoning": 0
+   },
+   "out_bytes": 2235,
+   "ok": false,
+   "report": "FAIL task.test_title_basic (proposed) failed: assert failed at task.yn:47: `title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"`; left is '<html', right is 'Hello' | repro: yan test --only task.test_title_basic\nFAIL task.test_title_empty_and_first (proposed) failed: assert failed at task.yn:57: `title_of(\"<title>one</title><title>two</title>\") == \"one\"`; left is '<ti', right is 'one' | repro: yan test --only task.test_title_empty_and_first\nFAIL task.title_of#ex1 (proposed) failed: `title_of(\"<html><title>Hi</title></html>\") == \"Hi\"` does not hold | repro: yan test --only task.title_of#ex1\n8 of 11 tests passed",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 2: bodies. Signatures and contract lines are unchanged from phase 1.\n\n-- Returns the text between the first `<title>` and its closing `</title>`,\n-- or \"\" when the page has no such pair. Nothing is trimmed or unescaped.\ntitle_of(html: str) -> str =\n  post out.char_count() <= html.char_count()\n  ex title_of(\"<html><title>Hi</title></html>\") == \"Hi\"\n  ex title_of(\"<title></title>\") == \"\"\n  ex title_of(\"<p>no title here</p>\") == \"\"\n  ex title_of(\"<title>Hi\") == \"\"\n  let open_at = index_from(html, \"<title>\", 0) else return \"\"\n  let text_at = open_at + 7\n  let close_at = index_from(html, \"</title>\", text_at) else return \"\"\n  var out = \"\"\n  var i = text_at\n  for c in html.chars()\n    if i >= close_at\n      break\n    if i >= text_at\n      out += c\n    i += 1\n  out\n\n-- Index of the first `needle` in `s` at or after `start`, or None.\n-- Helper: keeps title_of free of manual index arithmetic on strings.\nindex_from(s: str, needle: str, start: int) -> int? =\n  pre start >= 0\n  post out != None\n  ex index_from(\"abcdef\", \"cd\", 0) == 2\n  ex index_from(\"abcdef\", \"cd\", 3) == None\n  ex index_from(\"abcabc\", \"abc\", 1) == 3\n  let parts = s.split(needle)\n  let first = parts.get(0) else return None\n  if parts.len() < 2\n    return None\n  var idx = first.char_count()\n  if idx >= start\n    return idx\n  for k in range(1, parts.len())\n    let piece = parts.get(k) else break\n    idx += needle.char_count()\n    if idx >= start\n      return idx\n    idx += piece.char_count()\n  None\n\ntest_title_basic() =\n  assert title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n  assert title_of(\"<title>a<b>c</b></title>\") == \"a<b>c\"\n\ntest_title_missing() =\n  assert title_of(\"\") == \"\"\n  assert title_of(\"<title>unclosed\") == \"\"\n  assert title_of(\"</title>before any open\") == \"\"\n\ntest_title_empty_and_first() =\n  assert title_of(\"<title></title>\") == \"\"\n  assert title_of(\"<title>one</title><title>two</title>\") == \"one\"\n\ntest_index_from() =\n  assert index_from(\"abcdef\", \"cd\", 0) == 2\n  assert index_from(\"abcdef\", \"cd\", 2) == 2\n  assert index_from(\"abcdef\", \"cd\", 3) == None\n  assert index_from(\"abc\", \"zz\", 0) == None\n  assert index_from(\"aaa\", \"a\", 1) == 1\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E210 ./task.yn:11:28 title_of: `html` pass `s` by keyword: another parameter has type `str`\nE210 ./task.yn:13:29 title_of: `html` pass `s` by keyword: another parameter has type `str`\nE201 ./task.yn:20:14 title_of: `c` `+` between `str` and `char`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 2,
+  "ok": false
+ }
+}

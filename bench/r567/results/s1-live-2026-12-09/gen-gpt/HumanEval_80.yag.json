@@ -1,0 +1,95 @@
+{
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"Return True if s has at least three characters and every three consecutive characters are pairwise distinct.\"\"\"\n    post not out or s.char_count() >= 3\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aba\") == False\n    ex is_happy(\"abcc\") == False\n    if s.char_count() < 3:\n        return False\n    prev = \"\"\n    prev2 = \"\"\n    for ch in s.chars():\n        if ch == prev or ch == prev2:\n            return False\n        prev2 = prev.copy()\n        prev = ch.copy()\n    return True\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1913,
+    "out": 101,
+    "reasoning": 0
+   },
+   "out_bytes": 335
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2085,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 561
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/80",
+ "tokens": {
+  "body": {
+   "in": 2085,
+   "out": 162,
+   "reasoning": 0,
+   "out_bytes": 561
+  },
+  "spec": {
+   "in": 1913,
+   "out": 101,
+   "reasoning": 0,
+   "out_bytes": 335
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"Return True if s has at least three characters and every three consecutive characters are pairwise distinct.\"\"\"\n    post not out or s.char_count() >= 3\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aba\") == False\n    ex is_happy(\"abcc\") == False\n    if s.char_count() < 3:\n        return False\n    prev = \"\"\n    prev2 = \"\"\n    for ch in s.chars():\n        if ch == prev or ch == prev2:\n            return False\n        prev2 = prev.copy()\n        prev = ch.copy()\n    return True\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

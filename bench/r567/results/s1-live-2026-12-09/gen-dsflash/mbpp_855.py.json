@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 703
+  },
+  "body": {
+   "in": 1020,
+   "out": 261,
+   "reasoning": 0,
+   "out_bytes": 793
+  }
+ },
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the number of set bits in x is even, else False.\"\"\"\n    count = 0\n    n = x\n    while n:\n        count ^= n & 1\n        n >>= 1\n    return count == 0\n\n\ndef test_check_even_parity_zero() -> None:\n    assert check_even_parity(0) is True\n\n\ndef test_check_even_parity_one() -> None:\n    assert check_even_parity(1) is False\n\n\ndef test_check_even_parity_three() -> None:\n    assert check_even_parity(3) is True\n\n\ndef test_check_even_parity_seven() -> None:\n    assert check_even_parity(7) is False\n\n\ndef test_check_even_parity_fifteen() -> None:\n    assert check_even_parity(15) is True\n\n\ndef test_check_even_parity_large() -> None:\n    assert check_even_parity(0b1011) is False\n    assert check_even_parity(0b1100) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 703,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1020,
+    "out": 261,
+    "reasoning": 0
+   },
+   "out_bytes": 793,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/855",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the number of set bits in x is even, else False.\"\"\"\n    count = 0\n    n = x\n    while n:\n        count ^= n & 1\n        n >>= 1\n    return count == 0\n\n\ndef test_check_even_parity_zero() -> None:\n    assert check_even_parity(0) is True\n\n\ndef test_check_even_parity_one() -> None:\n    assert check_even_parity(1) is False\n\n\ndef test_check_even_parity_three() -> None:\n    assert check_even_parity(3) is True\n\n\ndef test_check_even_parity_seven() -> None:\n    assert check_even_parity(7) is False\n\n\ndef test_check_even_parity_fifteen() -> None:\n    assert check_even_parity(15) is True\n\n\ndef test_check_even_parity_large() -> None:\n    assert check_even_parity(0b1011) is False\n    assert check_even_parity(0b1100) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

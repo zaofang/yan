@@ -1,0 +1,95 @@
+{
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Value assigned to key in a name=value per-line config text.\n\n    Each line of text holds one `name=value` entry; lines whose name does not\n    match key are skipped. Returns \"\" when key does not appear in text.\n    \"\"\"\n    pre key != \"\"\n    ex config_value(\"host=localhost\\nport=8080\", \"port\") == \"8080\"\n    ex config_value(\"host=localhost\\nport=8080\", \"user\") == \"\"\n    ex config_value(\"a=1\\nb=2\\na=3\", \"a\") == \"1\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        if line == \"\":\n            continue\n        name, sep, val = line.partition(\"=\")\n        if sep == \"\":\n            continue\n        if name.strip() == key:\n            return val.strip()\n    return \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 497,
+    "reasoning": 351
+   },
+   "out_bytes": 487
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2075,
+    "out": 4164,
+    "reasoning": 3963
+   },
+   "out_bytes": 749
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_parse_config",
+ "tokens": {
+  "body": {
+   "in": 2075,
+   "out": 4164,
+   "reasoning": 3963,
+   "out_bytes": 749
+  },
+  "spec": {
+   "in": 1862,
+   "out": 497,
+   "reasoning": 351,
+   "out_bytes": 487
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Value assigned to key in a name=value per-line config text.\n\n    Each line of text holds one `name=value` entry; lines whose name does not\n    match key are skipped. Returns \"\" when key does not appear in text.\n    \"\"\"\n    pre key != \"\"\n    ex config_value(\"host=localhost\\nport=8080\", \"port\") == \"8080\"\n    ex config_value(\"host=localhost\\nport=8080\", \"user\") == \"\"\n    ex config_value(\"a=1\\nb=2\\na=3\", \"a\") == \"1\"\n    for raw in text.splitlines():\n        line = raw.strip()\n        if line == \"\":\n            continue\n        name, sep, val = line.partition(\"=\")\n        if sep == \"\":\n            continue\n        if name.strip() == key:\n            return val.strip()\n    return \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

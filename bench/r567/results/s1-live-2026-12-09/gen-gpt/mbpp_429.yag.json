@@ -1,0 +1,95 @@
+{
+ "final": "def and_tuples(\n    test_tup1: tuple[int, int, int, int],\n    test_tup2: tuple[int, int, int, int],\n) -> tuple[int, int, int, int]:\n    \"\"\"Return the bitwise AND of each pair of corresponding tuple elements.\"\"\"\n    post out[0] == (test_tup1[0] & test_tup2[0])\n    post out[1] == (test_tup1[1] & test_tup2[1])\n    post out[2] == (test_tup1[2] & test_tup2[2])\n    post out[3] == (test_tup1[3] & test_tup2[3])\n    ex and_tuples(test_tup1=(6, 3, 0, -1), test_tup2=(5, 4, 7, 9)) == (4, 0, 0, 9)\n    return (\n        test_tup1[0] & test_tup2[0],\n        test_tup1[1] & test_tup2[1],\n        test_tup1[2] & test_tup2[2],\n        test_tup1[3] & test_tup2[3],\n    )\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 210,
+    "reasoning": 0
+   },
+   "out_bytes": 497
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2144,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 656
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/429",
+ "tokens": {
+  "body": {
+   "in": 2144,
+   "out": 277,
+   "reasoning": 0,
+   "out_bytes": 656
+  },
+  "spec": {
+   "in": 1863,
+   "out": 210,
+   "reasoning": 0,
+   "out_bytes": 497
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def and_tuples(test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]) -> tuple[int, int, int, int]:\n    \"\"\"Return the bitwise AND of each pair of corresponding tuple elements.\"\"\"\n    post out[0] == (test_tup1[0] & test_tup2[0])\n    post out[1] == (test_tup1[1] & test_tup2[1])\n    post out[2] == (test_tup1[2] & test_tup2[2])\n    post out[3] == (test_tup1[3] & test_tup2[3])\n    ex and_tuples(test_tup1=(6, 3, 0, -1), test_tup2=(5, 4, 7, 9)) == (4, 0, 0, 9)\n    return (\n        test_tup1[0] & test_tup2[0],\n        test_tup1[1] & test_tup2[1],\n        test_tup1[2] & test_tup2[2],\n        test_tup1[3] & test_tup2[3],\n    )\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

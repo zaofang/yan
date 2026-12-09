@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 1159,
+   "reasoning": 955,
+   "out_bytes": 710
+  },
+  "body": {
+   "in": 983,
+   "out": 477,
+   "reasoning": 249,
+   "out_bytes": 817
+  }
+ },
+ "final": "import pytest\n\n\ndef find_max(test_list: list[tuple[int, int]]) -> int:\n    \"\"\"Return the maximum element across all elements of the given tuple records.\n\n    Raises ValueError when test_list is empty.\n    \"\"\"\n    if not test_list:\n        raise ValueError(\"test_list is empty\")\n    return max(max(rec) for rec in test_list)\n\n\ndef test_find_max_mixed_records() -> None:\n    assert find_max([(2, 3), (4, 7), (8, 11), (7, 5)]) == 11\n\n\ndef test_find_max_single_record() -> None:\n    assert find_max([(3, 5)]) == 5\n\n\ndef test_find_max_max_in_first_position() -> None:\n    assert find_max([(10, 1), (2, 3)]) == 10\n\n\ndef test_find_max_negative_values() -> None:\n    assert find_max([(-2, -3), (-4, -7)]) == -2\n\n\ndef test_find_max_empty_raises() -> None:\n    with pytest.raises(ValueError):\n        find_max([])\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 1159,
+    "reasoning": 955
+   },
+   "out_bytes": 710,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 983,
+    "out": 477,
+    "reasoning": 249
+   },
+   "out_bytes": 817,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/357",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef find_max(test_list: list[tuple[int, int]]) -> int:\n    \"\"\"Return the maximum element across all elements of the given tuple records.\n\n    Raises ValueError when test_list is empty.\n    \"\"\"\n    if not test_list:\n        raise ValueError(\"test_list is empty\")\n    return max(max(rec) for rec in test_list)\n\n\ndef test_find_max_mixed_records() -> None:\n    assert find_max([(2, 3), (4, 7), (8, 11), (7, 5)]) == 11\n\n\ndef test_find_max_single_record() -> None:\n    assert find_max([(3, 5)]) == 5\n\n\ndef test_find_max_max_in_first_position() -> None:\n    assert find_max([(10, 1), (2, 3)]) == 10\n\n\ndef test_find_max_negative_values() -> None:\n    assert find_max([(-2, -3), (-4, -7)]) == -2\n\n\ndef test_find_max_empty_raises() -> None:\n    with pytest.raises(ValueError):\n        find_max([])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

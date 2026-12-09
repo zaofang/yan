@@ -1,0 +1,95 @@
+{
+ "final": "def accepted(cap: int, xs: list[int]) -> int uses nondet:\n    \"\"\"Send elements in order without blocking. Stop at the first full-channel failure and return the number accepted.\"\"\"\n    pre cap >= 0\n    post out == min(cap, xs.len())\n    tx, rx = Channel[int](cap)\n    n = 0\n    for x in xs:\n        tx.try_send(x) else return n\n        n += 1\n    return n\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1855,
+    "out": 67,
+    "reasoning": 0
+   },
+   "out_bytes": 250
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1993,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 365
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/channel_capacity",
+ "tokens": {
+  "body": {
+   "in": 1993,
+   "out": 107,
+   "reasoning": 0,
+   "out_bytes": 365
+  },
+  "spec": {
+   "in": 1855,
+   "out": 67,
+   "reasoning": 0,
+   "out_bytes": 250
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "def accepted(cap: int, xs: list[int]) -> int uses nondet:\n    \"\"\"Send elements in order without blocking. Stop at the first full-channel failure and return the number accepted.\"\"\"\n    pre cap >= 0\n    post out == min(cap, xs.len())\n    tx, rx = Channel[int](cap)\n    n = 0\n    for x in xs:\n        tx.try_send(x) else return n\n        n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 117,
+   "reasoning": 0,
+   "out_bytes": 302
+  },
+  "body": {
+   "in": 908,
+   "out": 124,
+   "reasoning": 0,
+   "out_bytes": 324
+  }
+ },
+ "final": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y.\"\"\"\n    return x if x >= y else y\n\n\ndef test_max_of_two() -> None:\n    assert max_of_two(1, 2) == 2\n    assert max_of_two(2, 1) == 2\n    assert max_of_two(5, 5) == 5\n    assert max_of_two(-3, -7) == -3\n    assert max_of_two(-1, 0) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 302,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 908,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 324,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/924",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y.\"\"\"\n    return x if x >= y else y\n\n\ndef test_max_of_two() -> None:\n    assert max_of_two(1, 2) == 2\n    assert max_of_two(2, 1) == 2\n    assert max_of_two(5, 5) == 5\n    assert max_of_two(-3, -7) == -3\n    assert max_of_two(-1, 0) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

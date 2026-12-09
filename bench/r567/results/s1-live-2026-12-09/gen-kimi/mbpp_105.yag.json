@@ -1,0 +1,95 @@
+{
+ "final": "def count(lst: list[bool]) -> int:\n    \"\"\"Count the number of True values in lst.\"\"\"\n    ex count([True, False, True]) == 2\n    ex count([]) == 0\n    total = 0\n    for value in lst:\n        if value:\n            total += 1\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1836,
+    "out": 58,
+    "reasoning": 0
+   },
+   "out_bytes": 164
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1980,
+    "out": 82,
+    "reasoning": 0
+   },
+   "out_bytes": 250
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/105",
+ "tokens": {
+  "body": {
+   "in": 1980,
+   "out": 82,
+   "reasoning": 0,
+   "out_bytes": 250
+  },
+  "spec": {
+   "in": 1836,
+   "out": 58,
+   "reasoning": 0,
+   "out_bytes": 164
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(lst: list[bool]) -> int:\n    \"\"\"Count the number of True values in lst.\"\"\"\n    ex count([True, False, True]) == 2\n    ex count([]) == 0\n    total = 0\n    for value in lst:\n        if value:\n            total += 1\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

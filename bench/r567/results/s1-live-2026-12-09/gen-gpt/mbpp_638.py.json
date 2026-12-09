@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1718,
+   "out": 599,
+   "reasoning": 220,
+   "out_bytes": 1108
+  },
+  "body": {
+   "in": 1212,
+   "out": 270,
+   "reasoning": 40,
+   "out_bytes": 651
+  }
+ },
+ "final": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Return the Canadian wind chill index rounded to the nearest degree Celsius.\n\n    For wind speed v in km/h and air temperature t in degrees Celsius, the\n    index is 13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16.\n    \"\"\"\n    wind_factor: float = v**0.16\n    return round(13.12 + 0.6215 * t - 11.37 * wind_factor + 0.3965 * t * wind_factor)\n\n\ndef test_wind_chill_at_freezing() -> None:\n    assert wind_chill(10, 0) == -3\n\n\ndef test_wind_chill_below_freezing() -> None:\n    assert wind_chill(20, -10) == -18\n\n\ndef test_wind_chill_above_freezing() -> None:\n    assert wind_chill(5, 5) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 732,
+    "out": 379,
+    "reasoning": 185
+   },
+   "out_bytes": 568,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 986,
+    "out": 220,
+    "reasoning": 35
+   },
+   "out_bytes": 540,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1212,
+    "out": 270,
+    "reasoning": 40
+   },
+   "out_bytes": 651,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/638",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Return the Canadian wind chill index rounded to the nearest degree Celsius.\n\n    For wind speed v in km/h and air temperature t in degrees Celsius, the\n    index is 13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16.\n    \"\"\"\n    wind_factor: float = v**0.16\n    return round(13.12 + 0.6215 * t - 11.37 * wind_factor + 0.3965 * t * wind_factor)\n\n\ndef test_wind_chill_at_freezing() -> None:\n    assert wind_chill(10, 0) == -3\n\n\ndef test_wind_chill_below_freezing() -> None:\n    assert wind_chill(20, -10) == -18\n\n\ndef test_wind_chill_above_freezing() -> None:\n    assert wind_chill(5, 5) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

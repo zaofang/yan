@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 720,
+   "reasoning": 575,
+   "out_bytes": 422
+  },
+  "body": {
+   "in": 2205,
+   "out": 277,
+   "reasoning": 128,
+   "out_bytes": 436
+  }
+ },
+ "final": "def count(s: str, c: str) -> int:\n    \"\"\"Return how many times character c occurs in s.\"\"\"\n    return s.count(c)\n\n\ndef test_count() -> None:\n    assert count(\"banana\", \"a\") == 3\n    assert count(\"banana\", \"b\") == 1\n    assert count(\"banana\", \"n\") == 2\n    assert count(\"banana\", \"z\") == 0\n    assert count(\"\", \"a\") == 0\n    assert count(\"AAA\", \"a\") == 0\n    assert count(\"aaa\", \"a\") == 3\n    assert count(\"abca\", \"a\") == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 720,
+    "reasoning": 575
+   },
+   "out_bytes": 422,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2205,
+    "out": 277,
+    "reasoning": 128
+   },
+   "out_bytes": 436,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/204",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(s: str, c: str) -> int:\n    \"\"\"Return how many times character c occurs in s.\"\"\"\n    return s.count(c)\n\n\ndef test_count() -> None:\n    assert count(\"banana\", \"a\") == 3\n    assert count(\"banana\", \"b\") == 1\n    assert count(\"banana\", \"n\") == 2\n    assert count(\"banana\", \"z\") == 0\n    assert count(\"\", \"a\") == 0\n    assert count(\"AAA\", \"a\") == 0\n    assert count(\"aaa\", \"a\") == 3\n    assert count(\"abca\", \"a\") == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

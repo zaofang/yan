@@ -1,0 +1,173 @@
+{
+ "final": "def swap_ends(var xs: list[int]):\n    \"\"\"Swap the first and last elements of xs in place; a list of length 0 or 1 is unchanged.\n\n    The caller passes the list by reference: `swap_ends(&xs)`.\n    \"\"\"\n    post xs.len() == old(xs).len()\n    if xs.len() < 2:\n        return\n    last = xs.len() - 1\n    tmp = xs[0]\n    xs[0] = xs[last]\n    xs[last] = tmp\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1912,
+    "out": 46,
+    "reasoning": 0
+   },
+   "out_bytes": 153
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpypgrop6u/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E403 /tmp/tmpypgrop6u/work/task.yag:7:5 task.swap_ends: `xs[0] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#3 E403 /tmp/tmpypgrop6u/work/task.yag:8:5 task.swap_ends: `xs[last] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2034,
+    "out": 91,
+    "reasoning": 0
+   },
+   "out_bytes": 261
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: swap_ends. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2372,
+    "out": 92,
+    "reasoning": 0
+   },
+   "out_bytes": 265
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen def line `swap_ends(xs: list[int]) -> None` cannot be implemented \u2014 in-place element assignment requires `var xs: list[int]` (E403 otherwise), so the spec itself must change.",
+   "tools": [],
+   "usage": {
+    "in": 2533,
+    "out": 49,
+    "reasoning": 0
+   },
+   "out_bytes": 193
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2744,
+    "out": 80,
+    "reasoning": 0
+   },
+   "out_bytes": 261
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2900,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 369
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/swap_ends",
+ "tokens": {
+  "body": {
+   "in": 9839,
+   "out": 357,
+   "reasoning": 0,
+   "out_bytes": 1088
+  },
+  "spec": {
+   "in": 4656,
+   "out": 126,
+   "reasoning": 0,
+   "out_bytes": 414
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpypgrop6u/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E403 /tmp/tmpypgrop6u/work/task.yag:7:5 task.swap_ends: `xs[0] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#3 E403 /tmp/tmpypgrop6u/work/task.ya"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place; lists of length 0 or 1 are unchanged.\"\"\"\n    if xs.len() < 2:\n        return\n    last = xs.len() - 1\n    tmp = xs[0]\n    xs[0] = xs[last]\n    xs[last] = tmp\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E405 ./task.yag:13:15 test_hidden_0: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:18:15 test_hidden_1: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:23:15 test_hidden_2: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \n0 of 0 tests"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

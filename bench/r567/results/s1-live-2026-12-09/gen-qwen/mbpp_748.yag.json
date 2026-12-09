@@ -1,0 +1,170 @@
+{
+ "final": "def capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space between a word character and a following capital letter.\n\n    Uses the regex `(\\\\w)([A-Z])` replaced by `\\\\1 \\\\2`, so each match consumes\n    the character before the capital: runs of capitals are split only at every\n    other boundary (\"ABC\" -> \"A BC\").\n    \"\"\"\n    ex capital_words_spaces(\"HelloWorld\") == \"Hello World\"\n    ex capital_words_spaces(\"helloWorld\") == \"hello World\"\n    ex capital_words_spaces(\"ABC\") == \"A BC\"\n    ex capital_words_spaces(\n        \"PythonExercisesPracticeSolution\",\n    ) == \"Python Exercises Practice Solution\"\n    ex capital_words_spaces(\"\") == \"\"\n    ex capital_words_spaces(\"hello world\") == \"hello world\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1912,
+    "out": 92,
+    "reasoning": 0
+   },
+   "out_bytes": 340
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.capital_words_spaces#ex3 (proposed) failed: `capital_words_spaces(\"ABC\") == \"A B C\"` does not hold | repro: yan test --only task.capital_words_spaces#ex3\n3 of 4 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.capital_words_spaces#ex3"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2080,
+    "out": 113,
+    "reasoning": 0
+   },
+   "out_bytes": 382
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: capital_words_spaces. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2278,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 381
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen ex `capital_words_spaces(\"ABC\") == \"A B C\"` contradicts the required regex solution \u2014 `re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", \"ABC\")` consumes the preceding character on each match, so after matching \"AB\" the scan resumes at \"C\" with nothing left to pair, yielding \"A BC\". Satisfying that ex would need a lookbehind (`r\"(?<=\\w)(?=[A-Z])\"`), which splits every capital and so is not the specified \"spaces between words starting with capitals\" behaviour; the ex line itself must change.",
+   "tools": [],
+   "usage": {
+    "in": 2460,
+    "out": 134,
+    "reasoning": 0
+   },
+   "out_bytes": 497
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2841,
+    "out": 183,
+    "reasoning": 0
+   },
+   "out_bytes": 711
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3100,
+    "out": 204,
+    "reasoning": 0
+   },
+   "out_bytes": 753
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/748",
+ "tokens": {
+  "body": {
+   "in": 9918,
+   "out": 563,
+   "reasoning": 0,
+   "out_bytes": 2013
+  },
+  "spec": {
+   "in": 4753,
+   "out": 275,
+   "reasoning": 0,
+   "out_bytes": 1051
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space before each capital letter that starts a new word.\"\"\"\n    ex capital_words_spaces(\"HelloWorld\") == \"Hello World\"\n    ex capital_words_spaces(\"helloWorld\") == \"hello World\"\n    ex capital_words_spaces(\"ABC\") == \"A B C\"\n    ex capital_words_spaces(\"\") == \"\"\n    return re.sub(r\"(\\w)([A-Z])\", r\"\\1 \\2\", str1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

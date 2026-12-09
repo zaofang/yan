@@ -1,0 +1,95 @@
+{
+ "final": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Number of axis-aligned cubes of side k inside a cube of side n.\"\"\"\n    pre n >= 0 and n <= 1000000 and k >= 1\n    post (k > n and out == 0) or (k <= n and out == (n - k + 1) * (n - k + 1) * (n - k + 1))\n    ex no_of_cubes(n=3, k=2) == 8\n    ex no_of_cubes(n=4, k=1) == 64\n    ex no_of_cubes(n=2, k=3) == 0\n    if k > n:\n        return 0\n    side = n - k + 1\n    return side * side * side\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3153,
+    "out": 3562,
+    "reasoning": 3391
+   },
+   "out_bytes": 371
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3397,
+    "out": 997,
+    "reasoning": 800
+   },
+   "out_bytes": 445
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/646",
+ "tokens": {
+  "body": {
+   "in": 3397,
+   "out": 997,
+   "reasoning": 800,
+   "out_bytes": 445
+  },
+  "spec": {
+   "in": 3153,
+   "out": 3562,
+   "reasoning": 3391,
+   "out_bytes": 371
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Number of axis-aligned cubes of side k inside a cube of side n.\"\"\"\n    pre n >= 0 and n <= 1000000 and k >= 1\n    post (k > n and out == 0) or (k <= n and out == (n - k + 1) * (n - k + 1) * (n - k + 1))\n    ex no_of_cubes(n=3, k=2) == 8\n    ex no_of_cubes(n=4, k=1) == 64\n    ex no_of_cubes(n=2, k=3) == 0\n    if k > n:\n        return 0\n    side = n - k + 1\n    return side * side * side\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 526,
+   "reasoning": 355,
+   "out_bytes": 748
+  },
+  "body": {
+   "in": 945,
+   "out": 288,
+   "reasoning": 114,
+   "out_bytes": 765
+  }
+ },
+ "final": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a single string.\n\n    An empty list yields the empty string.\n    \"\"\"\n    return \"\".join(list)\n\n\ndef test_concatenate_elements_basic() -> None:\n    assert concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n\n\ndef test_concatenate_elements_empty() -> None:\n    assert concatenate_elements([]) == \"\"\n\n\ndef test_concatenate_elements_single() -> None:\n    assert concatenate_elements([\"hello\"]) == \"hello\"\n\n\ndef test_concatenate_elements_preserves_spaces() -> None:\n    assert concatenate_elements([\"Hello\", \" \", \"World\", \"!\"]) == \"Hello World!\"\n\n\ndef test_concatenate_elements_empty_strings() -> None:\n    assert concatenate_elements([\"\", \"x\", \"\"]) == \"x\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 526,
+    "reasoning": 355
+   },
+   "out_bytes": 748,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 945,
+    "out": 288,
+    "reasoning": 114
+   },
+   "out_bytes": 765,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/500",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a single string.\n\n    An empty list yields the empty string.\n    \"\"\"\n    return \"\".join(list)\n\n\ndef test_concatenate_elements_basic() -> None:\n    assert concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n\n\ndef test_concatenate_elements_empty() -> None:\n    assert concatenate_elements([]) == \"\"\n\n\ndef test_concatenate_elements_single() -> None:\n    assert concatenate_elements([\"hello\"]) == \"hello\"\n\n\ndef test_concatenate_elements_preserves_spaces() -> None:\n    assert concatenate_elements([\"Hello\", \" \", \"World\", \"!\"]) == \"Hello World!\"\n\n\ndef test_concatenate_elements_empty_strings() -> None:\n    assert concatenate_elements([\"\", \"x\", \"\"]) == \"x\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

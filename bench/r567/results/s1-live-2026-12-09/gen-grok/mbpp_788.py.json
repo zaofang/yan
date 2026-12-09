@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2028,
+   "out": 2680,
+   "reasoning": 2567,
+   "out_bytes": 322
+  },
+  "body": {
+   "in": 2186,
+   "out": 542,
+   "reasoning": 413,
+   "out_bytes": 364
+  }
+ },
+ "final": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Return a tuple of the list items followed by the string.\"\"\"\n    return (test_list[0], test_list[1], test_str)\n\n\ndef test_new_tuple() -> None:\n    assert new_tuple([\"gfg\", \"is\"], \"best\") == (\"gfg\", \"is\", \"best\")\n    assert new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2028,
+    "out": 2680,
+    "reasoning": 2567
+   },
+   "out_bytes": 322,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2186,
+    "out": 542,
+    "reasoning": 413
+   },
+   "out_bytes": 364,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/788",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Return a tuple of the list items followed by the string.\"\"\"\n    return (test_list[0], test_list[1], test_str)\n\n\ndef test_new_tuple() -> None:\n    assert new_tuple([\"gfg\", \"is\"], \"best\") == (\"gfg\", \"is\", \"best\")\n    assert new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

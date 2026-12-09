@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 761,
+   "out": 11277,
+   "reasoning": 10817,
+   "out_bytes": 1702
+  },
+  "body": {
+   "in": 1255,
+   "out": 629,
+   "reasoning": 166,
+   "out_bytes": 1728
+  }
+ },
+ "final": "import builtins\n\nimport pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print the log line ``[level] message`` to the console.\n\n    The line is written to stdout followed by a single newline.  The\n    only side effect is console output: the file system is never read\n    or written (no log files, no ``open`` of any kind).\n    \"\"\"\n    print(f\"[{level}] {message}\")\n\n\ndef test_log_line_prints_bracketed_level(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"server started\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[INFO] server started\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_keeps_message_verbatim(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"WARN\", \"disk 85% full [v2] (node-3)\")\n    assert capsys.readouterr().out == \"[WARN] disk 85% full [v2] (node-3)\\n\"\n\n\ndef test_log_line_empty_message_keeps_separator(\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    log_line(\"ERROR\", \"\")\n    assert capsys.readouterr().out == \"[ERROR] \\n\"\n\n\ndef test_log_line_one_line_per_call(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"ERROR\", \"boom\")\n    log_line(\"DEBUG\", \"trace\")\n    log_line(\"INFO\", \"done\")\n    assert capsys.readouterr().out == \"[ERROR] boom\\n[DEBUG] trace\\n[INFO] done\\n\"\n\n\ndef test_log_line_does_not_touch_the_file_system(\n    capsys: pytest.CaptureFixture[str],\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    def forbidden_open(*args: object, **kwargs: object) -> object:\n        raise AssertionError(\"log_line must not touch the file system\")\n\n    monkeypatch.setattr(builtins, \"open\", forbidden_open)\n    log_line(\"INFO\", \"console only\")\n    assert capsys.readouterr().out == \"[INFO] console only\\n\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 761,
+    "out": 11277,
+    "reasoning": 10817
+   },
+   "out_bytes": 1702,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1255,
+    "out": 629,
+    "reasoning": 166
+   },
+   "out_bytes": 1728,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import builtins\n\nimport pytest\n\n\ndef log_line(level: str, message: str) -> None:\n    \"\"\"Print the log line ``[level] message`` to the console.\n\n    The line is written to stdout followed by a single newline.  The\n    only side effect is console output: the file system is never read\n    or written (no log files, no ``open`` of any kind).\n    \"\"\"\n    print(f\"[{level}] {message}\")\n\n\ndef test_log_line_prints_bracketed_level(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"INFO\", \"server started\")\n    captured = capsys.readouterr()\n    assert captured.out == \"[INFO] server started\\n\"\n    assert captured.err == \"\"\n\n\ndef test_log_line_keeps_message_verbatim(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"WARN\", \"disk 85% full [v2] (node-3)\")\n    assert capsys.readouterr().out == \"[WARN] disk 85% full [v2] (node-3)\\n\"\n\n\ndef test_log_line_empty_message_keeps_separator(\n    capsys: pytest.CaptureFixture[str],\n) -> None:\n    log_line(\"ERROR\", \"\")\n    assert capsys.readouterr().out == \"[ERROR] \\n\"\n\n\ndef test_log_line_one_line_per_call(capsys: pytest.CaptureFixture[str]) -> None:\n    log_line(\"ERROR\", \"boom\")\n    log_line(\"DEBUG\", \"trace\")\n    log_line(\"INFO\", \"done\")\n    assert capsys.readouterr().out == \"[ERROR] boom\\n[DEBUG] trace\\n[INFO] done\\n\"\n\n\ndef test_log_line_does_not_touch_the_file_system(\n    capsys: pytest.CaptureFixture[str],\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    def forbidden_open(*args: object, **kwargs: object) -> object:\n        raise AssertionError(\"log_line must not touch the file system\")\n\n    monkeypatch.setattr(builtins, \"open\", forbidden_open)\n    log_line(\"INFO\", \"console only\")\n    assert capsys.readouterr().out == \"[INFO] console only\\n\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

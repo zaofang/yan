@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 365,
+   "reasoning": 201,
+   "out_bytes": 536
+  },
+  "body": {
+   "in": 941,
+   "out": 224,
+   "reasoning": 52,
+   "out_bytes": 564
+  }
+ },
+ "final": "def first_or(xs: list[int], default: int) -> int:\n    \"\"\"Return the first element of xs, or default when xs is empty.\"\"\"\n    return xs[0] if xs else default\n\n\ndef test_first_or_nonempty() -> None:\n    assert first_or([1, 2, 3], 0) == 1\n\n\ndef test_first_or_single() -> None:\n    assert first_or([7], -1) == 7\n\n\ndef test_first_or_empty() -> None:\n    assert first_or([], 0) == 0\n\n\ndef test_first_or_negative_default() -> None:\n    assert first_or([], -5) == -5\n\n\ndef test_first_or_default_matches_elements() -> None:\n    assert first_or([4, 4], 4) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 365,
+    "reasoning": 201
+   },
+   "out_bytes": 536,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 941,
+    "out": 224,
+    "reasoning": 52
+   },
+   "out_bytes": 564,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/first_or",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "def first_or(xs: list[int], default: int) -> int:\n    \"\"\"Return the first element of xs, or default when xs is empty.\"\"\"\n    return xs[0] if xs else default\n\n\ndef test_first_or_nonempty() -> None:\n    assert first_or([1, 2, 3], 0) == 1\n\n\ndef test_first_or_single() -> None:\n    assert first_or([7], -1) == 7\n\n\ndef test_first_or_empty() -> None:\n    assert first_or([], 0) == 0\n\n\ndef test_first_or_negative_default() -> None:\n    assert first_or([], -5) == -5\n\n\ndef test_first_or_default_matches_elements() -> None:\n    assert first_or([4, 4], 4) == 4\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

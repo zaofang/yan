@@ -1,0 +1,95 @@
+{
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] whose base-16 representation contains at least one digit A\u2013F.\"\"\"\n    pre l >= 0 and l <= r\n    post out >= 0\n    ex count_hexadecimal(l=0, r=9) == 0\n    ex count_hexadecimal(l=9, r=16) == 6\n    ex count_hexadecimal(l=255, r=255) == 1\n    total = 0\n    for bound in [l - 1, r]:\n        if bound < 0:\n            continue\n        remaining = bound\n        choices = 1\n        clean = 1\n        while remaining > 0:\n            digit = remaining % 16\n            if digit < 10:\n                clean = digit * choices + clean\n            else:\n                clean = 10 * choices\n            choices *= 10\n            remaining = remaining // 16\n        matching = bound - clean + 1\n        if bound < l:\n            total -= matching\n        else:\n            total += matching\n    return total\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1833,
+    "out": 201,
+    "reasoning": 80
+   },
+   "out_bytes": 332
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2023,
+    "out": 390,
+    "reasoning": 107
+   },
+   "out_bytes": 1041
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/107",
+ "tokens": {
+  "body": {
+   "in": 2023,
+   "out": 390,
+   "reasoning": 107,
+   "out_bytes": 1041
+  },
+  "spec": {
+   "in": 1833,
+   "out": 201,
+   "reasoning": 80,
+   "out_bytes": 332
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] whose base-16 representation contains at least one digit A\u2013F.\"\"\"\n    pre l >= 0 and l <= r\n    post out >= 0\n    ex count_hexadecimal(l=0, r=9) == 0\n    ex count_hexadecimal(l=9, r=16) == 6\n    ex count_hexadecimal(l=255, r=255) == 1\n    total = 0\n    for bound in [l - 1, r]:\n        if bound < 0:\n            continue\n        remaining = bound\n        choices = 1\n        clean = 1\n        while remaining > 0:\n            digit = remaining % 16\n            # Each allowed digit below this one admits every clean suffix.\n            # An equal digit admits only the suffixes already counted in clean.\n            if digit < 10:\n                clean = digit * choices + clean\n            else:\n                clean = 10 * choices\n            choices *= 10\n            remaining = remaining // 16\n        matching = (bound - clean) + 1\n        if bound < l:\n            total -= matching\n        else:\n            total += matching\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

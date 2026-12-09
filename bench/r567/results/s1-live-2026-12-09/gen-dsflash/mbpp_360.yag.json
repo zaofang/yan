@@ -1,0 +1,160 @@
+{
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number, where Carol(k) = (2^k - 1)^2 - 2.\n\n    Carol numbers are indexed from 1: get_carol(1) is the first Carol number.\n    \"\"\"\n    pre n >= 1\n    ex get_carol(1) == -1\n    ex get_carol(2) == 7\n    ex get_carol(3) == 47\n    ex get_carol(4) == 223\n    m = (1 << n) - 1\n    return m * m - 2\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 325
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.get_carol#ex1 (proposed) failed: `get_carol(0) == -1` does not hold | repro: yan test --only task.get_carol#ex1\nFAIL task.get_carol#ex2 (proposed) failed: `get_carol(1) == 7` does not hold | repro: yan test --only task.get_carol#ex2\nFAIL task.get_carol#ex3 (proposed) failed: `get_carol(2) == 47` does not hold | repro: yan test --only task.get_carol#ex3\nFAIL task.get_carol#ex4 (proposed) failed: `get_carol(3) == 223` does not hold | repro: yan test --only task.get_carol#ex4\n0 of 4 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.get_carol#ex1",
+      "task.get_carol#ex2",
+      "task.get_carol#ex3",
+      "task.get_carol#ex4"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2057,
+    "out": 148,
+    "reasoning": 0
+   },
+   "out_bytes": 359
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "The spec's indexing is wrong. Carol numbers are conventionally indexed from 1: Carol(1) = (2^1 - 1)^2 - 2 = -1, Carol(2) = 7, Carol(3) = 47, Carol(4) = 223. The frozen `ex` lines assume 0-based indexing, but the formula `(2^n - 1)^2 - 2` with n=0 gives -2, not -1. The `ex` lines and the formula are inconsistent, so the frozen spec cannot be satisfied.",
+   "tools": [],
+   "usage": {
+    "in": 2423,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 359
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2766,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 325
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2964,
+    "out": 148,
+    "reasoning": 0
+   },
+   "out_bytes": 359
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/360",
+ "tokens": {
+  "body": {
+   "in": 7444,
+   "out": 420,
+   "reasoning": 0,
+   "out_bytes": 1077
+  },
+  "spec": {
+   "in": 4625,
+   "out": 258,
+   "reasoning": 0,
+   "out_bytes": 650
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number, where Carol(k) = (2^k - 1)^2 - 2.\n\n    Carol numbers are indexed from 0: get_carol(0) is the first Carol number.\n    \"\"\"\n    pre n >= 0\n    ex get_carol(0) == -1\n    ex get_carol(1) == 7\n    ex get_carol(2) == 47\n    ex get_carol(3) == 223\n    m = (1 << n) - 1\n    return m * m - 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

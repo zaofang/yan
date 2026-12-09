@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 752,
+   "out": 229,
+   "reasoning": 0,
+   "out_bytes": 816
+  },
+  "body": {
+   "in": 2514,
+   "out": 628,
+   "reasoning": 0,
+   "out_bytes": 2202
+  }
+ },
+ "final": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number, else False.\n\n    A number is abundant when the sum of its proper divisors\n    (positive divisors excluding n itself) is greater than n.\n    \"\"\"\n    if n < 1:\n        return False\n    total = 0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            if i != n:\n                total += i\n            other = n // i\n            if other != i and other != n:\n                total += other\n        i += 1\n    return total > n\n\n\ndef test_check_abundant_small() -> None:\n    assert check_abundant(12) is True\n\n\ndef test_check_abundant_perfect() -> None:\n    assert check_abundant(6) is False\n    assert check_abundant(28) is False\n\n\ndef test_check_abundant_deficient() -> None:\n    assert check_abundant(1) is False\n    assert check_abundant(2) is False\n    assert check_abundant(10) is False\n\n\ndef test_check_abundant_prime() -> None:\n    assert check_abundant(13) is False\n\n\ndef test_check_abundant_larger() -> None:\n    assert check_abundant(20) is True\n    assert check_abundant(945) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 752,
+    "out": 229,
+    "reasoning": 0
+   },
+   "out_bytes": 816,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1021,
+    "out": 317,
+    "reasoning": 0
+   },
+   "out_bytes": 1104,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n__________________________ test_check_abundant_small ___________________________\n\n    def test_check_abundant_small() -> None:\n>       assert check_abundant(12) is True\nE       assert False is True\nE        +  where False = check_abundant(12)\n\ntest_task.py:24: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_check_abundant_small - assert False is True\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1493,
+    "out": 311,
+    "reasoning": 0
+   },
+   "out_bytes": 1098,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/541",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number, else False.\n\n    A number is abundant when the sum of its proper divisors\n    (positive divisors excluding n itself) is greater than n.\n    \"\"\"\n    if n < 1:\n        return False\n    total = 0\n    i = 1\n    while i * i <= n:\n        if n % i == 0:\n            total += i\n            other = n // i\n            if other != i and other != n:\n                total += other\n        i += 1\n    if n > 1:\n        total -= n\n    return total > n\n\n\ndef test_check_abundant_small() -> None:\n    assert check_abundant(12) is True\n\n\ndef test_check_abundant_perfect() -> None:\n    assert check_abundant(6) is False\n    assert check_abundant(28) is False\n\n\ndef test_check_abundant_deficient() -> None:\n    assert check_abundant(1) is False\n    assert check_abundant(2) is False\n    assert check_abundant(10) is False\n\n\ndef test_check_abundant_prime() -> None:\n    assert check_abundant(13) is False\n\n\ndef test_check_abundant_larger() -> None:\n    assert check_abundant(20) is True\n    assert check_abundant(945) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

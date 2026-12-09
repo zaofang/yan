@@ -1,0 +1,124 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 3301,
+   "out": 189,
+   "reasoning": 0,
+   "out_bytes": 470
+  },
+  "body": {
+   "in": 9651,
+   "out": 868,
+   "reasoning": 0,
+   "out_bytes": 2234
+  }
+ },
+ "final": "checked_add(a: int, b: int) -> int? =\n  post out != None\n  ex checked_add(1, 2) == Some(3)\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775808, -1) == None\n  if b > 0\n    if a > 9223372036854775807 - b\n      None\n    else\n      Some(a + b)\n  else\n    if b < 0\n      if a < -9223372036854775807 - 1 - b\n        None\n      else\n        Some(a + b)\n    else\n      Some(a)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1569,
+    "out": 102,
+    "reasoning": 0
+   },
+   "out_bytes": 256,
+   "ok": false,
+   "report": "E100 task.yn:2:8 `match` unexpected token; expected an expression",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1732,
+    "out": 87,
+    "reasoning": 0
+   },
+   "out_bytes": 214,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1886,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 409,
+   "ok": false,
+   "report": "FAIL task.checked_add#ex2 (proposed) failed: `checked_add(9223372036854775807, 1) == None` does not hold | repro: yan test --only task.checked_add#ex2\nFAIL task.checked_add#ex3 (proposed) failed: `checked_add(-9223372036854775808, -1) == None` does not hold | repro: yan test --only task.checked_add#ex3\n1 of 3 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2193,
+    "out": 165,
+    "reasoning": 0
+   },
+   "out_bytes": 413,
+   "ok": false,
+   "report": "FAIL task.checked_add#ex2 (proposed) failed: `checked_add(9223372036854775807, 1) == None` does not hold | repro: yan test --only task.checked_add#ex2\nFAIL task.checked_add#ex3 (proposed) failed: `checked_add(-9223372036854775808, -1) == None` does not hold | repro: yan test --only task.checked_add#ex3\n1 of 3 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2503,
+    "out": 376,
+    "reasoning": 0
+   },
+   "out_bytes": 999,
+   "ok": false,
+   "report": "FAIL task.test_checked_add (proposed) failed: assert failed at task.yn:2: `post out != None`; left is None, right is None | repro: yan test --only task.test_checked_add\nFAIL task.checked_add#ex2 (proposed) failed: `checked_add(9223372036854775807, 1) == None` does not hold | repro: yan test --only task.checked_add#ex2\nFAIL task.checked_add#ex3 (proposed) failed: `checked_add(-9223372036854775808, -1) == None` does not hold | repro: yan test --only task.checked_add#ex3\n1 of 4 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 3069,
+    "out": 165,
+    "reasoning": 0
+   },
+   "out_bytes": 413,
+   "ok": false,
+   "report": "FAIL task.checked_add#ex2 (proposed) failed: `checked_add(9223372036854775807, 1) == None` does not hold | repro: yan test --only task.checked_add#ex2\nFAIL task.checked_add#ex3 (proposed) failed: `checked_add(-9223372036854775808, -1) == None` does not hold | repro: yan test --only task.checked_add#ex3\n1 of 3 tests passed",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "checked_add(a: int, b: int) -> int? =\n  post out != None\n  ex checked_add(1, 2) == Some(3)\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775808, -1) == None\n  if b > 0\n    if a > 9223372036854775807 - b\n      None\n    else\n      Some(a + b)\n  else\n    if b < 0\n      if a < -9223372036854775808 - b\n        None\n      else\n        Some(a + b)\n    else\n      Some(a)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 2,
+  "total": 4,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 4,
+  "ok": false
+ }
+}

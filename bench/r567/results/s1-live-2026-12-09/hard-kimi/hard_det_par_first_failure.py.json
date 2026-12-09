@@ -1,0 +1,72 @@
+{
+ "status": "spec_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 18349,
+   "out": 9865,
+   "reasoning": 0,
+   "out_bytes": 44011
+  },
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  }
+ },
+ "final": null,
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 822,
+    "out": 6771,
+    "reasoning": 0
+   },
+   "out_bytes": 29938,
+   "ok": false,
+   "report": "test_task.py:3: error: Name \"later_bad_started\" is not defined  [name-defined]\ntest_task.py:6: error: Name \"later_bad_started\" is not defined  [name-defined]\ntest_task.py:7: error: Name \"Bad\" is not defined  [name-defined]\ntest_task.py:9: error: Name \"Bad\" is not defined  [name-defined]\nFound 4 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 7734,
+    "out": 1917,
+    "reasoning": 0
+   },
+   "out_bytes": 8724,
+   "ok": false,
+   "report": "test_task.py:1: error: Function is missing a type annotation  [no-untyped-def]\ntest_task.py:4: error: Name \"later_bad_started\" is not defined  [name-defined]\ntest_task.py:7: error: Name \"later_bad_started\" is not defined  [name-defined]\ntest_task.py:8: error: Name \"Bad\" is not defined  [name-defined]\nFound 4 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 9793,
+    "out": 1177,
+    "reasoning": 0
+   },
+   "out_bytes": 5349,
+   "ok": false,
+   "report": "test_task.py:3: error: Name \"time\" is not defined  [name-defined]\ntest_task.py:4: error: Returning Any from function declared to return \"int\"  [no-any-return]\ntest_task.py:4: error: Name \"original_check\" is not defined  [name-defined]\nFound 3 errors in 1 file (checked 1 source file)"
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": null,
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": null,
+ "hidden_final": null
+}

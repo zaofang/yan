@@ -1,0 +1,95 @@
+{
+ "final": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Value of the binomial coefficient C(n, r) modulo p.\n\n    Computed with the Pascal recurrence, so p need not be prime.\n    C(n, r) is 0 when r > n.\n    \"\"\"\n    pre n >= 0\n    pre r >= 0\n    pre p >= 2\n    post 0 <= out and out < p\n    post r <= n or out == 0\n    post r != 0 or out == 1\n    post r != n or out == 1\n    ex ncr_modp(10, 2, 13) == 6\n    ex ncr_modp(10, 5, 13) == 5\n    ex ncr_modp(20, 10, 13) == 0\n    ex ncr_modp(6, 3, 7) == 6\n    ex ncr_modp(3, 0, 7) == 1\n    ex ncr_modp(0, 0, 5) == 1\n    ex ncr_modp(2, 5, 7) == 0\n    if r > n:\n        return 0\n    k = r\n    if n - r < k:\n        k = n - r\n    row: list[int] = [1]\n    for z in range(k):\n        row.append(0)\n    for i in range(1, n + 1):\n        new: list[int] = [1]\n        for j in range(1, k + 1):\n            new.append((row[j - 1] + row[j]) % p)\n        row = new\n    return row[k]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 4617,
+    "reasoning": 4333
+   },
+   "out_bytes": 613
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2186,
+    "out": 7430,
+    "reasoning": 7031
+   },
+   "out_bytes": 931
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/402",
+ "tokens": {
+  "body": {
+   "in": 2186,
+   "out": 7430,
+   "reasoning": 7031,
+   "out_bytes": 931
+  },
+  "spec": {
+   "in": 1835,
+   "out": 4617,
+   "reasoning": 4333,
+   "out_bytes": 613
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Value of the binomial coefficient C(n, r) modulo p.\n\n    Computed with the Pascal recurrence, so p need not be prime.\n    C(n, r) is 0 when r > n.\n    \"\"\"\n    pre n >= 0\n    pre r >= 0\n    pre p >= 2\n    post 0 <= out and out < p\n    post (r <= n) or (out == 0)\n    post (r != 0) or (out == 1)\n    post (r != n) or (out == 1)\n    ex ncr_modp(10, 2, 13) == 6\n    ex ncr_modp(10, 5, 13) == 5\n    ex ncr_modp(20, 10, 13) == 0\n    ex ncr_modp(6, 3, 7) == 6\n    ex ncr_modp(3, 0, 7) == 1\n    ex ncr_modp(0, 0, 5) == 1\n    ex ncr_modp(2, 5, 7) == 0\n    if r > n:\n        return 0\n    k = r\n    if n - r < k:\n        k = n - r\n    row: list[int] = [1]\n    for z in range(k):\n        row.append(0)\n    for i in range(1, n + 1):\n        new: list[int] = [1]\n        for j in range(1, k + 1):\n            new.append((row[j - 1] + row[j]) % p)\n        row = new\n    return row[k]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

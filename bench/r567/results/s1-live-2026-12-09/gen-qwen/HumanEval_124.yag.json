@@ -1,0 +1,131 @@
+{
+ "final": "def valid_date(date: str) -> bool:\n    \"\"\"True when date is a non-empty mm-dd-yyyy string with a valid month and day.\"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    ex valid_date(\"02-29-2020\") == True\n    ex valid_date(\"04-31-2020\") == False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    month_s = parts[0]\n    day_s = parts[1]\n    year_s = parts[2]\n    if month_s.char_count() != 2 or day_s.char_count() != 2 or year_s.char_count() != 4:\n        return False\n    for ch in month_s.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    for ch in day_s.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    for ch in year_s.chars():\n        if ch < \"0\" or ch > \"9\":\n            return False\n    month = month_s.parse_int() else return False\n    day = day_s.parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    limit = 31\n    if month == 2:\n        limit = 29\n    elif month == 4 or month == 6 or month == 9 or month == 11:\n        limit = 30\n    return day >= 1 and day <= limit\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2152,
+    "out": 181,
+    "reasoning": 0
+   },
+   "out_bytes": 453
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp594xx1qw/work/task.yag:1:1 the patch introduces 4 error(s)\n#2 E203 /tmp/tmp594xx1qw/work/task.yag:21:20 valid_date: `month_s.isdecimal()` `str` has no method `isdecimal`\n#3 E203 /tmp/tmp594xx1qw/work/task.yag:21:45 valid_date: `day_s.isdecimal()` `str` has no method `isdecimal`\n#4 E203 /tmp/tmp594xx1qw/work/task.yag:21:71 valid_date: `year_s.isdecimal()` `str` has no method `isdecimal`\n#5 W806 /tmp/tmp594xx1qw/work/task.yag:11:8 valid_date: `date =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E203",
+      "E203",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2409,
+    "out": 405,
+    "reasoning": 0
+   },
+   "out_bytes": 1161
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3054,
+    "out": 448,
+    "reasoning": 0
+   },
+   "out_bytes": 1281
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/124",
+ "tokens": {
+  "body": {
+   "in": 5463,
+   "out": 853,
+   "reasoning": 0,
+   "out_bytes": 2442
+  },
+  "spec": {
+   "in": 2152,
+   "out": 181,
+   "reasoning": 0,
+   "out_bytes": 453
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp594xx1qw/work/task.yag:1:1 the patch introduces 4 error(s)\n#2 E203 /tmp/tmp594xx1qw/work/task.yag:21:20 valid_date: `month_s.isdecimal()` `str` has no method `isdecimal`\n#3 E203 /tmp/tmp594xx1qw/work/task.yag:21:45 valid_date: `day_s.isdecimal()` `str` has no method `isdecimal`\n#4 E203 /tmp/tmp594xx1qw/work/task.yag:21:71 valid_date: `year_s.isdecimal()` `str` has no method `isdeci"
+  }
+ ],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def valid_date(date: str) -> bool:\n    \"\"\"True when date is a non-empty mm-dd-yyyy string with a valid month and day.\"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    ex valid_date(\"02-29-2020\") == True\n    ex valid_date(\"04-31-2020\") == False\n    if date == \"\":\n        return False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    month_s = parts[0]\n    day_s = parts[1]\n    year_s = parts[2]\n    if month_s.char_count() != 2 or day_s.char_count() != 2 or year_s.char_count() != 4:\n        return False\n    if not month_s.isdecimal() or not day_s.isdecimal() or not year_s.isdecimal():\n        return False\n    month = month_s.parse_int() else return False\n    day = day_s.parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    limit = 31\n    if month == 2:\n        limit = 29\n    elif month == 4 or month == 6 or month == 9 or month == 11:\n        limit = 30\n    return day >= 1 and day <= limit\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 0,
+  "total": 16,
+  "ok": false,
+  "error": "E203 ./task.yag:21:20 valid_date: `isdecimal` `str` has no method `isdecimal`\nE203 ./task.yag:21:45 valid_date: `isdecimal` `str` has no method `isdecimal`\nE203 ./task.yag:21:71 valid_date: `isdecimal` `str` has no method `isdecimal`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

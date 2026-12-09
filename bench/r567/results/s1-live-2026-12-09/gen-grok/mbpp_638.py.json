@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 2011,
+   "out": 22018,
+   "reasoning": 21748,
+   "out_bytes": 640
+  },
+  "body": {
+   "in": 3847,
+   "out": 1912,
+   "reasoning": 1277,
+   "out_bytes": 1452
+  }
+ },
+ "final": "import math\n\n\ndef wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index for wind speed v (km/h) and air temperature t (\u00b0C).\n\n    Nearest integer (half to even) of\n    13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16.\n    \"\"\"\n    w = math.pow(v, 0.16)\n    return round(13.12 + 0.6215 * t - 11.37 * w + 0.3965 * t * w)\n\n\ndef test_wind_chill() -> None:\n    assert wind_chill(5, -20) == -24\n    assert wind_chill(30, -20) == -33\n    assert wind_chill(10, 0) == -3\n    assert wind_chill(10, -10) == -15\n    assert wind_chill(20, -15) == -24\n    assert wind_chill(15, -5) == -11\n    assert wind_chill(5, 0) == -2\n    assert wind_chill(25, -10) == -19\n    assert wind_chill(50, -30) == -49\n    assert wind_chill(5, 5) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2011,
+    "out": 22018,
+    "reasoning": 21748
+   },
+   "out_bytes": 640,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1142,
+    "out": 471,
+    "reasoning": 153
+   },
+   "out_bytes": 714,
+   "ok": false,
+   "report": "test_task.py:8: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2705,
+    "out": 1441,
+    "reasoning": 1124
+   },
+   "out_bytes": 738,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/638",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index for wind speed v (km/h) and air temperature t (\u00b0C).\n\n    Nearest integer (half to even) of\n    13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16.\n    \"\"\"\n    w = v**0.16\n    return round(13.12 + 0.6215 * t - 11.37 * w + 0.3965 * t * w)\n\n\ndef test_wind_chill() -> None:\n    assert wind_chill(5, -20) == -24\n    assert wind_chill(30, -20) == -33\n    assert wind_chill(10, 0) == -3\n    assert wind_chill(10, -10) == -15\n    assert wind_chill(20, -15) == -24\n    assert wind_chill(15, -5) == -11\n    assert wind_chill(5, 0) == -2\n    assert wind_chill(25, -10) == -19\n    assert wind_chill(50, -30) == -49\n    assert wind_chill(5, 5) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

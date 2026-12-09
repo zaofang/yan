@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 832,
+   "reasoning": 553,
+   "out_bytes": 862
+  },
+  "body": {
+   "in": 1058,
+   "out": 432,
+   "reasoning": 144,
+   "out_bytes": 885
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Lateral surface area of a cylinder with radius r and height h.\n\n    Computed as 2 * pi * r * h.\n    \"\"\"\n    return 2 * math.pi * r * h\n\n\ndef test_lateralsuface_cylinder_basic() -> None:\n    assert lateralsuface_cylinder(10, 5) == pytest.approx(2 * math.pi * 10 * 5)\n\n\ndef test_lateralsuface_cylinder_unit() -> None:\n    assert lateralsuface_cylinder(1, 1) == pytest.approx(2 * math.pi)\n\n\ndef test_lateralsuface_cylinder_zero_height() -> None:\n    assert lateralsuface_cylinder(3, 0) == pytest.approx(0.0)\n\n\ndef test_lateralsuface_cylinder_zero_radius() -> None:\n    assert lateralsuface_cylinder(0, 7) == pytest.approx(0.0)\n\n\ndef test_lateralsuface_cylinder_known_value() -> None:\n    # 2 * pi * 3 * 4 = 24 * pi\n    assert lateralsuface_cylinder(3, 4) == pytest.approx(24 * math.pi)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 832,
+    "reasoning": 553
+   },
+   "out_bytes": 862,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1058,
+    "out": 432,
+    "reasoning": 144
+   },
+   "out_bytes": 885,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/233",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Lateral surface area of a cylinder with radius r and height h.\n\n    Computed as 2 * pi * r * h.\n    \"\"\"\n    return 2 * math.pi * r * h\n\n\ndef test_lateralsuface_cylinder_basic() -> None:\n    assert lateralsuface_cylinder(10, 5) == pytest.approx(2 * math.pi * 10 * 5)\n\n\ndef test_lateralsuface_cylinder_unit() -> None:\n    assert lateralsuface_cylinder(1, 1) == pytest.approx(2 * math.pi)\n\n\ndef test_lateralsuface_cylinder_zero_height() -> None:\n    assert lateralsuface_cylinder(3, 0) == pytest.approx(0.0)\n\n\ndef test_lateralsuface_cylinder_zero_radius() -> None:\n    assert lateralsuface_cylinder(0, 7) == pytest.approx(0.0)\n\n\ndef test_lateralsuface_cylinder_known_value() -> None:\n    # 2 * pi * 3 * 4 = 24 * pi\n    assert lateralsuface_cylinder(3, 4) == pytest.approx(24 * math.pi)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

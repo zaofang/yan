@@ -1,0 +1,95 @@
+{
+ "final": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Number of list elements contained in input_list.\"\"\"\n    post out >= 0\n    post out <= input_list.len()\n    ex count_list([[1, 3], [5, 7], [9, 11], [13, 15, 17]]) == 4\n    ex count_list([[1, 2], [3, 4], [5, 6]]) == 3\n    ex count_list([]) == 0\n    ex count_list([[]]) == 1\n    count = 0\n    for item in input_list:\n        count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1910,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 349
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2123,
+    "out": 158,
+    "reasoning": 0
+   },
+   "out_bytes": 419
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/792",
+ "tokens": {
+  "body": {
+   "in": 2123,
+   "out": 158,
+   "reasoning": 0,
+   "out_bytes": 419
+  },
+  "spec": {
+   "in": 1910,
+   "out": 137,
+   "reasoning": 0,
+   "out_bytes": 349
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Number of list elements contained in input_list.\"\"\"\n    ex count_list([[1, 3], [5, 7], [9, 11], [13, 15, 17]]) == 4\n    ex count_list([[1, 2], [3, 4], [5, 6]]) == 3\n    ex count_list([]) == 0\n    ex count_list([[]]) == 1\n    post out >= 0\n    post out <= input_list.len()\n    count = 0\n    for item in input_list:\n        count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

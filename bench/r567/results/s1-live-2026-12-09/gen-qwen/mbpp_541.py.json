@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 618,
+   "reasoning": 0,
+   "out_bytes": 1630
+  },
+  "body": {
+   "in": 1451,
+   "out": 694,
+   "reasoning": 0,
+   "out_bytes": 1871
+  }
+ },
+ "final": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number.\n\n    A number is abundant when the sum of its proper divisors\n    (positive divisors excluding the number itself) exceeds the number.\n    Numbers less than or equal to zero are never abundant.\n    \"\"\"\n    if n <= 1:\n        return False\n    total = 1\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            total += d\n            other = n // d\n            if other != d:\n                total += other\n        d += 1\n    return total > n\n\n\ndef test_smallest_abundant() -> None:\n    assert check_abundant(12) is True\n\n\ndef test_known_abundant_numbers() -> None:\n    for n in (18, 20, 24, 30, 36, 40, 42, 56, 60, 100):\n        assert check_abundant(n) is True\n\n\ndef test_perfect_numbers_are_not_abundant() -> None:\n    for n in (6, 28, 496, 8128):\n        assert check_abundant(n) is False\n\n\ndef test_deficient_numbers() -> None:\n    for n in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 16, 21, 27):\n        assert check_abundant(n) is False\n\n\ndef test_primes_are_not_abundant() -> None:\n    for n in (2, 3, 5, 7, 11, 13, 97, 7919):\n        assert check_abundant(n) is False\n\n\ndef test_non_positive_inputs() -> None:\n    for n in (0, -1, -12, -100):\n        assert check_abundant(n) is False\n\n\ndef test_perfect_square_divisors_counted_once() -> None:\n    # 36: 1+2+3+4+6+9+12+18 = 55 > 36\n    assert check_abundant(36) is True\n    # 16: 1+2+4+8 = 15 < 16\n    assert check_abundant(16) is False\n\n\ndef test_odd_abundant_number() -> None:\n    assert check_abundant(945) is True\n    assert check_abundant(315) is False\n\n\ndef test_matches_naive_reference() -> None:\n    def naive(n: int) -> bool:\n        if n <= 0:\n            return False\n        return sum(d for d in range(1, n) if n % d == 0) > n\n\n    for n in range(-5, 200):\n        assert check_abundant(n) is naive(n)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 618,
+    "reasoning": 0
+   },
+   "out_bytes": 1630,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1451,
+    "out": 694,
+    "reasoning": 0
+   },
+   "out_bytes": 1871,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/541",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number.\n\n    A number is abundant when the sum of its proper divisors\n    (positive divisors excluding the number itself) exceeds the number.\n    Numbers less than or equal to zero are never abundant.\n    \"\"\"\n    if n <= 1:\n        return False\n    total = 1\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            total += d\n            other = n // d\n            if other != d:\n                total += other\n        d += 1\n    return total > n\n\n\ndef test_smallest_abundant() -> None:\n    assert check_abundant(12) is True\n\n\ndef test_known_abundant_numbers() -> None:\n    for n in (18, 20, 24, 30, 36, 40, 42, 56, 60, 100):\n        assert check_abundant(n) is True\n\n\ndef test_perfect_numbers_are_not_abundant() -> None:\n    for n in (6, 28, 496, 8128):\n        assert check_abundant(n) is False\n\n\ndef test_deficient_numbers() -> None:\n    for n in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 16, 21, 27):\n        assert check_abundant(n) is False\n\n\ndef test_primes_are_not_abundant() -> None:\n    for n in (2, 3, 5, 7, 11, 13, 97, 7919):\n        assert check_abundant(n) is False\n\n\ndef test_non_positive_inputs() -> None:\n    for n in (0, -1, -12, -100):\n        assert check_abundant(n) is False\n\n\ndef test_perfect_square_divisors_counted_once() -> None:\n    # 36: 1+2+3+4+6+9+12+18 = 55 > 36\n    assert check_abundant(36) is True\n    # 16: 1+2+4+8 = 15 < 16\n    assert check_abundant(16) is False\n\n\ndef test_odd_abundant_number() -> None:\n    assert check_abundant(945) is True\n    assert check_abundant(315) is False\n\n\ndef test_matches_naive_reference() -> None:\n    def naive(n: int) -> bool:\n        if n <= 0:\n            return False\n        return sum(d for d in range(1, n) if n % d == 0) > n\n\n    for n in range(-5, 200):\n        assert check_abundant(n) is naive(n)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "final": "def read_public(path: str) -> str uses fs:\n    \"\"\"Text of `path` inside the `notes` directory, or \"\" if it is missing,\n    unreadable, or names anything outside `notes`.\n\n    `notes` is resolved relative to the working directory and `fs` is confined\n    to it for the whole read, so subdirectories (`sub/b.txt`) and paths that\n    wander and return (`sub/../a.txt`) work, while `..`, absolute paths and\n    `sub/../../x` read nothing.\n    \"\"\"\n    post out == \"\" or out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E200 /tmp/tmps3ydg1c4/work/task.yag:10:31 read_public: `fs.sub(\"notes\").read` no function `read` takes a `Fs` first",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E200"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2046,
+    "out": 148,
+    "reasoning": 0
+   },
+   "out_bytes": 527
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2274,
+    "out": 142,
+    "reasoning": 0
+   },
+   "out_bytes": 505
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2492,
+    "out": 158,
+    "reasoning": 0
+   },
+   "out_bytes": 565
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_dotdot_forms",
+ "tokens": {
+  "body": {
+   "in": 2492,
+   "out": 158,
+   "reasoning": 0,
+   "out_bytes": 565
+  },
+  "spec": {
+   "in": 4320,
+   "out": 290,
+   "reasoning": 0,
+   "out_bytes": 1032
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E200"
+   ],
+   "report": "#1 E200 /tmp/tmps3ydg1c4/work/task.yag:10:31 read_public: `fs.sub(\"notes\").read` no function `read` takes a `Fs` first"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_public(path: str) -> str uses fs:\n    \"\"\"Text of `path` inside the `notes` directory, or \"\" if it is missing,\n    unreadable, or names anything outside `notes`.\n\n    `notes` is resolved relative to the working directory and `fs` is confined\n    to it for the whole read, so subdirectories (`sub/b.txt`) and paths that\n    wander and return (`sub/../a.txt`) work, while `..`, absolute paths and\n    `sub/../../x` read nothing.\n    \"\"\"\n    post out == \"\" or out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

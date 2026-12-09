@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2020,
+   "out": 4069,
+   "reasoning": 3836,
+   "out_bytes": 519
+  },
+  "body": {
+   "in": 2298,
+   "out": 988,
+   "reasoning": 717,
+   "out_bytes": 592
+  }
+ },
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus (x, y) of the parabola y = a*x*x + b*x + c.\n\n    Requires a != 0. The focus is (-b / (2a), (4*a*c - b*b + 1) / (4*a)).\n    \"\"\"\n    x = -b / (2 * a)\n    y = (4 * a * c - b * b + 1) / (4 * a)\n    return (x, y)\n\n\ndef test_parabola_focus() -> None:\n    assert parabola_focus(1, 0, 0) == (0.0, 0.25)\n    assert parabola_focus(1, -2, 1) == (1.0, 0.25)\n    assert parabola_focus(-1, 0, 0) == (0.0, -0.25)\n    assert parabola_focus(1, 0, 1) == (0.0, 1.25)\n    assert parabola_focus(2, 0, 0) == (0.0, 0.125)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2020,
+    "out": 4069,
+    "reasoning": 3836
+   },
+   "out_bytes": 519,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2298,
+    "out": 988,
+    "reasoning": 717
+   },
+   "out_bytes": 592,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/185",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus (x, y) of the parabola y = a*x*x + b*x + c.\n\n    Requires a != 0. The focus is (-b / (2a), (4*a*c - b*b + 1) / (4*a)).\n    \"\"\"\n    x = -b / (2 * a)\n    y = (4 * a * c - b * b + 1) / (4 * a)\n    return (x, y)\n\n\ndef test_parabola_focus() -> None:\n    assert parabola_focus(1, 0, 0) == (0.0, 0.25)\n    assert parabola_focus(1, -2, 1) == (1.0, 0.25)\n    assert parabola_focus(-1, 0, 0) == (0.0, -0.25)\n    assert parabola_focus(1, 0, 1) == (0.0, 1.25)\n    assert parabola_focus(2, 0, 0) == (0.0, 0.125)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

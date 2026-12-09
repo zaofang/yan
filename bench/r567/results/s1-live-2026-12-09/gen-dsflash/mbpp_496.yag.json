@@ -1,0 +1,155 @@
+{
+ "final": "def is_sorted(xs: list[int]) -> bool:\n    \"\"\"True when xs is in non-decreasing order.\"\"\"\n    ex is_sorted([1, 2, 2]) == True\n    ex is_sorted([2, 1]) == False\n    for a, b in zip(xs, xs[1:]):\n        if a > b:\n            return False\n    return True\n\ndef heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest integers from nums, in ascending order, using a heap.\n\n    Uses a max-heap of size n: push each number, and when the heap grows past n\n    pop the largest. The heap then holds the n smallest values.\n    \"\"\"\n    pre n >= 0\n    post out.len() == min(n, nums.len())\n    post is_sorted(out)\n    ex heap_queue_smallest([1, 2, 3, 4, 5], 2) == [1, 2]\n    ex heap_queue_smallest([5, 4, 3, 2, 1], 3) == [1, 2, 3]\n    ex heap_queue_smallest([1, 2, 3], 0) == []\n    ex heap_queue_smallest([], 4) == []\n    ex heap_queue_smallest([7, 7, 1, 1, 9], 3) == [1, 1, 7]\n    if n <= 0:\n        return []\n    heap: list[int] = []\n    for x in nums:\n        heap.append(x)\n        heap.sort()\n        if heap.len() > n:\n            _ = heap.pop()\n    heap.sort()\n    return heap\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E200 /tmp/tmpe_r_rq3v/work/task.yag:9:10 heap_queue_smallest: `is_sorted` cannot find function `is_sorted`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E200"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1872,
+    "out": 246,
+    "reasoning": 0
+   },
+   "out_bytes": 661
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2182,
+    "out": 331,
+    "reasoning": 0
+   },
+   "out_bytes": 914
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpe_r_rq3v/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E312 /tmp/tmpe_r_rq3v/work/task.yag:31:13 heap_queue_smallest: `heap.pop` a result of type `int` is discarded",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E312"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2582,
+    "out": 382,
+    "reasoning": 0
+   },
+   "out_bytes": 1108
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3061,
+    "out": 384,
+    "reasoning": 0
+   },
+   "out_bytes": 1112
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/496",
+ "tokens": {
+  "body": {
+   "in": 5643,
+   "out": 766,
+   "reasoning": 0,
+   "out_bytes": 2220
+  },
+  "spec": {
+   "in": 4054,
+   "out": 577,
+   "reasoning": 0,
+   "out_bytes": 1575
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E200"
+   ],
+   "report": "#1 E200 /tmp/tmpe_r_rq3v/work/task.yag:9:10 heap_queue_smallest: `is_sorted` cannot find function `is_sorted`"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E312",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpe_r_rq3v/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E312 /tmp/tmpe_r_rq3v/work/task.yag:31:13 heap_queue_smallest: `heap.pop` a result of type `int` is discarded"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_sorted(xs: list[int]) -> bool:\n    \"\"\"True when xs is in non-decreasing order.\"\"\"\n    ex is_sorted([1, 2, 2]) == True\n    ex is_sorted([2, 1]) == False\n    for a, b in zip(xs, xs[1:]):\n        if a > b:\n            return False\n    return True\n\n\ndef heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest integers from nums, in ascending order, using a heap.\n\n    Uses a max-heap of size n: push each number, and when the heap grows past n\n    pop the largest. The heap then holds the n smallest values.\n    \"\"\"\n    pre n >= 0\n    post out.len() == min(n, nums.len())\n    post is_sorted(out)\n    ex heap_queue_smallest([1, 2, 3, 4, 5], 2) == [1, 2]\n    ex heap_queue_smallest([5, 4, 3, 2, 1], 3) == [1, 2, 3]\n    ex heap_queue_smallest([1, 2, 3], 0) == []\n    ex heap_queue_smallest([], 4) == []\n    ex heap_queue_smallest([7, 7, 1, 1, 9], 3) == [1, 1, 7]\n    if n <= 0:\n        return []\n    heap: list[int] = []\n    for x in nums:\n        heap.append(x)\n        heap.sort()\n        if heap.len() > n:\n            heap.pop()\n    heap.sort()\n    return heap\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E312 ./task.yag:32:13 heap_queue_smallest: `heap.pop` a result of type `int` is discarded\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

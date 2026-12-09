@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1690,
+   "out": 386,
+   "reasoning": 65,
+   "out_bytes": 890
+  },
+  "body": {
+   "in": 1156,
+   "out": 194,
+   "reasoning": 0,
+   "out_bytes": 537
+  }
+ },
+ "final": "import pytest\n\n\ndef get_carol(n: int) -> int:\n    \"\"\"Return the nth Carol number, (2**n - 1)**2 - 2, for a 1-based index n.\"\"\"\n    if n < 1:\n        raise ValueError(\"n must be at least 1\")\n    base = (1 << n) - 1\n    return base * base - 2\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(1, -1), (2, 7), (3, 47), (4, 223), (5, 959)],\n)\ndef test_get_carol(n: int, expected: int) -> None:\n    assert get_carol(n) == expected\n\n\ndef test_get_carol_large_index() -> None:\n    assert get_carol(64) == 2**128 - 2**65 - 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 732,
+    "out": 231,
+    "reasoning": 65
+   },
+   "out_bytes": 459,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 958,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 431,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1156,
+    "out": 194,
+    "reasoning": 0
+   },
+   "out_bytes": 537,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef get_carol(n: int) -> int:\n    \"\"\"Return the nth Carol number, (2**n - 1)**2 - 2, for a 1-based index n.\"\"\"\n    if n < 1:\n        raise ValueError(\"n must be at least 1\")\n    base = (1 << n) - 1\n    return base * base - 2\n\n\n@pytest.mark.parametrize(\n    (\"n\", \"expected\"),\n    [(1, -1), (2, 7), (3, 47), (4, 223), (5, 959)],\n)\ndef test_get_carol(n: int, expected: int) -> None:\n    assert get_carol(n) == expected\n\n\ndef test_get_carol_large_index() -> None:\n    assert get_carol(64) == 2**128 - 2**65 - 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

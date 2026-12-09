@@ -1,0 +1,127 @@
+{
+ "final": "def extract_max(input: str) -> int:\n    \"\"\"Largest integer from a regex digit run in input, or -1 if input has none.\"\"\"\n    post out >= -1\n    ex extract_max(\"100klh564abc365bg\") == 564\n    ex extract_max(\"abchsd0sdhs\") == 0\n    ex extract_max(\"9 and 10\") == 10\n    ex extract_max(\"none\") == -1\n    best = -1\n    cur = -1\n    for ch in input.chars():\n        d = ch.parse_int() else -1\n        if d >= 0 and d <= 9:\n            if cur < 0:\n                cur = d\n            else:\n                cur = cur * 10 + d\n        else:\n            if cur > best:\n                best = cur\n            cur = -1\n    if cur > best:\n        best = cur\n    return best\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3144,
+    "out": 6162,
+    "reasoning": 6052
+   },
+   "out_bytes": 313
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp8ympukok/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp8ympukok/work/task.yag:9:18 extract_max: `re.` cannot find `re`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3327,
+    "out": 7155,
+    "reasoning": 6994
+   },
+   "out_bytes": 476
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3583,
+    "out": 8045,
+    "reasoning": 7833
+   },
+   "out_bytes": 670
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/832",
+ "tokens": {
+  "body": {
+   "in": 6910,
+   "out": 15200,
+   "reasoning": 14827,
+   "out_bytes": 1146
+  },
+  "spec": {
+   "in": 3144,
+   "out": 6162,
+   "reasoning": 6052,
+   "out_bytes": 313
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp8ympukok/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmp8ympukok/work/task.yag:9:18 extract_max: `re.` cannot find `re`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def extract_max(input: str) -> int:\n    \"\"\"Largest integer from a regex digit run in input, or -1 if input has none.\"\"\"\n    post out >= -1\n    ex extract_max(\"100klh564abc365bg\") == 564\n    ex extract_max(\"abchsd0sdhs\") == 0\n    ex extract_max(\"9 and 10\") == 10\n    ex extract_max(\"none\") == -1\n    best = -1\n    for token in re.findall(pattern=\"[0-9]+\", string=input):\n        n = token.parse_int() else -1\n        if n > best:\n            best = n\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:9:18 extract_max: `re` cannot find `re`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,112 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 3385,
+   "out": 221,
+   "reasoning": 0,
+   "out_bytes": 499
+  },
+  "body": {
+   "in": 6558,
+   "out": 373,
+   "reasoning": 0,
+   "out_bytes": 847
+  }
+ },
+ "final": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  ex all_even([2, 4, 6]) == [2, 4, 6]\n  ex (all_even([2, 3, 5]) else []) == []\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1606,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 247,
+   "ok": false,
+   "report": "E100 task.yn:10:29 `= fail Bad` unexpected token; expected an expression",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1779,
+    "out": 111,
+    "reasoning": 0
+   },
+   "out_bytes": 252,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1957,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 284,
+   "ok": false,
+   "report": "E201 ./task.yn:10:6 all_even: `all_even([2, 3, 5])` expected `bool`, found `List[int]` | in `ex` of `all_even`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2176,
+    "out": 127,
+    "reasoning": 0
+   },
+   "out_bytes": 286,
+   "ok": false,
+   "report": "E201 ./task.yn:10:6 all_even: `err.n` expected `List[int]`, found `int` | in `ex` of `all_even`\nE201 ./task.yn:10:6 all_even: `3` cannot compare `List[int]` with `int` | in `ex` of `all_even`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2425,
+    "out": 121,
+    "reasoning": 0
+   },
+   "out_bytes": 277,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_first_failure",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "type Bad = { n: int }\n\ncheck(x: int) -> int fail Bad =\n  if x % 2 == 1\n    fail Bad(n: x)\n  x\n\nall_even(xs: List[int]) -> List[int] fail Bad =\n  ex all_even([2, 4, 6]) == [2, 4, 6]\n  ex all_even([2, 3, 5]) else err -> err.n == 3\n  let ys = par for x in xs\n    check(x)?\n  ys\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E201 ./task.yn:10:6 all_even: `all_even([2, 3, 5])` expected `bool`, found `List[int]` | in `ex` of `all_even`\n0 of 0 tests passed\nE201 ./task.yn:10:6 all_even: `all_even([2, 3, 5])` expected `bool`, found `List[int]` | in `ex` of `all_even`\n0 of 0 tests passed\nE201 ./task.yn:10:6 all_even: `all_eve"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

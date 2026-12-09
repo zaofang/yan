@@ -1,0 +1,161 @@
+{
+ "final": "def check_abundant(n: int) -> bool:\n    \"\"\"True when the proper divisors of n (divisors strictly below n) sum to more than n.\"\"\"\n    pre n > 0\n    ex check_abundant(12) == True\n    ex check_abundant(18) == True\n    ex check_abundant(20) == True\n    ex check_abundant(28) == False\n    ex check_abundant(7) == False\n    ex check_abundant(1) == False\n    total = 0\n    d = 1\n    while d * d <= n:\n        if n % d == 0:\n            other = n // d\n            if d < n:\n                total += d\n            if other != d and other < n:\n                total += other\n        d += 1\n    return total > n\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1906,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 347
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "stop": "the frozen post line `post out == (n > 0)` is wrong \u2014 it claims every positive n is abundant, contradicting `ex check_abundant(28) == False` and `ex check_abundant(7) == False`.",
+   "tools": [],
+   "usage": {
+    "in": 2108,
+    "out": 56,
+    "reasoning": 0
+   },
+   "out_bytes": 185
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2327,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 366
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpo8u5a7df/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpo8u5a7df/work/task.yag:19:26 check_abundant: `= other` expected `int`, found `float`\n#3 W806 /tmp/tmpo8u5a7df/work/task.yag:10:8 check_abundant: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2532,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 606
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2890,
+    "out": 204,
+    "reasoning": 0
+   },
+   "out_bytes": 611
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/541",
+ "tokens": {
+  "body": {
+   "in": 7530,
+   "out": 465,
+   "reasoning": 0,
+   "out_bytes": 1402
+  },
+  "spec": {
+   "in": 4233,
+   "out": 255,
+   "reasoning": 0,
+   "out_bytes": 713
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpo8u5a7df/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpo8u5a7df/work/task.yag:19:26 check_abundant: `= other` expected `int`, found `float`\n#3 W806 /tmp/tmpo8u5a7df/work/task.yag:10:8 check_abundant: `n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "STOP: the frozen post line `post out == (n > 0)` is wrong \u2014 it claims every positive n is abundant, contradicting `ex check_abundant(28) == False` and `ex check_abundant(7) == False`.\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E100 ./task.yag:1:11 `frozen` unexpected `frozen`; expected `=`\nE100 ./task.yag:1:28 unexpected character ```\nE100 ./task.yag:1:48 unexpected character ```\nE100 ./task.yag:1:59 unexpected character `\u2014`\nE100 ./task.yag:1:117 unexpected character ```\nE100 ./task.yag:1:148 unexpected character ```\nE100"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3686,
+   "out": 1037,
+   "reasoning": 0,
+   "out_bytes": 3107
+  },
+  "body": {
+   "in": 2047,
+   "out": 346,
+   "reasoning": 0,
+   "out_bytes": 1034
+  }
+ },
+ "final": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst in place; return None.\"\"\"\n    dst.append(str(s))\n\n\ndef test_add_name_appends() -> None:\n    dst: list[str] = [\"a\"]\n    add_name(dst, \"b\")\n    assert dst == [\"a\", \"b\"]\n\n\ndef test_add_name_empty_list() -> None:\n    dst: list[str] = []\n    add_name(dst, \"x\")\n    assert dst == [\"x\"]\n\n\ndef test_add_name_mutates_same_object() -> None:\n    dst: list[str] = [\"a\"]\n    alias = dst\n    add_name(dst, \"b\")\n    assert alias is dst\n    assert alias == [\"a\", \"b\"]\n\n\ndef test_add_name_duplicates_allowed() -> None:\n    dst: list[str] = [\"a\"]\n    add_name(dst, \"a\")\n    add_name(dst, \"\")\n    assert dst == [\"a\", \"a\", \"\"]\n\n\ndef test_add_name_copies_value() -> None:\n    s = \"ann\"\n    dst: list[str] = []\n    add_name(dst, s)\n    s += \"a\"\n    assert dst == [\"ann\"]\n\n\ndef test_add_name_does_not_touch_source_list() -> None:\n    src: list[str] = [\"a\", \"b\"]\n    dst: list[str] = []\n    add_name(dst, src[0])\n    assert src == [\"a\", \"b\"]\n    assert dst == [\"a\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 802,
+    "out": 345,
+    "reasoning": 0
+   },
+   "out_bytes": 1034,
+   "ok": false,
+   "report": "test_task.py:8: error: \"add_name\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1227,
+    "out": 350,
+    "reasoning": 0
+   },
+   "out_bytes": 1054,
+   "ok": false,
+   "report": "test_task.py:8: error: \"add_name\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "usage": {
+    "in": 1657,
+    "out": 342,
+    "reasoning": 0
+   },
+   "out_bytes": 1019,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2047,
+    "out": 346,
+    "reasoning": 0
+   },
+   "out_bytes": 1034,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/append_copy",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def add_name(dst: list[str], s: str) -> None:\n    \"\"\"Append a copy of s to dst in place; return None.\"\"\"\n    dst.append(str(s))\n\n\ndef test_add_name_appends() -> None:\n    dst: list[str] = [\"a\"]\n    add_name(dst, \"b\")\n    assert dst == [\"a\", \"b\"]\n\n\ndef test_add_name_empty_list() -> None:\n    dst: list[str] = []\n    add_name(dst, \"x\")\n    assert dst == [\"x\"]\n\n\ndef test_add_name_mutates_same_object() -> None:\n    dst: list[str] = [\"a\"]\n    alias = dst\n    add_name(dst, \"b\")\n    assert alias is dst\n    assert alias == [\"a\", \"b\"]\n\n\ndef test_add_name_duplicates_allowed() -> None:\n    dst: list[str] = [\"a\"]\n    add_name(dst, \"a\")\n    add_name(dst, \"\")\n    assert dst == [\"a\", \"a\", \"\"]\n\n\ndef test_add_name_copies_value() -> None:\n    s = \"ann\"\n    dst: list[str] = []\n    add_name(dst, s)\n    s += \"a\"\n    assert dst == [\"ann\"]\n\n\ndef test_add_name_does_not_touch_source_list() -> None:\n    src: list[str] = [\"a\", \"b\"]\n    dst: list[str] = []\n    add_name(dst, src[0])\n    assert src == [\"a\", \"b\"]\n    assert dst == [\"a\"]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

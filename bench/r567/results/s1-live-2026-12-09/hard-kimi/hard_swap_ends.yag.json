@@ -1,0 +1,174 @@
+{
+ "final": "def swap_ends(xs: list[int]):\n    \"\"\"Swap the first and last elements of xs in place; leave lists of length 0 or 1 unchanged.\"\"\"\n    pre xs.len() >= 0\n    post xs.len() == old(xs).len()\n    post xs.len() < 2 or (xs[0] == old(xs)[old(xs).len() - 1] and xs[xs.len() - 1] == old(xs)[0])\n    post xs.len() < 2 or all([xs[i] == old(xs)[i] for i in range(1, xs.len() - 1)])\n    if xs.len() < 2:\n        return\n    ys = xs\n    first = ys[0]\n    ys[0] = ys[ys.len() - 1]\n    ys[ys.len() - 1] = first\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmp82xizqho/work/task.yag:6:30 `(xs[i] == old(xs)[i] for i in range(1, xs.len() - 1))` generator argument normalized to a list comprehension\n#2 E201 /tmp/tmp82xizqho/work/task.yag:7:8 swap_ends: `assert swap_ends([1, 2, 3, 4])` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `swap_ends`\n#3 N10 /tmp/tmp82xizqho/work/task.yag:7:8 `ex swap_ends([1, 2, 3, 4])` `== None` normalized to `is None`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E201",
+      "N10"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 431
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2228,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 394
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp82xizqho/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E403 /tmp/tmp82xizqho/work/task.yag:10:5 task.swap_ends: `xs[0] = xs` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#3 E403 /tmp/tmp82xizqho/work/task.yag:11:5 task.swap_ends: `xs[xs.len() - 1] = first` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2461,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 498
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: swap_ends. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2912,
+    "out": 193,
+    "reasoning": 0
+   },
+   "out_bytes": 502
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3182,
+    "out": 197,
+    "reasoning": 0
+   },
+   "out_bytes": 510
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/swap_ends",
+ "tokens": {
+  "body": {
+   "in": 8555,
+   "out": 582,
+   "reasoning": 0,
+   "out_bytes": 1510
+  },
+  "spec": {
+   "in": 4073,
+   "out": 313,
+   "reasoning": 0,
+   "out_bytes": 825
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "N10",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmp82xizqho/work/task.yag:6:30 `(xs[i] == old(xs)[i] for i in range(1, xs.len() - 1))` generator argument normalized to a list comprehension\n#2 E201 /tmp/tmp82xizqho/work/task.yag:7:8 swap_ends: `assert swap_ends([1, 2, 3, 4])` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `swap_ends`\n#3 N10 /tmp/tmp82xizqho/work/task.yag:7:8 `ex swap"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp82xizqho/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E403 /tmp/tmp82xizqho/work/task.yag:10:5 task.swap_ends: `xs[0] = xs` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change\n#3 E403 /tmp/tmp82xizqho/work/tas"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place; leave lists of length 0 or 1 unchanged.\"\"\"\n    pre xs.len() >= 0\n    post xs.len() == old(xs).len()\n    post xs.len() < 2 or (xs[0] == old(xs)[old(xs).len() - 1] and xs[xs.len() - 1] == old(xs)[0])\n    post xs.len() < 2 or all([xs[i] == old(xs)[i] for i in range(1, xs.len() - 1)])\n    if xs.len() < 2:\n        return\n    first = xs[0]\n    xs[0] = xs[xs.len() - 1]\n    xs[xs.len() - 1] = first\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E405 ./task.yag:16:15 test_hidden_0: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:21:15 test_hidden_1: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:26:15 test_hidden_2: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \n0 of 0 tests"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E405 ./task.yag:17:15 test_hidden_0: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:22:15 test_hidden_1: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:27:15 test_hidden_2: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \n0 of 0 tests"
+ }
+}

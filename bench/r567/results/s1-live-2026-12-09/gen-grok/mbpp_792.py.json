@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2020,
+   "out": 1105,
+   "reasoning": 1015,
+   "out_bytes": 268
+  },
+  "body": {
+   "in": 2155,
+   "out": 159,
+   "reasoning": 64,
+   "out_bytes": 287
+  }
+ },
+ "final": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Return how many lists are in input_list.\"\"\"\n    return len(input_list)\n\n\ndef test_count_list() -> None:\n    assert count_list([[1, 2], [3], []]) == 3\n    assert count_list([]) == 0\n    assert count_list([[1]]) == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2020,
+    "out": 1105,
+    "reasoning": 1015
+   },
+   "out_bytes": 268,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2155,
+    "out": 159,
+    "reasoning": 64
+   },
+   "out_bytes": 287,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/792",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Return how many lists are in input_list.\"\"\"\n    return len(input_list)\n\n\ndef test_count_list() -> None:\n    assert count_list([[1, 2], [3], []]) == 3\n    assert count_list([]) == 0\n    assert count_list([[1]]) == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

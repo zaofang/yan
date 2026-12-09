@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1761,
+   "out": 485,
+   "reasoning": 30,
+   "out_bytes": 1774
+  },
+  "body": {
+   "in": 1292,
+   "out": 243,
+   "reasoning": 0,
+   "out_bytes": 955
+  }
+ },
+ "final": "import pytest\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Return the largest integer among the digit runs matched by regex.\n\n    Each maximal run of decimal digits is an unsigned integer. Raise\n    ValueError if the input contains no digits.\n    \"\"\"\n    import re\n\n    return max(int(match.group()) for match in re.finditer(r\"\\d+\", input))\n\n\ndef test_extract_max_compares_numerically() -> None:\n    assert extract_max(\"a9b100c80\") == 100\n\n\ndef test_extract_max_single_number() -> None:\n    assert extract_max(\"42\") == 42\n\n\ndef test_extract_max_leading_zeros() -> None:\n    assert extract_max(\"007 and 00012\") == 12\n    assert extract_max(\"item000\") == 0\n\n\ndef test_extract_max_treats_punctuation_as_separators() -> None:\n    assert extract_max(\"part-31.4\") == 31\n\n\n@pytest.mark.parametrize(\"text\", [\"\", \"no numbers here\"])\ndef test_extract_max_without_digits(text: str) -> None:\n    with pytest.raises(ValueError):\n        extract_max(text)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 263,
+    "reasoning": 30
+   },
+   "out_bytes": 901,
+   "ok": false,
+   "report": "test_task.py:4: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1027,
+    "out": 222,
+    "reasoning": 0
+   },
+   "out_bytes": 873,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1292,
+    "out": 243,
+    "reasoning": 0
+   },
+   "out_bytes": 955,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/832",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Return the largest integer among the digit runs matched by regex.\n\n    Each maximal run of decimal digits is an unsigned integer. Raise\n    ValueError if the input contains no digits.\n    \"\"\"\n    import re\n\n    return max(int(match.group()) for match in re.finditer(r\"\\d+\", input))\n\n\ndef test_extract_max_compares_numerically() -> None:\n    assert extract_max(\"a9b100c80\") == 100\n\n\ndef test_extract_max_single_number() -> None:\n    assert extract_max(\"42\") == 42\n\n\ndef test_extract_max_leading_zeros() -> None:\n    assert extract_max(\"007 and 00012\") == 12\n    assert extract_max(\"item000\") == 0\n\n\ndef test_extract_max_treats_punctuation_as_separators() -> None:\n    assert extract_max(\"part-31.4\") == 31\n\n\n@pytest.mark.parametrize(\"text\", [\"\", \"no numbers here\"])\ndef test_extract_max_without_digits(text: str) -> None:\n    with pytest.raises(ValueError):\n        extract_max(text)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

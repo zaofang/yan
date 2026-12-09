@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 309,
+   "reasoning": 0,
+   "out_bytes": 1225
+  },
+  "body": {
+   "in": 1108,
+   "out": 328,
+   "reasoning": 0,
+   "out_bytes": 1267
+  }
+ },
+ "final": "import re\n\nimport pytest\n\n\ndef capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space before each capital letter that starts a word.\n\n    A capital letter is considered a word start when it is not at the\n    beginning of the string and is not already preceded by whitespace.\n    \"\"\"\n    return re.sub(r\"(?<=\\S)(?=[A-Z])\", \" \", str1)\n\n\ndef test_capital_words_spaces_basic() -> None:\n    assert capital_words_spaces(\"Python\") == \"Python\"\n\n\ndef test_capital_words_spaces_multiple() -> None:\n    assert capital_words_spaces(\"PythonIsGreat\") == \"Python Is Great\"\n\n\ndef test_capital_words_spaces_with_existing_spaces() -> None:\n    assert capital_words_spaces(\"Hello World\") == \"Hello World\"\n\n\ndef test_capital_words_spaces_mixed() -> None:\n    assert capital_words_spaces(\"TheQuickBrownFox\") == \"The Quick Brown Fox\"\n\n\ndef test_capital_words_spaces_empty() -> None:\n    assert capital_words_spaces(\"\") == \"\"\n\n\ndef test_capital_words_spaces_lowercase() -> None:\n    assert capital_words_spaces(\"alllowercase\") == \"alllowercase\"\n\n\ndef test_capital_words_spaces_leading_capital() -> None:\n    assert capital_words_spaces(\"A B C\") == \"A B C\"\n\n\ndef test_capital_words_spaces_acronym() -> None:\n    assert capital_words_spaces(\"XMLParser\") == \"X M L Parser\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 309,
+    "reasoning": 0
+   },
+   "out_bytes": 1225,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1108,
+    "out": 328,
+    "reasoning": 0
+   },
+   "out_bytes": 1267,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/748",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\nimport pytest\n\n\ndef capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space before each capital letter that starts a word.\n\n    A capital letter is considered a word start when it is not at the\n    beginning of the string and is not already preceded by whitespace.\n    \"\"\"\n    return re.sub(r\"(?<=\\S)(?=[A-Z])\", \" \", str1)\n\n\ndef test_capital_words_spaces_basic() -> None:\n    assert capital_words_spaces(\"Python\") == \"Python\"\n\n\ndef test_capital_words_spaces_multiple() -> None:\n    assert capital_words_spaces(\"PythonIsGreat\") == \"Python Is Great\"\n\n\ndef test_capital_words_spaces_with_existing_spaces() -> None:\n    assert capital_words_spaces(\"Hello World\") == \"Hello World\"\n\n\ndef test_capital_words_spaces_mixed() -> None:\n    assert capital_words_spaces(\"TheQuickBrownFox\") == \"The Quick Brown Fox\"\n\n\ndef test_capital_words_spaces_empty() -> None:\n    assert capital_words_spaces(\"\") == \"\"\n\n\ndef test_capital_words_spaces_lowercase() -> None:\n    assert capital_words_spaces(\"alllowercase\") == \"alllowercase\"\n\n\ndef test_capital_words_spaces_leading_capital() -> None:\n    assert capital_words_spaces(\"A B C\") == \"A B C\"\n\n\ndef test_capital_words_spaces_acronym() -> None:\n    assert capital_words_spaces(\"XMLParser\") == \"X M L Parser\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

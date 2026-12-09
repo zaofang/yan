@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 195,
+   "reasoning": 0,
+   "out_bytes": 647
+  },
+  "body": {
+   "in": 986,
+   "out": 213,
+   "reasoning": 0,
+   "out_bytes": 716
+  }
+ },
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Return the total length of names that do not start with a lowercase letter.\"\"\"\n    return sum(len(name) for name in sample_names if not name[:1].islower())\n\n\ndef test_sample_nam_mixed_case() -> None:\n    assert sample_nam([\"Alice\", \"bob\", \"AL\", \"mAry\", \"Alice\"]) == 12\n\n\ndef test_sample_nam_all_lowercase_starts() -> None:\n    assert sample_nam([\"a\", \"bOB\", \"carol\"]) == 0\n\n\ndef test_sample_nam_empty_list() -> None:\n    assert sample_nam([]) == 0\n\n\ndef test_sample_nam_nonletter_starts() -> None:\n    assert sample_nam([\"\", \"3abc\", \"_x\", \"abc\"]) == 6\n\n\ndef test_sample_nam_unicode_letters() -> None:\n    assert sample_nam([\"\u00e9lise\", \"\u00c9va\"]) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 195,
+    "reasoning": 0
+   },
+   "out_bytes": 647,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 986,
+    "out": 213,
+    "reasoning": 0
+   },
+   "out_bytes": 716,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/639",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Return the total length of names that do not start with a lowercase letter.\"\"\"\n    return sum(len(name) for name in sample_names if not name[:1].islower())\n\n\ndef test_sample_nam_mixed_case() -> None:\n    assert sample_nam([\"Alice\", \"bob\", \"AL\", \"mAry\", \"Alice\"]) == 12\n\n\ndef test_sample_nam_all_lowercase_starts() -> None:\n    assert sample_nam([\"a\", \"bOB\", \"carol\"]) == 0\n\n\ndef test_sample_nam_empty_list() -> None:\n    assert sample_nam([]) == 0\n\n\ndef test_sample_nam_nonletter_starts() -> None:\n    assert sample_nam([\"\", \"3abc\", \"_x\", \"abc\"]) == 6\n\n\ndef test_sample_nam_unicode_letters() -> None:\n    assert sample_nam([\"\u00e9lise\", \"\u00c9va\"]) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

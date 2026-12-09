@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 354,
+   "reasoning": 0,
+   "out_bytes": 948
+  },
+  "body": {
+   "in": 1151,
+   "out": 370,
+   "reasoning": 0,
+   "out_bytes": 1002
+  }
+ },
+ "final": "import pytest\n\n\ndef small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items from list1, in ascending order.\n\n    If n is greater than the number of items, all items are returned.\n    If n is zero or negative, an empty list is returned.\n    \"\"\"\n    if n <= 0:\n        return []\n    return sorted(list1)[:n]\n\n\ndef test_small_nnum_basic() -> None:\n    assert small_nnum([5, 1, 4, 2, 3], 3) == [1, 2, 3]\n\n\ndef test_small_nnum_all() -> None:\n    assert small_nnum([3, 1, 2], 5) == [1, 2, 3]\n\n\ndef test_small_nnum_zero() -> None:\n    assert small_nnum([3, 1, 2], 0) == []\n\n\ndef test_small_nnum_negative() -> None:\n    assert small_nnum([3, 1, 2], -1) == []\n\n\ndef test_small_nnum_empty() -> None:\n    assert small_nnum([], 3) == []\n\n\ndef test_small_nnum_duplicates() -> None:\n    assert small_nnum([2, 2, 1, 1, 3], 3) == [1, 1, 2]\n\n\ndef test_small_nnum_does_not_mutate() -> None:\n    data = [5, 3, 1, 4, 2]\n    small_nnum(data, 2)\n    assert data == [5, 3, 1, 4, 2]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 354,
+    "reasoning": 0
+   },
+   "out_bytes": 948,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1151,
+    "out": 370,
+    "reasoning": 0
+   },
+   "out_bytes": 1002,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/10",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items from list1, in ascending order.\n\n    If n is greater than the number of items, all items are returned.\n    If n is zero or negative, an empty list is returned.\n    \"\"\"\n    if n <= 0:\n        return []\n    return sorted(list1)[:n]\n\n\ndef test_small_nnum_basic() -> None:\n    assert small_nnum([5, 1, 4, 2, 3], 3) == [1, 2, 3]\n\n\ndef test_small_nnum_all() -> None:\n    assert small_nnum([3, 1, 2], 5) == [1, 2, 3]\n\n\ndef test_small_nnum_zero() -> None:\n    assert small_nnum([3, 1, 2], 0) == []\n\n\ndef test_small_nnum_negative() -> None:\n    assert small_nnum([3, 1, 2], -1) == []\n\n\ndef test_small_nnum_empty() -> None:\n    assert small_nnum([], 3) == []\n\n\ndef test_small_nnum_duplicates() -> None:\n    assert small_nnum([2, 2, 1, 1, 3], 3) == [1, 1, 2]\n\n\ndef test_small_nnum_does_not_mutate() -> None:\n    data = [5, 3, 1, 4, 2]\n    small_nnum(data, 2)\n    assert data == [5, 3, 1, 4, 2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 763,
+   "out": 193,
+   "reasoning": 0,
+   "out_bytes": 711
+  },
+  "body": {
+   "in": 999,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 856
+  }
+ },
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for the exact key in text, or an empty string if absent.\"\"\"\n    for line in text.splitlines():\n        name, sep, value = line.partition(\"=\")\n        if sep and name == key:\n            return value\n    return \"\"\n\n\ndef test_finds_key_in_multiline_text() -> None:\n    text = \"hostname=server\\nhost=localhost\\nport=8080\"\n    assert config_value(text, \"host\") == \"localhost\"\n\n\ndef test_absent_key_does_not_match_prefix() -> None:\n    assert config_value(\"hostname=server\", \"host\") == \"\"\n\n\ndef test_empty_text() -> None:\n    assert config_value(\"\", \"host\") == \"\"\n\n\ndef test_empty_value() -> None:\n    assert config_value(\"host=\\nport=8080\", \"host\") == \"\"\n\n\ndef test_value_can_contain_equals_signs() -> None:\n    assert config_value(\"query=name=alice\", \"query\") == \"name=alice\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 193,
+    "reasoning": 0
+   },
+   "out_bytes": 711,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 999,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 856,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the value for the exact key in text, or an empty string if absent.\"\"\"\n    for line in text.splitlines():\n        name, sep, value = line.partition(\"=\")\n        if sep and name == key:\n            return value\n    return \"\"\n\n\ndef test_finds_key_in_multiline_text() -> None:\n    text = \"hostname=server\\nhost=localhost\\nport=8080\"\n    assert config_value(text, \"host\") == \"localhost\"\n\n\ndef test_absent_key_does_not_match_prefix() -> None:\n    assert config_value(\"hostname=server\", \"host\") == \"\"\n\n\ndef test_empty_text() -> None:\n    assert config_value(\"\", \"host\") == \"\"\n\n\ndef test_empty_value() -> None:\n    assert config_value(\"host=\\nport=8080\", \"host\") == \"\"\n\n\ndef test_value_can_contain_equals_signs() -> None:\n    assert config_value(\"query=name=alice\", \"query\") == \"name=alice\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

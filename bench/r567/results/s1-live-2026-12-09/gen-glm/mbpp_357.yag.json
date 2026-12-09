@@ -1,0 +1,95 @@
+{
+ "final": "def find_max(test_list: list[tuple[int, int]]) -> int:\n    \"\"\"Largest value appearing anywhere in the records of test_list.\n\n    Every record contributes both of its elements; the result is the\n    greatest of them all.\n    \"\"\"\n    pre test_list.len() > 0\n    ex find_max([(2, 3), (5, 1)]) == 5\n    ex find_max([(3, 7), (1, 3), (7, 4)]) == 7\n    ex find_max([(4, 4)]) == 4\n    ex find_max([(10, 2), (9, 8), (0, 11)]) == 11\n    best = test_list[0][0]\n    for a, b in test_list:\n        if a > best:\n            best = a\n        if b > best:\n            best = b\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1834,
+    "out": 819,
+    "reasoning": 662
+   },
+   "out_bytes": 441
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2058,
+    "out": 816,
+    "reasoning": 616
+   },
+   "out_bytes": 587
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/357",
+ "tokens": {
+  "body": {
+   "in": 2058,
+   "out": 816,
+   "reasoning": 616,
+   "out_bytes": 587
+  },
+  "spec": {
+   "in": 1834,
+   "out": 819,
+   "reasoning": 662,
+   "out_bytes": 441
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_max(test_list: list[tuple[int, int]]) -> int:\n    \"\"\"Largest value appearing anywhere in the records of test_list.\n\n    Every record contributes both of its elements; the result is the\n    greatest of them all.\n    \"\"\"\n    pre test_list.len() > 0\n    ex find_max([(2, 3), (5, 1)]) == 5\n    ex find_max([(3, 7), (1, 3), (7, 4)]) == 7\n    ex find_max([(4, 4)]) == 4\n    ex find_max([(10, 2), (9, 8), (0, 11)]) == 11\n    best = test_list[0][0]\n    for a, b in test_list:\n        if a > best:\n            best = a\n        if b > best:\n            best = b\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

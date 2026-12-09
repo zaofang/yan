@@ -1,0 +1,111 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 1559,
+   "out": 104,
+   "reasoning": 0,
+   "out_bytes": 243
+  },
+  "body": {
+   "in": 9514,
+   "out": 730,
+   "reasoning": 0,
+   "out_bytes": 1812
+  }
+ },
+ "final": "swap_ends(var xs: List[int]) =\n  post xs.len() == old(xs).len()\n  post xs.len() < 2 or (xs[0] == old(xs)[xs.len() - 1] and xs[xs.len() - 1] == old(xs)[0])\n  ex swap_ends(&[1, 2, 3]) == ()\n  if xs.len() >= 2\n    let last = xs.len() - 1\n    let first_value = xs[0]\n    xs[0] = xs[last]\n    xs[last] = first_value\n\ntest_swap_ends() =\n  var empty: List[int] = []\n  swap_ends(&empty)\n  assert empty == []\n  var single = [1]\n  swap_ends(&single)\n  assert single == [1]\n  var values = [1, 2, 3]\n  swap_ends(&values)\n  assert values == [3, 2, 1]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1559,
+    "out": 104,
+    "reasoning": 0
+   },
+   "out_bytes": 243,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1730,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 352,
+   "ok": false,
+   "report": "E201 ./task.yn:4:6 swap_ends: `swap_ends([])` expected `bool`, found `()` | in `ex` of `swap_ends`\nE404 ./task.yn:4:6 swap_ends: `[]` `xs` is a `var` parameter; pass `&place` | in `ex` of `swap_ends` | fix: [] -> &[]\nE201 ./task.yn:5:6 swap_ends: `swap_ends([1])` expected `bool`, found `()` | in `ex` of `swap_ends`\nE404 ./task.yn:5:6 swap_ends: `[1]` `xs` is a `var` parameter; pass `&place` | in `ex` of `swap_ends` | fix: [1] -> &[1]\nE201 ./task.yn:6:6 swap_ends: `swap_ends([1, 2, 3])` expected `bool`, found `()` | in `ex` of `swap_ends`\nE404 ./task.yn:6:6 swap_ends: `[1, 2, 3]` `xs` is a `var` parameter; pass `&place` | in `ex` of `swap_ends` | fix: [1, 2, 3] -> &[1, 2, 3]\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2224,
+    "out": 156,
+    "reasoning": 0
+   },
+   "out_bytes": 373,
+   "ok": false,
+   "report": "E241 ./task.yn:4:6 swap_ends: `[]` annotate the type of this empty list | in `ex` of `swap_ends`\nE403 ./task.yn:4:6 swap_ends: `&[]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\nE403 ./task.yn:5:6 swap_ends: `&[1]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\nE403 ./task.yn:6:6 swap_ends: `&[1, 2, 3]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2634,
+    "out": 210,
+    "reasoning": 0
+   },
+   "out_bytes": 540,
+   "ok": false,
+   "report": "E200 ./task.yn:4:6 swap_ends: `xs` cannot find `xs` | in `ex` of `swap_ends`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 2926,
+    "out": 217,
+    "reasoning": 0
+   },
+   "out_bytes": 547,
+   "ok": false,
+   "report": "E403 ./task.yn:4:6 swap_ends: `&[1, 2, 3]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\n0 of 0 tests passed",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "swap_ends(var xs: List[int]) =\n  post xs.len() == old(xs).len()\n  post xs.len() < 2 or (xs[0] == old(xs)[xs.len() - 1] and xs[xs.len() - 1] == old(xs)[0])\n  ex swap_ends([])\n  ex swap_ends([1])\n  ex swap_ends([1, 2, 3])\n  if xs.len() >= 2\n    let last = xs.len() - 1\n    let first_value = xs[0]\n    xs[0] = xs[last]\n    xs[last] = first_value\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yn:4:6 swap_ends: `swap_ends([])` expected `bool`, found `()` | in `ex` of `swap_ends`\nE404 ./task.yn:4:6 swap_ends: `[]` `xs` is a `var` parameter; pass `&place` | in `ex` of `swap_ends` | fix: [] -> &[]\nE201 ./task.yn:5:6 swap_ends: `swap_ends([1])` expected `bool`, found `()` | in `ex"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E403 ./task.yn:4:6 swap_ends: `&[1, 2, 3]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\n0 of 0 tests passed"
+ }
+}

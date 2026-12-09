@@ -1,0 +1,95 @@
+{
+ "final": "def remove_spaces(text: str) -> str:\n    \"\"\"Collapse every run of spaces into a single space; leave other chars alone.\"\"\"\n    ex remove_spaces(\"a  b   c\") == \"a b c\"\n    ex remove_spaces(\"  leading and trailing  \") == \" leading and trailing \"\n    ex remove_spaces(\"no-spaces\") == \"no-spaces\"\n    ex remove_spaces(\"\") == \"\"\n    out: list[str] = []\n    prev_space = False\n    for ch in text.chars():\n        if ch == \" \":\n            if not prev_space:\n                out.append(ch)\n            prev_space = True\n        else:\n            out.append(ch)\n            prev_space = False\n    return \"\".join(out)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1856,
+    "out": 98,
+    "reasoning": 0
+   },
+   "out_bytes": 341
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2023,
+    "out": 163,
+    "reasoning": 0
+   },
+   "out_bytes": 618
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/892",
+ "tokens": {
+  "body": {
+   "in": 2023,
+   "out": 163,
+   "reasoning": 0,
+   "out_bytes": 618
+  },
+  "spec": {
+   "in": 1856,
+   "out": 98,
+   "reasoning": 0,
+   "out_bytes": 341
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_spaces(text: str) -> str:\n    \"\"\"Collapse every run of spaces into a single space; leave other chars alone.\"\"\"\n    ex remove_spaces(\"a  b   c\") == \"a b c\"\n    ex remove_spaces(\"  leading and trailing  \") == \" leading and trailing \"\n    ex remove_spaces(\"no-spaces\") == \"no-spaces\"\n    ex remove_spaces(\"\") == \"\"\n    out: list[str] = []\n    prev_space = False\n    for ch in text.chars():\n        if ch == \" \":\n            if not prev_space:\n                out.append(ch)\n            prev_space = True\n        else:\n            out.append(ch)\n            prev_space = False\n    return \"\".join(out)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

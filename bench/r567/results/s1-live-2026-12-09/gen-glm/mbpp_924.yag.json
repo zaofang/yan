@@ -1,0 +1,95 @@
+{
+ "final": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y; when they are equal, that shared value.\"\"\"\n    post out >= x and out >= y\n    post out == x or out == y\n    ex max_of_two(3, 7) == 7\n    ex max_of_two(7, 3) == 7\n    ex max_of_two(-5, -2) == -2\n    ex max_of_two(4, 4) == 4\n    if x < y:\n        return y\n    return x\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1828,
+    "out": 482,
+    "reasoning": 359
+   },
+   "out_bytes": 317
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2018,
+    "out": 332,
+    "reasoning": 197
+   },
+   "out_bytes": 353
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/924",
+ "tokens": {
+  "body": {
+   "in": 2018,
+   "out": 332,
+   "reasoning": 197,
+   "out_bytes": 353
+  },
+  "spec": {
+   "in": 1828,
+   "out": 482,
+   "reasoning": 359,
+   "out_bytes": 317
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y; when they are equal, that shared value.\"\"\"\n    ex max_of_two(3, 7) == 7\n    ex max_of_two(7, 3) == 7\n    ex max_of_two(-5, -2) == -2\n    ex max_of_two(4, 4) == 4\n    post out >= x and out >= y\n    post out == x or out == y\n    if x < y:\n        return y\n    return x\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

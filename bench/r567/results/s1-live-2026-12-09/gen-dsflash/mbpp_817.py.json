@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 768,
+   "out": 266,
+   "reasoning": 0,
+   "out_bytes": 639
+  },
+  "body": {
+   "in": 1074,
+   "out": 286,
+   "reasoning": 0,
+   "out_bytes": 697
+  }
+ },
+ "final": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return the numbers in nums divisible by m or n (using a lambda).\"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6], 2, 3) == [2, 3, 4, 6]\n\n\ndef test_div_of_nums_empty() -> None:\n    assert div_of_nums([], 2, 3) == []\n\n\ndef test_div_of_nums_none_match() -> None:\n    assert div_of_nums([1, 5, 7], 2, 3) == []\n\n\ndef test_div_of_nums_both() -> None:\n    assert div_of_nums([6, 12, 18], 2, 3) == [6, 12, 18]\n\n\ndef test_div_of_nums_preserves_order() -> None:\n    assert div_of_nums([9, 4, 3, 8, 2], 2, 3) == [9, 4, 3, 8, 2]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 768,
+    "out": 266,
+    "reasoning": 0
+   },
+   "out_bytes": 639,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1074,
+    "out": 286,
+    "reasoning": 0
+   },
+   "out_bytes": 697,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/817",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return the numbers in nums divisible by m or n (using a lambda).\"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6], 2, 3) == [2, 3, 4, 6]\n\n\ndef test_div_of_nums_empty() -> None:\n    assert div_of_nums([], 2, 3) == []\n\n\ndef test_div_of_nums_none_match() -> None:\n    assert div_of_nums([1, 5, 7], 2, 3) == []\n\n\ndef test_div_of_nums_both() -> None:\n    assert div_of_nums([6, 12, 18], 2, 3) == [6, 12, 18]\n\n\ndef test_div_of_nums_preserves_order() -> None:\n    assert div_of_nums([9, 4, 3, 8, 2], 2, 3) == [9, 4, 3, 8, 2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

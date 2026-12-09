@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2044,
+   "out": 3265,
+   "reasoning": 3064,
+   "out_bytes": 595
+  },
+  "body": {
+   "in": 2290,
+   "out": 896,
+   "reasoning": 656,
+   "out_bytes": 758
+  }
+ },
+ "final": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the first value for key in name=value lines, or '' if absent.\"\"\"\n    for raw in text.splitlines():\n        name, sep, val = raw.strip().partition(\"=\")\n        if sep and name.strip() == key:\n            return val.strip()\n    return \"\"\n\n\ndef test_config_value() -> None:\n    text = \"host = localhost\\nport=8080\\nurl=http://x.com?q=1\\na=\\nnoequals\\n\"\n    assert config_value(text, \"host\") == \"localhost\"\n    assert config_value(text, \"port\") == \"8080\"\n    assert config_value(text, \"url\") == \"http://x.com?q=1\"\n    assert config_value(text, \"a\") == \"\"\n    assert config_value(text, \"missing\") == \"\"\n    assert config_value(\"k=1\\nk=2\", \"k\") == \"1\"\n    assert config_value(\"\", \"k\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2044,
+    "out": 3265,
+    "reasoning": 3064
+   },
+   "out_bytes": 595,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2290,
+    "out": 896,
+    "reasoning": 656
+   },
+   "out_bytes": 758,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def config_value(text: str, key: str) -> str:\n    \"\"\"Return the first value for key in name=value lines, or '' if absent.\"\"\"\n    for raw in text.splitlines():\n        name, sep, val = raw.strip().partition(\"=\")\n        if sep and name.strip() == key:\n            return val.strip()\n    return \"\"\n\n\ndef test_config_value() -> None:\n    text = \"host = localhost\\nport=8080\\nurl=http://x.com?q=1\\na=\\nnoequals\\n\"\n    assert config_value(text, \"host\") == \"localhost\"\n    assert config_value(text, \"port\") == \"8080\"\n    assert config_value(text, \"url\") == \"http://x.com?q=1\"\n    assert config_value(text, \"a\") == \"\"\n    assert config_value(text, \"missing\") == \"\"\n    assert config_value(\"k=1\\nk=2\", \"k\") == \"1\"\n    assert config_value(\"\", \"k\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

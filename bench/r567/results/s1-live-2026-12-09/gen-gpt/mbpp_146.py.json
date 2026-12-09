@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 146,
+   "reasoning": 0,
+   "out_bytes": 510
+  },
+  "body": {
+   "in": 924,
+   "out": 156,
+   "reasoning": 0,
+   "out_bytes": 545
+  }
+ },
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the character codes in str1, or 0 if it is empty.\"\"\"\n    return sum(ord(char) for char in str1)\n\n\ndef test_empty_string() -> None:\n    assert ascii_value_string(\"\") == 0\n\n\ndef test_single_character() -> None:\n    assert ascii_value_string(\"A\") == 65\n\n\ndef test_counts_every_occurrence() -> None:\n    assert ascii_value_string(\"aAa\") == 97 + 65 + 97\n\n\ndef test_whitespace_digits_and_punctuation() -> None:\n    assert ascii_value_string(\" 0!\\n\") == 32 + 48 + 33 + 10\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 146,
+    "reasoning": 0
+   },
+   "out_bytes": 510,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 924,
+    "out": 156,
+    "reasoning": 0
+   },
+   "out_bytes": 545,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/146",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the character codes in str1, or 0 if it is empty.\"\"\"\n    return sum(ord(char) for char in str1)\n\n\ndef test_empty_string() -> None:\n    assert ascii_value_string(\"\") == 0\n\n\ndef test_single_character() -> None:\n    assert ascii_value_string(\"A\") == 65\n\n\ndef test_counts_every_occurrence() -> None:\n    assert ascii_value_string(\"aAa\") == 97 + 65 + 97\n\n\ndef test_whitespace_digits_and_punctuation() -> None:\n    assert ascii_value_string(\" 0!\\n\") == 32 + 48 + 33 + 10\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 746,
+   "out": 3204,
+   "reasoning": 2942,
+   "out_bytes": 869
+  },
+  "body": {
+   "in": 1047,
+   "out": 442,
+   "reasoning": 167,
+   "out_bytes": 911
+  }
+ },
+ "final": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Build a new 3-tuple from a two-item list and a string.\n\n    The result is (test_list[0], test_list[1], test_str); test_list must\n    contain exactly two strings.\n    \"\"\"\n    return (test_list[0], test_list[1], test_str)\n\n\ndef test_new_tuple() -> None:\n    assert new_tuple([\"PYTHON\", \"ML\"], \"LIT\") == (\"PYTHON\", \"ML\", \"LIT\")\n    assert new_tuple([\"RESOURCE\", \"EDIT\"], \"LIT\") == (\"RESOURCE\", \"EDIT\", \"LIT\")\n    assert new_tuple([\"COURSE\", \"TUTOR\"], \"PROGRAM\") == (\"COURSE\", \"TUTOR\", \"PROGRAM\")\n\n\ndef test_new_tuple_preserves_order() -> None:\n    assert new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n    assert new_tuple([\"b\", \"a\"], \"c\") == (\"b\", \"a\", \"c\")\n\n\ndef test_new_tuple_result_is_tuple() -> None:\n    result = new_tuple([\"x\", \"y\"], \"\")\n    assert isinstance(result, tuple)\n    assert result == (\"x\", \"y\", \"\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 746,
+    "out": 3204,
+    "reasoning": 2942
+   },
+   "out_bytes": 869,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1047,
+    "out": 442,
+    "reasoning": 167
+   },
+   "out_bytes": 911,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/788",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Build a new 3-tuple from a two-item list and a string.\n\n    The result is (test_list[0], test_list[1], test_str); test_list must\n    contain exactly two strings.\n    \"\"\"\n    return (test_list[0], test_list[1], test_str)\n\n\ndef test_new_tuple() -> None:\n    assert new_tuple([\"PYTHON\", \"ML\"], \"LIT\") == (\"PYTHON\", \"ML\", \"LIT\")\n    assert new_tuple([\"RESOURCE\", \"EDIT\"], \"LIT\") == (\"RESOURCE\", \"EDIT\", \"LIT\")\n    assert new_tuple([\"COURSE\", \"TUTOR\"], \"PROGRAM\") == (\"COURSE\", \"TUTOR\", \"PROGRAM\")\n\n\ndef test_new_tuple_preserves_order() -> None:\n    assert new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n    assert new_tuple([\"b\", \"a\"], \"c\") == (\"b\", \"a\", \"c\")\n\n\ndef test_new_tuple_result_is_tuple() -> None:\n    result = new_tuple([\"x\", \"y\"], \"\")\n    assert isinstance(result, tuple)\n    assert result == (\"x\", \"y\", \"\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

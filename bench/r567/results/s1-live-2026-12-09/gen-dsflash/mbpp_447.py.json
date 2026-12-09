@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 130,
+   "reasoning": 0,
+   "out_bytes": 387
+  },
+  "body": {
+   "in": 2066,
+   "out": 316,
+   "reasoning": 0,
+   "out_bytes": 951
+  }
+ },
+ "final": "from collections.abc import Callable\n\n\ndef cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the cubes of each element in nums, computed via a lambda.\"\"\"\n    cube: Callable[[int], int] = lambda x: x * x * x\n    return [cube(n) for n in nums]\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([1, 2, 3]) == [1, 8, 27]\n\n\ndef test_cube_nums_empty() -> None:\n    assert cube_nums([]) == []\n\n\ndef test_cube_nums_negative_and_zero() -> None:\n    assert cube_nums([0, -1, -2]) == [0, -1, -8]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 130,
+    "reasoning": 0
+   },
+   "out_bytes": 387,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 925,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 445,
+   "ok": false,
+   "report": "test_task.py:4: error: Call to untyped function (unknown) in typed context  [no-untyped-call]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1141,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 506,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/447",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return the cubes of each element in nums, computed via a lambda.\"\"\"\n    cube = lambda x: x * x * x\n    return [cube(n) for n in nums]\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([1, 2, 3]) == [1, 8, 27]\n\n\ndef test_cube_nums_empty() -> None:\n    assert cube_nums([]) == []\n\n\ndef test_cube_nums_negative_and_zero() -> None:\n    assert cube_nums([0, -1, -2]) == [0, -1, -8]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

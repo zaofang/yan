@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 797,
+   "out": 356,
+   "reasoning": 0,
+   "out_bytes": 1040
+  },
+  "body": {
+   "in": 1201,
+   "out": 364,
+   "reasoning": 0,
+   "out_bytes": 1068
+  }
+ },
+ "final": "import heapq\n\n\ndef heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest integers from nums in ascending order using a heap queue.\"\"\"\n    return heapq.nsmallest(n, nums)\n\n\ndef test_heap_queue_smallest_basic() -> None:\n    assert heap_queue_smallest([5, 2, 8, 1, 9, 3], 3) == [1, 2, 3]\n\n\ndef test_heap_queue_smallest_all() -> None:\n    assert heap_queue_smallest([4, 1, 3], 3) == [1, 3, 4]\n\n\ndef test_heap_queue_smallest_more_than_length() -> None:\n    assert heap_queue_smallest([7, 2], 5) == [2, 7]\n\n\ndef test_heap_queue_smallest_zero() -> None:\n    assert heap_queue_smallest([1, 2, 3], 0) == []\n\n\ndef test_heap_queue_smallest_empty() -> None:\n    assert heap_queue_smallest([], 3) == []\n\n\ndef test_heap_queue_smallest_duplicates() -> None:\n    assert heap_queue_smallest([4, 1, 4, 1, 2], 3) == [1, 1, 2]\n\n\ndef test_heap_queue_smallest_negative() -> None:\n    assert heap_queue_smallest([-5, 0, -2, 3, -8], 2) == [-8, -5]\n\n\ndef test_heap_queue_smallest_single() -> None:\n    assert heap_queue_smallest([42], 1) == [42]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 797,
+    "out": 356,
+    "reasoning": 0
+   },
+   "out_bytes": 1040,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1201,
+    "out": 364,
+    "reasoning": 0
+   },
+   "out_bytes": 1068,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/496",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\n\ndef heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest integers from nums in ascending order using a heap queue.\"\"\"\n    return heapq.nsmallest(n, nums)\n\n\ndef test_heap_queue_smallest_basic() -> None:\n    assert heap_queue_smallest([5, 2, 8, 1, 9, 3], 3) == [1, 2, 3]\n\n\ndef test_heap_queue_smallest_all() -> None:\n    assert heap_queue_smallest([4, 1, 3], 3) == [1, 3, 4]\n\n\ndef test_heap_queue_smallest_more_than_length() -> None:\n    assert heap_queue_smallest([7, 2], 5) == [2, 7]\n\n\ndef test_heap_queue_smallest_zero() -> None:\n    assert heap_queue_smallest([1, 2, 3], 0) == []\n\n\ndef test_heap_queue_smallest_empty() -> None:\n    assert heap_queue_smallest([], 3) == []\n\n\ndef test_heap_queue_smallest_duplicates() -> None:\n    assert heap_queue_smallest([4, 1, 4, 1, 2], 3) == [1, 1, 2]\n\n\ndef test_heap_queue_smallest_negative() -> None:\n    assert heap_queue_smallest([-5, 0, -2, 3, -8], 2) == [-8, -5]\n\n\ndef test_heap_queue_smallest_single() -> None:\n    assert heap_queue_smallest([42], 1) == [42]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

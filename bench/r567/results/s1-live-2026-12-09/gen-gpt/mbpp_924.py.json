@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1652,
+   "out": 239,
+   "reasoning": 0,
+   "out_bytes": 720
+  },
+  "body": {
+   "in": 1077,
+   "out": 120,
+   "reasoning": 0,
+   "out_bytes": 359
+  }
+ },
+ "final": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y, or their common value if equal.\"\"\"\n    return max(x, y)\n\n\ndef test_first_is_larger() -> None:\n    assert max_of_two(7, 3) == 7\n\n\ndef test_second_is_larger() -> None:\n    assert max_of_two(-8, -2) == -2\n\n\ndef test_equal_values() -> None:\n    assert max_of_two(5, 5) == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 374,
+   "ok": false,
+   "report": "test_task.py:3: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 919,
+    "out": 115,
+    "reasoning": 0
+   },
+   "out_bytes": 346,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1077,
+    "out": 120,
+    "reasoning": 0
+   },
+   "out_bytes": 359,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/924",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y, or their common value if equal.\"\"\"\n    return max(x, y)\n\n\ndef test_first_is_larger() -> None:\n    assert max_of_two(7, 3) == 7\n\n\ndef test_second_is_larger() -> None:\n    assert max_of_two(-8, -2) == -2\n\n\ndef test_equal_values() -> None:\n    assert max_of_two(5, 5) == 5\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

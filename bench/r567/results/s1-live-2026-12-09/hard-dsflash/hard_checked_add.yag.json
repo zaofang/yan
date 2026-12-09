@@ -1,0 +1,157 @@
+{
+ "final": "def checked_add(a: int, b: int) -> int | None:\n    \"\"\"Sum of a and b, or None when the result does not fit in a 64-bit int.\"\"\"\n    ex checked_add(2, 3) == 5\n    ex checked_add(-4, 4) == 0\n    ex checked_add(9223372036854775807, 1) is None\n    ex checked_add(-9223372036854775808, -1) is None\n    if b > 0 and a > 9223372036854775807 - b:\n        return None\n    if b < 0 and a < -9223372036854775808 - b:\n        return None\n    return a + b\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1876,
+    "out": 113,
+    "reasoning": 0
+   },
+   "out_bytes": 310
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmppyabr_yk/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmppyabr_yk/work/task.yag:12:16 checked_add: `(big)` `int` does not take a `bigint`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2058,
+    "out": 167,
+    "reasoning": 0
+   },
+   "out_bytes": 479
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmppyabr_yk/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmppyabr_yk/work/task.yag:12:16 checked_add: `to_int` `bigint` has no method `to_int`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2316,
+    "out": 167,
+    "reasoning": 0
+   },
+   "out_bytes": 483
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2574,
+    "out": 165,
+    "reasoning": 0
+   },
+   "out_bytes": 452
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/checked_add",
+ "tokens": {
+  "body": {
+   "in": 6948,
+   "out": 499,
+   "reasoning": 0,
+   "out_bytes": 1414
+  },
+  "spec": {
+   "in": 1876,
+   "out": 113,
+   "reasoning": 0,
+   "out_bytes": 310
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmppyabr_yk/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmppyabr_yk/work/task.yag:12:16 checked_add: `(big)` `int` does not take a `bigint`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmppyabr_yk/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmppyabr_yk/work/task.yag:12:16 checked_add: `to_int` `bigint` has no method `to_int`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "def checked_add(a: int, b: int) -> int | None:\n    \"\"\"Sum of a and b, or None when the result does not fit in a 64-bit int.\"\"\"\n    ex checked_add(2, 3) == 5\n    ex checked_add(-4, 4) == 0\n    ex checked_add(9223372036854775807, 1) is None\n    ex checked_add(-9223372036854775808, -1) is None\n    big = bigint(a) + bigint(b)\n    if big > bigint(9223372036854775807):\n        return None\n    if big < bigint(-9223372036854775808):\n        return None\n    return int(big)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "E201 ./task.yag:12:16 checked_add: `big` `int` does not take a `bigint`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 732,
+   "out": 725,
+   "reasoning": 552,
+   "out_bytes": 612
+  },
+  "body": {
+   "in": 944,
+   "out": 548,
+   "reasoning": 359,
+   "out_bytes": 656
+  }
+ },
+ "final": "def number_ctr(str: str) -> int:\n    \"\"\"Count the digit characters ('0' through '9') in the given string.\"\"\"\n    return sum(1 for ch in str if \"0\" <= ch <= \"9\")\n\n\ndef test_number_ctr_mixed() -> None:\n    assert number_ctr(\"python2.6\") == 2\n\n\ndef test_number_ctr_all_digits() -> None:\n    assert number_ctr(\"12345\") == 5\n\n\ndef test_number_ctr_no_digits() -> None:\n    assert number_ctr(\"abc\") == 0\n\n\ndef test_number_ctr_empty() -> None:\n    assert number_ctr(\"\") == 0\n\n\ndef test_number_ctr_scattered() -> None:\n    assert number_ctr(\"a1b2c3\") == 3\n\n\ndef test_number_ctr_sentence() -> None:\n    assert number_ctr(\"10 apples and 5 oranges\") == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 732,
+    "out": 725,
+    "reasoning": 552
+   },
+   "out_bytes": 612,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 944,
+    "out": 548,
+    "reasoning": 359
+   },
+   "out_bytes": 656,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/764",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def number_ctr(str: str) -> int:\n    \"\"\"Count the digit characters ('0' through '9') in the given string.\"\"\"\n    return sum(1 for ch in str if \"0\" <= ch <= \"9\")\n\n\ndef test_number_ctr_mixed() -> None:\n    assert number_ctr(\"python2.6\") == 2\n\n\ndef test_number_ctr_all_digits() -> None:\n    assert number_ctr(\"12345\") == 5\n\n\ndef test_number_ctr_no_digits() -> None:\n    assert number_ctr(\"abc\") == 0\n\n\ndef test_number_ctr_empty() -> None:\n    assert number_ctr(\"\") == 0\n\n\ndef test_number_ctr_scattered() -> None:\n    assert number_ctr(\"a1b2c3\") == 3\n\n\ndef test_number_ctr_sentence() -> None:\n    assert number_ctr(\"10 apples and 5 oranges\") == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

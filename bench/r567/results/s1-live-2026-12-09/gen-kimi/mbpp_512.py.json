@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 776,
+   "out": 294,
+   "reasoning": 0,
+   "out_bytes": 783
+  },
+  "body": {
+   "in": 2860,
+   "out": 728,
+   "reasoning": 0,
+   "out_bytes": 2078
+  }
+ },
+ "final": "def count_element_freq(test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int]) -> dict[int, int]:\n    \"\"\"Count the frequency of each integer element in a mixed nested tuple.\"\"\"\n    freq: dict[int, int] = {}\n    for item in test_tuple:\n        if isinstance(item, tuple):\n            for sub_item in item:\n                freq[sub_item] = freq.get(sub_item, 0) + 1\n        else:\n            freq[item] = freq.get(item, 0) + 1\n    return freq\n\n\ndef test_count_element_freq() -> None:\n    test_tuple = (1, 2, (3, 4), 1, (2, 3), 4)\n    expected = {1: 2, 2: 2, 3: 2, 4: 2}\n    assert count_element_freq(test_tuple) == expected\n\n\ndef test_count_element_freq_empty() -> None:\n    test_tuple = (1, 1, (1, 1), 1, (1, 1), 1)\n    expected = {1: 8}\n    assert count_element_freq(test_tuple) == expected\n\n\ndef test_count_element_freq_unique() -> None:\n    test_tuple = (5, 6, (7, 8), 9, (10, 11), 12)\n    expected = {5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1}\n    assert count_element_freq(test_tuple) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 776,
+    "out": 294,
+    "reasoning": 0
+   },
+   "out_bytes": 783,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1128,
+    "out": 364,
+    "reasoning": 0
+   },
+   "out_bytes": 1039,
+   "ok": false,
+   "report": ".F\n=================================== FAILURES ===================================\n________________________ test_count_element_freq_empty _________________________\n\n    def test_count_element_freq_empty() -> None:\n        test_tuple = (1, 1, (1, 1), 1, (1, 1), 1)\n        expected = {1: 6}\n>       assert count_element_freq(test_tuple) == expected\nE       assert {1: 8} == {1: 6}\nE         \nE         Differing items:\nE         {1: 8} != {1: 6}\nE         Use -v to get more diff\n\ntest_task.py:22: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_count_element_freq_empty - assert {1: 8} == {1: 6}\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 1 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1732,
+    "out": 364,
+    "reasoning": 0
+   },
+   "out_bytes": 1039,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/512",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_element_freq(test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int]) -> dict[int, int]:\n    \"\"\"Count the frequency of each integer element in a mixed nested tuple.\"\"\"\n    freq: dict[int, int] = {}\n    for item in test_tuple:\n        if isinstance(item, tuple):\n            for sub_item in item:\n                freq[sub_item] = freq.get(sub_item, 0) + 1\n        else:\n            freq[item] = freq.get(item, 0) + 1\n    return freq\n\n\ndef test_count_element_freq() -> None:\n    test_tuple = (1, 2, (3, 4), 1, (2, 3), 4)\n    expected = {1: 2, 2: 2, 3: 2, 4: 2}\n    assert count_element_freq(test_tuple) == expected\n\n\ndef test_count_element_freq_empty() -> None:\n    test_tuple = (1, 1, (1, 1), 1, (1, 1), 1)\n    expected = {1: 6}\n    assert count_element_freq(test_tuple) == expected\n\n\ndef test_count_element_freq_unique() -> None:\n    test_tuple = (5, 6, (7, 8), 9, (10, 11), 12)\n    expected = {5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1}\n    assert count_element_freq(test_tuple) == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

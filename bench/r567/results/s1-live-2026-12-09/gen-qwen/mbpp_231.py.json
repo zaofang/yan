@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 792,
+   "out": 477,
+   "reasoning": 0,
+   "out_bytes": 1252
+  },
+  "body": {
+   "in": 3528,
+   "out": 1417,
+   "reasoning": 0,
+   "out_bytes": 4223
+  }
+ },
+ "final": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum path sum from the apex to the base of a right triangle.\n\n    ``tri`` holds ``n`` rows where row ``i`` has ``i + 1`` numbers. A path starts\n    at ``tri[0][0]`` and each step moves to the same index or the next index in\n    the row below. ``n`` is the number of rows; ``n <= 0`` yields 0.\n    \"\"\"\n    if n <= 0 or not tri:\n        return 0\n    best: list[int] = [tri[0][0]]\n    for i in range(1, n):\n        row = tri[i]\n        nxt: list[int] = []\n        for j, val in enumerate(row):\n            from_left = best[j - 1] if j > 0 else None\n            from_right = best[j] if j < len(best) else None\n            if from_left is None and from_right is None:\n                raise ValueError(f\"row {i} is wider than the triangle allows\")\n            if from_left is None:\n                parent = from_right\n            elif from_right is None:\n                parent = from_left\n            else:\n                parent = max(from_left, from_right)\n            assert parent is not None\n            nxt.append(val + parent)\n        best = nxt\n    return max(best)\n\n\ndef test_single_row() -> None:\n    assert max_sum([[7]], 1) == 7\n\n\ndef test_classic_triangle() -> None:\n    tri = [[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_greedy_choice_is_wrong() -> None:\n    tri = [[1], [2, 1], [1, 1, 9]]\n    assert max_sum(tri, 3) == 11\n\n\ndef test_negative_numbers() -> None:\n    tri = [[-1], [-2, -3], [-4, -5, -6]]\n    assert max_sum(tri, 3) == -7\n\n\ndef test_empty_triangle() -> None:\n    assert max_sum([], 0) == 0\n\n\ndef test_n_limits_rows_used() -> None:\n    tri = [[1], [2, 3], [100, 100, 100]]\n    assert max_sum(tri, 2) == 4\n\n\ndef test_two_rows_picks_larger_child() -> None:\n    assert max_sum([[5], [1, 9]], 2) == 14\n\n\ndef test_input_not_mutated() -> None:\n    tri = [[1], [2, 3], [4, 5, 6]]\n    before = [row[:] for row in tri]\n    assert max_sum(tri, 3) == 10\n    assert tri == before\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 792,
+    "out": 477,
+    "reasoning": 0
+   },
+   "out_bytes": 1252,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1317,
+    "out": 675,
+    "reasoning": 0
+   },
+   "out_bytes": 2012,
+   "ok": false,
+   "report": "..F\n=================================== FAILURES ===================================\n_________________________ test_greedy_choice_is_wrong __________________________\n\n    def test_greedy_choice_is_wrong() -> None:\n        tri = [[1], [2, 1], [1, 1, 9]]\n>       assert max_sum(tri, 3) == 12\nE       assert 11 == 12\nE        +  where 11 = max_sum([[1], [2, 1], [1, 1, 9]], 3)\n\ntest_task.py:42: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_greedy_choice_is_wrong - assert 11 == 12\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 2211,
+    "out": 742,
+    "reasoning": 0
+   },
+   "out_bytes": 2211,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/231",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum path sum from the apex to the base of a right triangle.\n\n    ``tri`` holds ``n`` rows where row ``i`` has ``i + 1`` numbers. A path starts\n    at ``tri[0][0]`` and each step moves to the same index or the next index in\n    the row below. ``n`` is the number of rows; ``n <= 0`` yields 0.\n    \"\"\"\n    if n <= 0 or not tri:\n        return 0\n    best: list[int] = [tri[0][0]]\n    for i in range(1, n):\n        row = tri[i]\n        nxt: list[int] = []\n        for j, val in enumerate(row):\n            from_left = best[j - 1] if j > 0 else None\n            from_right = best[j] if j < len(best) else None\n            if from_left is None and from_right is None:\n                raise ValueError(f\"row {i} is wider than the triangle allows\")\n            if from_left is None:\n                parent = from_right\n            elif from_right is None:\n                parent = from_left\n            else:\n                parent = max(from_left, from_right)\n            assert parent is not None\n            nxt.append(val + parent)\n        best = nxt\n    return max(best)\n\n\ndef test_single_row() -> None:\n    assert max_sum([[7]], 1) == 7\n\n\ndef test_classic_triangle() -> None:\n    tri = [[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_greedy_choice_is_wrong() -> None:\n    tri = [[1], [2, 1], [1, 1, 9]]\n    assert max_sum(tri, 3) == 12\n\n\ndef test_negative_numbers() -> None:\n    tri = [[-1], [-2, -3], [-4, -5, -6]]\n    assert max_sum(tri, 3) == -7\n\n\ndef test_empty_triangle() -> None:\n    assert max_sum([], 0) == 0\n\n\ndef test_n_limits_rows_used() -> None:\n    tri = [[1], [2, 3], [100, 100, 100]]\n    assert max_sum(tri, 2) == 4\n\n\ndef test_two_rows_picks_larger_child() -> None:\n    assert max_sum([[5], [1, 9]], 2) == 14\n\n\ndef test_input_not_mutated() -> None:\n    tri = [[1], [2, 3], [4, 5, 6]]\n    before = [row[:] for row in tri]\n    assert max_sum(tri, 3) == 10\n    assert tri == before\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 816,
+   "out": 609,
+   "reasoning": 356,
+   "out_bytes": 836
+  },
+  "body": {
+   "in": 1108,
+   "out": 529,
+   "reasoning": 210,
+   "out_bytes": 1023
+  }
+ },
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"True when s has length >= 3 and every 3 consecutive letters are distinct.\"\"\"\n    if len(s) < 3:\n        return False\n    for i in range(len(s) - 2):\n        a, b, c = s[i], s[i + 1], s[i + 2]\n        if a == b or b == c or a == c:\n            return False\n    return True\n\n\ndef test_is_happy_too_short() -> None:\n    assert is_happy(\"\") is False\n    assert is_happy(\"a\") is False\n    assert is_happy(\"aa\") is False\n    assert is_happy(\"ab\") is False\n\n\ndef test_is_happy_examples() -> None:\n    assert is_happy(\"abcd\") is True\n    assert is_happy(\"aabb\") is False\n    assert is_happy(\"adb\") is True\n    assert is_happy(\"xyy\") is False\n\n\ndef test_is_happy_exact_length() -> None:\n    assert is_happy(\"abc\") is True\n    assert is_happy(\"aba\") is False\n    assert is_happy(\"aaa\") is False\n\n\ndef test_is_happy_longer() -> None:\n    assert is_happy(\"abca\") is True\n    assert is_happy(\"abcb\") is False\n    assert is_happy(\"xyzxyz\") is True\n    assert is_happy(\"xyyxyz\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 816,
+    "out": 609,
+    "reasoning": 356
+   },
+   "out_bytes": 836,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1108,
+    "out": 529,
+    "reasoning": 210
+   },
+   "out_bytes": 1023,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/80",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"True when s has length >= 3 and every 3 consecutive letters are distinct.\"\"\"\n    if len(s) < 3:\n        return False\n    for i in range(len(s) - 2):\n        a, b, c = s[i], s[i + 1], s[i + 2]\n        if a == b or b == c or a == c:\n            return False\n    return True\n\n\ndef test_is_happy_too_short() -> None:\n    assert is_happy(\"\") is False\n    assert is_happy(\"a\") is False\n    assert is_happy(\"aa\") is False\n    assert is_happy(\"ab\") is False\n\n\ndef test_is_happy_examples() -> None:\n    assert is_happy(\"abcd\") is True\n    assert is_happy(\"aabb\") is False\n    assert is_happy(\"adb\") is True\n    assert is_happy(\"xyy\") is False\n\n\ndef test_is_happy_exact_length() -> None:\n    assert is_happy(\"abc\") is True\n    assert is_happy(\"aba\") is False\n    assert is_happy(\"aaa\") is False\n\n\ndef test_is_happy_longer() -> None:\n    assert is_happy(\"abca\") is True\n    assert is_happy(\"abcb\") is False\n    assert is_happy(\"xyzxyz\") is True\n    assert is_happy(\"xyyxyz\") is False\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

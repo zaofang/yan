@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 153,
+   "reasoning": 0,
+   "out_bytes": 563
+  },
+  "body": {
+   "in": 948,
+   "out": 157,
+   "reasoning": 0,
+   "out_bytes": 580
+  }
+ },
+ "final": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a single string.\"\"\"\n    return \"\".join(list)\n\n\ndef test_concatenate_elements() -> None:\n    assert concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n\n\ndef test_concatenate_elements_empty() -> None:\n    assert concatenate_elements([]) == \"\"\n\n\ndef test_concatenate_elements_single() -> None:\n    assert concatenate_elements([\"x\"]) == \"x\"\n\n\ndef test_concatenate_elements_with_spaces() -> None:\n    assert concatenate_elements([\"hello\", \" \", \"world\"]) == \"hello world\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 563,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 948,
+    "out": 157,
+    "reasoning": 0
+   },
+   "out_bytes": 580,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/500",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a single string.\"\"\"\n    return \"\".join(list)\n\n\ndef test_concatenate_elements() -> None:\n    assert concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n\n\ndef test_concatenate_elements_empty() -> None:\n    assert concatenate_elements([]) == \"\"\n\n\ndef test_concatenate_elements_single() -> None:\n    assert concatenate_elements([\"x\"]) == \"x\"\n\n\ndef test_concatenate_elements_with_spaces() -> None:\n    assert concatenate_elements([\"hello\", \" \", \"world\"]) == \"hello world\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

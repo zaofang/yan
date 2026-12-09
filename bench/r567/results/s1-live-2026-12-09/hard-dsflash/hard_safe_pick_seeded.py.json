@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 769,
+   "out": 249,
+   "reasoning": 0,
+   "out_bytes": 701
+  },
+  "body": {
+   "in": 1058,
+   "out": 257,
+   "reasoning": 0,
+   "out_bytes": 723
+  }
+ },
+ "final": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return an element of non-empty xs chosen deterministically from seed.\"\"\"\n    return xs[seed % len(xs)]\n\n\ndef test_pick_returns_element() -> None:\n    xs = [10, 20, 30, 40]\n    assert pick(xs, 0) in xs\n    assert pick(xs, 7) in xs\n    assert pick(xs, -3) in xs\n\n\ndef test_pick_deterministic() -> None:\n    xs = [5, 6, 7, 8, 9]\n    assert pick(xs, 42) == pick(xs, 42)\n    assert pick(xs, -1) == pick(xs, -1)\n\n\ndef test_pick_single_element() -> None:\n    assert pick([99], 0) == 99\n    assert pick([99], 123456) == 99\n\n\ndef test_pick_varies_with_seed() -> None:\n    xs = list(range(100))\n    results = {pick(xs, s) for s in range(50)}\n    assert len(results) > 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 769,
+    "out": 249,
+    "reasoning": 0
+   },
+   "out_bytes": 701,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1058,
+    "out": 257,
+    "reasoning": 0
+   },
+   "out_bytes": 723,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_pick_seeded",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def pick(xs: list[int], seed: int) -> int:\n    \"\"\"Return an element of non-empty xs chosen deterministically from seed.\"\"\"\n    return xs[seed % len(xs)]\n\n\ndef test_pick_returns_element() -> None:\n    xs = [10, 20, 30, 40]\n    assert pick(xs, 0) in xs\n    assert pick(xs, 7) in xs\n    assert pick(xs, -3) in xs\n\n\ndef test_pick_deterministic() -> None:\n    xs = [5, 6, 7, 8, 9]\n    assert pick(xs, 42) == pick(xs, 42)\n    assert pick(xs, -1) == pick(xs, -1)\n\n\ndef test_pick_single_element() -> None:\n    assert pick([99], 0) == 99\n    assert pick([99], 123456) == 99\n\n\ndef test_pick_varies_with_seed() -> None:\n    xs = list(range(100))\n    results = {pick(xs, s) for s in range(50)}\n    assert len(results) > 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

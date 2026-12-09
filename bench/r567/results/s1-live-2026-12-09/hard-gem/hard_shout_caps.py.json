@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 858,
+   "out": 350,
+   "reasoning": 167,
+   "out_bytes": 555
+  },
+  "body": {
+   "in": 1084,
+   "out": 195,
+   "reasoning": 0,
+   "out_bytes": 589
+  }
+ },
+ "final": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string in xs upper-cased on its own line.\"\"\"\n    for s in xs:\n        print(s.upper())\n\n\ndef test_shout_basic(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"hello\", \"World\"])\n    assert capsys.readouterr().out == \"HELLO\\nWORLD\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n\n\ndef test_shout_edge_cases(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"\", \"a1!\"])\n    assert capsys.readouterr().out == \"\\nA1!\\n\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 858,
+    "out": 350,
+    "reasoning": 167
+   },
+   "out_bytes": 555,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1084,
+    "out": 195,
+    "reasoning": 0
+   },
+   "out_bytes": 589,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string in xs upper-cased on its own line.\"\"\"\n    for s in xs:\n        print(s.upper())\n\n\ndef test_shout_basic(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"hello\", \"World\"])\n    assert capsys.readouterr().out == \"HELLO\\nWORLD\\n\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    assert capsys.readouterr().out == \"\"\n\n\ndef test_shout_edge_cases(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"\", \"a1!\"])\n    assert capsys.readouterr().out == \"\\nA1!\\n\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

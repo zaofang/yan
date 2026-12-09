@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 441,
+   "reasoning": 0,
+   "out_bytes": 1440
+  },
+  "body": {
+   "in": 1274,
+   "out": 455,
+   "reasoning": 0,
+   "out_bytes": 1475
+  }
+ },
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the binary representation of x has an even number of 1-bits.\n\n    The parity of a number is even when the count of set bits (1s) in its\n    binary representation is even, and odd otherwise. Zero has zero set\n    bits, so its parity is even. Negative numbers are handled using the\n    bit count of their absolute value.\n    \"\"\"\n    return bin(abs(x)).count(\"1\") % 2 == 0\n\n\ndef test_zero() -> None:\n    assert check_even_parity(0) is True\n\n\ndef test_one() -> None:\n    assert check_even_parity(1) is False\n\n\ndef test_two() -> None:\n    assert check_even_parity(2) is False\n\n\ndef test_three() -> None:\n    assert check_even_parity(3) is True\n\n\ndef test_seven() -> None:\n    assert check_even_parity(7) is False\n\n\ndef test_eight() -> None:\n    assert check_even_parity(8) is False\n\n\ndef test_ten() -> None:\n    assert check_even_parity(10) is True\n\n\ndef test_fifteen() -> None:\n    assert check_even_parity(15) is True\n\n\ndef test_sixteen() -> None:\n    assert check_even_parity(16) is False\n\n\ndef test_large_even() -> None:\n    assert check_even_parity(0b1010101010101010) is True\n\n\ndef test_large_odd() -> None:\n    assert check_even_parity(0b1010101010101011) is False\n\n\ndef test_negative() -> None:\n    assert check_even_parity(-3) is True\n    assert check_even_parity(-7) is False\n\n\ndef test_all_bits_set() -> None:\n    assert check_even_parity(255) is True\n    assert check_even_parity(256) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 441,
+    "reasoning": 0
+   },
+   "out_bytes": 1440,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1274,
+    "out": 455,
+    "reasoning": 0
+   },
+   "out_bytes": 1475,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/855",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the binary representation of x has an even number of 1-bits.\n\n    The parity of a number is even when the count of set bits (1s) in its\n    binary representation is even, and odd otherwise. Zero has zero set\n    bits, so its parity is even. Negative numbers are handled using the\n    bit count of their absolute value.\n    \"\"\"\n    return bin(abs(x)).count(\"1\") % 2 == 0\n\n\ndef test_zero() -> None:\n    assert check_even_parity(0) is True\n\n\ndef test_one() -> None:\n    assert check_even_parity(1) is False\n\n\ndef test_two() -> None:\n    assert check_even_parity(2) is False\n\n\ndef test_three() -> None:\n    assert check_even_parity(3) is True\n\n\ndef test_seven() -> None:\n    assert check_even_parity(7) is False\n\n\ndef test_eight() -> None:\n    assert check_even_parity(8) is False\n\n\ndef test_ten() -> None:\n    assert check_even_parity(10) is True\n\n\ndef test_fifteen() -> None:\n    assert check_even_parity(15) is True\n\n\ndef test_sixteen() -> None:\n    assert check_even_parity(16) is False\n\n\ndef test_large_even() -> None:\n    assert check_even_parity(0b1010101010101010) is True\n\n\ndef test_large_odd() -> None:\n    assert check_even_parity(0b1010101010101011) is False\n\n\ndef test_negative() -> None:\n    assert check_even_parity(-3) is True\n    assert check_even_parity(-7) is False\n\n\ndef test_all_bits_set() -> None:\n    assert check_even_parity(255) is True\n    assert check_even_parity(256) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

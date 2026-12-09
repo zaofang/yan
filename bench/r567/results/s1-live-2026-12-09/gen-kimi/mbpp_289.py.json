@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 150,
+   "reasoning": 0,
+   "out_bytes": 413
+  },
+  "body": {
+   "in": 964,
+   "out": 184,
+   "reasoning": 0,
+   "out_bytes": 489
+  }
+ },
+ "final": "def odd_days(n: int) -> int:\n    \"\"\"Return the number of odd days in year n (1 for a common year, 2 for a leap year).\"\"\"\n    if n % 400 == 0 or (n % 4 == 0 and n % 100 != 0):\n        return 2\n    return 1\n\n\ndef test_odd_days() -> None:\n    assert odd_days(2023) == 1\n    assert odd_days(2024) == 2\n    assert odd_days(1900) == 1\n    assert odd_days(2000) == 2\n    assert odd_days(1) == 1\n    assert odd_days(4) == 2\n    assert odd_days(100) == 1\n    assert odd_days(400) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 150,
+    "reasoning": 0
+   },
+   "out_bytes": 413,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 964,
+    "out": 184,
+    "reasoning": 0
+   },
+   "out_bytes": 489,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/289",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def odd_days(n: int) -> int:\n    \"\"\"Return the number of odd days in year n (1 for a common year, 2 for a leap year).\"\"\"\n    if n % 400 == 0 or (n % 4 == 0 and n % 100 != 0):\n        return 2\n    return 1\n\n\ndef test_odd_days() -> None:\n    assert odd_days(2023) == 1\n    assert odd_days(2024) == 2\n    assert odd_days(1900) == 1\n    assert odd_days(2000) == 2\n    assert odd_days(1) == 1\n    assert odd_days(4) == 2\n    assert odd_days(100) == 1\n    assert odd_days(400) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

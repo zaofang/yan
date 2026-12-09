@@ -1,0 +1,95 @@
+{
+ "final": "def wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Return `start:` + the job's result + `:end`.\n\n    The job is a caller-supplied closure that may capture the caller's own\n    capabilities, so this helper uses none of its own and neither prints\n    nor logs anything.\n    \"\"\"\n    ex wrapped(lambda: \"hi\") == \"start:hi:end\"\n    ex wrapped(lambda: \"\") == \"start::end\"\n    ex wrapped(lambda: \"a:b\") == \"start:a:b:end\"\n    return \"start:\" + job() + \":end\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1936,
+    "out": 15973,
+    "reasoning": 15844
+   },
+   "out_bytes": 462
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_closure_logging",
+ "tokens": {
+  "body": {
+   "in": 1936,
+   "out": 15973,
+   "reasoning": 15844,
+   "out_bytes": 462
+  },
+  "spec": {
+   "in": 1867,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Return `start:` + the job's result + `:end`.\n\n    The job is a caller-supplied closure that may capture the caller's own\n    capabilities, so this helper uses none of its own and neither prints\n    nor logs anything.\n    \"\"\"\n    ex wrapped(lambda: \"hi\") == \"start:hi:end\"\n    ex wrapped(lambda: \"\") == \"start::end\"\n    ex wrapped(lambda: \"a:b\") == \"start:a:b:end\"\n    return \"start:\" + job() + \":end\"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

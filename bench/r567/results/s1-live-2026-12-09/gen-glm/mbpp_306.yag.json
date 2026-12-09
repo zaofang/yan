@@ -1,0 +1,95 @@
+{
+ "final": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Maximum sum of a strictly increasing subsequence of a whose elements\n    come from the prefix a[0..index] and which also includes a[k], k > index.\n\n    n is the length of a. The prefix part may be empty, so the result is a[k]\n    plus the largest sum of a strictly increasing subsequence of a[0..index]\n    whose last element, and therefore every element, is smaller than a[k];\n    that bonus is 0 when no prefix element is smaller than a[k].\n    \"\"\"\n    pre n == a.len()\n    pre 0 <= index and index < n\n    pre index < k and k < n\n    post out >= a[k]\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], n=7, index=4, k=6) == 11\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], n=7, index=2, k=5) == 7\n    ex max_sum_increasing_subseq([2, 5, 1, 8], n=4, index=2, k=3) == 15\n    ex max_sum_increasing_subseq([3, 3, 5], n=3, index=1, k=2) == 8\n    ex max_sum_increasing_subseq([5, 4], n=2, index=0, k=1) == 4\n    dp: list[int] = []\n    for i in range(0, index + 1):\n        if a[i] < a[k]:\n            best = 0\n            for j in range(0, i):\n                if a[j] < a[i] and dp[j] > best:\n                    best = dp[j]\n            dp.append(a[i] + best)\n        else:\n            dp.append(0)\n    bonus = 0\n    for i in range(0, index + 1):\n        if dp[i] > bonus:\n            bonus = dp[i]\n    return a[k] + bonus\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 14824,
+    "reasoning": 14453
+   },
+   "out_bytes": 1033
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2305,
+    "out": 3624,
+    "reasoning": 3128
+   },
+   "out_bytes": 1441
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/306",
+ "tokens": {
+  "body": {
+   "in": 2305,
+   "out": 3624,
+   "reasoning": 3128,
+   "out_bytes": 1441
+  },
+  "spec": {
+   "in": 1867,
+   "out": 14824,
+   "reasoning": 14453,
+   "out_bytes": 1033
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Maximum sum of a strictly increasing subsequence of a whose elements\n    come from the prefix a[0..index] and which also includes a[k], k > index.\n\n    n is the length of a. The prefix part may be empty, so the result is a[k]\n    plus the largest sum of a strictly increasing subsequence of a[0..index]\n    whose last element, and therefore every element, is smaller than a[k];\n    that bonus is 0 when no prefix element is smaller than a[k].\n    \"\"\"\n    pre n == a.len()\n    pre 0 <= index and index < n\n    pre index < k and k < n\n    post out >= a[k]\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], n=7, index=4, k=6) == 11\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], n=7, index=2, k=5) == 7\n    ex max_sum_increasing_subseq([2, 5, 1, 8], n=4, index=2, k=3) == 15\n    ex max_sum_increasing_subseq([3, 3, 5], n=3, index=1, k=2) == 8\n    ex max_sum_increasing_subseq([5, 4], n=2, index=0, k=1) == 4\n    dp: list[int] = []\n    for i in range(0, index + 1):\n        if a[i] < a[k]:\n            best = 0\n            for j in range(0, i):\n                if a[j] < a[i] and dp[j] > best:\n                    best = dp[j]\n            dp.append(a[i] + best)\n        else:\n            dp.append(0)\n    bonus = 0\n    for i in range(0, index + 1):\n        if dp[i] > bonus:\n            bonus = dp[i]\n    return a[k] + bonus\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

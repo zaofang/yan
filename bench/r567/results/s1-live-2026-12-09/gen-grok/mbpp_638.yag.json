@@ -1,0 +1,95 @@
+{
+ "final": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Nearest-integer wind chill in degrees C for wind speed v (km/h) and air temperature t (degrees C): 13.12 + 0.6215*t - 11.37*v^0.16 + 0.3965*t*v^0.16, with ties rounded to even.\"\"\"\n    pre v >= 5 and v <= 300 and t >= -100 and t <= 10\n    post out <= t\n    ex wind_chill(v=5, t=-20) == -24\n    ex wind_chill(v=10, t=0) == -3\n    factor = (v / 1) ** 0.16\n    temp = t / 1\n    raw = 13.12 + 0.6215 * temp - 11.37 * factor + 0.3965 * temp * factor\n    return round(raw)\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3142,
+    "out": 16048,
+    "reasoning": 15885
+   },
+   "out_bytes": 388
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3378,
+    "out": 12738,
+    "reasoning": 12516
+   },
+   "out_bytes": 522
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/638",
+ "tokens": {
+  "body": {
+   "in": 3378,
+   "out": 12738,
+   "reasoning": 12516,
+   "out_bytes": 522
+  },
+  "spec": {
+   "in": 3142,
+   "out": 16048,
+   "reasoning": 15885,
+   "out_bytes": 388
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Nearest-integer wind chill in degrees C for wind speed v (km/h) and air temperature t (degrees C): 13.12 + 0.6215*t - 11.37*v^0.16 + 0.3965*t*v^0.16, with ties rounded to even.\"\"\"\n    pre v >= 5 and v <= 300 and t >= -100 and t <= 10\n    post out <= t\n    ex wind_chill(v=5, t=-20) == -24\n    ex wind_chill(v=10, t=0) == -3\n    factor = (v / 1) ** 0.16\n    temp = t / 1\n    raw = 13.12 + 0.6215 * temp - 11.37 * factor + 0.3965 * temp * factor\n    return round(raw)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2030,
+   "out": 4493,
+   "reasoning": 4163,
+   "out_bytes": 990
+  },
+  "body": {
+   "in": 2405,
+   "out": 700,
+   "reasoning": 338,
+   "out_bytes": 1096
+  }
+ },
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"First literal (start, end) span of pattern in text, or (-1, -1) if absent.\"\"\"\n    start = text.find(pattern)\n    if start < 0:\n        return (-1, -1)\n    return (start, start + len(pattern))\n\n\ndef test_search_literal() -> None:\n    text = \"The quick brown fox jumps over the lazy dog.\"\n    assert search_literal(\"fox\", text) == (16, 19)\n    assert search_literal(\"The\", text) == (0, 3)\n    assert search_literal(\"brown\", text) == (10, 15)\n    assert search_literal(\"dog.\", text) == (40, 44)\n    assert search_literal(\"quick\", \"quick quick\") == (0, 5)\n    assert search_literal(\"a.b\", \"xxa.byy\") == (2, 5)\n    assert search_literal(\"a.b\", \"xxaXbyy\") == (-1, -1)\n    assert search_literal(\".\", \"abc\") == (-1, -1)\n    assert search_literal(\"Fox\", text) == (-1, -1)\n    assert search_literal(\"missing\", \"abc\") == (-1, -1)\n    assert search_literal(\"abcd\", \"abc\") == (-1, -1)\n    assert search_literal(\"\", \"abc\") == (0, 0)\n    assert search_literal(\"abc\", \"\") == (-1, -1)\n    assert search_literal(\"\", \"\") == (0, 0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2030,
+    "out": 4493,
+    "reasoning": 4163
+   },
+   "out_bytes": 990,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2405,
+    "out": 700,
+    "reasoning": 338
+   },
+   "out_bytes": 1096,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/534",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"First literal (start, end) span of pattern in text, or (-1, -1) if absent.\"\"\"\n    start = text.find(pattern)\n    if start < 0:\n        return (-1, -1)\n    return (start, start + len(pattern))\n\n\ndef test_search_literal() -> None:\n    text = \"The quick brown fox jumps over the lazy dog.\"\n    assert search_literal(\"fox\", text) == (16, 19)\n    assert search_literal(\"The\", text) == (0, 3)\n    assert search_literal(\"brown\", text) == (10, 15)\n    assert search_literal(\"dog.\", text) == (40, 44)\n    assert search_literal(\"quick\", \"quick quick\") == (0, 5)\n    assert search_literal(\"a.b\", \"xxa.byy\") == (2, 5)\n    assert search_literal(\"a.b\", \"xxaXbyy\") == (-1, -1)\n    assert search_literal(\".\", \"abc\") == (-1, -1)\n    assert search_literal(\"Fox\", text) == (-1, -1)\n    assert search_literal(\"missing\", \"abc\") == (-1, -1)\n    assert search_literal(\"abcd\", \"abc\") == (-1, -1)\n    assert search_literal(\"\", \"abc\") == (0, 0)\n    assert search_literal(\"abc\", \"\") == (-1, -1)\n    assert search_literal(\"\", \"\") == (0, 0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"True when s has at least 3 letters and every 3 consecutive letters are distinct.\"\"\"\n    post out == False or s.char_count() >= 3\n    ex is_happy(\"a\") == False\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aabb\") == False\n    ex is_happy(\"adb\") == True\n    ex is_happy(\"xyy\") == False\n    if s.char_count() < 3:\n        return False\n    cs = [c.copy() for c in s.chars()]\n    n = cs.len()\n    for i in range(n - 2):\n        a = cs[i]\n        b = cs[i + 1]\n        c = cs[i + 2]\n        if a == b or a == c or b == c:\n            return False\n    return True\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3227,
+    "out": 1652,
+    "reasoning": 1528
+   },
+   "out_bytes": 373
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3424,
+    "out": 3339,
+    "reasoning": 3119
+   },
+   "out_bytes": 638
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/80",
+ "tokens": {
+  "body": {
+   "in": 3424,
+   "out": 3339,
+   "reasoning": 3119,
+   "out_bytes": 638
+  },
+  "spec": {
+   "in": 3227,
+   "out": 1652,
+   "reasoning": 1528,
+   "out_bytes": 373
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"True when s has at least 3 letters and every 3 consecutive letters are distinct.\"\"\"\n    ex is_happy(\"a\") == False\n    ex is_happy(\"aa\") == False\n    ex is_happy(\"abcd\") == True\n    ex is_happy(\"aabb\") == False\n    ex is_happy(\"adb\") == True\n    ex is_happy(\"xyy\") == False\n    post out == False or s.char_count() >= 3\n    if s.char_count() < 3:\n        return False\n    cs = [c.copy() for c in s.chars()]\n    n = cs.len()\n    for i in range(n - 2):\n        a = cs[i]\n        b = cs[i + 1]\n        c = cs[i + 2]\n        if a == b or a == c or b == c:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

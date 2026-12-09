@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 779,
+   "out": 178,
+   "reasoning": 0,
+   "out_bytes": 618
+  },
+  "body": {
+   "in": 1015,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 811
+  }
+ },
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title>, or an empty string.\"\"\"\n    start = html.find(\"<title>\")\n    if start == -1:\n        return \"\"\n    start += len(\"<title>\")\n    end = html.find(\"</title>\", start)\n    if end == -1:\n        return \"\"\n    return html[start:end]\n\n\ndef test_title_of() -> None:\n    assert title_of(\"<html><head><title>Example</title></head></html>\") == \"Example\"\n    assert title_of(\"<title>Hello World</title>\") == \"Hello World\"\n    assert title_of(\"<html><head></head><body>No title</body></html>\") == \"\"\n    assert title_of(\"\") == \"\"\n    assert title_of(\"<title></title>\") == \"\"\n    assert title_of(\"<title>Unclosed\") == \"\"\n    assert title_of(\"No tags at all\") == \"\"\n    assert title_of(\"<title>  Spaced  </title>\") == \"  Spaced  \"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 779,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 618,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1015,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 811,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_title_of",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Return the text between <title> and </title>, or an empty string.\"\"\"\n    start = html.find(\"<title>\")\n    if start == -1:\n        return \"\"\n    start += len(\"<title>\")\n    end = html.find(\"</title>\", start)\n    if end == -1:\n        return \"\"\n    return html[start:end]\n\n\ndef test_title_of() -> None:\n    assert title_of(\"<html><head><title>Example</title></head></html>\") == \"Example\"\n    assert title_of(\"<title>Hello World</title>\") == \"Hello World\"\n    assert title_of(\"<html><head></head><body>No title</body></html>\") == \"\"\n    assert title_of(\"\") == \"\"\n    assert title_of(\"<title></title>\") == \"\"\n    assert title_of(\"<title>Unclosed\") == \"\"\n    assert title_of(\"No tags at all\") == \"\"\n    assert title_of(\"<title>  Spaced  </title>\") == \"  Spaced  \"\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

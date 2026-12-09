@@ -1,0 +1,101 @@
+{
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus (h, k + 1/(4a)) of y = ax\u00b2 + bx + c, where (h, k) is the vertex.\"\"\"\n    pre a != 0\n    post out[0] == -float(b) / (2.0 * a)\n    post out[1] == c + (1.0 - b) * (1.0 + b) / (4.0 * a)\n    ex parabola_focus(1, -4, 3) == (2.0, -0.75)\n    ex parabola_focus(-2, 0, 1) == (0.0, 0.875)\n    x = -float(b) / (2.0 * a)\n    y = c + (1.0 - b) * (1.0 + b) / (4.0 * a)\n    return (x, y)\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N38",
+      "N38",
+      "N38",
+      "N38",
+      "N38"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1840,
+    "out": 196,
+    "reasoning": 16
+   },
+   "out_bytes": 389
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2089,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 477
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/185",
+ "tokens": {
+  "body": {
+   "in": 2089,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 477
+  },
+  "spec": {
+   "in": 1840,
+   "out": 196,
+   "reasoning": 16,
+   "out_bytes": 389
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus (h, k + 1/(4a)) of y = ax\u00b2 + bx + c, where (h, k) is the vertex.\"\"\"\n    pre a != 0\n    post out[0] == -float(b) / (2.0 * a)\n    post out[1] == c + ((1.0 - b) * (1.0 + b)) / (4.0 * a)\n    ex parabola_focus(1, -4, 3) == (2.0, -0.75)\n    ex parabola_focus(-2, 0, 1) == (0.0, 0.875)\n    x = -float(b) / (2.0 * a)\n    y = c + ((1.0 - b) * (1.0 + b)) / (4.0 * a)\n    return (x, y)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

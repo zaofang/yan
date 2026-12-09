@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 298,
+   "reasoning": 20,
+   "out_bytes": 739
+  },
+  "body": {
+   "in": 1070,
+   "out": 303,
+   "reasoning": 0,
+   "out_bytes": 845
+  }
+ },
+ "final": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return str(matches), where matches lists the triples divisible elementwise by nonzero k, in input order.\"\"\"\n    matches = [triple for triple in test_list if all(value % k == 0 for value in triple)]\n    return str(matches)\n\n\ndef test_find_tuples_preserves_order_and_duplicates() -> None:\n    triples = [(9, 6, 3), (3, 4, 6), (0, -3, 12), (9, 6, 3)]\n    assert find_tuples(triples, 3) == \"[(9, 6, 3), (0, -3, 12), (9, 6, 3)]\"\n\n\ndef test_find_tuples_checks_every_position() -> None:\n    assert find_tuples([(1, 2, 4), (2, 1, 4), (2, 4, 1)], 2) == \"[]\"\n\n\ndef test_find_tuples_empty_input() -> None:\n    assert find_tuples([], 5) == \"[]\"\n\n\ndef test_find_tuples_negative_divisor() -> None:\n    assert find_tuples([(-4, 0, 8), (4, 6, 8)], -4) == \"[(-4, 0, 8)]\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 298,
+    "reasoning": 20
+   },
+   "out_bytes": 739,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1070,
+    "out": 303,
+    "reasoning": 0
+   },
+   "out_bytes": 845,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/75",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return str(matches), where matches lists the triples divisible elementwise by nonzero k, in input order.\"\"\"\n    matches = [triple for triple in test_list if all(value % k == 0 for value in triple)]\n    return str(matches)\n\n\ndef test_find_tuples_preserves_order_and_duplicates() -> None:\n    triples = [(9, 6, 3), (3, 4, 6), (0, -3, 12), (9, 6, 3)]\n    assert find_tuples(triples, 3) == \"[(9, 6, 3), (0, -3, 12), (9, 6, 3)]\"\n\n\ndef test_find_tuples_checks_every_position() -> None:\n    assert find_tuples([(1, 2, 4), (2, 1, 4), (2, 4, 1)], 2) == \"[]\"\n\n\ndef test_find_tuples_empty_input() -> None:\n    assert find_tuples([], 5) == \"[]\"\n\n\ndef test_find_tuples_negative_divisor() -> None:\n    assert find_tuples([(-4, 0, 8), (4, 6, 8)], -4) == \"[(-4, 0, 8)]\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

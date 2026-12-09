@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 155,
+   "reasoning": 0,
+   "out_bytes": 537
+  },
+  "body": {
+   "in": 935,
+   "out": 159,
+   "reasoning": 0,
+   "out_bytes": 551
+  }
+ },
+ "final": "def count(s: str, c: str) -> int:\n    \"\"\"Return the number of occurrences of the single character c in s.\"\"\"\n    return s.count(c)\n\n\ndef test_count_repeated_character() -> None:\n    assert count(\"banana\", \"a\") == 3\n\n\ndef test_count_absent_character() -> None:\n    assert count(\"banana\", \"z\") == 0\n\n\ndef test_count_empty_string() -> None:\n    assert count(\"\", \"a\") == 0\n\n\ndef test_count_is_case_sensitive() -> None:\n    assert count(\"AaA\", \"a\") == 1\n\n\ndef test_count_unicode_character() -> None:\n    assert count(\"\ud83d\udc0dx\ud83d\udc0d\", \"\ud83d\udc0d\") == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 537,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 935,
+    "out": 159,
+    "reasoning": 0
+   },
+   "out_bytes": 551,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/204",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(s: str, c: str) -> int:\n    \"\"\"Return the number of occurrences of the single character c in s.\"\"\"\n    return s.count(c)\n\n\ndef test_count_repeated_character() -> None:\n    assert count(\"banana\", \"a\") == 3\n\n\ndef test_count_absent_character() -> None:\n    assert count(\"banana\", \"z\") == 0\n\n\ndef test_count_empty_string() -> None:\n    assert count(\"\", \"a\") == 0\n\n\ndef test_count_is_case_sensitive() -> None:\n    assert count(\"AaA\", \"a\") == 1\n\n\ndef test_count_unicode_character() -> None:\n    assert count(\"\ud83d\udc0dx\ud83d\udc0d\", \"\ud83d\udc0d\") == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

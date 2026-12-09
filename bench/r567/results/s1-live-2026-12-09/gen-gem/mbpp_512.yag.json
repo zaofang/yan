@@ -1,0 +1,95 @@
+{
+ "final": "def count_element_freq(\n    test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int],\n) -> dict[int, int]:\n    \"\"\"Count the frequency of each integer element in the mixed nested tuple.\"\"\"\n    ex count_element_freq((5, 6, (5, 6), 7, (8, 9), 9)) == {5: 2, 6: 2, 7: 1, 8: 1, 9: 2}\n    ex count_element_freq((1, 1, (1, 1), 1, (1, 1), 1)) == {1: 8}\n    a, b, t1, c, t2, d = test_tuple\n    x1, y1 = t1\n    x2, y2 = t2\n    counts: dict[int, int] = {}\n    for v in [a, b, x1, y1, c, x2, y2, d]:\n        counts[v] = (counts.get(v) else 0) + 1\n    return counts\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 876,
+    "reasoning": 705
+   },
+   "out_bytes": 370
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2290,
+    "out": 448,
+    "reasoning": 178
+   },
+   "out_bytes": 570
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/512",
+ "tokens": {
+  "body": {
+   "in": 2290,
+   "out": 448,
+   "reasoning": 178,
+   "out_bytes": 570
+  },
+  "spec": {
+   "in": 2048,
+   "out": 876,
+   "reasoning": 705,
+   "out_bytes": 370
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_element_freq(test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int]) -> dict[int, int]:\n    \"\"\"Count the frequency of each integer element in the mixed nested tuple.\"\"\"\n    ex count_element_freq((5, 6, (5, 6), 7, (8, 9), 9)) == {5: 2, 6: 2, 7: 1, 8: 1, 9: 2}\n    ex count_element_freq((1, 1, (1, 1), 1, (1, 1), 1)) == {1: 8}\n    a, b, t1, c, t2, d = test_tuple\n    x1, y1 = t1\n    x2, y2 = t2\n    counts: dict[int, int] = {}\n    for v in [a, b, x1, y1, c, x2, y2, d]:\n        counts[v] = (counts.get(v) else 0) + 1\n    return counts\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

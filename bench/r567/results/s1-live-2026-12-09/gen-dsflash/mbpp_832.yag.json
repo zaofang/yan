@@ -1,0 +1,95 @@
+{
+ "final": "def extract_max(input: str) -> int | None:\n    \"\"\"Return the largest integer appearing in input, or None if there is none.\n\n    Numbers are maximal runs of ASCII digits; a leading '-' is not part of a\n    number, so \"-5\" contributes 5. Values larger than int64 saturate at the\n    int64 maximum.\n    \"\"\"\n    ex extract_max(\"abc 12 def 345 ghi 7\") == 345\n    ex extract_max(\"no digits here\") is None\n    ex extract_max(\"x-5 y 3\") == 5\n    ex extract_max(\"007\") == 7\n    best: int | None = None\n    cur = \"\"\n    for ch in input.chars():\n        if ch >= \"0\" and ch <= \"9\":\n            cur += ch\n        else:\n            if cur != \"\":\n                v = cur.parse_int() else 9223372036854775807\n                if best is None or v > best:\n                    best = v\n                cur = \"\"\n    if cur != \"\":\n        v = cur.parse_int() else 9223372036854775807\n        if best is None or v > best:\n            best = v\n    return best\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1860,
+    "out": 142,
+    "reasoning": 0
+   },
+   "out_bytes": 483
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2071,
+    "out": 266,
+    "reasoning": 0
+   },
+   "out_bytes": 948
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/832",
+ "tokens": {
+  "body": {
+   "in": 2071,
+   "out": 266,
+   "reasoning": 0,
+   "out_bytes": 948
+  },
+  "spec": {
+   "in": 1860,
+   "out": 142,
+   "reasoning": 0,
+   "out_bytes": 483
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def extract_max(input: str) -> int | None:\n    \"\"\"Return the largest integer appearing in input, or None if there is none.\n\n    Numbers are maximal runs of ASCII digits; a leading '-' is not part of a\n    number, so \"-5\" contributes 5. Values larger than int64 saturate at the\n    int64 maximum.\n    \"\"\"\n    ex extract_max(\"abc 12 def 345 ghi 7\") == 345\n    ex extract_max(\"no digits here\") is None\n    ex extract_max(\"x-5 y 3\") == 5\n    ex extract_max(\"007\") == 7\n    best: int | None = None\n    cur = \"\"\n    for ch in input.chars():\n        if ch >= \"0\" and ch <= \"9\":\n            cur += ch\n        else:\n            if cur != \"\":\n                v = cur.parse_int() else 9223372036854775807\n                if best is None or v > best:\n                    best = v\n                cur = \"\"\n    if cur != \"\":\n        v = cur.parse_int() else 9223372036854775807\n        if best is None or v > best:\n            best = v\n    return best\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

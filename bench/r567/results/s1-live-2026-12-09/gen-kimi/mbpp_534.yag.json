@@ -1,0 +1,95 @@
+{
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Search for a literal pattern in text and return its start and end indices.\n    \n    Returns a tuple (start, end) where start is the index of the first occurrence\n    and end is the index immediately after the pattern. Returns (-1, -1) if not found.\n    \"\"\"\n    ex search_literal(\"world\", \"hello world\") == (6, 11)\n    ex search_literal(\"abc\", \"abcdef\") == (0, 3)\n    ex search_literal(\"xyz\", \"abcdef\") == (-1, -1)\n    ex search_literal(\"\", \"hello\") == (0, 0)\n    idx = text.find(pattern)\n    if idx == -1:\n        return (-1, -1)\n    return (idx, idx + pattern.char_count())\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1854,
+    "out": 159,
+    "reasoning": 0
+   },
+   "out_bytes": 548
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2099,
+    "out": 190,
+    "reasoning": 0
+   },
+   "out_bytes": 656
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/534",
+ "tokens": {
+  "body": {
+   "in": 2099,
+   "out": 190,
+   "reasoning": 0,
+   "out_bytes": 656
+  },
+  "spec": {
+   "in": 1854,
+   "out": 159,
+   "reasoning": 0,
+   "out_bytes": 548
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Search for a literal pattern in text and return its start and end indices.\n    \n    Returns a tuple (start, end) where start is the index of the first occurrence\n    and end is the index immediately after the pattern. Returns (-1, -1) if not found.\n    \"\"\"\n    ex search_literal(\"world\", \"hello world\") == (6, 11)\n    ex search_literal(\"abc\", \"abcdef\") == (0, 3)\n    ex search_literal(\"xyz\", \"abcdef\") == (-1, -1)\n    ex search_literal(\"\", \"hello\") == (0, 0)\n    idx = text.find(pattern)\n    if idx == -1:\n        return (-1, -1)\n    return (idx, idx + pattern.char_count())\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

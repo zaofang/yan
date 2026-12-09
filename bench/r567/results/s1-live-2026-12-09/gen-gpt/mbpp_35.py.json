@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1678,
+   "out": 328,
+   "reasoning": 23,
+   "out_bytes": 886
+  },
+  "body": {
+   "in": 1138,
+   "out": 155,
+   "reasoning": 0,
+   "out_bytes": 444
+  }
+ },
+ "final": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular number, n * (n + 1), for n >= 0.\"\"\"\n    return n * (n + 1)\n\n\ndef test_find_rect_num_at_zero() -> None:\n    assert find_rect_num(0) == 0\n\n\ndef test_find_rect_num_first_terms() -> None:\n    assert [find_rect_num(n) for n in range(1, 6)] == [2, 6, 12, 20, 30]\n\n\ndef test_find_rect_num_large_index() -> None:\n    assert find_rect_num(1_000_000) == 1_000_001_000_000\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 181,
+    "reasoning": 23
+   },
+   "out_bytes": 457,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 948,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 429,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1138,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 444,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/35",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_rect_num(n: int) -> int:\n    \"\"\"Return the n-th rectangular number, n * (n + 1), for n >= 0.\"\"\"\n    return n * (n + 1)\n\n\ndef test_find_rect_num_at_zero() -> None:\n    assert find_rect_num(0) == 0\n\n\ndef test_find_rect_num_first_terms() -> None:\n    assert [find_rect_num(n) for n in range(1, 6)] == [2, 6, 12, 20, 30]\n\n\ndef test_find_rect_num_large_index() -> None:\n    assert find_rect_num(1_000_000) == 1_000_001_000_000\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

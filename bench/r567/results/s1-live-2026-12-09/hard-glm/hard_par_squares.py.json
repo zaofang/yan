@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 747,
+   "out": 1672,
+   "reasoning": 1421,
+   "out_bytes": 829
+  },
+  "body": {
+   "in": 1037,
+   "out": 398,
+   "reasoning": 133,
+   "out_bytes": 902
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    \"\"\"Square a single integer.\"\"\"\n    return x * x\n\n\ndef squares(xs: list[int]) -> list[int]:\n    \"\"\"Square every element of xs using a thread pool, preserving order.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(square, xs))\n\n\ndef test_square() -> None:\n    assert square(0) == 0\n    assert square(3) == 9\n    assert square(-4) == 16\n\n\ndef test_squares_empty() -> None:\n    assert squares([]) == []\n\n\ndef test_squares_single() -> None:\n    assert squares([7]) == [49]\n\n\ndef test_squares_preserves_order() -> None:\n    assert squares([3, 1, -2, 0]) == [9, 1, 4, 0]\n\n\ndef test_squares_many() -> None:\n    xs = list(range(500))\n    assert squares(xs) == [x * x for x in xs]\n\n\ndef test_squares_input_unchanged() -> None:\n    xs = [1, 2, 3]\n    _ = squares(xs)\n    assert xs == [1, 2, 3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 747,
+    "out": 1672,
+    "reasoning": 1421
+   },
+   "out_bytes": 829,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1037,
+    "out": 398,
+    "reasoning": 133
+   },
+   "out_bytes": 902,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_squares",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    \"\"\"Square a single integer.\"\"\"\n    return x * x\n\n\ndef squares(xs: list[int]) -> list[int]:\n    \"\"\"Square every element of xs using a thread pool, preserving order.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(square, xs))\n\n\ndef test_square() -> None:\n    assert square(0) == 0\n    assert square(3) == 9\n    assert square(-4) == 16\n\n\ndef test_squares_empty() -> None:\n    assert squares([]) == []\n\n\ndef test_squares_single() -> None:\n    assert squares([7]) == [49]\n\n\ndef test_squares_preserves_order() -> None:\n    assert squares([3, 1, -2, 0]) == [9, 1, 4, 0]\n\n\ndef test_squares_many() -> None:\n    xs = list(range(500))\n    assert squares(xs) == [x * x for x in xs]\n\n\ndef test_squares_input_unchanged() -> None:\n    xs = [1, 2, 3]\n    _ = squares(xs)\n    assert xs == [1, 2, 3]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

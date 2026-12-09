@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1932,
+   "out": 483,
+   "reasoning": 15,
+   "out_bytes": 1589
+  },
+  "body": {
+   "in": 1387,
+   "out": 294,
+   "reasoning": 0,
+   "out_bytes": 965
+  }
+ },
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"Return True if s has length at least 3 and each consecutive triple has distinct characters.\"\"\"\n    if len(s) < 3:\n        return False\n    for i in range(2, len(s)):\n        a, b, c = s[i - 2], s[i - 1], s[i]\n        if a == b or a == c or b == c:\n            return False\n    return True\n\n\ndef test_is_happy_requires_three_characters() -> None:\n    for s in (\"\", \"a\", \"aa\", \"ab\"):\n        assert is_happy(s) is False\n\n\ndef test_is_happy_accepts_distinct_triples() -> None:\n    for s in (\"adb\", \"abcd\", \"abcabc\"):\n        assert is_happy(s) is True\n\n\ndef test_is_happy_rejects_repeated_characters_in_a_triple() -> None:\n    for s in (\"aab\", \"xyy\", \"aba\", \"aabb\"):\n        assert is_happy(s) is False\n\n\ndef test_is_happy_checks_overlapping_triples() -> None:\n    assert is_happy(\"abcbd\") is False  # Only the middle triple, \"bcb\", fails.\n    assert is_happy(\"abcdc\") is False  # Only the final triple, \"cdc\", fails.\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 816,
+    "out": 255,
+    "reasoning": 15
+   },
+   "out_bytes": 810,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1116,
+    "out": 228,
+    "reasoning": 0
+   },
+   "out_bytes": 779,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1387,
+    "out": 294,
+    "reasoning": 0
+   },
+   "out_bytes": 965,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/80",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"Return True if s has length at least 3 and each consecutive triple has distinct characters.\"\"\"\n    if len(s) < 3:\n        return False\n    for i in range(2, len(s)):\n        a, b, c = s[i - 2], s[i - 1], s[i]\n        if a == b or a == c or b == c:\n            return False\n    return True\n\n\ndef test_is_happy_requires_three_characters() -> None:\n    for s in (\"\", \"a\", \"aa\", \"ab\"):\n        assert is_happy(s) is False\n\n\ndef test_is_happy_accepts_distinct_triples() -> None:\n    for s in (\"adb\", \"abcd\", \"abcabc\"):\n        assert is_happy(s) is True\n\n\ndef test_is_happy_rejects_repeated_characters_in_a_triple() -> None:\n    for s in (\"aab\", \"xyy\", \"aba\", \"aabb\"):\n        assert is_happy(s) is False\n\n\ndef test_is_happy_checks_overlapping_triples() -> None:\n    assert is_happy(\"abcbd\") is False  # Only the middle triple, \"bcb\", fails.\n    assert is_happy(\"abcdc\") is False  # Only the final triple, \"cdc\", fails.\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

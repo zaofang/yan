@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 852,
+   "out": 531,
+   "reasoning": 0,
+   "out_bytes": 1518
+  },
+  "body": {
+   "in": 1431,
+   "out": 576,
+   "reasoning": 0,
+   "out_bytes": 1685
+  }
+ },
+ "final": "from dataclasses import dataclass\n\nimport pytest\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Area of s, rounded down to an integer (triangle: b*h/2).\"\"\"\n    match s:\n        case Rect(w, h):\n            return w * h\n        case Square(side):\n            return side * side\n        case Tri(b, h):\n            return b * h // 2\n\n\ndef test_rect() -> None:\n    assert area(Rect(3, 4)) == 12\n    assert area(Rect(1, 1)) == 1\n\n\ndef test_square() -> None:\n    assert area(Square(5)) == 25\n    assert area(Square(0)) == 0\n\n\ndef test_tri_even() -> None:\n    assert area(Tri(4, 3)) == 6\n    assert area(Tri(10, 2)) == 10\n\n\ndef test_tri_rounds_down() -> None:\n    assert area(Tri(3, 3)) == 4\n    assert area(Tri(1, 1)) == 0\n    assert area(Tri(5, 3)) == 7\n\n\ndef test_zero_dimensions() -> None:\n    assert area(Rect(0, 7)) == 0\n    assert area(Rect(7, 0)) == 0\n    assert area(Tri(0, 9)) == 0\n\n\ndef test_large_values() -> None:\n    assert area(Square(10**9)) == 10**18\n    assert area(Tri(10**9 + 1, 3)) == (3 * (10**9 + 1)) // 2\n\n\ndef test_matches_floor_formula() -> None:\n    shapes: list[Shape] = [Rect(w, h) for w in range(4) for h in range(4)]\n    shapes += [Square(n) for n in range(4)]\n    shapes += [Tri(b, h) for b in range(4) for h in range(4)]\n    for s in shapes:\n        match s:\n            case Rect(w, h):\n                expected = w * h\n            case Square(side):\n                expected = side * side\n            case Tri(b, h):\n                expected = b * h // 2\n        assert area(s) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 852,
+    "out": 531,
+    "reasoning": 0
+   },
+   "out_bytes": 1518,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1431,
+    "out": 576,
+    "reasoning": 0
+   },
+   "out_bytes": 1685,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shape_area",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "from dataclasses import dataclass\n\nimport pytest\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Area of s, rounded down to an integer (triangle: b*h/2).\"\"\"\n    match s:\n        case Rect(w, h):\n            return w * h\n        case Square(side):\n            return side * side\n        case Tri(b, h):\n            return b * h // 2\n\n\ndef test_rect() -> None:\n    assert area(Rect(3, 4)) == 12\n    assert area(Rect(1, 1)) == 1\n\n\ndef test_square() -> None:\n    assert area(Square(5)) == 25\n    assert area(Square(0)) == 0\n\n\ndef test_tri_even() -> None:\n    assert area(Tri(4, 3)) == 6\n    assert area(Tri(10, 2)) == 10\n\n\ndef test_tri_rounds_down() -> None:\n    assert area(Tri(3, 3)) == 4\n    assert area(Tri(1, 1)) == 0\n    assert area(Tri(5, 3)) == 7\n\n\ndef test_zero_dimensions() -> None:\n    assert area(Rect(0, 7)) == 0\n    assert area(Rect(7, 0)) == 0\n    assert area(Tri(0, 9)) == 0\n\n\ndef test_large_values() -> None:\n    assert area(Square(10**9)) == 10**18\n    assert area(Tri(10**9 + 1, 3)) == (3 * (10**9 + 1)) // 2\n\n\ndef test_matches_floor_formula() -> None:\n    shapes: list[Shape] = [Rect(w, h) for w in range(4) for h in range(4)]\n    shapes += [Square(n) for n in range(4)]\n    shapes += [Tri(b, h) for b in range(4) for h in range(4)]\n    for s in shapes:\n        match s:\n            case Rect(w, h):\n                expected = w * h\n            case Square(side):\n                expected = side * side\n            case Tri(b, h):\n                expected = b * h // 2\n        assert area(s) == expected\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

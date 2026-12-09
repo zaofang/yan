@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Return all unique sums of pairs of tuples from test_list, in order of first appearance.\"\"\"\n    ex find_combinations([(3, 4), (5, 6), (7, 8)]) == [(8, 10), (10, 12), (12, 14)]\n    ex find_combinations([(1, 2), (3, 4), (1, 2)]) == [(4, 6), (2, 4)]\n    out: list[tuple[int, int]] = []\n    seen: set[tuple[int, int]] = set()\n    for i in range(test_list.len()):\n        for j in range(i + 1, test_list.len()):\n            a = test_list[i]\n            b = test_list[j]\n            s = (a[0] + b[0], a[1] + b[1])\n            if s not in seen:\n                seen.add(s)\n                out.append(s)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1852,
+    "out": 137,
+    "reasoning": 0
+   },
+   "out_bytes": 353
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2075,
+    "out": 240,
+    "reasoning": 0
+   },
+   "out_bytes": 709
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2075,
+   "out": 240,
+   "reasoning": 0,
+   "out_bytes": 709
+  },
+  "spec": {
+   "in": 1852,
+   "out": 137,
+   "reasoning": 0,
+   "out_bytes": 353
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Return all unique sums of pairs of tuples from test_list, in order of first appearance.\"\"\"\n    ex find_combinations([(3, 4), (5, 6), (7, 8)]) == [(8, 10), (10, 12), (12, 14)]\n    ex find_combinations([(1, 2), (3, 4), (1, 2)]) == [(4, 6), (2, 4)]\n    out: list[tuple[int, int]] = []\n    seen: set[tuple[int, int]] = set()\n    for i in range(test_list.len()):\n        for j in range(i + 1, test_list.len()):\n            a = test_list[i]\n            b = test_list[j]\n            s = (a[0] + b[0], a[1] + b[1])\n            if s not in seen:\n                seen.add(s)\n                out.append(s)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

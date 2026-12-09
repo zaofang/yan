@@ -1,0 +1,95 @@
+{
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus point of the parabola y = a*x*x + b*x + c.\n\n    The vertex sits at h = -b/(2a) with k = c - b*b/(4a), and the focal\n    distance is p = 1/(4a), so the focus is (h, k + p); equivalently\n    (-b/(2a), c + (1 - b*b)/(4a)).\n    \"\"\"\n    pre a != 0\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(2, 4, 5) == (-1.0, 3.125)\n    ex parabola_focus(-1, 0, 0) == (0.0, -0.25)\n    h = -b / (2 * a)\n    k = c + (1 - b * b) / (4 * a)\n    return (h, k)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1839,
+    "out": 1067,
+    "reasoning": 857
+   },
+   "out_bytes": 483
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2116,
+    "out": 1135,
+    "reasoning": 891
+   },
+   "out_bytes": 548
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/185",
+ "tokens": {
+  "body": {
+   "in": 2116,
+   "out": 1135,
+   "reasoning": 891,
+   "out_bytes": 548
+  },
+  "spec": {
+   "in": 1839,
+   "out": 1067,
+   "reasoning": 857,
+   "out_bytes": 483
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus point of the parabola y = a*x*x + b*x + c.\n\n    The vertex sits at h = -b/(2a) with k = c - b*b/(4a), and the focal\n    distance is p = 1/(4a), so the focus is (h, k + p); equivalently\n    (-b/(2a), c + (1 - b*b)/(4a)).\n    \"\"\"\n    pre a != 0\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(2, 4, 5) == (-1.0, 3.125)\n    ex parabola_focus(-1, 0, 0) == (0.0, -0.25)\n    h = -b / (2 * a)\n    k = c + (1 - b * b) / (4 * a)\n    return (h, k)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

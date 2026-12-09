@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2013,
+   "out": 1528,
+   "reasoning": 1368,
+   "out_bytes": 498
+  },
+  "body": {
+   "in": 2218,
+   "out": 487,
+   "reasoning": 313,
+   "out_bytes": 529
+  }
+ },
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when abs(x) has an even number of 1-bits (even parity).\"\"\"\n    return abs(x).bit_count() % 2 == 0\n\n\ndef test_check_even_parity() -> None:\n    assert check_even_parity(0) is True\n    assert check_even_parity(1) is False\n    assert check_even_parity(2) is False\n    assert check_even_parity(3) is True\n    assert check_even_parity(7) is False\n    assert check_even_parity(10) is True\n    assert check_even_parity(-1) is False\n    assert check_even_parity(-3) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2013,
+    "out": 1528,
+    "reasoning": 1368
+   },
+   "out_bytes": 498,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2218,
+    "out": 487,
+    "reasoning": 313
+   },
+   "out_bytes": 529,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/855",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when abs(x) has an even number of 1-bits (even parity).\"\"\"\n    return abs(x).bit_count() % 2 == 0\n\n\ndef test_check_even_parity() -> None:\n    assert check_even_parity(0) is True\n    assert check_even_parity(1) is False\n    assert check_even_parity(2) is False\n    assert check_even_parity(3) is True\n    assert check_even_parity(7) is False\n    assert check_even_parity(10) is True\n    assert check_even_parity(-1) is False\n    assert check_even_parity(-3) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

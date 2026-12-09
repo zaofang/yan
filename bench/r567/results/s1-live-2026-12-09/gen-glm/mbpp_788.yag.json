@@ -1,0 +1,125 @@
+{
+ "final": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"New tuple holding the list's two items followed by the string.\"\"\"\n    pre test_list.len() == 2\n    post out == (test_list[0].copy(), test_list[1].copy(), test_str)\n    ex new_tuple([\"python\", \"linux\"], \"learn\") == (\"python\", \"linux\", \"learn\")\n    ex new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n    return (test_list[0].copy(), test_list[1].copy(), test_str)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E413 /tmp/tmplwsp7w0b/work/task.yag:4:18 new_tuple: `(test_list[0], test_list[1], test_str)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 4:18\n#2 E413 /tmp/tmplwsp7w0b/work/task.yag:4:32 new_tuple: `, test_list[1]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 4:32",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E413",
+      "E413"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1840,
+    "out": 2372,
+    "reasoning": 2252
+   },
+   "out_bytes": 383
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2124,
+    "out": 625,
+    "reasoning": 501
+   },
+   "out_bytes": 397
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2315,
+    "out": 1467,
+    "reasoning": 1325
+   },
+   "out_bytes": 453
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/788",
+ "tokens": {
+  "body": {
+   "in": 2315,
+   "out": 1467,
+   "reasoning": 1325,
+   "out_bytes": 453
+  },
+  "spec": {
+   "in": 3964,
+   "out": 2997,
+   "reasoning": 2753,
+   "out_bytes": 780
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E413"
+   ],
+   "report": "#1 E413 /tmp/tmplwsp7w0b/work/task.yag:4:18 new_tuple: `(test_list[0], test_list[1], test_str)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 4:18\n#2 E413 /tmp/tmplwsp7w0b/work/task.yag:4:32 new_tuple: `, test_list[1]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"New tuple holding the list's two items followed by the string.\"\"\"\n    pre test_list.len() == 2\n    post out == (test_list[0].copy(), test_list[1].copy(), test_str)\n    ex new_tuple([\"python\", \"linux\"], \"learn\") == (\"python\", \"linux\", \"learn\")\n    ex new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n    return (test_list[0].copy(), test_list[1].copy(), test_str)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

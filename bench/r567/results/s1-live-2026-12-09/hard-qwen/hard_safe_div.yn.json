@@ -1,0 +1,84 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 1614,
+   "out": 96,
+   "reasoning": 0,
+   "out_bytes": 224
+  },
+  "body": {
+   "in": 3731,
+   "out": 227,
+   "reasoning": 0,
+   "out_bytes": 501
+  }
+ },
+ "final": "type DivZero = { a: int }\n\nsafe_div(a: int, b: int) -> int fail DivZero =\n  post b != 0 and out == a // b\n  ex safe_div(7, 2) == 3\n  ex safe_div(-7, 2) == -4\n  ex (safe_div(5, 0) else -1) == -1\n  if b == 0\n    fail DivZero(a: a)\n  a // b\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1614,
+    "out": 96,
+    "reasoning": 0
+   },
+   "out_bytes": 224,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1767,
+    "out": 114,
+    "reasoning": 0
+   },
+   "out_bytes": 254,
+   "ok": false,
+   "report": "E201 ./task.yn:7:6 safe_div: `safe_div(5, 0)` expected `bool`, found `int` | in `ex` of `safe_div`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1964,
+    "out": 113,
+    "reasoning": 0
+   },
+   "out_bytes": 247,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_div",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "type DivZero = { a: int }\n\nsafe_div(a: int, b: int) -> int fail DivZero =\n  post b > 0 and out == a // b\n  ex safe_div(7, 2) == 3\n  ex safe_div(-7, 2) == -4\n  ex safe_div(5, 0) else fail DivZero(a: 5)\n  if b == 0\n    fail DivZero(a: a)\n  a // b\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E201 ./task.yn:7:6 safe_div: `safe_div(5, 0)` expected `bool`, found `int` | in `ex` of `safe_div`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Calculate the wind chill index rounded to the nearest integer.\"\"\"\n    pre v >= 0\n    ex wind_chill(120, 35) == 40\n    ex wind_chill(40, 20) == 19\n    ex wind_chill(10, 8) == 6\n    vf = float(v)\n    tf = float(t)\n    vp = vf ** 0.16\n    wci = 13.12 + 0.6215 * tf - 11.37 * vp + 0.3965 * tf * vp\n    return round(wci)\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2018,
+    "out": 865,
+    "reasoning": 762
+   },
+   "out_bytes": 240
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2192,
+    "out": 2293,
+    "reasoning": 2116
+   },
+   "out_bytes": 372
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/638",
+ "tokens": {
+  "body": {
+   "in": 2192,
+   "out": 2293,
+   "reasoning": 2116,
+   "out_bytes": 372
+  },
+  "spec": {
+   "in": 2018,
+   "out": 865,
+   "reasoning": 762,
+   "out_bytes": 240
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Calculate the wind chill index rounded to the nearest integer.\"\"\"\n    pre v >= 0\n    ex wind_chill(120, 35) == 40\n    ex wind_chill(40, 20) == 19\n    ex wind_chill(10, 8) == 6\n    vf = float(v)\n    tf = float(t)\n    vp = vf ** 0.16\n    wci = 13.12 + 0.6215 * tf - 11.37 * vp + 0.3965 * tf * vp\n    return round(wci)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

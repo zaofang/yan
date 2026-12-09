@@ -1,0 +1,95 @@
+{
+ "final": "def all_binary(tup: tuple[int, int, int, int, int, int]) -> bool:\n    \"\"\"True when every element of tup is either 0 or 1.\"\"\"\n    ex all_binary((1, 0, 1, 1, 0, 0)) == True\n    ex all_binary((1, 0, 2, 1, 0, 1)) == False\n    for x in tup:\n        if x != 0 and x != 1:\n            return False\n    return True\n\ndef inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Invert each binary element of test_tup: 0 becomes 1 and 1 becomes 0, preserving positions.\"\"\"\n    pre all_binary(test_tup)\n    post out == (\n        1 - test_tup[0],\n        1 - test_tup[1],\n        1 - test_tup[2],\n        1 - test_tup[3],\n        1 - test_tup[4],\n        1 - test_tup[5],\n    )\n    ex inversion_elements((1, 0, 0, 1, 0, 1)) == (0, 1, 1, 0, 1, 0)\n    ex inversion_elements((0, 1, 1, 1, 1, 0)) == (1, 0, 0, 0, 0, 1)\n    ex inversion_elements((0, 0, 1, 1, 1, 0)) == (1, 1, 0, 0, 0, 1)\n    return (\n        1 - test_tup[0],\n        1 - test_tup[1],\n        1 - test_tup[2],\n        1 - test_tup[3],\n        1 - test_tup[4],\n        1 - test_tup[5],\n    )\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1854,
+    "out": 8963,
+    "reasoning": 8613
+   },
+   "out_bytes": 808
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2270,
+    "out": 886,
+    "reasoning": 458
+   },
+   "out_bytes": 1007
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/205",
+ "tokens": {
+  "body": {
+   "in": 2270,
+   "out": 886,
+   "reasoning": 458,
+   "out_bytes": 1007
+  },
+  "spec": {
+   "in": 1854,
+   "out": 8963,
+   "reasoning": 8613,
+   "out_bytes": 808
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_binary(tup: tuple[int, int, int, int, int, int]) -> bool:\n    \"\"\"True when every element of tup is either 0 or 1.\"\"\"\n    ex all_binary((1, 0, 1, 1, 0, 0)) == True\n    ex all_binary((1, 0, 2, 1, 0, 1)) == False\n    for x in tup:\n        if x != 0 and x != 1:\n            return False\n    return True\n\ndef inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Invert each binary element of test_tup: 0 becomes 1 and 1 becomes 0, preserving positions.\"\"\"\n    pre all_binary(test_tup)\n    post out == (1 - test_tup[0], 1 - test_tup[1], 1 - test_tup[2], 1 - test_tup[3], 1 - test_tup[4], 1 - test_tup[5])\n    ex inversion_elements((1, 0, 0, 1, 0, 1)) == (0, 1, 1, 0, 1, 0)\n    ex inversion_elements((0, 1, 1, 1, 1, 0)) == (1, 0, 0, 0, 0, 1)\n    ex inversion_elements((0, 0, 1, 1, 1, 0)) == (1, 1, 0, 0, 0, 1)\n    return (1 - test_tup[0], 1 - test_tup[1], 1 - test_tup[2],\n            1 - test_tup[3], 1 - test_tup[4], 1 - test_tup[5])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

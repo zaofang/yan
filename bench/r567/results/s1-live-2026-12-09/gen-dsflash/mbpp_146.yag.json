@@ -1,0 +1,187 @@
+{
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII values of all characters in str1.\"\"\"\n    ex ascii_value_string(\"abc\") == 294\n    ex ascii_value_string(\"\") == 0\n    ex ascii_value_string(\"A\") == 65\n    total = 0\n    for b in str1.bytes():\n        total += int(b)\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1863,
+    "out": 73,
+    "reasoning": 0
+   },
+   "out_bytes": 233
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpxszxib8u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpxszxib8u/work/task.yag:8:25 ascii_value_string: `to_byte` `char` has no method `to_byte`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2005,
+    "out": 103,
+    "reasoning": 0
+   },
+   "out_bytes": 326
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpxszxib8u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpxszxib8u/work/task.yag:8:22 ascii_value_string: `(ch)` `int` does not take a `char`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2206,
+    "out": 96,
+    "reasoning": 0
+   },
+   "out_bytes": 309
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpxszxib8u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpxszxib8u/work/task.yag:8:21 ascii_value_string: `code_point` `char` has no method `code_point`",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2398,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 317
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2591,
+    "out": 96,
+    "reasoning": 0
+   },
+   "out_bytes": 307
+  }
+ ],
+ "rounds_to_green": 4,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/146",
+ "tokens": {
+  "body": {
+   "in": 9200,
+   "out": 392,
+   "reasoning": 0,
+   "out_bytes": 1259
+  },
+  "spec": {
+   "in": 1863,
+   "out": 73,
+   "reasoning": 0,
+   "out_bytes": 233
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpxszxib8u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpxszxib8u/work/task.yag:8:25 ascii_value_string: `to_byte` `char` has no method `to_byte`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpxszxib8u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpxszxib8u/work/task.yag:8:22 ascii_value_string: `(ch)` `int` does not take a `char`"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpxszxib8u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpxszxib8u/work/task.yag:8:21 ascii_value_string: `code_point` `char` has no method `code_point`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII values of all characters in str1.\"\"\"\n    ex ascii_value_string(\"abc\") == 294\n    ex ascii_value_string(\"\") == 0\n    ex ascii_value_string(\"A\") == 65\n    total = 0\n    for ch in str1.chars():\n        total += int(ch.to_byte() else 0)\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:8:25 ascii_value_string: `to_byte` `char` has no method `to_byte`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

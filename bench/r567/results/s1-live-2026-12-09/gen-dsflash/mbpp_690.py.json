@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 210,
+   "reasoning": 0,
+   "out_bytes": 638
+  },
+  "body": {
+   "in": 1004,
+   "out": 230,
+   "reasoning": 0,
+   "out_bytes": 695
+  }
+ },
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in nums.\n\n    Returns a list of length max(len(nums) - 1, 0) where element i is\n    nums[i] * nums[i + 1].\n    \"\"\"\n    return [a * b for a, b in zip(nums, nums[1:], strict=False)]\n\n\ndef test_mul_consecutive_nums() -> None:\n    assert mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n\n\ndef test_mul_consecutive_nums_empty() -> None:\n    assert mul_consecutive_nums([]) == []\n\n\ndef test_mul_consecutive_nums_single() -> None:\n    assert mul_consecutive_nums([7]) == []\n\n\ndef test_mul_consecutive_nums_negatives() -> None:\n    assert mul_consecutive_nums([-1, 2, -3]) == [-2, -6]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 210,
+    "reasoning": 0
+   },
+   "out_bytes": 638,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1004,
+    "out": 230,
+    "reasoning": 0
+   },
+   "out_bytes": 695,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/690",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in nums.\n\n    Returns a list of length max(len(nums) - 1, 0) where element i is\n    nums[i] * nums[i + 1].\n    \"\"\"\n    return [a * b for a, b in zip(nums, nums[1:], strict=False)]\n\n\ndef test_mul_consecutive_nums() -> None:\n    assert mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n\n\ndef test_mul_consecutive_nums_empty() -> None:\n    assert mul_consecutive_nums([]) == []\n\n\ndef test_mul_consecutive_nums_single() -> None:\n    assert mul_consecutive_nums([7]) == []\n\n\ndef test_mul_consecutive_nums_negatives() -> None:\n    assert mul_consecutive_nums([-1, 2, -3]) == [-2, -6]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

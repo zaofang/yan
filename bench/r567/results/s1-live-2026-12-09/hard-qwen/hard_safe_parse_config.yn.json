@@ -1,0 +1,120 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 1624,
+   "out": 509,
+   "reasoning": 0,
+   "out_bytes": 1609
+  },
+  "body": {
+   "in": 14363,
+   "out": 3080,
+   "reasoning": 0,
+   "out_bytes": 9323
+  }
+ },
+ "final": "-- Phase 2: bodies filled in. Signatures and contract lines are unchanged.\n\n-- Look up `key` in a config text of `name=value` lines.\n-- Absent key -> \"\". No capabilities: the text is all the function sees.\nconfig_value(text: str, key: str) -> str =\n  post out == \"\" or text.contains(\"\\(key)=\")\n  ex config_value(\"host=localhost\\nport=8080\\n\", \"port\") == \"8080\"\n  ex config_value(\"host=localhost\\nport=8080\\n\", \"user\") == \"\"\n  ex config_value(\"\", \"host\") == \"\"\n  for line in text.split(\"\\n\")\n    let pair = split_pair(line) else continue\n    let (name, value) = pair\n    if trim_spaces(name) == key\n      return copy value\n  \"\"\n\n-- Split one line at its first '='; a line without '=' is not a pair.\nsplit_pair(line: str) -> (str, str)? =\n  ex split_pair(\"port=8080\") == (\"port\", \"8080\")\n  ex split_pair(\"port=80=80\") == (\"port\", \"80=80\")\n  ex split_pair(\"# comment\") == None\n  let cs = line.chars().collect()\n  var i = 0\n  while i < cs.len()\n    let c = cs[i]\n    if c == \"=\"\n      var name = \"\"\n      for k in range(0, i)\n        name += cs[k]\n      var value = \"\"\n      for k in range(i + 1, cs.len())\n        value += cs[k]\n      return (copy name, copy value)\n    i += 1\n  None\n\n-- Drop surrounding spaces and tabs from a name or a value.\ntrim_spaces(s: str) -> str =\n  ex trim_spaces(\"  port\\t\") == \"port\"\n  ex trim_spaces(\"\") == \"\"\n  let cs = s.chars().collect()\n  let n = cs.len()\n  var start = 0\n  while start < n\n    let c = cs[start]\n    if c != \" \" and c != \"\\t\" and c != \"\\r\"\n      break\n    start += 1\n  var stop = n\n  while stop > start\n    let c = cs[stop - 1]\n    if c != \" \" and c != \"\\t\" and c != \"\\r\"\n      break\n    stop -= 1\n  var out = \"\"\n  for k in range(start, stop)\n    out += cs[k]\n  out\n\ntest_config_value_present() =\n  assert config_value(\"host=localhost\\nport=8080\\n\", \"host\") == \"localhost\"\n\ntest_config_value_absent() =\n  assert config_value(\"host=localhost\\n\", \"port\") == \"\"\n\ntest_config_value_empty_text() =\n  assert config_value(\"\", \"host\") == \"\"\n\ntest_config_value_spaced_line() =\n  assert config_value(\"  port = 8080 \\n\", \"port\") == \"8080\"\n\ntest_config_value_empty_value() =\n  assert config_value(\"port=\\n\", \"port\") == \"\"\n\ntest_config_value_first_wins() =\n  assert config_value(\"port=1\\nport=2\\n\", \"port\") == \"1\"\n\ntest_split_pair() =\n  assert split_pair(\"a=b=c\") == (\"a\", \"b=c\")\n  assert split_pair(\"bare\") == None\n\ntest_trim_spaces() =\n  assert trim_spaces(\"\\tvalue  \") == \"value\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1624,
+    "out": 509,
+    "reasoning": 0
+   },
+   "out_bytes": 1609,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2190,
+    "out": 754,
+    "reasoning": 0
+   },
+   "out_bytes": 2275,
+   "ok": false,
+   "report": "E100 task.yn:12:25 `(pair.0)` unexpected token; expected a field name",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3003,
+    "out": 760,
+    "reasoning": 0
+   },
+   "out_bytes": 2301,
+   "ok": false,
+   "report": "E203 task.yn:24:16 split_pair: `< cs.len()` an `iter` has no `len`; it is single-pass, so `.count()` consumes it (or `.collect()` it to a list first)\nE201 task.yn:25:13 split_pair: `cs[i]` an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first\nE201 task.yn:27:18 split_pair: `= cs[0..i]` cannot slice a `Iter[char]`\nE201 task.yn:28:19 split_pair: `value = cs[i + 1..cs.len()]` cannot slice a `Iter[char]`\nE203 task.yn:38:14 trim_spaces: `len` an `iter` has no `len`; it is single-pass, so `.count()` consumes it (or `.collect()` it to a list first)\nE201 task.yn:41:13 trim_spaces: `cs[start]` an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first\nE201 task.yn:47:13 trim_spaces: `cs[stop - 1]` an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first\nE201 task.yn:51:8 trim_spaces: `copy cs[start..stop]` cannot slice a `Iter[char]`",
+   "codes": [
+    "E201",
+    "E203"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 4133,
+    "out": 764,
+    "reasoning": 0
+   },
+   "out_bytes": 2321,
+   "ok": false,
+   "report": "E203 task.yn:27:27 split_pair: `[0..i].join(\"\")` `List[char]` has no method `join`\nE203 task.yn:28:39 split_pair: `[i + 1..cs.len()].join(\"\")` `List[char]` has no method `join`\nE203 task.yn:51:24 trim_spaces: `join` `List[char]` has no method `join`",
+   "codes": [
+    "E203"
+   ]
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 5037,
+    "out": 802,
+    "reasoning": 0
+   },
+   "out_bytes": 2426,
+   "ok": false,
+   "report": "E201 task.yn:29:17 split_pair: `name += cs[k]` `+` between `str` and `char`\nE201 task.yn:32:18 split_pair: `value += cs[k]` `+` between `str` and `char`\nE201 task.yn:57:12 trim_spaces: `cs[k]` `+` between `str` and `char`",
+   "codes": [
+    "E201"
+   ]
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_parse_config",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 2: bodies filled in. Signatures and contract lines are unchanged.\n\n-- Look up `key` in a config text of `name=value` lines.\n-- Absent key -> \"\". No capabilities: the text is all the function sees.\nconfig_value(text: str, key: str) -> str =\n  post out == \"\" or text.contains(\"\\(key)=\")\n  ex config_value(\"host=localhost\\nport=8080\\n\", \"port\") == \"8080\"\n  ex config_value(\"host=localhost\\nport=8080\\n\", \"user\") == \"\"\n  ex config_value(\"\", \"host\") == \"\"\n  for line in text.split(\"\\n\")\n    let pair = split_pair(line) else continue\n    if trim_spaces(pair.0) == key\n      return copy pair.1\n  \"\"\n\n-- Split one line at its first '='; a line without '=' is not a pair.\nsplit_pair(line: str) -> (str, str)? =\n  ex split_pair(\"port=8080\") == (\"port\", \"8080\")\n  ex split_pair(\"port=80=80\") == (\"port\", \"80=80\")\n  ex split_pair(\"# comment\") == None\n  let cs = line.chars()\n  var i = 0\n  while i < cs.len()\n    let c = cs[i]\n    if c == \"=\"\n      let name = cs[0..i].join(\"\")\n      let value = cs[i + 1..cs.len()].join(\"\")\n      return (copy name, copy value)\n    i += 1\n  None\n\n-- Drop surrounding spaces and tabs from a name or a value.\ntrim_spaces(s: str) -> str =\n  ex trim_spaces(\"  port\\t\") == \"port\"\n  ex trim_spaces(\"\") == \"\"\n  let cs = s.chars()\n  let n = cs.len()\n  var start = 0\n  while start < n\n    let c = cs[start]\n    if c != \" \" and c != \"\\t\" and c != \"\\r\"\n      break\n    start += 1\n  var stop = n\n  while stop > start\n    let c = cs[stop - 1]\n    if c != \" \" and c != \"\\t\" and c != \"\\r\"\n      break\n    stop -= 1\n  copy cs[start..stop].join(\"\")\n\ntest_config_value_present() =\n  assert config_value(\"host=localhost\\nport=8080\\n\", \"host\") == \"localhost\"\n\ntest_config_value_absent() =\n  assert config_value(\"host=localhost\\n\", \"port\") == \"\"\n\ntest_config_value_empty_text() =\n  assert config_value(\"\", \"host\") == \"\"\n\ntest_config_value_spaced_line() =\n  assert config_value(\"  port = 8080 \\n\", \"port\") == \"8080\"\n\ntest_config_value_empty_value() =\n  assert config_value(\"port=\\n\", \"port\") == \"\"\n\ntest_config_value_first_wins() =\n  assert config_value(\"port=1\\nport=2\\n\", \"port\") == \"1\"\n\ntest_split_pair() =\n  assert split_pair(\"a=b=c\") == (\"a\", \"b=c\")\n  assert split_pair(\"bare\") == None\n\ntest_trim_spaces() =\n  assert trim_spaces(\"\\tvalue  \") == \"value\"\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E100 ./task.yn:12:25 `0` unexpected token; expected a field name\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E201 ./task.yn:29:17 split_pair: `cs[k]` `+` between `str` and `char`\nE201 ./task.yn:32:18 split_pair: `cs[k]` `+` between `str` and `char`\nE201 ./task.yn:57:12 trim_spaces: `cs[k]` `+` between `str` and `char`\n0 of 0 tests passed"
+ }
+}

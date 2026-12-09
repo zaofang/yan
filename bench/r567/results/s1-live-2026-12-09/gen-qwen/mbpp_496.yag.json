@@ -1,0 +1,158 @@
+{
+ "final": "def heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest values of nums in ascending order, using a heap.\n\n    If n exceeds the length of nums, all values are returned sorted;\n    if n <= 0 the result is empty. Duplicates are kept.\n    \"\"\"\n    pre n >= 0\n    post out.len() == min(n, nums.len())\n    post out == sorted(nums)[:n]\n    ex heap_queue_smallest([25, 35, 22, 85, 14, 65, 75, 22, 58], 3) == [14, 22, 22]\n    ex heap_queue_smallest([3, 1, 2], 5) == [1, 2, 3]\n    ex heap_queue_smallest([4, 2], 0) == []\n    ex heap_queue_smallest([], 3) == []\n    heap = nums.copy()\n    start = heap.len() // 2 - 1\n    while start >= 0:\n        _sift_down(&heap, root=start, size=heap.len())\n        start -= 1\n    out: list[int] = []\n    size = heap.len()\n    limit = min(n, size)\n    for _ in range(limit):\n        out.append(heap[0])\n        size -= 1\n        heap[0] = heap[size]\n        _sift_down(&heap, root=0, size=size)\n    return out\n\n\ndef _sift_down(var heap: list[int], root: int, size: int) -> None:\n    \"\"\"Move heap[root] down until the min-heap property holds in heap[:size].\"\"\"\n    pre root >= 0\n    pre size >= 0\n    pre root <= size\n    pos = root\n    while True:\n        child = 2 * pos + 1\n        if child >= size:\n            return\n        right = child + 1\n        if right < size and heap[right] < heap[child]:\n            child = right\n        if heap[pos] <= heap[child]:\n            return\n        tmp = heap[pos]\n        heap[pos] = heap[child]\n        heap[child] = tmp\n        pos = child\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1918,
+    "out": 231,
+    "reasoning": 0
+   },
+   "out_bytes": 604
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpro_0ghoy/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E200 /tmp/tmpro_0ghoy/work/task.yag:15:5 heap_queue_smallest: `heapq.heapify` cannot find `heapq`\n#3 E200 /tmp/tmpro_0ghoy/work/task.yag:19:20 heap_queue_smallest: `(heapq.heappop(heap))` cannot find `heapq`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2225,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 780
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpro_0ghoy/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmpro_0ghoy/work/task.yag:15:10 heap_queue_smallest: `heapify` `list[int]` has no method `heapify`\n#3 E203 /tmp/tmpro_0ghoy/work/task.yag:19:25 heap_queue_smallest: `heappop` `list[int]` has no method `heappop`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2660,
+    "out": 281,
+    "reasoning": 0
+   },
+   "out_bytes": 770
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "/tmp/tmpro_0ghoy/work/task.yag does not parse",
+   "round": 2,
+   "tools": [],
+   "usage": {
+    "in": 3100,
+    "out": 508,
+    "reasoning": 0
+   },
+   "out_bytes": 1518
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "/tmp/tmpro_0ghoy/work/task.yag does not parse",
+   "round": 3,
+   "tools": [],
+   "usage": {
+    "in": 3656,
+    "out": 519,
+    "reasoning": 0
+   },
+   "out_bytes": 1556
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/496",
+ "tokens": {
+  "body": {
+   "in": 11641,
+   "out": 1592,
+   "reasoning": 0,
+   "out_bytes": 4624
+  },
+  "spec": {
+   "in": 1918,
+   "out": 231,
+   "reasoning": 0,
+   "out_bytes": 604
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpro_0ghoy/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E200 /tmp/tmpro_0ghoy/work/task.yag:15:5 heap_queue_smallest: `heapq.heapify` cannot find `heapq`\n#3 E200 /tmp/tmpro_0ghoy/work/task.yag:19:20 heap_queue_smallest: `(heapq.heappop(heap))` cannot find `heapq`"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpro_0ghoy/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E203 /tmp/tmpro_0ghoy/work/task.yag:15:10 heap_queue_smallest: `heapify` `list[int]` has no method `heapify`\n#3 E203 /tmp/tmpro_0ghoy/work/task.yag:19:25 heap_queue_smallest: `heappop` `list[int]` has no method `heappop`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest values of nums in ascending order, using a heap.\n\n    If n exceeds the length of nums, all values are returned sorted;\n    if n <= 0 the result is empty. Duplicates are kept.\n    \"\"\"\n    pre n >= 0\n    post out.len() == min(n, nums.len())\n    post out == sorted(nums)[:n]\n    ex heap_queue_smallest([25, 35, 22, 85, 14, 65, 75, 22, 58], 3) == [14, 22, 22]\n    ex heap_queue_smallest([3, 1, 2], 5) == [1, 2, 3]\n    ex heap_queue_smallest([4, 2], 0) == []\n    ex heap_queue_smallest([], 3) == []\n    heap = nums.copy()\n    heapq.heapify(heap)\n    out: list[int] = []\n    limit = min(n, heap.len())\n    for _ in range(limit):\n        out.append(heapq.heappop(heap))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:15:5 heap_queue_smallest: `heapq` cannot find `heapq` | maybe: heapq -> heap\nE200 ./task.yag:19:20 heap_queue_smallest: `heapq` cannot find `heapq` | maybe: heapq -> heap\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E110 ./task.yag:17:9 `_sift_down` `_sift_down` is not a lowercase snake_case name\n0 of 0 tests passed"
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 1370,
+   "reasoning": 1073,
+   "out_bytes": 987
+  },
+  "body": {
+   "in": 1071,
+   "out": 543,
+   "reasoning": 218,
+   "out_bytes": 1050
+  }
+ },
+ "final": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Sum non-overlapping consecutive pairs of nums.\n\n    Given [a, b, c, d, ...], return [a + b, c + d, ...]. If the list\n    has an odd number of elements, the final unpaired element is\n    ignored; an empty list yields an empty result.\n    \"\"\"\n    return [nums[i] + nums[i + 1] for i in range(0, len(nums) - 1, 2)]\n\n\ndef test_add_consecutive_nums_basic() -> None:\n    assert add_consecutive_nums([1, 1, 3, 4, 4, 5, 6, 7]) == [2, 7, 9, 13]\n\n\ndef test_add_consecutive_nums_simple_pairs() -> None:\n    assert add_consecutive_nums([1, 2, 3, 4]) == [3, 7]\n\n\ndef test_add_consecutive_nums_odd_length_drops_last() -> None:\n    assert add_consecutive_nums([5, 10, 15]) == [15]\n\n\ndef test_add_consecutive_nums_empty() -> None:\n    assert add_consecutive_nums([]) == []\n\n\ndef test_consecutive_nums_single_element() -> None:\n    assert add_consecutive_nums([9]) == []\n\n\ndef test_add_consecutive_nums_negative_and_zero() -> None:\n    assert add_consecutive_nums([-1, -2, 0, 3]) == [-3, 3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 1370,
+    "reasoning": 1073
+   },
+   "out_bytes": 987,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1071,
+    "out": 543,
+    "reasoning": 218
+   },
+   "out_bytes": 1050,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/503",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Sum non-overlapping consecutive pairs of nums.\n\n    Given [a, b, c, d, ...], return [a + b, c + d, ...]. If the list\n    has an odd number of elements, the final unpaired element is\n    ignored; an empty list yields an empty result.\n    \"\"\"\n    return [nums[i] + nums[i + 1] for i in range(0, len(nums) - 1, 2)]\n\n\ndef test_add_consecutive_nums_basic() -> None:\n    assert add_consecutive_nums([1, 1, 3, 4, 4, 5, 6, 7]) == [2, 7, 9, 13]\n\n\ndef test_add_consecutive_nums_simple_pairs() -> None:\n    assert add_consecutive_nums([1, 2, 3, 4]) == [3, 7]\n\n\ndef test_add_consecutive_nums_odd_length_drops_last() -> None:\n    assert add_consecutive_nums([5, 10, 15]) == [15]\n\n\ndef test_add_consecutive_nums_empty() -> None:\n    assert add_consecutive_nums([]) == []\n\n\ndef test_consecutive_nums_single_element() -> None:\n    assert add_consecutive_nums([9]) == []\n\n\ndef test_add_consecutive_nums_negative_and_zero() -> None:\n    assert add_consecutive_nums([-1, -2, 0, 3]) == [-3, 3]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

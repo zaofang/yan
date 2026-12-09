@@ -1,0 +1,95 @@
+{
+ "final": "def shout(xs: list[str]) uses io:\n    \"\"\"Print every string in xs upper-cased on its own line.\"\"\"\n    for x in xs:\n        io.print(x.upper())\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2023,
+    "out": 373,
+    "reasoning": 330
+   },
+   "out_bytes": 124
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2137,
+    "out": 57,
+    "reasoning": 0
+   },
+   "out_bytes": 161
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/shout_caps",
+ "tokens": {
+  "body": {
+   "in": 2137,
+   "out": 57,
+   "reasoning": 0,
+   "out_bytes": 161
+  },
+  "spec": {
+   "in": 2023,
+   "out": 373,
+   "reasoning": 330,
+   "out_bytes": 124
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "def shout(xs: list[str]) -> None uses io:\n    \"\"\"Print every string in xs upper-cased on its own line.\"\"\"\n    for x in xs:\n        io.print(x.upper())\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

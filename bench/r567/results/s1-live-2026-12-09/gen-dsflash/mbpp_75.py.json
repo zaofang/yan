@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 770,
+   "out": 486,
+   "reasoning": 0,
+   "out_bytes": 1137
+  },
+  "body": {
+   "in": 1296,
+   "out": 524,
+   "reasoning": 0,
+   "out_bytes": 1260
+  }
+ },
+ "final": "import pytest\n\n\ndef find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return a string representation of the tuples in test_list whose\n    every element is divisible by k.\n\n    The result is formatted like the input list, e.g. \"[(2, 4), (6, 8)]\".\n    If no tuple qualifies, return \"[]\".\n    \"\"\"\n    result: list[tuple[int, int, int]] = [\n        t for t in test_list if all(x % k == 0 for x in t)\n    ]\n    return str(result)\n\n\ndef test_find_tuples_basic() -> None:\n    assert find_tuples([(2, 4, 6), (3, 6, 9), (5, 10, 15)], 2) == \"[(2, 4, 6)]\"\n\n\ndef test_find_tuples_multiple() -> None:\n    assert find_tuples([(2, 4, 6), (4, 8, 12), (5, 10, 15)], 2) == \"[(2, 4, 6), (4, 8, 12)]\"\n\n\ndef test_find_tuples_none() -> None:\n    assert find_tuples([(1, 2, 3), (4, 5, 6)], 7) == \"[]\"\n\n\ndef test_find_tuples_all() -> None:\n    assert find_tuples([(3, 6, 9), (12, 15, 18)], 3) == \"[(3, 6, 9), (12, 15, 18)]\"\n\n\ndef test_find_tuples_empty() -> None:\n    assert find_tuples([], 2) == \"[]\"\n\n\ndef test_find_tuples_k_one() -> None:\n    assert find_tuples([(1, 2, 3), (4, 5, 6)], 1) == \"[(1, 2, 3), (4, 5, 6)]\"\n\n\ndef test_find_tuples_negative() -> None:\n    assert find_tuples([(-2, -4, -6), (2, 4, 6)], 2) == \"[(-2, -4, -6), (2, 4, 6)]\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 770,
+    "out": 486,
+    "reasoning": 0
+   },
+   "out_bytes": 1137,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1296,
+    "out": 524,
+    "reasoning": 0
+   },
+   "out_bytes": 1260,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/75",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return a string representation of the tuples in test_list whose\n    every element is divisible by k.\n\n    The result is formatted like the input list, e.g. \"[(2, 4), (6, 8)]\".\n    If no tuple qualifies, return \"[]\".\n    \"\"\"\n    result: list[tuple[int, int, int]] = [\n        t for t in test_list if all(x % k == 0 for x in t)\n    ]\n    return str(result)\n\n\ndef test_find_tuples_basic() -> None:\n    assert find_tuples([(2, 4, 6), (3, 6, 9), (5, 10, 15)], 2) == \"[(2, 4, 6)]\"\n\n\ndef test_find_tuples_multiple() -> None:\n    assert find_tuples([(2, 4, 6), (4, 8, 12), (5, 10, 15)], 2) == \"[(2, 4, 6), (4, 8, 12)]\"\n\n\ndef test_find_tuples_none() -> None:\n    assert find_tuples([(1, 2, 3), (4, 5, 6)], 7) == \"[]\"\n\n\ndef test_find_tuples_all() -> None:\n    assert find_tuples([(3, 6, 9), (12, 15, 18)], 3) == \"[(3, 6, 9), (12, 15, 18)]\"\n\n\ndef test_find_tuples_empty() -> None:\n    assert find_tuples([], 2) == \"[]\"\n\n\ndef test_find_tuples_k_one() -> None:\n    assert find_tuples([(1, 2, 3), (4, 5, 6)], 1) == \"[(1, 2, 3), (4, 5, 6)]\"\n\n\ndef test_find_tuples_negative() -> None:\n    assert find_tuples([(-2, -4, -6), (2, 4, 6)], 2) == \"[(-2, -4, -6), (2, 4, 6)]\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

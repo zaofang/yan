@@ -1,0 +1,99 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 3998,
+   "out": 1452,
+   "reasoning": 0,
+   "out_bytes": 3035
+  },
+  "body": {
+   "in": 7275,
+   "out": 1619,
+   "reasoning": 0,
+   "out_bytes": 3520
+  }
+ },
+ "final": "-- Phase 2: implementations.\n-- `int` is checked 64-bit, so `a + b` must never be evaluated unless the\n-- mathematical sum lies in [-2^63, 2^63 - 1]; otherwise the result is None.\n\nlet int_min: int = -9223372036854775808\nlet int_max: int = 9223372036854775807\n\n-- Helper: the sum computed in unbounded arithmetic, so it cannot panic.\n-- Used by the contract of checked_add and by the implementation later.\nexact_sum(a: int, b: int) -> bigint =\n  post out == bigint(a) + bigint(b)\n  ex exact_sum(2, 3) == bigint(5)\n  ex exact_sum(9223372036854775807, 1) == bigint(9223372036854775807) + bigint(1)\n  bigint(a) + bigint(b)\n\nchecked_add(a: int, b: int) -> int? =\n  post (out == None) == (exact_sum(a, b) < bigint(int_min) or exact_sum(a, b) > bigint(int_max))\n  post out == None or bigint(out else 0) == exact_sum(a, b)\n  ex checked_add(2, 3) == 5\n  ex checked_add(-2, -3) == -5\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775808, -1) == None\n  ex checked_add(9223372036854775807, -9223372036854775808) == -1\n  -- Guard the addition with room-to-spare checks, so `a + b` is only ever\n  -- evaluated when it provably fits; no overflow panic is possible.\n  if b > 0 and a > int_max - b\n    return None\n  if b < 0 and a < int_min - b\n    return None\n  a + b\n\ntest_checked_add_small() =\n  assert checked_add(2, 3) == 5\n  assert checked_add(-7, 7) == 0\n  assert checked_add(0, 0) == 0\n\ntest_checked_add_edges() =\n  assert checked_add(9223372036854775807, 0) == 9223372036854775807\n  assert checked_add(-9223372036854775808, 0) == -9223372036854775808\n  assert checked_add(9223372036854775807, 1) == None\n  assert checked_add(-9223372036854775808, -1) == None\n  assert checked_add(9223372036854775807, 9223372036854775807) == None\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1607,
+    "out": 726,
+    "reasoning": 0
+   },
+   "out_bytes": 1520,
+   "ok": false,
+   "report": "E100 task.yn:18:20 `implies` unexpected token; expected end of line",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2391,
+    "out": 726,
+    "reasoning": 0
+   },
+   "out_bytes": 1515,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 3174,
+    "out": 807,
+    "reasoning": 0
+   },
+   "out_bytes": 1754,
+   "ok": false,
+   "report": "E201 ./task.yn:13:6 exact_sum: `9223372036854775808` `9223372036854775808` does not fit in `int`; use `bigint` | in `ex` of `exact_sum`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 4101,
+    "out": 812,
+    "reasoning": 0
+   },
+   "out_bytes": 1766,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/checked_add",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": "-- Phase 2: implementations.\n-- `int` is checked 64-bit, so `a + b` must never be evaluated unless the\n-- mathematical sum lies in [-2^63, 2^63 - 1]; otherwise the result is None.\n\nlet int_min: int = -9223372036854775808\nlet int_max: int = 9223372036854775807\n\n-- Helper: the sum computed in unbounded arithmetic, so it cannot panic.\n-- Used by the contract of checked_add and by the implementation later.\nexact_sum(a: int, b: int) -> bigint =\n  post out == bigint(a) + bigint(b)\n  ex exact_sum(2, 3) == bigint(5)\n  ex exact_sum(9223372036854775807, 1) == bigint(9223372036854775808)\n  bigint(a) + bigint(b)\n\nchecked_add(a: int, b: int) -> int? =\n  post (out == None) == (exact_sum(a, b) < bigint(int_min) or exact_sum(a, b) > bigint(int_max))\n  post out == None or bigint(out else 0) == exact_sum(a, b)\n  ex checked_add(2, 3) == 5\n  ex checked_add(-2, -3) == -5\n  ex checked_add(9223372036854775807, 1) == None\n  ex checked_add(-9223372036854775808, -1) == None\n  ex checked_add(9223372036854775807, -9223372036854775808) == -1\n  -- Guard the addition with room-to-spare checks, so `a + b` is only ever\n  -- evaluated when it provably fits; no overflow panic is possible.\n  if b > 0 and a > int_max - b\n    return None\n  if b < 0 and a < int_min - b\n    return None\n  a + b\n\ntest_checked_add_small() =\n  assert checked_add(2, 3) == 5\n  assert checked_add(-7, 7) == 0\n  assert checked_add(0, 0) == 0\n\ntest_checked_add_edges() =\n  assert checked_add(9223372036854775807, 0) == 9223372036854775807\n  assert checked_add(-9223372036854775808, 0) == -9223372036854775808\n  assert checked_add(9223372036854775807, 1) == None\n  assert checked_add(-9223372036854775808, -1) == None\n  assert checked_add(9223372036854775807, 9223372036854775807) == None\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "E201 ./task.yn:13:6 exact_sum: `9223372036854775808` `9223372036854775808` does not fit in `int`; use `bigint` | in `ex` of `exact_sum`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

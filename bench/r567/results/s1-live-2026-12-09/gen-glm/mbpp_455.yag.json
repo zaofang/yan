@@ -1,0 +1,124 @@
+{
+ "final": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when the month number monthnum2 (1..12) is a month with 31 days.\"\"\"\n    pre 1 <= monthnum2 and monthnum2 <= 12\n    post out == (monthnum2 in [1, 3, 5, 7, 8, 10, 12])\n    ex check_monthnumb_number(1) == True\n    ex check_monthnumb_number(2) == False\n    ex check_monthnumb_number(4) == False\n    ex check_monthnumb_number(8) == True\n    ex check_monthnumb_number(12) == True\n    return monthnum2 in [1, 3, 5, 7, 8, 10, 12]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E017 /tmp/tmpj52idckh/work/task.yag:4:31 check_monthnumb_number: `{1, 3, 5, 7, 8, 10, 12}` set literals: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E017"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 539,
+    "reasoning": 381
+   },
+   "out_bytes": 456
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2073,
+    "out": 283,
+    "reasoning": 125
+   },
+   "out_bytes": 456
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2298,
+    "out": 551,
+    "reasoning": 368
+   },
+   "out_bytes": 496
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/455",
+ "tokens": {
+  "body": {
+   "in": 2298,
+   "out": 551,
+   "reasoning": 368,
+   "out_bytes": 496
+  },
+  "spec": {
+   "in": 3908,
+   "out": 822,
+   "reasoning": 506,
+   "out_bytes": 912
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E017"
+   ],
+   "report": "#1 E017 /tmp/tmpj52idckh/work/task.yag:4:31 check_monthnumb_number: `{1, 3, 5, 7, 8, 10, 12}` set literals: not supported by this toolchain yet"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when the month number monthnum2 (1..12) is a month with 31 days.\"\"\"\n    pre 1 <= monthnum2 and monthnum2 <= 12\n    post out == (monthnum2 in [1, 3, 5, 7, 8, 10, 12])\n    ex check_monthnumb_number(1) == True\n    ex check_monthnumb_number(2) == False\n    ex check_monthnumb_number(4) == False\n    ex check_monthnumb_number(8) == True\n    ex check_monthnumb_number(12) == True\n    return monthnum2 in [1, 3, 5, 7, 8, 10, 12]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

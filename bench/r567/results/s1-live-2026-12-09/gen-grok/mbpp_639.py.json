@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2028,
+   "out": 2302,
+   "reasoning": 2101,
+   "out_bytes": 621
+  },
+  "body": {
+   "in": 2274,
+   "out": 1080,
+   "reasoning": 844,
+   "out_bytes": 753
+  }
+ },
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum lengths of names that do not start with a lowercase letter.\"\"\"\n    total = 0\n    for name in sample_names:\n        if name[:1].islower():\n            continue\n        total += len(name)\n    return total\n\n\ndef test_sample_nam_mixed() -> None:\n    assert sample_nam([\"Sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 21\n\n\ndef test_sample_nam_keeps_non_lowercase_starts() -> None:\n    assert sample_nam([\"python\", \"PHP\", \"bigdata\", \"C\", \"C++\"]) == 7\n    assert sample_nam([\"123abc\", \"_name\", \"Ok\"]) == 13\n\n\ndef test_sample_nam_edges() -> None:\n    assert sample_nam([]) == 0\n    assert sample_nam([\"alice\", \"bob\", \"carol\"]) == 0\n    assert sample_nam([\"A\", \"b\", \"C\"]) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2028,
+    "out": 2302,
+    "reasoning": 2101
+   },
+   "out_bytes": 621,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2274,
+    "out": 1080,
+    "reasoning": 844
+   },
+   "out_bytes": 753,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/639",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum lengths of names that do not start with a lowercase letter.\"\"\"\n    total = 0\n    for name in sample_names:\n        if name[:1].islower():\n            continue\n        total += len(name)\n    return total\n\n\ndef test_sample_nam_mixed() -> None:\n    assert sample_nam([\"Sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 21\n\n\ndef test_sample_nam_keeps_non_lowercase_starts() -> None:\n    assert sample_nam([\"python\", \"PHP\", \"bigdata\", \"C\", \"C++\"]) == 7\n    assert sample_nam([\"123abc\", \"_name\", \"Ok\"]) == 13\n\n\ndef test_sample_nam_edges() -> None:\n    assert sample_nam([]) == 0\n    assert sample_nam([\"alice\", \"bob\", \"carol\"]) == 0\n    assert sample_nam([\"A\", \"b\", \"C\"]) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

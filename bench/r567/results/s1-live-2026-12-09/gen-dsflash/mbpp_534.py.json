@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 770,
+   "out": 299,
+   "reasoning": 0,
+   "out_bytes": 1027
+  },
+  "body": {
+   "in": 1109,
+   "out": 328,
+   "reasoning": 0,
+   "out_bytes": 1127
+  }
+ },
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Return (start, end) of the first occurrence of pattern in text.\n\n    end is exclusive. Returns (-1, -1) if pattern is not found.\n    \"\"\"\n    idx = text.find(pattern)\n    if idx == -1:\n        return (-1, -1)\n    return (idx, idx + len(pattern))\n\n\ndef test_search_literal_found() -> None:\n    assert search_literal(\"lo\", \"hello world\") == (3, 5)\n\n\ndef test_search_literal_at_start() -> None:\n    assert search_literal(\"he\", \"hello\") == (0, 2)\n\n\ndef test_search_literal_at_end() -> None:\n    assert search_literal(\"lo\", \"hello\") == (3, 5)\n\n\ndef test_search_literal_first_occurrence() -> None:\n    assert search_literal(\"ab\", \"ababab\") == (0, 2)\n\n\ndef test_search_literal_not_found() -> None:\n    assert search_literal(\"xyz\", \"hello\") == (-1, -1)\n\n\ndef test_search_literal_empty_pattern() -> None:\n    assert search_literal(\"\", \"hello\") == (0, 0)\n\n\ndef test_search_literal_empty_text() -> None:\n    assert search_literal(\"a\", \"\") == (-1, -1)\n\n\ndef test_search_literal_whole_string() -> None:\n    assert search_literal(\"hello\", \"hello\") == (0, 5)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 770,
+    "out": 299,
+    "reasoning": 0
+   },
+   "out_bytes": 1027,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1109,
+    "out": 328,
+    "reasoning": 0
+   },
+   "out_bytes": 1127,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/534",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Return (start, end) of the first occurrence of pattern in text.\n\n    end is exclusive. Returns (-1, -1) if pattern is not found.\n    \"\"\"\n    idx = text.find(pattern)\n    if idx == -1:\n        return (-1, -1)\n    return (idx, idx + len(pattern))\n\n\ndef test_search_literal_found() -> None:\n    assert search_literal(\"lo\", \"hello world\") == (3, 5)\n\n\ndef test_search_literal_at_start() -> None:\n    assert search_literal(\"he\", \"hello\") == (0, 2)\n\n\ndef test_search_literal_at_end() -> None:\n    assert search_literal(\"lo\", \"hello\") == (3, 5)\n\n\ndef test_search_literal_first_occurrence() -> None:\n    assert search_literal(\"ab\", \"ababab\") == (0, 2)\n\n\ndef test_search_literal_not_found() -> None:\n    assert search_literal(\"xyz\", \"hello\") == (-1, -1)\n\n\ndef test_search_literal_empty_pattern() -> None:\n    assert search_literal(\"\", \"hello\") == (0, 0)\n\n\ndef test_search_literal_empty_text() -> None:\n    assert search_literal(\"a\", \"\") == (-1, -1)\n\n\ndef test_search_literal_whole_string() -> None:\n    assert search_literal(\"hello\", \"hello\") == (0, 5)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

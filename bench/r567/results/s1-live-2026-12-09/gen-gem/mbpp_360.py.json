@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 864,
+   "out": 545,
+   "reasoning": 394,
+   "out_bytes": 347
+  },
+  "body": {
+   "in": 1058,
+   "out": 948,
+   "reasoning": 776,
+   "out_bytes": 387
+  }
+ },
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n-th Carol number, defined as (2**n - 1)**2 - 2 for n >= 1.\"\"\"\n    val = (1 << n) - 1\n    return val * val - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(1) == -1\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n    assert get_carol(6) == 3967\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 864,
+    "out": 545,
+    "reasoning": 394
+   },
+   "out_bytes": 347,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1058,
+    "out": 948,
+    "reasoning": 776
+   },
+   "out_bytes": 387,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n-th Carol number, defined as (2**n - 1)**2 - 2 for n >= 1.\"\"\"\n    val = (1 << n) - 1\n    return val * val - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(1) == -1\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n    assert get_carol(6) == 3967\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1768,
+   "out": 302,
+   "reasoning": 0,
+   "out_bytes": 857
+  },
+  "body": {
+   "in": 1212,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 471
+  }
+ },
+ "final": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place.\"\"\"\n    if len(xs) > 1:\n        xs[0], xs[-1] = xs[-1], xs[0]\n\n\ndef test_swap_ends() -> None:\n    xs = [1, 2, 3, 4]\n    swap_ends(xs)\n    assert xs == [4, 2, 3, 1]\n\n    pair = [1, 2]\n    swap_ends(pair)\n    assert pair == [2, 1]\n\n    single = [7]\n    swap_ends(single)\n    assert single == [7]\n\n    empty: list[int] = []\n    swap_ends(empty)\n    assert empty == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 436,
+   "ok": false,
+   "report": "test_task.py:8: error: \"swap_ends\" does not return a value (it only ever returns None)  [func-returns-value]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1005,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 421,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1212,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 471,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/swap_ends",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place.\"\"\"\n    if len(xs) > 1:\n        xs[0], xs[-1] = xs[-1], xs[0]\n\n\ndef test_swap_ends() -> None:\n    xs = [1, 2, 3, 4]\n    swap_ends(xs)\n    assert xs == [4, 2, 3, 1]\n\n    pair = [1, 2]\n    swap_ends(pair)\n    assert pair == [2, 1]\n\n    single = [7]\n    swap_ends(single)\n    assert single == [7]\n\n    empty: list[int] = []\n    swap_ends(empty)\n    assert empty == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

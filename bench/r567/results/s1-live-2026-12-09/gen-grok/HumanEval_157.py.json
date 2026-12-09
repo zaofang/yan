@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2091,
+   "out": 1421,
+   "reasoning": 1170,
+   "out_bytes": 693
+  },
+  "body": {
+   "in": 2387,
+   "out": 608,
+   "reasoning": 314,
+   "out_bytes": 805
+  }
+ },
+ "final": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if sides a, b, and c form a right-angled triangle.\"\"\"\n    sides = sorted((a, b, c))\n    x, y, z = sides\n    if x <= 0:\n        return False\n    return x * x + y * y == z * z\n\n\ndef test_right_angle_triangle() -> None:\n    assert right_angle_triangle(3, 4, 5) is True\n    assert right_angle_triangle(5, 4, 3) is True\n    assert right_angle_triangle(4, 5, 3) is True\n    assert right_angle_triangle(5, 12, 13) is True\n    assert right_angle_triangle(6, 8, 10) is True\n    assert right_angle_triangle(1, 2, 3) is False\n    assert right_angle_triangle(2, 3, 4) is False\n    assert right_angle_triangle(1, 1, 1) is False\n    assert right_angle_triangle(5, 5, 5) is False\n    assert right_angle_triangle(0, 0, 0) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2091,
+    "out": 1421,
+    "reasoning": 1170
+   },
+   "out_bytes": 693,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2387,
+    "out": 608,
+    "reasoning": 314
+   },
+   "out_bytes": 805,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/157",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True if sides a, b, and c form a right-angled triangle.\"\"\"\n    sides = sorted((a, b, c))\n    x, y, z = sides\n    if x <= 0:\n        return False\n    return x * x + y * y == z * z\n\n\ndef test_right_angle_triangle() -> None:\n    assert right_angle_triangle(3, 4, 5) is True\n    assert right_angle_triangle(5, 4, 3) is True\n    assert right_angle_triangle(4, 5, 3) is True\n    assert right_angle_triangle(5, 12, 13) is True\n    assert right_angle_triangle(6, 8, 10) is True\n    assert right_angle_triangle(1, 2, 3) is False\n    assert right_angle_triangle(2, 3, 4) is False\n    assert right_angle_triangle(1, 1, 1) is False\n    assert right_angle_triangle(5, 5, 5) is False\n    assert right_angle_triangle(0, 0, 0) is False\n",
+ "primer": "primer.md",
+ "cases": 11,
+ "hidden_first": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ }
+}

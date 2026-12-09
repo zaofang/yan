@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 811,
+   "out": 277,
+   "reasoning": 0,
+   "out_bytes": 725
+  },
+  "body": {
+   "in": 1136,
+   "out": 335,
+   "reasoning": 0,
+   "out_bytes": 868
+  }
+ },
+ "final": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return a tuple with the bitwise inversion of each element in the input tuple.\"\"\"\n    return (\n        ~test_tup[0],\n        ~test_tup[1],\n        ~test_tup[2],\n        ~test_tup[3],\n        ~test_tup[4],\n        ~test_tup[5],\n    )\n\n\ndef test_inversion_elements_basic() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == (-2, -3, -4, -5, -6, -7)\n\n\ndef test_inversion_elements_zeros() -> None:\n    assert inversion_elements((0, 0, 0, 0, 0, 0)) == (-1, -1, -1, -1, -1, -1)\n\n\ndef test_inversion_elements_negatives() -> None:\n    assert inversion_elements((-1, -2, -3, -4, -5, -6)) == (0, 1, 2, 3, 4, 5)\n\n\ndef test_inversion_elements_mixed() -> None:\n    assert inversion_elements((10, -5, 0, 7, -1, 3)) == (-11, 4, -1, -8, 0, -4)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 811,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 725,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1136,
+    "out": 335,
+    "reasoning": 0
+   },
+   "out_bytes": 868,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/205",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return a tuple with the bitwise inversion of each element in the input tuple.\"\"\"\n    return (\n        ~test_tup[0],\n        ~test_tup[1],\n        ~test_tup[2],\n        ~test_tup[3],\n        ~test_tup[4],\n        ~test_tup[5],\n    )\n\n\ndef test_inversion_elements_basic() -> None:\n    assert inversion_elements((1, 2, 3, 4, 5, 6)) == (-2, -3, -4, -5, -6, -7)\n\n\ndef test_inversion_elements_zeros() -> None:\n    assert inversion_elements((0, 0, 0, 0, 0, 0)) == (-1, -1, -1, -1, -1, -1)\n\n\ndef test_inversion_elements_negatives() -> None:\n    assert inversion_elements((-1, -2, -3, -4, -5, -6)) == (0, 1, 2, 3, 4, 5)\n\n\ndef test_inversion_elements_mixed() -> None:\n    assert inversion_elements((10, -5, 0, 7, -1, 3)) == (-11, 4, -1, -8, 0, -4)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

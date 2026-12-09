@@ -1,0 +1,95 @@
+{
+ "final": "def is_not_prime(n: int) -> bool:\n    \"\"\"True when n is not a prime number: n is below 2, or some d with 2 <= d and d*d <= n divides n.\"\"\"\n    ex is_not_prime(0) == True\n    ex is_not_prime(1) == True\n    ex is_not_prime(-7) == True\n    ex is_not_prime(2) == False\n    ex is_not_prime(3) == False\n    ex is_not_prime(9) == True\n    ex is_not_prime(13) == False\n    ex is_not_prime(25) == True\n    if n < 2:\n        return True\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return True\n        d += 1\n    return False\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1825,
+    "out": 1816,
+    "reasoning": 1675
+   },
+   "out_bytes": 411
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2033,
+    "out": 2225,
+    "reasoning": 2038
+   },
+   "out_bytes": 548
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/3",
+ "tokens": {
+  "body": {
+   "in": 2033,
+   "out": 2225,
+   "reasoning": 2038,
+   "out_bytes": 548
+  },
+  "spec": {
+   "in": 1825,
+   "out": 1816,
+   "reasoning": 1675,
+   "out_bytes": 411
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_not_prime(n: int) -> bool:\n    \"\"\"True when n is not a prime number: n is below 2, or some d with 2 <= d and d*d <= n divides n.\"\"\"\n    ex is_not_prime(0) == True\n    ex is_not_prime(1) == True\n    ex is_not_prime(-7) == True\n    ex is_not_prime(2) == False\n    ex is_not_prime(3) == False\n    ex is_not_prime(9) == True\n    ex is_not_prime(13) == False\n    ex is_not_prime(25) == True\n    if n < 2:\n        return True\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return True\n        d += 1\n    return False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

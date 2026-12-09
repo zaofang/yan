@@ -1,0 +1,95 @@
+{
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum of the lengths of the names in sample_names, skipping any name\n    that starts with a lowercase letter; an empty list gives 0.\"\"\"\n    post out >= 0\n    ex sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    ex sample_nam([\"php\", \"res\", \"Python\"]) == 6\n    ex sample_nam([]) == 0\n    total = 0\n    for name in sample_names:\n        cs = name.chars()\n        if cs.len() > 0 and not cs[0].islower():\n            total += name.char_count()\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1843,
+    "out": 1371,
+    "reasoning": 1248
+   },
+   "out_bytes": 384
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2033,
+    "out": 1616,
+    "reasoning": 1448
+   },
+   "out_bytes": 551
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/639",
+ "tokens": {
+  "body": {
+   "in": 2033,
+   "out": 1616,
+   "reasoning": 1448,
+   "out_bytes": 551
+  },
+  "spec": {
+   "in": 1843,
+   "out": 1371,
+   "reasoning": 1248,
+   "out_bytes": 384
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum of the lengths of the names in sample_names, skipping any name\n    that starts with a lowercase letter; an empty list gives 0.\"\"\"\n    post out >= 0\n    ex sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    ex sample_nam([\"php\", \"res\", \"Python\"]) == 6\n    ex sample_nam([]) == 0\n    total = 0\n    for name in sample_names:\n        cs = name.chars()\n        if cs.len() > 0 and not cs[0].islower():\n            total += name.char_count()\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

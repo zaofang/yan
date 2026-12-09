@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 785,
+   "out": 429,
+   "reasoning": 0,
+   "out_bytes": 1442
+  },
+  "body": {
+   "in": 1262,
+   "out": 470,
+   "reasoning": 0,
+   "out_bytes": 1606
+  }
+ },
+ "final": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Extract the maximum numeric value from a string using regex.\n\n    Args:\n        input: The string to search for numeric values.\n\n    Returns:\n        The maximum integer value found in the string.\n\n    Raises:\n        ValueError: If no numeric values are found in the string.\n    \"\"\"\n    numbers = re.findall(r'-?\\d+', input)\n    if not numbers:\n        raise ValueError(\"No numeric values found in the string\")\n    return max(int(num) for num in numbers)\n\n\ndef test_extract_max_single_number() -> None:\n    assert extract_max(\"The answer is 42\") == 42\n\n\ndef test_extract_max_multiple_numbers() -> None:\n    assert extract_max(\"Values: 10, 25, 3, 99, 7\") == 99\n\n\ndef test_extract_max_negative_numbers() -> None:\n    assert extract_max(\"Temperatures: -5, -20, -1, -10\") == -1\n\n\ndef test_extract_max_mixed_numbers() -> None:\n    assert extract_max(\"Range from -50 to 100\") == 100\n\n\ndef test_extract_max_no_numbers() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        extract_max(\"No numbers here!\")\n\n\ndef test_extract_max_empty_string() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        extract_max(\"\")\n\n\ndef test_extract_max_numbers_with_text() -> None:\n    assert extract_max(\"abc123def456ghi789\") == 789\n\n\ndef test_extract_max_large_numbers() -> None:\n    assert extract_max(\"Small: 1, Large: 999999999, Medium: 500\") == 999999999\n\n\ndef test_extract_max_zero() -> None:\n    assert extract_max(\"Only zero: 0\") == 0\n\n\ndef test_extract_max_all_same() -> None:\n    assert extract_max(\"5 5 5 5\") == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 785,
+    "out": 429,
+    "reasoning": 0
+   },
+   "out_bytes": 1442,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1262,
+    "out": 470,
+    "reasoning": 0
+   },
+   "out_bytes": 1606,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/832",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Extract the maximum numeric value from a string using regex.\n\n    Args:\n        input: The string to search for numeric values.\n\n    Returns:\n        The maximum integer value found in the string.\n\n    Raises:\n        ValueError: If no numeric values are found in the string.\n    \"\"\"\n    numbers = re.findall(r'-?\\d+', input)\n    if not numbers:\n        raise ValueError(\"No numeric values found in the string\")\n    return max(int(num) for num in numbers)\n\n\ndef test_extract_max_single_number() -> None:\n    assert extract_max(\"The answer is 42\") == 42\n\n\ndef test_extract_max_multiple_numbers() -> None:\n    assert extract_max(\"Values: 10, 25, 3, 99, 7\") == 99\n\n\ndef test_extract_max_negative_numbers() -> None:\n    assert extract_max(\"Temperatures: -5, -20, -1, -10\") == -1\n\n\ndef test_extract_max_mixed_numbers() -> None:\n    assert extract_max(\"Range from -50 to 100\") == 100\n\n\ndef test_extract_max_no_numbers() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        extract_max(\"No numbers here!\")\n\n\ndef test_extract_max_empty_string() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        extract_max(\"\")\n\n\ndef test_extract_max_numbers_with_text() -> None:\n    assert extract_max(\"abc123def456ghi789\") == 789\n\n\ndef test_extract_max_large_numbers() -> None:\n    assert extract_max(\"Small: 1, Large: 999999999, Medium: 500\") == 999999999\n\n\ndef test_extract_max_zero() -> None:\n    assert extract_max(\"Only zero: 0\") == 0\n\n\ndef test_extract_max_all_same() -> None:\n    assert extract_max(\"5 5 5 5\") == 5\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

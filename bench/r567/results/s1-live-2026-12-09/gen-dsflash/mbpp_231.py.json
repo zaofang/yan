@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 310,
+   "reasoning": 0,
+   "out_bytes": 819
+  },
+  "body": {
+   "in": 2796,
+   "out": 752,
+   "reasoning": 0,
+   "out_bytes": 1990
+  }
+ },
+ "final": "import pytest\n\n\ndef max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Maximum top-to-bottom path sum in a right triangle of n rows.\n\n    tri[i] has i + 1 entries; from (i, j) you may move to (i+1, j) or\n    (i+1, j+1). Returns the largest possible sum over all paths.\n    \"\"\"\n    best: list[int] = list(tri[n - 1])\n    for i in range(n - 2, -1, -1):\n        for j in range(i + 1):\n            best[j] = tri[i][j] + max(best[j], best[j + 1])\n    return best[0]\n\n\ndef test_max_sum_single() -> None:\n    assert max_sum([[5]], 1) == 5\n\n\ndef test_max_sum_two_rows() -> None:\n    assert max_sum([[1], [2, 3]], 2) == 4\n\n\ndef test_max_sum_classic() -> None:\n    tri = [[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_max_sum_all_left() -> None:\n    tri = [[1], [1, 100], [1, 100, 100], [1, 100, 100, 100]]\n    assert max_sum(tri, 4) == 301\n\n\ndef test_max_sum_negative() -> None:\n    tri = [[-1], [-2, -3], [-4, -5, -6]]\n    assert max_sum(tri, 3) == -7\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 310,
+    "reasoning": 0
+   },
+   "out_bytes": 819,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1110,
+    "out": 376,
+    "reasoning": 0
+   },
+   "out_bytes": 995,
+   "ok": false,
+   "report": "....F\n=================================== FAILURES ===================================\n____________________________ test_max_sum_negative _____________________________\n\n    def test_max_sum_negative() -> None:\n        tri = [[-1], [-2, -3], [-4, -5, -6]]\n>       assert max_sum(tri, 3) == -8\nE       assert -7 == -8\nE        +  where -7 = max_sum([[-1], [-2, -3], [-4, -5, -6]], 3)\n\ntest_task.py:37: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_max_sum_negative - assert -7 == -8\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 4 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1686,
+    "out": 376,
+    "reasoning": 0
+   },
+   "out_bytes": 995,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/231",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Maximum top-to-bottom path sum in a right triangle of n rows.\n\n    tri[i] has i + 1 entries; from (i, j) you may move to (i+1, j) or\n    (i+1, j+1). Returns the largest possible sum over all paths.\n    \"\"\"\n    best: list[int] = list(tri[n - 1])\n    for i in range(n - 2, -1, -1):\n        for j in range(i + 1):\n            best[j] = tri[i][j] + max(best[j], best[j + 1])\n    return best[0]\n\n\ndef test_max_sum_single() -> None:\n    assert max_sum([[5]], 1) == 5\n\n\ndef test_max_sum_two_rows() -> None:\n    assert max_sum([[1], [2, 3]], 2) == 4\n\n\ndef test_max_sum_classic() -> None:\n    tri = [[3], [7, 4], [2, 4, 6], [8, 5, 9, 3]]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_max_sum_all_left() -> None:\n    tri = [[1], [1, 100], [1, 100, 100], [1, 100, 100, 100]]\n    assert max_sum(tri, 4) == 301\n\n\ndef test_max_sum_negative() -> None:\n    tri = [[-1], [-2, -3], [-4, -5, -6]]\n    assert max_sum(tri, 3) == -8\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

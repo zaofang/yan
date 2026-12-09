@@ -1,0 +1,127 @@
+{
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\n\n    pre power >= 0\n    pre base >= 0\n    ex power_base_sum(2, 15) == 26\n    ex power_base_sum(10, 0) == 1\n    ex power_base_sum(0, 3) == 0\n    \"\"\"\n    total = bigint(1)\n    b = bigint(base)\n    for _ in range(power):\n        total = total * b\n    s = str(total)\n    acc = 0\n    for ch in s.chars():\n        acc += ch.parse_int() else 0\n    return acc\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 274
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpv4uf8bdf/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpv4uf8bdf/work/task.yag:14:15 power_base_sum: `to_str` `bigint` has no method `to_str`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2033,
+    "out": 161,
+    "reasoning": 0
+   },
+   "out_bytes": 474
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2290,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 470
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/724",
+ "tokens": {
+  "body": {
+   "in": 4323,
+   "out": 321,
+   "reasoning": 0,
+   "out_bytes": 944
+  },
+  "spec": {
+   "in": 1867,
+   "out": 97,
+   "reasoning": 0,
+   "out_bytes": 274
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpv4uf8bdf/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpv4uf8bdf/work/task.yag:14:15 power_base_sum: `to_str` `bigint` has no method `to_str`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\n\n    pre power >= 0\n    pre base >= 0\n    ex power_base_sum(2, 15) == 26\n    ex power_base_sum(10, 0) == 1\n    ex power_base_sum(0, 3) == 0\n    \"\"\"\n    total = bigint(1)\n    b = bigint(base)\n    for _ in range(power):\n        total = total * b\n    s = total.to_str()\n    acc = 0\n    for ch in s.chars():\n        acc += ch.parse_int() else 0\n    return acc\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:14:15 power_base_sum: `to_str` `bigint` has no method `to_str`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

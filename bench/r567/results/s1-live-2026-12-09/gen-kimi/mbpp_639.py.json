@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 770,
+   "out": 136,
+   "reasoning": 0,
+   "out_bytes": 422
+  },
+  "body": {
+   "in": 2329,
+   "out": 306,
+   "reasoning": 0,
+   "out_bytes": 982
+  }
+ },
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the lengths of names that do not start with a lowercase letter.\"\"\"\n    return sum(len(name) for name in sample_names if not name[:1].islower())\n\n\ndef test_sample_nam() -> None:\n    assert sample_nam([\"Alice\", \"bob\", \"Charlie\", \"david\"]) == 12\n    assert sample_nam([]) == 0\n    assert sample_nam([\"alice\", \"bob\"]) == 0\n    assert sample_nam([\"A\", \"B\", \"c\"]) == 2\n    assert sample_nam([\"123\", \"_name\", \"\u00c9mile\"]) == 13\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 770,
+    "out": 136,
+    "reasoning": 0
+   },
+   "out_bytes": 422,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 964,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 491,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_______________________________ test_sample_nam ________________________________\n\n    def test_sample_nam() -> None:\n        assert sample_nam([\"Alice\", \"bob\", \"Charlie\", \"david\"]) == 12\n        assert sample_nam([]) == 0\n        assert sample_nam([\"alice\", \"bob\"]) == 0\n        assert sample_nam([\"A\", \"B\", \"c\"]) == 2\n>       assert sample_nam([\"123\", \"_name\", \"\u00c9mile\"]) == 10\nE       AssertionError: assert 13 == 10\nE        +  where 13 = sample_nam(['123', '_name', '\u00c9mile'])\n\ntest_task.py:11: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_sample_nam - AssertionError: assert 13 == 10\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1365,
+    "out": 153,
+    "reasoning": 0
+   },
+   "out_bytes": 491,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/639",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the lengths of names that do not start with a lowercase letter.\"\"\"\n    return sum(len(name) for name in sample_names if not name[:1].islower())\n\n\ndef test_sample_nam() -> None:\n    assert sample_nam([\"Alice\", \"bob\", \"Charlie\", \"david\"]) == 12\n    assert sample_nam([]) == 0\n    assert sample_nam([\"alice\", \"bob\"]) == 0\n    assert sample_nam([\"A\", \"B\", \"c\"]) == 2\n    assert sample_nam([\"123\", \"_name\", \"\u00c9mile\"]) == 10\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

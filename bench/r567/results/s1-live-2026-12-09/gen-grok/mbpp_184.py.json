@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2023,
+   "out": 5047,
+   "reasoning": 4906,
+   "out_bytes": 451
+  },
+  "body": {
+   "in": 2209,
+   "out": 377,
+   "reasoning": 227,
+   "out_bytes": 481
+  }
+ },
+ "final": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Return True if any value in list is strictly greater than num.\"\"\"\n    return any(x > num for x in list)\n\n\ndef test_greater_specificnum() -> None:\n    assert greater_specificnum([1, 4, 2], 3) is True\n    assert greater_specificnum([1, 2, 3], 3) is False\n    assert greater_specificnum([5], 5) is False\n    assert greater_specificnum([], 0) is False\n    assert greater_specificnum([-1, -5], -3) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2023,
+    "out": 5047,
+    "reasoning": 4906
+   },
+   "out_bytes": 451,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2209,
+    "out": 377,
+    "reasoning": 227
+   },
+   "out_bytes": 481,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/184",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Return True if any value in list is strictly greater than num.\"\"\"\n    return any(x > num for x in list)\n\n\ndef test_greater_specificnum() -> None:\n    assert greater_specificnum([1, 4, 2], 3) is True\n    assert greater_specificnum([1, 2, 3], 3) is False\n    assert greater_specificnum([5], 5) is False\n    assert greater_specificnum([], 0) is False\n    assert greater_specificnum([-1, -5], -3) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

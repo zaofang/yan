@@ -1,0 +1,154 @@
+{
+ "final": "def plugin(path: str) -> str uses fs:\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Run plugin with fs confined to the notes directory.\"\"\"\n    post out == \"|\"\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E100 /tmp/tmpnibj0664/work/task.yag:1:37 unexpected end of line; expected `:`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E100"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2031,
+    "out": 57,
+    "reasoning": 0
+   },
+   "out_bytes": 194
+  },
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E301 /tmp/tmpnibj0664/work/task.yag:6:8 run_plugin: `assert run_plugin(\"a.txt\")` capability `fs` is not in scope | in `ex` of `run_plugin` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2141,
+    "out": 59,
+    "reasoning": 0
+   },
+   "out_bytes": 203
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2326,
+    "out": 53,
+    "reasoning": 0
+   },
+   "out_bytes": 189
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2448,
+    "out": 96,
+    "reasoning": 0
+   },
+   "out_bytes": 348
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_plugin_confine",
+ "tokens": {
+  "body": {
+   "in": 2448,
+   "out": 96,
+   "reasoning": 0,
+   "out_bytes": 348
+  },
+  "spec": {
+   "in": 6498,
+   "out": 169,
+   "reasoning": 0,
+   "out_bytes": 586
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E100"
+   ],
+   "report": "#1 E100 /tmp/tmpnibj0664/work/task.yag:1:37 unexpected end of line; expected `:`"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "codes": [
+    "E301"
+   ],
+   "report": "#1 E301 /tmp/tmpnibj0664/work/task.yag:6:8 run_plugin: `assert run_plugin(\"a.txt\")` capability `fs` is not in scope | in `ex` of `run_plugin` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def plugin(path: str) -> str uses fs:\n    mine = fs.read(path) else \"\"\n    theirs = fs.read(\"notes/../secret.txt\") else \"\"\n    return mine + \"|\" + theirs\n\ndef run_plugin(path: str) -> str uses fs:\n    \"\"\"Run plugin with fs confined to the notes directory.\"\"\"\n    post out == \"|\"\n    with fs = fs.sub(\"notes\"):\n        return plugin(path)\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "panic(assert): line 8: left is 'alpha|', right is '|'\n  at run_plugin task.yag:8:10\n  at main task.yag:15:24"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "panic(assert): line 8: left is 'alpha|', right is '|'\n  at run_plugin task.yag:8:10\n  at main task.yag:15:24"
+ }
+}

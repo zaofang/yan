@@ -1,0 +1,139 @@
+{
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the largest sum of a nonempty, strictly increasing subsequence of arr[:n].\n    Elements retain their original order but need not be adjacent. Return 0 if n is 0.\n    \"\"\"\n    pre 0 <= n and n <= arr.len()\n    post n != 0 or out == 0\n    post n == 0 or out >= max(arr[:n])\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([2, 2, 3, 100], 3) == 5\n    ex max_sum_increasing_subsequence([-5, -2, -3], 3) == -2\n    ex max_sum_increasing_subsequence([], 0) == 0\n    ending: list[int] = []\n    best = 0\n    for i in range(n):\n        prefix = 0\n        for j in range(i):\n            if arr[j] < arr[i] and ending[j] > prefix:\n                prefix = ending[j]\n        total = arr[i] + prefix\n        ending.append(total)\n        if i == 0 or total > best:\n            best = total\n    return best\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1841,
+    "out": 254,
+    "reasoning": 38
+   },
+   "out_bytes": 618
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpjsoeeogm/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpjsoeeogm/work/task.yag:12:8 max_sum_increasing_subsequence: `if n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2126,
+    "out": 292,
+    "reasoning": 0
+   },
+   "out_bytes": 910
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "/tmp/tmpjsoeeogm/work/task.yag does not parse",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2514,
+    "out": 383,
+    "reasoning": 76
+   },
+   "out_bytes": 951
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2860,
+    "out": 351,
+    "reasoning": 47
+   },
+   "out_bytes": 946
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/524",
+ "tokens": {
+  "body": {
+   "in": 7500,
+   "out": 1026,
+   "reasoning": 123,
+   "out_bytes": 2807
+  },
+  "spec": {
+   "in": 1841,
+   "out": 254,
+   "reasoning": 38,
+   "out_bytes": 618
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpjsoeeogm/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpjsoeeogm/work/task.yag:12:8 max_sum_increasing_subsequence: `if n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the largest sum of a nonempty, strictly increasing subsequence of arr[:n].\n    Elements retain their original order but need not be adjacent. Return 0 if n is 0.\n    \"\"\"\n    pre 0 <= n and n <= arr.len()\n    post n != 0 or out == 0\n    post n == 0 or out >= max(arr[:n])\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([2, 2, 3, 100], 3) == 5\n    ex max_sum_increasing_subsequence([-5, -2, -3], 3) == -2\n    ex max_sum_increasing_subsequence([], 0) == 0\n    if n == 0:\n        return 0\n    ending: list[int] = []\n    for i in range(n):\n        best_prefix = 0\n        for j in range(i):\n            if arr[j] < arr[i] and ending[j] > best_prefix:\n                best_prefix = ending[j]\n        ending.append(best_prefix + arr[i])\n    return max(ending)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 511,
+   "reasoning": 384,
+   "out_bytes": 340
+  },
+  "body": {
+   "in": 900,
+   "out": 161,
+   "reasoning": 27,
+   "out_bytes": 362
+  }
+ },
+ "final": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y; if they are equal, return that value.\"\"\"\n    return x if x >= y else y\n\n\ndef test_max_of_two() -> None:\n    assert max_of_two(3, 7) == 7\n    assert max_of_two(7, 3) == 7\n    assert max_of_two(-5, -2) == -2\n    assert max_of_two(0, -1) == 0\n    assert max_of_two(4, 4) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 511,
+    "reasoning": 384
+   },
+   "out_bytes": 340,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 900,
+    "out": 161,
+    "reasoning": 27
+   },
+   "out_bytes": 362,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/924",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the larger of x and y; if they are equal, return that value.\"\"\"\n    return x if x >= y else y\n\n\ndef test_max_of_two() -> None:\n    assert max_of_two(3, 7) == 7\n    assert max_of_two(7, 3) == 7\n    assert max_of_two(-5, -2) == -2\n    assert max_of_two(0, -1) == 0\n    assert max_of_two(4, 4) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

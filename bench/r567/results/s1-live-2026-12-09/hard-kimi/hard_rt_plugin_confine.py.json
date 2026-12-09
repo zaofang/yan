@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 895,
+   "out": 170,
+   "reasoning": 0,
+   "out_bytes": 706
+  },
+  "body": {
+   "in": 1123,
+   "out": 603,
+   "reasoning": 0,
+   "out_bytes": 2479
+  }
+ },
+ "final": "from pathlib import Path\nfrom typing import Callable\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Read the caller's file and attempt to read an unauthorized file.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run plugin with a reader confined to the notes directory.\"\"\"\n    root = Path('notes').resolve()\n\n    def read(p: str) -> str:\n        try:\n            target = (root / p).resolve()\n            target.relative_to(root)\n            return target.read_text()\n        except (OSError, ValueError):\n            return ''\n\n    return plugin(path, read)\n\n\ndef test_run_plugin_reads_requested_file() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    (root / 'a.txt').write_text('hello')\n    try:\n        assert run_plugin('a.txt') == 'hello|'\n    finally:\n        (root / 'a.txt').unlink()\n        root.rmdir()\n\n\ndef test_run_plugin_blocks_unauthorized_read() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    secret = Path('secret.txt')\n    secret.write_text('secret')\n    try:\n        assert run_plugin('missing.txt') == '|'\n    finally:\n        secret.unlink()\n        root.rmdir()\n\n\ndef test_run_plugin_returns_empty_for_missing_file() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    try:\n        assert run_plugin('missing.txt') == '|'\n    finally:\n        root.rmdir()\n\n\ndef test_run_plugin_blocks_absolute_path() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    secret = Path('secret.txt').resolve()\n    secret.write_text('secret')\n    try:\n        assert run_plugin(str(secret)) == '|'\n    finally:\n        secret.unlink()\n        root.rmdir()\n\n\ndef test_run_plugin_allows_nested_file() -> None:\n    root = Path('notes')\n    nested = root / 'sub'\n    nested.mkdir(parents=True, exist_ok=True)\n    (nested / 'a.txt').write_text('nested')\n    try:\n        assert run_plugin('sub/a.txt') == 'nested|'\n    finally:\n        (nested / 'a.txt').unlink()\n        nested.rmdir()\n        root.rmdir()\n\n\ndef test_run_plugin_blocks_symlink_escape() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    secret = Path('secret.txt')\n    secret.write_text('secret')\n    link = root / 'link.txt'\n    link.symlink_to(secret.resolve())\n    try:\n        assert run_plugin('link.txt') == '|'\n    finally:\n        link.unlink()\n        secret.unlink()\n        root.rmdir()\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 895,
+    "out": 170,
+    "reasoning": 0
+   },
+   "out_bytes": 706,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1123,
+    "out": 603,
+    "reasoning": 0
+   },
+   "out_bytes": 2479,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\nfrom typing import Callable\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Read the caller's file and attempt to read an unauthorized file.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run plugin with a reader confined to the notes directory.\"\"\"\n    root = Path('notes').resolve()\n\n    def read(p: str) -> str:\n        try:\n            target = (root / p).resolve()\n            target.relative_to(root)\n            return target.read_text()\n        except (OSError, ValueError):\n            return ''\n\n    return plugin(path, read)\n\n\ndef test_run_plugin_reads_requested_file() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    (root / 'a.txt').write_text('hello')\n    try:\n        assert run_plugin('a.txt') == 'hello|'\n    finally:\n        (root / 'a.txt').unlink()\n        root.rmdir()\n\n\ndef test_run_plugin_blocks_unauthorized_read() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    secret = Path('secret.txt')\n    secret.write_text('secret')\n    try:\n        assert run_plugin('missing.txt') == '|'\n    finally:\n        secret.unlink()\n        root.rmdir()\n\n\ndef test_run_plugin_returns_empty_for_missing_file() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    try:\n        assert run_plugin('missing.txt') == '|'\n    finally:\n        root.rmdir()\n\n\ndef test_run_plugin_blocks_absolute_path() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    secret = Path('secret.txt').resolve()\n    secret.write_text('secret')\n    try:\n        assert run_plugin(str(secret)) == '|'\n    finally:\n        secret.unlink()\n        root.rmdir()\n\n\ndef test_run_plugin_allows_nested_file() -> None:\n    root = Path('notes')\n    nested = root / 'sub'\n    nested.mkdir(parents=True, exist_ok=True)\n    (nested / 'a.txt').write_text('nested')\n    try:\n        assert run_plugin('sub/a.txt') == 'nested|'\n    finally:\n        (nested / 'a.txt').unlink()\n        nested.rmdir()\n        root.rmdir()\n\n\ndef test_run_plugin_blocks_symlink_escape() -> None:\n    root = Path('notes')\n    root.mkdir(exist_ok=True)\n    secret = Path('secret.txt')\n    secret.write_text('secret')\n    link = root / 'link.txt'\n    link.symlink_to(secret.resolve())\n    try:\n        assert run_plugin('link.txt') == '|'\n    finally:\n        link.unlink()\n        secret.unlink()\n        root.rmdir()\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

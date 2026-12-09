@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 867,
+   "out": 587,
+   "reasoning": 373,
+   "out_bytes": 563
+  },
+  "body": {
+   "in": 1124,
+   "out": 224,
+   "reasoning": 0,
+   "out_bytes": 586
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Compute the lateral surface area of a cylinder with radius r and height h.\"\"\"\n    return 2 * math.pi * r * h\n\n\ndef test_lateralsuface_cylinder() -> None:\n    assert lateralsuface_cylinder(10, 5) == pytest.approx(2 * math.pi * 10 * 5, rel=1e-3)\n    assert lateralsuface_cylinder(4, 5) == pytest.approx(2 * math.pi * 4 * 5, rel=1e-3)\n    assert lateralsuface_cylinder(4, 10) == pytest.approx(2 * math.pi * 4 * 10, rel=1e-3)\n    assert lateralsuface_cylinder(0, 5) == pytest.approx(0.0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 867,
+    "out": 587,
+    "reasoning": 373
+   },
+   "out_bytes": 563,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1124,
+    "out": 224,
+    "reasoning": 0
+   },
+   "out_bytes": 586,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/233",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Compute the lateral surface area of a cylinder with radius r and height h.\"\"\"\n    return 2 * math.pi * r * h\n\n\ndef test_lateralsuface_cylinder() -> None:\n    assert lateralsuface_cylinder(10, 5) == pytest.approx(2 * math.pi * 10 * 5, rel=1e-3)\n    assert lateralsuface_cylinder(4, 5) == pytest.approx(2 * math.pi * 4 * 5, rel=1e-3)\n    assert lateralsuface_cylinder(4, 10) == pytest.approx(2 * math.pi * 4 * 10, rel=1e-3)\n    assert lateralsuface_cylinder(0, 5) == pytest.approx(0.0)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

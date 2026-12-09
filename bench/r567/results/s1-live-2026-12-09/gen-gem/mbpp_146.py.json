@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 865,
+   "out": 2242,
+   "reasoning": 2125,
+   "out_bytes": 363
+  },
+  "body": {
+   "in": 1025,
+   "out": 136,
+   "reasoning": 0,
+   "out_bytes": 413
+  }
+ },
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the ASCII value of the first character in str1 (0 if empty).\"\"\"\n    if not str1:\n        return 0\n    return ord(str1[0])\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"python\") == 112\n    assert ascii_value_string(\"Program\") == 80\n    assert ascii_value_string(\"Language\") == 76\n    assert ascii_value_string(\"\") == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 865,
+    "out": 2242,
+    "reasoning": 2125
+   },
+   "out_bytes": 363,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1025,
+    "out": 136,
+    "reasoning": 0
+   },
+   "out_bytes": 413,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/146",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the ASCII value of the first character in str1 (0 if empty).\"\"\"\n    if not str1:\n        return 0\n    return ord(str1[0])\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"python\") == 112\n    assert ascii_value_string(\"Program\") == 80\n    assert ascii_value_string(\"Language\") == 76\n    assert ascii_value_string(\"\") == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

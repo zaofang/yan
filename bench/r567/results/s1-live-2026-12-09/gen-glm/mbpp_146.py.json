@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 736,
+   "out": 529,
+   "reasoning": 329,
+   "out_bytes": 715
+  },
+  "body": {
+   "in": 975,
+   "out": 282,
+   "reasoning": 62,
+   "out_bytes": 783
+  }
+ },
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the ASCII values of every character in str1.\n\n    The empty string has total ASCII value 0.\n    \"\"\"\n    total = 0\n    for ch in str1:\n        total += ord(ch)\n    return total\n\n\ndef test_ascii_value_string_python() -> None:\n    # P=80, y=121, t=116, h=104, o=111, n=110\n    assert ascii_value_string(\"Python\") == 642\n\n\ndef test_ascii_value_string_uppercase() -> None:\n    assert ascii_value_string(\"ABC\") == 65 + 66 + 67\n\n\ndef test_ascii_value_string_single_char() -> None:\n    assert ascii_value_string(\"a\") == 97\n\n\ndef test_ascii_value_string_symbols() -> None:\n    assert ascii_value_string(\"!@#\") == 33 + 64 + 35\n\n\ndef test_ascii_value_string_empty() -> None:\n    assert ascii_value_string(\"\") == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 736,
+    "out": 529,
+    "reasoning": 329
+   },
+   "out_bytes": 715,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 975,
+    "out": 282,
+    "reasoning": 62
+   },
+   "out_bytes": 783,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/146",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of the ASCII values of every character in str1.\n\n    The empty string has total ASCII value 0.\n    \"\"\"\n    total = 0\n    for ch in str1:\n        total += ord(ch)\n    return total\n\n\ndef test_ascii_value_string_python() -> None:\n    # P=80, y=121, t=116, h=104, o=111, n=110\n    assert ascii_value_string(\"Python\") == 642\n\n\ndef test_ascii_value_string_uppercase() -> None:\n    assert ascii_value_string(\"ABC\") == 65 + 66 + 67\n\n\ndef test_ascii_value_string_single_char() -> None:\n    assert ascii_value_string(\"a\") == 97\n\n\ndef test_ascii_value_string_symbols() -> None:\n    assert ascii_value_string(\"!@#\") == 33 + 64 + 35\n\n\ndef test_ascii_value_string_empty() -> None:\n    assert ascii_value_string(\"\") == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

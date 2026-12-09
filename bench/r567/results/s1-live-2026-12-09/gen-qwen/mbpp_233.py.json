@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 790,
+   "out": 396,
+   "reasoning": 0,
+   "out_bytes": 1096
+  },
+  "body": {
+   "in": 1234,
+   "out": 407,
+   "reasoning": 0,
+   "out_bytes": 1126
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Return the lateral (curved) surface area of a cylinder: 2 * pi * r * h.\"\"\"\n    return float(2 * math.pi * r * h)\n\n\ndef test_basic() -> None:\n    assert lateralsuface_cylinder(1, 1) == pytest.approx(2 * math.pi)\n\n\ndef test_known_values() -> None:\n    assert lateralsuface_cylinder(3, 5) == pytest.approx(94.24777960769379)\n    assert lateralsuface_cylinder(7, 10) == pytest.approx(439.822971502571)\n\n\ndef test_zero_radius_or_height() -> None:\n    assert lateralsuface_cylinder(0, 10) == 0.0\n    assert lateralsuface_cylinder(10, 0) == 0.0\n    assert lateralsuface_cylinder(0, 0) == 0.0\n\n\ndef test_symmetry_in_arguments() -> None:\n    assert lateralsuface_cylinder(2, 9) == pytest.approx(lateralsuface_cylinder(9, 2))\n\n\ndef test_scales_linearly() -> None:\n    base = lateralsuface_cylinder(4, 6)\n    assert lateralsuface_cylinder(8, 6) == pytest.approx(2 * base)\n    assert lateralsuface_cylinder(4, 12) == pytest.approx(2 * base)\n\n\ndef test_returns_float() -> None:\n    assert isinstance(lateralsuface_cylinder(5, 5), float)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 790,
+    "out": 396,
+    "reasoning": 0
+   },
+   "out_bytes": 1096,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1234,
+    "out": 407,
+    "reasoning": 0
+   },
+   "out_bytes": 1126,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/233",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Return the lateral (curved) surface area of a cylinder: 2 * pi * r * h.\"\"\"\n    return float(2 * math.pi * r * h)\n\n\ndef test_basic() -> None:\n    assert lateralsuface_cylinder(1, 1) == pytest.approx(2 * math.pi)\n\n\ndef test_known_values() -> None:\n    assert lateralsuface_cylinder(3, 5) == pytest.approx(94.24777960769379)\n    assert lateralsuface_cylinder(7, 10) == pytest.approx(439.822971502571)\n\n\ndef test_zero_radius_or_height() -> None:\n    assert lateralsuface_cylinder(0, 10) == 0.0\n    assert lateralsuface_cylinder(10, 0) == 0.0\n    assert lateralsuface_cylinder(0, 0) == 0.0\n\n\ndef test_symmetry_in_arguments() -> None:\n    assert lateralsuface_cylinder(2, 9) == pytest.approx(lateralsuface_cylinder(9, 2))\n\n\ndef test_scales_linearly() -> None:\n    base = lateralsuface_cylinder(4, 6)\n    assert lateralsuface_cylinder(8, 6) == pytest.approx(2 * base)\n    assert lateralsuface_cylinder(4, 12) == pytest.approx(2 * base)\n\n\ndef test_returns_float() -> None:\n    assert isinstance(lateralsuface_cylinder(5, 5), float)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

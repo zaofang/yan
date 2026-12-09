@@ -1,0 +1,170 @@
+{
+ "final": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Return the maximum sum of an increasing subsequence of a[:index + 1] that includes a[k], where k > index.\"\"\"\n    pre n == a.len()\n    pre 0 <= index\n    pre index < k\n    pre k < n\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100], 5, 2, 3) == 106\n    ex max_sum_increasing_subseq([1, 2, 3], 3, 0, 2) == 4\n    dp: list[int] = []\n    for i in range(k + 1):\n        best = a[i]\n        for j in range(i):\n            if a[j] < a[i]:\n                cand = dp[j] + a[i]\n                if cand > best:\n                    best = cand\n        dp.append(best)\n    ans = a[k]\n    for i in range(index + 1):\n        if a[i] < a[k]:\n            cand = dp[i] + a[k]\n            if cand > ans:\n                ans = cand\n    return ans\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1877,
+    "out": 162,
+    "reasoning": 0
+   },
+   "out_bytes": 414
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum_increasing_subseq#ex1 (proposed) failed: `max_sum_increasing_subseq([1, 101, 2, 3, 100], 5, 2, 3) == 106` does not hold | repro: yan test --only task.max_sum_increasing_subseq#ex1\n1 of 2 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum_increasing_subseq#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2125,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 846
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: max_sum_increasing_subseq. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2529,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 844
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum_increasing_subseq#ex1 (proposed) failed: `max_sum_increasing_subseq([1, 101, 2, 3, 100], 5, 2, 3) == 106` does not hold | repro: yan test --only task.max_sum_increasing_subseq#ex1\n1 of 2 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum_increasing_subseq#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2893,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 846
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum_increasing_subseq#ex1 (proposed) failed: `max_sum_increasing_subseq([1, 101, 2, 3, 100], 5, 2, 3) == 106` does not hold | repro: yan test --only task.max_sum_increasing_subseq#ex1\n1 of 2 tests passed",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum_increasing_subseq#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3297,
+    "out": 276,
+    "reasoning": 0
+   },
+   "out_bytes": 826
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "mbpp/306",
+ "tokens": {
+  "body": {
+   "in": 10844,
+   "out": 1128,
+   "reasoning": 0,
+   "out_bytes": 3362
+  },
+  "spec": {
+   "in": 1877,
+   "out": 162,
+   "reasoning": 0,
+   "out_bytes": 414
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Return the maximum sum of an increasing subsequence of a[:index + 1] that includes a[k], where k > index.\"\"\"\n    pre n == a.len()\n    pre 0 <= index\n    pre index < k\n    pre k < n\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100], 5, 2, 3) == 106\n    ex max_sum_increasing_subseq([1, 2, 3], 3, 0, 2) == 4\n    dp: list[int] = []\n    for i in range(index + 1):\n        best = a[i]\n        for j in range(i):\n            if a[j] < a[i] and a[i] < a[k]:\n                cand = dp[j] + a[i]\n                if cand > best:\n                    best = cand\n        dp.append(best)\n    ans = a[k]\n    for i in range(index + 1):\n        if a[i] < a[k]:\n            cand = dp[i] + a[k]\n            if cand > ans:\n                ans = cand\n    return ans\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

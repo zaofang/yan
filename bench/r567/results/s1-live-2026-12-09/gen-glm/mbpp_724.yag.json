@@ -1,0 +1,95 @@
+{
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\n\n    base ** power is evaluated exactly (well beyond 64-bit range when\n    needed), and the digits of its decimal representation are summed.\n    \"\"\"\n    pre base >= 0\n    pre power >= 0\n    post out >= 0\n    ex power_base_sum(2, 10) == 7\n    ex power_base_sum(8, 15) == 62\n    ex power_base_sum(2, 100) == 115\n    ex power_base_sum(3, 0) == 1\n    ex power_base_sum(0, 4) == 0\n    p: bigint = bigint(base) ** power\n    total: int = 0\n    for ch in str(p).chars():\n        d = ch.parse_int() else 0\n        total += d\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1836,
+    "out": 8261,
+    "reasoning": 8097
+   },
+   "out_bytes": 502
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2067,
+    "out": 5852,
+    "reasoning": 5642
+   },
+   "out_bytes": 651
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/724",
+ "tokens": {
+  "body": {
+   "in": 2067,
+   "out": 5852,
+   "reasoning": 5642,
+   "out_bytes": 651
+  },
+  "spec": {
+   "in": 1836,
+   "out": 8261,
+   "reasoning": 8097,
+   "out_bytes": 502
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\n\n    base ** power is evaluated exactly (well beyond 64-bit range when\n    needed), and the digits of its decimal representation are summed.\n    \"\"\"\n    pre base >= 0\n    pre power >= 0\n    post out >= 0\n    ex power_base_sum(2, 10) == 7\n    ex power_base_sum(8, 15) == 62\n    ex power_base_sum(2, 100) == 115\n    ex power_base_sum(3, 0) == 1\n    ex power_base_sum(0, 4) == 0\n    p: bigint = bigint(base) ** power\n    total: int = 0\n    for ch in str(p).chars():\n        d = ch.parse_int() else 0\n        total += d\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

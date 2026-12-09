@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2068,
+   "out": 2278,
+   "reasoning": 2079,
+   "out_bytes": 573
+  },
+  "body": {
+   "in": 2312,
+   "out": 1244,
+   "reasoning": 999,
+   "out_bytes": 705
+  }
+ },
+ "final": "from dataclasses import dataclass\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Area of a shape, rounded down. A triangle's area is b*h/2.\"\"\"\n    if isinstance(s, Rect):\n        return s.w * s.h\n    if isinstance(s, Square):\n        return s.side * s.side\n    return s.b * s.h // 2\n\n\ndef test_area() -> None:\n    assert area(Rect(3, 4)) == 12\n    assert area(Rect(0, 9)) == 0\n    assert area(Square(5)) == 25\n    assert area(Square(0)) == 0\n    assert area(Tri(4, 5)) == 10\n    assert area(Tri(3, 3)) == 4\n    assert area(Tri(1, 1)) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2068,
+    "out": 2278,
+    "reasoning": 2079
+   },
+   "out_bytes": 573,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2312,
+    "out": 1244,
+    "reasoning": 999
+   },
+   "out_bytes": 705,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shape_area",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "from dataclasses import dataclass\n\n\n@dataclass\nclass Rect:\n    w: int\n    h: int\n\n\n@dataclass\nclass Square:\n    side: int\n\n\n@dataclass\nclass Tri:\n    b: int\n    h: int\n\n\nShape = Rect | Square | Tri\n\n\ndef area(s: Shape) -> int:\n    \"\"\"Area of a shape, rounded down. A triangle's area is b*h/2.\"\"\"\n    if isinstance(s, Rect):\n        return s.w * s.h\n    if isinstance(s, Square):\n        return s.side * s.side\n    return s.b * s.h // 2\n\n\ndef test_area() -> None:\n    assert area(Rect(3, 4)) == 12\n    assert area(Rect(0, 9)) == 0\n    assert area(Square(5)) == 25\n    assert area(Square(0)) == 0\n    assert area(Tri(4, 5)) == 10\n    assert area(Tri(3, 3)) == 4\n    assert area(Tri(1, 1)) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

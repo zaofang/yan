@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 973,
+   "out": 388,
+   "reasoning": 0,
+   "out_bytes": 1250
+  },
+  "body": {
+   "in": 1419,
+   "out": 622,
+   "reasoning": 0,
+   "out_bytes": 1990
+  }
+ },
+ "final": "def valid_date(date: str) -> bool:\n    \"\"\"Validate a date string in mm-dd-yyyy format.\n\n    The month must be between 1 and 12, and the day must be valid for\n    that month. February may contain up to 29 days; leap-year rules are\n    not applied.\n    \"\"\"\n    if not date:\n        return False\n\n    parts = date.split(\"-\")\n    if len(parts) != 3:\n        return False\n\n    month_text, day_text, year_text = parts\n    if (\n        len(month_text) != 2\n        or len(day_text) != 2\n        or len(year_text) != 4\n        or not month_text.isdigit()\n        or not day_text.isdigit()\n        or not year_text.isdigit()\n    ):\n        return False\n\n    month = int(month_text)\n    day = int(day_text)\n    if not 1 <= month <= 12:\n        return False\n\n    days_in_month = {\n        1: 31,\n        2: 29,\n        3: 31,\n        4: 30,\n        5: 31,\n        6: 30,\n        7: 31,\n        8: 31,\n        9: 30,\n        10: 31,\n        11: 30,\n        12: 31,\n    }\n    return 1 <= day <= days_in_month[month]\n\n\ndef test_valid_dates() -> None:\n    assert valid_date(\"03-11-2000\") is True\n    assert valid_date(\"06-04-2020\") is True\n    assert valid_date(\"02-29-2021\") is True\n    assert valid_date(\"12-31-1999\") is True\n\n\ndef test_invalid_months_and_days() -> None:\n    assert valid_date(\"15-01-2012\") is False\n    assert valid_date(\"00-10-2012\") is False\n    assert valid_date(\"13-10-2012\") is False\n    assert valid_date(\"01-00-2012\") is False\n    assert valid_date(\"01-32-2012\") is False\n    assert valid_date(\"04-31-2012\") is False\n    assert valid_date(\"02-30-2012\") is False\n\n\ndef test_invalid_format_and_empty_date() -> None:\n    assert valid_date(\"\") is False\n    assert valid_date(\"04-0-2040\") is False\n    assert valid_date(\"06/04/2020\") is False\n    assert valid_date(\"6-04-2020\") is False\n    assert valid_date(\"06-4-2020\") is False\n    assert valid_date(\"06-04-20\") is False\n    assert valid_date(\"aa-bb-cccc\") is False\n    assert valid_date(\"06-04-2020-extra\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 973,
+    "out": 388,
+    "reasoning": 0
+   },
+   "out_bytes": 1250,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1419,
+    "out": 622,
+    "reasoning": 0
+   },
+   "out_bytes": 1990,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/124",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def valid_date(date: str) -> bool:\n    \"\"\"Validate a date string in mm-dd-yyyy format.\n\n    The month must be between 1 and 12, and the day must be valid for\n    that month. February may contain up to 29 days; leap-year rules are\n    not applied.\n    \"\"\"\n    if not date:\n        return False\n\n    parts = date.split(\"-\")\n    if len(parts) != 3:\n        return False\n\n    month_text, day_text, year_text = parts\n    if (\n        len(month_text) != 2\n        or len(day_text) != 2\n        or len(year_text) != 4\n        or not month_text.isdigit()\n        or not day_text.isdigit()\n        or not year_text.isdigit()\n    ):\n        return False\n\n    month = int(month_text)\n    day = int(day_text)\n    if not 1 <= month <= 12:\n        return False\n\n    days_in_month = {\n        1: 31,\n        2: 29,\n        3: 31,\n        4: 30,\n        5: 31,\n        6: 30,\n        7: 31,\n        8: 31,\n        9: 30,\n        10: 31,\n        11: 30,\n        12: 31,\n    }\n    return 1 <= day <= days_in_month[month]\n\n\ndef test_valid_dates() -> None:\n    assert valid_date(\"03-11-2000\") is True\n    assert valid_date(\"06-04-2020\") is True\n    assert valid_date(\"02-29-2021\") is True\n    assert valid_date(\"12-31-1999\") is True\n\n\ndef test_invalid_months_and_days() -> None:\n    assert valid_date(\"15-01-2012\") is False\n    assert valid_date(\"00-10-2012\") is False\n    assert valid_date(\"13-10-2012\") is False\n    assert valid_date(\"01-00-2012\") is False\n    assert valid_date(\"01-32-2012\") is False\n    assert valid_date(\"04-31-2012\") is False\n    assert valid_date(\"02-30-2012\") is False\n\n\ndef test_invalid_format_and_empty_date() -> None:\n    assert valid_date(\"\") is False\n    assert valid_date(\"04-0-2040\") is False\n    assert valid_date(\"06/04/2020\") is False\n    assert valid_date(\"6-04-2020\") is False\n    assert valid_date(\"06-4-2020\") is False\n    assert valid_date(\"06-04-20\") is False\n    assert valid_date(\"aa-bb-cccc\") is False\n    assert valid_date(\"06-04-2020-extra\") is False\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

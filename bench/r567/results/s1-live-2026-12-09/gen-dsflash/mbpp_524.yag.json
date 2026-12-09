@@ -1,0 +1,126 @@
+{
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the maximum sum of an increasing subsequence of arr[:n].\n\n    An increasing subsequence keeps the original order and strictly\n    increases in value; its sum is the sum of its elements.\n    \"\"\"\n    pre n >= 0\n    pre n <= arr.len()\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([], 0) == 0\n    best: list[int] = [arr[i] for i in range(n)]\n    for i in range(1, n):\n        for j in range(i):\n            if arr[j] < arr[i]:\n                cand = best[j] + arr[i]\n                if cand > best[i]:\n                    best[i] = cand\n    total = 0\n    for v in best:\n        if v > total:\n            total = v\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1870,
+    "out": 192,
+    "reasoning": 0
+   },
+   "out_bytes": 580
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpk9_s5cef/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpk9_s5cef/work/task.yag:13:8 max_sum_increasing_subsequence: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2131,
+    "out": 275,
+    "reasoning": 0
+   },
+   "out_bytes": 869
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2505,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 910
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/524",
+ "tokens": {
+  "body": {
+   "in": 4636,
+   "out": 559,
+   "reasoning": 0,
+   "out_bytes": 1779
+  },
+  "spec": {
+   "in": 1870,
+   "out": 192,
+   "reasoning": 0,
+   "out_bytes": 580
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpk9_s5cef/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpk9_s5cef/work/task.yag:13:8 max_sum_increasing_subsequence: `n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the maximum sum of an increasing subsequence of arr[:n].\n\n    An increasing subsequence keeps the original order and strictly\n    increases in value; its sum is the sum of its elements.\n    \"\"\"\n    pre n >= 0\n    pre n <= arr.len()\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([], 0) == 0\n    if n == 0:\n        return 0\n    best: list[int] = [arr[i] for i in range(n)]\n    for i in range(1, n):\n        for j in range(i):\n            if arr[j] < arr[i]:\n                cand = best[j] + arr[i]\n                if cand > best[i]:\n                    best[i] = cand\n    return max(best)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 15933,
+   "reasoning": 15528,
+   "out_bytes": 1370
+  },
+  "body": {
+   "in": 1184,
+   "out": 3622,
+   "reasoning": 3123,
+   "out_bytes": 1663
+  }
+ },
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters in test_str that have a vowel as a neighbor.\n\n    A character is counted when at least one of its immediate neighbors is\n    a vowel: the character to its left (if one exists) or the character to\n    its right (if one exists). Vowels are a, e, i, o, u, matched\n    case-insensitively. The character itself may be anything at all --\n    vowel, consonant, digit, or punctuation -- since only its neighbors\n    are examined. The first and last characters each have a single\n    neighbor to check, so strings of length 0 or 1 yield 0.\n    \"\"\"\n    vowels: set[str] = set(\"aeiou\")\n    s: str = test_str.lower()\n    count: int = 0\n    for i in range(len(s)):\n        left: str = s[i - 1] if i > 0 else \"\"\n        right: str = s[i + 1] if i + 1 < len(s) else \"\"\n        if left in vowels or right in vowels:\n            count += 1\n    return count\n\n\ndef test_geeksforgeeks() -> None:\n    assert count_vowels(\"geeksforgeeks\") == 10\n\n\ndef test_bestestare() -> None:\n    assert count_vowels(\"bestestare\") == 6\n\n\ndef test_vowel_word() -> None:\n    assert count_vowels(\"vowel\") == 3\n\n\ndef test_all_vowels_adjacent() -> None:\n    assert count_vowels(\"aeiou\") == 5\n\n\ndef test_separated_vowels() -> None:\n    assert count_vowels(\"bigout\") == 5\n\n\ndef test_no_vowels() -> None:\n    assert count_vowels(\"rhythm\") == 0\n\n\ndef test_short_strings() -> None:\n    assert count_vowels(\"\") == 0\n    assert count_vowels(\"a\") == 0\n    assert count_vowels(\"ae\") == 2\n    assert count_vowels(\"xax\") == 2\n\n\ndef test_non_letters_and_case() -> None:\n    assert count_vowels(\"a!\") == 1\n    assert count_vowels(\"bA\") == 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 15933,
+    "reasoning": 15528
+   },
+   "out_bytes": 1370,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1184,
+    "out": 3622,
+    "reasoning": 3123
+   },
+   "out_bytes": 1663,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/776",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters in test_str that have a vowel as a neighbor.\n\n    A character is counted when at least one of its immediate neighbors is\n    a vowel: the character to its left (if one exists) or the character to\n    its right (if one exists). Vowels are a, e, i, o, u, matched\n    case-insensitively. The character itself may be anything at all --\n    vowel, consonant, digit, or punctuation -- since only its neighbors\n    are examined. The first and last characters each have a single\n    neighbor to check, so strings of length 0 or 1 yield 0.\n    \"\"\"\n    vowels: set[str] = set(\"aeiou\")\n    s: str = test_str.lower()\n    count: int = 0\n    for i in range(len(s)):\n        left: str = s[i - 1] if i > 0 else \"\"\n        right: str = s[i + 1] if i + 1 < len(s) else \"\"\n        if left in vowels or right in vowels:\n            count += 1\n    return count\n\n\ndef test_geeksforgeeks() -> None:\n    assert count_vowels(\"geeksforgeeks\") == 10\n\n\ndef test_bestestare() -> None:\n    assert count_vowels(\"bestestare\") == 6\n\n\ndef test_vowel_word() -> None:\n    assert count_vowels(\"vowel\") == 3\n\n\ndef test_all_vowels_adjacent() -> None:\n    assert count_vowels(\"aeiou\") == 5\n\n\ndef test_separated_vowels() -> None:\n    assert count_vowels(\"bigout\") == 5\n\n\ndef test_no_vowels() -> None:\n    assert count_vowels(\"rhythm\") == 0\n\n\ndef test_short_strings() -> None:\n    assert count_vowels(\"\") == 0\n    assert count_vowels(\"a\") == 0\n    assert count_vowels(\"ae\") == 2\n    assert count_vowels(\"xax\") == 2\n\n\ndef test_non_letters_and_case() -> None:\n    assert count_vowels(\"a!\") == 1\n    assert count_vowels(\"bA\") == 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

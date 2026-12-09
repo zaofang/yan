@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 754,
+   "out": 117,
+   "reasoning": 0,
+   "out_bytes": 303
+  },
+  "body": {
+   "in": 2070,
+   "out": 263,
+   "reasoning": 0,
+   "out_bytes": 657
+  }
+ },
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the nth Carol number, defined as (2**n - 1)**2 - 2.\"\"\"\n    return int((2**n - 1) ** 2 - 2)\n\n\ndef test_get_carol() -> None:\n    assert get_carol(1) == -1\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 754,
+    "out": 117,
+    "reasoning": 0
+   },
+   "out_bytes": 303,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 929,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 326,
+   "ok": false,
+   "report": "test_task.py:3: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1141,
+    "out": 132,
+    "reasoning": 0
+   },
+   "out_bytes": 331,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the nth Carol number, defined as (2**n - 1)**2 - 2.\"\"\"\n    return (2**n - 1) ** 2 - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(1) == -1\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

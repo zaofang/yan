@@ -1,0 +1,8 @@
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 1860, "out": 80, "reasoning": 0, "cost": 0.0006540000000000001, "secs": 1.07, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 749, "out": 186, "reasoning": 0, "cost": 0.0004479, "secs": 1.44, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 1857, "out": 113, "reasoning": 0, "cost": 0.0006926999999999999, "secs": 1.83, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 752, "out": 267, "reasoning": 0, "cost": 0.0005459999999999999, "secs": 2.2, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 2009, "out": 146, "reasoning": 0, "cost": 0.0007779, "secs": 1.06, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 2039, "out": 121, "reasoning": 0, "cost": 0.0007569, "secs": 0.87, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 975, "out": 211, "reasoning": 0, "cost": 0.0005457, "secs": 1.11, "finish": "stop"}
+{"model": "accounts/fireworks/models/deepseek-v4p1-flash-1017", "in": 1059, "out": 343, "reasoning": 0, "cost": 0.0007293, "secs": 1.63, "finish": "stop"}

@@ -1,0 +1,128 @@
+{
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in the inclusive range [l, r] whose base-16 representation uses only the digits 0-9 (no a-f). 0 counts as such a number.\"\"\"\n    pre l >= 0\n    pre r >= 0\n    post out >= 0\n    ex count_hexadecimal(1, 15) == 9\n    ex count_hexadecimal(10, 16) == 1\n    ex count_hexadecimal(16, 16) == 1\n    ex count_hexadecimal(0, 0) == 1\n    ex count_hexadecimal(5, 4) == 0\n    if l > r:\n        return 0\n    total = 0\n    for n in range(l, r + 1):\n        v = n\n        ok = True\n        while v > 0:\n            if v % 16 > 9:\n                ok = False\n                break\n            v = v // 16\n        if ok:\n            total += 1\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1908,
+    "out": 146,
+    "reasoning": 0
+   },
+   "out_bytes": 381
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "stop": "the frozen example `count_hexadecimal(10, 16) == 1` is wrong \u2014 10..15 are hex-digit-only (a..f are excluded, but 10..15 decimal are written \"a\"..\"f\"... in fact 10..15 are exactly the excluded ones), so only 16 (\"10\") qualifies, giving 1, but the same reasoning makes `count_hexadecimal(1, 15) == 10` inconsistent with counting 0-9 only: 1..9 qualify (9 numbers), not 10.",
+   "tools": [],
+   "usage": {
+    "in": 2130,
+    "out": 131,
+    "reasoning": 0
+   },
+   "out_bytes": 378
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2501,
+    "out": 167,
+    "reasoning": 0
+   },
+   "out_bytes": 443
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2744,
+    "out": 257,
+    "reasoning": 0
+   },
+   "out_bytes": 718
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/107",
+ "tokens": {
+  "body": {
+   "in": 4874,
+   "out": 388,
+   "reasoning": 0,
+   "out_bytes": 1096
+  },
+  "spec": {
+   "in": 4409,
+   "out": 313,
+   "reasoning": 0,
+   "out_bytes": 824
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "STOP: the frozen example `count_hexadecimal(10, 16) == 1` is wrong \u2014 10..15 are hex-digit-only (a..f are excluded, but 10..15 decimal are written \"a\"..\"f\"... in fact 10..15 are exactly the excluded ones), so only 16 (\"10\") qualifies, giving 1, but the same reasoning makes `count_hexadecimal(1, 15) == 10` inconsistent with counting 0-9 only: 1..9 qualify (9 numbers), not 10.\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E100 ./task.yag:1:11 `frozen` unexpected `frozen`; expected `=`\nE100 ./task.yag:1:26 unexpected character ```\nE100 ./task.yag:1:57 unexpected character ```\nE100 ./task.yag:1:68 unexpected character `\u2014`\nE100 ./task.yag:1:276 unexpected character ```\nE100 ./task.yag:1:307 unexpected character ```\n0 of"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

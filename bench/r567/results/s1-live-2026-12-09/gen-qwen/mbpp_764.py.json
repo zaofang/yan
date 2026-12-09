@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 782,
+   "out": 305,
+   "reasoning": 0,
+   "out_bytes": 1043
+  },
+  "body": {
+   "in": 1135,
+   "out": 322,
+   "reasoning": 0,
+   "out_bytes": 1091
+  }
+ },
+ "final": "def number_ctr(str: str) -> int:\n    \"\"\"Count the number of numeric values (digits) in the given string.\"\"\"\n    return sum(1 for char in str if '0' <= char <= '9')\n\n\ndef test_number_ctr_empty() -> None:\n    assert number_ctr(\"\") == 0\n\n\ndef test_number_ctr_no_digits() -> None:\n    assert number_ctr(\"hello world!\") == 0\n\n\ndef test_number_ctr_all_digits() -> None:\n    assert number_ctr(\"12345\") == 5\n\n\ndef test_number_ctr_mixed() -> None:\n    assert number_ctr(\"abc123def456\") == 6\n\n\ndef test_number_ctr_with_spaces_and_punctuation() -> None:\n    assert number_ctr(\"a1 b2! c3?\") == 3\n\n\ndef test_number_ctr_single_digit() -> None:\n    assert number_ctr(\"7\") == 1\n\n\ndef test_number_ctr_special_characters() -> None:\n    assert number_ctr(\"!@#$%^&*()_+-=[]{}|;':\\\",./<>?\") == 0\n\n\ndef test_number_ctr_unicode_digits() -> None:\n    # Note: str.isdigit() includes some Unicode digits; if only ASCII 0-9 are intended,\n    # this test would need adjustment. Assuming ASCII digits per typical interpretation.\n    assert number_ctr(\"\u0661\u0662\u0663\") == 0  # Arabic-Indic digits are not ASCII 0-9\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 782,
+    "out": 305,
+    "reasoning": 0
+   },
+   "out_bytes": 1043,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1135,
+    "out": 322,
+    "reasoning": 0
+   },
+   "out_bytes": 1091,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/764",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def number_ctr(str: str) -> int:\n    \"\"\"Count the number of numeric values (digits) in the given string.\"\"\"\n    return sum(1 for char in str if '0' <= char <= '9')\n\n\ndef test_number_ctr_empty() -> None:\n    assert number_ctr(\"\") == 0\n\n\ndef test_number_ctr_no_digits() -> None:\n    assert number_ctr(\"hello world!\") == 0\n\n\ndef test_number_ctr_all_digits() -> None:\n    assert number_ctr(\"12345\") == 5\n\n\ndef test_number_ctr_mixed() -> None:\n    assert number_ctr(\"abc123def456\") == 6\n\n\ndef test_number_ctr_with_spaces_and_punctuation() -> None:\n    assert number_ctr(\"a1 b2! c3?\") == 3\n\n\ndef test_number_ctr_single_digit() -> None:\n    assert number_ctr(\"7\") == 1\n\n\ndef test_number_ctr_special_characters() -> None:\n    assert number_ctr(\"!@#$%^&*()_+-=[]{}|;':\\\",./<>?\") == 0\n\n\ndef test_number_ctr_unicode_digits() -> None:\n    # Note: str.isdigit() includes some Unicode digits; if only ASCII 0-9 are intended,\n    # this test would need adjustment. Assuming ASCII digits per typical interpretation.\n    assert number_ctr(\"\u0661\u0662\u0663\") == 0  # Arabic-Indic digits are not ASCII 0-9\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

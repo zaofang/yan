@@ -1,0 +1,95 @@
+{
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the 64-bit representation of x has an even number of 1 bits.\"\"\"\n    post out == (int(bits.count_ones(wrap_as[uint64](x))) % 2 == 0)\n    ex check_even_parity(0) == True\n    ex check_even_parity(3) == True\n    ex check_even_parity(2) == False\n    ex check_even_parity(-1) == True\n    return int(bits.count_ones(wrap_as[uint64](x))) % 2 == 0\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 156,
+    "reasoning": 36
+   },
+   "out_bytes": 357
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2020,
+    "out": 139,
+    "reasoning": 0
+   },
+   "out_bytes": 410
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/855",
+ "tokens": {
+  "body": {
+   "in": 2020,
+   "out": 139,
+   "reasoning": 0,
+   "out_bytes": 410
+  },
+  "spec": {
+   "in": 1831,
+   "out": 156,
+   "reasoning": 36,
+   "out_bytes": 357
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"Return True if the 64-bit representation of x has an even number of 1 bits.\"\"\"\n    post out == (int(bits.count_ones(wrap_as[uint64](x))) % 2 == 0)\n    ex check_even_parity(0) == True\n    ex check_even_parity(3) == True\n    ex check_even_parity(2) == False\n    ex check_even_parity(-1) == True\n    return int(bits.count_ones(wrap_as[uint64](x))) % 2 == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

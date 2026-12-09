@@ -1,0 +1,124 @@
+{
+ "final": "def rotl8(x: uint8, k: int) -> uint8:\n    \"\"\"Rotate the 8-bit value x left by k bits, wrapping high bits around.\"\"\"\n    pre k >= 0 and k < 8\n    post int(out) >= 0 and int(out) < 256\n    post k != 0 or out == x\n    ex rotl8(wrap_as[uint8](1), 0) == wrap_as[uint8](1)\n    ex rotl8(wrap_as[uint8](1), 1) == wrap_as[uint8](2)\n    ex rotl8(wrap_as[uint8](128), 1) == wrap_as[uint8](1)\n    ex rotl8(wrap_as[uint8](0b10110001), 3) == wrap_as[uint8](0b10001101)\n    return bits.rotate_left(x, k)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E100 /tmp/tmphh8pm0rz/work/task.yag:5:17 `implies` unexpected `implies`; expected end of line",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E100"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1922,
+    "out": 216,
+    "reasoning": 0
+   },
+   "out_bytes": 478
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2207,
+    "out": 216,
+    "reasoning": 0
+   },
+   "out_bytes": 473
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2499,
+    "out": 223,
+    "reasoning": 0
+   },
+   "out_bytes": 499
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rotl8",
+ "tokens": {
+  "body": {
+   "in": 2499,
+   "out": 223,
+   "reasoning": 0,
+   "out_bytes": 499
+  },
+  "spec": {
+   "in": 4129,
+   "out": 432,
+   "reasoning": 0,
+   "out_bytes": 951
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E100"
+   ],
+   "report": "#1 E100 /tmp/tmphh8pm0rz/work/task.yag:5:17 `implies` unexpected `implies`; expected end of line"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "def rotl8(x: uint8, k: int) -> uint8:\n    \"\"\"Rotate the 8-bit value x left by k bits, wrapping high bits around.\"\"\"\n    pre k >= 0 and k < 8\n    post int(out) >= 0 and int(out) < 256\n    post k != 0 or out == x\n    ex rotl8(wrap_as[uint8](1), 0) == wrap_as[uint8](1)\n    ex rotl8(wrap_as[uint8](1), 1) == wrap_as[uint8](2)\n    ex rotl8(wrap_as[uint8](128), 1) == wrap_as[uint8](1)\n    ex rotl8(wrap_as[uint8](0b10110001), 3) == wrap_as[uint8](0b10001101)\n    return bits.rotate_left(x, k)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

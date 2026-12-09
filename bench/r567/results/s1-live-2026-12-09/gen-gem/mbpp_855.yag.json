@@ -1,0 +1,95 @@
+{
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when x has even parity (is divisible by 2).\"\"\"\n    post out == (x % 2 == 0)\n    ex check_even_parity(10) == True\n    ex check_even_parity(11) == False\n    ex check_even_parity(18) == True\n    ex check_even_parity(0) == True\n    return x % 2 == 0\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2021,
+    "out": 13745,
+    "reasoning": 13633
+   },
+   "out_bytes": 293
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2204,
+    "out": 119,
+    "reasoning": 0
+   },
+   "out_bytes": 307
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/855",
+ "tokens": {
+  "body": {
+   "in": 2204,
+   "out": 119,
+   "reasoning": 0,
+   "out_bytes": 307
+  },
+  "spec": {
+   "in": 2021,
+   "out": 13745,
+   "reasoning": 13633,
+   "out_bytes": 293
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when x has even parity (is divisible by 2).\"\"\"\n    post out == (x % 2 == 0)\n    ex check_even_parity(10) == True\n    ex check_even_parity(11) == False\n    ex check_even_parity(18) == True\n    ex check_even_parity(0) == True\n    return x % 2 == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

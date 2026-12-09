@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1734,
+   "out": 334,
+   "reasoning": 21,
+   "out_bytes": 992
+  },
+  "body": {
+   "in": 1172,
+   "out": 221,
+   "reasoning": 0,
+   "out_bytes": 738
+  }
+ },
+ "final": "def accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Count nonblocking puts into an empty queue of capacity cap, stopping at the first full-queue rejection.\"\"\"\n    from queue import Full, Queue\n\n    if cap <= 0:\n        return 0\n\n    queue: Queue[int] = Queue(maxsize=cap)\n    count = 0\n    for x in xs:\n        try:\n            queue.put_nowait(x)\n        except Full:\n            break\n        count += 1\n    return count\n\n\ndef test_empty_input() -> None:\n    assert accepted(3, []) == 0\n\n\ndef test_below_capacity() -> None:\n    assert accepted(5, [-2, 0, -2]) == 3\n\n\ndef test_exact_capacity() -> None:\n    assert accepted(3, [10, 20, 30]) == 3\n\n\ndef test_over_capacity() -> None:\n    assert accepted(2, [7, 7, 8, 9]) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 183,
+    "reasoning": 21
+   },
+   "out_bytes": 510,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 978,
+    "out": 151,
+    "reasoning": 0
+   },
+   "out_bytes": 482,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1172,
+    "out": 221,
+    "reasoning": 0
+   },
+   "out_bytes": 738,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/channel_capacity",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "def accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Count nonblocking puts into an empty queue of capacity cap, stopping at the first full-queue rejection.\"\"\"\n    from queue import Full, Queue\n\n    if cap <= 0:\n        return 0\n\n    queue: Queue[int] = Queue(maxsize=cap)\n    count = 0\n    for x in xs:\n        try:\n            queue.put_nowait(x)\n        except Full:\n            break\n        count += 1\n    return count\n\n\ndef test_empty_input() -> None:\n    assert accepted(3, []) == 0\n\n\ndef test_below_capacity() -> None:\n    assert accepted(5, [-2, 0, -2]) == 3\n\n\ndef test_exact_capacity() -> None:\n    assert accepted(3, [10, 20, 30]) == 3\n\n\ndef test_over_capacity() -> None:\n    assert accepted(2, [7, 7, 8, 9]) == 2\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

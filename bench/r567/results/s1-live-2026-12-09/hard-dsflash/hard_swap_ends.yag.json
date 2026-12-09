@@ -1,0 +1,128 @@
+{
+ "final": "def swap_ends(var xs: list[int]):\n    \"\"\"Swap the first and last elements of xs in place; empty or one-element lists are unchanged.\"\"\"\n    n = xs.len()\n    if n < 2:\n        return\n    tmp = xs[0]\n    xs[0] = xs[n - 1]\n    xs[n - 1] = tmp\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpynvh5hap/work/task.yag:3:8 swap_ends: `assert swap_ends(&[1, 2, 3])` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `swap_ends`\n#2 E403 /tmp/tmpynvh5hap/work/task.yag:3:8 swap_ends: `assert swap_ends(&[1, 2, 3])` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `swap_ends`\n#3 N10 /tmp/tmpynvh5hap/work/task.yag:3:8 `ex swap_ends(&[1, 2, 3])` `== None` normalized to `is None`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E403",
+      "N10"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1868,
+    "out": 60,
+    "reasoning": 0
+   },
+   "out_bytes": 198
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2151,
+    "out": 42,
+    "reasoning": 0
+   },
+   "out_bytes": 161
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2262,
+    "out": 85,
+    "reasoning": 0
+   },
+   "out_bytes": 257
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/swap_ends",
+ "tokens": {
+  "body": {
+   "in": 2262,
+   "out": 85,
+   "reasoning": 0,
+   "out_bytes": 257
+  },
+  "spec": {
+   "in": 4019,
+   "out": 102,
+   "reasoning": 0,
+   "out_bytes": 359
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E403",
+    "N10"
+   ],
+   "report": "#1 E201 /tmp/tmpynvh5hap/work/task.yag:3:8 swap_ends: `assert swap_ends(&[1, 2, 3])` this is always `None`; annotate the binding with its type, as `x: int | None = None` | in `ex` of `swap_ends`\n#2 E403 /tmp/tmpynvh5hap/work/task.yag:3:8 swap_ends: `assert swap_ends(&[1, 2, 3])` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(var xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements of xs in place; empty or one-element lists are unchanged.\"\"\"\n    n = xs.len()\n    if n < 2:\n        return\n    tmp = xs[0]\n    xs[0] = xs[n - 1]\n    xs[n - 1] = tmp\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

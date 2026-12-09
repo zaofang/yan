@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2074,
+   "out": 1234,
+   "reasoning": 1033,
+   "out_bytes": 504
+  },
+  "body": {
+   "in": 2320,
+   "out": 767,
+   "reasoning": 523,
+   "out_bytes": 618
+  }
+ },
+ "final": "def choose_num(x: int, y: int) -> int:\n    \"\"\"Biggest even integer in [x, y], or -1 if none.\"\"\"\n    if x > y:\n        return -1\n    if y % 2 == 0:\n        return y\n    if y - 1 >= x:\n        return y - 1\n    return -1\n\n\ndef test_choose_num() -> None:\n    assert choose_num(12, 15) == 14\n    assert choose_num(13, 12) == -1\n    assert choose_num(12, 12) == 12\n    assert choose_num(13, 13) == -1\n    assert choose_num(13, 14) == 14\n    assert choose_num(14, 17) == 16\n    assert choose_num(1, 1) == -1\n    assert choose_num(1, 2) == 2\n    assert choose_num(8, 9) == 8\n    assert choose_num(101, 100) == -1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2074,
+    "out": 1234,
+    "reasoning": 1033
+   },
+   "out_bytes": 504,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2320,
+    "out": 767,
+    "reasoning": 523
+   },
+   "out_bytes": 618,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/102",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def choose_num(x: int, y: int) -> int:\n    \"\"\"Biggest even integer in [x, y], or -1 if none.\"\"\"\n    if x > y:\n        return -1\n    if y % 2 == 0:\n        return y\n    if y - 1 >= x:\n        return y - 1\n    return -1\n\n\ndef test_choose_num() -> None:\n    assert choose_num(12, 15) == 14\n    assert choose_num(13, 12) == -1\n    assert choose_num(12, 12) == 12\n    assert choose_num(13, 13) == -1\n    assert choose_num(13, 14) == 14\n    assert choose_num(14, 17) == 16\n    assert choose_num(1, 1) == -1\n    assert choose_num(1, 2) == 2\n    assert choose_num(8, 9) == 8\n    assert choose_num(101, 100) == -1\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

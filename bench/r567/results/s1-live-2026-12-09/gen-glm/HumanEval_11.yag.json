@@ -1,0 +1,95 @@
+{
+ "final": "def is_binary(s: str) -> bool:\n    \"\"\"True when every character of s is '0' or '1' (vacuously true for \"\").\"\"\"\n    ex is_binary(\"0101\") == True\n    ex is_binary(\"01a2\") == False\n    ex is_binary(\"\") == True\n    for ch in s.chars():\n        if ch != \"0\" and ch != \"1\":\n            return False\n    return True\n\ndef string_xor(a: str, b: str) -> str:\n    \"\"\"Bitwise XOR of the equal-length binary strings a and b, digit by digit.\n\n    The result has the same length as a, with '1' exactly where the\n    digits of a and b differ and '0' where they agree.\n    \"\"\"\n    pre a.char_count() == b.char_count()\n    pre is_binary(a) and is_binary(b)\n    post out.char_count() == a.char_count()\n    post is_binary(out)\n    ex string_xor(\"010\", \"110\") == \"100\"\n    ex string_xor(\"0101\", \"0010\") == \"0111\"\n    ex string_xor(\"111\", \"000\") == \"111\"\n    ex string_xor(\"00\", \"00\") == \"00\"\n    digits: list[str] = []\n    for ca, cb in zip(a.chars(), b.chars()):\n        if ca == cb:\n            digits.append(\"0\")\n        else:\n            digits.append(\"1\")\n    return \"\".join(digits)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1861,
+    "out": 1429,
+    "reasoning": 1187
+   },
+   "out_bytes": 795
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2170,
+    "out": 1644,
+    "reasoning": 1330
+   },
+   "out_bytes": 1078
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/11",
+ "tokens": {
+  "body": {
+   "in": 2170,
+   "out": 1644,
+   "reasoning": 1330,
+   "out_bytes": 1078
+  },
+  "spec": {
+   "in": 1861,
+   "out": 1429,
+   "reasoning": 1187,
+   "out_bytes": 795
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_binary(s: str) -> bool:\n    \"\"\"True when every character of s is '0' or '1' (vacuously true for \"\").\"\"\"\n    ex is_binary(\"0101\") == True\n    ex is_binary(\"01a2\") == False\n    ex is_binary(\"\") == True\n    for ch in s.chars():\n        if ch != \"0\" and ch != \"1\":\n            return False\n    return True\n\n\ndef string_xor(a: str, b: str) -> str:\n    \"\"\"Bitwise XOR of the equal-length binary strings a and b, digit by digit.\n\n    The result has the same length as a, with '1' exactly where the\n    digits of a and b differ and '0' where they agree.\n    \"\"\"\n    pre a.char_count() == b.char_count()\n    pre is_binary(a) and is_binary(b)\n    post out.char_count() == a.char_count()\n    post is_binary(out)\n    ex string_xor(\"010\", \"110\") == \"100\"\n    ex string_xor(\"0101\", \"0010\") == \"0111\"\n    ex string_xor(\"111\", \"000\") == \"111\"\n    ex string_xor(\"00\", \"00\") == \"00\"\n    digits: list[str] = []\n    for ca, cb in zip(a.chars(), b.chars()):\n        if ca == cb:\n            digits.append(\"0\")\n        else:\n            digits.append(\"1\")\n    return \"\".join(digits)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

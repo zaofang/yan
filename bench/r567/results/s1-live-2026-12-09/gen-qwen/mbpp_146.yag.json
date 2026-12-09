@@ -1,0 +1,135 @@
+{
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII codes of every character in str1 (0 for an empty string).\"\"\"\n    post out >= 0\n    ex ascii_value_string(\"\") == 0\n    ex ascii_value_string(\"A\") == 65\n    ex ascii_value_string(\"abc\") == 294\n    ex ascii_value_string(\"aA\") == 162\n    total = 0\n    for c in str1.chars():\n        total += ord(c)\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmp75thmg9b/work/task.yag:3:13 `(c.ord() >= 0 and c.ord() <= 127 for c in str1.chars())` generator argument normalized to a list comprehension\n#2 E203 /tmp/tmp75thmg9b/work/task.yag:3:15 ascii_value_string: `(c.ord() >= 0 and c.ord() <= 127 for c in str1.chars())` `char` has no method `ord`\n#3 E203 /tmp/tmp75thmg9b/work/task.yag:3:32 ascii_value_string: `(c.ord() >= 0 and c.ord() <= 127 for c in str1.chars())` `char` has no method `ord`\n#4 E203 /tmp/tmp75thmg9b/work/task.yag:6:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#5 E203 /tmp/tmp75thmg9b/work/task.yag:6:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#6 E203 /tmp/tmp75thmg9b/work/task.yag:7:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#7 E203 /tmp/tmp75thmg9b/work/task.yag:7:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#8 E203 /tmp/tmp75thmg9b/work/task.yag:8:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#9 E203 /tmp/tmp75thmg9b/work/task.yag:8:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#10 E203 /tmp/tmp75thmg9b/work/task.yag:9:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`\n#11 E203 /tmp/tmp75thmg9b/work/task.yag:9:8 ascii_value_string: `assert (all([c.ord() >= 0 and c.ord() <= 127 for c in str1.chars()]))` `char` has no method `ord` | in `pre` for an `ex` line of `ascii_value_string`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203",
+      "E203"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1907,
+    "out": 146,
+    "reasoning": 0
+   },
+   "out_bytes": 421
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2951,
+    "out": 103,
+    "reasoning": 0
+   },
+   "out_bytes": 314
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3130,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 388
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/146",
+ "tokens": {
+  "body": {
+   "in": 3130,
+   "out": 126,
+   "reasoning": 0,
+   "out_bytes": 388
+  },
+  "spec": {
+   "in": 4858,
+   "out": 249,
+   "reasoning": 0,
+   "out_bytes": 735
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E203",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmp75thmg9b/work/task.yag:3:13 `(c.ord() >= 0 and c.ord() <= 127 for c in str1.chars())` generator argument normalized to a list comprehension\n#2 E203 /tmp/tmp75thmg9b/work/task.yag:3:15 ascii_value_string: `(c.ord() >= 0 and c.ord() <= 127 for c in str1.chars())` `char` has no method `ord`\n#3 E203 /tmp/tmp75thmg9b/work/task.yag:3:32 ascii_value_string: `(c.ord() >= 0 and c.ord() <= 12"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Sum of the ASCII codes of every character in str1 (0 for an empty string).\"\"\"\n    post out >= 0\n    ex ascii_value_string(\"\") == 0\n    ex ascii_value_string(\"A\") == 65\n    ex ascii_value_string(\"abc\") == 294\n    ex ascii_value_string(\"aA\") == 162\n    total = 0\n    for c in str1.chars():\n        total += ord(c)\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

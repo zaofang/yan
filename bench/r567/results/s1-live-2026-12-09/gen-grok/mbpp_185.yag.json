@@ -1,0 +1,95 @@
+{
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus (x, y) of the parabola y = a*x*x + b*x + c.\"\"\"\n    pre a != 0\n    post out == (-b / (2 * a), (4 * a * c - b * b + 1) / (4 * a))\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(1, -2, 1) == (1.0, 0.25)\n    return (-b / (2 * a), (4 * a * c - b * b + 1) / (4 * a))\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3151,
+    "out": 3564,
+    "reasoning": 3415
+   },
+   "out_bytes": 319
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3373,
+    "out": 1303,
+    "reasoning": 1126
+   },
+   "out_bytes": 372
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/185",
+ "tokens": {
+  "body": {
+   "in": 3373,
+   "out": 1303,
+   "reasoning": 1126,
+   "out_bytes": 372
+  },
+  "spec": {
+   "in": 3151,
+   "out": 3564,
+   "reasoning": 3415,
+   "out_bytes": 319
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus (x, y) of the parabola y = a*x*x + b*x + c.\"\"\"\n    pre a != 0\n    post out == (-b / (2 * a), (4 * a * c - b * b + 1) / (4 * a))\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(1, -2, 1) == (1.0, 0.25)\n    return (-b / (2 * a), (4 * a * c - b * b + 1) / (4 * a))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

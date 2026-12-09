@@ -1,0 +1,127 @@
+{
+ "final": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when month number monthnum2 has 31 days.\"\"\"\n    pre 1 <= monthnum2 and monthnum2 <= 12\n    ex check_monthnumb_number(1) == True\n    ex check_monthnumb_number(4) == False\n    ex check_monthnumb_number(12) == True\n    return monthnum2 == 1 or monthnum2 == 3 or monthnum2 == 5 or monthnum2 == 7 or monthnum2 == 8 or monthnum2 == 10 or monthnum2 == 12\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 93,
+    "reasoning": 0
+   },
+   "out_bytes": 294
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpj6nf1h93/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmpj6nf1h93/work/task.yag:7:25 check_monthnumb_number: `{1, 3, 5, 7, 8, 10, 12}` set literals: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E017"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2029,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 334
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2264,
+    "out": 142,
+    "reasoning": 0
+   },
+   "out_bytes": 422
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/455",
+ "tokens": {
+  "body": {
+   "in": 4293,
+   "out": 260,
+   "reasoning": 0,
+   "out_bytes": 756
+  },
+  "spec": {
+   "in": 1867,
+   "out": 93,
+   "reasoning": 0,
+   "out_bytes": 294
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E017",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpj6nf1h93/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmpj6nf1h93/work/task.yag:7:25 check_monthnumb_number: `{1, 3, 5, 7, 8, 10, 12}` set literals: not supported by this toolchain yet"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when month number monthnum2 has 31 days.\"\"\"\n    pre 1 <= monthnum2 and monthnum2 <= 12\n    ex check_monthnumb_number(1) == True\n    ex check_monthnumb_number(4) == False\n    ex check_monthnumb_number(12) == True\n    return monthnum2 in {1, 3, 5, 7, 8, 10, 12}\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E017 ./task.yag:7:25 check_monthnumb_number: `{` set literals: not supported by this toolchain yet\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,72 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1733,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1783,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "final": "\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1733,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1783,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "E200 task.yn:5:18 main: `run_plugin(n)` cannot find function `run_plugin`"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "E200 task.yn:5:18 main: `run_plugin(n)` cannot find function `run_plugin`"
+ }
+}

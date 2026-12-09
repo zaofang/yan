@@ -1,0 +1,128 @@
+{
+ "final": "def capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space before each capital letter that starts a word.\n\n    A capital letter starts a word when it is not the first character and\n    either the previous character is not a capital letter, or the next\n    character is a lowercase letter (end of an acronym).\n    \"\"\"\n    ex capital_words_spaces(\"Python\") == \"Python\"\n    ex capital_words_spaces(\"PythonExercises\") == \"Python Exercises\"\n    ex capital_words_spaces(\n        \"PythonExercisesPracticeSolution\",\n    ) == \"Python Exercises Practice Solution\"\n    ex capital_words_spaces(\"XMLParser\") == \"XML Parser\"\n    ex capital_words_spaces(\"\") == \"\"\n    chars = str1.chars()\n    out: list[str] = []\n    for i, c in enumerate(chars):\n        if i > 0 and c.isupper():\n            prev = chars[i - 1]\n            nxt = chars.get(i + 1)\n            if not prev.isupper() or (nxt is not None and nxt.islower()):\n                out.append(\" \")\n        out.append(c)\n    return \"\".join(out)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1867,
+    "out": 155,
+    "reasoning": 0
+   },
+   "out_bytes": 659
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp4jnclaqm/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmp4jnclaqm/work/task.yag:20:60 capital_words_spaces: `else \"\"` expected `char`, found `str`\n#3 E201 /tmp/tmp4jnclaqm/work/task.yag:21:46 capital_words_spaces: `\"\" and` cannot compare `char` with `str`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2091,
+    "out": 257,
+    "reasoning": 0
+   },
+   "out_bytes": 1008
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2480,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 987
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/748",
+ "tokens": {
+  "body": {
+   "in": 4571,
+   "out": 505,
+   "reasoning": 0,
+   "out_bytes": 1995
+  },
+  "spec": {
+   "in": 1867,
+   "out": 155,
+   "reasoning": 0,
+   "out_bytes": 659
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp4jnclaqm/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmp4jnclaqm/work/task.yag:20:60 capital_words_spaces: `else \"\"` expected `char`, found `str`\n#3 E201 /tmp/tmp4jnclaqm/work/task.yag:21:46 capital_words_spaces: `\"\" and` cannot compare `char` with `str`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def capital_words_spaces(str1: str) -> str:\n    \"\"\"Insert a space before each capital letter that starts a word.\n\n    A capital letter starts a word when it is not the first character and\n    either the previous character is not a capital letter, or the next\n    character is a lowercase letter (end of an acronym).\n    \"\"\"\n    ex capital_words_spaces(\"Python\") == \"Python\"\n    ex capital_words_spaces(\"PythonExercises\") == \"Python Exercises\"\n    ex capital_words_spaces(\"PythonExercisesPracticeSolution\") == \"Python Exercises Practice Solution\"\n    ex capital_words_spaces(\"XMLParser\") == \"XML Parser\"\n    ex capital_words_spaces(\"\") == \"\"\n    chars = str1.chars()\n    out: list[str] = []\n    for i, c in enumerate(chars):\n        if i > 0 and c.isupper():\n            prev = chars[i - 1]\n            nxt = chars[i + 1] if i + 1 < chars.len() else \"\"\n            if not prev.isupper() or (nxt != \"\" and nxt.islower()):\n                out.append(\" \")\n        out.append(c)\n    return \"\".join(out)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:18:60 capital_words_spaces: `\"\"` expected `char`, found `str`\nE201 ./task.yag:19:46 capital_words_spaces: `\"\"` cannot compare `char` with `str`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count positions whose immediate left and right neighbors are both vowels (a, e, i, o, u, ignoring case). The character at the position need not be a vowel.\"\"\"\n    post out >= 0\n    post out <= max(0, test_str.char_count() - 2)\n    ex count_vowels(\"AbEci\") == 2\n    ex count_vowels(\"aei\") == 1\n    ex count_vowels(\"ae\") == 0\n    count = 0\n    two_back = False\n    previous = False\n    for ch in test_str.chars():\n        current = ch in \"aeiouAEIOU\"\n        if two_back and current:\n            count += 1\n        two_back = previous\n        previous = current\n    return count\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1835,
+    "out": 124,
+    "reasoning": 0
+   },
+   "out_bytes": 389
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2030,
+    "out": 188,
+    "reasoning": 0
+   },
+   "out_bytes": 634
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/776",
+ "tokens": {
+  "body": {
+   "in": 2030,
+   "out": 188,
+   "reasoning": 0,
+   "out_bytes": 634
+  },
+  "spec": {
+   "in": 1835,
+   "out": 124,
+   "reasoning": 0,
+   "out_bytes": 389
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count positions whose immediate left and right neighbors are both vowels (a, e, i, o, u, ignoring case). The character at the position need not be a vowel.\"\"\"\n    post out >= 0\n    post out <= max(0, test_str.char_count() - 2)\n    ex count_vowels(\"AbEci\") == 2\n    ex count_vowels(\"aei\") == 1\n    ex count_vowels(\"ae\") == 0\n    count = 0\n    two_back = False\n    previous = False\n    for ch in test_str.chars():\n        current = ch in \"aeiouAEIOU\"\n        if two_back and current:\n            count += 1\n        two_back = previous\n        previous = current\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

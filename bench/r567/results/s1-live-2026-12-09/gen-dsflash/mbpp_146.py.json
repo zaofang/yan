@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 123,
+   "reasoning": 0,
+   "out_bytes": 426
+  },
+  "body": {
+   "in": 918,
+   "out": 133,
+   "reasoning": 0,
+   "out_bytes": 457
+  }
+ },
+ "final": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of ASCII values of all characters in str1.\"\"\"\n    return sum(ord(ch) for ch in str1)\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"\") == 0\n    assert ascii_value_string(\"A\") == 65\n    assert ascii_value_string(\"AB\") == 131\n    assert ascii_value_string(\"abc\") == 294\n    assert ascii_value_string(\"Hello\") == 500\n    assert ascii_value_string(\" \") == 32\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 123,
+    "reasoning": 0
+   },
+   "out_bytes": 426,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 918,
+    "out": 133,
+    "reasoning": 0
+   },
+   "out_bytes": 457,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/146",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ascii_value_string(str1: str) -> int:\n    \"\"\"Return the sum of ASCII values of all characters in str1.\"\"\"\n    return sum(ord(ch) for ch in str1)\n\n\ndef test_ascii_value_string() -> None:\n    assert ascii_value_string(\"\") == 0\n    assert ascii_value_string(\"A\") == 65\n    assert ascii_value_string(\"AB\") == 131\n    assert ascii_value_string(\"abc\") == 294\n    assert ascii_value_string(\"Hello\") == 500\n    assert ascii_value_string(\" \") == 32\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

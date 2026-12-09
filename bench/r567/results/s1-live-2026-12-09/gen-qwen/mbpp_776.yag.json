@@ -1,0 +1,157 @@
+{
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters whose immediate neighbors on both sides are vowels.\n\n    Only interior positions count: the first and last characters lack a\n    neighbor on one side. Vowels are a, e, i, o, u in either case.\n    \"\"\"\n    post out >= 0\n    ex count_vowels(\"abcde\") == 0\n    ex count_vowels(\"aeiou\") == 3\n    ex count_vowels(\"aXaXe\") == 2\n    ex count_vowels(\"xyz\") == 0\n    ex count_vowels(\"\") == 0\n    ex count_vowels(\"a\") == 0\n    ex count_vowels(\"ab\") == 0\n    ex count_vowels(\"aBa\") == 1\n    vowels = \"aeiouAEIOU\"\n    chars = test_str.chars()\n    n = chars.len()\n    count = 0\n    for i in range(1, n - 1):\n        if vowels.contains(chars[i - 1]) and vowels.contains(chars[i + 1]):\n            count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1911,
+    "out": 164,
+    "reasoning": 0
+   },
+   "out_bytes": 519
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.count_vowels#ex1 (proposed) failed: `count_vowels(\"abcde\") == 1` does not hold | repro: yan test --only task.count_vowels#ex1\n6 of 7 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.count_vowels#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2151,
+    "out": 204,
+    "reasoning": 0
+   },
+   "out_bytes": 588
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "stop": "frozen ex `count_vowels(\"abcde\") == 1` is wrong \u2014 only index 2 ('c') has vowel neighbors ('b' and 'd' are consonants), so the correct result is 0.",
+   "tools": [],
+   "usage": {
+    "in": 2440,
+    "out": 50,
+    "reasoning": 0
+   },
+   "out_bytes": 154
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2652,
+    "out": 193,
+    "reasoning": 0
+   },
+   "out_bytes": 556
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2921,
+    "out": 266,
+    "reasoning": 0
+   },
+   "out_bytes": 783
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/776",
+ "tokens": {
+  "body": {
+   "in": 7512,
+   "out": 520,
+   "reasoning": 0,
+   "out_bytes": 1525
+  },
+  "spec": {
+   "in": 4563,
+   "out": 357,
+   "reasoning": 0,
+   "out_bytes": 1075
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count characters whose immediate neighbors on both sides are vowels.\"\"\"\n    ex count_vowels(\"abcde\") == 1\n    ex count_vowels(\"aeiou\") == 3\n    ex count_vowels(\"xyz\") == 0\n    ex count_vowels(\"\") == 0\n    ex count_vowels(\"a\") == 0\n    ex count_vowels(\"ab\") == 0\n    ex count_vowels(\"aXaXe\") == 2\n    vowels = \"aeiouAEIOU\"\n    chars = test_str.chars()\n    n = chars.len()\n    count = 0\n    for i in range(1, n - 1):\n        if vowels.contains(chars[i - 1]) and vowels.contains(chars[i + 1]):\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

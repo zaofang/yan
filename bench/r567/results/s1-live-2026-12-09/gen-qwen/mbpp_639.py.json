@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 799,
+   "out": 344,
+   "reasoning": 0,
+   "out_bytes": 1124
+  },
+  "body": {
+   "in": 5267,
+   "out": 1089,
+   "reasoning": 0,
+   "out_bytes": 3591
+  }
+ },
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the lengths of names that start with an uppercase letter.\"\"\"\n    return sum(len(name) for name in sample_names if name and name[0].isupper())\n\n\ndef test_sample_nam_basic() -> None:\n    assert sample_nam([\"Alice\", \"bob\", \"Charlie\"]) == 12\n\n\ndef test_sample_nam_all_lowercase() -> None:\n    assert sample_nam([\"alice\", \"bob\", \"charlie\"]) == 0\n\n\ndef test_sample_nam_all_uppercase() -> None:\n    assert sample_nam([\"ALICE\", \"BOB\", \"CHARLIE\"]) == 15\n\n\ndef test_sample_nam_empty_list() -> None:\n    assert sample_nam([]) == 0\n\n\ndef test_sample_nam_mixed_case() -> None:\n    assert sample_nam([\"Alice\", \"Bob\", \"charlie\", \"David\"]) == 13\n\n\ndef test_sample_nam_single_name() -> None:\n    assert sample_nam([\"Alice\"]) == 5\n\n\ndef test_sample_nam_single_lowercase_name() -> None:\n    assert sample_nam([\"alice\"]) == 0\n\n\ndef test_sample_nam_with_numbers() -> None:\n    assert sample_nam([\"Alice123\", \"bob456\", \"Charlie789\"]) == 18\n\n\ndef test_sample_nam_with_special_chars() -> None:\n    assert sample_nam([\"Alice!\", \"bob@\", \"Charlie#\"]) == 14\n\n\ndef test_sample_nam_empty_string() -> None:\n    assert sample_nam([\"\", \"Alice\", \"bob\"]) == 5\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 799,
+    "out": 344,
+    "reasoning": 0
+   },
+   "out_bytes": 1124,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1191,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 1197,
+   "ok": false,
+   "report": "..F\n=================================== FAILURES ===================================\n________________________ test_sample_nam_all_uppercase _________________________\n\n    def test_sample_nam_all_uppercase() -> None:\n>       assert sample_nam([\"ALICE\", \"BOB\", \"CHARLIE\"]) == 16\nE       AssertionError: assert 15 == 16\nE        +  where 15 = sample_nam(['ALICE', 'BOB', 'CHARLIE'])\n\ntest_task.py:15: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_sample_nam_all_uppercase - AssertionError: assert 1...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 2 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1753,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 1197,
+   "ok": false,
+   "report": ".......F\n=================================== FAILURES ===================================\n_________________________ test_sample_nam_with_numbers _________________________\n\n    def test_sample_nam_with_numbers() -> None:\n>       assert sample_nam([\"Alice123\", \"bob456\", \"Charlie789\"]) == 16\nE       AssertionError: assert 18 == 16\nE        +  where 18 = sample_nam(['Alice123', 'bob456', 'Charlie789'])\n\ntest_task.py:35: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_sample_nam_with_numbers - AssertionError: assert 18...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 7 passed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2323,
+    "out": 363,
+    "reasoning": 0
+   },
+   "out_bytes": 1197,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/639",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the lengths of names that start with an uppercase letter.\"\"\"\n    return sum(len(name) for name in sample_names if name and name[0].isupper())\n\n\ndef test_sample_nam_basic() -> None:\n    assert sample_nam([\"Alice\", \"bob\", \"Charlie\"]) == 12\n\n\ndef test_sample_nam_all_lowercase() -> None:\n    assert sample_nam([\"alice\", \"bob\", \"charlie\"]) == 0\n\n\ndef test_sample_nam_all_uppercase() -> None:\n    assert sample_nam([\"ALICE\", \"BOB\", \"CHARLIE\"]) == 16\n\n\ndef test_sample_nam_empty_list() -> None:\n    assert sample_nam([]) == 0\n\n\ndef test_sample_nam_mixed_case() -> None:\n    assert sample_nam([\"Alice\", \"Bob\", \"charlie\", \"David\"]) == 13\n\n\ndef test_sample_nam_single_name() -> None:\n    assert sample_nam([\"Alice\"]) == 5\n\n\ndef test_sample_nam_single_lowercase_name() -> None:\n    assert sample_nam([\"alice\"]) == 0\n\n\ndef test_sample_nam_with_numbers() -> None:\n    assert sample_nam([\"Alice123\", \"bob456\", \"Charlie789\"]) == 16\n\n\ndef test_sample_nam_with_special_chars() -> None:\n    assert sample_nam([\"Alice!\", \"bob@\", \"Charlie#\"]) == 14\n\n\ndef test_sample_nam_empty_string() -> None:\n    assert sample_nam([\"\", \"Alice\", \"bob\"]) == 5\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when the binary representation of x contains an even number of 1-bits.\"\"\"\n    pre x >= 0\n    ex check_even_parity(0) == True\n    ex check_even_parity(1) == False\n    ex check_even_parity(7) == False\n    ex check_even_parity(10) == True\n    ones = 0\n    n = x\n    while n > 0:\n        ones += n & 1\n        n = n >> 1\n    return ones % 2 == 0\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1829,
+    "out": 845,
+    "reasoning": 750
+   },
+   "out_bytes": 305
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1991,
+    "out": 1855,
+    "reasoning": 1718
+   },
+   "out_bytes": 403
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/855",
+ "tokens": {
+  "body": {
+   "in": 1991,
+   "out": 1855,
+   "reasoning": 1718,
+   "out_bytes": 403
+  },
+  "spec": {
+   "in": 1829,
+   "out": 845,
+   "reasoning": 750,
+   "out_bytes": 305
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when the binary representation of x contains an even number of 1-bits.\"\"\"\n    pre x >= 0\n    ex check_even_parity(0) == True\n    ex check_even_parity(1) == False\n    ex check_even_parity(7) == False\n    ex check_even_parity(10) == True\n    ones = 0\n    n = x\n    while n > 0:\n        ones += n & 1\n        n = n >> 1\n    return ones % 2 == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1582,
+   "out": 8380,
+   "reasoning": 8176,
+   "out_bytes": 539
+  },
+  "body": {
+   "in": 1834,
+   "out": 1434,
+   "reasoning": 1194,
+   "out_bytes": 603
+  }
+ },
+ "final": "-- Spec: sum the squares of every element, computing the squares in\n-- parallel. par for returns its results in input order, so the total\n-- is the same at every thread count.\n\nsquare(x: int) -> int =\n  post out >= 0\n  ex square(0) == 0\n  ex square(5) == 25\n  ex square(-3) == 9\n  x * x\n\nsum_squares(xs: List[int]) -> int =\n  post out >= 0\n  ex sum_squares([]) == 0\n  ex sum_squares([4]) == 16\n  ex sum_squares([1, 2, 3]) == 14\n  ex sum_squares([-2, 3]) == 13\n  ex sum_squares([1, 2, 3, 4, 5, 6, 7, 8]) == 204\n  let sqs = par for x in xs\n    square(x)\n  var t = 0\n  for s in sqs\n    t += s\n  t\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1582,
+    "out": 8380,
+    "reasoning": 8176
+   },
+   "out_bytes": 539,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1834,
+    "out": 1434,
+    "reasoning": 1194
+   },
+   "out_bytes": 603,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_sum",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "-- Spec: sum the squares of every element, computing the squares in\n-- parallel. par for returns its results in input order, so the total\n-- is the same at every thread count.\n\nsquare(x: int) -> int =\n  post out >= 0\n  ex square(0) == 0\n  ex square(5) == 25\n  ex square(-3) == 9\n  x * x\n\nsum_squares(xs: List[int]) -> int =\n  post out >= 0\n  ex sum_squares([]) == 0\n  ex sum_squares([4]) == 16\n  ex sum_squares([1, 2, 3]) == 14\n  ex sum_squares([-2, 3]) == 13\n  ex sum_squares([1, 2, 3, 4, 5, 6, 7, 8]) == 204\n  let sqs = par for x in xs\n    square(x)\n  var t = 0\n  for s in sqs\n    t += s\n  t\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

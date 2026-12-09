@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 897,
+   "out": 1097,
+   "reasoning": 842,
+   "out_bytes": 766
+  },
+  "body": {
+   "in": 1195,
+   "out": 602,
+   "reasoning": 318,
+   "out_bytes": 874
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\ndef square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    return x * x\n\n\ndef sum_squares(xs: list[int], workers: int | None = None) -> int:\n    \"\"\"Sum the squares of all elements in xs using a thread pool.\"\"\"\n    with ThreadPoolExecutor(max_workers=workers) as executor:\n        return sum(executor.map(square, xs))\n\n\ndef test_sum_squares_empty() -> None:\n    assert sum_squares([]) == 0\n\n\ndef test_sum_squares_values() -> None:\n    assert sum_squares([4]) == 16\n    assert sum_squares([-3, 0, 2, 5]) == 38\n\n\n@pytest.mark.parametrize(\"workers\", [1, 2, 4, 8, 16])\ndef test_sum_squares_worker_counts(workers: int) -> None:\n    xs = list(range(-50, 51))\n    expected = sum(x * x for x in xs)\n    assert sum_squares(xs, workers=workers) == expected\n    assert ThreadPoolExecutor is not None\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 897,
+    "out": 1097,
+    "reasoning": 842
+   },
+   "out_bytes": 766,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1195,
+    "out": 602,
+    "reasoning": 318
+   },
+   "out_bytes": 874,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_sum",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:google/gemini-4-carbon",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\ndef square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    return x * x\n\n\ndef sum_squares(xs: list[int], workers: int | None = None) -> int:\n    \"\"\"Sum the squares of all elements in xs using a thread pool.\"\"\"\n    with ThreadPoolExecutor(max_workers=workers) as executor:\n        return sum(executor.map(square, xs))\n\n\ndef test_sum_squares_empty() -> None:\n    assert sum_squares([]) == 0\n\n\ndef test_sum_squares_values() -> None:\n    assert sum_squares([4]) == 16\n    assert sum_squares([-3, 0, 2, 5]) == 38\n\n\n@pytest.mark.parametrize(\"workers\", [1, 2, 4, 8, 16])\ndef test_sum_squares_worker_counts(workers: int) -> None:\n    xs = list(range(-50, 51))\n    expected = sum(x * x for x in xs)\n    assert sum_squares(xs, workers=workers) == expected\n    assert ThreadPoolExecutor is not None\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

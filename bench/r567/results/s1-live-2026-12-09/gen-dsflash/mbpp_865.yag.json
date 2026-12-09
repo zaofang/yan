@@ -1,0 +1,95 @@
+{
+ "final": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the list nums repeated n times, built with map.\"\"\"\n    pre n >= 0\n    ex ntimes_list([1, 2], 3) == [1, 2, 1, 2, 1, 2]\n    ex ntimes_list([], 5) == []\n    ex ntimes_list([7], 0) == []\n    out: list[int] = []\n    for chunk in map(lambda _: nums, range(n)):\n        out.extend(chunk)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1864,
+    "out": 104,
+    "reasoning": 0
+   },
+   "out_bytes": 270
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2037,
+    "out": 133,
+    "reasoning": 0
+   },
+   "out_bytes": 375
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/865",
+ "tokens": {
+  "body": {
+   "in": 2037,
+   "out": 133,
+   "reasoning": 0,
+   "out_bytes": 375
+  },
+  "spec": {
+   "in": 1864,
+   "out": 104,
+   "reasoning": 0,
+   "out_bytes": 270
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the list nums repeated n times, built with map.\"\"\"\n    pre n >= 0\n    ex ntimes_list([1, 2], 3) == [1, 2, 1, 2, 1, 2]\n    ex ntimes_list([], 5) == []\n    ex ntimes_list([7], 0) == []\n    out: list[int] = []\n    for chunk in map(lambda _: nums, range(n)):\n        out.extend(chunk)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

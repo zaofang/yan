@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 759,
+   "out": 233,
+   "reasoning": 59,
+   "out_bytes": 496
+  },
+  "body": {
+   "in": 974,
+   "out": 207,
+   "reasoning": 0,
+   "out_bytes": 554
+  }
+ },
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the bitwise complement (~x) of each element in the original order.\"\"\"\n    a, b, c, d, e, f = test_tup\n    return ~a, ~b, ~c, ~d, ~e, ~f\n\n\ndef test_inversion_elements_positive() -> None:\n    assert inversion_elements((1, 4, 2, 8, 3, 7)) == (-2, -5, -3, -9, -4, -8)\n\n\ndef test_inversion_elements_mixed_signs_and_duplicates() -> None:\n    assert inversion_elements((0, -1, -2, 2, -8, 0)) == (-1, 0, 1, -3, 7, -1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 759,
+    "out": 233,
+    "reasoning": 59
+   },
+   "out_bytes": 496,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 974,
+    "out": 207,
+    "reasoning": 0
+   },
+   "out_bytes": 554,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/205",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the bitwise complement (~x) of each element in the original order.\"\"\"\n    a, b, c, d, e, f = test_tup\n    return ~a, ~b, ~c, ~d, ~e, ~f\n\n\ndef test_inversion_elements_positive() -> None:\n    assert inversion_elements((1, 4, 2, 8, 3, 7)) == (-2, -5, -3, -9, -4, -8)\n\n\ndef test_inversion_elements_mixed_signs_and_duplicates() -> None:\n    assert inversion_elements((0, -1, -2, 2, -8, 0)) == (-1, 0, 1, -3, 7, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

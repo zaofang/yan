@@ -1,0 +1,232 @@
+{
+ "final": "STOP: the accepted post line `post xs.len() == old(xs.len())` uses `old`, which does not exist in Yan Agent (E200), so the frozen contract cannot compile; it must be dropped or rewritten, which the spec gate forbids.\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1916,
+    "out": 49,
+    "reasoning": 0
+   },
+   "out_bytes": 149
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpjgn0rfda/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpjgn0rfda/work/task.yag:4:9 task.bump_all: `xs[i] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2041,
+    "out": 66,
+    "reasoning": 0
+   },
+   "out_bytes": 198
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: bump_all. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2262,
+    "out": 67,
+    "reasoning": 0
+   },
+   "out_bytes": 202
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpjgn0rfda/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpjgn0rfda/work/task.yag:4:9 task.bump_all: `xs[i] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E403"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2398,
+    "out": 66,
+    "reasoning": 0
+   },
+   "out_bytes": 198
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "the frozen def line `bump_all(xs: list[int], by: int)` declares `xs` read-only, so in-place element assignment is E403; the task requires `var xs: list[int]` (caller passes `&xs`), which the frozen spec forbids.",
+   "tools": [],
+   "usage": {
+    "in": 2619,
+    "out": 64,
+    "reasoning": 0
+   },
+   "out_bytes": 217
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2864,
+    "out": 61,
+    "reasoning": 0
+   },
+   "out_bytes": 188
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpjgn0rfda/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpjgn0rfda/work/task.yag:3:22 bump_all: `old` cannot find function `old`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3001,
+    "out": 78,
+    "reasoning": 0
+   },
+   "out_bytes": 237
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: bump_all. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 3177,
+    "out": 77,
+    "reasoning": 0
+   },
+   "out_bytes": 232
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the accepted post line `post xs.len() == old(xs.len())` uses `old`, which does not exist in Yan Agent (E200), so the frozen contract cannot compile; it must be dropped or rewritten, which the spec gate forbids.",
+   "tools": [],
+   "usage": {
+    "in": 3323,
+    "out": 56,
+    "reasoning": 0
+   },
+   "out_bytes": 216
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "stopped",
+ "task": "hard/inout_bump",
+ "tokens": {
+  "body": {
+   "in": 18821,
+   "out": 474,
+   "reasoning": 0,
+   "out_bytes": 1500
+  },
+  "spec": {
+   "in": 4780,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 337
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpjgn0rfda/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpjgn0rfda/work/task.yag:4:9 task.bump_all: `xs[i] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "E403",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpjgn0rfda/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E403 /tmp/tmpjgn0rfda/work/task.yag:4:9 task.bump_all: `xs[i] =` `xs` is not mutable | note: Python assigns to a parameter or a `let` name: here it is read-only. Copy it to a new local (`n = x`) and change that, or declare the parameter `var x: T` if the caller should see the change"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpjgn0rfda/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E200 /tmp/tmpjgn0rfda/work/task.yag:3:22 bump_all: `old` cannot find function `old`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def bump_all(xs: list[int], by: int) -> None:\n    \"\"\"Add `by` to every element of `xs` in place, so the caller sees the change.\"\"\"\n    for i in range(xs.len()):\n        xs[i] = xs[i] + by\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E405 ./task.yag:9:14 test_hidden_0: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \nE405 ./task.yag:14:14 test_hidden_1: `&` `xs` is not a `var` parameter; remove `&` | fix: & -> \n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E100 ./task.yag:1:11 `accepted` unexpected `accepted`; expected `=`\nE100 ./task.yag:1:30 unexpected character ```\nE100 ./task.yag:1:61 unexpected character ```\nE100 ./task.yag:1:68 unexpected character ```\nE100 ./task.yag:1:72 unexpected character ```\nE103 ./task.yag:1:154 `;` `;` between statements"
+ }
+}

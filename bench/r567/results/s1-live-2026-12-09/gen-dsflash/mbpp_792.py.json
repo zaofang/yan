@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 142,
+   "reasoning": 0,
+   "out_bytes": 488
+  },
+  "body": {
+   "in": 939,
+   "out": 145,
+   "reasoning": 0,
+   "out_bytes": 507
+  }
+ },
+ "final": "import pytest\n\n\ndef count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Return the number of list elements contained in input_list.\"\"\"\n    return len(input_list)\n\n\ndef test_count_list_empty() -> None:\n    assert count_list([]) == 0\n\n\ndef test_count_list_single() -> None:\n    assert count_list([[]]) == 1\n\n\ndef test_count_list_multiple() -> None:\n    assert count_list([[1, 2], [], [3]]) == 3\n\n\ndef test_count_list_with_values() -> None:\n    assert count_list([[1], [2, 3], [4, 5, 6]]) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 142,
+    "reasoning": 0
+   },
+   "out_bytes": 488,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 939,
+    "out": 145,
+    "reasoning": 0
+   },
+   "out_bytes": 507,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/792",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Return the number of list elements contained in input_list.\"\"\"\n    return len(input_list)\n\n\ndef test_count_list_empty() -> None:\n    assert count_list([]) == 0\n\n\ndef test_count_list_single() -> None:\n    assert count_list([[]]) == 1\n\n\ndef test_count_list_multiple() -> None:\n    assert count_list([[1, 2], [], [3]]) == 3\n\n\ndef test_count_list_with_values() -> None:\n    assert count_list([[1], [2, 3], [4, 5, 6]]) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

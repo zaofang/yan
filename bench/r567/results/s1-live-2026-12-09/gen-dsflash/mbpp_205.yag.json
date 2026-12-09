@@ -1,0 +1,161 @@
+{
+ "final": "def inversion_elements(\n    test_tup: tuple[int, int, int, int, int, int],\n) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the elements of test_tup whose positions form inversions.\n\n    An element at index j is included when some earlier element at index i < j\n    satisfies test_tup[i] > test_tup[j]. The result is padded with zeros to\n    keep the fixed tuple type.\n    \"\"\"\n    ex inversion_elements((1, 2, 3, 4, 5, 6)) == (0, 0, 0, 0, 0, 0)\n    ex inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1, 0)\n    ex inversion_elements((1, 3, 2, 4, 6, 5)) == (2, 5, 0, 0, 0, 0)\n    xs = [test_tup[0], test_tup[1], test_tup[2], test_tup[3], test_tup[4], test_tup[5]]\n    found: list[int] = []\n    for j in range(6):\n        for i in range(j):\n            if xs[i] > xs[j]:\n                found.append(xs[j])\n                break\n    out: list[int] = []\n    for v in found:\n        out.append(v)\n    while out.len() < 6:\n        out.append(0)\n    return (out[0], out[1], out[2], out[3], out[4], out[5])\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmprc7wnp2u/work/task.yag:7:8 inversion_elements: `assert inversion_elements((1, 2, 3, 4, 5, 6)) == ()` cannot compare `tuple[int, int, int, int, int, int]` with `tuple[]` | in `ex` of `inversion_elements`\n#2 E201 /tmp/tmprc7wnp2u/work/task.yag:8:8 inversion_elements: `assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1)` cannot compare `tuple[int, int, int, int, int, int]` with `tuple[int, int, int, int, int]` | in `ex` of `inversion_elements`\n#3 E201 /tmp/tmprc7wnp2u/work/task.yag:9:8 inversion_elements: `assert inversion_elements((1, 3, 2, 4, 6, 5)) == (2, 5)` cannot compare `tuple[int, int, int, int, int, int]` with `tuple[int, int]` | in `ex` of `inversion_elements`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E201",
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1886,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 502
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2386,
+    "out": 232,
+    "reasoning": 0
+   },
+   "out_bytes": 599
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmprc7wnp2u/work/task.yag:1:1 the patch introduces 4 error(s)\n#2 E200 /tmp/tmprc7wnp2u/work/task.yag:14:20 inversion_elements: `test_tup.len` no function `len` takes a `tuple[int, int, int, int, int, int]` first\n#3 E201 /tmp/tmprc7wnp2u/work/task.yag:16:25 inversion_elements: `if test_tup[i] > test_tup` a `tuple[int, int, int, int, int, int]` is indexed by a literal below 6\n#4 E201 /tmp/tmprc7wnp2u/work/task.yag:16:39 inversion_elements: `[j]:` a `tuple[int, int, int, int, int, int]` is indexed by a literal below 6\n#5 E201 /tmp/tmprc7wnp2u/work/task.yag:17:39 inversion_elements: `(test_tup[j])` a `tuple[int, int, int, int, int, int]` is indexed by a literal below 6",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E200",
+      "E201",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2687,
+    "out": 341,
+    "reasoning": 0
+   },
+   "out_bytes": 959
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3325,
+    "out": 373,
+    "reasoning": 0
+   },
+   "out_bytes": 1016
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/205",
+ "tokens": {
+  "body": {
+   "in": 6012,
+   "out": 714,
+   "reasoning": 0,
+   "out_bytes": 1975
+  },
+  "spec": {
+   "in": 4272,
+   "out": 417,
+   "reasoning": 0,
+   "out_bytes": 1101
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201"
+   ],
+   "report": "#1 E201 /tmp/tmprc7wnp2u/work/task.yag:7:8 inversion_elements: `assert inversion_elements((1, 2, 3, 4, 5, 6)) == ()` cannot compare `tuple[int, int, int, int, int, int]` with `tuple[]` | in `ex` of `inversion_elements`\n#2 E201 /tmp/tmprc7wnp2u/work/task.yag:8:8 inversion_elements: `assert inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1)` cannot compare `tuple[int, int, int, int, int, int]"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E200",
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmprc7wnp2u/work/task.yag:1:1 the patch introduces 4 error(s)\n#2 E200 /tmp/tmprc7wnp2u/work/task.yag:14:20 inversion_elements: `test_tup.len` no function `len` takes a `tuple[int, int, int, int, int, int]` first\n#3 E201 /tmp/tmprc7wnp2u/work/task.yag:16:25 inversion_elements: `if test_tup[i] > test_tup` a `tuple[int, int, int, int, int, int]` is indexed by a literal below 6\n#4 E201 /t"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def inversion_elements(test_tup: tuple[int, int, int, int, int, int]) -> tuple[int, int, int, int, int, int]:\n    \"\"\"Return the elements of test_tup whose positions form inversions.\n\n    An element at index j is included when some earlier element at index i < j\n    satisfies test_tup[i] > test_tup[j]. The result is padded with zeros to\n    keep the fixed tuple type.\n    \"\"\"\n    ex inversion_elements((1, 2, 3, 4, 5, 6)) == (0, 0, 0, 0, 0, 0)\n    ex inversion_elements((6, 5, 4, 3, 2, 1)) == (5, 4, 3, 2, 1, 0)\n    ex inversion_elements((1, 3, 2, 4, 6, 5)) == (2, 5, 0, 0, 0, 0)\n    found: list[int] = []\n    for j in range(test_tup.len()):\n        for i in range(j):\n            if test_tup[i] > test_tup[j]:\n                found.append(test_tup[j])\n                break\n    out: list[int] = []\n    for v in found:\n        out.append(v)\n    while out.len() < 6:\n        out.append(0)\n    return (out[0], out[1], out[2], out[3], out[4], out[5])\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:12:20 inversion_elements: `test_tup.len` no function `len` takes a `tuple[int, int, int, int, int, int]` first\nE201 ./task.yag:14:25 inversion_elements: `i` a `tuple[int, int, int, int, int, int]` is indexed by a literal below 6\nE201 ./task.yag:14:39 inversion_elements: `j` a `tuple["
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 772,
+   "out": 289,
+   "reasoning": 0,
+   "out_bytes": 1071
+  },
+  "body": {
+   "in": 1119,
+   "out": 316,
+   "reasoning": 0,
+   "out_bytes": 1170
+  }
+ },
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Find the first occurrence of pattern in text.\n\n    Returns a tuple containing the starting index and the length of the\n    matched pattern. Returns (-1, 0) if the pattern is not found.\n    \"\"\"\n    index = text.find(pattern)\n    if index == -1:\n        return (-1, 0)\n    return (index, len(pattern))\n\n\ndef test_search_literal_found() -> None:\n    assert search_literal(\"world\", \"hello world\") == (6, 5)\n\n\ndef test_search_literal_at_start() -> None:\n    assert search_literal(\"hello\", \"hello world\") == (0, 5)\n\n\ndef test_search_literal_not_found() -> None:\n    assert search_literal(\"missing\", \"hello world\") == (-1, 0)\n\n\ndef test_search_literal_empty_pattern() -> None:\n    assert search_literal(\"\", \"hello\") == (0, 0)\n\n\ndef test_search_literal_empty_text() -> None:\n    assert search_literal(\"hello\", \"\") == (-1, 0)\n\n\ndef test_search_literal_special_characters() -> None:\n    assert search_literal(\"a.b\", \"xa.by\") == (1, 3)\n    assert search_literal(\"a.b\", \"aXb\") == (-1, 0)\n\n\ndef test_search_literal_multiple_occurrences() -> None:\n    assert search_literal(\"ab\", \"abxxab\") == (0, 2)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 772,
+    "out": 289,
+    "reasoning": 0
+   },
+   "out_bytes": 1071,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1119,
+    "out": 316,
+    "reasoning": 0
+   },
+   "out_bytes": 1170,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/534",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Find the first occurrence of pattern in text.\n\n    Returns a tuple containing the starting index and the length of the\n    matched pattern. Returns (-1, 0) if the pattern is not found.\n    \"\"\"\n    index = text.find(pattern)\n    if index == -1:\n        return (-1, 0)\n    return (index, len(pattern))\n\n\ndef test_search_literal_found() -> None:\n    assert search_literal(\"world\", \"hello world\") == (6, 5)\n\n\ndef test_search_literal_at_start() -> None:\n    assert search_literal(\"hello\", \"hello world\") == (0, 5)\n\n\ndef test_search_literal_not_found() -> None:\n    assert search_literal(\"missing\", \"hello world\") == (-1, 0)\n\n\ndef test_search_literal_empty_pattern() -> None:\n    assert search_literal(\"\", \"hello\") == (0, 0)\n\n\ndef test_search_literal_empty_text() -> None:\n    assert search_literal(\"hello\", \"\") == (-1, 0)\n\n\ndef test_search_literal_special_characters() -> None:\n    assert search_literal(\"a.b\", \"xa.by\") == (1, 3)\n    assert search_literal(\"a.b\", \"aXb\") == (-1, 0)\n\n\ndef test_search_literal_multiple_occurrences() -> None:\n    assert search_literal(\"ab\", \"abxxab\") == (0, 2)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

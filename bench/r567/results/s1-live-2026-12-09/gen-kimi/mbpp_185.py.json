@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 766,
+   "out": 245,
+   "reasoning": 0,
+   "out_bytes": 619
+  },
+  "body": {
+   "in": 1069,
+   "out": 297,
+   "reasoning": 0,
+   "out_bytes": 746
+  }
+ },
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus of the parabola y = ax^2 + bx + c.\n\n    The focus is (-b / (2a), c - (b^2 - 1) / (4a)).\n    Raises ValueError when a is zero.\n    \"\"\"\n    if a == 0:\n        raise ValueError(\"a must be non-zero\")\n    x = -b / (2 * a)\n    y = c - (b * b - 1) / (4 * a)\n    return (x, y)\n\n\ndef test_parabola_focus() -> None:\n    assert parabola_focus(1, 0, 0) == (0.0, 0.25)\n    assert parabola_focus(2, 4, 1) == (-1.0, -0.875)\n    assert parabola_focus(-1, 2, 3) == (1.0, 3.75)\n    assert parabola_focus(1, 0, 5) == (0.0, 5.25)\n\n\ndef test_parabola_focus_zero_a() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        parabola_focus(0, 1, 2)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 766,
+    "out": 245,
+    "reasoning": 0
+   },
+   "out_bytes": 619,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1069,
+    "out": 297,
+    "reasoning": 0
+   },
+   "out_bytes": 746,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/185",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Return the focus of the parabola y = ax^2 + bx + c.\n\n    The focus is (-b / (2a), c - (b^2 - 1) / (4a)).\n    Raises ValueError when a is zero.\n    \"\"\"\n    if a == 0:\n        raise ValueError(\"a must be non-zero\")\n    x = -b / (2 * a)\n    y = c - (b * b - 1) / (4 * a)\n    return (x, y)\n\n\ndef test_parabola_focus() -> None:\n    assert parabola_focus(1, 0, 0) == (0.0, 0.25)\n    assert parabola_focus(2, 4, 1) == (-1.0, -0.875)\n    assert parabola_focus(-1, 2, 3) == (1.0, 3.75)\n    assert parabola_focus(1, 0, 5) == (0.0, 5.25)\n\n\ndef test_parabola_focus_zero_a() -> None:\n    import pytest\n\n    with pytest.raises(ValueError):\n        parabola_focus(0, 1, 2)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

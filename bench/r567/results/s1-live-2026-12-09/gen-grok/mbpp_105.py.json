@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2011,
+   "out": 1015,
+   "reasoning": 904,
+   "out_bytes": 357
+  },
+  "body": {
+   "in": 2167,
+   "out": 437,
+   "reasoning": 322,
+   "out_bytes": 376
+  }
+ },
+ "final": "def count(lst: list[bool]) -> int:\n    \"\"\"Return how many values in lst are True.\"\"\"\n    return lst.count(True)\n\n\ndef test_count() -> None:\n    assert count([]) == 0\n    assert count([False]) == 0\n    assert count([True]) == 1\n    assert count([False, False]) == 0\n    assert count([True, True, True]) == 3\n    assert count([True, False, True, False, True]) == 3\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2011,
+    "out": 1015,
+    "reasoning": 904
+   },
+   "out_bytes": 357,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2167,
+    "out": 437,
+    "reasoning": 322
+   },
+   "out_bytes": 376,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/105",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(lst: list[bool]) -> int:\n    \"\"\"Return how many values in lst are True.\"\"\"\n    return lst.count(True)\n\n\ndef test_count() -> None:\n    assert count([]) == 0\n    assert count([False]) == 0\n    assert count([True]) == 1\n    assert count([False, False]) == 0\n    assert count([True, True, True]) == 3\n    assert count([True, False, True, False, True]) == 3\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

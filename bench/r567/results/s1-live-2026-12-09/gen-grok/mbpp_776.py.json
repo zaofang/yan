@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2018,
+   "out": 7588,
+   "reasoning": 7283,
+   "out_bytes": 943
+  },
+  "body": {
+   "in": 2368,
+   "out": 1843,
+   "reasoning": 1439,
+   "out_bytes": 1251
+  }
+ },
+ "final": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count interior non-vowels that have at least one vowel neighbor.\n\n    Vowels are aeiou, case-insensitive. The first and last characters are\n    never counted. A character counts when it is not a vowel and at least\n    one immediate neighbor is a vowel. y is not a vowel.\n    \"\"\"\n    vowels = frozenset(\"aeiou\")\n    count = 0\n    for i in range(1, len(test_str) - 1):\n        if test_str[i].lower() in vowels:\n            continue\n        left = test_str[i - 1].lower()\n        right = test_str[i + 1].lower()\n        if left in vowels or right in vowels:\n            count += 1\n    return count\n\n\ndef test_count_vowels() -> None:\n    assert count_vowels(\"geeksforgeeks\") == 5\n    assert count_vowels(\"bestinstack\") == 5\n    assert count_vowels(\"hello\") == 2\n    assert count_vowels(\"python\") == 1\n    assert count_vowels(\"aba\") == 1\n    assert count_vowels(\"AbA\") == 1\n    assert count_vowels(\"a1a\") == 1\n    assert count_vowels(\"ayb\") == 1\n\n\ndef test_count_vowels_edges() -> None:\n    assert count_vowels(\"\") == 0\n    assert count_vowels(\"a\") == 0\n    assert count_vowels(\"ab\") == 0\n    assert count_vowels(\"aei\") == 0\n    assert count_vowels(\"bbb\") == 0\n    assert count_vowels(\"ba\") == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2018,
+    "out": 7588,
+    "reasoning": 7283
+   },
+   "out_bytes": 943,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2368,
+    "out": 1843,
+    "reasoning": 1439
+   },
+   "out_bytes": 1251,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/776",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_vowels(test_str: str) -> int:\n    \"\"\"Count interior non-vowels that have at least one vowel neighbor.\n\n    Vowels are aeiou, case-insensitive. The first and last characters are\n    never counted. A character counts when it is not a vowel and at least\n    one immediate neighbor is a vowel. y is not a vowel.\n    \"\"\"\n    vowels = frozenset(\"aeiou\")\n    count = 0\n    for i in range(1, len(test_str) - 1):\n        if test_str[i].lower() in vowels:\n            continue\n        left = test_str[i - 1].lower()\n        right = test_str[i + 1].lower()\n        if left in vowels or right in vowels:\n            count += 1\n    return count\n\n\ndef test_count_vowels() -> None:\n    assert count_vowels(\"geeksforgeeks\") == 5\n    assert count_vowels(\"bestinstack\") == 5\n    assert count_vowels(\"hello\") == 2\n    assert count_vowels(\"python\") == 1\n    assert count_vowels(\"aba\") == 1\n    assert count_vowels(\"AbA\") == 1\n    assert count_vowels(\"a1a\") == 1\n    assert count_vowels(\"ayb\") == 1\n\n\ndef test_count_vowels_edges() -> None:\n    assert count_vowels(\"\") == 0\n    assert count_vowels(\"a\") == 0\n    assert count_vowels(\"ab\") == 0\n    assert count_vowels(\"aei\") == 0\n    assert count_vowels(\"bbb\") == 0\n    assert count_vowels(\"ba\") == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

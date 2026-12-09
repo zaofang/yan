@@ -1,0 +1,84 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 1554,
+   "out": 42,
+   "reasoning": 0,
+   "out_bytes": 97
+  },
+  "body": {
+   "in": 3465,
+   "out": 104,
+   "reasoning": 0,
+   "out_bytes": 248
+  }
+ },
+ "final": "shout(xs: List[str]) uses io =\n  pre xs.len() >= 0\n  ex shout([\"a\", \"b\"]) == ()\n  for s in xs\n    io.print(s.upper())\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1554,
+    "out": 42,
+    "reasoning": 0
+   },
+   "out_bytes": 97,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1663,
+    "out": 51,
+    "reasoning": 0
+   },
+   "out_bytes": 121,
+   "ok": false,
+   "report": "E201 ./task.yn:3:6 shout: `shout([\"a\", \"b\"])` expected `bool`, found `()` | in `ex` of `shout`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1802,
+    "out": 53,
+    "reasoning": 0
+   },
+   "out_bytes": 127,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "shout(xs: List[str]) uses io =\n  pre xs.len() >= 0\n  ex shout([\"a\", \"b\"])\n  for s in xs\n    io.print(s.upper())\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E201 ./task.yn:3:6 shout: `shout([\"a\", \"b\"])` expected `bool`, found `()` | in `ex` of `shout`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

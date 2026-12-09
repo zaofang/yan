@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 107,
+   "reasoning": 0,
+   "out_bytes": 359
+  },
+  "body": {
+   "in": 895,
+   "out": 169,
+   "reasoning": 0,
+   "out_bytes": 628
+  }
+ },
+ "final": "def remove_spaces(text: str) -> str:\n    \"\"\"Collapse runs of spaces into a single space.\"\"\"\n    out: list[str] = []\n    prev_space = False\n    for ch in text:\n        if ch == \" \":\n            if not prev_space:\n                out.append(ch)\n            prev_space = True\n        else:\n            out.append(ch)\n            prev_space = False\n    return \"\".join(out)\n\n\ndef test_remove_spaces() -> None:\n    assert remove_spaces(\"a  b   c\") == \"a b c\"\n    assert remove_spaces(\"hello\") == \"hello\"\n    assert remove_spaces(\"\") == \"\"\n    assert remove_spaces(\"   \") == \" \"\n    assert remove_spaces(\"a\\tb\") == \"a\\tb\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 359,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 895,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 628,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/892",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def remove_spaces(text: str) -> str:\n    \"\"\"Collapse runs of spaces into a single space.\"\"\"\n    out: list[str] = []\n    prev_space = False\n    for ch in text:\n        if ch == \" \":\n            if not prev_space:\n                out.append(ch)\n            prev_space = True\n        else:\n            out.append(ch)\n            prev_space = False\n    return \"\".join(out)\n\n\ndef test_remove_spaces() -> None:\n    assert remove_spaces(\"a  b   c\") == \"a b c\"\n    assert remove_spaces(\"hello\") == \"hello\"\n    assert remove_spaces(\"\") == \"\"\n    assert remove_spaces(\"   \") == \" \"\n    assert remove_spaces(\"a\\tb\") == \"a\\tb\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

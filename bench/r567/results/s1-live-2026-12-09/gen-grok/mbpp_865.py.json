@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2020,
+   "out": 2057,
+   "reasoning": 1862,
+   "out_bytes": 426
+  },
+  "body": {
+   "in": 2260,
+   "out": 922,
+   "reasoning": 714,
+   "out_bytes": 462
+  }
+ },
+ "final": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return each element of nums multiplied by n.\"\"\"\n    return list(map(lambda x: x * n, nums))\n\n\ndef test_ntimes_list() -> None:\n    assert ntimes_list([1, 2, 3, 4, 5, 6, 7], 3) == [3, 6, 9, 12, 15, 18, 21]\n    assert ntimes_list([1, 2, 3], 1) == [1, 2, 3]\n    assert ntimes_list([], 5) == []\n    assert ntimes_list([0, -2, 4], 2) == [0, -4, 8]\n    assert ntimes_list([2, -1], 0) == [0, 0]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2020,
+    "out": 2057,
+    "reasoning": 1862
+   },
+   "out_bytes": 426,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2260,
+    "out": 922,
+    "reasoning": 714
+   },
+   "out_bytes": 462,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/865",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return each element of nums multiplied by n.\"\"\"\n    return list(map(lambda x: x * n, nums))\n\n\ndef test_ntimes_list() -> None:\n    assert ntimes_list([1, 2, 3, 4, 5, 6, 7], 3) == [3, 6, 9, 12, 15, 18, 21]\n    assert ntimes_list([1, 2, 3], 1) == [1, 2, 3]\n    assert ntimes_list([], 5) == []\n    assert ntimes_list([0, -2, 4], 2) == [0, -4, 8]\n    assert ntimes_list([2, -1], 0) == [0, 0]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

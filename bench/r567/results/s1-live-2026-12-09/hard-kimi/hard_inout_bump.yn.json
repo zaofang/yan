@@ -1,0 +1,126 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 3230,
+   "out": 87,
+   "reasoning": 0,
+   "out_bytes": 178
+  },
+  "body": {
+   "in": 8309,
+   "out": 293,
+   "reasoning": 0,
+   "out_bytes": 597
+  }
+ },
+ "final": "bump_all(var xs: List[int], by: int) =\n  ex xs.len() >= 0\n  for var x in xs\n    x += by\n\ntest_bump_all() =\n  var xs = [1, 2, 3]\n  bump_all(&xs, 4)\n  assert xs == [5, 6, 7]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1562,
+    "out": 43,
+    "reasoning": 0
+   },
+   "out_bytes": 88,
+   "ok": false,
+   "report": "E100 task.yn:1:37 `end of line` unexpected token; expected `=`",
+   "codes": [
+    "E100"
+   ]
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1668,
+    "out": 44,
+    "reasoning": 0
+   },
+   "out_bytes": 90,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1779,
+    "out": 53,
+    "reasoning": 0
+   },
+   "out_bytes": 106,
+   "ok": false,
+   "report": "E201 ./task.yn:2:6 bump_all: `bump_all([1, 2, 3], 4)` expected `bool`, found `()` | in `ex` of `bump_all`\nE404 ./task.yn:2:6 bump_all: `[1, 2, 3]` `xs` is a `var` parameter; pass `&place` | in `ex` of `bump_all` | fix: [1, 2, 3] -> &[1, 2, 3]\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1998,
+    "out": 56,
+    "reasoning": 0
+   },
+   "out_bytes": 113,
+   "ok": false,
+   "report": "E403 ./task.yn:2:6 bump_all: `&[1, 2, 3]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `bump_all`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 2163,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 197,
+   "ok": false,
+   "report": "E403 ./task.yn:2:6 bump_all: `&[1, 2, 3]` this call changes its receiver, but the receiver is a temporary that is dropped after the call; bind it to a local first | in `ex` of `bump_all`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 2369,
+    "out": 87,
+    "reasoning": 0
+   },
+   "out_bytes": 181,
+   "ok": false,
+   "report": "E200 ./task.yn:2:6 bump_all: `xs` cannot find `xs` | in `ex` of `bump_all`\n0 of 0 tests passed",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/inout_bump",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "bump_all(var xs: List[int], by: int) =\n  ex bump_all([1, 2, 3], 4)\n  for var x in xs\n    x += by\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E201 ./task.yn:2:6 bump_all: `bump_all([1, 2, 3], 4)` expected `bool`, found `()` | in `ex` of `bump_all`\nE404 ./task.yn:2:6 bump_all: `[1, 2, 3]` `xs` is a `var` parameter; pass `&place` | in `ex` of `bump_all` | fix: [1, 2, 3] -> &[1, 2, 3]\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E200 ./task.yn:2:6 bump_all: `xs` cannot find `xs` | in `ex` of `bump_all`\n0 of 0 tests passed"
+ }
+}

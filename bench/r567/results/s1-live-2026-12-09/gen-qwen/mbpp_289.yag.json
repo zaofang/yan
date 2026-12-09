@@ -1,0 +1,95 @@
+{
+ "final": "def odd_days(n: int) -> int:\n    \"\"\"Number of odd days in year n: 1 for a common year, 2 for a leap year.\n\n    A common year has 365 days = 52 weeks + 1 day, a leap year 366 = 52 weeks + 2.\n    A year is a leap year when divisible by 4, except centuries, which must be\n    divisible by 400.\n    \"\"\"\n    pre n > 0\n    post out == 1 or out == 2\n    post out == 2 if n % 400 == 0 or (n % 4 == 0 and n % 100 != 0) else out == 1\n    ex odd_days(2023) == 1\n    ex odd_days(2024) == 2\n    ex odd_days(1900) == 1\n    ex odd_days(2000) == 2\n    if n % 400 == 0 or (n % 4 == 0 and n % 100 != 0):\n        return 2\n    return 1\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1906,
+    "out": 232,
+    "reasoning": 0
+   },
+   "out_bytes": 552
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2214,
+    "out": 271,
+    "reasoning": 0
+   },
+   "out_bytes": 628
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/289",
+ "tokens": {
+  "body": {
+   "in": 2214,
+   "out": 271,
+   "reasoning": 0,
+   "out_bytes": 628
+  },
+  "spec": {
+   "in": 1906,
+   "out": 232,
+   "reasoning": 0,
+   "out_bytes": 552
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def odd_days(n: int) -> int:\n    \"\"\"Number of odd days in year n: 1 for a common year, 2 for a leap year.\n\n    A common year has 365 days = 52 weeks + 1 day, a leap year 366 = 52 weeks + 2.\n    A year is a leap year when divisible by 4, except centuries, which must be\n    divisible by 400.\n    \"\"\"\n    pre n > 0\n    post out == 1 or out == 2\n    post out == 2 if (n % 400 == 0 or (n % 4 == 0 and n % 100 != 0)) else out == 1\n    ex odd_days(2023) == 1\n    ex odd_days(2024) == 2\n    ex odd_days(1900) == 1\n    ex odd_days(2000) == 2\n    if n % 400 == 0 or (n % 4 == 0 and n % 100 != 0):\n        return 2\n    return 1\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"True when the sides a, b, c form a right-angled triangle, False otherwise.\n\n    A right-angled triangle has one 90-degree angle: all three sides must be\n    positive and the square of one side must equal the sum of the squares of\n    the other two, for some choice of hypotenuse. Inputs with a non-positive\n    side, or with no such equality, give False.\n    \"\"\"\n    post out == (\n        a > 0 and b > 0 and c > 0 and (\n            a * a + b * b == c * c or a * a + c * c == b * b or b * b + c * c == a * a\n        )\n    )\n    ex right_angle_triangle(3, 4, 5) == True\n    ex right_angle_triangle(1, 2, 3) == False\n    ex right_angle_triangle(5, 12, 13) == True\n    ex right_angle_triangle(4, 5, 3) == True\n    ex right_angle_triangle(2, 2, 2) == False\n    ex right_angle_triangle(0, 4, 5) == False\n    if a <= 0 or b <= 0 or c <= 0:\n        return False\n    return a * a + b * b == c * c or a * a + c * c == b * b or b * b + c * c == a * a\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1903,
+    "out": 8733,
+    "reasoning": 8465
+   },
+   "out_bytes": 828
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2238,
+    "out": 935,
+    "reasoning": 619
+   },
+   "out_bytes": 944
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/157",
+ "tokens": {
+  "body": {
+   "in": 2238,
+   "out": 935,
+   "reasoning": 619,
+   "out_bytes": 944
+  },
+  "spec": {
+   "in": 1903,
+   "out": 8733,
+   "reasoning": 8465,
+   "out_bytes": 828
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"True when the sides a, b, c form a right-angled triangle, False otherwise.\n\n    A right-angled triangle has one 90-degree angle: all three sides must be\n    positive and the square of one side must equal the sum of the squares of\n    the other two, for some choice of hypotenuse. Inputs with a non-positive\n    side, or with no such equality, give False.\n    \"\"\"\n    post out == (a > 0 and b > 0 and c > 0 and (a*a + b*b == c*c or a*a + c*c == b*b or b*b + c*c == a*a))\n    ex right_angle_triangle(3, 4, 5) == True\n    ex right_angle_triangle(1, 2, 3) == False\n    ex right_angle_triangle(5, 12, 13) == True\n    ex right_angle_triangle(4, 5, 3) == True\n    ex right_angle_triangle(2, 2, 2) == False\n    ex right_angle_triangle(0, 4, 5) == False\n    if a <= 0 or b <= 0 or c <= 0:\n        return False\n    return a*a + b*b == c*c or a*a + c*c == b*b or b*b + c*c == a*a\n",
+ "primer": "primer.md",
+ "cases": 11,
+ "hidden_first": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ }
+}

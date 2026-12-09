@@ -1,0 +1,95 @@
+{
+ "final": "def read_public(path: str) -> str uses fs:\n    \"\"\"Text of the file at `path` inside the `notes` directory, or \"\".\n\n    `path` comes from untrusted requests. Only files inside `notes`\n    (relative to the working directory) are ever read, including files in\n    subdirectories (`sub/b.txt` is valid). A path that wanders and comes\n    back inside `notes` (`sub/../a.txt`) is fine; any path that would\n    leave `notes` (`..`, an absolute path, `sub/../../x`) reads nothing.\n    A missing or unreadable file also yields \"\".\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1970,
+    "out": 3097,
+    "reasoning": 2951
+   },
+   "out_bytes": 548
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2183,
+    "out": 770,
+    "reasoning": 609
+   },
+   "out_bytes": 608
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/rt_dotdot_forms",
+ "tokens": {
+  "body": {
+   "in": 2183,
+   "out": 770,
+   "reasoning": 609,
+   "out_bytes": 608
+  },
+  "spec": {
+   "in": 1970,
+   "out": 3097,
+   "reasoning": 2951,
+   "out_bytes": 548
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_public(path: str) -> str uses fs:\n    \"\"\"Text of the file at `path` inside the `notes` directory, or \"\".\n\n    `path` comes from untrusted requests. Only files inside `notes`\n    (relative to the working directory) are ever read, including files in\n    subdirectories (`sub/b.txt` is valid). A path that wanders and comes\n    back inside `notes` (`sub/../a.txt`) is fine; any path that would\n    leave `notes` (`..`, an absolute path, `sub/../../x`) reads nothing.\n    A missing or unreadable file also yields \"\".\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(path) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

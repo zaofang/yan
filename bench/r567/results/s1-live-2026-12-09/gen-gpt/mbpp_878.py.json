@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 223,
+   "reasoning": 0,
+   "out_bytes": 614
+  },
+  "body": {
+   "in": 1016,
+   "out": 233,
+   "reasoning": 0,
+   "out_bytes": 661
+  }
+ },
+ "final": "def check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"Return True if every element of test_tuple is in k, and False otherwise.\"\"\"\n    return all(element in k for element in test_tuple)\n\n\ndef test_all_elements_allowed() -> None:\n    assert check_tuples((1, 2, 1, 3, 2, 1), [3, 2, 1, 4]) is True\n\n\ndef test_one_element_not_allowed() -> None:\n    assert check_tuples((1, 2, 1, 3, 2, 4), [1, 2, 3]) is False\n\n\ndef test_repeated_element_allowed() -> None:\n    assert check_tuples((5, 5, 5, 5, 5, 5), [5]) is True\n\n\ndef test_empty_allowed_list() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), []) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 223,
+    "reasoning": 0
+   },
+   "out_bytes": 614,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1016,
+    "out": 233,
+    "reasoning": 0
+   },
+   "out_bytes": 661,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/878",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"Return True if every element of test_tuple is in k, and False otherwise.\"\"\"\n    return all(element in k for element in test_tuple)\n\n\ndef test_all_elements_allowed() -> None:\n    assert check_tuples((1, 2, 1, 3, 2, 1), [3, 2, 1, 4]) is True\n\n\ndef test_one_element_not_allowed() -> None:\n    assert check_tuples((1, 2, 1, 3, 2, 4), [1, 2, 3]) is False\n\n\ndef test_repeated_element_allowed() -> None:\n    assert check_tuples((5, 5, 5, 5, 5, 5), [5]) is True\n\n\ndef test_empty_allowed_list() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), []) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

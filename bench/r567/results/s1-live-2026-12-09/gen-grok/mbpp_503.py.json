@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 2284,
+   "reasoning": 2112,
+   "out_bytes": 451
+  },
+  "body": {
+   "in": 2232,
+   "out": 595,
+   "reasoning": 382,
+   "out_bytes": 558
+  }
+ },
+ "final": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Sums of each pair of consecutive elements.\"\"\"\n    out: list[int] = []\n    for i in range(1, len(nums)):\n        out.append(nums[i] + nums[i - 1])\n    return out\n\n\ndef test_add_consecutive_nums() -> None:\n    assert add_consecutive_nums([1, 1, 3, 4, 4, 5, 6, 7]) == [2, 4, 7, 8, 9, 11, 13]\n    assert add_consecutive_nums([1, 2, 3]) == [3, 5]\n    assert add_consecutive_nums([]) == []\n    assert add_consecutive_nums([9]) == []\n    assert add_consecutive_nums([-1, 4, -2]) == [3, 2]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 2284,
+    "reasoning": 2112
+   },
+   "out_bytes": 451,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2232,
+    "out": 595,
+    "reasoning": 382
+   },
+   "out_bytes": 558,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/503",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Sums of each pair of consecutive elements.\"\"\"\n    out: list[int] = []\n    for i in range(1, len(nums)):\n        out.append(nums[i] + nums[i - 1])\n    return out\n\n\ndef test_add_consecutive_nums() -> None:\n    assert add_consecutive_nums([1, 1, 3, 4, 4, 5, 6, 7]) == [2, 4, 7, 8, 9, 11, 13]\n    assert add_consecutive_nums([1, 2, 3]) == [3, 5]\n    assert add_consecutive_nums([]) == []\n    assert add_consecutive_nums([9]) == []\n    assert add_consecutive_nums([-1, 4, -2]) == [3, 2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

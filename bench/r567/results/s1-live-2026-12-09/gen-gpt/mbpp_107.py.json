@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 736,
+   "out": 381,
+   "reasoning": 100,
+   "out_bytes": 884
+  },
+  "body": {
+   "in": 1058,
+   "out": 605,
+   "reasoning": 103,
+   "out_bytes": 1721
+  }
+ },
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] with at least one hexadecimal digit A\u2013F.\n\n    Ignore the sign for negative integers. Return zero if l > r.\n    \"\"\"\n    def count_through(n: int) -> int:\n        \"\"\"Count qualifying nonnegative integers at most n.\"\"\"\n        if n < 0:\n            return 0\n\n        # With leading zeros, each digit-only suffix has 10 choices per place.\n        # `bounded` counts those suffixes at most the processed suffix of n.\n        bounded = 1\n        suffix_choices = 1\n        remaining = n\n        while remaining:\n            remaining, digit = divmod(remaining, 16)\n            smaller = min(digit, 10) * suffix_choices\n            bounded = smaller + (bounded if digit < 10 else 0)\n            suffix_choices *= 10\n        return n + 1 - bounded\n\n    if l > r:\n        return 0\n    if r < 0:\n        return count_through(-l) - count_through(-r - 1)\n    if l < 0:\n        return count_through(-l) + count_through(r)\n    return count_through(r) - count_through(l - 1)\n\n\ndef test_decimal_digits_only() -> None:\n    assert count_hexadecimal(0, 9) == 0\n    assert count_hexadecimal(0x10, 0x19) == 0\n\n\ndef test_letter_digits_at_endpoints() -> None:\n    assert count_hexadecimal(9, 10) == 1\n    assert count_hexadecimal(10, 15) == 6\n    assert count_hexadecimal(15, 16) == 1\n\n\ndef test_letter_in_any_position_counts_once() -> None:\n    assert count_hexadecimal(0xA0, 0xAF) == 16\n    assert count_hexadecimal(0x1B0, 0x1B0) == 1\n\n\ndef test_negative_numbers_ignore_sign() -> None:\n    assert count_hexadecimal(-16, -10) == 6\n    assert count_hexadecimal(-10, 10) == 2\n\n\ndef test_empty_range() -> None:\n    assert count_hexadecimal(15, 10) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 736,
+    "out": 381,
+    "reasoning": 100
+   },
+   "out_bytes": 884,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1058,
+    "out": 605,
+    "reasoning": 103
+   },
+   "out_bytes": 1721,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/107",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count integers in [l, r] with at least one hexadecimal digit A\u2013F.\n\n    Ignore the sign for negative integers. Return zero if l > r.\n    \"\"\"\n    def count_through(n: int) -> int:\n        \"\"\"Count qualifying nonnegative integers at most n.\"\"\"\n        if n < 0:\n            return 0\n\n        # With leading zeros, each digit-only suffix has 10 choices per place.\n        # `bounded` counts those suffixes at most the processed suffix of n.\n        bounded = 1\n        suffix_choices = 1\n        remaining = n\n        while remaining:\n            remaining, digit = divmod(remaining, 16)\n            smaller = min(digit, 10) * suffix_choices\n            bounded = smaller + (bounded if digit < 10 else 0)\n            suffix_choices *= 10\n        return n + 1 - bounded\n\n    if l > r:\n        return 0\n    if r < 0:\n        return count_through(-l) - count_through(-r - 1)\n    if l < 0:\n        return count_through(-l) + count_through(r)\n    return count_through(r) - count_through(l - 1)\n\n\ndef test_decimal_digits_only() -> None:\n    assert count_hexadecimal(0, 9) == 0\n    assert count_hexadecimal(0x10, 0x19) == 0\n\n\ndef test_letter_digits_at_endpoints() -> None:\n    assert count_hexadecimal(9, 10) == 1\n    assert count_hexadecimal(10, 15) == 6\n    assert count_hexadecimal(15, 16) == 1\n\n\ndef test_letter_in_any_position_counts_once() -> None:\n    assert count_hexadecimal(0xA0, 0xAF) == 16\n    assert count_hexadecimal(0x1B0, 0x1B0) == 1\n\n\ndef test_negative_numbers_ignore_sign() -> None:\n    assert count_hexadecimal(-16, -10) == 6\n    assert count_hexadecimal(-10, 10) == 2\n\n\ndef test_empty_range() -> None:\n    assert count_hexadecimal(15, 10) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

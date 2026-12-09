@@ -1,0 +1,95 @@
+{
+ "final": "def small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items of list1 in ascending order.\"\"\"\n    pre n >= 0\n    post out == sorted(list1)[:n]\n    ex small_nnum([10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100], 2) == [10, 20]\n    ex small_nnum([10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100], 5) == [10, 20, 20, 40, 50]\n    ex small_nnum([10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100], 3) == [10, 20, 20]\n    return sorted(list1)[:n]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3151,
+    "out": 3306,
+    "reasoning": 3082
+   },
+   "out_bytes": 445
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3448,
+    "out": 1149,
+    "reasoning": 918
+   },
+   "out_bytes": 466
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/10",
+ "tokens": {
+  "body": {
+   "in": 3448,
+   "out": 1149,
+   "reasoning": 918,
+   "out_bytes": 466
+  },
+  "spec": {
+   "in": 3151,
+   "out": 3306,
+   "reasoning": 3082,
+   "out_bytes": 445
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items of list1 in ascending order.\"\"\"\n    pre n >= 0\n    post out == sorted(list1)[:n]\n    ex small_nnum([10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100], 2) == [10, 20]\n    ex small_nnum([10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100], 5) == [10, 20, 20, 40, 50]\n    ex small_nnum([10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100], 3) == [10, 20, 20]\n    return sorted(list1)[:n]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

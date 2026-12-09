@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 767,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 506
+  },
+  "body": {
+   "in": 1010,
+   "out": 193,
+   "reasoning": 0,
+   "out_bytes": 534
+  }
+ },
+ "final": "import heapq\n\n\ndef heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest integers from nums in ascending order using a heap queue.\"\"\"\n    return heapq.nsmallest(n, nums)\n\n\ndef test_heap_queue_smallest() -> None:\n    assert heap_queue_smallest([5, 1, 4, 2, 3], 3) == [1, 2, 3]\n    assert heap_queue_smallest([3, 3, 1, 2], 2) == [1, 2]\n    assert heap_queue_smallest([7, 8, 9], 0) == []\n    assert heap_queue_smallest([], 2) == []\n    assert heap_queue_smallest([4, 2, 6], 5) == [2, 4, 6]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 767,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 506,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1010,
+    "out": 193,
+    "reasoning": 0
+   },
+   "out_bytes": 534,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/496",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import heapq\n\n\ndef heap_queue_smallest(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest integers from nums in ascending order using a heap queue.\"\"\"\n    return heapq.nsmallest(n, nums)\n\n\ndef test_heap_queue_smallest() -> None:\n    assert heap_queue_smallest([5, 1, 4, 2, 3], 3) == [1, 2, 3]\n    assert heap_queue_smallest([3, 3, 1, 2], 2) == [1, 2]\n    assert heap_queue_smallest([7, 8, 9], 0) == []\n    assert heap_queue_smallest([], 2) == []\n    assert heap_queue_smallest([4, 2, 6], 5) == [2, 4, 6]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

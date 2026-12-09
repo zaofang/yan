@@ -1,0 +1,95 @@
+{
+ "final": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Return the maximum nesting depth of each whitespace-separated group of balanced parentheses, in input order.\"\"\"\n    post out.len() == paren_string.split().len()\n    ex parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    ex parse_nested_parens(\"\") == []\n    depths: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        peak = 0\n        for ch in group.chars():\n            if ch == \"(\":\n                depth += 1\n                if depth > peak:\n                    peak = depth\n            else:\n                depth -= 1\n        depths.append(peak)\n    return depths\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1896,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 354
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2064,
+    "out": 174,
+    "reasoning": 0
+   },
+   "out_bytes": 690
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/6",
+ "tokens": {
+  "body": {
+   "in": 2064,
+   "out": 174,
+   "reasoning": 0,
+   "out_bytes": 690
+  },
+  "spec": {
+   "in": 1896,
+   "out": 97,
+   "reasoning": 0,
+   "out_bytes": 354
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Return the maximum nesting depth of each whitespace-separated group of balanced parentheses, in input order.\"\"\"\n    post out.len() == paren_string.split().len()\n    ex parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    ex parse_nested_parens(\"\") == []\n    depths: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        peak = 0\n        for ch in group.chars():\n            if ch == \"(\":\n                depth += 1\n                if depth > peak:\n                    peak = depth\n            else:\n                depth -= 1\n        depths.append(peak)\n    return depths\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

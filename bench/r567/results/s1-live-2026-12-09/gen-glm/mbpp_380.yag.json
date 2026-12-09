@@ -1,0 +1,95 @@
+{
+ "final": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"A two-dimensional array of zeros with rownum rows and colnum columns.\n\n    Each row is a distinct list, so mutating one row never affects another.\n    \"\"\"\n    pre rownum >= 0\n    pre colnum >= 0\n    post out.len() == rownum\n    post all([r.len() == colnum for r in out])\n    post all([all([x == 0 for x in r]) for r in out])\n    ex multi_list(2, 3) == [[0, 0, 0], [0, 0, 0]]\n    ex multi_list(1, 1) == [[0]]\n    ex multi_list(0, 4) == []\n    return [[0] * colnum for _ in range(rownum)]\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 2031,
+    "reasoning": 1854
+   },
+   "out_bytes": 524
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2075,
+    "out": 1106,
+    "reasoning": 916
+   },
+   "out_bytes": 565
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/380",
+ "tokens": {
+  "body": {
+   "in": 2075,
+   "out": 1106,
+   "reasoning": 916,
+   "out_bytes": 565
+  },
+  "spec": {
+   "in": 1831,
+   "out": 2031,
+   "reasoning": 1854,
+   "out_bytes": 524
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"A two-dimensional array of zeros with rownum rows and colnum columns.\n\n    Each row is a distinct list, so mutating one row never affects another.\n    \"\"\"\n    pre rownum >= 0\n    pre colnum >= 0\n    ex multi_list(2, 3) == [[0, 0, 0], [0, 0, 0]]\n    ex multi_list(1, 1) == [[0]]\n    ex multi_list(0, 4) == []\n    post out.len() == rownum\n    post all([r.len() == colnum for r in out])\n    post all([all([x == 0 for x in r]) for r in out])\n    return [[0] * colnum for _ in range(rownum)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

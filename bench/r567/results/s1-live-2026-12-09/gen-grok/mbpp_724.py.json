@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2021,
+   "out": 1677,
+   "reasoning": 1456,
+   "out_bytes": 548
+  },
+  "body": {
+   "in": 2287,
+   "out": 851,
+   "reasoning": 608,
+   "out_bytes": 612
+  }
+ },
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\"\"\"\n    value = abs(base**power)\n    return sum(int(d) for d in str(value))\n\n\ndef test_power_base_sum() -> None:\n    assert power_base_sum(2, 10) == 7\n    assert power_base_sum(2, 15) == 26\n    assert power_base_sum(2, 20) == 31\n    assert power_base_sum(5, 3) == 8\n    assert power_base_sum(9, 3) == 18\n    assert power_base_sum(10, 3) == 1\n    assert power_base_sum(7, 0) == 1\n    assert power_base_sum(1, 100) == 1\n    assert power_base_sum(0, 5) == 0\n    assert power_base_sum(9, 1) == 9\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2021,
+    "out": 1677,
+    "reasoning": 1456
+   },
+   "out_bytes": 548,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2287,
+    "out": 851,
+    "reasoning": 608
+   },
+   "out_bytes": 612,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/724",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\"\"\"\n    value = abs(base**power)\n    return sum(int(d) for d in str(value))\n\n\ndef test_power_base_sum() -> None:\n    assert power_base_sum(2, 10) == 7\n    assert power_base_sum(2, 15) == 26\n    assert power_base_sum(2, 20) == 31\n    assert power_base_sum(5, 3) == 8\n    assert power_base_sum(9, 3) == 18\n    assert power_base_sum(10, 3) == 1\n    assert power_base_sum(7, 0) == 1\n    assert power_base_sum(1, 100) == 1\n    assert power_base_sum(0, 5) == 0\n    assert power_base_sum(9, 1) == 9\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1598,
+   "out": 95,
+   "reasoning": 0,
+   "out_bytes": 192
+  },
+  "body": {
+   "in": 1743,
+   "out": 166,
+   "reasoning": 0,
+   "out_bytes": 352
+  }
+ },
+ "final": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out * out <= n\n  post (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  if n < 2\n    return n\n  var lo = 1\n  var hi = n\n  while lo < hi\n    let mid = lo + (hi - lo + 1) // 2\n    if mid * mid <= n\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1598,
+    "out": 95,
+    "reasoning": 0
+   },
+   "out_bytes": 192,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1743,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 352,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out * out <= n\n  post (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  if n < 2\n    return n\n  var lo = 1\n  var hi = n\n  while lo < hi\n    let mid = lo + (hi - lo + 1) // 2\n    if mid * mid <= n\n      lo = mid\n    else\n      hi = mid - 1\n  lo\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

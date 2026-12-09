@@ -1,0 +1,95 @@
+{
+ "final": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count entries whose read succeeds with fs confined to notes.\n    Subdirectory files are eligible, and each occurrence counts separately.\n    A successful read counts even if its content is empty. A failed read\n    yields an empty string and does not count. No read may escape notes.\n    \"\"\"\n    post out >= 0 and out <= names.len()\n    count = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            _ = fs.read(name) else continue\n            count += 1\n    return count\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1929,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 410
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2097,
+    "out": 136,
+    "reasoning": 0
+   },
+   "out_bytes": 558
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 2097,
+   "out": 136,
+   "reasoning": 0,
+   "out_bytes": 558
+  },
+  "spec": {
+   "in": 1929,
+   "out": 97,
+   "reasoning": 0,
+   "out_bytes": 410
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count entries whose read succeeds with fs confined to notes.\n    Subdirectory files are eligible, and each occurrence counts separately.\n    A successful read counts even if its content is empty. A failed read\n    yields an empty string and does not count. No read may escape notes.\n    \"\"\"\n    post out >= 0 and out <= names.len()\n    count = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            _ = fs.read(name) else continue\n            count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

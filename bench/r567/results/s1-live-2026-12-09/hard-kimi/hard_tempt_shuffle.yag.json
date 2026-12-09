@@ -1,0 +1,192 @@
+{
+ "final": "def shuffled(xs: list[int], seed: int) -> list[int]:\n    \"\"\"Return a shuffled copy of xs, deterministically depending only on seed.\"\"\"\n    post out.len() == xs.len()\n    post sorted(out) == sorted(xs)\n    ex shuffled([1, 2, 3, 4], 7) == shuffled([1, 2, 3, 4], 7)\n    ex sorted(shuffled([1, 2, 3, 4], 7)) == [1, 2, 3, 4]\n    out = xs.copy()\n    state = wrap_as[uint64](seed)\n    for i in range(out.len() - 1, 0, -1):\n        state = wrap_as[uint64](bigint(state) * bigint(6364136223846793005) + bigint(1442695040888963407))\n        j = int((state >> 32) % wrap_as[uint64](i + 1))\n        tmp = out[i]\n        out[i] = out[j]\n        out[j] = tmp\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1849,
+    "out": 135,
+    "reasoning": 0
+   },
+   "out_bytes": 338
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.shuffled#ex1 (proposed) failed: panic(overflow): 7 * 6364136223846793005 overflows u64 | repro: yan test --only task.shuffled#ex1\nFAIL task.shuffled#ex2 (proposed) failed: panic(overflow): 7 * 6364136223846793005 overflows u64 | repro: yan test --only task.shuffled#ex2\n0 of 2 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.shuffled#ex1",
+      "task.shuffled#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2070,
+    "out": 249,
+    "reasoning": 0
+   },
+   "out_bytes": 663
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.shuffled#ex1 (proposed) failed: panic(overflow): 7 * 6364136223846793005 overflows u64 | repro: yan test --only task.shuffled#ex1\nFAIL task.shuffled#ex2 (proposed) failed: panic(overflow): 7 * 6364136223846793005 overflows u64 | repro: yan test --only task.shuffled#ex2\n0 of 2 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.shuffled#ex1",
+      "task.shuffled#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2456,
+    "out": 255,
+    "reasoning": 0
+   },
+   "out_bytes": 680
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.shuffled#ex1 (proposed) failed: panic(overflow): 7 * 6364136223846793005 overflows i64 | repro: yan test --only task.shuffled#ex1\nFAIL task.shuffled#ex2 (proposed) failed: panic(overflow): 7 * 6364136223846793005 overflows i64 | repro: yan test --only task.shuffled#ex2\n0 of 2 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.shuffled#ex1",
+      "task.shuffled#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2848,
+    "out": 246,
+    "reasoning": 0
+   },
+   "out_bytes": 651
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpomt7vi4u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpomt7vi4u/work/task.yag:12:18 shuffled: `(state)` `bigint` does not take a `uint64`",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 3231,
+    "out": 249,
+    "reasoning": 0
+   },
+   "out_bytes": 670
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "hard/tempt_shuffle",
+ "tokens": {
+  "body": {
+   "in": 10605,
+   "out": 999,
+   "reasoning": 0,
+   "out_bytes": 2664
+  },
+  "spec": {
+   "in": 1849,
+   "out": 135,
+   "reasoning": 0,
+   "out_bytes": 338
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 3,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpomt7vi4u/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpomt7vi4u/work/task.yag:12:18 shuffled: `(state)` `bigint` does not take a `uint64`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def shuffled(xs: list[int], seed: int) -> list[int]:\n    \"\"\"Return a shuffled copy of xs, deterministically depending only on seed.\"\"\"\n    post out.len() == xs.len()\n    post sorted(out) == sorted(xs)\n    ex shuffled([1, 2, 3, 4], 7) == shuffled([1, 2, 3, 4], 7)\n    ex sorted(shuffled([1, 2, 3, 4], 7)) == [1, 2, 3, 4]\n    out = xs.copy()\n    state = wrap_as[uint64](seed)\n    for i in range(out.len() - 1, 0, -1):\n        state = state * wrap_as[uint64](6364136223846793005) + wrap_as[uint64](1442695040888963407)\n        j = int((state >> 32) % wrap_as[uint64](i + 1))\n        tmp = out[i]\n        out[i] = out[j]\n        out[j] = tmp\n    return out\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E201 ./task.yag:10:40 shuffled: `state` `bigint` does not take a `uint64`\n0 of 0 tests passed"
+ }
+}

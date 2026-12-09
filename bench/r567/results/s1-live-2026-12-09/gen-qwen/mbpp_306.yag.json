@@ -1,0 +1,124 @@
+{
+ "final": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Maximum sum of a strictly increasing subsequence of a[0:index+1]\n    whose every element is smaller than a[k] (k > index), plus a[k] itself.\n\n    The subsequence taken from the prefix may be empty, so the result is at\n    least a[k]. Only the first n entries of a are considered.\n    \"\"\"\n    pre n >= 1\n    pre n <= a.len()\n    pre 0 <= index\n    pre index < k\n    pre k < n\n    post out >= a[k]\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], 7, 3, 4) == 106\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], 7, 1, 4) == 101\n    ex max_sum_increasing_subseq([3, 4, 5, 10], 4, 2, 3) == 22\n    ex max_sum_increasing_subseq([10, 20, 30, 5], 4, 2, 3) == 5\n    ex max_sum_increasing_subseq([5, 7], 2, 0, 1) == 12\n    dp: list[int] = [a[j] for j in range(index + 1)]\n    for j in range(index + 1):\n        for p in range(j):\n            if a[p] < a[j]:\n                cand = dp[p] + a[j]\n                if cand > dp[j]:\n                    dp[j] = cand\n    best = 0\n    for j in range(index + 1):\n        if a[j] < a[k] and dp[j] > best:\n            best = dp[j]\n    return best + a[k]\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E619 /tmp/tmp4h2ausmx/work/task.yag:18:8 max_sum_increasing_subseq: `max_sum_increasing_subseq` the arguments of `ex` line 5 break `pre` of `max_sum_increasing_subseq`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E619"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1944,
+    "out": 348,
+    "reasoning": 0
+   },
+   "out_bytes": 832
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2384,
+    "out": 352,
+    "reasoning": 0
+   },
+   "out_bytes": 836
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2812,
+    "out": 474,
+    "reasoning": 0
+   },
+   "out_bytes": 1202
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/306",
+ "tokens": {
+  "body": {
+   "in": 2812,
+   "out": 474,
+   "reasoning": 0,
+   "out_bytes": 1202
+  },
+  "spec": {
+   "in": 4328,
+   "out": 700,
+   "reasoning": 0,
+   "out_bytes": 1668
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E619"
+   ],
+   "report": "#1 E619 /tmp/tmp4h2ausmx/work/task.yag:18:8 max_sum_increasing_subseq: `max_sum_increasing_subseq` the arguments of `ex` line 5 break `pre` of `max_sum_increasing_subseq`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Maximum sum of a strictly increasing subsequence of a[0:index+1]\n    whose every element is smaller than a[k] (k > index), plus a[k] itself.\n\n    The subsequence taken from the prefix may be empty, so the result is at\n    least a[k]. Only the first n entries of a are considered.\n    \"\"\"\n    pre n >= 1\n    pre n <= a.len()\n    pre 0 <= index\n    pre index < k\n    pre k < n\n    post out >= a[k]\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], 7, 3, 4) == 106\n    ex max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], 7, 1, 4) == 101\n    ex max_sum_increasing_subseq([3, 4, 5, 10], 4, 2, 3) == 22\n    ex max_sum_increasing_subseq([10, 20, 30, 5], 4, 2, 3) == 5\n    ex max_sum_increasing_subseq([5, 7], 2, 0, 1) == 12\n    dp: list[int] = [a[j] for j in range(index + 1)]\n    for j in range(index + 1):\n        for p in range(j):\n            if a[p] < a[j]:\n                cand = dp[p] + a[j]\n                if cand > dp[j]:\n                    dp[j] = cand\n    best = 0\n    for j in range(index + 1):\n        if a[j] < a[k] and dp[j] > best:\n            best = dp[j]\n    return best + a[k]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

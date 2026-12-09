@@ -1,0 +1,122 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+120 runs
+done mbpp_35.py.json status=green pass@1=True
+done mbpp_541.yag.json status=green pass@1=True
+done mbpp_541.py.json status=green pass@1=True
+done mbpp_35.yag.json status=green pass@1=True
+done mbpp_233.yag.json status=green pass@1=False
+done mbpp_233.py.json status=green pass@1=False
+done mbpp_855.py.json status=green pass@1=True
+done mbpp_359.yag.json status=green pass@1=True
+done mbpp_524.yag.json status=green pass@1=True
+done mbpp_524.py.json status=green pass@1=True
+done mbpp_855.yag.json status=green pass@1=True
+done mbpp_359.py.json status=green pass@1=True
+done mbpp_3.yag.json status=green pass@1=True
+done mbpp_3.py.json status=green pass@1=True
+done mbpp_429.yag.json status=green pass@1=True
+done HumanEval_6.yag.json status=green pass@1=True
+done mbpp_429.py.json status=green pass@1=True
+done HumanEval_6.py.json status=green pass@1=True
+done mbpp_146.py.json status=green pass@1=False
+done mbpp_146.yag.json status=green pass@1=False
+done HumanEval_124.py.json status=green pass@1=True
+done HumanEval_124.yag.json status=green pass@1=True
+done mbpp_402.py.json status=green pass@1=True
+done HumanEval_80.py.json status=green pass@1=True
+done HumanEval_80.yag.json status=green pass@1=True
+done mbpp_646.yag.json status=green pass@1=True
+done mbpp_105.yag.json status=green pass@1=True
+done mbpp_105.py.json status=green pass@1=True
+done mbpp_646.py.json status=green pass@1=True
+done mbpp_402.yag.json status=green pass@1=True
+done mbpp_690.py.json status=green pass@1=True
+done mbpp_690.yag.json status=green pass@1=True
+done HumanEval_102.py.json status=green pass@1=True
+done mbpp_205.py.json status=green pass@1=True
+done mbpp_817.yag.json status=green pass@1=True
+done mbpp_817.py.json status=green pass@1=True
+done HumanEval_102.yag.json status=green pass@1=True
+done mbpp_380.py.json status=green pass@1=True
+done mbpp_360.yag.json status=green pass@1=True
+done mbpp_380.yag.json status=green pass@1=True
+done mbpp_205.yag.json status=green pass@1=False
+done mbpp_360.py.json status=green pass@1=True
+done mbpp_512.py.json status=green pass@1=True
+done mbpp_512.yag.json status=green pass@1=True
+done mbpp_503.py.json status=green pass@1=True
+done mbpp_924.yag.json status=green pass@1=True
+done mbpp_503.yag.json status=green pass@1=True
+done mbpp_924.py.json status=green pass@1=True
+done mbpp_639.py.json status=green pass@1=True
+done mbpp_639.yag.json status=green pass@1=True
+done mbpp_878.yag.json status=green pass@1=True
+done mbpp_878.py.json status=green pass@1=True
+done mbpp_865.yag.json status=green pass@1=True
+done mbpp_638.py.json status=green pass@1=True
+done mbpp_865.py.json status=green pass@1=True
+done mbpp_500.yag.json status=green pass@1=False
+done mbpp_500.py.json status=green pass@1=False
+done mbpp_638.yag.json status=green pass@1=False
+done mbpp_184.py.json status=green pass@1=False
+done mbpp_832.py.json status=green pass@1=True
+done mbpp_184.yag.json status=green pass@1=False
+done mbpp_204.yag.json status=green pass@1=True
+done mbpp_534.yag.json status=green pass@1=True
+done mbpp_204.py.json status=green pass@1=True
+done mbpp_534.py.json status=green pass@1=True
+done HumanEval_157.yag.json status=green pass@1=True
+done HumanEval_157.py.json status=green pass@1=True
+done mbpp_832.yag.json status=green pass@1=False
+done mbpp_496.py.json status=green pass@1=True
+done mbpp_107.py.json status=green pass@1=True
+done mbpp_792.py.json status=green pass@1=True
+done mbpp_792.yag.json status=green pass@1=True
+done mbpp_107.yag.json status=green pass@1=False
+done mbpp_671.py.json status=green pass@1=False
+done mbpp_671.yag.json status=green pass@1=False
+done mbpp_496.yag.json status=green pass@1=True
+done mbpp_724.py.json status=green pass@1=True
+done mbpp_185.yag.json status=green pass@1=True
+done mbpp_776.py.json status=green pass@1=False
+done mbpp_456.yag.json status=green pass@1=True
+done mbpp_185.py.json status=green pass@1=True
+done mbpp_456.py.json status=green pass@1=True
+done HumanEval_11.py.json status=green pass@1=True
+done HumanEval_11.yag.json status=green pass@1=True
+done mbpp_788.yag.json status=green pass@1=True
+done mbpp_788.py.json status=green pass@1=True
+done mbpp_724.yag.json status=green pass@1=True
+FAIL mbpp_75.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_75.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_118.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_118.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_289.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_289.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_877.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_877.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_455.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_455.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_49.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_49.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_892.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_892.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_447.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_447.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_306.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_306.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_357.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_357.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_670.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_670.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_780.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_780.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_764.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_764.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_748.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_748.py.json: RuntimeError('spend cap $3.5 reached')
+FAIL mbpp_231.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $3.5 reached')")
+FAIL mbpp_231.py.json: RuntimeError('spend cap $3.5 reached')
+done mbpp_10.yag.json status=green pass@1=True
+FAIL mbpp_10.py.json: RuntimeError('spend cap $3.5 reached')
+done mbpp_776.yag.json status=green pass@1=False

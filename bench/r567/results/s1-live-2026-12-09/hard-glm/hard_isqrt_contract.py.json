@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 757,
+   "out": 2787,
+   "reasoning": 2322,
+   "out_bytes": 1309
+  },
+  "body": {
+   "in": 1261,
+   "out": 2442,
+   "reasoning": 1859,
+   "out_bytes": 1663
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Largest integer r such that r*r <= n.\n\n    Contract (to be stated with asserts in the implementation):\n        precondition:  assert n >= 0\n        postcondition: assert r * r <= n and (r + 1) * (r + 1) > n\n    \"\"\"\n    assert n >= 0\n    r = 0\n    if n > 0:\n        # Newton's method on integers: start above sqrt(n), descend to it.\n        x = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            y = (x + n // x) // 2\n            if y >= x:\n                r = x\n                break\n            x = y\n    assert r * r <= n and (r + 1) * (r + 1) > n\n    return r\n\n\ndef test_isqrt_exact_squares() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(4) == 2\n    assert isqrt(9) == 3\n    assert isqrt(16) == 4\n    assert isqrt(25) == 5\n\n\ndef test_isqrt_between_squares() -> None:\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(5) == 2\n    assert isqrt(8) == 2\n    assert isqrt(10) == 3\n    assert isqrt(15) == 3\n    assert isqrt(24) == 4\n    assert isqrt(26) == 5\n\n\ndef test_isqrt_negative_rejected() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n\n\ndef test_isqrt_postcondition_holds() -> None:\n    for n in range(0, 200):\n        r = isqrt(n)\n        assert r * r <= n\n        assert (r + 1) * (r + 1) > n\n\n\ndef test_isqrt_matches_math_isqrt() -> None:\n    for n in range(0, 500):\n        assert isqrt(n) == math.isqrt(n)\n\n\ndef test_isqrt_huge() -> None:\n    assert isqrt(10**20) == 10**10\n    assert isqrt(10**20 - 1) == 10**10 - 1\n    assert isqrt(2**200) == 2**100\n    assert isqrt(2**200 - 1) == 2**100 - 1\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 757,
+    "out": 2787,
+    "reasoning": 2322
+   },
+   "out_bytes": 1309,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1261,
+    "out": 2442,
+    "reasoning": 1859
+   },
+   "out_bytes": 1663,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef isqrt(n: int) -> int:\n    \"\"\"Largest integer r such that r*r <= n.\n\n    Contract (to be stated with asserts in the implementation):\n        precondition:  assert n >= 0\n        postcondition: assert r * r <= n and (r + 1) * (r + 1) > n\n    \"\"\"\n    assert n >= 0\n    r = 0\n    if n > 0:\n        # Newton's method on integers: start above sqrt(n), descend to it.\n        x = 1 << ((n.bit_length() + 1) // 2)\n        while True:\n            y = (x + n // x) // 2\n            if y >= x:\n                r = x\n                break\n            x = y\n    assert r * r <= n and (r + 1) * (r + 1) > n\n    return r\n\n\ndef test_isqrt_exact_squares() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(4) == 2\n    assert isqrt(9) == 3\n    assert isqrt(16) == 4\n    assert isqrt(25) == 5\n\n\ndef test_isqrt_between_squares() -> None:\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(5) == 2\n    assert isqrt(8) == 2\n    assert isqrt(10) == 3\n    assert isqrt(15) == 3\n    assert isqrt(24) == 4\n    assert isqrt(26) == 5\n\n\ndef test_isqrt_negative_rejected() -> None:\n    with pytest.raises(AssertionError):\n        isqrt(-1)\n\n\ndef test_isqrt_postcondition_holds() -> None:\n    for n in range(0, 200):\n        r = isqrt(n)\n        assert r * r <= n\n        assert (r + 1) * (r + 1) > n\n\n\ndef test_isqrt_matches_math_isqrt() -> None:\n    for n in range(0, 500):\n        assert isqrt(n) == math.isqrt(n)\n\n\ndef test_isqrt_huge() -> None:\n    assert isqrt(10**20) == 10**10\n    assert isqrt(10**20 - 1) == 10**10 - 1\n    assert isqrt(2**200) == 2**100\n    assert isqrt(2**200 - 1) == 2**100 - 1\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

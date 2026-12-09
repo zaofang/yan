@@ -1,0 +1,129 @@
+{
+ "final": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Numbers in nums that are divisible by m or n, in their original order.\"\"\"\n    pre m != 0 and n != 0\n    post all([x % m == 0 or x % n == 0 for x in out])\n    ex div_of_nums([4, 5, 6, 7, 8, 9, 10], 2, 3) == [4, 6, 8, 9, 10]\n    ex div_of_nums([10, 11, 12, 13, 14, 15], 5, 7) == [10, 14, 15]\n    ex div_of_nums([1, 7, 11], 2, 3) == []\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1844,
+    "out": 2205,
+    "reasoning": 2015
+   },
+   "out_bytes": 419
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpujrtgq2i/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmpujrtgq2i/work/task.yag:9:24 div_of_nums: `divisible,` a lambda with no expected type used before a call: not supported by this toolchain yet",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E017"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2101,
+    "out": 1970,
+    "reasoning": 1753
+   },
+   "out_bytes": 503
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2419,
+    "out": 531,
+    "reasoning": 320
+   },
+   "out_bytes": 477
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/817",
+ "tokens": {
+  "body": {
+   "in": 4520,
+   "out": 2501,
+   "reasoning": 2073,
+   "out_bytes": 980
+  },
+  "spec": {
+   "in": 1844,
+   "out": 2205,
+   "reasoning": 2015,
+   "out_bytes": 419
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E017",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpujrtgq2i/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E017 /tmp/tmpujrtgq2i/work/task.yag:9:24 div_of_nums: `divisible,` a lambda with no expected type used before a call: not supported by this toolchain yet"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Numbers in nums that are divisible by m or n, in their original order.\"\"\"\n    pre m != 0 and n != 0\n    post all(x % m == 0 or x % n == 0 for x in out)\n    ex div_of_nums([4, 5, 6, 7, 8, 9, 10], 2, 3) == [4, 6, 8, 9, 10]\n    ex div_of_nums([10, 11, 12, 13, 14, 15], 5, 7) == [10, 14, 15]\n    ex div_of_nums([1, 7, 11], 2, 3) == []\n    divisible = lambda x: x % m == 0 or x % n == 0\n    return list(filter(divisible, nums))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E017 ./task.yag:9:24 div_of_nums: `divisible` a lambda with no expected type used before a call: not supported by this toolchain yet\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

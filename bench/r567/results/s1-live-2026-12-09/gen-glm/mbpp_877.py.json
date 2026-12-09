@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 729,
+   "out": 2532,
+   "reasoning": 2310,
+   "out_bytes": 853
+  },
+  "body": {
+   "in": 990,
+   "out": 309,
+   "reasoning": 83,
+   "out_bytes": 877
+  }
+ },
+ "final": "def sort_string(str: str) -> str:\n    \"\"\"Return str with its characters rearranged in ascending order.\n\n    Characters are compared by Unicode code point, so digits sort before\n    uppercase letters, which sort before lowercase letters.\n\n    >>> sort_string(\"python\")\n    'hnopty'\n    \"\"\"\n    return \"\".join(sorted(str))\n\n\ndef test_sort_string_scrambled() -> None:\n    assert sort_string(\"python\") == \"hnopty\"\n\n\ndef test_sort_string_already_sorted() -> None:\n    assert sort_string(\"abc\") == \"abc\"\n\n\ndef test_sort_string_empty() -> None:\n    assert sort_string(\"\") == \"\"\n\n\ndef test_sort_string_duplicates() -> None:\n    assert sort_string(\"banana\") == \"aaabnn\"\n\n\ndef test_sort_string_case_and_digits() -> None:\n    # 'N' (78) sorts before 'a' (97); '1'/'2' sort before letters.\n    assert sort_string(\"baNaNa\") == \"NNaaab\"\n    assert sort_string(\"b2a1\") == \"12ab\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 729,
+    "out": 2532,
+    "reasoning": 2310
+   },
+   "out_bytes": 853,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 990,
+    "out": 309,
+    "reasoning": 83
+   },
+   "out_bytes": 877,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/877",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_string(str: str) -> str:\n    \"\"\"Return str with its characters rearranged in ascending order.\n\n    Characters are compared by Unicode code point, so digits sort before\n    uppercase letters, which sort before lowercase letters.\n\n    >>> sort_string(\"python\")\n    'hnopty'\n    \"\"\"\n    return \"\".join(sorted(str))\n\n\ndef test_sort_string_scrambled() -> None:\n    assert sort_string(\"python\") == \"hnopty\"\n\n\ndef test_sort_string_already_sorted() -> None:\n    assert sort_string(\"abc\") == \"abc\"\n\n\ndef test_sort_string_empty() -> None:\n    assert sort_string(\"\") == \"\"\n\n\ndef test_sort_string_duplicates() -> None:\n    assert sort_string(\"banana\") == \"aaabnn\"\n\n\ndef test_sort_string_case_and_digits() -> None:\n    # 'N' (78) sorts before 'a' (97); '1'/'2' sort before letters.\n    assert sort_string(\"baNaNa\") == \"NNaaab\"\n    assert sort_string(\"b2a1\") == \"12ab\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

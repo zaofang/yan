@@ -1,0 +1,98 @@
+{
+ "final": "def lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Lateral surface area of a cylinder with radius r and height h.\"\"\"\n    pre r >= 0 and h >= 0\n    post out == 2 * math.pi * r * h\n    ex lateralsuface_cylinder(10, 5) == 314.1592653589793\n    ex lateralsuface_cylinder(4, 5) == 125.66370614359172\n    return 2 * math.pi * r * h\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N38",
+      "N38"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3148,
+    "out": 3036,
+    "reasoning": 2917
+   },
+   "out_bytes": 322
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3340,
+    "out": 1060,
+    "reasoning": 931
+   },
+   "out_bytes": 345
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/233",
+ "tokens": {
+  "body": {
+   "in": 3340,
+   "out": 1060,
+   "reasoning": 931,
+   "out_bytes": 345
+  },
+  "spec": {
+   "in": 3148,
+   "out": 3036,
+   "reasoning": 2917,
+   "out_bytes": 322
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Lateral surface area of a cylinder with radius r and height h.\"\"\"\n    pre r >= 0 and h >= 0\n    post out == 2 * math.pi * r * h\n    ex lateralsuface_cylinder(10, 5) == 314.1592653589793\n    ex lateralsuface_cylinder(4, 5) == 125.66370614359172\n    return 2 * math.pi * r * h\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

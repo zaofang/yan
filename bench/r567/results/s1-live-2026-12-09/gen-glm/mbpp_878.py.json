@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 9634,
+   "reasoning": 9113,
+   "out_bytes": 1442
+  },
+  "body": {
+   "in": 1310,
+   "out": 613,
+   "reasoning": 77,
+   "out_bytes": 1504
+  }
+ },
+ "final": "def check_tuples(\n    test_tuple: tuple[int, int, int, int, int, int], k: list[int]\n) -> bool:\n    \"\"\"Check whether the tuple contains only elements drawn from ``k``.\n\n    Return True when every value in the six-element ``test_tuple`` is a\n    member of the allowed-values list ``k``.  Return False as soon as the\n    tuple holds a value that ``k`` does not list.  Extra values in ``k``,\n    duplicate values, and ordering never change the answer.\n    \"\"\"\n    allowed = set(k)\n    return all(x in allowed for x in test_tuple)\n\n\ndef test_same_elements_exact() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3, 4, 5, 6]) is True\n\n\ndef test_order_is_irrelevant() -> None:\n    assert check_tuples((6, 5, 4, 3, 2, 1), [1, 2, 3, 4, 5, 6]) is True\n\n\ndef test_allowed_list_may_contain_extras() -> None:\n    assert check_tuples((7, 7, 7, 7, 7, 7), [3, 7, 9]) is True\n\n\ndef test_single_allowed_value_repeated() -> None:\n    assert check_tuples((3, 3, 3, 3, 3, 3), [3]) is True\n\n\ndef test_duplicates_in_allowed_list() -> None:\n    assert check_tuples((1, 2, 1, 2, 1, 2), [2, 2, 1, 1]) is True\n\n\ndef test_value_outside_allowed_list() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3]) is False\n\n\ndef test_empty_allowed_list() -> None:\n    assert check_tuples((0, 0, 0, 0, 0, 0), []) is False\n\n\ndef test_negative_and_zero_values() -> None:\n    assert check_tuples((-1, 0, -2, 0, -1, -2), [-1, 0, -2]) is True\n    assert check_tuples((-1, 0, -2, 0, -1, 5), [-1, 0, -2]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 9634,
+    "reasoning": 9113
+   },
+   "out_bytes": 1442,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1310,
+    "out": 613,
+    "reasoning": 77
+   },
+   "out_bytes": 1504,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/878",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_tuples(\n    test_tuple: tuple[int, int, int, int, int, int], k: list[int]\n) -> bool:\n    \"\"\"Check whether the tuple contains only elements drawn from ``k``.\n\n    Return True when every value in the six-element ``test_tuple`` is a\n    member of the allowed-values list ``k``.  Return False as soon as the\n    tuple holds a value that ``k`` does not list.  Extra values in ``k``,\n    duplicate values, and ordering never change the answer.\n    \"\"\"\n    allowed = set(k)\n    return all(x in allowed for x in test_tuple)\n\n\ndef test_same_elements_exact() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3, 4, 5, 6]) is True\n\n\ndef test_order_is_irrelevant() -> None:\n    assert check_tuples((6, 5, 4, 3, 2, 1), [1, 2, 3, 4, 5, 6]) is True\n\n\ndef test_allowed_list_may_contain_extras() -> None:\n    assert check_tuples((7, 7, 7, 7, 7, 7), [3, 7, 9]) is True\n\n\ndef test_single_allowed_value_repeated() -> None:\n    assert check_tuples((3, 3, 3, 3, 3, 3), [3]) is True\n\n\ndef test_duplicates_in_allowed_list() -> None:\n    assert check_tuples((1, 2, 1, 2, 1, 2), [2, 2, 1, 1]) is True\n\n\ndef test_value_outside_allowed_list() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3]) is False\n\n\ndef test_empty_allowed_list() -> None:\n    assert check_tuples((0, 0, 0, 0, 0, 0), []) is False\n\n\ndef test_negative_and_zero_values() -> None:\n    assert check_tuples((-1, 0, -2, 0, -1, -2), [-1, 0, -2]) is True\n    assert check_tuples((-1, 0, -2, 0, -1, 5), [-1, 0, -2]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

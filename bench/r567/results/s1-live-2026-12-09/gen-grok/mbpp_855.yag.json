@@ -1,0 +1,95 @@
+{
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when x has even parity: an even number of 1-bits.\"\"\"\n    pre x >= 0\n    ex check_even_parity(0) == True\n    ex check_even_parity(2) == False\n    ex check_even_parity(3) == True\n    return int(bits.count_ones(wrap_as[uint64](x))) % 2 == 0\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3144,
+    "out": 6524,
+    "reasoning": 6437
+   },
+   "out_bytes": 246
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3304,
+    "out": 4273,
+    "reasoning": 4163
+   },
+   "out_bytes": 299
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/855",
+ "tokens": {
+  "body": {
+   "in": 3304,
+   "out": 4273,
+   "reasoning": 4163,
+   "out_bytes": 299
+  },
+  "spec": {
+   "in": 3144,
+   "out": 6524,
+   "reasoning": 6437,
+   "out_bytes": 246
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when x has even parity: an even number of 1-bits.\"\"\"\n    pre x >= 0\n    ex check_even_parity(0) == True\n    ex check_even_parity(2) == False\n    ex check_even_parity(3) == True\n    return int(bits.count_ones(wrap_as[uint64](x))) % 2 == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

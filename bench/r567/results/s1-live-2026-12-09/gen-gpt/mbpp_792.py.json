@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 114,
+   "reasoning": 0,
+   "out_bytes": 411
+  },
+  "body": {
+   "in": 895,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 430
+  }
+ },
+ "final": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Return the number of inner lists, including empty lists.\"\"\"\n    return len(input_list)\n\n\ndef test_empty_outer_list() -> None:\n    assert count_list([]) == 0\n\n\ndef test_single_empty_inner_list() -> None:\n    assert count_list([[]]) == 1\n\n\ndef test_counts_lists_regardless_of_length_or_contents() -> None:\n    assert count_list([[1, 2, 3], [], [4], [4]]) == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 114,
+    "reasoning": 0
+   },
+   "out_bytes": 411,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 895,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 430,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/792",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_list(input_list: list[list[int]]) -> int:\n    \"\"\"Return the number of inner lists, including empty lists.\"\"\"\n    return len(input_list)\n\n\ndef test_empty_outer_list() -> None:\n    assert count_list([]) == 0\n\n\ndef test_single_empty_inner_list() -> None:\n    assert count_list([[]]) == 1\n\n\ndef test_counts_lists_regardless_of_length_or_contents() -> None:\n    assert count_list([[1, 2, 3], [], [4], [4]]) == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

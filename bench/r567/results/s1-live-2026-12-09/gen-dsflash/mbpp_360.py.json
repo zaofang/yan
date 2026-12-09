@@ -1,0 +1,104 @@
+{
+ "status": "body_failed",
+ "rounds_to_green": null,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 502
+  },
+  "body": {
+   "in": 6222,
+   "out": 880,
+   "reasoning": 0,
+   "out_bytes": 2400
+  }
+ },
+ "final": "import pytest\n\n\ndef get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number (1-indexed): (2**n - 1)**2 - 2.\"\"\"\n    if n < 1:\n        raise ValueError(\"n must be positive\")\n    m = (1 << n) - 1\n    return m * m - 2\n\n\ndef test_get_carol_small() -> None:\n    assert get_carol(1) == 7\n    assert get_carol(2) == 47\n    assert get_carol(3) == 223\n    assert get_carol(4) == 959\n\n\ndef test_get_carol_more() -> None:\n    assert get_carol(5) == 3967\n    assert get_carol(6) == 16127\n\n\ndef test_get_carol_negative_raises() -> None:\n    with pytest.raises(ValueError):\n        get_carol(0)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 502,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 976,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 601,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_____________________________ test_get_carol_small _____________________________\n\n    def test_get_carol_small() -> None:\n>       assert get_carol(0) == -1\nE       assert -2 == -1\nE        +  where -2 = get_carol(0)\n\ntest_task.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol_small - assert -2 == -1\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1358,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 601,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_____________________________ test_get_carol_small _____________________________\n\n    def test_get_carol_small() -> None:\n        assert get_carol(0) == -2\n>       assert get_carol(1) == 7\nE       assert -1 == 7\nE        +  where -1 = get_carol(1)\n\ntest_task.py:14: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol_small - assert -1 == 7\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.01s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 1753,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 599,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_____________________________ test_get_carol_small _____________________________\n\n    def test_get_carol_small() -> None:\n>       assert get_carol(1) == 7\nE       assert -1 == 7\nE        +  where -1 = get_carol(1)\n\ntest_task.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol_small - assert -1 == 7\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.03s"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "usage": {
+    "in": 2135,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 599,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_____________________________ test_get_carol_small _____________________________\n\n    def test_get_carol_small() -> None:\n>       assert get_carol(1) == 7\nE       assert -1 == 7\nE        +  where -1 = get_carol(1)\n\ntest_task.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_get_carol_small - assert -1 == 7\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number (0-indexed): (2**n - 1)**2 - 2.\"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    m = (1 << n) - 1\n    return m * m - 2\n\n\ndef test_get_carol_small() -> None:\n    assert get_carol(0) == -1\n    assert get_carol(1) == 7\n    assert get_carol(2) == 47\n    assert get_carol(3) == 223\n\n\ndef test_get_carol_more() -> None:\n    assert get_carol(4) == 959\n    assert get_carol(5) == 3967\n\n\ndef test_get_carol_negative_raises() -> None:\n    with pytest.raises(ValueError):\n        get_carol(-1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 788,
+   "out": 236,
+   "reasoning": 0,
+   "out_bytes": 867
+  },
+  "body": {
+   "in": 1072,
+   "out": 247,
+   "reasoning": 0,
+   "out_bytes": 900
+  }
+ },
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with each string in stringlist reversed.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list_basic() -> None:\n    assert reverse_string_list([\"hello\", \"world\"]) == [\"olleh\", \"dlrow\"]\n\n\ndef test_reverse_string_list_empty() -> None:\n    assert reverse_string_list([]) == []\n\n\ndef test_reverse_string_list_single_char() -> None:\n    assert reverse_string_list([\"a\", \"b\", \"c\"]) == [\"a\", \"b\", \"c\"]\n\n\ndef test_reverse_string_list_mixed() -> None:\n    assert reverse_string_list([\"\", \"abc\", \"123\", \"racecar\"]) == [\"\", \"cba\", \"321\", \"racecar\"]\n\n\ndef test_reverse_string_list_preserves_original() -> None:\n    original = [\"test\", \"python\"]\n    result = reverse_string_list(original)\n    assert result == [\"tset\", \"nohtyp\"]\n    assert original == [\"test\", \"python\"]  # original unchanged\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 788,
+    "out": 236,
+    "reasoning": 0
+   },
+   "out_bytes": 867,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1072,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 900,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/456",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with each string in stringlist reversed.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list_basic() -> None:\n    assert reverse_string_list([\"hello\", \"world\"]) == [\"olleh\", \"dlrow\"]\n\n\ndef test_reverse_string_list_empty() -> None:\n    assert reverse_string_list([]) == []\n\n\ndef test_reverse_string_list_single_char() -> None:\n    assert reverse_string_list([\"a\", \"b\", \"c\"]) == [\"a\", \"b\", \"c\"]\n\n\ndef test_reverse_string_list_mixed() -> None:\n    assert reverse_string_list([\"\", \"abc\", \"123\", \"racecar\"]) == [\"\", \"cba\", \"321\", \"racecar\"]\n\n\ndef test_reverse_string_list_preserves_original() -> None:\n    original = [\"test\", \"python\"]\n    result = reverse_string_list(original)\n    assert result == [\"tset\", \"nohtyp\"]\n    assert original == [\"test\", \"python\"]  # original unchanged\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 786,
+   "out": 122,
+   "reasoning": 0,
+   "out_bytes": 381
+  },
+  "body": {
+   "in": 948,
+   "out": 148,
+   "reasoning": 0,
+   "out_bytes": 451
+  }
+ },
+ "final": "def string_xor(a: str, b: str) -> str:\n    \"\"\"XOR two equal-length binary strings, returning the result as a string.\"\"\"\n    return \"\".join(\"1\" if x != y else \"0\" for x, y in zip(a, b, strict=True))\n\n\ndef test_string_xor() -> None:\n    assert string_xor(\"010\", \"110\") == \"100\"\n    assert string_xor(\"1\", \"1\") == \"0\"\n    assert string_xor(\"0\", \"0\") == \"0\"\n    assert string_xor(\"1010\", \"0101\") == \"1111\"\n    assert string_xor(\"\", \"\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 786,
+    "out": 122,
+    "reasoning": 0
+   },
+   "out_bytes": 381,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 948,
+    "out": 148,
+    "reasoning": 0
+   },
+   "out_bytes": 451,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/11",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_xor(a: str, b: str) -> str:\n    \"\"\"XOR two equal-length binary strings, returning the result as a string.\"\"\"\n    return \"\".join(\"1\" if x != y else \"0\" for x, y in zip(a, b, strict=True))\n\n\ndef test_string_xor() -> None:\n    assert string_xor(\"010\", \"110\") == \"100\"\n    assert string_xor(\"1\", \"1\") == \"0\"\n    assert string_xor(\"0\", \"0\") == \"0\"\n    assert string_xor(\"1010\", \"0101\") == \"1111\"\n    assert string_xor(\"\", \"\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 750,
+   "out": 1911,
+   "reasoning": 1413,
+   "out_bytes": 1227
+  },
+  "body": {
+   "in": 1287,
+   "out": 1028,
+   "reasoning": 510,
+   "out_bytes": 1285
+  }
+ },
+ "final": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return the numbers in nums that are divisible by m or n.\n\n    Uses a lambda with filter to select the matching values, preserving\n    the original order (and count) of nums.\n    \"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums_twelve_and_thirteen() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 12, 13) == [12, 13]\n\n\ndef test_div_of_nums_two_and_seven() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 2, 7) == [\n        2, 4, 6, 7, 8, 10, 12, 14,\n    ]\n\n\ndef test_div_of_nums_ten_and_seven() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 10, 7) == [7, 10, 14]\n\n\ndef test_div_of_nums_empty_list() -> None:\n    assert div_of_nums([], 3, 5) == []\n\n\ndef test_div_of_nums_no_matches() -> None:\n    assert div_of_nums([1, 7, 11], 2, 3) == []\n\n\ndef test_div_of_nums_shared_multiple_counted_once() -> None:\n    # 6 is divisible by both 2 and 3 but appears only once in the result.\n    assert div_of_nums([6, 5, 9, 4], 2, 3) == [6, 9, 4]\n\n\ndef test_div_of_nums_negatives_and_zero() -> None:\n    assert div_of_nums([-4, -3, 0, 5], 2, 3) == [-4, -3, 0]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 750,
+    "out": 1911,
+    "reasoning": 1413
+   },
+   "out_bytes": 1227,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1287,
+    "out": 1028,
+    "reasoning": 510
+   },
+   "out_bytes": 1285,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/817",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return the numbers in nums that are divisible by m or n.\n\n    Uses a lambda with filter to select the matching values, preserving\n    the original order (and count) of nums.\n    \"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums_twelve_and_thirteen() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 12, 13) == [12, 13]\n\n\ndef test_div_of_nums_two_and_seven() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 2, 7) == [\n        2, 4, 6, 7, 8, 10, 12, 14,\n    ]\n\n\ndef test_div_of_nums_ten_and_seven() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 10, 7) == [7, 10, 14]\n\n\ndef test_div_of_nums_empty_list() -> None:\n    assert div_of_nums([], 3, 5) == []\n\n\ndef test_div_of_nums_no_matches() -> None:\n    assert div_of_nums([1, 7, 11], 2, 3) == []\n\n\ndef test_div_of_nums_shared_multiple_counted_once() -> None:\n    # 6 is divisible by both 2 and 3 but appears only once in the result.\n    assert div_of_nums([6, 5, 9, 4], 2, 3) == [6, 9, 4]\n\n\ndef test_div_of_nums_negatives_and_zero() -> None:\n    assert div_of_nums([-4, -3, 0, 5], 2, 3) == [-4, -3, 0]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

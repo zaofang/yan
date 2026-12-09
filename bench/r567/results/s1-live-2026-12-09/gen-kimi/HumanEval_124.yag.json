@@ -1,0 +1,131 @@
+{
+ "final": "def valid_date(date: str) -> bool:\n    \"\"\"Return True when date is a valid mm-dd-yyyy date under the stated day limits.\"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    ex valid_date(\"02-29-2021\") == True\n    ex valid_date(\"02-30-2020\") == False\n    ex valid_date(\"13-01-2020\") == False\n    ex valid_date(\"00-10-2020\") == False\n    ex valid_date(\"01-00-2020\") == False\n    ex valid_date(\"01-32-2020\") == False\n    ex valid_date(\"04-31-2020\") == False\n    ex valid_date(\"12-31-2020\") == True\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    month_text = parts[0]\n    day_text = parts[1]\n    year_text = parts[2]\n    if month_text.char_count() != 2 or day_text.char_count() != 2 or year_text.char_count() != 4:\n        return False\n    for part in [month_text.copy(), day_text.copy(), year_text.copy()]:\n        for ch in part.chars():\n            if ch < \"0\" or ch > \"9\":\n                return False\n    month = month_text.parse_int() else return False\n    day = day_text.parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    if day < 1:\n        return False\n    if month == 2:\n        return day <= 29\n    if month == 4 or month == 6 or month == 9 or month == 11:\n        return day <= 30\n    return day <= 31\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2055,
+    "out": 247,
+    "reasoning": 0
+   },
+   "out_bytes": 700
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpdbwjzvr_/work/task.yag:1:1 the patch introduces 4 error(s)\n#2 E413 /tmp/tmpdbwjzvr_/work/task.yag:27:18 valid_date: `month_text,` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 22:5 | fix: month_text -> month_text.copy()\n#3 E413 /tmp/tmpdbwjzvr_/work/task.yag:27:30 valid_date: `day_text,` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 23:5 | fix: day_text -> day_text.copy()\n#4 E413 /tmp/tmpdbwjzvr_/work/task.yag:27:40 valid_date: `[month_text, day_text, year_text]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 24:5 | fix: year_text -> year_text.copy()\n#5 W806 /tmp/tmpdbwjzvr_/work/task.yag:17:8 valid_date: `date =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E413",
+      "E413",
+      "E413",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2388,
+    "out": 472,
+    "reasoning": 0
+   },
+   "out_bytes": 1493
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3184,
+    "out": 466,
+    "reasoning": 0
+   },
+   "out_bytes": 1474
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/124",
+ "tokens": {
+  "body": {
+   "in": 5572,
+   "out": 938,
+   "reasoning": 0,
+   "out_bytes": 2967
+  },
+  "spec": {
+   "in": 2055,
+   "out": 247,
+   "reasoning": 0,
+   "out_bytes": 700
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E413",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpdbwjzvr_/work/task.yag:1:1 the patch introduces 4 error(s)\n#2 E413 /tmp/tmpdbwjzvr_/work/task.yag:27:18 valid_date: `month_text,` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 22:5 | fix: month_text -> month_text.copy()\n#3 E413 /tmp/tmpdbwjzvr_/work/task.yag:27:30 valid_date: `day_text,` an element of a list cannot"
+  }
+ ],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def valid_date(date: str) -> bool:\n    \"\"\"Return True when date is a valid mm-dd-yyyy date under the stated day limits.\"\"\"\n    ex valid_date(\"03-11-2000\") == True\n    ex valid_date(\"15-01-2012\") == False\n    ex valid_date(\"04-0-2040\") == False\n    ex valid_date(\"06-04-2020\") == True\n    ex valid_date(\"06/04/2020\") == False\n    ex valid_date(\"\") == False\n    ex valid_date(\"02-29-2021\") == True\n    ex valid_date(\"02-30-2020\") == False\n    ex valid_date(\"13-01-2020\") == False\n    ex valid_date(\"00-10-2020\") == False\n    ex valid_date(\"01-00-2020\") == False\n    ex valid_date(\"01-32-2020\") == False\n    ex valid_date(\"04-31-2020\") == False\n    ex valid_date(\"12-31-2020\") == True\n    if date == \"\":\n        return False\n    parts = date.split(\"-\")\n    if parts.len() != 3:\n        return False\n    month_text = parts[0]\n    day_text = parts[1]\n    year_text = parts[2]\n    if month_text.char_count() != 2 or day_text.char_count() != 2 or year_text.char_count() != 4:\n        return False\n    for part in [month_text, day_text, year_text]:\n        for ch in part.chars():\n            if ch < \"0\" or ch > \"9\":\n                return False\n    month = month_text.parse_int() else return False\n    day = day_text.parse_int() else return False\n    if month < 1 or month > 12:\n        return False\n    if day < 1:\n        return False\n    if month == 2:\n        return day <= 29\n    if month == 4 or month == 6 or month == 9 or month == 11:\n        return day <= 30\n    return day <= 31\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 0,
+  "total": 16,
+  "ok": false,
+  "error": "E413 ./task.yag:27:18 valid_date: `month_text` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 22:5 | fix: month_text -> month_text.copy()\nE413 ./task.yag:27:30 valid_date: `day_text` an element of a list cannot be moved out; use `.co"
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

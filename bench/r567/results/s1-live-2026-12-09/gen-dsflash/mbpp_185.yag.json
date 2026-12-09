@@ -1,0 +1,170 @@
+{
+ "final": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus of the parabola y = a*x^2 + b*x + c, as (h, k + p).\n\n    The vertex is (h, k) with h = -b/(2a) and k = c - b^2/(4a);\n    the focal length is p = 1/(4a), so the focus is (h, k + 1/(4a)).\n    \"\"\"\n    pre a != 0\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(1, -2, 1) == (1.0, 0.25)\n    ex parabola_focus(2, 0, 0) == (0.0, 0.125)\n    af = float(a)\n    bf = float(b)\n    cf = float(c)\n    h = -bf / (2.0 * af)\n    k = cf - bf * bf / (4.0 * af)\n    p = 1.0 / (4.0 * af)\n    return (h, k + p)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1868,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 447
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.parabola_focus#ex2 (proposed) failed: `parabola_focus(1, -2, 1) == (1.0, 1.25)` does not hold | repro: yan test --only task.parabola_focus#ex2\n2 of 3 tests passed",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.parabola_focus#ex2"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2136,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 601
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: parabola_focus. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 1,
+   "tools": [],
+   "usage": {
+    "in": 2503,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 601
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "stop": "the frozen ex line `ex parabola_focus(1, -2, 1) == (1.0, 1.25)` is wrong; the correct focus is (1.0, 0.25), so the spec cannot both stay frozen and pass.",
+   "tools": [],
+   "usage": {
+    "in": 2834,
+    "out": 60,
+    "reasoning": 0
+   },
+   "out_bytes": 159
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3058,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 447
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3326,
+    "out": 272,
+    "reasoning": 0
+   },
+   "out_bytes": 601
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/185",
+ "tokens": {
+  "body": {
+   "in": 10799,
+   "out": 876,
+   "reasoning": 0,
+   "out_bytes": 1962
+  },
+  "spec": {
+   "in": 4926,
+   "out": 398,
+   "reasoning": 0,
+   "out_bytes": 894
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parabola_focus(a: int, b: int, c: int) -> tuple[float, float]:\n    \"\"\"Focus of the parabola y = a*x^2 + b*x + c, as (h, k + p).\n\n    The vertex is (h, k) with h = -b/(2a) and k = c - b^2/(4a);\n    the focal length is p = 1/(4a), so the focus is (h, k + 1/(4a)).\n    \"\"\"\n    pre a != 0\n    ex parabola_focus(1, 0, 0) == (0.0, 0.25)\n    ex parabola_focus(1, -2, 1) == (1.0, 1.25)\n    ex parabola_focus(2, 0, 0) == (0.0, 0.125)\n    af = float(a)\n    bf = float(b)\n    cf = float(c)\n    h = -bf / (2.0 * af)\n    k = cf - (bf * bf) / (4.0 * af)\n    p = 1.0 / (4.0 * af)\n    return (h, k + p)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

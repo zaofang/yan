@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 742,
+   "out": 6424,
+   "reasoning": 5812,
+   "out_bytes": 1729
+  },
+  "body": {
+   "in": 1393,
+   "out": 1471,
+   "reasoning": 794,
+   "out_bytes": 1905
+  }
+ },
+ "final": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum top-to-bottom path sum in a right triangle.\n\n    ``tri`` holds ``n`` rows, where row ``i`` (0-based) has ``i + 1``\n    numbers, so ``tri[0]`` is the single-element apex.  A path starts at\n    ``tri[0][0]`` and steps down one row at a time, moving from\n    ``tri[i][j]`` to either ``tri[i + 1][j]`` (directly below) or\n    ``tri[i + 1][j + 1]`` (below and to the right), ending somewhere in\n    the last row.  The result is the largest total of the values visited\n    along any such path.  ``n`` is at least 1, and the input triangle is\n    left unmodified.\n    \"\"\"\n    best: list[int] = list(tri[n - 1])\n    for i in range(n - 2, -1, -1):\n        for j in range(i + 1):\n            best[j] = tri[i][j] + max(best[j], best[j + 1])\n    return best[0]\n\n\ndef test_max_sum_three_rows() -> None:\n    assert max_sum([[1], [2, 1], [3, 3, 2]], 3) == 6\n\n\ndef test_max_sum_two_rows() -> None:\n    assert max_sum([[2], [3, 4]], 2) == 6\n\n\ndef test_max_sum_single_row() -> None:\n    assert max_sum([[7]], 1) == 7\n\n\ndef test_max_sum_four_rows() -> None:\n    tri = [\n        [3],\n        [7, 4],\n        [2, 4, 6],\n        [8, 5, 9, 3],\n    ]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_max_sum_five_rows() -> None:\n    tri = [\n        [1],\n        [2, 3],\n        [4, 5, 6],\n        [7, 8, 9, 10],\n        [11, 12, 13, 14, 15],\n    ]\n    assert max_sum(tri, 5) == 35\n\n\ndef test_max_sum_greedy_trap() -> None:\n    # Grabbing the locally larger 9 on row 1 loses to the path through 5.\n    assert max_sum([[1], [9, 5], [1, 1, 100]], 3) == 106\n\n\ndef test_max_sum_negative_values() -> None:\n    assert max_sum([[-1], [-2, -3], [-4, -5, -6]], 3) == -7\n\n\ndef test_max_sum_does_not_mutate_input() -> None:\n    tri = [[1], [2, 1], [3, 3, 2]]\n    snapshot = [row[:] for row in tri]\n    assert max_sum(tri, 3) == 6\n    assert tri == snapshot\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 742,
+    "out": 6424,
+    "reasoning": 5812
+   },
+   "out_bytes": 1729,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1393,
+    "out": 1471,
+    "reasoning": 794
+   },
+   "out_bytes": 1905,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/231",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Return the maximum top-to-bottom path sum in a right triangle.\n\n    ``tri`` holds ``n`` rows, where row ``i`` (0-based) has ``i + 1``\n    numbers, so ``tri[0]`` is the single-element apex.  A path starts at\n    ``tri[0][0]`` and steps down one row at a time, moving from\n    ``tri[i][j]`` to either ``tri[i + 1][j]`` (directly below) or\n    ``tri[i + 1][j + 1]`` (below and to the right), ending somewhere in\n    the last row.  The result is the largest total of the values visited\n    along any such path.  ``n`` is at least 1, and the input triangle is\n    left unmodified.\n    \"\"\"\n    best: list[int] = list(tri[n - 1])\n    for i in range(n - 2, -1, -1):\n        for j in range(i + 1):\n            best[j] = tri[i][j] + max(best[j], best[j + 1])\n    return best[0]\n\n\ndef test_max_sum_three_rows() -> None:\n    assert max_sum([[1], [2, 1], [3, 3, 2]], 3) == 6\n\n\ndef test_max_sum_two_rows() -> None:\n    assert max_sum([[2], [3, 4]], 2) == 6\n\n\ndef test_max_sum_single_row() -> None:\n    assert max_sum([[7]], 1) == 7\n\n\ndef test_max_sum_four_rows() -> None:\n    tri = [\n        [3],\n        [7, 4],\n        [2, 4, 6],\n        [8, 5, 9, 3],\n    ]\n    assert max_sum(tri, 4) == 23\n\n\ndef test_max_sum_five_rows() -> None:\n    tri = [\n        [1],\n        [2, 3],\n        [4, 5, 6],\n        [7, 8, 9, 10],\n        [11, 12, 13, 14, 15],\n    ]\n    assert max_sum(tri, 5) == 35\n\n\ndef test_max_sum_greedy_trap() -> None:\n    # Grabbing the locally larger 9 on row 1 loses to the path through 5.\n    assert max_sum([[1], [9, 5], [1, 1, 100]], 3) == 106\n\n\ndef test_max_sum_negative_values() -> None:\n    assert max_sum([[-1], [-2, -3], [-4, -5, -6]], 3) == -7\n\n\ndef test_max_sum_does_not_mutate_input() -> None:\n    tri = [[1], [2, 1], [3, 3, 2]]\n    snapshot = [row[:] for row in tri]\n    assert max_sum(tri, 3) == 6\n    assert tri == snapshot\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

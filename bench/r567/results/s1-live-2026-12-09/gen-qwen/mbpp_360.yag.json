@@ -1,0 +1,95 @@
+{
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number (1-based).\n\n    The k'th Carol number is (2**k - 1)**2 - 2, i.e. 4**k - 2**(k+1) - 1:\n    -1, 7, 47, 223, 959, 3967, ...\n    \"\"\"\n    pre n >= 1\n    post out == (2 ** n - 1) * (2 ** n - 1) - 2\n    ex get_carol(1) == -1\n    ex get_carol(2) == 7\n    ex get_carol(3) == 47\n    ex get_carol(4) == 223\n    m = 2 ** n - 1\n    return m * m - 2\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1904,
+    "out": 191,
+    "reasoning": 0
+   },
+   "out_bytes": 376
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2171,
+    "out": 208,
+    "reasoning": 0
+   },
+   "out_bytes": 406
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/360",
+ "tokens": {
+  "body": {
+   "in": 2171,
+   "out": 208,
+   "reasoning": 0,
+   "out_bytes": 406
+  },
+  "spec": {
+   "in": 1904,
+   "out": 191,
+   "reasoning": 0,
+   "out_bytes": 376
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th Carol number (1-based).\n\n    The k'th Carol number is (2**k - 1)**2 - 2, i.e. 4**k - 2**(k+1) - 1:\n    -1, 7, 47, 223, 959, 3967, ...\n    \"\"\"\n    pre n >= 1\n    post out == (2**n - 1) * (2**n - 1) - 2\n    ex get_carol(1) == -1\n    ex get_carol(2) == 7\n    ex get_carol(3) == 47\n    ex get_carol(4) == 223\n    m = 2**n - 1\n    return m * m - 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

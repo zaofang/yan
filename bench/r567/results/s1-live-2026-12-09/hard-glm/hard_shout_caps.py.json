@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 730,
+   "out": 466,
+   "reasoning": 325,
+   "out_bytes": 531
+  },
+  "body": {
+   "in": 910,
+   "out": 237,
+   "reasoning": 88,
+   "out_bytes": 565
+  }
+ },
+ "final": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string in xs upper-cased, each on its own line.\"\"\"\n    for s in xs:\n        print(s.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"hi\", \"yo there\", \"bye\"])\n    captured = capsys.readouterr()\n    assert captured.out == \"HI\\nYO THERE\\nBYE\\n\"\n    assert captured.err == \"\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    captured = capsys.readouterr()\n    assert captured.out == \"\"\n    assert captured.err == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 730,
+    "out": 466,
+    "reasoning": 325
+   },
+   "out_bytes": 531,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 910,
+    "out": 237,
+    "reasoning": 88
+   },
+   "out_bytes": 565,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/shout_caps",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "import pytest\n\n\ndef shout(xs: list[str]) -> None:\n    \"\"\"Print every string in xs upper-cased, each on its own line.\"\"\"\n    for s in xs:\n        print(s.upper())\n\n\ndef test_shout(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([\"hi\", \"yo there\", \"bye\"])\n    captured = capsys.readouterr()\n    assert captured.out == \"HI\\nYO THERE\\nBYE\\n\"\n    assert captured.err == \"\"\n\n\ndef test_shout_empty(capsys: pytest.CaptureFixture[str]) -> None:\n    shout([])\n    captured = capsys.readouterr()\n    assert captured.out == \"\"\n    assert captured.err == \"\"\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

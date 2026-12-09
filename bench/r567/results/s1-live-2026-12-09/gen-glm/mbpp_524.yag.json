@@ -1,0 +1,126 @@
+{
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Largest sum of a strictly increasing subsequence of the first n elements of arr.\n\n    A single element is itself an increasing subsequence, so for n > 0 the\n    result is at least the best single value; when n is 0 the result is 0.\n    Strictly increasing means equal values cannot follow one another.\n    \"\"\"\n    pre n >= 0 and n <= arr.len()\n    post n == 0 or out >= arr[0]\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([5, 5, 5], 3) == 5\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 4) == 102\n    ex max_sum_increasing_subsequence([-2, -1, -3], 3) == -1\n    ex max_sum_increasing_subsequence([], 0) == 0\n    best: list[int] = []\n    for i in range(0, n):\n        best.append(arr[i])\n    for i in range(1, n):\n        for j in range(0, i):\n            if arr[j] < arr[i]:\n                cand = best[j] + arr[i]\n                if cand > best[i]:\n                    best[i] = cand\n    ans = 0\n    have = False\n    for b in best:\n        if not have or b > ans:\n            ans = b\n            have = True\n    return ans\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1839,
+    "out": 6339,
+    "reasoning": 6023
+   },
+   "out_bytes": 911
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp7izmspr8/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp7izmspr8/work/task.yag:17:8 max_sum_increasing_subsequence: `if n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2222,
+    "out": 3369,
+    "reasoning": 2930
+   },
+   "out_bytes": 1332
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2755,
+    "out": 10717,
+    "reasoning": 10285
+   },
+   "out_bytes": 1319
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/524",
+ "tokens": {
+  "body": {
+   "in": 4977,
+   "out": 14086,
+   "reasoning": 13215,
+   "out_bytes": 2651
+  },
+  "spec": {
+   "in": 1839,
+   "out": 6339,
+   "reasoning": 6023,
+   "out_bytes": 911
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp7izmspr8/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp7izmspr8/work/task.yag:17:8 max_sum_increasing_subsequence: `if n =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Largest sum of a strictly increasing subsequence of the first n elements of arr.\n\n    A single element is itself an increasing subsequence, so for n > 0 the\n    result is at least the best single value; when n is 0 the result is 0.\n    Strictly increasing means equal values cannot follow one another.\n    \"\"\"\n    pre n >= 0 and n <= arr.len()\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n    ex max_sum_increasing_subsequence([3, 4, 5, 10], 4) == 22\n    ex max_sum_increasing_subsequence([10, 5, 4, 3], 4) == 10\n    ex max_sum_increasing_subsequence([5, 5, 5], 3) == 5\n    ex max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 4) == 102\n    ex max_sum_increasing_subsequence([-2, -1, -3], 3) == -1\n    ex max_sum_increasing_subsequence([], 0) == 0\n    post n == 0 or out >= arr[0]\n    if n == 0:\n        return 0\n    best: list[int] = []\n    for i in range(0, n):\n        best.append(arr[i])\n    for i in range(1, n):\n        for j in range(0, i):\n            if arr[j] < arr[i]:\n                cand = best[j] + arr[i]\n                if cand > best[i]:\n                    best[i] = cand\n    ans = best[0]\n    for i in range(1, best.len()):\n        if best[i] > ans:\n            ans = best[i]\n    return ans\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

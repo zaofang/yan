@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2236,
+   "out": 3226,
+   "reasoning": 2670,
+   "out_bytes": 1599
+  },
+  "body": {
+   "in": 2837,
+   "out": 3235,
+   "reasoning": 2436,
+   "out_bytes": 2241
+  }
+ },
+ "final": "def valid_date(date: str) -> bool:\n    \"\"\"Return True if date is a non-empty valid mm-dd-yyyy date, else False.\"\"\"\n    parts = date.split(\"-\")\n    if len(parts) != 3:\n        return False\n    month_s, day_s, year_s = parts\n    if len(month_s) != 2 or len(day_s) != 2 or len(year_s) != 4:\n        return False\n    if not (month_s.isdigit() and day_s.isdigit() and year_s.isdigit()):\n        return False\n    month = int(month_s)\n    day = int(day_s)\n    if month < 1 or month > 12 or day < 1:\n        return False\n    limits: dict[int, int] = {\n        1: 31,\n        2: 29,\n        3: 31,\n        4: 30,\n        5: 31,\n        6: 30,\n        7: 31,\n        8: 31,\n        9: 30,\n        10: 31,\n        11: 30,\n        12: 31,\n    }\n    return day <= limits[month]\n\n\ndef test_valid_date_examples() -> None:\n    assert valid_date(\"03-11-2000\") is True\n    assert valid_date(\"15-01-2012\") is False\n    assert valid_date(\"04-0-2040\") is False\n    assert valid_date(\"06-04-2020\") is True\n    assert valid_date(\"06/04/2020\") is False\n\n\ndef test_valid_date_empty_and_format() -> None:\n    assert valid_date(\"\") is False\n    assert valid_date(\"01-01-2000\") is True\n    assert valid_date(\"1-01-2000\") is False\n    assert valid_date(\"01-1-2000\") is False\n    assert valid_date(\"01-01-200\") is False\n    assert valid_date(\"01-01-20000\") is False\n    assert valid_date(\"00-10-2000\") is False\n    assert valid_date(\"13-01-2000\") is False\n    assert valid_date(\"06-04-2020 \") is False\n    assert valid_date(\"ab-cd-efgh\") is False\n\n\ndef test_valid_date_day_limits() -> None:\n    assert valid_date(\"01-31-2000\") is True\n    assert valid_date(\"01-32-2000\") is False\n    assert valid_date(\"03-31-1999\") is True\n    assert valid_date(\"05-00-2020\") is False\n    assert valid_date(\"04-30-2000\") is True\n    assert valid_date(\"04-31-2000\") is False\n    assert valid_date(\"06-30-2020\") is True\n    assert valid_date(\"09-31-2020\") is False\n    assert valid_date(\"11-30-1999\") is True\n    assert valid_date(\"11-31-1999\") is False\n    assert valid_date(\"02-01-2021\") is True\n    assert valid_date(\"02-29-2001\") is True\n    assert valid_date(\"02-30-2000\") is False\n    assert valid_date(\"12-31-2020\") is True\n    assert valid_date(\"12-00-2020\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2236,
+    "out": 3226,
+    "reasoning": 2670
+   },
+   "out_bytes": 1599,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2837,
+    "out": 3235,
+    "reasoning": 2436
+   },
+   "out_bytes": 2241,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/124",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def valid_date(date: str) -> bool:\n    \"\"\"Return True if date is a non-empty valid mm-dd-yyyy date, else False.\"\"\"\n    parts = date.split(\"-\")\n    if len(parts) != 3:\n        return False\n    month_s, day_s, year_s = parts\n    if len(month_s) != 2 or len(day_s) != 2 or len(year_s) != 4:\n        return False\n    if not (month_s.isdigit() and day_s.isdigit() and year_s.isdigit()):\n        return False\n    month = int(month_s)\n    day = int(day_s)\n    if month < 1 or month > 12 or day < 1:\n        return False\n    limits: dict[int, int] = {\n        1: 31,\n        2: 29,\n        3: 31,\n        4: 30,\n        5: 31,\n        6: 30,\n        7: 31,\n        8: 31,\n        9: 30,\n        10: 31,\n        11: 30,\n        12: 31,\n    }\n    return day <= limits[month]\n\n\ndef test_valid_date_examples() -> None:\n    assert valid_date(\"03-11-2000\") is True\n    assert valid_date(\"15-01-2012\") is False\n    assert valid_date(\"04-0-2040\") is False\n    assert valid_date(\"06-04-2020\") is True\n    assert valid_date(\"06/04/2020\") is False\n\n\ndef test_valid_date_empty_and_format() -> None:\n    assert valid_date(\"\") is False\n    assert valid_date(\"01-01-2000\") is True\n    assert valid_date(\"1-01-2000\") is False\n    assert valid_date(\"01-1-2000\") is False\n    assert valid_date(\"01-01-200\") is False\n    assert valid_date(\"01-01-20000\") is False\n    assert valid_date(\"00-10-2000\") is False\n    assert valid_date(\"13-01-2000\") is False\n    assert valid_date(\"06-04-2020 \") is False\n    assert valid_date(\"ab-cd-efgh\") is False\n\n\ndef test_valid_date_day_limits() -> None:\n    assert valid_date(\"01-31-2000\") is True\n    assert valid_date(\"01-32-2000\") is False\n    assert valid_date(\"03-31-1999\") is True\n    assert valid_date(\"05-00-2020\") is False\n    assert valid_date(\"04-30-2000\") is True\n    assert valid_date(\"04-31-2000\") is False\n    assert valid_date(\"06-30-2020\") is True\n    assert valid_date(\"09-31-2020\") is False\n    assert valid_date(\"11-30-1999\") is True\n    assert valid_date(\"11-31-1999\") is False\n    assert valid_date(\"02-01-2021\") is True\n    assert valid_date(\"02-29-2001\") is True\n    assert valid_date(\"02-30-2000\") is False\n    assert valid_date(\"12-31-2020\") is True\n    assert valid_date(\"12-00-2020\") is False\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

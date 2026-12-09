@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1572,
+   "out": 103,
+   "reasoning": 0,
+   "out_bytes": 202
+  },
+  "body": {
+   "in": 1742,
+   "out": 164,
+   "reasoning": 0,
+   "out_bytes": 339
+  }
+ },
+ "final": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0 and out * out <= n and (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  var lo = 0\n  var hi = n + 1\n  while lo + 1 < hi\n    let mid = lo + (hi - lo) // 2\n    if mid <= n // mid\n      lo = mid\n    else\n      hi = mid\n  lo\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1572,
+    "out": 103,
+    "reasoning": 0
+   },
+   "out_bytes": 202,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1742,
+    "out": 164,
+    "reasoning": 0
+   },
+   "out_bytes": 339,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "isqrt(n: int) -> int =\n  pre n >= 0\n  post out >= 0 and out * out <= n and (out + 1) * (out + 1) > n\n  ex isqrt(0) == 0\n  ex isqrt(1) == 1\n  ex isqrt(15) == 3\n  ex isqrt(16) == 4\n  var lo = 0\n  var hi = n + 1\n  while lo + 1 < hi\n    let mid = lo + (hi - lo) // 2\n    if mid <= n // mid\n      lo = mid\n    else\n      hi = mid\n  lo\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

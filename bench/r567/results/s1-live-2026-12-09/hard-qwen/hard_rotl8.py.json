@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 823,
+   "out": 722,
+   "reasoning": 0,
+   "out_bytes": 1616
+  },
+  "body": {
+   "in": 1593,
+   "out": 808,
+   "reasoning": 0,
+   "out_bytes": 1830
+  }
+ },
+ "final": "\"\"\"8-bit rotate-left helper (phase 1: declarations and tests).\"\"\"\n\n\ndef rotl8(x: int, k: int) -> int:\n    \"\"\"Rotate the 8-bit value x left by k bits, wrapping high bits around.\n\n    x must be in 0..255 and k in 0..7; the result is in 0..255.\n    \"\"\"\n    if not 0 <= x <= 255:\n        raise ValueError(\"x must be in 0..255\")\n    if not 0 <= k <= 7:\n        raise ValueError(\"k must be in 0..7\")\n    if k == 0:\n        return x\n    return ((x << k) | (x >> (8 - k))) & 0xFF\n\n\ndef test_rotl8_zero_shift() -> None:\n    assert rotl8(0b10110001, 0) == 0b10110001\n    assert rotl8(0, 0) == 0\n    assert rotl8(255, 0) == 255\n\n\ndef test_rotl8_one_bit() -> None:\n    assert rotl8(0b00000001, 1) == 0b00000010\n    assert rotl8(0b10000000, 1) == 0b00000001\n    assert rotl8(0b10110001, 1) == 0b01100011\n\n\ndef test_rotl8_multi_bit() -> None:\n    assert rotl8(0b10110001, 3) == 0b10001101\n    assert rotl8(0b00001111, 4) == 0b11110000\n    assert rotl8(0b11000011, 7) == 0b11100001\n\n\ndef test_rotl8_invariant_values() -> None:\n    assert rotl8(0, 5) == 0\n    assert rotl8(255, 5) == 255\n\n\ndef test_rotl8_full_cycle() -> None:\n    x = 0b10010110\n    cur = x\n    for _ in range(8):\n        cur = rotl8(cur, 1)\n    assert cur == x\n\n\ndef test_rotl8_composition() -> None:\n    x = 0b01101001\n    for a in range(8):\n        for b in range(8):\n            assert rotl8(rotl8(x, a), b) == rotl8(x, (a + b) % 8)\n\n\ndef test_rotl8_matches_reference() -> None:\n    for x in range(256):\n        for k in range(8):\n            expected = ((x << k) | (x >> (8 - k))) & 0xFF if k else x\n            result = rotl8(x, k)\n            assert result == expected\n            assert 0 <= result <= 255\n\n\ndef test_rotl8_inverse_of_rotr() -> None:\n    for x in range(256):\n        for k in range(8):\n            assert rotl8(rotl8(x, k), (8 - k) % 8) == x\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 823,
+    "out": 722,
+    "reasoning": 0
+   },
+   "out_bytes": 1616,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1593,
+    "out": 808,
+    "reasoning": 0
+   },
+   "out_bytes": 1830,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "\"\"\"8-bit rotate-left helper (phase 1: declarations and tests).\"\"\"\n\n\ndef rotl8(x: int, k: int) -> int:\n    \"\"\"Rotate the 8-bit value x left by k bits, wrapping high bits around.\n\n    x must be in 0..255 and k in 0..7; the result is in 0..255.\n    \"\"\"\n    if not 0 <= x <= 255:\n        raise ValueError(\"x must be in 0..255\")\n    if not 0 <= k <= 7:\n        raise ValueError(\"k must be in 0..7\")\n    if k == 0:\n        return x\n    return ((x << k) | (x >> (8 - k))) & 0xFF\n\n\ndef test_rotl8_zero_shift() -> None:\n    assert rotl8(0b10110001, 0) == 0b10110001\n    assert rotl8(0, 0) == 0\n    assert rotl8(255, 0) == 255\n\n\ndef test_rotl8_one_bit() -> None:\n    assert rotl8(0b00000001, 1) == 0b00000010\n    assert rotl8(0b10000000, 1) == 0b00000001\n    assert rotl8(0b10110001, 1) == 0b01100011\n\n\ndef test_rotl8_multi_bit() -> None:\n    assert rotl8(0b10110001, 3) == 0b10001101\n    assert rotl8(0b00001111, 4) == 0b11110000\n    assert rotl8(0b11000011, 7) == 0b11100001\n\n\ndef test_rotl8_invariant_values() -> None:\n    assert rotl8(0, 5) == 0\n    assert rotl8(255, 5) == 255\n\n\ndef test_rotl8_full_cycle() -> None:\n    x = 0b10010110\n    cur = x\n    for _ in range(8):\n        cur = rotl8(cur, 1)\n    assert cur == x\n\n\ndef test_rotl8_composition() -> None:\n    x = 0b01101001\n    for a in range(8):\n        for b in range(8):\n            assert rotl8(rotl8(x, a), b) == rotl8(x, (a + b) % 8)\n\n\ndef test_rotl8_matches_reference() -> None:\n    for x in range(256):\n        for k in range(8):\n            expected = ((x << k) | (x >> (8 - k))) & 0xFF if k else x\n            result = rotl8(x, k)\n            assert result == expected\n            assert 0 <= result <= 255\n\n\ndef test_rotl8_inverse_of_rotr() -> None:\n    for x in range(256):\n        for k in range(8):\n            assert rotl8(rotl8(x, k), (8 - k) % 8) == x\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

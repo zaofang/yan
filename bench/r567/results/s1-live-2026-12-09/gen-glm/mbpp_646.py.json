@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 744,
+   "out": 814,
+   "reasoning": 575,
+   "out_bytes": 637
+  },
+  "body": {
+   "in": 1022,
+   "out": 528,
+   "reasoning": 267,
+   "out_bytes": 688
+  }
+ },
+ "final": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Count axis-aligned cubes of side k inside a cube of side n.\n\n    A k\u00d7k\u00d7k cube can start at any of (n - k + 1) positions along each\n    axis, so the total is (n - k + 1) ** 3. Returns 0 when k > n.\n    Assumes n and k are positive integers.\n    \"\"\"\n    if k > n:\n        return 0\n    return (n - k + 1) ** 3\n\n\ndef test_no_of_cubes() -> None:\n    assert no_of_cubes(3, 2) == 8\n    assert no_of_cubes(2, 2) == 1\n    assert no_of_cubes(5, 3) == 27\n    assert no_of_cubes(4, 1) == 64\n    assert no_of_cubes(1, 1) == 1\n\n\ndef test_no_of_cubes_too_large() -> None:\n    assert no_of_cubes(2, 3) == 0\n    assert no_of_cubes(5, 10) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 744,
+    "out": 814,
+    "reasoning": 575
+   },
+   "out_bytes": 637,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1022,
+    "out": 528,
+    "reasoning": 267
+   },
+   "out_bytes": 688,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/646",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Count axis-aligned cubes of side k inside a cube of side n.\n\n    A k\u00d7k\u00d7k cube can start at any of (n - k + 1) positions along each\n    axis, so the total is (n - k + 1) ** 3. Returns 0 when k > n.\n    Assumes n and k are positive integers.\n    \"\"\"\n    if k > n:\n        return 0\n    return (n - k + 1) ** 3\n\n\ndef test_no_of_cubes() -> None:\n    assert no_of_cubes(3, 2) == 8\n    assert no_of_cubes(2, 2) == 1\n    assert no_of_cubes(5, 3) == 27\n    assert no_of_cubes(4, 1) == 64\n    assert no_of_cubes(1, 1) == 1\n\n\ndef test_no_of_cubes_too_large() -> None:\n    assert no_of_cubes(2, 3) == 0\n    assert no_of_cubes(5, 10) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

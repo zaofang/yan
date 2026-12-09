@@ -1,0 +1,95 @@
+{
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Largest r with r*r <= n, for n >= 0.\"\"\"\n    pre n >= 0\n    post out * out <= n and (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(8) == 2\n    ex isqrt(9) == 3\n    ex isqrt(24) == 4\n    if n < 2:\n        return n\n    lo = 1\n    hi = n // 2 + 1\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if mid <= n // mid:\n            lo = mid\n        else:\n            hi = mid - 1\n    return lo\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1846,
+    "out": 530,
+    "reasoning": 408
+   },
+   "out_bytes": 266
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2035,
+    "out": 4457,
+    "reasoning": 4260
+   },
+   "out_bytes": 474
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/isqrt_contract",
+ "tokens": {
+  "body": {
+   "in": 2035,
+   "out": 4457,
+   "reasoning": 4260,
+   "out_bytes": 474
+  },
+  "spec": {
+   "in": 1846,
+   "out": 530,
+   "reasoning": 408,
+   "out_bytes": 266
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Largest r with r*r <= n, for n >= 0.\"\"\"\n    pre n >= 0\n    post out * out <= n and (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(8) == 2\n    ex isqrt(9) == 3\n    ex isqrt(24) == 4\n    if n < 2:\n        return n\n    lo = 1\n    hi = n // 2 + 1\n    while lo < hi:\n        mid = (lo + hi + 1) // 2\n        if mid <= n // mid:\n            lo = mid\n        else:\n            hi = mid - 1\n    return lo\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

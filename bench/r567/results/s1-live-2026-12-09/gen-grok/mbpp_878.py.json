@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2031,
+   "out": 3320,
+   "reasoning": 2998,
+   "out_bytes": 747
+  },
+  "body": {
+   "in": 2398,
+   "out": 1328,
+   "reasoning": 988,
+   "out_bytes": 809
+  }
+ },
+ "final": "def check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"Return True if every element of test_tuple occurs in k.\"\"\"\n    allowed = set(k)\n    return all(x in allowed for x in test_tuple)\n\n\ndef test_check_tuples_subset() -> None:\n    assert check_tuples((1, 4, 5, 6, 1, 4), [1, 4, 5, 6]) is True\n    assert check_tuples((1, 2, 3, 1, 2, 3), [1, 2, 3, 9]) is True\n\n\ndef test_check_tuples_outsider() -> None:\n    assert check_tuples((1, 4, 5, 6, 1, 4), [1, 4]) is False\n    assert check_tuples((7, 7, 7, 7, 7, 8), [7]) is False\n\n\ndef test_check_tuples_repeats_and_empty() -> None:\n    assert check_tuples((0, 0, 0, 0, 0, 0), [0]) is True\n    assert check_tuples((-1, -1, -1, -1, -1, -1), [-1, 2]) is True\n    assert check_tuples((1, 1, 1, 1, 1, 1), []) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2031,
+    "out": 3320,
+    "reasoning": 2998
+   },
+   "out_bytes": 747,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2398,
+    "out": 1328,
+    "reasoning": 988
+   },
+   "out_bytes": 809,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/878",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"Return True if every element of test_tuple occurs in k.\"\"\"\n    allowed = set(k)\n    return all(x in allowed for x in test_tuple)\n\n\ndef test_check_tuples_subset() -> None:\n    assert check_tuples((1, 4, 5, 6, 1, 4), [1, 4, 5, 6]) is True\n    assert check_tuples((1, 2, 3, 1, 2, 3), [1, 2, 3, 9]) is True\n\n\ndef test_check_tuples_outsider() -> None:\n    assert check_tuples((1, 4, 5, 6, 1, 4), [1, 4]) is False\n    assert check_tuples((7, 7, 7, 7, 7, 8), [7]) is False\n\n\ndef test_check_tuples_repeats_and_empty() -> None:\n    assert check_tuples((0, 0, 0, 0, 0, 0), [0]) is True\n    assert check_tuples((-1, -1, -1, -1, -1, -1), [-1, 2]) is True\n    assert check_tuples((1, 1, 1, 1, 1, 1), []) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

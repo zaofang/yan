@@ -1,0 +1,95 @@
+{
+ "final": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True exactly when the three lengths form a right-angled triangle, in any order.\"\"\"\n    post out == (\n        a > 0 and b > 0 and c > 0 and (\n            bigint(a) ** 2 + bigint(b) ** 2 == bigint(c) ** 2 or bigint(a) ** 2 + bigint(\n                c,\n            ) ** 2 == bigint(b) ** 2 or bigint(b) ** 2 + bigint(c) ** 2 == bigint(a) ** 2\n        )\n    )\n    ex right_angle_triangle(3, 4, 5) == True\n    ex right_angle_triangle(5, 3, 4) == True\n    ex right_angle_triangle(1, 2, 3) == False\n    ex right_angle_triangle(0, 4, 4) == False\n    sides = sorted([a, b, c])\n    if sides[0] <= 0:\n        return False\n    return bigint(sides[0]) ** 2 + bigint(sides[1]) ** 2 == bigint(sides[2]) ** 2\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1905,
+    "out": 185,
+    "reasoning": 0
+   },
+   "out_bytes": 543
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2161,
+    "out": 237,
+    "reasoning": 0
+   },
+   "out_bytes": 684
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/157",
+ "tokens": {
+  "body": {
+   "in": 2161,
+   "out": 237,
+   "reasoning": 0,
+   "out_bytes": 684
+  },
+  "spec": {
+   "in": 1905,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 543
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"Return True exactly when the three lengths form a right-angled triangle, in any order.\"\"\"\n    post out == (a > 0 and b > 0 and c > 0 and (bigint(a)**2 + bigint(b)**2 == bigint(c)**2 or bigint(a)**2 + bigint(c)**2 == bigint(b)**2 or bigint(b)**2 + bigint(c)**2 == bigint(a)**2))\n    ex right_angle_triangle(3, 4, 5) == True\n    ex right_angle_triangle(5, 3, 4) == True\n    ex right_angle_triangle(1, 2, 3) == False\n    ex right_angle_triangle(0, 4, 4) == False\n    sides = sorted([a, b, c])\n    if sides[0] <= 0:\n        return False\n    return bigint(sides[0])**2 + bigint(sides[1])**2 == bigint(sides[2])**2\n",
+ "primer": "primer.md",
+ "cases": 11,
+ "hidden_first": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ }
+}

@@ -1,0 +1,157 @@
+{
+ "final": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that identify readable files confined to the notes directory.\"\"\"\n    pre all([name != \"\" for name in names])\n    post 0 <= out and out <= names.len()\n    count = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            if (fs.read(name) else \"\") != \"\":\n                count += 1\n    return count\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 N18 /tmp/tmp850f7zv1/work/task.yag:3:13 `(name != \"\" for name in names)` generator argument normalized to a list comprehension\n#2 E301 /tmp/tmp850f7zv1/work/task.yag:5:8 count_readable: `assert count_readable([\"a.txt\", \"sub/b.txt\", \"missing.txt\"])` capability `fs` is not in scope | in `ex` of `count_readable` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1935,
+    "out": 85,
+    "reasoning": 0
+   },
+   "out_bytes": 304
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2204,
+    "out": 65,
+    "reasoning": 0
+   },
+   "out_bytes": 240
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp850f7zv1/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp850f7zv1/work/task.yag:8:16 count_readable: `fs.read` expected `bool`, found `str`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2355,
+    "out": 105,
+    "reasoning": 0
+   },
+   "out_bytes": 392
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2563,
+    "out": 106,
+    "reasoning": 0
+   },
+   "out_bytes": 394
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 4918,
+   "out": 211,
+   "reasoning": 0,
+   "out_bytes": 786
+  },
+  "spec": {
+   "in": 4139,
+   "out": 150,
+   "reasoning": 0,
+   "out_bytes": 544
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E301",
+    "N18"
+   ],
+   "report": "#1 N18 /tmp/tmp850f7zv1/work/task.yag:3:13 `(name != \"\" for name in names)` generator argument normalized to a list comprehension\n#2 E301 /tmp/tmp850f7zv1/work/task.yag:5:8 count_readable: `assert count_readable([\"a.txt\", \"sub/b.txt\", \"missing.txt\"])` capability `fs` is not in scope | in `ex` of `count_readable` | note: an `ex` line binds no capability, so it cannot call a function that declares `"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp850f7zv1/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmp850f7zv1/work/task.yag:8:16 count_readable: `fs.read` expected `bool`, found `str`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that identify readable files confined to the notes directory.\"\"\"\n    pre all([name != \"\" for name in names])\n    post 0 <= out and out <= names.len()\n    count = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            if fs.read(name) else \"\" != \"\":\n                count += 1\n    return count\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 task.yag:8:16 count_readable: `fs.read` expected `bool`, found `str`"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Return the total length of names that do not start with a lowercase letter.\"\"\"\n    ex sample_nam([\"Alice\", \"bob\", \"Charlie\", \"david\"]) == 12\n    total = 0\n    for name in sample_names:\n        if name.char_count() > 0 and not name.chars()[0].islower():\n            total += name.char_count()\n    return total\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1852,
+    "out": 65,
+    "reasoning": 0
+   },
+   "out_bytes": 214
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2003,
+    "out": 107,
+    "reasoning": 0
+   },
+   "out_bytes": 374
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/639",
+ "tokens": {
+  "body": {
+   "in": 2003,
+   "out": 107,
+   "reasoning": 0,
+   "out_bytes": 374
+  },
+  "spec": {
+   "in": 1852,
+   "out": 65,
+   "reasoning": 0,
+   "out_bytes": 214
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Return the total length of names that do not start with a lowercase letter.\"\"\"\n    ex sample_nam([\"Alice\", \"bob\", \"Charlie\", \"david\"]) == 12\n    total = 0\n    for name in sample_names:\n        if name.char_count() > 0 and not name.chars()[0].islower():\n            total += name.char_count()\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

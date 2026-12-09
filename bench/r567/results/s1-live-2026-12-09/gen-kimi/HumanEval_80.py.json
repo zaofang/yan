@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 838,
+   "out": 122,
+   "reasoning": 0,
+   "out_bytes": 384
+  },
+  "body": {
+   "in": 1018,
+   "out": 173,
+   "reasoning": 0,
+   "out_bytes": 518
+  }
+ },
+ "final": "def is_happy(s: str) -> bool:\n    \"\"\"Return True if s has length >= 3 and every 3 consecutive letters are distinct.\"\"\"\n    if len(s) < 3:\n        return False\n    return all(\n        len({s[i], s[i + 1], s[i + 2]}) == 3\n        for i in range(len(s) - 2)\n    )\n\n\ndef test_is_happy() -> None:\n    assert is_happy(\"a\") is False\n    assert is_happy(\"aa\") is False\n    assert is_happy(\"abcd\") is True\n    assert is_happy(\"aabb\") is False\n    assert is_happy(\"adb\") is True\n    assert is_happy(\"xyy\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 838,
+    "out": 122,
+    "reasoning": 0
+   },
+   "out_bytes": 384,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1018,
+    "out": 173,
+    "reasoning": 0
+   },
+   "out_bytes": 518,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/80",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_happy(s: str) -> bool:\n    \"\"\"Return True if s has length >= 3 and every 3 consecutive letters are distinct.\"\"\"\n    if len(s) < 3:\n        return False\n    return all(\n        len({s[i], s[i + 1], s[i + 2]}) == 3\n        for i in range(len(s) - 2)\n    )\n\n\ndef test_is_happy() -> None:\n    assert is_happy(\"a\") is False\n    assert is_happy(\"aa\") is False\n    assert is_happy(\"abcd\") is True\n    assert is_happy(\"aabb\") is False\n    assert is_happy(\"adb\") is True\n    assert is_happy(\"xyy\") is False\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

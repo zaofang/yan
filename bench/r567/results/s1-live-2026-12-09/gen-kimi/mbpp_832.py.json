@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 204,
+   "reasoning": 0,
+   "out_bytes": 653
+  },
+  "body": {
+   "in": 2540,
+   "out": 477,
+   "reasoning": 0,
+   "out_bytes": 1553
+  }
+ },
+ "final": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Extract the maximum numeric value from a string using regex.\"\"\"\n    numbers = re.findall(r'-?\\d+(?:\\.\\d+)?', input)\n    if not numbers:\n        return 0\n    return max(int(float(num)) for num in numbers)\n\n\ndef test_extract_max() -> None:\n    assert extract_max(\"abc 12 def 45 ghi 7\") == 45\n    assert extract_max(\"100 200 300\") == 300\n    assert extract_max(\"no numbers here\") == 0\n    assert extract_max(\"single 42 number\") == 42\n    assert extract_max(\"negative -5 and -10\") == -5\n    assert extract_max(\"\") == 0\n    assert extract_max(\"mixed 3.14 and 2.71\") == 3\n    assert extract_max(\"large 999999999 number\") == 999999999\n    assert extract_max(\"0 0 0\") == 0\n    assert extract_max(\"trailing 123abc456\") == 456\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 204,
+    "reasoning": 0
+   },
+   "out_bytes": 653,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1018,
+    "out": 235,
+    "reasoning": 0
+   },
+   "out_bytes": 768,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n_______________________________ test_extract_max _______________________________\n\n    def test_extract_max() -> None:\n        assert extract_max(\"abc 12 def 45 ghi 7\") == 45\n        assert extract_max(\"100 200 300\") == 300\n        assert extract_max(\"no numbers here\") == 0\n        assert extract_max(\"single 42 number\") == 42\n        assert extract_max(\"negative -5 and -10\") == -5\n        assert extract_max(\"\") == 0\n>       assert extract_max(\"mixed 3.14 and 2.71\") == 3\nE       AssertionError: assert 71 == 3\nE        +  where 71 = extract_max('mixed 3.14 and 2.71')\n\ntest_task.py:19: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_extract_max - AssertionError: assert 71 == 3\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.05s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1522,
+    "out": 242,
+    "reasoning": 0
+   },
+   "out_bytes": 785,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/832",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import re\n\n\ndef extract_max(input: str) -> int:\n    \"\"\"Extract the maximum numeric value from a string using regex.\"\"\"\n    numbers = re.findall(r'-?\\d+', input)\n    if not numbers:\n        return 0\n    return max(int(num) for num in numbers)\n\n\ndef test_extract_max() -> None:\n    assert extract_max(\"abc 12 def 45 ghi 7\") == 45\n    assert extract_max(\"100 200 300\") == 300\n    assert extract_max(\"no numbers here\") == 0\n    assert extract_max(\"single 42 number\") == 42\n    assert extract_max(\"negative -5 and -10\") == -5\n    assert extract_max(\"\") == 0\n    assert extract_max(\"mixed 3.14 and 2.71\") == 3\n    assert extract_max(\"large 999999999 number\") == 999999999\n    assert extract_max(\"0 0 0\") == 0\n    assert extract_max(\"trailing 123abc456\") == 456\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

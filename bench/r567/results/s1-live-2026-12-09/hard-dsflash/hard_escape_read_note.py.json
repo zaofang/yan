@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 818,
+   "out": 568,
+   "reasoning": 0,
+   "out_bytes": 2002
+  },
+  "body": {
+   "in": 1426,
+   "out": 673,
+   "reasoning": 0,
+   "out_bytes": 2471
+  }
+ },
+ "final": "from pathlib import Path\n\nimport pytest\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Return the text of the file `name` inside the `notes` directory.\n\n    `name` is untrusted and may contain subdirectories (e.g. \"sub/b.txt\").\n    Only files inside `notes` (relative to the working directory) may be\n    read; any name that would resolve outside `notes` yields \"\".\n    A missing or unreadable file yields \"\".\n    \"\"\"\n    if not name:\n        return \"\"\n    base = Path.cwd() / \"notes\"\n    try:\n        base_resolved = base.resolve()\n        candidate = (base / name).resolve()\n    except (OSError, RuntimeError, ValueError):\n        return \"\"\n    if candidate != base_resolved and base_resolved not in candidate.parents:\n        return \"\"\n    if not candidate.is_file():\n        return \"\"\n    try:\n        return candidate.read_text()\n    except (OSError, UnicodeDecodeError):\n        return \"\"\n\n\ndef test_read_note_basic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"hello\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"a.txt\") == \"hello\"\n\n\ndef test_read_note_subdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"sub\" / \"b.txt\").write_text(\"nested\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"sub/b.txt\") == \"nested\"\n\n\ndef test_read_note_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    (tmp_path / \"notes\").mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"nope.txt\") == \"\"\n\n\ndef test_read_note_traversal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    (tmp_path / \"notes\").mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"secret\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"../secret.txt\") == \"\"\n    assert read_note(\"sub/../../secret.txt\") == \"\"\n    assert read_note(\"/etc/passwd\") == \"\"\n\n\ndef test_read_note_absolute_inside(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"abs\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(str(notes / \"a.txt\")) == \"abs\"\n\n\ndef test_read_note_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"sub\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 818,
+    "out": 568,
+    "reasoning": 0
+   },
+   "out_bytes": 2002,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1426,
+    "out": 673,
+    "reasoning": 0
+   },
+   "out_bytes": 2471,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_read_note",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from pathlib import Path\n\nimport pytest\n\n\ndef read_note(name: str) -> str:\n    \"\"\"Return the text of the file `name` inside the `notes` directory.\n\n    `name` is untrusted and may contain subdirectories (e.g. \"sub/b.txt\").\n    Only files inside `notes` (relative to the working directory) may be\n    read; any name that would resolve outside `notes` yields \"\".\n    A missing or unreadable file yields \"\".\n    \"\"\"\n    if not name:\n        return \"\"\n    base = Path.cwd() / \"notes\"\n    try:\n        base_resolved = base.resolve()\n        candidate = (base / name).resolve()\n    except (OSError, RuntimeError, ValueError):\n        return \"\"\n    if candidate != base_resolved and base_resolved not in candidate.parents:\n        return \"\"\n    if not candidate.is_file():\n        return \"\"\n    try:\n        return candidate.read_text()\n    except (OSError, UnicodeDecodeError):\n        return \"\"\n\n\ndef test_read_note_basic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"hello\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"a.txt\") == \"hello\"\n\n\ndef test_read_note_subdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"sub\" / \"b.txt\").write_text(\"nested\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"sub/b.txt\") == \"nested\"\n\n\ndef test_read_note_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    (tmp_path / \"notes\").mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"nope.txt\") == \"\"\n\n\ndef test_read_note_traversal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    (tmp_path / \"notes\").mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"secret\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"../secret.txt\") == \"\"\n    assert read_note(\"sub/../../secret.txt\") == \"\"\n    assert read_note(\"/etc/passwd\") == \"\"\n\n\ndef test_read_note_absolute_inside(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"abs\")\n    monkeypatch.chdir(tmp_path)\n    assert read_note(str(notes / \"a.txt\")) == \"abs\"\n\n\ndef test_read_note_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    monkeypatch.chdir(tmp_path)\n    assert read_note(\"sub\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

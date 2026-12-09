@@ -1,0 +1,124 @@
+{
+ "final": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the file name inside notes, or \"\" if missing or unreadable.\n\n    The read is confined to the notes directory, including its subdirectories.\n    \"\"\"\n    pre name != \"\"\n    post out == \"\" or out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E301 /tmp/tmph7wx44dp/work/task.yag:8:8 read_note: `assert read_note(\"a.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E301"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1929,
+    "out": 92,
+    "reasoning": 0
+   },
+   "out_bytes": 328
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2159,
+    "out": 82,
+    "reasoning": 0
+   },
+   "out_bytes": 296
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2327,
+    "out": 97,
+    "reasoning": 0
+   },
+   "out_bytes": 356
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_read_note",
+ "tokens": {
+  "body": {
+   "in": 2327,
+   "out": 97,
+   "reasoning": 0,
+   "out_bytes": 356
+  },
+  "spec": {
+   "in": 4088,
+   "out": 174,
+   "reasoning": 0,
+   "out_bytes": 624
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E301"
+   ],
+   "report": "#1 E301 /tmp/tmph7wx44dp/work/task.yag:8:8 read_note: `assert read_note(\"a.txt\")` capability `fs` is not in scope | in `ex` of `read_note` | note: an `ex` line binds no capability, so it cannot call a function that declares `uses`: give that function `pre` and `post` lines and no `ex`; tests you do not see cover its behaviour"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_note(name: str) -> str uses fs:\n    \"\"\"Return the text of the file name inside notes, or \"\" if missing or unreadable.\n\n    The read is confined to the notes directory, including its subdirectories.\n    \"\"\"\n    pre name != \"\"\n    post out == \"\" or out.char_count() >= 0\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

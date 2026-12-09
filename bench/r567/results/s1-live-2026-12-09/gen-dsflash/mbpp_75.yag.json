@@ -1,0 +1,95 @@
+{
+ "final": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return the tuples whose every element is divisible by k, as a string.\n\n    The result lists the qualifying tuples in their original order, each\n    rendered as \"(a, b, c)\", joined by \", \" and wrapped in square brackets.\n    When no tuple qualifies the result is \"[]\".\n    \"\"\"\n    pre k != 0\n    ex find_tuples([(4, 8, 12), (5, 10, 15), (6, 12, 18)], 2) == \"[(4, 8, 12), (6, 12, 18)]\"\n    ex find_tuples([(1, 2, 3)], 2) == \"[]\"\n    ex find_tuples([], 3) == \"[]\"\n    parts: list[str] = []\n    for t in test_list:\n        ok = True\n        for x in t:\n            if x % k != 0:\n                ok = False\n                break\n        if ok:\n            parts.append(\"(\" + \", \".join([str(x) for x in t]) + \")\")\n    return \"[\" + \", \".join(parts) + \"]\"\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1878,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 557
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2146,
+    "out": 279,
+    "reasoning": 0
+   },
+   "out_bytes": 837
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/75",
+ "tokens": {
+  "body": {
+   "in": 2146,
+   "out": 279,
+   "reasoning": 0,
+   "out_bytes": 837
+  },
+  "spec": {
+   "in": 1878,
+   "out": 199,
+   "reasoning": 0,
+   "out_bytes": 557
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return the tuples whose every element is divisible by k, as a string.\n\n    The result lists the qualifying tuples in their original order, each\n    rendered as \"(a, b, c)\", joined by \", \" and wrapped in square brackets.\n    When no tuple qualifies the result is \"[]\".\n    \"\"\"\n    pre k != 0\n    ex find_tuples([(4, 8, 12), (5, 10, 15), (6, 12, 18)], 2) == \"[(4, 8, 12), (6, 12, 18)]\"\n    ex find_tuples([(1, 2, 3)], 2) == \"[]\"\n    ex find_tuples([], 3) == \"[]\"\n    parts: list[str] = []\n    for t in test_list:\n        ok = True\n        for x in t:\n            if x % k != 0:\n                ok = False\n                break\n        if ok:\n            parts.append(\"(\" + \", \".join([str(x) for x in t]) + \")\")\n    return \"[\" + \", \".join(parts) + \"]\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

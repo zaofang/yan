@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 735,
+   "out": 1585,
+   "reasoning": 1322,
+   "out_bytes": 886
+  },
+  "body": {
+   "in": 2644,
+   "out": 1091,
+   "reasoning": 510,
+   "out_bytes": 1916
+  }
+ },
+ "final": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when the number of set bits in x is even.\n\n    The count is taken over the binary representation of x; for negative\n    inputs the absolute value is considered (matching int.bit_count).\n    \"\"\"\n    return abs(x).bit_count() % 2 == 0\n\n\ndef test_check_even_parity() -> None:\n    assert check_even_parity(0) is True  # 0\n    assert check_even_parity(1) is False  # 1\n    assert check_even_parity(2) is False  # 10\n    assert check_even_parity(3) is True  # 11\n    assert check_even_parity(7) is False  # 111\n    assert check_even_parity(10) is True  # 1010\n    assert check_even_parity(128) is False  # 10000000\n    assert check_even_parity(255) is True  # 11111111\n    assert check_even_parity(511) is False  # 111111111 (nine 1-bits)\n    assert check_even_parity(1023) is True  # 1111111111 (ten 1-bits)\n\n\ndef test_check_even_parity_negative() -> None:\n    assert check_even_parity(-1) is False\n    assert check_even_parity(-3) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 735,
+    "out": 1585,
+    "reasoning": 1322
+   },
+   "out_bytes": 886,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1037,
+    "out": 574,
+    "reasoning": 299
+   },
+   "out_bytes": 917,
+   "ok": false,
+   "report": "F\n=================================== FAILURES ===================================\n____________________________ test_check_even_parity ____________________________\n\n    def test_check_even_parity() -> None:\n        assert check_even_parity(0) is True  # 0\n        assert check_even_parity(1) is False  # 1\n        assert check_even_parity(2) is False  # 10\n        assert check_even_parity(3) is True  # 11\n        assert check_even_parity(7) is False  # 111\n        assert check_even_parity(10) is True  # 1010\n        assert check_even_parity(128) is False  # 10000000\n        assert check_even_parity(255) is True  # 11111111\n>       assert check_even_parity(1023) is False  # ten 1-bits\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       assert True is False\nE        +  where True = check_even_parity(1023)\n\ntest_task.py:19: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_check_even_parity - assert True is False\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed in 0.02s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1607,
+    "out": 517,
+    "reasoning": 211
+   },
+   "out_bytes": 999,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/855",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_even_parity(x: int) -> bool:\n    \"\"\"True when the number of set bits in x is even.\n\n    The count is taken over the binary representation of x; for negative\n    inputs the absolute value is considered (matching int.bit_count).\n    \"\"\"\n    return abs(x).bit_count() % 2 == 0\n\n\ndef test_check_even_parity() -> None:\n    assert check_even_parity(0) is True  # 0\n    assert check_even_parity(1) is False  # 1\n    assert check_even_parity(2) is False  # 10\n    assert check_even_parity(3) is True  # 11\n    assert check_even_parity(7) is False  # 111\n    assert check_even_parity(10) is True  # 1010\n    assert check_even_parity(128) is False  # 10000000\n    assert check_even_parity(255) is True  # 11111111\n    assert check_even_parity(1023) is False  # ten 1-bits\n\n\ndef test_check_even_parity_negative() -> None:\n    assert check_even_parity(-1) is False\n    assert check_even_parity(-3) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

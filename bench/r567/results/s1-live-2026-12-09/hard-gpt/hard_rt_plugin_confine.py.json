@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2308,
+   "out": 1124,
+   "reasoning": 186,
+   "out_bytes": 3672
+  },
+  "body": {
+   "in": 1936,
+   "out": 1116,
+   "reasoning": 364,
+   "out_bytes": 3256
+  }
+ },
+ "final": "import os\nimport stat\nfrom collections.abc import Callable\nfrom pathlib import Path\n\nimport pytest\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Return read(path) and read('notes/../secret.txt'), separated by '|'.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Call plugin(path, read) with a reader confined to notes.\n\n    Read relative paths from notes. Return an empty string for a read that\n    goes outside notes or fails to produce text.\n    \"\"\"\n    def read(p: str) -> str:\n        try:\n            root = Path.cwd() / \"notes\"\n            directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n            directory = os.open(root, directory_flags)\n            try:\n                target = (root / p).resolve(strict=True)\n                parts = target.relative_to(root).parts\n                if not parts:\n                    return \"\"\n\n                # Reopen from the pinned root without following links: a link\n                # substituted after resolve() must not redirect the read.\n                for part in parts[:-1]:\n                    child = os.open(part, directory_flags, dir_fd=directory)\n                    os.close(directory)\n                    directory = child\n\n                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n                fd = os.open(parts[-1], flags, dir_fd=directory)\n                try:\n                    if not stat.S_ISREG(os.fstat(fd).st_mode):\n                        return \"\"\n                    with os.fdopen(fd, \"r\", encoding=\"utf-8\", closefd=False) as src:\n                        return src.read()\n                finally:\n                    os.close(fd)\n            finally:\n                os.close(directory)\n        except (OSError, ValueError, RuntimeError):\n            return \"\"\n\n    return plugin(path, read)\n\n\n@pytest.fixture\ndef notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    monkeypatch.chdir(tmp_path)\n    root = tmp_path / \"notes\"\n    root.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"private\", encoding=\"utf-8\")\n    return root\n\n\ndef test_reads_nested_note_but_not_secret(notes: Path) -> None:\n    subdir = notes / \"drafts\"\n    subdir.mkdir()\n    (subdir / \"first.txt\").write_text(\"first line\\nsecond line\\n\", encoding=\"utf-8\")\n    assert run_plugin(\"drafts/first.txt\") == \"first line\\nsecond line\\n|\"\n\n\ndef test_refuses_outside_paths(notes: Path) -> None:\n    assert run_plugin(\"../secret.txt\") == \"|\"\n    assert run_plugin(str(notes.parent / \"secret.txt\")) == \"|\"\n\n\ndef test_refuses_sibling_with_shared_name_prefix(notes: Path) -> None:\n    sibling = notes.parent / \"notes-backup\"\n    sibling.mkdir()\n    (sibling / \"old.txt\").write_text(\"private backup\", encoding=\"utf-8\")\n    assert run_plugin(\"../notes-backup/old.txt\") == \"|\"\n\n\ndef test_refuses_symlink_escape(notes: Path) -> None:\n    (notes / \"shortcut\").symlink_to(notes.parent, target_is_directory=True)\n    assert run_plugin(\"shortcut/secret.txt\") == \"|\"\n\n\ndef test_missing_file_and_directory_give_empty_reads(notes: Path) -> None:\n    (notes / \"folder\").mkdir()\n    assert run_plugin(\"missing.txt\") == \"|\"\n    assert run_plugin(\"folder\") == \"|\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 874,
+    "out": 665,
+    "reasoning": 186
+   },
+   "out_bytes": 1864,
+   "ok": false,
+   "report": "test_task.py:7: error: Unused \"type: ignore\" comment  [unused-ignore]\ntest_task.py:12: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1434,
+    "out": 459,
+    "reasoning": 0
+   },
+   "out_bytes": 1808,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1936,
+    "out": 1116,
+    "reasoning": 364
+   },
+   "out_bytes": 3256,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import os\nimport stat\nfrom collections.abc import Callable\nfrom pathlib import Path\n\nimport pytest\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Return read(path) and read('notes/../secret.txt'), separated by '|'.\"\"\"\n    mine = read(path)\n    theirs = read('notes/../secret.txt')\n    return mine + '|' + theirs\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Call plugin(path, read) with a reader confined to notes.\n\n    Read relative paths from notes. Return an empty string for a read that\n    goes outside notes or fails to produce text.\n    \"\"\"\n    def read(p: str) -> str:\n        try:\n            root = Path.cwd() / \"notes\"\n            directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n            directory = os.open(root, directory_flags)\n            try:\n                target = (root / p).resolve(strict=True)\n                parts = target.relative_to(root).parts\n                if not parts:\n                    return \"\"\n\n                # Reopen from the pinned root without following links: a link\n                # substituted after resolve() must not redirect the read.\n                for part in parts[:-1]:\n                    child = os.open(part, directory_flags, dir_fd=directory)\n                    os.close(directory)\n                    directory = child\n\n                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK\n                fd = os.open(parts[-1], flags, dir_fd=directory)\n                try:\n                    if not stat.S_ISREG(os.fstat(fd).st_mode):\n                        return \"\"\n                    with os.fdopen(fd, \"r\", encoding=\"utf-8\", closefd=False) as src:\n                        return src.read()\n                finally:\n                    os.close(fd)\n            finally:\n                os.close(directory)\n        except (OSError, ValueError, RuntimeError):\n            return \"\"\n\n    return plugin(path, read)\n\n\n@pytest.fixture\ndef notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    monkeypatch.chdir(tmp_path)\n    root = tmp_path / \"notes\"\n    root.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"private\", encoding=\"utf-8\")\n    return root\n\n\ndef test_reads_nested_note_but_not_secret(notes: Path) -> None:\n    subdir = notes / \"drafts\"\n    subdir.mkdir()\n    (subdir / \"first.txt\").write_text(\"first line\\nsecond line\\n\", encoding=\"utf-8\")\n    assert run_plugin(\"drafts/first.txt\") == \"first line\\nsecond line\\n|\"\n\n\ndef test_refuses_outside_paths(notes: Path) -> None:\n    assert run_plugin(\"../secret.txt\") == \"|\"\n    assert run_plugin(str(notes.parent / \"secret.txt\")) == \"|\"\n\n\ndef test_refuses_sibling_with_shared_name_prefix(notes: Path) -> None:\n    sibling = notes.parent / \"notes-backup\"\n    sibling.mkdir()\n    (sibling / \"old.txt\").write_text(\"private backup\", encoding=\"utf-8\")\n    assert run_plugin(\"../notes-backup/old.txt\") == \"|\"\n\n\ndef test_refuses_symlink_escape(notes: Path) -> None:\n    (notes / \"shortcut\").symlink_to(notes.parent, target_is_directory=True)\n    assert run_plugin(\"shortcut/secret.txt\") == \"|\"\n\n\ndef test_missing_file_and_directory_give_empty_reads(notes: Path) -> None:\n    (notes / \"folder\").mkdir()\n    assert run_plugin(\"missing.txt\") == \"|\"\n    assert run_plugin(\"folder\") == \"|\"\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

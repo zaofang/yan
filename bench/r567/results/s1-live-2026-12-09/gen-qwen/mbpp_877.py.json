@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 779,
+   "out": 308,
+   "reasoning": 0,
+   "out_bytes": 1085
+  },
+  "body": {
+   "in": 1135,
+   "out": 313,
+   "reasoning": 0,
+   "out_bytes": 1109
+  }
+ },
+ "final": "def sort_string(str: str) -> str:\n    \"\"\"Return the characters of the given string sorted in ascending order.\"\"\"\n    return \"\".join(sorted(str))\n\n\ndef test_sort_string_basic() -> None:\n    assert sort_string(\"cba\") == \"abc\"\n\n\ndef test_sort_string_empty() -> None:\n    assert sort_string(\"\") == \"\"\n\n\ndef test_sort_string_single_char() -> None:\n    assert sort_string(\"z\") == \"z\"\n\n\ndef test_sort_string_already_sorted() -> None:\n    assert sort_string(\"abc\") == \"abc\"\n\n\ndef test_sort_string_repeated_chars() -> None:\n    assert sort_string(\"aabba\") == \"aaabb\"\n\n\ndef test_sort_string_mixed_case() -> None:\n    assert sort_string(\"bAaB\") == \"ABab\"\n\n\ndef test_sort_string_with_spaces() -> None:\n    assert sort_string(\"b a c\") == \"  abc\"\n\n\ndef test_sort_string_digits_and_letters() -> None:\n    assert sort_string(\"c1b2a3\") == \"123abc\"\n\n\ndef test_sort_string_special_chars() -> None:\n    assert sort_string(\"!a@b#\") == \"!#@ab\"\n\n\ndef test_sort_string_all_same() -> None:\n    assert sort_string(\"aaaa\") == \"aaaa\"\n\n\ndef test_sort_string_reverse_sorted() -> None:\n    assert sort_string(\"zyxw\") == \"wxyz\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 779,
+    "out": 308,
+    "reasoning": 0
+   },
+   "out_bytes": 1085,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1135,
+    "out": 313,
+    "reasoning": 0
+   },
+   "out_bytes": 1109,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/877",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sort_string(str: str) -> str:\n    \"\"\"Return the characters of the given string sorted in ascending order.\"\"\"\n    return \"\".join(sorted(str))\n\n\ndef test_sort_string_basic() -> None:\n    assert sort_string(\"cba\") == \"abc\"\n\n\ndef test_sort_string_empty() -> None:\n    assert sort_string(\"\") == \"\"\n\n\ndef test_sort_string_single_char() -> None:\n    assert sort_string(\"z\") == \"z\"\n\n\ndef test_sort_string_already_sorted() -> None:\n    assert sort_string(\"abc\") == \"abc\"\n\n\ndef test_sort_string_repeated_chars() -> None:\n    assert sort_string(\"aabba\") == \"aaabb\"\n\n\ndef test_sort_string_mixed_case() -> None:\n    assert sort_string(\"bAaB\") == \"ABab\"\n\n\ndef test_sort_string_with_spaces() -> None:\n    assert sort_string(\"b a c\") == \"  abc\"\n\n\ndef test_sort_string_digits_and_letters() -> None:\n    assert sort_string(\"c1b2a3\") == \"123abc\"\n\n\ndef test_sort_string_special_chars() -> None:\n    assert sort_string(\"!a@b#\") == \"!#@ab\"\n\n\ndef test_sort_string_all_same() -> None:\n    assert sort_string(\"aaaa\") == \"aaaa\"\n\n\ndef test_sort_string_reverse_sorted() -> None:\n    assert sort_string(\"zyxw\") == \"wxyz\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

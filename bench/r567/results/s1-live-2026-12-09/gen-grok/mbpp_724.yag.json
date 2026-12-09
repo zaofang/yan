@@ -1,0 +1,95 @@
+{
+ "final": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\"\"\"\n    pre base >= 0\n    pre power >= 0\n    post out >= 0\n    ex power_base_sum(2, 10) == 7\n    ex power_base_sum(2, 15) == 26\n    ex power_base_sum(10, 3) == 1\n    ex power_base_sum(0, 5) == 0\n    ex power_base_sum(5, 0) == 1\n    if power == 0:\n        return 1\n    if base == 0:\n        return 0\n    digits: list[int] = [1]\n    bdigits: list[int] = []\n    b = base\n    while b > 0:\n        bdigits.append(b % 10)\n        b = b // 10\n    step = 0\n    while step < power:\n        width = digits.len() + bdigits.len()\n        prod: list[int] = []\n        pad = 0\n        while pad < width:\n            prod.append(0)\n            pad += 1\n        for i in range(digits.len()):\n            for j in range(bdigits.len()):\n                prod[i + j] += digits[i] * bdigits[j]\n        carry = 0\n        for i in range(prod.len()):\n            val = prod[i] + carry\n            prod[i] = val % 10\n            carry = val // 10\n        while carry > 0:\n            prod.append(carry % 10)\n            carry = carry // 10\n        end = prod.len()\n        while end > 1 and prod[end - 1] == 0:\n            end -= 1\n        next_digits: list[int] = []\n        for i in range(end):\n            next_digits.append(prod[i])\n        digits = next_digits\n        step += 1\n    total = 0\n    for d in digits:\n        total += d\n    return total\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3152,
+    "out": 2659,
+    "reasoning": 2513
+   },
+   "out_bytes": 353
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3371,
+    "out": 23766,
+    "reasoning": 23284
+   },
+   "out_bytes": 1447
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/724",
+ "tokens": {
+  "body": {
+   "in": 3371,
+   "out": 23766,
+   "reasoning": 23284,
+   "out_bytes": 1447
+  },
+  "spec": {
+   "in": 3152,
+   "out": 2659,
+   "reasoning": 2513,
+   "out_bytes": 353
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of base raised to power.\"\"\"\n    pre base >= 0\n    pre power >= 0\n    post out >= 0\n    ex power_base_sum(2, 10) == 7\n    ex power_base_sum(2, 15) == 26\n    ex power_base_sum(10, 3) == 1\n    ex power_base_sum(0, 5) == 0\n    ex power_base_sum(5, 0) == 1\n    if power == 0:\n        return 1\n    if base == 0:\n        return 0\n    digits: list[int] = [1]\n    bdigits: list[int] = []\n    b = base\n    while b > 0:\n        bdigits.append(b % 10)\n        b = b // 10\n    step = 0\n    while step < power:\n        width = digits.len() + bdigits.len()\n        prod: list[int] = []\n        pad = 0\n        while pad < width:\n            prod.append(0)\n            pad += 1\n        for i in range(digits.len()):\n            for j in range(bdigits.len()):\n                prod[i + j] += digits[i] * bdigits[j]\n        carry = 0\n        for i in range(prod.len()):\n            val = prod[i] + carry\n            prod[i] = val % 10\n            carry = val // 10\n        while carry > 0:\n            prod.append(carry % 10)\n            carry = carry // 10\n        end = prod.len()\n        while end > 1 and prod[end - 1] == 0:\n            end -= 1\n        next_digits: list[int] = []\n        for i in range(end):\n            next_digits.append(prod[i])\n        digits = next_digits\n        step += 1\n    total = 0\n    for d in digits:\n        total += d\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

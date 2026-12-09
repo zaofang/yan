@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 790,
+   "out": 225,
+   "reasoning": 0,
+   "out_bytes": 602
+  },
+  "body": {
+   "in": 1063,
+   "out": 236,
+   "reasoning": 0,
+   "out_bytes": 638
+  }
+ },
+ "final": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return a new list where each element of nums is multiplied by n, using map.\"\"\"\n    return list(map(lambda x: x * n, nums))\n\n\ndef test_ntimes_list_basic() -> None:\n    assert ntimes_list([1, 2, 3], 3) == [3, 6, 9]\n\n\ndef test_ntimes_list_zero() -> None:\n    assert ntimes_list([1, 2, 3], 0) == [0, 0, 0]\n\n\ndef test_ntimes_list_empty() -> None:\n    assert ntimes_list([], 5) == []\n\n\ndef test_ntimes_list_negative() -> None:\n    assert ntimes_list([1, -2, 3], -1) == [-1, 2, -3]\n\n\ndef test_ntimes_list_one() -> None:\n    assert ntimes_list([4, 5, 6], 1) == [4, 5, 6]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 790,
+    "out": 225,
+    "reasoning": 0
+   },
+   "out_bytes": 602,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1063,
+    "out": 236,
+    "reasoning": 0
+   },
+   "out_bytes": 638,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/865",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return a new list where each element of nums is multiplied by n, using map.\"\"\"\n    return list(map(lambda x: x * n, nums))\n\n\ndef test_ntimes_list_basic() -> None:\n    assert ntimes_list([1, 2, 3], 3) == [3, 6, 9]\n\n\ndef test_ntimes_list_zero() -> None:\n    assert ntimes_list([1, 2, 3], 0) == [0, 0, 0]\n\n\ndef test_ntimes_list_empty() -> None:\n    assert ntimes_list([], 5) == []\n\n\ndef test_ntimes_list_negative() -> None:\n    assert ntimes_list([1, -2, 3], -1) == [-1, 2, -3]\n\n\ndef test_ntimes_list_one() -> None:\n    assert ntimes_list([4, 5, 6], 1) == [4, 5, 6]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,132 @@
+{
+ "final": "def fact(n: int) -> bigint:\n    \"\"\"Return n! as an arbitrary-precision integer.\"\"\"\n    pre n >= 0\n    post out == fact(n - 1) * bigint(n) if n > 0 else out == bigint(1)\n    ex fact(0) == bigint(1)\n    ex fact(5) == bigint(120)\n    ex fact(25) == bigint(15511210043330985984000000)\n    ...\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpl924gz2b/work/task.yag:4:17 fact: `= fact(n - 1)` `*` between `bigint` and `int`\n#2 E201 /tmp/tmpl924gz2b/work/task.yag:7:8 fact: `assert fact(25) == bigint(15511210043330985984000000)` `15511210043330985984000000` does not fit in `int`; use `bigint` | in `ex` of `fact`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1847,
+    "out": 105,
+    "reasoning": 0
+   },
+   "out_bytes": 283
+  },
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpl924gz2b/work/task.yag:7:8 fact: `assert fact(25) == bigint(\"15511210043330985984000000\")` `bigint` does not take a `str` | in `ex` of `fact`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2104,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 301
+  },
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpl924gz2b/work/task.yag:7:8 fact: `assert fact(25) == bigint(15511210043330985984000000)` `15511210043330985984000000` does not fit in `int`; use `bigint` | in `ex` of `fact`",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2313,
+    "out": 108,
+    "reasoning": 0
+   },
+   "out_bytes": 299
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "spec_failed",
+ "task": "hard/factorial_big",
+ "tokens": {
+  "body": {
+   "in": 0,
+   "out": 0,
+   "reasoning": 0,
+   "out_bytes": 0
+  },
+  "spec": {
+   "in": 6264,
+   "out": 321,
+   "reasoning": 0,
+   "out_bytes": 883
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201"
+   ],
+   "report": "#1 E201 /tmp/tmpl924gz2b/work/task.yag:4:17 fact: `= fact(n - 1)` `*` between `bigint` and `int`\n#2 E201 /tmp/tmpl924gz2b/work/task.yag:7:8 fact: `assert fact(25) == bigint(15511210043330985984000000)` `15511210043330985984000000` does not fit in `int`; use `bigint` | in `ex` of `fact`"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "codes": [
+    "E201"
+   ],
+   "report": "#1 E201 /tmp/tmpl924gz2b/work/task.yag:7:8 fact: `assert fact(25) == bigint(\"15511210043330985984000000\")` `bigint` does not take a `str` | in `ex` of `fact`"
+  },
+  {
+   "phase": "spec",
+   "round": 2,
+   "codes": [
+    "E201"
+   ],
+   "report": "#1 E201 /tmp/tmpl924gz2b/work/task.yag:7:8 fact: `assert fact(25) == bigint(15511210043330985984000000)` `15511210043330985984000000` does not fit in `int`; use `bigint` | in `ex` of `fact`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "numbers",
+ "first_draft": null,
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": null,
+ "hidden_final": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "E201 ./task.yag:7:8 fact: `15511210043330985984000000` `15511210043330985984000000` does not fit in `int`; use `bigint` | in `ex` of `fact`\n0 of 0 tests passed"
+ }
+}

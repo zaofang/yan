@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 872,
+   "out": 1019,
+   "reasoning": 0,
+   "out_bytes": 3185
+  },
+  "body": {
+   "in": 1939,
+   "out": 1318,
+   "reasoning": 0,
+   "out_bytes": 4413
+  }
+ },
+ "final": "\"\"\"Phase 1: declarations, signatures, and tests for parallel all-even checking.\"\"\"\n\nfrom concurrent.futures import Future, ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by check for an odd value; n is the offending value.\"\"\"\n\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when even, else raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in a thread pool; return results in input order.\n\n    Raises the Bad of the lowest-index odd element, even if a later element\n    fails first in wall-clock time. An empty list returns [].\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        futures: list[Future[int]] = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        for future in futures:\n            results.append(future.result())\n        return results\n\n\ndef _first_bad_index(xs: list[int]) -> int | None:\n    \"\"\"Index of the first odd element, or None when all are even.\"\"\"\n    for i, x in enumerate(xs):\n        if x % 2 == 1:\n            return i\n    return None\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_good() -> None:\n    assert all_even([0, 2, 4, 6]) == [0, 2, 4, 6]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    xs = [8, 2, 8, 0, 4]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_single_good() -> None:\n    assert all_even([10]) == [10]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([3])\n    assert exc.value.n == 3\n\n\ndef test_all_even_first_element_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([1, 2, 4])\n    assert exc.value.n == 1\n\n\ndef test_all_even_last_element_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 6, 7])\n    assert exc.value.n == 7\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 5, 4, 9, 6])\n    assert exc.value.n == 5\n\n\ndef test_all_even_many_bads() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([1, 3, 5, 7])\n    assert exc.value.n == 1\n\n\ndef test_all_even_negative_values() -> None:\n    assert all_even([-2, -4]) == [-2, -4]\n    with pytest.raises(Bad) as exc:\n        all_even([-2, -3])\n    assert exc.value.n == -3\n\n\ndef test_all_even_large_input() -> None:\n    xs = [2 * i for i in range(500)]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_large_input_with_late_bad() -> None:\n    xs = [2 * i for i in range(500)]\n    xs[499] = 1001\n    with pytest.raises(Bad) as exc:\n        all_even(xs)\n    assert exc.value.n == 1001\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    all_even(xs)\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n    seen: list[int] = []\n    real_submit = ThreadPoolExecutor.submit\n\n    def spy(self: ThreadPoolExecutor, fn, /, *args, **kwargs):  # type: ignore[no-untyped-def]\n        seen.append(args[0])\n        return real_submit(self, fn, *args, **kwargs)\n\n    monkeypatch.setattr(ThreadPoolExecutor, \"submit\", spy)\n    assert all_even([2, 4, 6]) == [2, 4, 6]\n    assert sorted(seen) == [2, 4, 6]\n\n\ndef test_first_bad_index() -> None:\n    assert _first_bad_index([]) is None\n    assert _first_bad_index([2, 4]) is None\n    assert _first_bad_index([2, 5, 7]) == 1\n    assert _first_bad_index([1]) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 872,
+    "out": 1019,
+    "reasoning": 0
+   },
+   "out_bytes": 3185,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1939,
+    "out": 1318,
+    "reasoning": 0
+   },
+   "out_bytes": 4413,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/par_lowest_failure",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "\"\"\"Phase 1: declarations, signatures, and tests for parallel all-even checking.\"\"\"\n\nfrom concurrent.futures import Future, ThreadPoolExecutor\n\nimport pytest\n\n\nclass Bad(Exception):\n    \"\"\"Raised by check for an odd value; n is the offending value.\"\"\"\n\n    def __init__(self, n: int) -> None:\n        self.n = n\n\n\ndef check(x: int) -> int:\n    \"\"\"Return x when even, else raise Bad(x).\"\"\"\n    if x % 2 == 1:\n        raise Bad(x)\n    return x\n\n\ndef all_even(xs: list[int]) -> list[int]:\n    \"\"\"Check every element in a thread pool; return results in input order.\n\n    Raises the Bad of the lowest-index odd element, even if a later element\n    fails first in wall-clock time. An empty list returns [].\n    \"\"\"\n    if not xs:\n        return []\n    with ThreadPoolExecutor() as pool:\n        futures: list[Future[int]] = [pool.submit(check, x) for x in xs]\n        results: list[int] = []\n        for future in futures:\n            results.append(future.result())\n        return results\n\n\ndef _first_bad_index(xs: list[int]) -> int | None:\n    \"\"\"Index of the first odd element, or None when all are even.\"\"\"\n    for i, x in enumerate(xs):\n        if x % 2 == 1:\n            return i\n    return None\n\n\ndef test_all_even_empty() -> None:\n    assert all_even([]) == []\n\n\ndef test_all_even_all_good() -> None:\n    assert all_even([0, 2, 4, 6]) == [0, 2, 4, 6]\n\n\ndef test_all_even_preserves_order_and_duplicates() -> None:\n    xs = [8, 2, 8, 0, 4]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_single_good() -> None:\n    assert all_even([10]) == [10]\n\n\ndef test_all_even_single_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([3])\n    assert exc.value.n == 3\n\n\ndef test_all_even_first_element_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([1, 2, 4])\n    assert exc.value.n == 1\n\n\ndef test_all_even_last_element_bad() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 4, 6, 7])\n    assert exc.value.n == 7\n\n\ndef test_all_even_lowest_index_wins() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([2, 5, 4, 9, 6])\n    assert exc.value.n == 5\n\n\ndef test_all_even_many_bads() -> None:\n    with pytest.raises(Bad) as exc:\n        all_even([1, 3, 5, 7])\n    assert exc.value.n == 1\n\n\ndef test_all_even_negative_values() -> None:\n    assert all_even([-2, -4]) == [-2, -4]\n    with pytest.raises(Bad) as exc:\n        all_even([-2, -3])\n    assert exc.value.n == -3\n\n\ndef test_all_even_large_input() -> None:\n    xs = [2 * i for i in range(500)]\n    assert all_even(xs) == xs\n\n\ndef test_all_even_large_input_with_late_bad() -> None:\n    xs = [2 * i for i in range(500)]\n    xs[499] = 1001\n    with pytest.raises(Bad) as exc:\n        all_even(xs)\n    assert exc.value.n == 1001\n\n\ndef test_all_even_does_not_mutate_input() -> None:\n    xs = [2, 4, 6]\n    all_even(xs)\n    assert xs == [2, 4, 6]\n\n\ndef test_all_even_uses_thread_pool(monkeypatch: pytest.MonkeyPatch) -> None:\n    seen: list[int] = []\n    real_submit = ThreadPoolExecutor.submit\n\n    def spy(self: ThreadPoolExecutor, fn, /, *args, **kwargs):  # type: ignore[no-untyped-def]\n        seen.append(args[0])\n        return real_submit(self, fn, *args, **kwargs)\n\n    monkeypatch.setattr(ThreadPoolExecutor, \"submit\", spy)\n    assert all_even([2, 4, 6]) == [2, 4, 6]\n    assert sorted(seen) == [2, 4, 6]\n\n\ndef test_first_bad_index() -> None:\n    assert _first_bad_index([]) is None\n    assert _first_bad_index([2, 4]) is None\n    assert _first_bad_index([2, 5, 7]) == 1\n    assert _first_bad_index([1]) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 381,
+   "reasoning": 233,
+   "out_bytes": 475
+  },
+  "body": {
+   "in": 924,
+   "out": 212,
+   "reasoning": 42,
+   "out_bytes": 540
+  }
+ },
+ "final": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a new list with each element of nums cubed, via a lambda.\"\"\"\n    cube = lambda x: x**3  # noqa: E731\n    return list(map(cube, nums))\n\n\ndef test_cube_nums_positive() -> None:\n    assert cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n\n\ndef test_cube_nums_empty() -> None:\n    assert cube_nums([]) == []\n\n\ndef test_cube_nums_negative_and_zero() -> None:\n    assert cube_nums([-2, 0, 2]) == [-8, 0, 8]\n\n\ndef test_cube_nums_single() -> None:\n    assert cube_nums([5]) == [125]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 381,
+    "reasoning": 233
+   },
+   "out_bytes": 475,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 924,
+    "out": 212,
+    "reasoning": 42
+   },
+   "out_bytes": 540,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/447",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a new list with each element of nums cubed, via a lambda.\"\"\"\n    cube = lambda x: x**3  # noqa: E731\n    return list(map(cube, nums))\n\n\ndef test_cube_nums_positive() -> None:\n    assert cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n\n\ndef test_cube_nums_empty() -> None:\n    assert cube_nums([]) == []\n\n\ndef test_cube_nums_negative_and_zero() -> None:\n    assert cube_nums([-2, 0, 2]) == [-8, 0, 8]\n\n\ndef test_cube_nums_single() -> None:\n    assert cube_nums([5]) == [125]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

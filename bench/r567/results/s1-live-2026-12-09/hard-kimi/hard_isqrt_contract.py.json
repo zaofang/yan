@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 778,
+   "out": 294,
+   "reasoning": 0,
+   "out_bytes": 745
+  },
+  "body": {
+   "in": 1130,
+   "out": 444,
+   "reasoning": 0,
+   "out_bytes": 1239
+  }
+ },
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r such that r*r <= n.\n\n    The input n must be non-negative. The result is verified with assertions.\n    \"\"\"\n    assert n >= 0, \"n must be non-negative\"\n    if n < 2:\n        return n\n\n    low = 1\n    high = n\n    while low <= high:\n        mid = (low + high) // 2\n        square = mid * mid\n        if square == n:\n            low = mid\n            break\n        if square < n:\n            low = mid + 1\n        else:\n            high = mid - 1\n\n    result = low if low * low <= n else low - 1\n    assert result >= 0\n    assert result * result <= n\n    assert (result + 1) * (result + 1) > n\n    return result\n\n\ndef test_isqrt() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(17) == 4\n    assert isqrt(24) == 4\n    assert isqrt(25) == 5\n    assert isqrt(26) == 5\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    assert isqrt(101) == 10\n    assert isqrt(10**12) == 10**6\n    assert isqrt(10**12 - 1) == 10**6 - 1\n    assert isqrt(10**12 + 1) == 10**6\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 778,
+    "out": 294,
+    "reasoning": 0
+   },
+   "out_bytes": 745,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1130,
+    "out": 444,
+    "reasoning": 0
+   },
+   "out_bytes": 1239,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/isqrt_contract",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Return the largest integer r such that r*r <= n.\n\n    The input n must be non-negative. The result is verified with assertions.\n    \"\"\"\n    assert n >= 0, \"n must be non-negative\"\n    if n < 2:\n        return n\n\n    low = 1\n    high = n\n    while low <= high:\n        mid = (low + high) // 2\n        square = mid * mid\n        if square == n:\n            low = mid\n            break\n        if square < n:\n            low = mid + 1\n        else:\n            high = mid - 1\n\n    result = low if low * low <= n else low - 1\n    assert result >= 0\n    assert result * result <= n\n    assert (result + 1) * (result + 1) > n\n    return result\n\n\ndef test_isqrt() -> None:\n    assert isqrt(0) == 0\n    assert isqrt(1) == 1\n    assert isqrt(2) == 1\n    assert isqrt(3) == 1\n    assert isqrt(4) == 2\n    assert isqrt(8) == 2\n    assert isqrt(9) == 3\n    assert isqrt(15) == 3\n    assert isqrt(16) == 4\n    assert isqrt(17) == 4\n    assert isqrt(24) == 4\n    assert isqrt(25) == 5\n    assert isqrt(26) == 5\n    assert isqrt(99) == 9\n    assert isqrt(100) == 10\n    assert isqrt(101) == 10\n    assert isqrt(10**12) == 10**6\n    assert isqrt(10**12 - 1) == 10**6 - 1\n    assert isqrt(10**12 + 1) == 10**6\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 733,
+   "out": 203,
+   "reasoning": 0,
+   "out_bytes": 692
+  },
+  "body": {
+   "in": 979,
+   "out": 284,
+   "reasoning": 0,
+   "out_bytes": 1038
+  }
+ },
+ "final": "import pytest\n\n\ndef check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is positive and its proper positive divisors sum to more than n.\"\"\"\n    if n <= 1:\n        return False\n\n    total = 1\n    divisor = 2\n    while divisor * divisor <= n:\n        if n % divisor == 0:\n            partner = n // divisor\n            total += divisor\n            if partner != divisor:\n                total += partner\n            if total > n:\n                return True\n        divisor += 1\n    return False\n\n\n@pytest.mark.parametrize(\"n\", [12, 18, 20, 945])\ndef test_abundant(n: int) -> None:\n    assert check_abundant(n) is True\n\n\n@pytest.mark.parametrize(\"n\", [6, 28])\ndef test_perfect_is_not_abundant(n: int) -> None:\n    assert check_abundant(n) is False\n\n\n@pytest.mark.parametrize(\"n\", [1, 2, 8, 16, 49])\ndef test_deficient_is_not_abundant(n: int) -> None:\n    assert check_abundant(n) is False\n\n\n@pytest.mark.parametrize(\"n\", [0, -12])\ndef test_nonpositive_is_not_abundant(n: int) -> None:\n    assert check_abundant(n) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 203,
+    "reasoning": 0
+   },
+   "out_bytes": 692,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 979,
+    "out": 284,
+    "reasoning": 0
+   },
+   "out_bytes": 1038,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/541",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is positive and its proper positive divisors sum to more than n.\"\"\"\n    if n <= 1:\n        return False\n\n    total = 1\n    divisor = 2\n    while divisor * divisor <= n:\n        if n % divisor == 0:\n            partner = n // divisor\n            total += divisor\n            if partner != divisor:\n                total += partner\n            if total > n:\n                return True\n        divisor += 1\n    return False\n\n\n@pytest.mark.parametrize(\"n\", [12, 18, 20, 945])\ndef test_abundant(n: int) -> None:\n    assert check_abundant(n) is True\n\n\n@pytest.mark.parametrize(\"n\", [6, 28])\ndef test_perfect_is_not_abundant(n: int) -> None:\n    assert check_abundant(n) is False\n\n\n@pytest.mark.parametrize(\"n\", [1, 2, 8, 16, 49])\ndef test_deficient_is_not_abundant(n: int) -> None:\n    assert check_abundant(n) is False\n\n\n@pytest.mark.parametrize(\"n\", [0, -12])\ndef test_nonpositive_is_not_abundant(n: int) -> None:\n    assert check_abundant(n) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

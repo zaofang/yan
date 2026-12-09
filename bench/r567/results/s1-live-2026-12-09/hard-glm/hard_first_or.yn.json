@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1561,
+   "out": 1141,
+   "reasoning": 1062,
+   "out_bytes": 191
+  },
+  "body": {
+   "in": 1688,
+   "out": 679,
+   "reasoning": 594,
+   "out_bytes": 202
+  }
+ },
+ "final": "first_or(xs: List[int], default: int) -> int =\n  post xs.len() > 0 or out == default\n  ex first_or([], 0) == 0\n  ex first_or([7], 0) == 7\n  ex first_or([3, 4], 9) == 3\n  xs.get(0) else default\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1561,
+    "out": 1141,
+    "reasoning": 1062
+   },
+   "out_bytes": 191,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1688,
+    "out": 679,
+    "reasoning": 594
+   },
+   "out_bytes": 202,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/first_or",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "first_or(xs: List[int], default: int) -> int =\n  post xs.len() > 0 or out == default\n  ex first_or([], 0) == 0\n  ex first_or([7], 0) == 7\n  ex first_or([3, 4], 9) == 3\n  xs.get(0) else default\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

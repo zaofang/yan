@@ -1,0 +1,95 @@
+{
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a list containing the product of each pair of consecutive numbers in nums.\"\"\"\n    ex mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    ex mul_consecutive_nums([5, 6]) == [30]\n    ex mul_consecutive_nums([7]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] * nums[i])\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1838,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 343
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2034,
+    "out": 144,
+    "reasoning": 0
+   },
+   "out_bytes": 451
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/690",
+ "tokens": {
+  "body": {
+   "in": 2034,
+   "out": 144,
+   "reasoning": 0,
+   "out_bytes": 451
+  },
+  "spec": {
+   "in": 1838,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 343
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a list containing the product of each pair of consecutive numbers in nums.\"\"\"\n    ex mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    ex mul_consecutive_nums([5, 6]) == [30]\n    ex mul_consecutive_nums([7]) == []\n    ex mul_consecutive_nums([]) == []\n    out: list[int] = []\n    for i in range(1, nums.len()):\n        out.append(nums[i - 1] * nums[i])\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

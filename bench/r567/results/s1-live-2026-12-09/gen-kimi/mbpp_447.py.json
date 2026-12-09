@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 758,
+   "out": 110,
+   "reasoning": 0,
+   "out_bytes": 304
+  },
+  "body": {
+   "in": 926,
+   "out": 120,
+   "reasoning": 0,
+   "out_bytes": 339
+  }
+ },
+ "final": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a list of the cubes of the individual elements in nums.\"\"\"\n    return list(map(lambda x: x**3, nums))\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n    assert cube_nums([-2, 0, 5]) == [-8, 0, 125]\n    assert cube_nums([]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 758,
+    "out": 110,
+    "reasoning": 0
+   },
+   "out_bytes": 304,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 926,
+    "out": 120,
+    "reasoning": 0
+   },
+   "out_bytes": 339,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/447",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def cube_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a list of the cubes of the individual elements in nums.\"\"\"\n    return list(map(lambda x: x**3, nums))\n\n\ndef test_cube_nums() -> None:\n    assert cube_nums([1, 2, 3, 4]) == [1, 8, 27, 64]\n    assert cube_nums([-2, 0, 5]) == [-8, 0, 125]\n    assert cube_nums([]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

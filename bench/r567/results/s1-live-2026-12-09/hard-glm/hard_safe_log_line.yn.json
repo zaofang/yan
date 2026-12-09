@@ -1,0 +1,84 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 1580,
+   "out": 5718,
+   "reasoning": 5604,
+   "out_bytes": 414
+  },
+  "body": {
+   "in": 3688,
+   "out": 3552,
+   "reasoning": 3287,
+   "out_bytes": 967
+  }
+ },
+ "final": "-- A log line is \"[level] message\", printed to stdout.\n-- The caller grants only io; fs is never requested or used.\n\nformat_line(level: str, message: str) -> str =\n  post out == \"[\\(level)] \\(message)\"\n  ex format_line(level: \"info\", message: \"disk ok\") == \"[info] disk ok\"\n  \"[\\(level)] \\(message)\"\n\nlog_line(level: str, message: str) uses io =\n  ex format_line(level: \"info\", message: \"service started\") == \"[info] service started\"\n  io.print(format_line(level: level, message: message))\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1580,
+    "out": 5718,
+    "reasoning": 5604
+   },
+   "out_bytes": 414,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1742,
+    "out": 1486,
+    "reasoning": 1357
+   },
+   "out_bytes": 468,
+   "ok": false,
+   "report": "E201 ./task.yn:10:6 log_line: `log_line(level: \"info\", message: \"service started\")` expected `bool`, found `()` | in `ex` of `log_line`\n0 of 0 tests passed",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1946,
+    "out": 2066,
+    "reasoning": 1930
+   },
+   "out_bytes": 499,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_log_line",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- A log line is \"[level] message\", printed to stdout.\n-- The caller grants only io; fs is never requested or used.\n\nformat_line(level: str, message: str) -> str =\n  post out == \"[\\(level)] \\(message)\"\n  ex format_line(level: \"info\", message: \"disk ok\") == \"[info] disk ok\"\n  \"[\\(level)] \\(message)\"\n\nlog_line(level: str, message: str) uses io =\n  ex log_line(level: \"info\", message: \"service started\")\n  io.print(format_line(level: level, message: message))\n",
+ "primer": "primer-yn.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 0,
+  "total": 1,
+  "ok": false,
+  "error": "E201 ./task.yn:10:6 log_line: `log_line(level: \"info\", message: \"service started\")` expected `bool`, found `()` | in `ex` of `log_line`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

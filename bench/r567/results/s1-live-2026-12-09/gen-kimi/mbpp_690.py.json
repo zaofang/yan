@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 149,
+   "reasoning": 0,
+   "out_bytes": 446
+  },
+  "body": {
+   "in": 963,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 503
+  }
+ },
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in the list.\"\"\"\n    return [nums[i] * nums[i + 1] for i in range(len(nums) - 1)]\n\n\ndef test_mul_consecutive_nums() -> None:\n    assert mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    assert mul_consecutive_nums([2, 3, 4, 5]) == [6, 12, 20]\n    assert mul_consecutive_nums([5, 5, 5]) == [25, 25]\n    assert mul_consecutive_nums([1]) == []\n    assert mul_consecutive_nums([]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 446,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 963,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 503,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/690",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Multiply each pair of consecutive numbers in the list.\"\"\"\n    return [nums[i] * nums[i + 1] for i in range(len(nums) - 1)]\n\n\ndef test_mul_consecutive_nums() -> None:\n    assert mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    assert mul_consecutive_nums([2, 3, 4, 5]) == [6, 12, 20]\n    assert mul_consecutive_nums([5, 5, 5]) == [25, 25]\n    assert mul_consecutive_nums([1]) == []\n    assert mul_consecutive_nums([]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

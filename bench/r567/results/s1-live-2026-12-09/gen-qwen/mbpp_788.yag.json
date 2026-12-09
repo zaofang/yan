@@ -1,0 +1,95 @@
+{
+ "final": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Return a 3-tuple of the string, the list joined by \", \", and the list joined by \" \".\"\"\"\n    ex new_tuple([\"a\", \"b\"], \"hi\") == (\"hi\", \"a, b\", \"a b\")\n    ex new_tuple([], \"x\") == (\"x\", \"\", \"\")\n    return (test_str.copy(), \", \".join(test_list), \" \".join(test_list))\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1918,
+    "out": 101,
+    "reasoning": 0
+   },
+   "out_bytes": 292
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2095,
+    "out": 118,
+    "reasoning": 0
+   },
+   "out_bytes": 356
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/788",
+ "tokens": {
+  "body": {
+   "in": 2095,
+   "out": 118,
+   "reasoning": 0,
+   "out_bytes": 356
+  },
+  "spec": {
+   "in": 1918,
+   "out": 101,
+   "reasoning": 0,
+   "out_bytes": 292
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Return a 3-tuple of the string, the list joined by \", \", and the list joined by \" \".\"\"\"\n    ex new_tuple([\"a\", \"b\"], \"hi\") == (\"hi\", \"a, b\", \"a b\")\n    ex new_tuple([], \"x\") == (\"x\", \"\", \"\")\n    return (test_str.copy(), \", \".join(test_list), \" \".join(test_list))\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

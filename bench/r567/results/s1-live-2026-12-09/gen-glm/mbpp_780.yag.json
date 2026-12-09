@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every unordered pair of tuples in test_list.\n\n    Each pair of positions i < j contributes one tuple\n    (test_list[i][0] + test_list[j][0], test_list[i][1] + test_list[j][1]),\n    emitted in lexicographic order of (i, j). Pairs are taken by position,\n    so repeated tuples yield repeated sums; with fewer than two tuples the\n    result is empty.\n    \"\"\"\n    post out.len() * 2 == test_list.len() * (test_list.len() - 1)\n    ex find_combinations([(2, 4), (6, 7), (5, 1)]) == [(8, 11), (7, 5), (11, 8)]\n    ex find_combinations([(3, 5), (6, 7), (8, 9)]) == [(9, 12), (11, 14), (14, 16)]\n    ex find_combinations([(2, 3), (4, 5), (6, 7)]) == [(6, 8), (8, 10), (10, 12)]\n    ex find_combinations([(1, 1)]) == []\n    ex find_combinations([]) == []\n    res: list[tuple[int, int]] = []\n    n = test_list.len()\n    for i in range(0, n):\n        for j in range(i + 1, n):\n            left = test_list[i]\n            right = test_list[j]\n            res.append((left[0] + right[0], left[1] + right[1]))\n    return res\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1842,
+    "out": 4205,
+    "reasoning": 3906
+   },
+   "out_bytes": 872
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2208,
+    "out": 2140,
+    "reasoning": 1762
+   },
+   "out_bytes": 1129
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2208,
+   "out": 2140,
+   "reasoning": 1762,
+   "out_bytes": 1129
+  },
+  "spec": {
+   "in": 1842,
+   "out": 4205,
+   "reasoning": 3906,
+   "out_bytes": 872
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every unordered pair of tuples in test_list.\n\n    Each pair of positions i < j contributes one tuple\n    (test_list[i][0] + test_list[j][0], test_list[i][1] + test_list[j][1]),\n    emitted in lexicographic order of (i, j). Pairs are taken by position,\n    so repeated tuples yield repeated sums; with fewer than two tuples the\n    result is empty.\n    \"\"\"\n    post out.len() * 2 == test_list.len() * (test_list.len() - 1)\n    ex find_combinations([(2, 4), (6, 7), (5, 1)]) == [(8, 11), (7, 5), (11, 8)]\n    ex find_combinations([(3, 5), (6, 7), (8, 9)]) == [(9, 12), (11, 14), (14, 16)]\n    ex find_combinations([(2, 3), (4, 5), (6, 7)]) == [(6, 8), (8, 10), (10, 12)]\n    ex find_combinations([(1, 1)]) == []\n    ex find_combinations([]) == []\n    res: list[tuple[int, int]] = []\n    n = test_list.len()\n    for i in range(0, n):\n        for j in range(i + 1, n):\n            left = test_list[i]\n            right = test_list[j]\n            res.append((left[0] + right[0], left[1] + right[1]))\n    return res\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

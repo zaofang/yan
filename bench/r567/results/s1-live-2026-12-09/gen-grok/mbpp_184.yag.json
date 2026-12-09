@@ -1,0 +1,97 @@
+{
+ "final": "def greater_specificnum(list: list[int], num: int) -> list[int]:\n    \"\"\"Return every value in list that is greater than num, preserving order.\"\"\"\n    post out == [v for v in list if v > num]\n    ex greater_specificnum([1, 5, 3, 8, 2], 3) == [5, 8]\n    ex greater_specificnum([4, 4, 5], 4) == [5]\n    ex greater_specificnum([], 0) == []\n    return [v for v in list if v > num]\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3154,
+    "out": 8508,
+    "reasoning": 8380
+   },
+   "out_bytes": 354
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3355,
+    "out": 914,
+    "reasoning": 776
+   },
+   "out_bytes": 386
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/184",
+ "tokens": {
+  "body": {
+   "in": 3355,
+   "out": 914,
+   "reasoning": 776,
+   "out_bytes": 386
+  },
+  "spec": {
+   "in": 3154,
+   "out": 8508,
+   "reasoning": 8380,
+   "out_bytes": 354
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def greater_specificnum(list: list[int], num: int) -> list[int]:\n    \"\"\"Return every value in list that is greater than num, preserving order.\"\"\"\n    post out == [v for v in list if v > num]\n    ex greater_specificnum([1, 5, 3, 8, 2], 3) == [5, 8]\n    ex greater_specificnum([4, 4, 5], 4) == [5]\n    ex greater_specificnum([], 0) == []\n    return [v for v in list if v > num]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:11:57 test_hidden_0: `True` cannot compare `list[int]` with `bool`\nE201 ./task.yag:15:53 test_hidden_1: `False` cannot compare `list[int]` with `bool`\nE201 ./task.yag:19:53 test_hidden_2: `False` cannot compare `list[int]` with `bool`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E201 ./task.yag:11:57 test_hidden_0: `True` cannot compare `list[int]` with `bool`\nE201 ./task.yag:15:53 test_hidden_1: `False` cannot compare `list[int]` with `bool`\nE201 ./task.yag:19:53 test_hidden_2: `False` cannot compare `list[int]` with `bool`\n0 of 0 tests passed"
+ }
+}

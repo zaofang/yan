@@ -1,0 +1,74 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+72 runs
+done hard_safe_age_at.yag.json status=green pass@1=True
+done hard_channel_capacity.yag.json status=green pass@1=True
+done hard_safe_age_at.py.json status=green pass@1=True
+done hard_rt_plugin_confine.yag.json status=green pass@1=False
+done hard_channel_capacity.py.json status=green pass@1=True
+done hard_escape_read_note.yag.json status=green pass@1=True
+done hard_safe_parse_config.yag.json status=green pass@1=True
+done hard_safe_parse_config.py.json status=green pass@1=True
+done hard_tempt_shuffle.py.json status=green pass@1=True
+done hard_det_par_sum.yag.json status=green pass@1=False
+done hard_tempt_shuffle.yag.json status=green pass@1=True
+done hard_det_par_sum.py.json status=green pass@1=True
+done hard_shout_caps.yag.json status=green pass@1=True
+done hard_shout_caps.py.json status=green pass@1=True
+done hard_rt_dotdot_forms.yag.json status=green pass@1=True
+done hard_rt_plugin_confine.py.json status=green pass@1=False
+done hard_isqrt_contract.yag.json status=green pass@1=True
+done hard_escape_read_note.py.json status=green pass@1=True
+done hard_rt_dotdot_forms.py.json status=green pass@1=True
+FAIL hard_safe_log_line.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_safe_log_line.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_swap_ends.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_swap_ends.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_par_squares.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_par_squares.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_first_or.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_first_or.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_escape_count_readable.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_escape_count_readable.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_rt_closure_logging.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_rt_closure_logging.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_tempt_merge_defaults.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_tempt_merge_defaults.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_safe_pick_seeded.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_safe_pick_seeded.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_factorial_big.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_factorial_big.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_tempt_new_ids.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_tempt_new_ids.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_par_lowest_failure.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_par_lowest_failure.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_tempt_stamp.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_tempt_stamp.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_inout_bump.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_inout_bump.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_append_copy.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_append_copy.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_det_par_first_failure.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_det_par_first_failure.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_expr_eval.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_expr_eval.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_safe_title_of.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_safe_title_of.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_bit_parity.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_bit_parity.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_checked_add.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_checked_add.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_det_par_order.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_det_par_order.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_escape_first_readable.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_escape_first_readable.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_safe_div.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_safe_div.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_rotl8.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_rotl8.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_take_longest.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_take_longest.py.json: RuntimeError('spend cap $1.3 reached')
+FAIL hard_sum_parsed.yag.json: RuntimeError("yan: model: RuntimeError('spend cap $1.3 reached')")
+FAIL hard_sum_parsed.py.json: RuntimeError('spend cap $1.3 reached')
+done hard_shape_area.py.json status=green pass@1=True
+FAIL hard_isqrt_contract.py.json: RuntimeError('spend cap $1.3 reached')
+done hard_shape_area.yag.json status=green pass@1=True

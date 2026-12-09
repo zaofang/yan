@@ -1,0 +1,95 @@
+{
+ "final": "def all_divisible(t: tuple[int, int, int], k: int) -> bool:\n    \"\"\"True when every element of t is divisible by k.\"\"\"\n    pre k != 0\n    ex all_divisible((6, 24, 12), 6) == True\n    ex all_divisible((7, 9, 6), 6) == False\n    ex all_divisible((0, 0, 0), 3) == True\n    for x in t:\n        if x % k != 0:\n            return False\n    return True\n\ndef tuple_str(t: tuple[int, int, int]) -> str:\n    \"\"\"Render t as text in the form (a, b, c).\"\"\"\n    ex tuple_str((6, 24, 12)) == \"(6, 24, 12)\"\n    ex tuple_str((0, -4, 7)) == \"(0, -4, 7)\"\n    return f\"({t[0]}, {t[1]}, {t[2]})\"\n\ndef find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"String form of the list of tuples from test_list whose elements are all divisible by k.\"\"\"\n    pre k != 0\n    ex find_tuples([(6, 24, 12), (7, 9, 6), (2, 3, 4)], 6) == \"[(6, 24, 12)]\"\n    ex find_tuples([(5, 25, 30), (4, 2, 40), (7, 8, 9)], 5) == \"[(5, 25, 30)]\"\n    ex find_tuples([(7, 9, 6), (0, 18, 2), (14, 36, 10)], 2) == \"[(0, 18, 2), (14, 36, 10)]\"\n    ex find_tuples([], 4) == \"[]\"\n    parts: list[str] = []\n    for t in test_list:\n        if all_divisible(t, k):\n            parts.append(tuple_str(t))\n    return \"[\" + \", \".join(parts) + \"]\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1914,
+    "out": 11250,
+    "reasoning": 10770
+   },
+   "out_bytes": 1216
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/75",
+ "tokens": {
+  "body": {
+   "in": 1914,
+   "out": 11250,
+   "reasoning": 10770,
+   "out_bytes": 1216
+  },
+  "spec": {
+   "in": 1845,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def all_divisible(t: tuple[int, int, int], k: int) -> bool:\n    \"\"\"True when every element of t is divisible by k.\"\"\"\n    pre k != 0\n    ex all_divisible((6, 24, 12), 6) == True\n    ex all_divisible((7, 9, 6), 6) == False\n    ex all_divisible((0, 0, 0), 3) == True\n    for x in t:\n        if x % k != 0:\n            return False\n    return True\n\n\ndef tuple_str(t: tuple[int, int, int]) -> str:\n    \"\"\"Render t as text in the form (a, b, c).\"\"\"\n    ex tuple_str((6, 24, 12)) == \"(6, 24, 12)\"\n    ex tuple_str((0, -4, 7)) == \"(0, -4, 7)\"\n    return f\"({t[0]}, {t[1]}, {t[2]})\"\n\n\ndef find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"String form of the list of tuples from test_list whose elements are all divisible by k.\"\"\"\n    pre k != 0\n    ex find_tuples([(6, 24, 12), (7, 9, 6), (2, 3, 4)], 6) == \"[(6, 24, 12)]\"\n    ex find_tuples([(5, 25, 30), (4, 2, 40), (7, 8, 9)], 5) == \"[(5, 25, 30)]\"\n    ex find_tuples([(7, 9, 6), (0, 18, 2), (14, 36, 10)], 2) == \"[(0, 18, 2), (14, 36, 10)]\"\n    ex find_tuples([], 4) == \"[]\"\n    parts: list[str] = []\n    for t in test_list:\n        if all_divisible(t, k):\n            parts.append(tuple_str(t))\n    return \"[\" + \", \".join(parts) + \"]\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

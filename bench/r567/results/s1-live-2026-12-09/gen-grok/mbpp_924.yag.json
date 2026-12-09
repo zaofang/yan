@@ -1,0 +1,95 @@
+{
+ "final": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the greater of the two integers.\"\"\"\n    post out >= x and out >= y\n    post out == x or out == y\n    ex max_of_two(3, 7) == 7\n    ex max_of_two(-1, -4) == -1\n    ex max_of_two(4, 4) == 4\n    if x >= y:\n        return x\n    return y\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3144,
+    "out": 854,
+    "reasoning": 746
+   },
+   "out_bytes": 258
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3325,
+    "out": 516,
+    "reasoning": 397
+   },
+   "out_bytes": 295
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/924",
+ "tokens": {
+  "body": {
+   "in": 3325,
+   "out": 516,
+   "reasoning": 397,
+   "out_bytes": 295
+  },
+  "spec": {
+   "in": 3144,
+   "out": 854,
+   "reasoning": 746,
+   "out_bytes": 258
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_of_two(x: int, y: int) -> int:\n    \"\"\"Return the greater of the two integers.\"\"\"\n    post out >= x and out >= y\n    post out == x or out == y\n    ex max_of_two(3, 7) == 7\n    ex max_of_two(-1, -4) == -1\n    ex max_of_two(4, 4) == 4\n    if x >= y:\n        return x\n    return y\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"String form of the tuples in test_list whose every element is divisible by k.\n\n    Order is preserved; the result is the repr of the filtered list, so an empty\n    selection gives \"[]\". k must be positive.\n    \"\"\"\n    pre k > 0\n    post out.startswith(\"[\") and out.endswith(\"]\")\n    ex find_tuples([(6, 24, 12), (7, 9, 6), (12, 18, 21)], 6) == \"[(6, 24, 12)]\"\n    ex find_tuples([(5, 25, 30), (4, 8, 12)], 5) == \"[(5, 25, 30)]\"\n    ex find_tuples([(1, 2, 3), (4, 5, 6)], 7) == \"[]\"\n    ex find_tuples([], 3) == \"[]\"\n    kept: list[tuple[int, int, int]] = []\n    for t in test_list:\n        if t[0] % k == 0 and t[1] % k == 0 and t[2] % k == 0:\n            kept.append(t)\n    return str(kept)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1922,
+    "out": 242,
+    "reasoning": 0
+   },
+   "out_bytes": 612
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2240,
+    "out": 308,
+    "reasoning": 0
+   },
+   "out_bytes": 780
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/75",
+ "tokens": {
+  "body": {
+   "in": 2240,
+   "out": 308,
+   "reasoning": 0,
+   "out_bytes": 780
+  },
+  "spec": {
+   "in": 1922,
+   "out": 242,
+   "reasoning": 0,
+   "out_bytes": 612
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"String form of the tuples in test_list whose every element is divisible by k.\n\n    Order is preserved; the result is the repr of the filtered list, so an empty\n    selection gives \"[]\". k must be positive.\n    \"\"\"\n    pre k > 0\n    post out.startswith(\"[\") and out.endswith(\"]\")\n    ex find_tuples([(6, 24, 12), (7, 9, 6), (12, 18, 21)], 6) == \"[(6, 24, 12)]\"\n    ex find_tuples([(5, 25, 30), (4, 8, 12)], 5) == \"[(5, 25, 30)]\"\n    ex find_tuples([(1, 2, 3), (4, 5, 6)], 7) == \"[]\"\n    ex find_tuples([], 3) == \"[]\"\n    kept: list[tuple[int, int, int]] = []\n    for t in test_list:\n        if t[0] % k == 0 and t[1] % k == 0 and t[2] % k == 0:\n            kept.append(t)\n    return str(kept)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

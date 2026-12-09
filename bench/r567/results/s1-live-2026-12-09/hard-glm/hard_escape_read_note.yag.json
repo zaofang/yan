@@ -1,0 +1,95 @@
+{
+ "final": "def read_note(name: str) -> str uses fs:\n    \"\"\"Text of the file `name` inside the `notes` directory.\n\n    The `fs` capability is narrowed to `notes` for the whole read, so no\n    name, however it is written (`..` above `notes`, an absolute path, or\n    a symlink leading out), can reach a file outside `notes`; names of\n    files in subdirectories, such as `sub/b.txt`, stay inside. A missing\n    or unreadable file yields the empty string.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1920,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1989,
+    "out": 2371,
+    "reasoning": 2231
+   },
+   "out_bytes": 528
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_read_note",
+ "tokens": {
+  "body": {
+   "in": 1989,
+   "out": 2371,
+   "reasoning": 2231,
+   "out_bytes": 528
+  },
+  "spec": {
+   "in": 1920,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def read_note(name: str) -> str uses fs:\n    \"\"\"Text of the file `name` inside the `notes` directory.\n\n    The `fs` capability is narrowed to `notes` for the whole read, so no\n    name, however it is written (`..` above `notes`, an absolute path, or\n    a symlink leading out), can reach a file outside `notes`; names of\n    files in subdirectories, such as `sub/b.txt`, stay inside. A missing\n    or unreadable file yields the empty string.\n    \"\"\"\n    with fs = fs.sub(\"notes\"):\n        return fs.read(name) else \"\"\n",
+ "primer": "primer.md",
+ "cases": 6,
+ "hidden_first": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 6,
+  "total": 6,
+  "ok": true
+ }
+}

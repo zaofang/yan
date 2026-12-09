@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 970,
+   "out": 403,
+   "reasoning": 0,
+   "out_bytes": 1326
+  },
+  "body": {
+   "in": 1413,
+   "out": 610,
+   "reasoning": 0,
+   "out_bytes": 1922
+  }
+ },
+ "final": "import pytest\n\n\ndef valid_date(date: str) -> bool:\n    \"\"\"Return True if date is a valid mm-dd-yyyy string, else False.\"\"\"\n    if not date:\n        return False\n    parts = date.split(\"-\")\n    if len(parts) != 3:\n        return False\n    mm, dd, yyyy = parts\n    if len(mm) != 2 or len(dd) != 2 or len(yyyy) != 4:\n        return False\n    if not (mm.isdigit() and dd.isdigit() and yyyy.isdigit()):\n        return False\n    month = int(mm)\n    day = int(dd)\n    if month < 1 or month > 12:\n        return False\n    if month in (1, 3, 5, 7, 8, 10, 12):\n        max_day = 31\n    elif month in (4, 6, 9, 11):\n        max_day = 30\n    else:\n        max_day = 29\n    if day < 1 or day > max_day:\n        return False\n    return True\n\n\ndef test_valid_date_valid() -> None:\n    assert valid_date(\"03-11-2000\") is True\n    assert valid_date(\"06-04-2020\") is True\n\n\ndef test_valid_date_empty() -> None:\n    assert valid_date(\"\") is False\n\n\ndef test_valid_date_wrong_separator() -> None:\n    assert valid_date(\"06/04/2020\") is False\n\n\ndef test_valid_date_wrong_order() -> None:\n    assert valid_date(\"15-01-2012\") is False\n\n\ndef test_valid_date_zero_day() -> None:\n    assert valid_date(\"04-0-2040\") is False\n\n\ndef test_valid_date_day_limits() -> None:\n    assert valid_date(\"01-31-2020\") is True\n    assert valid_date(\"01-32-2020\") is False\n    assert valid_date(\"04-30-2020\") is True\n    assert valid_date(\"04-31-2020\") is False\n    assert valid_date(\"02-29-2020\") is True\n    assert valid_date(\"02-30-2020\") is False\n\n\ndef test_valid_date_month_limits() -> None:\n    assert valid_date(\"12-01-2020\") is True\n    assert valid_date(\"13-01-2020\") is False\n    assert valid_date(\"00-01-2020\") is False\n\n\ndef test_valid_date_malformed() -> None:\n    assert valid_date(\"1-1-2020\") is False\n    assert valid_date(\"01-01-20\") is False\n    assert valid_date(\"01-01-20200\") is False\n    assert valid_date(\"ab-cd-efgh\") is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 970,
+    "out": 403,
+    "reasoning": 0
+   },
+   "out_bytes": 1326,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1413,
+    "out": 610,
+    "reasoning": 0
+   },
+   "out_bytes": 1922,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/124",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef valid_date(date: str) -> bool:\n    \"\"\"Return True if date is a valid mm-dd-yyyy string, else False.\"\"\"\n    if not date:\n        return False\n    parts = date.split(\"-\")\n    if len(parts) != 3:\n        return False\n    mm, dd, yyyy = parts\n    if len(mm) != 2 or len(dd) != 2 or len(yyyy) != 4:\n        return False\n    if not (mm.isdigit() and dd.isdigit() and yyyy.isdigit()):\n        return False\n    month = int(mm)\n    day = int(dd)\n    if month < 1 or month > 12:\n        return False\n    if month in (1, 3, 5, 7, 8, 10, 12):\n        max_day = 31\n    elif month in (4, 6, 9, 11):\n        max_day = 30\n    else:\n        max_day = 29\n    if day < 1 or day > max_day:\n        return False\n    return True\n\n\ndef test_valid_date_valid() -> None:\n    assert valid_date(\"03-11-2000\") is True\n    assert valid_date(\"06-04-2020\") is True\n\n\ndef test_valid_date_empty() -> None:\n    assert valid_date(\"\") is False\n\n\ndef test_valid_date_wrong_separator() -> None:\n    assert valid_date(\"06/04/2020\") is False\n\n\ndef test_valid_date_wrong_order() -> None:\n    assert valid_date(\"15-01-2012\") is False\n\n\ndef test_valid_date_zero_day() -> None:\n    assert valid_date(\"04-0-2040\") is False\n\n\ndef test_valid_date_day_limits() -> None:\n    assert valid_date(\"01-31-2020\") is True\n    assert valid_date(\"01-32-2020\") is False\n    assert valid_date(\"04-30-2020\") is True\n    assert valid_date(\"04-31-2020\") is False\n    assert valid_date(\"02-29-2020\") is True\n    assert valid_date(\"02-30-2020\") is False\n\n\ndef test_valid_date_month_limits() -> None:\n    assert valid_date(\"12-01-2020\") is True\n    assert valid_date(\"13-01-2020\") is False\n    assert valid_date(\"00-01-2020\") is False\n\n\ndef test_valid_date_malformed() -> None:\n    assert valid_date(\"1-1-2020\") is False\n    assert valid_date(\"01-01-20\") is False\n    assert valid_date(\"01-01-20200\") is False\n    assert valid_date(\"ab-cd-efgh\") is False\n",
+ "primer": "primer.md",
+ "cases": 16,
+ "hidden_first": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 16,
+  "total": 16,
+  "ok": true
+ }
+}

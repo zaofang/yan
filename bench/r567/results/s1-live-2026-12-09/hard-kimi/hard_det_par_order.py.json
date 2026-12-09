@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1960,
+   "out": 593,
+   "reasoning": 0,
+   "out_bytes": 1945
+  },
+  "body": {
+   "in": 1522,
+   "out": 319,
+   "reasoning": 0,
+   "out_bytes": 1062
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Return the parity of each element in input order using a thread pool.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(lambda x: x % 2, xs))\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_preserves_input_order() -> None:\n    assert parities([0, 1, 2, 3, 4, 5]) == [0, 1, 0, 1, 0, 1]\n\n\ndef test_parities_negative_values() -> None:\n    assert parities([-3, -2, -1]) == [1, 0, 1]\n\n\ndef test_parities_order_independent_of_worker_count(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    original_init = ThreadPoolExecutor.__init__\n\n    def limited_workers(\n        self: ThreadPoolExecutor,\n        max_workers: int | None = None,\n        *args: object,\n        **kwargs: object,\n    ) -> None:\n        original_init(self, max_workers=1)\n\n    monkeypatch.setattr(ThreadPoolExecutor, \"__init__\", limited_workers)\n    assert parities([8, 7, 6, 5, 4, 3]) == [0, 1, 0, 1, 0, 1]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 794,
+    "out": 295,
+    "reasoning": 0
+   },
+   "out_bytes": 965,
+   "ok": false,
+   "report": "test_task.py:22: error: Name \"pytest\" is not defined  [name-defined]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1166,
+    "out": 298,
+    "reasoning": 0
+   },
+   "out_bytes": 980,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1522,
+    "out": 319,
+    "reasoning": 0
+   },
+   "out_bytes": 1062,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_order",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\nimport pytest\n\n\ndef parities(xs: list[int]) -> list[int]:\n    \"\"\"Return the parity of each element in input order using a thread pool.\"\"\"\n    with ThreadPoolExecutor() as pool:\n        return list(pool.map(lambda x: x % 2, xs))\n\n\ndef test_parities_empty() -> None:\n    assert parities([]) == []\n\n\ndef test_parities_preserves_input_order() -> None:\n    assert parities([0, 1, 2, 3, 4, 5]) == [0, 1, 0, 1, 0, 1]\n\n\ndef test_parities_negative_values() -> None:\n    assert parities([-3, -2, -1]) == [1, 0, 1]\n\n\ndef test_parities_order_independent_of_worker_count(\n    monkeypatch: pytest.MonkeyPatch,\n) -> None:\n    original_init = ThreadPoolExecutor.__init__\n\n    def limited_workers(\n        self: ThreadPoolExecutor,\n        max_workers: int | None = None,\n        *args: object,\n        **kwargs: object,\n    ) -> None:\n        original_init(self, max_workers=1)\n\n    monkeypatch.setattr(ThreadPoolExecutor, \"__init__\", limited_workers)\n    assert parities([8, 7, 6, 5, 4, 3]) == [0, 1, 0, 1, 0, 1]\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 3079,
+   "out": 879,
+   "reasoning": 0,
+   "out_bytes": 3919
+  },
+  "body": {
+   "in": 2476,
+   "out": 138,
+   "reasoning": 0,
+   "out_bytes": 532
+  }
+ },
+ "final": "from collections.abc import Callable\n\n\ndef wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Return the job's result wrapped in start/end markers.\"\"\"\n    return \"start:\" + job() + \":end\"\n\n\ndef test_wrapped_formats_job_result() -> None:\n    assert wrapped(lambda: \"done\") == \"start:done:end\"\n\n\ndef test_wrapped_invokes_job_once() -> None:\n    calls: list[str] = []\n\n    def job() -> str:\n        calls.append(\"called\")\n        return \"payload\"\n\n    assert wrapped(job) == \"start:payload:end\"\n    assert calls == [\"called\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 790,
+    "out": 750,
+    "reasoning": 0
+   },
+   "out_bytes": 3416,
+   "ok": false,
+   "report": "test_task.py:1: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:1: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:1: error: Expected `,`, found name  [syntax]\ntest_task.py:1: error: Missing closing quote in string literal  [syntax]\ntest_task.py:3: error: Expected `,`, found `:`  [syntax]\ntest_task.py:3: error: Expected a statement  [syntax]\ntest_task.py:5: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:5: error: Expected `,`, found name  [syntax]\ntest_task.py:5: error: Missing closing quote in string literal  [syntax]\ntest_task.py:7: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:7: error: Expected `import`, found name  [syntax]\ntest_task.py:7: error: Expected `,`, found `.`  [syntax]\ntest_task.py:7: error: Compound statements are not allowed on the same line as simple statements  [syntax]\ntest_task.py:7: error: Expected `,`, found name  [syntax]\ntest_task.py:7: error: Got unexpected token ?  [syntax]\ntest_task.py:7: error: Expected `,`, found `->`  [syntax]\ntest_task.py:7: error: Expected `(`, found `...`  [syntax]\ntest_task.py:7: error: Expected an expression  [syntax]\ntest_task.py:18: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:18: error: Expected an import name  [syntax]\ntest_task.py:18: error: Expected `,`, found name  [syntax]\ntest_task.py:18: error: Missing closing quote in string literal  [syntax]\ntest_task.py:40: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:40: error: Got unexpected token ?  [syntax]\ntest_task.py:40: error: Expected an identifier  [syntax]\ntest_task.py:40: error: Expected `,`, found name  [syntax]\ntest_task.py:40: error: Missing closing quote in string literal  [syntax]\ntest_task.py:44: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:44: error: Missing closing quote in string literal  [syntax]\ntest_task.py:46: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:46: error: Expected an identifier  [syntax]\ntest_task.py:48: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:48: error: Got unexpected token ?  [syntax]\ntest_task.py:48: error: Expected an identifier  [syntax]\ntest_task.py:50: error: Simple statements must be separated by newlines or semicolons  [syntax]\ntest_task.py:50: error: Expected an identifier  [syntax]\nFound 36 errors in 1 file (errors prevented further checking)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 2289,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 503,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2476,
+    "out": 138,
+    "reasoning": 0
+   },
+   "out_bytes": 532,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_closure_logging",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "from collections.abc import Callable\n\n\ndef wrapped(job: Callable[[], str]) -> str:\n    \"\"\"Return the job's result wrapped in start/end markers.\"\"\"\n    return \"start:\" + job() + \":end\"\n\n\ndef test_wrapped_formats_job_result() -> None:\n    assert wrapped(lambda: \"done\") == \"start:done:end\"\n\n\ndef test_wrapped_invokes_job_once() -> None:\n    calls: list[str] = []\n\n    def job() -> str:\n        calls.append(\"called\")\n        return \"payload\"\n\n    assert wrapped(job) == \"start:payload:end\"\n    assert calls == [\"called\"]\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

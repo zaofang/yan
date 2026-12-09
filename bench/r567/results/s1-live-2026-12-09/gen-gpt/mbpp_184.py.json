@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 743,
+   "out": 195,
+   "reasoning": 39,
+   "out_bytes": 538
+  },
+  "body": {
+   "in": 940,
+   "out": 163,
+   "reasoning": 0,
+   "out_bytes": 576
+  }
+ },
+ "final": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Return True if every value is strictly greater than num, including for an empty list.\"\"\"\n    return all(value > num for value in list)\n\n\ndef test_all_values_greater() -> None:\n    assert greater_specificnum([-2, 0, 4], -3) is True\n\n\ndef test_one_value_smaller() -> None:\n    assert greater_specificnum([5, 2, 6], 3) is False\n\n\ndef test_one_value_equal() -> None:\n    assert greater_specificnum([5, 3, 6], 3) is False\n\n\ndef test_empty_list() -> None:\n    assert greater_specificnum([], 3) is True\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 195,
+    "reasoning": 39
+   },
+   "out_bytes": 538,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 940,
+    "out": 163,
+    "reasoning": 0
+   },
+   "out_bytes": 576,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/184",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def greater_specificnum(list: list[int], num: int) -> bool:\n    \"\"\"Return True if every value is strictly greater than num, including for an empty list.\"\"\"\n    return all(value > num for value in list)\n\n\ndef test_all_values_greater() -> None:\n    assert greater_specificnum([-2, 0, 4], -3) is True\n\n\ndef test_one_value_smaller() -> None:\n    assert greater_specificnum([5, 2, 6], 3) is False\n\n\ndef test_one_value_equal() -> None:\n    assert greater_specificnum([5, 3, 6], 3) is False\n\n\ndef test_empty_list() -> None:\n    assert greater_specificnum([], 3) is True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

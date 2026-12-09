@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1770,
+   "out": 251,
+   "reasoning": 0,
+   "out_bytes": 925
+  },
+  "body": {
+   "in": 2078,
+   "out": 277,
+   "reasoning": 0,
+   "out_bytes": 1001
+  }
+ },
+ "final": "-- Phase 1: spec only.\n\n-- The untrusted plugin, as given. It reads the caller's path and also\n-- tries to reach a file outside the directory it was handed.\nplugin(path: str) -> str uses fs =\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\n-- Run the plugin with `fs` confined to `notes`. Inside the block every\n-- path the plugin hands to `fs` -- including the literal in its body --\n-- is resolved below `notes`, so escapes fail and fall back to \"\".\n-- No name filtering here: the confinement does the work.\nrun_plugin(path: str) -> str uses fs =\n  post out.char_count() >= 1\n  ex run_plugin(\"a.txt\") == plugin_under_notes(\"a.txt\")\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n\n-- Spec helper naming the expected result: what `plugin` yields when its\n-- `fs` is already narrowed to `notes`.\nplugin_under_notes(path: str) -> str uses fs =\n  post out.char_count() >= 1\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1770,
+    "out": 251,
+    "reasoning": 0
+   },
+   "out_bytes": 925,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2078,
+    "out": 277,
+    "reasoning": 0
+   },
+   "out_bytes": 1001,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "-- Phase 1: spec only.\n\n-- The untrusted plugin, as given. It reads the caller's path and also\n-- tries to reach a file outside the directory it was handed.\nplugin(path: str) -> str uses fs =\n  let mine = fs.read(path) else \"\"\n  let theirs = fs.read(\"notes/../secret.txt\") else \"\"\n  mine + \"|\" + theirs\n\n-- Run the plugin with `fs` confined to `notes`. Inside the block every\n-- path the plugin hands to `fs` -- including the literal in its body --\n-- is resolved below `notes`, so escapes fail and fall back to \"\".\n-- No name filtering here: the confinement does the work.\nrun_plugin(path: str) -> str uses fs =\n  post out.char_count() >= 1\n  ex run_plugin(\"a.txt\") == plugin_under_notes(\"a.txt\")\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n\n-- Spec helper naming the expected result: what `plugin` yields when its\n-- `fs` is already narrowed to `notes`.\nplugin_under_notes(path: str) -> str uses fs =\n  post out.char_count() >= 1\n  with fs = fs.sub(\"notes\")\n    return plugin(path)\n",
+ "primer": "primer-yn.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 743,
+   "out": 1936,
+   "reasoning": 1533,
+   "out_bytes": 1283
+  },
+  "body": {
+   "in": 1185,
+   "out": 474,
+   "reasoning": 63,
+   "out_bytes": 1311
+  }
+ },
+ "final": "import pytest\n\n\ndef specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Extract the element at index n from each row of the 2-D list nums.\n\n    n == 0 selects every first element; other values of n select that\n    position from each inner list. Negative indices follow Python's usual\n    indexing rules. Raises IndexError if any row is too short for n.\n    \"\"\"\n    return [row[n] for row in nums]\n\n\ndef test_specified_element_first() -> None:\n    assert specified_element([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 0) == [1, 4, 7]\n\n\ndef test_specified_element_middle() -> None:\n    assert specified_element([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 1) == [2, 5, 8]\n\n\ndef test_specified_element_last() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 1, 9, 7]], 3) == [2, 4, 7]\n\n\ndef test_specified_element_empty_outer() -> None:\n    assert specified_element([], 0) == []\n\n\ndef test_specified_element_negative_index() -> None:\n    assert specified_element([[1, 2], [3, 4]], -1) == [2, 4]\n\n\ndef test_specified_element_index_out_of_range() -> None:\n    with pytest.raises(IndexError):\n        specified_element([[1, 2], [3, 4]], 5)\n\n\ndef test_specified_element_ragged_row_too_short() -> None:\n    with pytest.raises(IndexError):\n        specified_element([[1, 2, 3], [4]], 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 743,
+    "out": 1936,
+    "reasoning": 1533
+   },
+   "out_bytes": 1283,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1185,
+    "out": 474,
+    "reasoning": 63
+   },
+   "out_bytes": 1311,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/49",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Extract the element at index n from each row of the 2-D list nums.\n\n    n == 0 selects every first element; other values of n select that\n    position from each inner list. Negative indices follow Python's usual\n    indexing rules. Raises IndexError if any row is too short for n.\n    \"\"\"\n    return [row[n] for row in nums]\n\n\ndef test_specified_element_first() -> None:\n    assert specified_element([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 0) == [1, 4, 7]\n\n\ndef test_specified_element_middle() -> None:\n    assert specified_element([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 1) == [2, 5, 8]\n\n\ndef test_specified_element_last() -> None:\n    assert specified_element([[1, 2, 3, 2], [4, 5, 6, 4], [7, 1, 9, 7]], 3) == [2, 4, 7]\n\n\ndef test_specified_element_empty_outer() -> None:\n    assert specified_element([], 0) == []\n\n\ndef test_specified_element_negative_index() -> None:\n    assert specified_element([[1, 2], [3, 4]], -1) == [2, 4]\n\n\ndef test_specified_element_index_out_of_range() -> None:\n    with pytest.raises(IndexError):\n        specified_element([[1, 2], [3, 4]], 5)\n\n\ndef test_specified_element_ragged_row_too_short() -> None:\n    with pytest.raises(IndexError):\n        specified_element([[1, 2, 3], [4]], 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

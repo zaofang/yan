@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 769,
+   "out": 425,
+   "reasoning": 0,
+   "out_bytes": 1035
+  },
+  "body": {
+   "in": 1234,
+   "out": 440,
+   "reasoning": 0,
+   "out_bytes": 1097
+  }
+ },
+ "final": "import pytest\n\n\ndef check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"Return True when every element of test_tuple is in k.\"\"\"\n    allowed = set(k)\n    return all(x in allowed for x in test_tuple)\n\n\ndef test_check_tuples_all_present() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3, 4, 5, 6]) is True\n\n\ndef test_check_tuples_subset() -> None:\n    assert check_tuples((1, 1, 2, 2, 3, 3), [1, 2, 3]) is True\n\n\ndef test_check_tuples_missing_element() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3]) is False\n\n\ndef test_check_tuples_empty_k() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), []) is False\n\n\ndef test_check_tuples_extra_in_k() -> None:\n    assert check_tuples((1, 1, 1, 1, 1, 1), [1, 2, 3]) is True\n\n\ndef test_check_tuples_single_value() -> None:\n    assert check_tuples((7, 7, 7, 7, 7, 7), [7]) is True\n\n\ndef test_check_tuples_negative_values() -> None:\n    assert check_tuples((-1, -2, -3, -1, -2, -3), [-1, -2, -3]) is True\n    assert check_tuples((-1, -2, -3, -1, -2, -3), [-1, -2]) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 769,
+    "out": 425,
+    "reasoning": 0
+   },
+   "out_bytes": 1035,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1234,
+    "out": 440,
+    "reasoning": 0
+   },
+   "out_bytes": 1097,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/878",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"Return True when every element of test_tuple is in k.\"\"\"\n    allowed = set(k)\n    return all(x in allowed for x in test_tuple)\n\n\ndef test_check_tuples_all_present() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3, 4, 5, 6]) is True\n\n\ndef test_check_tuples_subset() -> None:\n    assert check_tuples((1, 1, 2, 2, 3, 3), [1, 2, 3]) is True\n\n\ndef test_check_tuples_missing_element() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3]) is False\n\n\ndef test_check_tuples_empty_k() -> None:\n    assert check_tuples((1, 2, 3, 4, 5, 6), []) is False\n\n\ndef test_check_tuples_extra_in_k() -> None:\n    assert check_tuples((1, 1, 1, 1, 1, 1), [1, 2, 3]) is True\n\n\ndef test_check_tuples_single_value() -> None:\n    assert check_tuples((7, 7, 7, 7, 7, 7), [7]) is True\n\n\ndef test_check_tuples_negative_values() -> None:\n    assert check_tuples((-1, -2, -3, -1, -2, -3), [-1, -2, -3]) is True\n    assert check_tuples((-1, -2, -3, -1, -2, -3), [-1, -2]) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

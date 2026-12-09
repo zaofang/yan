@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2015,
+   "out": 1259,
+   "reasoning": 1097,
+   "out_bytes": 468
+  },
+  "body": {
+   "in": 2222,
+   "out": 570,
+   "reasoning": 367,
+   "out_bytes": 575
+  }
+ },
+ "final": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Products of consecutive elements.\"\"\"\n    out: list[int] = []\n    for i in range(1, len(nums)):\n        out.append(nums[i] * nums[i - 1])\n    return out\n\n\ndef test_mul_consecutive_nums() -> None:\n    assert mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    assert mul_consecutive_nums([3, 5]) == [15]\n    assert mul_consecutive_nums([-2, 3, -4]) == [-6, -12]\n    assert mul_consecutive_nums([0, 5, 0]) == [0, 0]\n    assert mul_consecutive_nums([7]) == []\n    assert mul_consecutive_nums([]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2015,
+    "out": 1259,
+    "reasoning": 1097
+   },
+   "out_bytes": 468,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2222,
+    "out": 570,
+    "reasoning": 367
+   },
+   "out_bytes": 575,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/690",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def mul_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Products of consecutive elements.\"\"\"\n    out: list[int] = []\n    for i in range(1, len(nums)):\n        out.append(nums[i] * nums[i - 1])\n    return out\n\n\ndef test_mul_consecutive_nums() -> None:\n    assert mul_consecutive_nums([1, 2, 3, 4]) == [2, 6, 12]\n    assert mul_consecutive_nums([3, 5]) == [15]\n    assert mul_consecutive_nums([-2, 3, -4]) == [-6, -12]\n    assert mul_consecutive_nums([0, 5, 0]) == [0, 0]\n    assert mul_consecutive_nums([7]) == []\n    assert mul_consecutive_nums([]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

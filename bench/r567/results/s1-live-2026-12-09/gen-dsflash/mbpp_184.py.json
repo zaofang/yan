@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 762,
+   "out": 140,
+   "reasoning": 0,
+   "out_bytes": 447
+  },
+  "body": {
+   "in": 942,
+   "out": 148,
+   "reasoning": 0,
+   "out_bytes": 476
+  }
+ },
+ "final": "def greater_specificnum(lst: list[int], num: int) -> bool:\n    \"\"\"Return True if every value in lst is greater than num, else False.\"\"\"\n    return all(x > num for x in lst)\n\n\ndef test_greater_specificnum() -> None:\n    assert greater_specificnum([5, 6, 7], 4) is True\n    assert greater_specificnum([5, 6, 7], 6) is False\n    assert greater_specificnum([], 3) is True\n    assert greater_specificnum([1], 0) is True\n    assert greater_specificnum([1], 1) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 762,
+    "out": 140,
+    "reasoning": 0
+   },
+   "out_bytes": 447,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 942,
+    "out": 148,
+    "reasoning": 0
+   },
+   "out_bytes": 476,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/184",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def greater_specificnum(lst: list[int], num: int) -> bool:\n    \"\"\"Return True if every value in lst is greater than num, else False.\"\"\"\n    return all(x > num for x in lst)\n\n\ndef test_greater_specificnum() -> None:\n    assert greater_specificnum([5, 6, 7], 4) is True\n    assert greater_specificnum([5, 6, 7], 6) is False\n    assert greater_specificnum([], 3) is True\n    assert greater_specificnum([1], 0) is True\n    assert greater_specificnum([1], 1) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

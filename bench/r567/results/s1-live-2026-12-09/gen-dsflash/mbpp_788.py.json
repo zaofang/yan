@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 763,
+   "out": 182,
+   "reasoning": 0,
+   "out_bytes": 601
+  },
+  "body": {
+   "in": 985,
+   "out": 195,
+   "reasoning": 0,
+   "out_bytes": 643
+  }
+ },
+ "final": "import pytest\n\n\ndef new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Return a 3-tuple of the first two list items followed by test_str.\"\"\"\n    return (test_list[0], test_list[1], test_str)\n\n\ndef test_new_tuple() -> None:\n    assert new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n\n\ndef test_new_tuple_longer_list() -> None:\n    assert new_tuple([\"x\", \"y\", \"z\"], \"w\") == (\"x\", \"y\", \"w\")\n\n\ndef test_new_tuple_empty_string() -> None:\n    assert new_tuple([\"a\", \"b\"], \"\") == (\"a\", \"b\", \"\")\n\n\ndef test_new_tuple_too_short_list() -> None:\n    with pytest.raises(IndexError):\n        new_tuple([\"only\"], \"c\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 763,
+    "out": 182,
+    "reasoning": 0
+   },
+   "out_bytes": 601,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 985,
+    "out": 195,
+    "reasoning": 0
+   },
+   "out_bytes": 643,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/788",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Return a 3-tuple of the first two list items followed by test_str.\"\"\"\n    return (test_list[0], test_list[1], test_str)\n\n\ndef test_new_tuple() -> None:\n    assert new_tuple([\"a\", \"b\"], \"c\") == (\"a\", \"b\", \"c\")\n\n\ndef test_new_tuple_longer_list() -> None:\n    assert new_tuple([\"x\", \"y\", \"z\"], \"w\") == (\"x\", \"y\", \"w\")\n\n\ndef test_new_tuple_empty_string() -> None:\n    assert new_tuple([\"a\", \"b\"], \"\") == (\"a\", \"b\", \"\")\n\n\ndef test_new_tuple_too_short_list() -> None:\n    with pytest.raises(IndexError):\n        new_tuple([\"only\"], \"c\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2022,
+   "out": 2941,
+   "reasoning": 2591,
+   "out_bytes": 828
+  },
+  "body": {
+   "in": 2417,
+   "out": 974,
+   "reasoning": 588,
+   "out_bytes": 922
+  }
+ },
+ "final": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Return how many axis-aligned cubes of side k fit in a cube of side n.\n\n    Counts distinct positions of a k-cube inside an n-cube. Returns 0 when\n    k does not fit, including non-positive n or k.\n    \"\"\"\n    if n <= 0 or k <= 0 or k > n:\n        return 0\n    side = n - k + 1\n    return side * side * side\n\n\ndef test_no_of_cubes() -> None:\n    assert no_of_cubes(1, 1) == 1\n    assert no_of_cubes(2, 1) == 8\n    assert no_of_cubes(2, 2) == 1\n    assert no_of_cubes(3, 1) == 27\n    assert no_of_cubes(3, 2) == 8\n    assert no_of_cubes(3, 3) == 1\n    assert no_of_cubes(5, 2) == 64\n    assert no_of_cubes(6, 3) == 64\n    assert no_of_cubes(10, 1) == 1000\n    assert no_of_cubes(10, 10) == 1\n    assert no_of_cubes(4, 5) == 0\n    assert no_of_cubes(0, 1) == 0\n    assert no_of_cubes(3, 0) == 0\n    assert no_of_cubes(-2, 1) == 0\n    assert no_of_cubes(3, -1) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2022,
+    "out": 2941,
+    "reasoning": 2591
+   },
+   "out_bytes": 828,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2417,
+    "out": 974,
+    "reasoning": 588
+   },
+   "out_bytes": 922,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/646",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Return how many axis-aligned cubes of side k fit in a cube of side n.\n\n    Counts distinct positions of a k-cube inside an n-cube. Returns 0 when\n    k does not fit, including non-positive n or k.\n    \"\"\"\n    if n <= 0 or k <= 0 or k > n:\n        return 0\n    side = n - k + 1\n    return side * side * side\n\n\ndef test_no_of_cubes() -> None:\n    assert no_of_cubes(1, 1) == 1\n    assert no_of_cubes(2, 1) == 8\n    assert no_of_cubes(2, 2) == 1\n    assert no_of_cubes(3, 1) == 27\n    assert no_of_cubes(3, 2) == 8\n    assert no_of_cubes(3, 3) == 1\n    assert no_of_cubes(5, 2) == 64\n    assert no_of_cubes(6, 3) == 64\n    assert no_of_cubes(10, 1) == 1000\n    assert no_of_cubes(10, 10) == 1\n    assert no_of_cubes(4, 5) == 0\n    assert no_of_cubes(0, 1) == 0\n    assert no_of_cubes(3, 0) == 0\n    assert no_of_cubes(-2, 1) == 0\n    assert no_of_cubes(3, -1) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

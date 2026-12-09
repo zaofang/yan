@@ -1,0 +1,95 @@
+{
+ "final": "def swap_ends(var xs: list[int]):\n    \"\"\"Swap the first and last elements in place, leaving the middle unchanged. Do nothing if xs has fewer than two elements.\"\"\"\n    if xs.len() < 2:\n        return\n    last = xs.len() - 1\n    first_value = xs[0]\n    xs[0] = xs[last]\n    xs[last] = first_value\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1838,
+    "out": 87,
+    "reasoning": 35
+   },
+   "out_bytes": 189
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1959,
+    "out": 95,
+    "reasoning": 0
+   },
+   "out_bytes": 313
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/swap_ends",
+ "tokens": {
+  "body": {
+   "in": 1959,
+   "out": 95,
+   "reasoning": 0,
+   "out_bytes": 313
+  },
+  "spec": {
+   "in": 1838,
+   "out": 87,
+   "reasoning": 35,
+   "out_bytes": 189
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "ownership",
+ "first_draft": "def swap_ends(var xs: list[int]) -> None:\n    \"\"\"Swap the first and last elements in place, leaving the middle unchanged. Do nothing if xs has fewer than two elements.\"\"\"\n    if xs.len() < 2:\n        return\n    last = xs.len() - 1\n    first_value = xs[0]\n    xs[0] = xs[last]\n    xs[last] = first_value\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

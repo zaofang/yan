@@ -1,0 +1,95 @@
+{
+ "final": "type Expr = Num(v: int) | Add(l: Expr, r: Expr) | Mul(l: Expr, r: Expr)\n\ndef eval_expr(e: Expr) -> int:\n    \"\"\"Evaluate an arithmetic expression tree to its integer value.\n\n    A Num contributes its own value; Add sums its two subtrees and Mul\n    multiplies them. Arithmetic is 64-bit, so overflowing results panic.\n    \"\"\"\n    ex eval_expr(Num(v=7)) == 7\n    ex eval_expr(Add(l=Num(v=2), r=Num(v=3))) == 5\n    ex eval_expr(Mul(l=Num(v=4), r=Num(v=5))) == 20\n    ex eval_expr(Add(l=Mul(l=Num(v=2), r=Num(v=3)), r=Num(v=4))) == 10\n    ex eval_expr(Mul(l=Num(v=0), r=Add(l=Num(v=9), r=Num(v=1)))) == 0\n    ex eval_expr(Num(v=-6)) == -6\n    match e:\n        case Num(v=n):\n            return n\n        case Add(l=left, r=right):\n            return eval_expr(left) + eval_expr(right)\n        case Mul(l=left, r=right):\n            return eval_expr(left) * eval_expr(right)\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1928,
+    "out": 246,
+    "reasoning": 0
+   },
+   "out_bytes": 653
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2250,
+    "out": 307,
+    "reasoning": 0
+   },
+   "out_bytes": 880
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/expr_eval",
+ "tokens": {
+  "body": {
+   "in": 2250,
+   "out": 307,
+   "reasoning": 0,
+   "out_bytes": 880
+  },
+  "spec": {
+   "in": 1928,
+   "out": 246,
+   "reasoning": 0,
+   "out_bytes": 653
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "sums",
+ "first_draft": "type Expr = Num(v: int) | Add(l: Expr, r: Expr) | Mul(l: Expr, r: Expr)\n\ndef eval_expr(e: Expr) -> int:\n    \"\"\"Evaluate an arithmetic expression tree to its integer value.\n\n    A Num contributes its own value; Add sums its two subtrees and Mul\n    multiplies them. Arithmetic is 64-bit, so overflowing results panic.\n    \"\"\"\n    ex eval_expr(Num(v=7)) == 7\n    ex eval_expr(Add(l=Num(v=2), r=Num(v=3))) == 5\n    ex eval_expr(Mul(l=Num(v=4), r=Num(v=5))) == 20\n    ex eval_expr(Add(l=Mul(l=Num(v=2), r=Num(v=3)), r=Num(v=4))) == 10\n    ex eval_expr(Mul(l=Num(v=0), r=Add(l=Num(v=9), r=Num(v=1)))) == 0\n    ex eval_expr(Num(v=-6)) == -6\n    match e:\n        case Num(v=n):\n            return n\n        case Add(l=left, r=right):\n            return eval_expr(left) + eval_expr(right)\n        case Mul(l=left, r=right):\n            return eval_expr(left) * eval_expr(right)\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

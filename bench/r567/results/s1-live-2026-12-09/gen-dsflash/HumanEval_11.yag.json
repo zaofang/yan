@@ -1,0 +1,95 @@
+{
+ "final": "def string_xor(a: str, b: str) -> str:\n    \"\"\"XOR two equal-length binary strings, returning the result as a string.\"\"\"\n    pre a.char_count() == b.char_count()\n    pre a.chars().all(lambda c: c == \"0\" or c == \"1\")\n    pre b.chars().all(lambda c: c == \"0\" or c == \"1\")\n    post out.char_count() == a.char_count()\n    ex string_xor(\"010\", \"110\") == \"100\"\n    ex string_xor(\"1\", \"0\") == \"1\"\n    ex string_xor(\"0000\", \"1111\") == \"1111\"\n    out: list[str] = []\n    for ca, cb in zip(a.chars(), b.chars()):\n        if ca == cb:\n            out.append(\"0\")\n        else:\n            out.append(\"1\")\n    return \"\".join(out)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1894,
+    "out": 152,
+    "reasoning": 0
+   },
+   "out_bytes": 451
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2115,
+    "out": 202,
+    "reasoning": 0
+   },
+   "out_bytes": 627
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/11",
+ "tokens": {
+  "body": {
+   "in": 2115,
+   "out": 202,
+   "reasoning": 0,
+   "out_bytes": 627
+  },
+  "spec": {
+   "in": 1894,
+   "out": 152,
+   "reasoning": 0,
+   "out_bytes": 451
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_xor(a: str, b: str) -> str:\n    \"\"\"XOR two equal-length binary strings, returning the result as a string.\"\"\"\n    pre a.char_count() == b.char_count()\n    pre a.chars().all(lambda c: c == \"0\" or c == \"1\")\n    pre b.chars().all(lambda c: c == \"0\" or c == \"1\")\n    post out.char_count() == a.char_count()\n    ex string_xor(\"010\", \"110\") == \"100\"\n    ex string_xor(\"1\", \"0\") == \"1\"\n    ex string_xor(\"0000\", \"1111\") == \"1111\"\n    out: list[str] = []\n    for ca, cb in zip(a.chars(), b.chars()):\n        if ca == cb:\n            out.append(\"0\")\n        else:\n            out.append(\"1\")\n    return \"\".join(out)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

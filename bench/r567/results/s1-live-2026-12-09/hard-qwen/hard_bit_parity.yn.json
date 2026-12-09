@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1587,
+   "out": 215,
+   "reasoning": 0,
+   "out_bytes": 582
+  },
+  "body": {
+   "in": 1859,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 598
+  }
+ },
+ "final": "-- Phase 1: specification only.\n\n-- True when the byte x has an odd number of set bits.\nparity(x: u8) -> bool =\n  post out == (bits.count_ones(x) % 2 == 1)\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(3 as u8) == False\n  ex parity(7 as u8) == True\n  ex parity(255 as u8) == False\n  bits.count_ones(x) % 2 == 1\n\ntest_parity() =\n  assert parity(0 as u8) == False\n  assert parity(1 as u8) == True\n  assert parity(2 as u8) == True\n  assert parity(3 as u8) == False\n  assert parity(7 as u8) == True\n  assert parity(8 as u8) == True\n  assert parity(255 as u8) == False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1587,
+    "out": 215,
+    "reasoning": 0
+   },
+   "out_bytes": 582,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1859,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 598,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/bit_parity",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "-- Phase 1: specification only.\n\n-- True when the byte x has an odd number of set bits.\nparity(x: u8) -> bool =\n  post out == (bits.count_ones(x) % 2 == 1)\n  ex parity(0 as u8) == False\n  ex parity(1 as u8) == True\n  ex parity(3 as u8) == False\n  ex parity(7 as u8) == True\n  ex parity(255 as u8) == False\n  bits.count_ones(x) % 2 == 1\n\ntest_parity() =\n  assert parity(0 as u8) == False\n  assert parity(1 as u8) == True\n  assert parity(2 as u8) == True\n  assert parity(3 as u8) == False\n  assert parity(7 as u8) == True\n  assert parity(8 as u8) == True\n  assert parity(255 as u8) == False\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

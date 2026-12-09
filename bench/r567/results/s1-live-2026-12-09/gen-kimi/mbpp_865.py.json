@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 760,
+   "out": 169,
+   "reasoning": 0,
+   "out_bytes": 424
+  },
+  "body": {
+   "in": 2317,
+   "out": 414,
+   "reasoning": 0,
+   "out_bytes": 1073
+  }
+ },
+ "final": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return a list where each element in nums is repeated n times using map.\"\"\"\n    return [item for sublist in map(lambda x: [x] * max(n, 0), nums) for item in sublist]\n\n\ndef test_ntimes_list() -> None:\n    assert ntimes_list([1, 2, 3], 2) == [1, 1, 2, 2, 3, 3]\n    assert ntimes_list([4, 5], 3) == [4, 4, 4, 5, 5, 5]\n    assert ntimes_list([], 3) == []\n    assert ntimes_list([1, 2], 0) == []\n    assert ntimes_list([1, 2], -1) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 760,
+    "out": 169,
+    "reasoning": 0
+   },
+   "out_bytes": 424,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 987,
+    "out": 218,
+    "reasoning": 0
+   },
+   "out_bytes": 567,
+   "ok": false,
+   "report": "test_task.py:3: error: Argument 1 to \"map\" has incompatible type \"Callable[[int], list[int]]\"; expected \"Callable[[int], int]\"  [arg-type]\ntest_task.py:3: error: Incompatible return value type (got \"list[int]\", expected \"int\")  [return-value]\nFound 2 errors in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 1330,
+    "out": 196,
+    "reasoning": 0
+   },
+   "out_bytes": 506,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/865",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return a list where each element in nums is repeated n times using map.\"\"\"\n    return list(map(lambda x: [x] * max(n, 0), nums)) and [\n        item for sublist in map(lambda x: [x] * max(n, 0), nums) for item in sublist\n    ]\n\n\ndef test_ntimes_list() -> None:\n    assert ntimes_list([1, 2, 3], 2) == [1, 1, 2, 2, 3, 3]\n    assert ntimes_list([4, 5], 3) == [4, 4, 4, 5, 5, 5]\n    assert ntimes_list([], 3) == []\n    assert ntimes_list([1, 2], 0) == []\n    assert ntimes_list([1, 2], -1) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

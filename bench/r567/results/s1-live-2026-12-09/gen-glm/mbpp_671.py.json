@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 3844,
+   "reasoning": 3369,
+   "out_bytes": 1523
+  },
+  "body": {
+   "in": 1248,
+   "out": 854,
+   "reasoning": 355,
+   "out_bytes": 1603
+  }
+ },
+ "final": "import pytest\n\n\ndef set_right_most_unset_bit(n: int) -> int:\n    \"\"\"Return n with its rightmost unset (0) bit set to 1.\n\n    Bits above the most significant set bit count as unset, so an\n    all-ones value grows by one bit: 0b111 -> 0b1111 (7 -> 15).\n    For n >= 0 the result is always strictly greater than n.\n\n    Raises:\n        ValueError: if n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return n | (n + 1)\n\n\ndef test_zero() -> None:\n    assert set_right_most_unset_bit(0) == 1\n\n\ndef test_examples() -> None:\n    assert set_right_most_unset_bit(0b101) == 0b111  # 5 -> 7\n    assert set_right_most_unset_bit(0b110) == 0b111  # 6 -> 7\n    assert set_right_most_unset_bit(0b1010) == 0b1011  # 10 -> 11\n    assert set_right_most_unset_bit(0b10101) == 0b10111  # 21 -> 23\n\n\ndef test_all_bits_set_grows() -> None:\n    assert set_right_most_unset_bit(0b1) == 0b11\n    assert set_right_most_unset_bit(0b111) == 0b1111\n    assert set_right_most_unset_bit(255) == 511\n\n\ndef test_only_rightmost_unset_bit_flips() -> None:\n    for n in (0, 1, 2, 3, 5, 6, 10, 12, 21, 127, 255):\n        result = set_right_most_unset_bit(n)\n        # n's original bits are all preserved ...\n        assert result & n == n\n        # ... exactly one new bit appears ...\n        diff = result ^ n\n        assert diff > 0\n        assert diff & (diff - 1) == 0\n        # ... and every bit below it was already set in n.\n        assert n & (diff - 1) == diff - 1\n\n\ndef test_negative_raises() -> None:\n    with pytest.raises(ValueError):\n        set_right_most_unset_bit(-1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 3844,
+    "reasoning": 3369
+   },
+   "out_bytes": 1523,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1248,
+    "out": 854,
+    "reasoning": 355
+   },
+   "out_bytes": 1603,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/671",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef set_right_most_unset_bit(n: int) -> int:\n    \"\"\"Return n with its rightmost unset (0) bit set to 1.\n\n    Bits above the most significant set bit count as unset, so an\n    all-ones value grows by one bit: 0b111 -> 0b1111 (7 -> 15).\n    For n >= 0 the result is always strictly greater than n.\n\n    Raises:\n        ValueError: if n is negative.\n    \"\"\"\n    if n < 0:\n        raise ValueError(\"n must be non-negative\")\n    return n | (n + 1)\n\n\ndef test_zero() -> None:\n    assert set_right_most_unset_bit(0) == 1\n\n\ndef test_examples() -> None:\n    assert set_right_most_unset_bit(0b101) == 0b111  # 5 -> 7\n    assert set_right_most_unset_bit(0b110) == 0b111  # 6 -> 7\n    assert set_right_most_unset_bit(0b1010) == 0b1011  # 10 -> 11\n    assert set_right_most_unset_bit(0b10101) == 0b10111  # 21 -> 23\n\n\ndef test_all_bits_set_grows() -> None:\n    assert set_right_most_unset_bit(0b1) == 0b11\n    assert set_right_most_unset_bit(0b111) == 0b1111\n    assert set_right_most_unset_bit(255) == 511\n\n\ndef test_only_rightmost_unset_bit_flips() -> None:\n    for n in (0, 1, 2, 3, 5, 6, 10, 12, 21, 127, 255):\n        result = set_right_most_unset_bit(n)\n        # n's original bits are all preserved ...\n        assert result & n == n\n        # ... exactly one new bit appears ...\n        diff = result ^ n\n        assert diff > 0\n        assert diff & (diff - 1) == 0\n        # ... and every bit below it was already set in n.\n        assert n & (diff - 1) == diff - 1\n\n\ndef test_negative_raises() -> None:\n    with pytest.raises(ValueError):\n        set_right_most_unset_bit(-1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

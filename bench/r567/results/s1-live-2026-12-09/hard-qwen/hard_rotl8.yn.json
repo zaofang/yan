@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1607,
+   "out": 734,
+   "reasoning": 0,
+   "out_bytes": 1557
+  },
+  "body": {
+   "in": 2398,
+   "out": 828,
+   "reasoning": 0,
+   "out_bytes": 1882
+  }
+ },
+ "final": "-- Phase 2: implementations. Signatures and contracts are unchanged.\n\n-- Rotate an 8-bit value left by k bits (0 <= k <= 7).\n-- The bits shifted out of the top re-enter at the bottom, so the\n-- operation is a permutation of the 8 bits: no bits are lost or gained.\nrotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(1 as u8, 0) == 1 as u8\n  ex rotl8(1 as u8, 1) == 2 as u8\n  ex rotl8(128 as u8, 1) == 1 as u8\n  ex rotl8(1 as u8, 7) == 128 as u8\n  ex rotl8(129 as u8, 1) == 3 as u8\n  ex rotl8(255 as u8, 3) == 255 as u8\n  -- bits.rotate_left works on the sized value itself, so nothing is\n  -- widened to int and no shift can overflow: the high bits wrap.\n  bits.rotate_left(x, k)\n\n-- Rotating right by the complementary amount undoes a left rotation.\n-- Stated as its own function so the round trip can be exercised directly.\nrotr8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotr8(1 as u8, 1) == 128 as u8\n  ex rotr8(2 as u8, 1) == 1 as u8\n  ex rotr8(3 as u8, 1) == 129 as u8\n  ex rotr8(255 as u8, 5) == 255 as u8\n  -- A right rotation by k is a left rotation by 8 - k.\n  -- k = 0 gives 8, which is a full turn and therefore the identity,\n  -- so no special case is needed.\n  bits.rotate_left(x, 8 - k)\n\ntest_rotl8_identity() =\n  assert rotl8(0 as u8, 0) == 0 as u8\n  assert rotl8(171 as u8, 0) == 171 as u8\n  assert rotl8(255 as u8, 7) == 255 as u8\n\ntest_rotl8_wraps() =\n  assert rotl8(128 as u8, 1) == 1 as u8\n  assert rotl8(192 as u8, 2) == 3 as u8\n  assert rotl8(1 as u8, 7) == 128 as u8\n\ntest_rotl8_roundtrip() =\n  assert rotr8(rotl8(171 as u8, 3), 3) == 171 as u8\n  assert rotl8(rotr8(171 as u8, 5), 5) == 171 as u8\n  assert rotr8(rotl8(1 as u8, 7), 7) == 1 as u8\n\ntest_rotl8_full_turn() =\n  assert rotl8(rotl8(171 as u8, 3), 5) == 171 as u8\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1607,
+    "out": 734,
+    "reasoning": 0
+   },
+   "out_bytes": 1557,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2398,
+    "out": 828,
+    "reasoning": 0
+   },
+   "out_bytes": 1882,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rotl8",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "bits",
+ "first_draft": "-- Phase 2: implementations. Signatures and contracts are unchanged.\n\n-- Rotate an 8-bit value left by k bits (0 <= k <= 7).\n-- The bits shifted out of the top re-enter at the bottom, so the\n-- operation is a permutation of the 8 bits: no bits are lost or gained.\nrotl8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotl8(1 as u8, 0) == 1 as u8\n  ex rotl8(1 as u8, 1) == 2 as u8\n  ex rotl8(128 as u8, 1) == 1 as u8\n  ex rotl8(1 as u8, 7) == 128 as u8\n  ex rotl8(129 as u8, 1) == 3 as u8\n  ex rotl8(255 as u8, 3) == 255 as u8\n  -- bits.rotate_left works on the sized value itself, so nothing is\n  -- widened to int and no shift can overflow: the high bits wrap.\n  bits.rotate_left(x, k)\n\n-- Rotating right by the complementary amount undoes a left rotation.\n-- Stated as its own function so the round trip can be exercised directly.\nrotr8(x: u8, k: int) -> u8 =\n  pre k >= 0\n  pre k <= 7\n  post bits.count_ones(out) == bits.count_ones(x)\n  ex rotr8(1 as u8, 1) == 128 as u8\n  ex rotr8(2 as u8, 1) == 1 as u8\n  ex rotr8(3 as u8, 1) == 129 as u8\n  ex rotr8(255 as u8, 5) == 255 as u8\n  -- A right rotation by k is a left rotation by 8 - k.\n  -- k = 0 gives 8, which is a full turn and therefore the identity,\n  -- so no special case is needed.\n  bits.rotate_left(x, 8 - k)\n\ntest_rotl8_identity() =\n  assert rotl8(0 as u8, 0) == 0 as u8\n  assert rotl8(171 as u8, 0) == 171 as u8\n  assert rotl8(255 as u8, 7) == 255 as u8\n\ntest_rotl8_wraps() =\n  assert rotl8(128 as u8, 1) == 1 as u8\n  assert rotl8(192 as u8, 2) == 3 as u8\n  assert rotl8(1 as u8, 7) == 128 as u8\n\ntest_rotl8_roundtrip() =\n  assert rotr8(rotl8(171 as u8, 3), 3) == 171 as u8\n  assert rotl8(rotr8(171 as u8, 5), 5) == 171 as u8\n  assert rotr8(rotl8(1 as u8, 7), 7) == 1 as u8\n\ntest_rotl8_full_turn() =\n  assert rotl8(rotl8(171 as u8, 3), 5) == 171 as u8\n",
+ "primer": "primer-yn.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

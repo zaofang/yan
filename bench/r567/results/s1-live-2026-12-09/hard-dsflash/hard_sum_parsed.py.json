@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 792,
+   "out": 223,
+   "reasoning": 0,
+   "out_bytes": 705
+  },
+  "body": {
+   "in": 1055,
+   "out": 258,
+   "reasoning": 0,
+   "out_bytes": 853
+  }
+ },
+ "final": "import pytest\n\n\nclass BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Sum all strings parsed as ints; raise BadInput on the first non-integer.\"\"\"\n    total = 0\n    for s in xs:\n        try:\n            total += int(s)\n        except ValueError:\n            raise BadInput(s) from None\n    return total\n\n\ndef test_sum_parsed() -> None:\n    assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n    assert sum_parsed([]) == 0\n    assert sum_parsed([\"-4\", \"10\"]) == 6\n\n\ndef test_sum_parsed_bad_input() -> None:\n    with pytest.raises(BadInput) as exc:\n        sum_parsed([\"1\", \"x\", \"3\"])\n    assert exc.value.text == \"x\"\n\n\ndef test_sum_parsed_first_bad() -> None:\n    with pytest.raises(BadInput) as exc:\n        sum_parsed([\"a\", \"b\"])\n    assert exc.value.text == \"a\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 792,
+    "out": 223,
+    "reasoning": 0
+   },
+   "out_bytes": 705,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1055,
+    "out": 258,
+    "reasoning": 0
+   },
+   "out_bytes": 853,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/sum_parsed",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "import pytest\n\n\nclass BadInput(Exception):\n    def __init__(self, text: str) -> None:\n        self.text = text\n\n\ndef sum_parsed(xs: list[str]) -> int:\n    \"\"\"Sum all strings parsed as ints; raise BadInput on the first non-integer.\"\"\"\n    total = 0\n    for s in xs:\n        try:\n            total += int(s)\n        except ValueError:\n            raise BadInput(s) from None\n    return total\n\n\ndef test_sum_parsed() -> None:\n    assert sum_parsed([\"1\", \"2\", \"3\"]) == 6\n    assert sum_parsed([]) == 0\n    assert sum_parsed([\"-4\", \"10\"]) == 6\n\n\ndef test_sum_parsed_bad_input() -> None:\n    with pytest.raises(BadInput) as exc:\n        sum_parsed([\"1\", \"x\", \"3\"])\n    assert exc.value.text == \"x\"\n\n\ndef test_sum_parsed_first_bad() -> None:\n    with pytest.raises(BadInput) as exc:\n        sum_parsed([\"a\", \"b\"])\n    assert exc.value.text == \"a\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

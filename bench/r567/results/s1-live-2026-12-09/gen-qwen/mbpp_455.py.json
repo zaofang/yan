@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 792,
+   "out": 239,
+   "reasoning": 0,
+   "out_bytes": 826
+  },
+  "body": {
+   "in": 1079,
+   "out": 266,
+   "reasoning": 0,
+   "out_bytes": 866
+  }
+ },
+ "final": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"Check if the given month number contains 31 days or not.\"\"\"\n    return monthnum2 in {1, 3, 5, 7, 8, 10, 12}\n\n\ndef test_check_monthnumb_number() -> None:\n    assert check_monthnumb_number(1) is True\n    assert check_monthnumb_number(2) is False\n    assert check_monthnumb_number(3) is True\n    assert check_monthnumb_number(4) is False\n    assert check_monthnumb_number(5) is True\n    assert check_monthnumb_number(6) is False\n    assert check_monthnumb_number(7) is True\n    assert check_monthnumb_number(8) is True\n    assert check_monthnumb_number(9) is False\n    assert check_monthnumb_number(10) is True\n    assert check_monthnumb_number(11) is False\n    assert check_monthnumb_number(12) is True\n    assert check_monthnumb_number(0) is False\n    assert check_monthnumb_number(13) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 792,
+    "out": 239,
+    "reasoning": 0
+   },
+   "out_bytes": 826,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1079,
+    "out": 266,
+    "reasoning": 0
+   },
+   "out_bytes": 866,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/455",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"Check if the given month number contains 31 days or not.\"\"\"\n    return monthnum2 in {1, 3, 5, 7, 8, 10, 12}\n\n\ndef test_check_monthnumb_number() -> None:\n    assert check_monthnumb_number(1) is True\n    assert check_monthnumb_number(2) is False\n    assert check_monthnumb_number(3) is True\n    assert check_monthnumb_number(4) is False\n    assert check_monthnumb_number(5) is True\n    assert check_monthnumb_number(6) is False\n    assert check_monthnumb_number(7) is True\n    assert check_monthnumb_number(8) is True\n    assert check_monthnumb_number(9) is False\n    assert check_monthnumb_number(10) is True\n    assert check_monthnumb_number(11) is False\n    assert check_monthnumb_number(12) is True\n    assert check_monthnumb_number(0) is False\n    assert check_monthnumb_number(13) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

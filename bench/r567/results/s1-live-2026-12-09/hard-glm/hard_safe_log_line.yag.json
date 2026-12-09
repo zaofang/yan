@@ -1,0 +1,98 @@
+{
+ "final": "def format_line(level: str, message: str) -> str:\n    \"\"\"Render one log entry as the line `[level] message`.\"\"\"\n    ex format_line(\"info\", \"server started\") == \"[info] server started\"\n    ex format_line(\"WARN\", \"disk at 90%\") == \"[WARN] disk at 90%\"\n    return \"[\" + level + \"] \" + message\n\ndef log_line(level: str, message: str) uses io:\n    \"\"\"Print one log entry to stdout as `[level] message`.\n\n    Uses only the io capability; no log file is written.\n    \"\"\"\n    io.print(format_line(level, message))\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W831",
+      "W831"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1854,
+    "out": 2342,
+    "reasoning": 2215
+   },
+   "out_bytes": 459
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 1116,
+    "reasoning": 974
+   },
+   "out_bytes": 525
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_log_line",
+ "tokens": {
+  "body": {
+   "in": 2048,
+   "out": 1116,
+   "reasoning": 974,
+   "out_bytes": 525
+  },
+  "spec": {
+   "in": 1854,
+   "out": 2342,
+   "reasoning": 2215,
+   "out_bytes": 459
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def format_line(level: str, message: str) -> str:\n    \"\"\"Render one log entry as the line `[level] message`.\"\"\"\n    ex format_line(\"info\", \"server started\") == \"[info] server started\"\n    ex format_line(\"WARN\", \"disk at 90%\") == \"[WARN] disk at 90%\"\n    return \"[\" + level + \"] \" + message\n\n\ndef log_line(level: str, message: str) -> None uses io:\n    \"\"\"Print one log entry to stdout as `[level] message`.\n\n    Uses only the io capability; no log file is written.\n    \"\"\"\n    io.print(format_line(level, message))\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

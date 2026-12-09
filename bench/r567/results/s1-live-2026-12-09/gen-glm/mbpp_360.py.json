@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 733,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 1728,
+   "out": 2261,
+   "reasoning": 2019,
+   "out_bytes": 605
+  }
+ },
+ "final": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th carol number, defined as (2**n - 1)**2 - 2.\"\"\"\n    m = (1 << n) - 1\n    return m * m - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 733,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 774,
+    "out": 706,
+    "reasoning": 587
+   },
+   "out_bytes": 297,
+   "ok": false,
+   "report": "test_task.py:3: error: Returning Any from function declared to return \"int\"  [no-any-return]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 954,
+    "out": 1555,
+    "reasoning": 1432
+   },
+   "out_bytes": 308,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/360",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def get_carol(n: int) -> int:\n    \"\"\"Return the n'th carol number, defined as (2**n - 1)**2 - 2.\"\"\"\n    return (2**n - 1) ** 2 - 2\n\n\ndef test_get_carol() -> None:\n    assert get_carol(2) == 7\n    assert get_carol(3) == 47\n    assert get_carol(4) == 223\n    assert get_carol(5) == 959\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

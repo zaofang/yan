@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 738,
+   "out": 531,
+   "reasoning": 306,
+   "out_bytes": 777
+  },
+  "body": {
+   "in": 1002,
+   "out": 450,
+   "reasoning": 200,
+   "out_bytes": 848
+  }
+ },
+ "final": "def count(s: str, c: str) -> int:\n    \"\"\"Return the number of times the character c occurs in the string s.\n\n    Comparison is case-sensitive; c is expected to be a single character.\n    \"\"\"\n    n = 0\n    for ch in s:\n        if ch == c:\n            n += 1\n    return n\n\n\ndef test_count_basic() -> None:\n    assert count(\"banana\", \"a\") == 3\n\n\ndef test_count_missing_character() -> None:\n    assert count(\"banana\", \"z\") == 0\n\n\ndef test_count_empty_string() -> None:\n    assert count(\"\", \"a\") == 0\n\n\ndef test_count_single_char_string() -> None:\n    assert count(\"a\", \"a\") == 1\n\n\ndef test_count_case_sensitive() -> None:\n    assert count(\"AaA\", \"a\") == 1\n    assert count(\"AaA\", \"A\") == 2\n\n\ndef test_count_whitespace() -> None:\n    assert count(\"a b c d\", \" \") == 3\n\n\ndef test_count_all_same() -> None:\n    assert count(\"xxxx\", \"x\") == 4\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 738,
+    "out": 531,
+    "reasoning": 306
+   },
+   "out_bytes": 777,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1002,
+    "out": 450,
+    "reasoning": 200
+   },
+   "out_bytes": 848,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/204",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(s: str, c: str) -> int:\n    \"\"\"Return the number of times the character c occurs in the string s.\n\n    Comparison is case-sensitive; c is expected to be a single character.\n    \"\"\"\n    n = 0\n    for ch in s:\n        if ch == c:\n            n += 1\n    return n\n\n\ndef test_count_basic() -> None:\n    assert count(\"banana\", \"a\") == 3\n\n\ndef test_count_missing_character() -> None:\n    assert count(\"banana\", \"z\") == 0\n\n\ndef test_count_empty_string() -> None:\n    assert count(\"\", \"a\") == 0\n\n\ndef test_count_single_char_string() -> None:\n    assert count(\"a\", \"a\") == 1\n\n\ndef test_count_case_sensitive() -> None:\n    assert count(\"AaA\", \"a\") == 1\n    assert count(\"AaA\", \"A\") == 2\n\n\ndef test_count_whitespace() -> None:\n    assert count(\"a b c d\", \" \") == 3\n\n\ndef test_count_all_same() -> None:\n    assert count(\"xxxx\", \"x\") == 4\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

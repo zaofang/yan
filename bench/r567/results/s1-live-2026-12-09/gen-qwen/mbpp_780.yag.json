@@ -1,0 +1,95 @@
+{
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Sums of every pair of tuples at distinct positions, in pair order.\n\n    For each i < j, add the tuples element-wise: (a1 + a2, b1 + b2).\n    The result has one entry per pair, ordered by i then j.\n    \"\"\"\n    post out.len() == test_list.len() * (test_list.len() - 1) // 2\n    ex find_combinations([(6, 7), (1, 4), (3, 8)]) == [(7, 11), (9, 15), (4, 12)]\n    ex find_combinations([(1, 2)]) == []\n    ex find_combinations([]) == []\n    out: list[tuple[int, int]] = []\n    for i in range(test_list.len()):\n        a1, b1 = test_list[i]\n        for j in range(i + 1, test_list.len()):\n            a2, b2 = test_list[j]\n            out.append((a1 + a2, b1 + b2))\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1920,
+    "out": 191,
+    "reasoning": 0
+   },
+   "out_bytes": 537
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2187,
+    "out": 271,
+    "reasoning": 0
+   },
+   "out_bytes": 772
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/780",
+ "tokens": {
+  "body": {
+   "in": 2187,
+   "out": 271,
+   "reasoning": 0,
+   "out_bytes": 772
+  },
+  "spec": {
+   "in": 1920,
+   "out": 191,
+   "reasoning": 0,
+   "out_bytes": 537
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Sums of every pair of tuples at distinct positions, in pair order.\n\n    For each i < j, add the tuples element-wise: (a1 + a2, b1 + b2).\n    The result has one entry per pair, ordered by i then j.\n    \"\"\"\n    post out.len() == test_list.len() * (test_list.len() - 1) // 2\n    ex find_combinations([(6, 7), (1, 4), (3, 8)]) == [(7, 11), (9, 15), (4, 12)]\n    ex find_combinations([(1, 2)]) == []\n    ex find_combinations([]) == []\n    out: list[tuple[int, int]] = []\n    for i in range(test_list.len()):\n        a1, b1 = test_list[i]\n        for j in range(i + 1, test_list.len()):\n            a2, b2 = test_list[j]\n            out.append((a1 + a2, b1 + b2))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

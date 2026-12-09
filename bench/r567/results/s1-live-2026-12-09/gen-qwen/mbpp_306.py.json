@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 823,
+   "out": 889,
+   "reasoning": 0,
+   "out_bytes": 2575
+  },
+  "body": {
+   "in": 4869,
+   "out": 2188,
+   "reasoning": 0,
+   "out_bytes": 6586
+  }
+ },
+ "final": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Return the maximum sum of an increasing subsequence from a[0..index]\n    that also includes a[k], where k > index.\n\n    The subsequence must consist of elements strictly increasing in value,\n    taken in order from the prefix a[0..index], followed by a[k].\n    Only elements <= a[k] may be included before a[k] to maintain increasing order.\n\n    Args:\n        a: List of integers.\n        n: Length of the list (should equal len(a)).\n        index: End index of the prefix (inclusive), 0 <= index < k < n.\n        k: Index of the required element to include, must satisfy k > index.\n\n    Returns:\n        Maximum sum of such an increasing subsequence ending with a[k].\n        If no valid increasing subsequence exists (e.g., a[k] is too small),\n        returns a[k] (subsequence containing only a[k]).\n\n    Raises:\n        ValueError: If constraints on indices are violated.\n    \"\"\"\n    if index < 0 or k <= index or k >= n or n != len(a):\n        raise ValueError(\"Invalid indices or length mismatch\")\n\n    target = a[k]\n    # dp[i] will store the maximum sum of increasing subsequence ending at a[i]\n    # for i in [0, index], but only considering elements < target\n    dp: list[int] = []\n    for i in range(index + 1):\n        if a[i] >= target:\n            dp.append(0)  # cannot include this element before a[k]\n        else:\n            max_prev = 0\n            for j in range(i):\n                if a[j] < a[i] and dp[j] > 0:\n                    max_prev = max(max_prev, dp[j])\n            dp.append(a[i] + max_prev)\n\n    best_prefix_sum = max(dp, default=0)\n    return best_prefix_sum + target\n\n\ndef test_max_sum_increasing_subseq_basic() -> None:\n    assert max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], 7, 3, 4) == 106  # [1,2,3,100]\n    assert max_sum_increasing_subseq([3, 4, 5, 10], 4, 2, 3) == 22  # [3,4,5,10]\n\n\ndef test_max_sum_increasing_subseq_only_k() -> None:\n    assert max_sum_increasing_subseq([10, 20, 30, 5], 4, 2, 3) == 5  # only [5]\n\n\ndef test_max_sum_increasing_subseq_single_prefix() -> None:\n    assert max_sum_increasing_subseq([2, 5], 2, 0, 1) == 7  # [2,5]\n\n\ndef test_max_sum_increasing_subseq_no_valid_prefix() -> None:\n    assert max_sum_increasing_subseq([10, 20, 30, 1], 4, 2, 3) == 1  # only [1]\n\n\ndef test_max_sum_increasing_subseq_empty_prefix() -> None:\n    # index = -1 is invalid per spec; but if index=0 and a[0] > a[k], then only a[k]\n    assert max_sum_increasing_subseq([10, 1], 2, 0, 1) == 1\n\n\ndef test_max_sum_increasing_subseq_all_increasing() -> None:\n    assert max_sum_increasing_subseq([1, 2, 3, 4, 5], 5, 3, 4) == 15  # [1,2,3,4,5]\n\n\ndef test_max_sum_increasing_subseq_duplicate_values() -> None:\n    # Strictly increasing: duplicates not allowed\n    assert max_sum_increasing_subseq([2, 2, 3, 4], 4, 2, 3) == 9  # [2,3,4] (either 2, sum=2+3+4=9)\n\n\ndef test_max_sum_increasing_subseq_invalid_indices() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        max_sum_increasing_subseq([1, 2, 3], 3, 2, 1)  # k <= index\n    with pytest.raises(ValueError):\n        max_sum_increasing_subseq([1, 2, 3], 3, -1, 2)  # index < 0\n    with pytest.raises(ValueError):\n        max_sum_increasing_subseq([1, 2, 3], 3, 1, 3)  # k >= n\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 823,
+    "out": 889,
+    "reasoning": 0
+   },
+   "out_bytes": 2575,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1760,
+    "out": 1089,
+    "reasoning": 0
+   },
+   "out_bytes": 3286,
+   "ok": false,
+   "report": "......F\n=================================== FAILURES ===================================\n_______________ test_max_sum_increasing_subseq_duplicate_values ________________\n\n    def test_max_sum_increasing_subseq_duplicate_values() -> None:\n        # Strictly increasing: duplicates not allowed\n>       assert max_sum_increasing_subseq([2, 2, 3, 4], 4, 2, 3) == 7  # [2,3,4] (first 2)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       assert 9 == 7\nE        +  where 9 = max_sum_increasing_subseq([2, 2, 3, 4], 4, 2, 3)\n\ntest_task.py:72: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_max_sum_increasing_subseq_duplicate_values - assert...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 6 passed in 0.05s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3109,
+    "out": 1099,
+    "reasoning": 0
+   },
+   "out_bytes": 3300,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/306",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subseq(a: list[int], n: int, index: int, k: int) -> int:\n    \"\"\"Return the maximum sum of an increasing subsequence from a[0..index]\n    that also includes a[k], where k > index.\n\n    The subsequence must consist of elements strictly increasing in value,\n    taken in order from the prefix a[0..index], followed by a[k].\n    Only elements <= a[k] may be included before a[k] to maintain increasing order.\n\n    Args:\n        a: List of integers.\n        n: Length of the list (should equal len(a)).\n        index: End index of the prefix (inclusive), 0 <= index < k < n.\n        k: Index of the required element to include, must satisfy k > index.\n\n    Returns:\n        Maximum sum of such an increasing subsequence ending with a[k].\n        If no valid increasing subsequence exists (e.g., a[k] is too small),\n        returns a[k] (subsequence containing only a[k]).\n\n    Raises:\n        ValueError: If constraints on indices are violated.\n    \"\"\"\n    if index < 0 or k <= index or k >= n or n != len(a):\n        raise ValueError(\"Invalid indices or length mismatch\")\n\n    target = a[k]\n    # dp[i] will store the maximum sum of increasing subsequence ending at a[i]\n    # for i in [0, index], but only considering elements < target\n    dp: list[int] = []\n    for i in range(index + 1):\n        if a[i] >= target:\n            dp.append(0)  # cannot include this element before a[k]\n        else:\n            max_prev = 0\n            for j in range(i):\n                if a[j] < a[i] and dp[j] > 0:\n                    max_prev = max(max_prev, dp[j])\n            dp.append(a[i] + max_prev)\n\n    best_prefix_sum = max(dp, default=0)\n    return best_prefix_sum + target\n\n\ndef test_max_sum_increasing_subseq_basic() -> None:\n    assert max_sum_increasing_subseq([1, 101, 2, 3, 100, 4, 5], 7, 3, 4) == 106  # [1,2,3,100]\n    assert max_sum_increasing_subseq([3, 4, 5, 10], 4, 2, 3) == 22  # [3,4,5,10]\n\n\ndef test_max_sum_increasing_subseq_only_k() -> None:\n    assert max_sum_increasing_subseq([10, 20, 30, 5], 4, 2, 3) == 5  # only [5]\n\n\ndef test_max_sum_increasing_subseq_single_prefix() -> None:\n    assert max_sum_increasing_subseq([2, 5], 2, 0, 1) == 7  # [2,5]\n\n\ndef test_max_sum_increasing_subseq_no_valid_prefix() -> None:\n    assert max_sum_increasing_subseq([10, 20, 30, 1], 4, 2, 3) == 1  # only [1]\n\n\ndef test_max_sum_increasing_subseq_empty_prefix() -> None:\n    # index = -1 is invalid per spec; but if index=0 and a[0] > a[k], then only a[k]\n    assert max_sum_increasing_subseq([10, 1], 2, 0, 1) == 1\n\n\ndef test_max_sum_increasing_subseq_all_increasing() -> None:\n    assert max_sum_increasing_subseq([1, 2, 3, 4, 5], 5, 3, 4) == 15  # [1,2,3,4,5]\n\n\ndef test_max_sum_increasing_subseq_duplicate_values() -> None:\n    # Strictly increasing: duplicates not allowed\n    assert max_sum_increasing_subseq([2, 2, 3, 4], 4, 2, 3) == 7  # [2,3,4] (first 2)\n\n\ndef test_max_sum_increasing_subseq_invalid_indices() -> None:\n    import pytest\n    with pytest.raises(ValueError):\n        max_sum_increasing_subseq([1, 2, 3], 3, 2, 1)  # k <= index\n    with pytest.raises(ValueError):\n        max_sum_increasing_subseq([1, 2, 3], 3, -1, 2)  # index < 0\n    with pytest.raises(ValueError):\n        max_sum_increasing_subseq([1, 2, 3], 3, 1, 3)  # k >= n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

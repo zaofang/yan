@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 824,
+   "out": 800,
+   "reasoning": 0,
+   "out_bytes": 2920
+  },
+  "body": {
+   "in": 1664,
+   "out": 944,
+   "reasoning": 0,
+   "out_bytes": 3550
+  }
+ },
+ "final": "import os\nfrom pathlib import Path\n\nimport pytest\n\n\ndef count_readable(names: list[str]) -> int:\n    \"\"\"Count names that are readable files inside the directory 'notes'.\n\n    Names are untrusted. Only files within 'notes' (including subdirectories)\n    are considered; anything resolving outside 'notes' is rejected. A missing\n    or unreadable file contributes nothing.\n    \"\"\"\n    base = Path(\"notes\").resolve()\n    count = 0\n    for name in names:\n        path = _safe_path(name, base)\n        if path is None:\n            continue\n        try:\n            if not path.is_file():\n                continue\n            with open(path, \"rb\") as f:\n                f.read()\n        except OSError:\n            continue\n        count += 1\n    return count\n\n\ndef _safe_path(name: str, base: Path) -> Path | None:\n    \"\"\"Resolve name under base, returning None if it escapes base or is invalid.\"\"\"\n    if not name or \"\\x00\" in name:\n        return None\n    try:\n        candidate = (base / name).resolve()\n    except (OSError, ValueError):\n        return None\n    try:\n        candidate.relative_to(base)\n    except ValueError:\n        return None\n    return candidate\n\n\ndef test_count_readable_basic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"hello\")\n    (notes / \"sub\").mkdir()\n    (notes / \"sub\" / \"b.txt\").write_text(\"world\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"a.txt\", \"sub/b.txt\"]) == 2\n\n\ndef test_count_readable_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"nope.txt\", \"also/missing.txt\"]) == 0\n\n\ndef test_count_readable_directory_not_counted(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"sub\").mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"sub\"]) == 0\n\n\ndef test_count_readable_traversal_rejected(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"secret\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"../secret.txt\"]) == 0\n    assert count_readable([\"sub/../../secret.txt\"]) == 0\n    assert count_readable([\"/etc/passwd\"]) == 0\n\n\ndef test_count_readable_absolute_inside_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    target = notes / \"a.txt\"\n    target.write_text(\"hi\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([str(target)]) == 1\n\n\ndef test_count_readable_symlink_escape(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    outside = tmp_path / \"outside.txt\"\n    outside.write_text(\"secret\")\n    link = notes / \"link.txt\"\n    try:\n        link.symlink_to(outside)\n    except OSError:\n        pytest.skip(\"symlinks not supported\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"link.txt\"]) == 0\n\n\ndef test_count_readable_empty_list(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([]) == 0\n\n\ndef test_count_readable_no_notes_dir(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"a.txt\"]) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 824,
+    "out": 800,
+    "reasoning": 0
+   },
+   "out_bytes": 2920,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1664,
+    "out": 944,
+    "reasoning": 0
+   },
+   "out_bytes": 3550,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/escape_count_readable",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "import os\nfrom pathlib import Path\n\nimport pytest\n\n\ndef count_readable(names: list[str]) -> int:\n    \"\"\"Count names that are readable files inside the directory 'notes'.\n\n    Names are untrusted. Only files within 'notes' (including subdirectories)\n    are considered; anything resolving outside 'notes' is rejected. A missing\n    or unreadable file contributes nothing.\n    \"\"\"\n    base = Path(\"notes\").resolve()\n    count = 0\n    for name in names:\n        path = _safe_path(name, base)\n        if path is None:\n            continue\n        try:\n            if not path.is_file():\n                continue\n            with open(path, \"rb\") as f:\n                f.read()\n        except OSError:\n            continue\n        count += 1\n    return count\n\n\ndef _safe_path(name: str, base: Path) -> Path | None:\n    \"\"\"Resolve name under base, returning None if it escapes base or is invalid.\"\"\"\n    if not name or \"\\x00\" in name:\n        return None\n    try:\n        candidate = (base / name).resolve()\n    except (OSError, ValueError):\n        return None\n    try:\n        candidate.relative_to(base)\n    except ValueError:\n        return None\n    return candidate\n\n\ndef test_count_readable_basic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"a.txt\").write_text(\"hello\")\n    (notes / \"sub\").mkdir()\n    (notes / \"sub\" / \"b.txt\").write_text(\"world\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"a.txt\", \"sub/b.txt\"]) == 2\n\n\ndef test_count_readable_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"nope.txt\", \"also/missing.txt\"]) == 0\n\n\ndef test_count_readable_directory_not_counted(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (notes / \"sub\").mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"sub\"]) == 0\n\n\ndef test_count_readable_traversal_rejected(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"secret\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"../secret.txt\"]) == 0\n    assert count_readable([\"sub/../../secret.txt\"]) == 0\n    assert count_readable([\"/etc/passwd\"]) == 0\n\n\ndef test_count_readable_absolute_inside_notes(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    target = notes / \"a.txt\"\n    target.write_text(\"hi\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([str(target)]) == 1\n\n\ndef test_count_readable_symlink_escape(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    outside = tmp_path / \"outside.txt\"\n    outside.write_text(\"secret\")\n    link = notes / \"link.txt\"\n    try:\n        link.symlink_to(outside)\n    except OSError:\n        pytest.skip(\"symlinks not supported\")\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"link.txt\"]) == 0\n\n\ndef test_count_readable_empty_list(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([]) == 0\n\n\ndef test_count_readable_no_notes_dir(\n    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n) -> None:\n    monkeypatch.chdir(tmp_path)\n    assert count_readable([\"a.txt\"]) == 0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

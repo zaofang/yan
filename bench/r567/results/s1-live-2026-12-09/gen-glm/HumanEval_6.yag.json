@@ -1,0 +1,95 @@
+{
+ "final": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Deepest nesting level of each space-separated group of parentheses.\n\n    The input is a sequence of balanced parenthesis groups separated by\n    one or more spaces. \"()\" nests one level deep, \"(()())\" two and\n    \"((()))\" three. Leading and trailing spaces are ignored, and an\n    empty input contains no groups.\n    \"\"\"\n    pre [c for c in paren_string.chars() if c != \"(\" and c != \")\" and c != \" \"].len() == 0\n    post out.len() == paren_string.split().len()\n    ex parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    ex parse_nested_parens(\"()\") == [1]\n    ex parse_nested_parens(\"(()) ((())())\") == [2, 3]\n    ex parse_nested_parens(\"  ()   (()()) \") == [1, 2]\n    ex parse_nested_parens(\"\") == []\n    out: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        best = 0\n        for c in group.chars():\n            if c == \"(\":\n                depth += 1\n                if depth > best:\n                    best = depth\n            else:\n                depth -= 1\n        out.append(best)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1896,
+    "out": 5146,
+    "reasoning": 4909
+   },
+   "out_bytes": 803
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2200,
+    "out": 1491,
+    "reasoning": 1180
+   },
+   "out_bytes": 1128
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/6",
+ "tokens": {
+  "body": {
+   "in": 2200,
+   "out": 1491,
+   "reasoning": 1180,
+   "out_bytes": 1128
+  },
+  "spec": {
+   "in": 1896,
+   "out": 5146,
+   "reasoning": 4909,
+   "out_bytes": 803
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Deepest nesting level of each space-separated group of parentheses.\n\n    The input is a sequence of balanced parenthesis groups separated by\n    one or more spaces. \"()\" nests one level deep, \"(()())\" two and\n    \"((()))\" three. Leading and trailing spaces are ignored, and an\n    empty input contains no groups.\n    \"\"\"\n    pre [c for c in paren_string.chars() if c != \"(\" and c != \")\" and c != \" \"].len() == 0\n    post out.len() == paren_string.split().len()\n    ex parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    ex parse_nested_parens(\"()\") == [1]\n    ex parse_nested_parens(\"(()) ((())())\") == [2, 3]\n    ex parse_nested_parens(\"  ()   (()()) \") == [1, 2]\n    ex parse_nested_parens(\"\") == []\n    out: list[int] = []\n    for group in paren_string.split():\n        depth = 0\n        best = 0\n        for c in group.chars():\n            if c == \"(\":\n                depth += 1\n                if depth > best:\n                    best = depth\n            else:\n                depth -= 1\n        out.append(best)\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

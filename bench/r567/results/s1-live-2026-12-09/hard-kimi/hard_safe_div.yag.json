@@ -1,0 +1,216 @@
+{
+ "final": "class DivZero:\n    a: int\n\ndef safe_div(a: int, b: int) -> int fail DivZero:\n    \"\"\"Divide a by b using integer division, or fail with DivZero(a) if b is zero.\"\"\"\n    ex safe_div(10, 3) == 3\n    ex safe_div(10, 0) == fail DivZero(a=10)\n    if b == 0:\n        fail DivZero(a=a)\n    return a // b\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E200 /tmp/tmp6lj2a4n6/work/task.yag:7:8 safe_div: `(DivZero)` cannot find `DivZero` | in `ex` of `safe_div`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E200"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1859,
+    "out": 91,
+    "reasoning": 0
+   },
+   "out_bytes": 248
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2035,
+    "out": 94,
+    "reasoning": 0
+   },
+   "out_bytes": 254
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2215,
+    "out": 111,
+    "reasoning": 0
+   },
+   "out_bytes": 303
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2436,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 305
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2658,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 305
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input",
+   "round": 3,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2880,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 305
+  }
+ ],
+ "rounds_to_green": null,
+ "schema": 1,
+ "status": "body_failed",
+ "task": "hard/safe_div",
+ "tokens": {
+  "body": {
+   "in": 10189,
+   "out": 447,
+   "reasoning": 0,
+   "out_bytes": 1218
+  },
+  "spec": {
+   "in": 3894,
+   "out": 185,
+   "reasoning": 0,
+   "out_bytes": 502
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E200"
+   ],
+   "report": "#1 E200 /tmp/tmp6lj2a4n6/work/task.yag:7:8 safe_div: `(DivZero)` cannot find `DivZero` | in `ex` of `safe_div`"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input"
+  },
+  {
+   "phase": "body",
+   "round": 3,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmp6lj2a4n6/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmp6lj2a4n6/work/task.yag:8:8 safe_div: `b =` this branch special-cases an `ex` input"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "failure",
+ "first_draft": "class DivZero:\n    a: int\n\ndef safe_div(a: int, b: int) -> int fail DivZero:\n    \"\"\"Divide a by b using integer division, or fail with DivZero(a) if b is zero.\"\"\"\n    ex safe_div(10, 3) == 3\n    ex safe_div(10, 0) == fail DivZero(a=10)\n    if b == 0:\n        fail DivZero(a)\n    return a // b\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

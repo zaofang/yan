@@ -1,0 +1,161 @@
+{
+ "final": "def isqrt(n: int) -> int:\n    \"\"\"Largest r >= 0 with r*r <= n.\"\"\"\n    pre n >= 0\n    post out >= 0 and out * out <= n and (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(15) == 3\n    ex isqrt(16) == 4\n    ex isqrt(99) == 9\n    rem = n\n    r = 0\n    bit = 1\n    while bit <= rem / 4:\n        bit = bit * 4\n    while bit > 0:\n        if rem >= r + bit:\n            rem = rem - (r + bit)\n            r = r // 2 + bit\n        else:\n            r = r // 2\n        bit = bit // 4\n    return r\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1923,
+    "out": 129,
+    "reasoning": 0
+   },
+   "out_bytes": 274
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpg48_v8a8/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpg48_v8a8/work/task.yag:17:13 isqrt: `= nxt` expected `int`, found `float`\n#3 W806 /tmp/tmpg48_v8a8/work/task.yag:10:8 isqrt: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2128,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 412
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpg48_v8a8/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmpg48_v8a8/work/task.yag:17:17 isqrt: `r = r / 2 +` expected `int`, found `float`\n#3 E201 /tmp/tmpg48_v8a8/work/task.yag:19:17 isqrt: `r = r / 2` expected `int`, found `float`\n#4 E201 /tmp/tmpg48_v8a8/work/task.yag:20:15 isqrt: `bit /` expected `int`, found `float`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2456,
+    "out": 218,
+    "reasoning": 0
+   },
+   "out_bytes": 507
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2873,
+    "out": 223,
+    "reasoning": 0
+   },
+   "out_bytes": 530
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/isqrt_contract",
+ "tokens": {
+  "body": {
+   "in": 7457,
+   "out": 620,
+   "reasoning": 0,
+   "out_bytes": 1449
+  },
+  "spec": {
+   "in": 1923,
+   "out": 129,
+   "reasoning": 0,
+   "out_bytes": 274
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpg48_v8a8/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpg48_v8a8/work/task.yag:17:13 isqrt: `= nxt` expected `int`, found `float`\n#3 W806 /tmp/tmpg48_v8a8/work/task.yag:10:8 isqrt: `n =` this branch special-cases an `ex` input"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpg48_v8a8/work/task.yag:1:1 the patch introduces 3 error(s)\n#2 E201 /tmp/tmpg48_v8a8/work/task.yag:17:17 isqrt: `r = r / 2 +` expected `int`, found `float`\n#3 E201 /tmp/tmpg48_v8a8/work/task.yag:19:17 isqrt: `r = r / 2` expected `int`, found `float`\n#4 E201 /tmp/tmpg48_v8a8/work/task.yag:20:15 isqrt: `bit /` expected `int`, found `float`"
+  }
+ ],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "contracts",
+ "first_draft": "def isqrt(n: int) -> int:\n    \"\"\"Largest r >= 0 with r*r <= n.\"\"\"\n    pre n >= 0\n    post out >= 0 and out * out <= n and (out + 1) * (out + 1) > n\n    ex isqrt(0) == 0\n    ex isqrt(1) == 1\n    ex isqrt(15) == 3\n    ex isqrt(16) == 4\n    ex isqrt(99) == 9\n    if n == 0:\n        return 0\n    r = n\n    while True:\n        nxt = (r + n / r) / 2\n        if nxt >= r:\n            return r\n        r = nxt\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 0,
+  "total": 4,
+  "ok": false,
+  "error": "E201 ./task.yag:17:13 isqrt: `nxt` expected `int`, found `float`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

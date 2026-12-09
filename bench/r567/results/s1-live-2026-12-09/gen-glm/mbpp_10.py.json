@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 740,
+   "out": 3486,
+   "reasoning": 2939,
+   "out_bytes": 1465
+  },
+  "body": {
+   "in": 1326,
+   "out": 666,
+   "reasoning": 104,
+   "out_bytes": 1519
+  }
+ },
+ "final": "def small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items of list1, in ascending order.\n\n    Duplicates count separately, so the result holds min(n, len(list1))\n    items. If n >= len(list1), every item is returned (sorted). A\n    non-positive n yields an empty list. The input is not mutated.\n    \"\"\"\n    if n <= 0:\n        return []\n    return sorted(list1)[:n]\n\n\ndef test_small_nnum_two() -> None:\n    data = [10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100]\n    assert small_nnum(data, 2) == [10, 20]\n\n\ndef test_small_nnum_three() -> None:\n    data = [10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100]\n    assert small_nnum(data, 3) == [10, 20, 20]\n\n\ndef test_small_nnum_five() -> None:\n    data = [10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100]\n    assert small_nnum(data, 5) == [10, 20, 20, 40, 50]\n\n\ndef test_small_nnum_n_exceeds_length() -> None:\n    assert small_nnum([3, 1, 2], 10) == [1, 2, 3]\n\n\ndef test_small_nnum_n_equals_length() -> None:\n    assert small_nnum([9, 8, 7, 6], 4) == [6, 7, 8, 9]\n\n\ndef test_small_nnum_zero() -> None:\n    assert small_nnum([5, 1], 0) == []\n\n\ndef test_small_nnum_negative_n() -> None:\n    assert small_nnum([5, 1], -1) == []\n\n\ndef test_small_nnum_empty_list() -> None:\n    assert small_nnum([], 3) == []\n\n\ndef test_small_nnum_duplicates() -> None:\n    assert small_nnum([7, 7, 7], 2) == [7, 7]\n\n\ndef test_small_nnum_does_not_mutate_input() -> None:\n    data = [4, 1, 3]\n    assert small_nnum(data, 2) == [1, 3]\n    assert data == [4, 1, 3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 740,
+    "out": 3486,
+    "reasoning": 2939
+   },
+   "out_bytes": 1465,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1326,
+    "out": 666,
+    "reasoning": 104
+   },
+   "out_bytes": 1519,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/10",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def small_nnum(list1: list[int], n: int) -> list[int]:\n    \"\"\"Return the n smallest items of list1, in ascending order.\n\n    Duplicates count separately, so the result holds min(n, len(list1))\n    items. If n >= len(list1), every item is returned (sorted). A\n    non-positive n yields an empty list. The input is not mutated.\n    \"\"\"\n    if n <= 0:\n        return []\n    return sorted(list1)[:n]\n\n\ndef test_small_nnum_two() -> None:\n    data = [10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100]\n    assert small_nnum(data, 2) == [10, 20]\n\n\ndef test_small_nnum_three() -> None:\n    data = [10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100]\n    assert small_nnum(data, 3) == [10, 20, 20]\n\n\ndef test_small_nnum_five() -> None:\n    data = [10, 20, 50, 70, 90, 20, 50, 40, 60, 80, 100]\n    assert small_nnum(data, 5) == [10, 20, 20, 40, 50]\n\n\ndef test_small_nnum_n_exceeds_length() -> None:\n    assert small_nnum([3, 1, 2], 10) == [1, 2, 3]\n\n\ndef test_small_nnum_n_equals_length() -> None:\n    assert small_nnum([9, 8, 7, 6], 4) == [6, 7, 8, 9]\n\n\ndef test_small_nnum_zero() -> None:\n    assert small_nnum([5, 1], 0) == []\n\n\ndef test_small_nnum_negative_n() -> None:\n    assert small_nnum([5, 1], -1) == []\n\n\ndef test_small_nnum_empty_list() -> None:\n    assert small_nnum([], 3) == []\n\n\ndef test_small_nnum_duplicates() -> None:\n    assert small_nnum([7, 7, 7], 2) == [7, 7]\n\n\ndef test_small_nnum_does_not_mutate_input() -> None:\n    data = [4, 1, 3]\n    assert small_nnum(data, 2) == [1, 3]\n    assert data == [4, 1, 3]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,223 @@
+{
+ "final": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Maximum path sum from the apex to the base of a right triangle of numbers.\n\n    Row i of tri has i + 1 entries; moving from an entry you may step to the\n    entry directly below or diagonally below-right. Only the first n rows are\n    considered.\n    \"\"\"\n    pre n >= 0\n    pre n <= tri.len()\n    pre all([tri[i].len() == i + 1 for i in range(n)])\n    ex max_sum([[5], [1, 2], [9, 8, 3]], 3) == 15\n    ex max_sum([[1]], 1) == 1\n    ex max_sum([], 0) == 0\n    best: list[int] = []\n    for i in range(n):\n        row = tri[i]\n        nxt: list[int] = []\n        for j in range(row.len()):\n            if j == 0:\n                if best.len() == 0:\n                    nxt.append(row[0])\n                else:\n                    nxt.append(best[0] + row[0])\n            elif j == best.len():\n                nxt.append(best[j - 1] + row[j])\n            else:\n                nxt.append(max(best[j - 1], best[j]) + row[j])\n        best = nxt\n    if best.len() == 0:\n        return 0\n    return max(best)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1868,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 528
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpqhteju_b/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpqhteju_b/work/task.yag:14:8 max_sum: `n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2115,
+    "out": 308,
+    "reasoning": 0
+   },
+   "out_bytes": 959
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpqhteju_b/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpqhteju_b/work/task.yag:20:29 max_sum: `(best[0] else 0)` `else` needs an optional or a fallible call, found `int`\n#3 E201 /tmp/tmpqhteju_b/work/task.yag:26:12 max_sum: `return max(best)` `else` needs an optional or a fallible call, found `int`",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2514,
+    "out": 300,
+    "reasoning": 0
+   },
+   "out_bytes": 940
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum#ex1 (proposed) failed: `max_sum([[5], [1, 2], [9, 8, 3]], 3) == 16` does not hold | repro: yan test --only task.max_sum#ex1\n2 of 3 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2962,
+    "out": 326,
+    "reasoning": 0
+   },
+   "out_bytes": 1066
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "ex1 is wrong \u2014 for [[5],[1,2],[9,8,3]] the best path is 5+2+3=10 (or 5+1+9=15), so the maximum is 15, not 16.",
+   "tools": [],
+   "usage": {
+    "in": 3377,
+    "out": 57,
+    "reasoning": 0
+   },
+   "out_bytes": 117
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3595,
+    "out": 178,
+    "reasoning": 0
+   },
+   "out_bytes": 528
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3842,
+    "out": 326,
+    "reasoning": 0
+   },
+   "out_bytes": 1066
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/231",
+ "tokens": {
+  "body": {
+   "in": 14810,
+   "out": 1317,
+   "reasoning": 0,
+   "out_bytes": 4148
+  },
+  "spec": {
+   "in": 5463,
+   "out": 356,
+   "reasoning": 0,
+   "out_bytes": 1056
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpqhteju_b/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpqhteju_b/work/task.yag:14:8 max_sum: `n =` this branch special-cases an `ex` input"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpqhteju_b/work/task.yag:1:1 the patch introduces 2 error(s)\n#2 E201 /tmp/tmpqhteju_b/work/task.yag:20:29 max_sum: `(best[0] else 0)` `else` needs an optional or a fallible call, found `int`\n#3 E201 /tmp/tmpqhteju_b/work/task.yag:26:12 max_sum: `return max(best)` `else` needs an optional or a fallible call, found `int`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Maximum path sum from the apex to the base of a right triangle of numbers.\n\n    Row i of tri has i + 1 entries; moving from an entry you may step to the\n    entry directly below or diagonally below-right. Only the first n rows are\n    considered.\n    \"\"\"\n    pre n >= 0\n    pre n <= tri.len()\n    pre all(tri[i].len() == i + 1 for i in range(n))\n    ex max_sum([[5], [1, 2], [9, 8, 3]], 3) == 16\n    ex max_sum([[1]], 1) == 1\n    ex max_sum([], 0) == 0\n    if n == 0:\n        return 0\n    best = tri[0].copy()\n    for i in range(1, n):\n        row = tri[i]\n        nxt: list[int] = []\n        for j in range(row.len()):\n            if j == 0:\n                nxt.append(best[0] + row[0])\n            elif j == best.len():\n                nxt.append(best[j - 1] + row[j])\n            else:\n                nxt.append(max(best[j - 1], best[j]) + row[j])\n        best = nxt\n    return max(best)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

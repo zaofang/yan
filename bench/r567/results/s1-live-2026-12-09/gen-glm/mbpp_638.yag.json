@@ -1,0 +1,109 @@
+{
+ "final": "def wind_chill(v: int, t: int) -> int:\n    \"\"\"Wind chill index from wind speed v (km/h) and air temperature t (degrees C).\n\n    Computed with the metric formula\n    13.12 + 0.6215*t - 11.37*v**0.16 + 0.3965*t*v**0.16,\n    rounded to the nearest integer.\n    \"\"\"\n    pre v >= 0\n    ex wind_chill(120, 35) == 40\n    ex wind_chill(40, 70) == 86\n    ex wind_chill(10, 100) == 116\n    factor = v ** 0.16\n    index = 13.12 + 0.6215 * t - 11.37 * factor + 0.3965 * t * factor\n    return round(index)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1827,
+    "out": 3268,
+    "reasoning": 3117
+   },
+   "out_bytes": 394
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "the spec is frozen (21.1); these items differ from the accepted spec or are missing: wind_chill. Keep their def lines, docstrings and contracts as accepted.",
+   "round": 0,
+   "tools": [],
+   "usage": {
+    "in": 2045,
+    "out": 16000,
+    "reasoning": 15999
+   },
+   "out_bytes": 0
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2105,
+    "out": 3435,
+    "reasoning": 3236
+   },
+   "out_bytes": 503
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/638",
+ "tokens": {
+  "body": {
+   "in": 4150,
+   "out": 19435,
+   "reasoning": 19235,
+   "out_bytes": 503
+  },
+  "spec": {
+   "in": 1827,
+   "out": 3268,
+   "reasoning": 3117,
+   "out_bytes": 394
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E200 ./task.yag:5:12 test_hidden_0: `wind_chill` cannot find function `wind_chill`\nE200 ./task.yag:9:12 test_hidden_1: `wind_chill` cannot find function `wind_chill`\nE200 ./task.yag:13:12 test_hidden_2: `wind_chill` cannot find function `wind_chill`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

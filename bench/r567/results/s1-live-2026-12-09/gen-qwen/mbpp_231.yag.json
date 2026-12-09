@@ -1,0 +1,286 @@
+{
+ "final": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Maximum path sum from the apex of a right triangle to its base.\n\n    Row i holds i + 1 numbers. A path starts at tri[0][0] and each step moves\n    from tri[i][j] to tri[i + 1][j] or tri[i + 1][j + 1]. Returns the largest\n    total over all such paths; an empty triangle sums to 0. Values may be\n    negative, so the result may be negative too.\n    \"\"\"\n    pre n >= 0\n    pre tri.len() == n\n    ex max_sum([[1], [2, 3], [4, 5, 6]], 3) == 10\n    ex max_sum([[5]], 1) == 5\n    ex max_sum([[-1], [-2, -3]], 2) == -3\n    ex max_sum([], 0) == 0\n    best: list[int] = []\n    for row in tri:\n        nxt: list[int] = []\n        for j in range(row.len()):\n            parent = 0\n            if best.len() > 0:\n                up = best.get(j) else row[j]\n                parent = up\n                if j > 0:\n                    up_left = best[j - 1]\n                    if up_left > parent:\n                        parent = up_left\n                if j == best.len():\n                    parent = best[j - 1]\n            nxt.append(row[j] + parent)\n        best = nxt\n    if best.len() == 0:\n        return 0\n    result = best[0]\n    for v in best:\n        if v > result:\n            result = v\n    return result\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W831",
+      "W831"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1913,
+    "out": 224,
+    "reasoning": 0
+   },
+   "out_bytes": 579
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpxygwaor_/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpxygwaor_/work/task.yag:15:8 max_sum: `if n =` this branch special-cases an `ex` input",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "W806"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2213,
+    "out": 326,
+    "reasoning": 0
+   },
+   "out_bytes": 892
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum#ex1 (proposed) failed: panic(bounds): index 1 is out of range for length 1 | repro: yan test --only task.max_sum#ex1\nFAIL task.max_sum#ex2 (proposed) failed: panic(bounds): index 1 is out of range for length 1 | repro: yan test --only task.max_sum#ex2\nFAIL task.max_sum#ex3 (proposed) failed: panic(bounds): index 1 is out of range for length 1 | repro: yan test --only task.max_sum#ex3\n1 of 4 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum#ex1",
+      "task.max_sum#ex2",
+      "task.max_sum#ex3"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2643,
+    "out": 348,
+    "reasoning": 0
+   },
+   "out_bytes": 990
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum#ex3 (proposed) failed: `max_sum([[-1], [-2, -3]], 2) == -3` does not hold | repro: yan test --only task.max_sum#ex3\n3 of 4 tests passed",
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum#ex3"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3152,
+    "out": 351,
+    "reasoning": 0
+   },
+   "out_bytes": 993
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": null,
+   "round": 3,
+   "stop": "frozen ex line `max_sum([[-1], [-2, -3]], 2) == -3` is wrong \u2014 the only paths are -1 + -2 = -3 and -1 + -3 = -4, so the maximum is -3 only if the apex is skipped; the correct maximum is -3? No: -1 + -2 = -3 is indeed the max, but the frozen post line `out >= 0 or n == 0` is violated by this negative result, so the spec is inconsistent.",
+   "tools": [],
+   "usage": {
+    "in": 3591,
+    "out": 115,
+    "reasoning": 0
+   },
+   "out_bytes": 345
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "W831",
+      "W831"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3935,
+    "out": 227,
+    "reasoning": 0
+   },
+   "out_bytes": 614
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpxygwaor_/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpxygwaor_/work/task.yag:19:23 max_sum: `= best[j - 1]` `else` needs an optional or a fallible call, found `int`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E201"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 4238,
+    "out": 380,
+    "reasoning": 0
+   },
+   "out_bytes": 1149
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "FAIL task.max_sum#ex1 (proposed) failed: `max_sum([[1], [2, 3], [4, 5, 6]], 3) == 10` does not hold | repro: yan test --only task.max_sum#ex1\n3 of 4 tests passed",
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [
+      "task.max_sum#ex1"
+     ],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 4733,
+    "out": 385,
+    "reasoning": 0
+   },
+   "out_bytes": 1195
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 2,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 5215,
+    "out": 403,
+    "reasoning": 0
+   },
+   "out_bytes": 1272
+  }
+ ],
+ "rounds_to_green": 3,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/231",
+ "tokens": {
+  "body": {
+   "in": 25785,
+   "out": 2308,
+   "reasoning": 0,
+   "out_bytes": 6836
+  },
+  "spec": {
+   "in": 5848,
+   "out": 451,
+   "reasoning": 0,
+   "out_bytes": 1193
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "P003",
+    "W806"
+   ],
+   "report": "#1 P003 /tmp/tmpxygwaor_/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 W806 /tmp/tmpxygwaor_/work/task.yag:15:8 max_sum: `if n =` this branch special-cases an `ex` input"
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E201",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpxygwaor_/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E201 /tmp/tmpxygwaor_/work/task.yag:19:23 max_sum: `= best[j - 1]` `else` needs an optional or a fallible call, found `int`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum(tri: list[list[int]], n: int) -> int:\n    \"\"\"Maximum path sum from the apex of a right triangle to its base.\n\n    Row i holds i + 1 numbers. A path starts at tri[0][0] and each step moves\n    from tri[i][j] to tri[i + 1][j] or tri[i + 1][j + 1]. Returns the largest\n    total over all such paths; an empty triangle sums to 0.\n    \"\"\"\n    pre n >= 0\n    pre tri.len() == n\n    post out >= 0 or n == 0\n    ex max_sum([[1], [2, 3], [4, 5, 6]], 3) == 10\n    ex max_sum([[5]], 1) == 5\n    ex max_sum([[-1], [-2, -3]], 2) == -3\n    ex max_sum([], 0) == 0\n    if n == 0:\n        return 0\n    best = tri[n - 1].copy()\n    for i in range(n - 2, -1, -1):\n        row = tri[i]\n        for j in range(row.len()):\n            down = best[j]\n            diag = best[j + 1]\n            if diag > down:\n                down = diag\n            best[j] = row[j] + down\n    return best[0]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

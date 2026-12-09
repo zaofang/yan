@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 801,
+   "out": 309,
+   "reasoning": 0,
+   "out_bytes": 585
+  },
+  "body": {
+   "in": 1158,
+   "out": 330,
+   "reasoning": 0,
+   "out_bytes": 643
+  }
+ },
+ "final": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return numbers from nums divisible by m or n using a lambda function.\"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 2, 3) == [2, 3, 4, 6, 8, 9, 10]\n    assert div_of_nums([10, 15, 20, 25, 30], 5, 10) == [10, 15, 20, 25, 30]\n    assert div_of_nums([1, 2, 3, 4, 5], 6, 7) == []\n    assert div_of_nums([], 2, 3) == []\n    assert div_of_nums([12, 15, 18, 20], 3, 5) == [12, 15, 18, 20]\n    assert div_of_nums([7, 14, 21, 28], 7, 7) == [7, 14, 21, 28]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 801,
+    "out": 309,
+    "reasoning": 0
+   },
+   "out_bytes": 585,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1158,
+    "out": 330,
+    "reasoning": 0
+   },
+   "out_bytes": 643,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/817",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def div_of_nums(nums: list[int], m: int, n: int) -> list[int]:\n    \"\"\"Return numbers from nums divisible by m or n using a lambda function.\"\"\"\n    return list(filter(lambda x: x % m == 0 or x % n == 0, nums))\n\n\ndef test_div_of_nums() -> None:\n    assert div_of_nums([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 2, 3) == [2, 3, 4, 6, 8, 9, 10]\n    assert div_of_nums([10, 15, 20, 25, 30], 5, 10) == [10, 15, 20, 25, 30]\n    assert div_of_nums([1, 2, 3, 4, 5], 6, 7) == []\n    assert div_of_nums([], 2, 3) == []\n    assert div_of_nums([12, 15, 18, 20], 3, 5) == [12, 15, 18, 20]\n    assert div_of_nums([7, 14, 21, 28], 7, 7) == [7, 14, 21, 28]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

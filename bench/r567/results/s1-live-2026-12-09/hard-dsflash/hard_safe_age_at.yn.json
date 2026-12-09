@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1600,
+   "out": 93,
+   "reasoning": 0,
+   "out_bytes": 216
+  },
+  "body": {
+   "in": 1743,
+   "out": 94,
+   "reasoning": 0,
+   "out_bytes": 215
+  }
+ },
+ "final": "age_at(born: int, now: int) -> int =\n  pre born >= 0\n  pre now >= born\n  post out == now - born\n  post out >= 0\n  ex age_at(born: 2000, now: 2024) == 24\n  ex age_at(born: 1990, now: 1990) == 0\n  now - born\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1600,
+    "out": 93,
+    "reasoning": 0
+   },
+   "out_bytes": 216,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1743,
+    "out": 94,
+    "reasoning": 0
+   },
+   "out_bytes": 215,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/safe_age_at",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "age_at(born: int, now: int) -> int =\n  pre born >= 0\n  pre now >= born\n  post out == now - born\n  post out >= 0\n  ex age_at(born: 2000, now: 2024) == 24\n  ex age_at(born: 1990, now: 1990) == 0\n  now - born\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

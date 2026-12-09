@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 773,
+   "out": 208,
+   "reasoning": 0,
+   "out_bytes": 498
+  },
+  "body": {
+   "in": 1039,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 631
+  }
+ },
+ "final": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return a string representation of tuples whose elements are all divisible by k.\"\"\"\n    if k == 0:\n        raise ValueError(\"k must not be zero\")\n    return str([tup for tup in test_list if all(num % k == 0 for num in tup)])\n\n\ndef test_find_tuples() -> None:\n    assert find_tuples([(6, 24, 12), (7, 9, 6), (12, 18, 21)], 6) == \"[(6, 24, 12)]\"\n    assert find_tuples([(5, 25, 30), (10, 20, 15), (7, 14, 21)], 5) == \"[(5, 25, 30), (10, 20, 15)]\"\n    assert find_tuples([(1, 2, 3), (4, 5, 6)], 7) == \"[]\"\n    assert find_tuples([], 3) == \"[]\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 773,
+    "out": 208,
+    "reasoning": 0
+   },
+   "out_bytes": 498,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1039,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 631,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/75",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_tuples(test_list: list[tuple[int, int, int]], k: int) -> str:\n    \"\"\"Return a string representation of tuples whose elements are all divisible by k.\"\"\"\n    if k == 0:\n        raise ValueError(\"k must not be zero\")\n    return str([tup for tup in test_list if all(num % k == 0 for num in tup)])\n\n\ndef test_find_tuples() -> None:\n    assert find_tuples([(6, 24, 12), (7, 9, 6), (12, 18, 21)], 6) == \"[(6, 24, 12)]\"\n    assert find_tuples([(5, 25, 30), (10, 20, 15), (7, 14, 21)], 5) == \"[(5, 25, 30), (10, 20, 15)]\"\n    assert find_tuples([(1, 2, 3), (4, 5, 6)], 7) == \"[]\"\n    assert find_tuples([], 3) == \"[]\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

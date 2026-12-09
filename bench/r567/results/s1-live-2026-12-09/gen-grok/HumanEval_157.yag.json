@@ -1,0 +1,95 @@
+{
+ "final": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"True when a, b and c are the sides of a right-angled triangle.\"\"\"\n    pre a > 0 and b > 0 and c > 0\n    post out == (a * a + b * b == c * c or a * a + c * c == b * b or b * b + c * c == a * a)\n    ex right_angle_triangle(3, 4, 5) == True\n    ex right_angle_triangle(1, 2, 3) == False\n    return a * a + b * b == c * c or a * a + c * c == b * b or b * b + c * c == a * a\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3222,
+    "out": 4566,
+    "reasoning": 4420
+   },
+   "out_bytes": 367
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3441,
+    "out": 863,
+    "reasoning": 682
+   },
+   "out_bytes": 445
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/157",
+ "tokens": {
+  "body": {
+   "in": 3441,
+   "out": 863,
+   "reasoning": 682,
+   "out_bytes": 445
+  },
+  "spec": {
+   "in": 3222,
+   "out": 4566,
+   "reasoning": 4420,
+   "out_bytes": 367
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def right_angle_triangle(a: int, b: int, c: int) -> bool:\n    \"\"\"True when a, b and c are the sides of a right-angled triangle.\"\"\"\n    pre a > 0 and b > 0 and c > 0\n    post out == (a * a + b * b == c * c or a * a + c * c == b * b or b * b + c * c == a * a)\n    ex right_angle_triangle(3, 4, 5) == True\n    ex right_angle_triangle(1, 2, 3) == False\n    return a * a + b * b == c * c or a * a + c * c == b * b or b * b + c * c == a * a\n",
+ "primer": "primer.md",
+ "cases": 11,
+ "hidden_first": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 11,
+  "total": 11,
+  "ok": true
+ }
+}

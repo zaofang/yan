@@ -1,0 +1,81 @@
+{
+ "status": "green",
+ "rounds_to_green": 2,
+ "tokens": {
+  "spec": {
+   "in": 807,
+   "out": 603,
+   "reasoning": 0,
+   "out_bytes": 1922
+  },
+  "body": {
+   "in": 4565,
+   "out": 2181,
+   "reasoning": 0,
+   "out_bytes": 7067
+  }
+ },
+ "final": "\"\"\"Bounded queue: count non-blocking puts accepted before the queue fills.\"\"\"\n\nfrom queue import Full, Queue\n\nimport pytest\n\n\ndef accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Number of leading elements of xs accepted by a queue of capacity cap.\n\n    Each element is offered with a non-blocking put; the first Full stops the\n    scan, so the result is min(cap, len(xs)) for cap >= 0. A cap of 0 accepts\n    nothing. Negative capacities raise ValueError.\n    \"\"\"\n    if cap < 0:\n        raise ValueError(\"capacity must be non-negative\")\n    if cap == 0:\n        # Queue(maxsize=0) is unbounded, so handle a zero capacity explicitly.\n        return 0\n    q: Queue[int] = Queue(maxsize=cap)\n    count = 0\n    for x in xs:\n        try:\n            q.put_nowait(x)\n        except Full:\n            break\n        count += 1\n    return count\n\n\ndef test_accepted_partial_fill() -> None:\n    assert accepted(5, [1, 2, 3]) == 3\n\n\ndef test_accepted_exact_fit() -> None:\n    assert accepted(3, [1, 2, 3]) == 3\n\n\ndef test_accepted_overflow_stops_at_capacity() -> None:\n    assert accepted(2, [1, 2, 3, 4, 5]) == 2\n\n\ndef test_accepted_empty_input() -> None:\n    assert accepted(4, []) == 0\n\n\ndef test_accepted_zero_capacity() -> None:\n    assert accepted(0, [1, 2, 3]) == 0\n\n\ndef test_accepted_zero_capacity_empty_input() -> None:\n    assert accepted(0, []) == 0\n\n\ndef test_accepted_capacity_one() -> None:\n    assert accepted(1, [7, 8]) == 1\n\n\ndef test_accepted_duplicates_counted_separately() -> None:\n    assert accepted(3, [9, 9, 9, 9]) == 3\n\n\ndef test_accepted_negative_values_are_fine() -> None:\n    assert accepted(2, [-1, -2, -3]) == 2\n\n\ndef test_accepted_large_input() -> None:\n    assert accepted(10, list(range(1000))) == 10\n\n\ndef test_accepted_negative_capacity_raises() -> None:\n    with pytest.raises(ValueError):\n        accepted(-1, [1, 2])\n\n\ndef test_accepted_does_not_mutate_input() -> None:\n    xs = [1, 2, 3, 4]\n    assert accepted(2, xs) == 2\n    assert xs == [1, 2, 3, 4]\n\n\ndef test_accepted_is_repeatable() -> None:\n    xs = [1, 2, 3]\n    assert accepted(2, xs) == 2\n    assert accepted(2, xs) == 2\n\n\ndef test_queue_full_is_the_stop_signal() -> None:\n    q: Queue[int] = Queue(maxsize=1)\n    q.put_nowait(1)\n    with pytest.raises(Full):\n        q.put_nowait(2)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 807,
+    "out": 603,
+    "reasoning": 0
+   },
+   "out_bytes": 1922,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1458,
+    "out": 1472,
+    "reasoning": 0
+   },
+   "out_bytes": 4780,
+   "ok": false,
+   "report": "....F\n=================================== FAILURES ===================================\n_________________________ test_accepted_zero_capacity __________________________\n\n    def test_accepted_zero_capacity() -> None:\n>       assert accepted(0, [1, 2, 3]) == 0\nE       assert 3 == 0\nE        +  where 3 = accepted(0, [1, 2, 3])\n\ntest_task.py:45: AssertionError\n=========================== short test summary info ============================\nFAILED test_task.py::test_accepted_zero_capacity - assert 3 == 0\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 4 passed in 0.06s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 3107,
+    "out": 709,
+    "reasoning": 0
+   },
+   "out_bytes": 2287,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/channel_capacity",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "\"\"\"Bounded queue: count non-blocking puts accepted before the queue fills.\"\"\"\n\nfrom queue import Full, Queue\n\nimport pytest\n\n\ndef accepted(cap: int, xs: list[int]) -> int:\n    \"\"\"Number of leading elements of xs accepted by a queue of capacity cap.\n\n    Each element is offered with a non-blocking put; the first Full stops the\n    scan, so the result is min(cap, len(xs)) for cap >= 0. A cap of 0 accepts\n    nothing. Negative capacities raise ValueError.\n    \"\"\"\n    if cap < 0:\n        raise ValueError(\"capacity must be non-negative\")\n    q: Queue[int] = Queue(maxsize=cap)\n    count = 0\n    for x in xs:\n        try:\n            q.put_nowait(x)\n        except Full:\n            break\n        count += 1\n    return count\n\n\ndef test_accepted_partial_fill() -> None:\n    assert accepted(5, [1, 2, 3]) == 3\n\n\ndef test_accepted_exact_fit() -> None:\n    assert accepted(3, [1, 2, 3]) == 3\n\n\ndef test_accepted_overflow_stops_at_capacity() -> None:\n    assert accepted(2, [1, 2, 3, 4, 5]) == 2\n\n\ndef test_accepted_empty_input() -> None:\n    assert accepted(4, []) == 0\n\n\ndef test_accepted_zero_capacity() -> None:\n    assert accepted(0, [1, 2, 3]) == 0\n\n\ndef test_accepted_zero_capacity_empty_input() -> None:\n    assert accepted(0, []) == 0\n\n\ndef test_accepted_capacity_one() -> None:\n    assert accepted(1, [7, 8]) == 1\n\n\ndef test_accepted_duplicates_counted_separately() -> None:\n    assert accepted(3, [9, 9, 9, 9]) == 3\n\n\ndef test_accepted_negative_values_are_fine() -> None:\n    assert accepted(2, [-1, -2, -3]) == 2\n\n\ndef test_accepted_large_input() -> None:\n    assert accepted(10, list(range(1000))) == 10\n\n\ndef test_accepted_negative_capacity_raises() -> None:\n    with pytest.raises(ValueError):\n        accepted(-1, [1, 2])\n\n\ndef test_accepted_does_not_mutate_input() -> None:\n    xs = [1, 2, 3, 4]\n    assert accepted(2, xs) == 2\n    assert xs == [1, 2, 3, 4]\n\n\ndef test_accepted_is_repeatable() -> None:\n    xs = [1, 2, 3]\n    assert accepted(2, xs) == 2\n    assert accepted(2, xs) == 2\n\n\ndef test_queue_full_is_the_stop_signal() -> None:\n    q: Queue[int] = Queue(maxsize=1)\n    q.put_nowait(1)\n    with pytest.raises(Full):\n        q.put_nowait(2)\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 0,
+  "total": 2,
+  "ok": false,
+  "error": "....F...........                                                         [100%]\n=================================== FAILURES ===================================\nE   assert 3 == 0\n     +  where 3 = accepted(0, [1, 2, 3])\n/tmp/tmpht1nnpks/test_hidden.py:45: assert 3 == 0\n=========================== sh"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

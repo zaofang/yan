@@ -1,0 +1,127 @@
+{
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with the characters of each string reversed, in order.\"\"\"\n    post out.len() == stringlist.len()\n    ex reverse_string_list([\"abc\", \"xy\", \"\"]) == [\"cba\", \"yx\", \"\"]\n    ex reverse_string_list([]) == []\n    out: list[str] = []\n    for s in stringlist:\n        chars = [c for c in s.chars()]\n        chars.reverse()\n        out.append(\"\".join(chars))\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1909,
+    "out": 86,
+    "reasoning": 0
+   },
+   "out_bytes": 305
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp0ug6hfev/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmp0ug6hfev/work/task.yag:9:15 reverse_string_list: `reverse()` `iter[char]` has no method `reverse`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2071,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 446
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2302,
+    "out": 130,
+    "reasoning": 0
+   },
+   "out_bytes": 459
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/456",
+ "tokens": {
+  "body": {
+   "in": 4373,
+   "out": 255,
+   "reasoning": 0,
+   "out_bytes": 905
+  },
+  "spec": {
+   "in": 1909,
+   "out": 86,
+   "reasoning": 0,
+   "out_bytes": 305
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp0ug6hfev/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmp0ug6hfev/work/task.yag:9:15 reverse_string_list: `reverse()` `iter[char]` has no method `reverse`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with the characters of each string reversed, in order.\"\"\"\n    post out.len() == stringlist.len()\n    ex reverse_string_list([\"abc\", \"xy\", \"\"]) == [\"cba\", \"yx\", \"\"]\n    ex reverse_string_list([]) == []\n    out: list[str] = []\n    for s in stringlist:\n        chars = s.chars()\n        chars.reverse()\n        out.append(\"\".join(chars))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:9:15 reverse_string_list: `reverse` `iter[char]` has no method `reverse`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

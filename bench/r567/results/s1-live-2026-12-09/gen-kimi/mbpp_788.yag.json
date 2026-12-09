@@ -1,0 +1,129 @@
+{
+ "final": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Create a new tuple containing the three strings from test_list.\"\"\"\n    pre test_list.len() == 3\n    post out == (test_list[0].copy(), test_list[1].copy(), test_list[2].copy())\n    ex new_tuple([\"a\", \"b\", \"c\"], \"d\") == (\"a\", \"b\", \"c\")\n    return (test_list[0].copy(), test_list[1].copy(), test_list[2].copy())\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": false,
+   "phase": "spec",
+   "report": "#1 E201 /tmp/tmpo4jvuh1v/work/task.yag:4:17 new_tuple: `= (test_list[0], test_list[1], test_list[2], test_str)` cannot compare `tuple[str, str, str]` with `tuple[str, str, str, str]`\n#2 E413 /tmp/tmpo4jvuh1v/work/task.yag:4:18 new_tuple: `(test_list[0], test_list[1], test_list[2], test_str)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 4:18\n#3 E413 /tmp/tmpo4jvuh1v/work/task.yag:4:32 new_tuple: `, test_list[1]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 4:32\n#4 E413 /tmp/tmpo4jvuh1v/work/task.yag:4:46 new_tuple: `, test_list[2]` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 4:46\n#5 E201 /tmp/tmpo4jvuh1v/work/task.yag:5:8 new_tuple: `assert new_tuple([\"a\", \"b\", \"c\"], \"d\") == (\"a\", \"b\", \"c\", \"d\")` cannot compare `tuple[str, str, str]` with `tuple[str, str, str, str]` | in `ex` of `new_tuple`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "E201",
+      "E413",
+      "E413",
+      "E413",
+      "E201"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1849,
+    "out": 116,
+    "reasoning": 0
+   },
+   "out_bytes": 350
+  },
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2364,
+    "out": 112,
+    "reasoning": 0
+   },
+   "out_bytes": 335
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2562,
+    "out": 134,
+    "reasoning": 0
+   },
+   "out_bytes": 402
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/788",
+ "tokens": {
+  "body": {
+   "in": 2562,
+   "out": 134,
+   "reasoning": 0,
+   "out_bytes": 402
+  },
+  "spec": {
+   "in": 4213,
+   "out": 228,
+   "reasoning": 0,
+   "out_bytes": 685
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "codes": [
+    "E201",
+    "E413"
+   ],
+   "report": "#1 E201 /tmp/tmpo4jvuh1v/work/task.yag:4:17 new_tuple: `= (test_list[0], test_list[1], test_list[2], test_str)` cannot compare `tuple[str, str, str]` with `tuple[str, str, str, str]`\n#2 E413 /tmp/tmpo4jvuh1v/work/task.yag:4:18 new_tuple: `(test_list[0], test_list[1], test_list[2], test_str)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element h"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def new_tuple(test_list: list[str], test_str: str) -> tuple[str, str, str]:\n    \"\"\"Create a new tuple containing the three strings from test_list.\"\"\"\n    pre test_list.len() == 3\n    post out == (test_list[0].copy(), test_list[1].copy(), test_list[2].copy())\n    ex new_tuple([\"a\", \"b\", \"c\"], \"d\") == (\"a\", \"b\", \"c\")\n    return (test_list[0].copy(), test_list[1].copy(), test_list[2].copy())\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

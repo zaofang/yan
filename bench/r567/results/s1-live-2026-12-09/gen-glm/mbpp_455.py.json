@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 741,
+   "out": 847,
+   "reasoning": 715,
+   "out_bytes": 389
+  },
+  "body": {
+   "in": 912,
+   "out": 210,
+   "reasoning": 54,
+   "out_bytes": 429
+  }
+ },
+ "final": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when the given month number (1-12) is a month with 31 days.\"\"\"\n    return monthnum2 in {1, 3, 5, 7, 8, 10, 12}\n\n\ndef test_31_day_months() -> None:\n    for m in (1, 3, 5, 7, 8, 10, 12):\n        assert check_monthnumb_number(m) is True\n\n\ndef test_shorter_months() -> None:\n    for m in (2, 4, 6, 9, 11):\n        assert check_monthnumb_number(m) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 741,
+    "out": 847,
+    "reasoning": 715
+   },
+   "out_bytes": 389,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 912,
+    "out": 210,
+    "reasoning": 54
+   },
+   "out_bytes": 429,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/455",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when the given month number (1-12) is a month with 31 days.\"\"\"\n    return monthnum2 in {1, 3, 5, 7, 8, 10, 12}\n\n\ndef test_31_day_months() -> None:\n    for m in (1, 3, 5, 7, 8, 10, 12):\n        assert check_monthnumb_number(m) is True\n\n\ndef test_shorter_months() -> None:\n    for m in (2, 4, 6, 9, 11):\n        assert check_monthnumb_number(m) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

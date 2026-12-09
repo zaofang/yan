@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 806,
+   "out": 298,
+   "reasoning": 0,
+   "out_bytes": 612
+  },
+  "body": {
+   "in": 1152,
+   "out": 372,
+   "reasoning": 0,
+   "out_bytes": 868
+  }
+ },
+ "final": "def count_element_freq(test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int]) -> dict[int, int]:\n    \"\"\"Count the frequency of each element in a mixed nested tuple.\"\"\"\n    freq: dict[int, int] = {}\n    for item in test_tuple:\n        if isinstance(item, tuple):\n            for sub_item in item:\n                freq[sub_item] = freq.get(sub_item, 0) + 1\n        else:\n            freq[item] = freq.get(item, 0) + 1\n    return freq\n\n\ndef test_count_element_freq() -> None:\n    assert count_element_freq((1, 2, (3, 4), 5, (6, 7), 8)) == {1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1}\n    assert count_element_freq((1, 1, (2, 2), 3, (4, 4), 5)) == {1: 2, 2: 2, 3: 1, 4: 2, 5: 1}\n    assert count_element_freq((1, 2, (1, 2), 3, (3, 4), 4)) == {1: 2, 2: 2, 3: 2, 4: 2}\n    assert count_element_freq((5, 5, (5, 5), 5, (5, 5), 5)) == {5: 8}\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 806,
+    "out": 298,
+    "reasoning": 0
+   },
+   "out_bytes": 612,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1152,
+    "out": 372,
+    "reasoning": 0
+   },
+   "out_bytes": 868,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/512",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count_element_freq(test_tuple: tuple[int, int, tuple[int, int], int, tuple[int, int], int]) -> dict[int, int]:\n    \"\"\"Count the frequency of each element in a mixed nested tuple.\"\"\"\n    freq: dict[int, int] = {}\n    for item in test_tuple:\n        if isinstance(item, tuple):\n            for sub_item in item:\n                freq[sub_item] = freq.get(sub_item, 0) + 1\n        else:\n            freq[item] = freq.get(item, 0) + 1\n    return freq\n\n\ndef test_count_element_freq() -> None:\n    assert count_element_freq((1, 2, (3, 4), 5, (6, 7), 8)) == {1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1}\n    assert count_element_freq((1, 1, (2, 2), 3, (4, 4), 5)) == {1: 2, 2: 2, 3: 1, 4: 2, 5: 1}\n    assert count_element_freq((1, 2, (1, 2), 3, (3, 4), 4)) == {1: 2, 2: 2, 3: 2, 4: 2}\n    assert count_element_freq((5, 5, (5, 5), 5, (5, 5), 5)) == {5: 8}\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

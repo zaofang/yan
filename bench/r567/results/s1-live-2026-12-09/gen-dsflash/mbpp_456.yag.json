@@ -1,0 +1,127 @@
+{
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with each string of stringlist reversed, in the same order.\"\"\"\n    ex reverse_string_list([\"abc\", \"de\", \"\"]) == [\"cba\", \"ed\", \"\"]\n    ex reverse_string_list([]) == []\n    ex reverse_string_list([\"a\"]) == [\"a\"]\n    out: list[str] = []\n    for s in stringlist:\n        rev = \"\"\n        for c in s.chars():\n            rev = c + rev\n        out.append(rev)\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1862,
+    "out": 85,
+    "reasoning": 0
+   },
+   "out_bytes": 314
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpt5qs6nj0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpt5qs6nj0/work/task.yag:8:41 reverse_string_list: `join` `list[char]` has no method `join`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2016,
+    "out": 115,
+    "reasoning": 0
+   },
+   "out_bytes": 420
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2227,
+    "out": 127,
+    "reasoning": 0
+   },
+   "out_bytes": 465
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/456",
+ "tokens": {
+  "body": {
+   "in": 4243,
+   "out": 242,
+   "reasoning": 0,
+   "out_bytes": 885
+  },
+  "spec": {
+   "in": 1862,
+   "out": 85,
+   "reasoning": 0,
+   "out_bytes": 314
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpt5qs6nj0/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmpt5qs6nj0/work/task.yag:8:41 reverse_string_list: `join` `list[char]` has no method `join`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list with each string of stringlist reversed, in the same order.\"\"\"\n    ex reverse_string_list([\"abc\", \"de\", \"\"]) == [\"cba\", \"ed\", \"\"]\n    ex reverse_string_list([]) == []\n    ex reverse_string_list([\"a\"]) == [\"a\"]\n    out: list[str] = []\n    for s in stringlist:\n        out.append(s.chars().reversed().join(\"\"))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:8:41 reverse_string_list: `join` `list[char]` has no method `join`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

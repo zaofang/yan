@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 756,
+   "out": 128,
+   "reasoning": 0,
+   "out_bytes": 390
+  },
+  "body": {
+   "in": 942,
+   "out": 147,
+   "reasoning": 0,
+   "out_bytes": 447
+  }
+ },
+ "final": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a list of sums of consecutive pairs from nums.\"\"\"\n    return [a + b for a, b in zip(nums, nums[1:], strict=False)]\n\n\ndef test_add_consecutive_nums() -> None:\n    assert add_consecutive_nums([1, 2, 3, 4]) == [3, 5, 7]\n    assert add_consecutive_nums([10, -5, 0, 8]) == [5, -5, 8]\n    assert add_consecutive_nums([7]) == []\n    assert add_consecutive_nums([]) == []\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 756,
+    "out": 128,
+    "reasoning": 0
+   },
+   "out_bytes": 390,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 942,
+    "out": 147,
+    "reasoning": 0
+   },
+   "out_bytes": 447,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/503",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def add_consecutive_nums(nums: list[int]) -> list[int]:\n    \"\"\"Return a list of sums of consecutive pairs from nums.\"\"\"\n    return [a + b for a, b in zip(nums, nums[1:], strict=False)]\n\n\ndef test_add_consecutive_nums() -> None:\n    assert add_consecutive_nums([1, 2, 3, 4]) == [3, 5, 7]\n    assert add_consecutive_nums([10, -5, 0, 8]) == [5, -5, 8]\n    assert add_consecutive_nums([7]) == []\n    assert add_consecutive_nums([]) == []\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

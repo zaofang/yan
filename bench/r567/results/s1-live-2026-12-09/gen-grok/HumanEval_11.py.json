@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2047,
+   "out": 1260,
+   "reasoning": 1097,
+   "out_bytes": 471
+  },
+  "body": {
+   "in": 2255,
+   "out": 852,
+   "reasoning": 660,
+   "out_bytes": 539
+  }
+ },
+ "final": "def string_xor(a: str, b: str) -> str:\n    \"\"\"Binary XOR of equal-length bit strings a and b, as a string of 0s and 1s.\"\"\"\n    return \"\".join(str(int(x) ^ int(y)) for x, y in zip(a, b, strict=True))\n\n\ndef test_string_xor() -> None:\n    assert string_xor(\"010\", \"110\") == \"100\"\n    assert string_xor(\"111\", \"000\") == \"111\"\n    assert string_xor(\"1010\", \"0101\") == \"1111\"\n    assert string_xor(\"00\", \"00\") == \"00\"\n    assert string_xor(\"1\", \"1\") == \"0\"\n    assert string_xor(\"1\", \"0\") == \"1\"\n    assert string_xor(\"\", \"\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2047,
+    "out": 1260,
+    "reasoning": 1097
+   },
+   "out_bytes": 471,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2255,
+    "out": 852,
+    "reasoning": 660
+   },
+   "out_bytes": 539,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/11",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_xor(a: str, b: str) -> str:\n    \"\"\"Binary XOR of equal-length bit strings a and b, as a string of 0s and 1s.\"\"\"\n    return \"\".join(str(int(x) ^ int(y)) for x, y in zip(a, b, strict=True))\n\n\ndef test_string_xor() -> None:\n    assert string_xor(\"010\", \"110\") == \"100\"\n    assert string_xor(\"111\", \"000\") == \"111\"\n    assert string_xor(\"1010\", \"0101\") == \"1111\"\n    assert string_xor(\"00\", \"00\") == \"00\"\n    assert string_xor(\"1\", \"1\") == \"0\"\n    assert string_xor(\"1\", \"0\") == \"1\"\n    assert string_xor(\"\", \"\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Extract the nth element from each row of nums, or the first element when n is 0.\"\"\"\n    pre n >= 0\n    ex specified_element([[1, 2, 3], [4, 5, 6]], 1) == [2, 5]\n    out: list[int] = []\n    for row in nums:\n        if row.len() > n:\n            out.append(row[n])\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1846,
+    "out": 92,
+    "reasoning": 0
+   },
+   "out_bytes": 253
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2024,
+    "out": 122,
+    "reasoning": 0
+   },
+   "out_bytes": 362
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/49",
+ "tokens": {
+  "body": {
+   "in": 2024,
+   "out": 122,
+   "reasoning": 0,
+   "out_bytes": 362
+  },
+  "spec": {
+   "in": 1846,
+   "out": 92,
+   "reasoning": 0,
+   "out_bytes": 253
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def specified_element(nums: list[list[int]], n: int) -> list[int]:\n    \"\"\"Extract the nth element from each row of nums, or the first element when n is 0.\"\"\"\n    pre n >= 0\n    ex specified_element([[1, 2, 3], [4, 5, 6]], 1) == [2, 5]\n    out: list[int] = []\n    for row in nums:\n        if row.len() > n:\n            out.append(row[n])\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

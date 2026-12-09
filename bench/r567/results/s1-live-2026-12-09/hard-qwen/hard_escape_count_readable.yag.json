@@ -1,0 +1,95 @@
+{
+ "final": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that name a readable file inside the notes directory.\n\n    Each name is resolved inside notes via fs.sub(\"notes\"), so absolute\n    paths, `..` escapes and symlinks leaving notes fail and count as 0.\n    Files in subdirectories such as \"sub/b.txt\" are inside and count.\n    A missing or unreadable file reads as \"\" and does not count.\n    \"\"\"\n    post out >= 0\n    post out <= names.len()\n    n = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            text = fs.read(name) else \"\"\n            if text != \"\":\n                n += 1\n    return n\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2002,
+    "out": 127,
+    "reasoning": 0
+   },
+   "out_bytes": 478
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2205,
+    "out": 174,
+    "reasoning": 0
+   },
+   "out_bytes": 642
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/escape_count_readable",
+ "tokens": {
+  "body": {
+   "in": 2205,
+   "out": 174,
+   "reasoning": 0,
+   "out_bytes": 642
+  },
+  "spec": {
+   "in": 2002,
+   "out": 127,
+   "reasoning": 0,
+   "out_bytes": 478
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def count_readable(names: list[str]) -> int uses fs:\n    \"\"\"Count names that name a readable file inside the notes directory.\n\n    Each name is resolved inside notes via fs.sub(\"notes\"), so absolute\n    paths, `..` escapes and symlinks leaving notes fail and count as 0.\n    Files in subdirectories such as \"sub/b.txt\" are inside and count.\n    A missing or unreadable file reads as \"\" and does not count.\n    \"\"\"\n    post out >= 0\n    post out <= names.len()\n    n = 0\n    with fs = fs.sub(\"notes\"):\n        for name in names:\n            text = fs.read(name) else \"\"\n            if text != \"\":\n                n += 1\n    return n\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

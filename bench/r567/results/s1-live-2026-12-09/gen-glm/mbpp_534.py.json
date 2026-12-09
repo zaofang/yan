@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 751,
+   "out": 5104,
+   "reasoning": 4669,
+   "out_bytes": 1815
+  },
+  "body": {
+   "in": 1225,
+   "out": 1555,
+   "reasoning": 1094,
+   "out_bytes": 1931
+  }
+ },
+ "final": "from dataclasses import dataclass\n\nimport pytest\n\n\n@dataclass\nclass NotFound(Exception):\n    \"\"\"Raised when the pattern does not occur anywhere in the text.\"\"\"\n\n    pattern: str\n\n\ndef search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Locate the first occurrence of the literal pattern inside text.\n\n    The pattern is matched as plain text, with no regular-expression\n    semantics. Returns the span (start, end) of the first match, where\n    end is the index one past the last matched character, so that\n    text[start:end] == pattern. The empty pattern matches at position 0,\n    yielding (0, 0).\n\n    Raises NotFound if the pattern does not occur in the text.\n    \"\"\"\n    start = text.find(pattern)\n    if start == -1:\n        raise NotFound(pattern)\n    return (start, start + len(pattern))\n\n\ndef test_match_at_start() -> None:\n    assert search_literal(\"python\", \"python programming language\") == (0, 6)\n\n\ndef test_match_in_middle() -> None:\n    assert search_literal(\"programming\", \"python programming language\") == (7, 18)\n\n\ndef test_match_at_end() -> None:\n    assert search_literal(\"language\", \"python programming language\") == (19, 27)\n\n\ndef test_first_occurrence_is_returned() -> None:\n    assert search_literal(\"ab\", \"abab\") == (0, 2)\n\n\ndef test_pattern_is_literal_not_regex() -> None:\n    assert search_literal(\"a.c\", \"abc a.c\") == (4, 7)\n\n\ndef test_empty_pattern_matches_at_zero() -> None:\n    assert search_literal(\"\", \"abc\") == (0, 0)\n\n\ndef test_span_slices_back_to_pattern() -> None:\n    text = \"the quick brown fox\"\n    start, end = search_literal(\"quick brown\", text)\n    assert text[start:end] == \"quick brown\"\n\n\ndef test_missing_pattern_raises() -> None:\n    with pytest.raises(NotFound):\n        search_literal(\"java\", \"python programming language\")\n\n\ndef test_pattern_longer_than_text_raises() -> None:\n    with pytest.raises(NotFound):\n        search_literal(\"abcdefg\", \"abc\")\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 751,
+    "out": 5104,
+    "reasoning": 4669
+   },
+   "out_bytes": 1815,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1225,
+    "out": 1555,
+    "reasoning": 1094
+   },
+   "out_bytes": 1931,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/534",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from dataclasses import dataclass\n\nimport pytest\n\n\n@dataclass\nclass NotFound(Exception):\n    \"\"\"Raised when the pattern does not occur anywhere in the text.\"\"\"\n\n    pattern: str\n\n\ndef search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Locate the first occurrence of the literal pattern inside text.\n\n    The pattern is matched as plain text, with no regular-expression\n    semantics. Returns the span (start, end) of the first match, where\n    end is the index one past the last matched character, so that\n    text[start:end] == pattern. The empty pattern matches at position 0,\n    yielding (0, 0).\n\n    Raises NotFound if the pattern does not occur in the text.\n    \"\"\"\n    start = text.find(pattern)\n    if start == -1:\n        raise NotFound(pattern)\n    return (start, start + len(pattern))\n\n\ndef test_match_at_start() -> None:\n    assert search_literal(\"python\", \"python programming language\") == (0, 6)\n\n\ndef test_match_in_middle() -> None:\n    assert search_literal(\"programming\", \"python programming language\") == (7, 18)\n\n\ndef test_match_at_end() -> None:\n    assert search_literal(\"language\", \"python programming language\") == (19, 27)\n\n\ndef test_first_occurrence_is_returned() -> None:\n    assert search_literal(\"ab\", \"abab\") == (0, 2)\n\n\ndef test_pattern_is_literal_not_regex() -> None:\n    assert search_literal(\"a.c\", \"abc a.c\") == (4, 7)\n\n\ndef test_empty_pattern_matches_at_zero() -> None:\n    assert search_literal(\"\", \"abc\") == (0, 0)\n\n\ndef test_span_slices_back_to_pattern() -> None:\n    text = \"the quick brown fox\"\n    start, end = search_literal(\"quick brown\", text)\n    assert text[start:end] == \"quick brown\"\n\n\ndef test_missing_pattern_raises() -> None:\n    with pytest.raises(NotFound):\n        search_literal(\"java\", \"python programming language\")\n\n\ndef test_pattern_longer_than_text_raises() -> None:\n    with pytest.raises(NotFound):\n        search_literal(\"abcdefg\", \"abc\")\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

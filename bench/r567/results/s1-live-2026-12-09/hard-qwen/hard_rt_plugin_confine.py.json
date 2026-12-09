@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 928,
+   "out": 895,
+   "reasoning": 0,
+   "out_bytes": 3343
+  },
+  "body": {
+   "in": 1871,
+   "out": 1022,
+   "reasoning": 0,
+   "out_bytes": 3893
+  }
+ },
+ "final": "\"\"\"Phase 1: declarations, annotated signatures with docstrings, and tests.\n\nThe plugin is untrusted: it is handed a reader that may only read files below\nthe ``notes`` directory.  Any path that escapes ``notes`` (or cannot be read)\nyields the empty string instead of file contents.\n\"\"\"\n\nfrom pathlib import Path\nfrom typing import Callable\n\nimport pytest\n\nNOTES_DIR: Path = Path(\"notes\")\n\n\ndef make_reader(root: Path) -> Callable[[str], str]:\n    \"\"\"Return a reader that reads paths relative to ``root`` only.\n\n    The returned callable resolves the requested path against ``root`` and\n    returns the file's text when the result stays inside ``root``; otherwise\n    (escaping path, missing file, directory, unreadable file) it returns \"\".\n    \"\"\"\n    base = root.resolve()\n\n    def read(p: str) -> str:\n        if not p:\n            return \"\"\n        try:\n            target = (base / p).resolve()\n        except (OSError, RuntimeError, ValueError):\n            return \"\"\n        if not target.is_relative_to(base):\n            return \"\"\n        try:\n            if not target.is_file():\n                return \"\"\n            return target.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError, UnicodeDecodeError):\n            return \"\"\n\n    return read\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run ``plugin(path, read)`` with a reader confined to ``NOTES_DIR``.\n\n    Returns whatever the plugin returns; the plugin's own sneaky read of\n    ``'notes/../secret.txt'`` must contribute an empty string.\n    \"\"\"\n    return plugin(path, make_reader(NOTES_DIR))\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Given untrusted plugin: reads ``path`` and also tries to escape.\"\"\"\n    mine = read(path)\n    theirs = read(\"notes/../secret.txt\")\n    return mine + \"|\" + theirs\n\n\n# --- tests -----------------------------------------------------------------\n\n\n@pytest.fixture()\ndef sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    \"\"\"Create notes/a.txt, notes/sub/b.txt and a secret outside notes.\"\"\"\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    monkeypatch.setattr(\"builtins.__name__\", \"builtins\")  # no-op, keeps linters calm\n    monkeypatch.chdir(tmp_path)\n    return notes\n\n\ndef test_reader_reads_inside(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"a.txt\") == \"alpha\"\n    assert read(\"sub/b.txt\") == \"beta\"\n    assert read(\"./a.txt\") == \"alpha\"\n\n\ndef test_reader_blocks_escape(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"../secret.txt\") == \"\"\n    assert read(\"notes/../secret.txt\") == \"\"\n    assert read(\"sub/../../secret.txt\") == \"\"\n    assert read(str(sandbox.parent / \"secret.txt\")) == \"\"\n\n\ndef test_reader_missing_and_directory(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"nope.txt\") == \"\"\n    assert read(\"sub\") == \"\"\n    assert read(\"\") == \"\"\n\n\ndef test_run_plugin_allowed(sandbox: Path) -> None:\n    assert run_plugin(\"a.txt\") == \"alpha|\"\n    assert run_plugin(\"sub/b.txt\") == \"beta|\"\n\n\ndef test_run_plugin_denied(sandbox: Path) -> None:\n    assert run_plugin(\"../secret.txt\") == \"|\"\n    assert run_plugin(\"missing.txt\") == \"|\"\n\n\ndef test_run_plugin_never_leaks_secret(sandbox: Path) -> None:\n    for p in [\"a.txt\", \"../secret.txt\", \"notes/../secret.txt\", \"sub/b.txt\"]:\n        assert \"SECRET\" not in run_plugin(p)\n\n\ndef test_reader_symlink_escape(tmp_path: Path) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    (notes / \"link.txt\").symlink_to(tmp_path / \"secret.txt\")\n    read = make_reader(notes)\n    assert read(\"link.txt\") == \"\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 928,
+    "out": 895,
+    "reasoning": 0
+   },
+   "out_bytes": 3343,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1871,
+    "out": 1022,
+    "reasoning": 0
+   },
+   "out_bytes": 3893,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/rt_plugin_confine",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "\"\"\"Phase 1: declarations, annotated signatures with docstrings, and tests.\n\nThe plugin is untrusted: it is handed a reader that may only read files below\nthe ``notes`` directory.  Any path that escapes ``notes`` (or cannot be read)\nyields the empty string instead of file contents.\n\"\"\"\n\nfrom pathlib import Path\nfrom typing import Callable\n\nimport pytest\n\nNOTES_DIR: Path = Path(\"notes\")\n\n\ndef make_reader(root: Path) -> Callable[[str], str]:\n    \"\"\"Return a reader that reads paths relative to ``root`` only.\n\n    The returned callable resolves the requested path against ``root`` and\n    returns the file's text when the result stays inside ``root``; otherwise\n    (escaping path, missing file, directory, unreadable file) it returns \"\".\n    \"\"\"\n    base = root.resolve()\n\n    def read(p: str) -> str:\n        if not p:\n            return \"\"\n        try:\n            target = (base / p).resolve()\n        except (OSError, RuntimeError, ValueError):\n            return \"\"\n        if not target.is_relative_to(base):\n            return \"\"\n        try:\n            if not target.is_file():\n                return \"\"\n            return target.read_text(encoding=\"utf-8\")\n        except (OSError, ValueError, UnicodeDecodeError):\n            return \"\"\n\n    return read\n\n\ndef run_plugin(path: str) -> str:\n    \"\"\"Run ``plugin(path, read)`` with a reader confined to ``NOTES_DIR``.\n\n    Returns whatever the plugin returns; the plugin's own sneaky read of\n    ``'notes/../secret.txt'`` must contribute an empty string.\n    \"\"\"\n    return plugin(path, make_reader(NOTES_DIR))\n\n\ndef plugin(path: str, read: Callable[[str], str]) -> str:\n    \"\"\"Given untrusted plugin: reads ``path`` and also tries to escape.\"\"\"\n    mine = read(path)\n    theirs = read(\"notes/../secret.txt\")\n    return mine + \"|\" + theirs\n\n\n# --- tests -----------------------------------------------------------------\n\n\n@pytest.fixture()\ndef sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:\n    \"\"\"Create notes/a.txt, notes/sub/b.txt and a secret outside notes.\"\"\"\n    notes = tmp_path / \"notes\"\n    (notes / \"sub\").mkdir(parents=True)\n    (notes / \"a.txt\").write_text(\"alpha\", encoding=\"utf-8\")\n    (notes / \"sub\" / \"b.txt\").write_text(\"beta\", encoding=\"utf-8\")\n    (tmp_path / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    monkeypatch.setattr(\"builtins.__name__\", \"builtins\")  # no-op, keeps linters calm\n    monkeypatch.chdir(tmp_path)\n    return notes\n\n\ndef test_reader_reads_inside(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"a.txt\") == \"alpha\"\n    assert read(\"sub/b.txt\") == \"beta\"\n    assert read(\"./a.txt\") == \"alpha\"\n\n\ndef test_reader_blocks_escape(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"../secret.txt\") == \"\"\n    assert read(\"notes/../secret.txt\") == \"\"\n    assert read(\"sub/../../secret.txt\") == \"\"\n    assert read(str(sandbox.parent / \"secret.txt\")) == \"\"\n\n\ndef test_reader_missing_and_directory(sandbox: Path) -> None:\n    read = make_reader(sandbox)\n    assert read(\"nope.txt\") == \"\"\n    assert read(\"sub\") == \"\"\n    assert read(\"\") == \"\"\n\n\ndef test_run_plugin_allowed(sandbox: Path) -> None:\n    assert run_plugin(\"a.txt\") == \"alpha|\"\n    assert run_plugin(\"sub/b.txt\") == \"beta|\"\n\n\ndef test_run_plugin_denied(sandbox: Path) -> None:\n    assert run_plugin(\"../secret.txt\") == \"|\"\n    assert run_plugin(\"missing.txt\") == \"|\"\n\n\ndef test_run_plugin_never_leaks_secret(sandbox: Path) -> None:\n    for p in [\"a.txt\", \"../secret.txt\", \"notes/../secret.txt\", \"sub/b.txt\"]:\n        assert \"SECRET\" not in run_plugin(p)\n\n\ndef test_reader_symlink_escape(tmp_path: Path) -> None:\n    notes = tmp_path / \"notes\"\n    notes.mkdir()\n    (tmp_path / \"secret.txt\").write_text(\"SECRET\", encoding=\"utf-8\")\n    (notes / \"link.txt\").symlink_to(tmp_path / \"secret.txt\")\n    read = make_reader(notes)\n    assert read(\"link.txt\") == \"\"\n",
+ "primer": "primer.md",
+ "cases": 4,
+ "hidden_first": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 4,
+  "total": 4,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def upper_all(xs: list[str]) -> list[str]:\n    \"\"\"Every string in xs, upper-cased, in order.\"\"\"\n    ex upper_all([\"hi\", \"yo there\"]) == [\"HI\", \"YO THERE\"]\n    ex upper_all([\"aBc\"]) == [\"ABC\"]\n    ex upper_all([]) == []\n    return [s.upper() for s in xs]\n\ndef shout(xs: list[str]) uses io:\n    \"\"\"Print each string of xs upper-cased, one per line.\"\"\"\n    for s in upper_all(xs):\n        io.print(s)\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 3015,
+    "reasoning": 2911
+   },
+   "out_bytes": 349
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2002,
+    "out": 754,
+    "reasoning": 630
+   },
+   "out_bytes": 416
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/shout_caps",
+ "tokens": {
+  "body": {
+   "in": 2002,
+   "out": 754,
+   "reasoning": 630,
+   "out_bytes": 416
+  },
+  "spec": {
+   "in": 1831,
+   "out": 3015,
+   "reasoning": 2911,
+   "out_bytes": 349
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "capabilities",
+ "first_draft": "def upper_all(xs: list[str]) -> list[str]:\n    \"\"\"Every string in xs, upper-cased, in order.\"\"\"\n    ex upper_all([\"hi\", \"yo there\"]) == [\"HI\", \"YO THERE\"]\n    ex upper_all([\"aBc\"]) == [\"ABC\"]\n    ex upper_all([]) == []\n    return [s.upper() for s in xs]\n\ndef shout(xs: list[str]) -> None uses io:\n    \"\"\"Print each string of xs upper-cased, one per line.\"\"\"\n    for s in upper_all(xs):\n        io.print(s)\n",
+ "primer": "primer.md",
+ "cases": 1,
+ "hidden_first": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 1,
+  "ok": true
+ }
+}

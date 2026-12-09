@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 739,
+   "out": 1280,
+   "reasoning": 956,
+   "out_bytes": 929
+  },
+  "body": {
+   "in": 1102,
+   "out": 399,
+   "reasoning": 65,
+   "out_bytes": 965
+  }
+ },
+ "final": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return a new list where each element of nums is multiplied by n.\n\n    The transformation is applied with the built-in map function.\n\n    >>> ntimes_list([1, 2, 3], 3)\n    [3, 6, 9]\n    \"\"\"\n    return list(map(lambda x: x * n, nums))\n\n\ndef test_ntimes_list_basic() -> None:\n    assert ntimes_list([1, 2, 3, 4, 5, 6, 7], 3) == [3, 6, 9, 12, 15, 18, 21]\n\n\ndef test_ntimes_list_single_element() -> None:\n    assert ntimes_list([9], 2) == [18]\n\n\ndef test_ntimes_list_empty() -> None:\n    assert ntimes_list([], 5) == []\n\n\ndef test_ntimes_list_zero_multiplier() -> None:\n    assert ntimes_list([4, -2, 7], 0) == [0, 0, 0]\n\n\ndef test_ntimes_list_negative_multiplier() -> None:\n    assert ntimes_list([4, -2], -3) == [-12, 6]\n\n\ndef test_ntimes_list_does_not_mutate_input() -> None:\n    nums = [1, 2, 3]\n    result = ntimes_list(nums, 4)\n    assert result == [4, 8, 12]\n    assert nums == [1, 2, 3]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 739,
+    "out": 1280,
+    "reasoning": 956
+   },
+   "out_bytes": 929,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1102,
+    "out": 399,
+    "reasoning": 65
+   },
+   "out_bytes": 965,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/865",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ntimes_list(nums: list[int], n: int) -> list[int]:\n    \"\"\"Return a new list where each element of nums is multiplied by n.\n\n    The transformation is applied with the built-in map function.\n\n    >>> ntimes_list([1, 2, 3], 3)\n    [3, 6, 9]\n    \"\"\"\n    return list(map(lambda x: x * n, nums))\n\n\ndef test_ntimes_list_basic() -> None:\n    assert ntimes_list([1, 2, 3, 4, 5, 6, 7], 3) == [3, 6, 9, 12, 15, 18, 21]\n\n\ndef test_ntimes_list_single_element() -> None:\n    assert ntimes_list([9], 2) == [18]\n\n\ndef test_ntimes_list_empty() -> None:\n    assert ntimes_list([], 5) == []\n\n\ndef test_ntimes_list_zero_multiplier() -> None:\n    assert ntimes_list([4, -2, 7], 0) == [0, 0, 0]\n\n\ndef test_ntimes_list_negative_multiplier() -> None:\n    assert ntimes_list([4, -2], -3) == [-12, 6]\n\n\ndef test_ntimes_list_does_not_mutate_input() -> None:\n    nums = [1, 2, 3]\n    result = ntimes_list(nums, 4)\n    assert result == [4, 8, 12]\n    assert nums == [1, 2, 3]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

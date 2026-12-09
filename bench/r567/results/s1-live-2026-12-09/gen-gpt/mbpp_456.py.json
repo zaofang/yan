@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 736,
+   "out": 166,
+   "reasoning": 0,
+   "out_bytes": 665
+  },
+  "body": {
+   "in": 945,
+   "out": 177,
+   "reasoning": 0,
+   "out_bytes": 698
+  }
+ },
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Reverse the characters in each string, preserving list order.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list_preserves_order() -> None:\n    assert reverse_string_list([\"hello\", \"ab\", \"hello\"]) == [\"olleh\", \"ba\", \"olleh\"]\n\n\ndef test_reverse_string_list_empty_list() -> None:\n    assert reverse_string_list([]) == []\n\n\ndef test_reverse_string_list_empty_and_single_character_strings() -> None:\n    assert reverse_string_list([\"\", \"x\"]) == [\"\", \"x\"]\n\n\ndef test_reverse_string_list_preserves_spaces_and_punctuation() -> None:\n    assert reverse_string_list([\"Hi! \", \"a b\"]) == [\" !iH\", \"b a\"]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 736,
+    "out": 166,
+    "reasoning": 0
+   },
+   "out_bytes": 665,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 945,
+    "out": 177,
+    "reasoning": 0
+   },
+   "out_bytes": 698,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/456",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Reverse the characters in each string, preserving list order.\"\"\"\n    return [s[::-1] for s in stringlist]\n\n\ndef test_reverse_string_list_preserves_order() -> None:\n    assert reverse_string_list([\"hello\", \"ab\", \"hello\"]) == [\"olleh\", \"ba\", \"olleh\"]\n\n\ndef test_reverse_string_list_empty_list() -> None:\n    assert reverse_string_list([]) == []\n\n\ndef test_reverse_string_list_empty_and_single_character_strings() -> None:\n    assert reverse_string_list([\"\", \"x\"]) == [\"\", \"x\"]\n\n\ndef test_reverse_string_list_preserves_spaces_and_punctuation() -> None:\n    assert reverse_string_list([\"Hi! \", \"a b\"]) == [\" !iH\", \"b a\"]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def choose_num(x: int, y: int) -> int:\n    \"\"\"Biggest even integer in [x, y] inclusive, or -1 if none exists.\"\"\"\n    pre x > 0 and y > 0\n    post out == -1 or (out % 2 == 0 and x <= out and out <= y and out + 2 > y)\n    ex choose_num(12, 15) == 14\n    ex choose_num(13, 12) == -1\n    ex choose_num(7, 7) == -1\n    ex choose_num(14, 14) == 14\n    if x > y:\n        return -1\n    cand = y - y % 2\n    if cand < x:\n        return -1\n    return cand\n",
+ "model": "openrouter:google/gemini-4-carbon",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 2091,
+    "out": 1046,
+    "reasoning": 884
+   },
+   "out_bytes": 360
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2324,
+    "out": 443,
+    "reasoning": 244
+   },
+   "out_bytes": 458
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/102",
+ "tokens": {
+  "body": {
+   "in": 2324,
+   "out": 443,
+   "reasoning": 244,
+   "out_bytes": 458
+  },
+  "spec": {
+   "in": 2091,
+   "out": 1046,
+   "reasoning": 884,
+   "out_bytes": 360
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def choose_num(x: int, y: int) -> int:\n    \"\"\"Biggest even integer in [x, y] inclusive, or -1 if none exists.\"\"\"\n    pre x > 0 and y > 0\n    post out == -1 or (out % 2 == 0 and x <= out and out <= y and out + 2 > y)\n    ex choose_num(12, 15) == 14\n    ex choose_num(13, 12) == -1\n    ex choose_num(7, 7) == -1\n    ex choose_num(14, 14) == 14\n    if x > y:\n        return -1\n    cand = y - (y % 2)\n    if cand < x:\n        return -1\n    return cand\n",
+ "primer": "primer.md",
+ "cases": 8,
+ "hidden_first": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 8,
+  "total": 8,
+  "ok": true
+ }
+}

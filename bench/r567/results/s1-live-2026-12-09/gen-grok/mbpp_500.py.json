@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2014,
+   "out": 929,
+   "reasoning": 829,
+   "out_bytes": 390
+  },
+  "body": {
+   "in": 2159,
+   "out": 286,
+   "reasoning": 182,
+   "out_bytes": 407
+  }
+ },
+ "final": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a string.\"\"\"\n    return \"\".join(list)\n\n\ndef test_concatenate_elements() -> None:\n    assert concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n    assert concatenate_elements([]) == \"\"\n    assert concatenate_elements([\"hello\"]) == \"hello\"\n    assert concatenate_elements([\"\", \"x\", \"\"]) == \"x\"\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2014,
+    "out": 929,
+    "reasoning": 829
+   },
+   "out_bytes": 390,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2159,
+    "out": 286,
+    "reasoning": 182
+   },
+   "out_bytes": 407,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/500",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def concatenate_elements(list: list[str]) -> str:\n    \"\"\"Concatenate all elements of the given list into a string.\"\"\"\n    return \"\".join(list)\n\n\ndef test_concatenate_elements() -> None:\n    assert concatenate_elements([\"a\", \"b\", \"c\"]) == \"abc\"\n    assert concatenate_elements([]) == \"\"\n    assert concatenate_elements([\"hello\"]) == \"hello\"\n    assert concatenate_elements([\"\", \"x\", \"\"]) == \"x\"\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

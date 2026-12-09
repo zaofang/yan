@@ -1,0 +1,95 @@
+{
+ "final": "def title_of(html: str) -> str:\n    \"\"\"Text between the first <title> and its closing </title>, stripped.\n\n    Matching of the tag names is case-insensitive. Returns \"\" when there is\n    no <title> tag or no closing </title> after it.\n    \"\"\"\n    ex title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n    ex title_of(\"<TITLE>  Spaced Out \\n</TITLE>\") == \"Spaced Out\"\n    ex title_of(\"<html><body>no title here</body></html>\") == \"\"\n    ex title_of(\"<title>unclosed\") == \"\"\n    ex title_of(\"\") == \"\"\n    ex title_of(\"<title></title>\") == \"\"\n    ex title_of(\"<title>first</title><title>second</title>\") == \"first\"\n    low = html.lower()\n    parts = low.partition(\"<title>\")\n    if parts[1] == \"\":\n        return \"\"\n    rest = parts[2]\n    end = rest.find(\"</title>\")\n    if end < 0:\n        return \"\"\n    return html[\n        html.char_count() - rest.char_count():html.char_count() - rest.char_count() + end\n    ].strip()\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1929,
+    "out": 195,
+    "reasoning": 0
+   },
+   "out_bytes": 649
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2200,
+    "out": 279,
+    "reasoning": 0
+   },
+   "out_bytes": 935
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "hard/safe_title_of",
+ "tokens": {
+  "body": {
+   "in": 2200,
+   "out": 279,
+   "reasoning": 0,
+   "out_bytes": 935
+  },
+  "spec": {
+   "in": 1929,
+   "out": 195,
+   "reasoning": 0,
+   "out_bytes": 649
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "hard",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "safety",
+ "first_draft": "def title_of(html: str) -> str:\n    \"\"\"Text between the first <title> and its closing </title>, stripped.\n\n    Matching of the tag names is case-insensitive. Returns \"\" when there is\n    no <title> tag or no closing </title> after it.\n    \"\"\"\n    ex title_of(\"<html><head><title>Hello</title></head></html>\") == \"Hello\"\n    ex title_of(\"<TITLE>  Spaced Out \\n</TITLE>\") == \"Spaced Out\"\n    ex title_of(\"<html><body>no title here</body></html>\") == \"\"\n    ex title_of(\"<title>unclosed\") == \"\"\n    ex title_of(\"\") == \"\"\n    ex title_of(\"<title></title>\") == \"\"\n    ex title_of(\"<title>first</title><title>second</title>\") == \"first\"\n    low = html.lower()\n    parts = low.partition(\"<title>\")\n    if parts[1] == \"\":\n        return \"\"\n    rest = parts[2]\n    end = rest.find(\"</title>\")\n    if end < 0:\n        return \"\"\n    return html[html.char_count() - rest.char_count():html.char_count() - rest.char_count() + end].strip()\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

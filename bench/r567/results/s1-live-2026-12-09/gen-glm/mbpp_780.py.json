@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 748,
+   "out": 3678,
+   "reasoning": 3307,
+   "out_bytes": 1190
+  },
+  "body": {
+   "in": 1158,
+   "out": 993,
+   "reasoning": 586,
+   "out_bytes": 1298
+  }
+ },
+ "final": "from itertools import combinations\n\n\ndef find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every pair of tuples in test_list.\n\n    For each 2-combination of positions (i, j) with i < j, taken in the\n    order yielded by itertools.combinations, append the tuple\n    (test_list[i][0] + test_list[j][0], test_list[i][1] + test_list[j][1]).\n    Duplicate sums are kept, so the result has\n    len(test_list) * (len(test_list) - 1) // 2 items and is empty when\n    test_list has fewer than two tuples.\n    \"\"\"\n    return [(a[0] + b[0], a[1] + b[1]) for a, b in combinations(test_list, 2)]\n\n\ndef test_find_combinations_keeps_combination_order_and_duplicates() -> None:\n    assert find_combinations([(1, 3), (5, 7), (1, 3), (2, 4)]) == [\n        (6, 10),\n        (2, 6),\n        (3, 7),\n        (6, 10),\n        (7, 11),\n        (3, 7),\n    ]\n\n\ndef test_find_combinations_three_tuples() -> None:\n    assert find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n\n\ndef test_find_combinations_too_few_tuples() -> None:\n    assert find_combinations([]) == []\n    assert find_combinations([(7, -7)]) == []\n\n\ndef test_find_combinations_negative_values() -> None:\n    assert find_combinations([(-1, 2), (3, -4)]) == [(2, -2)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 748,
+    "out": 3678,
+    "reasoning": 3307
+   },
+   "out_bytes": 1190,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1158,
+    "out": 993,
+    "reasoning": 586
+   },
+   "out_bytes": 1298,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/780",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "from itertools import combinations\n\n\ndef find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Elementwise sums of every pair of tuples in test_list.\n\n    For each 2-combination of positions (i, j) with i < j, taken in the\n    order yielded by itertools.combinations, append the tuple\n    (test_list[i][0] + test_list[j][0], test_list[i][1] + test_list[j][1]).\n    Duplicate sums are kept, so the result has\n    len(test_list) * (len(test_list) - 1) // 2 items and is empty when\n    test_list has fewer than two tuples.\n    \"\"\"\n    return [(a[0] + b[0], a[1] + b[1]) for a, b in combinations(test_list, 2)]\n\n\ndef test_find_combinations_keeps_combination_order_and_duplicates() -> None:\n    assert find_combinations([(1, 3), (5, 7), (1, 3), (2, 4)]) == [\n        (6, 10),\n        (2, 6),\n        (3, 7),\n        (6, 10),\n        (7, 11),\n        (3, 7),\n    ]\n\n\ndef test_find_combinations_three_tuples() -> None:\n    assert find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n\n\ndef test_find_combinations_too_few_tuples() -> None:\n    assert find_combinations([]) == []\n    assert find_combinations([(7, -7)]) == []\n\n\ndef test_find_combinations_negative_values() -> None:\n    assert find_combinations([(-1, 2), (3, -4)]) == [(2, -2)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

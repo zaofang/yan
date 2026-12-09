@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 753,
+   "out": 191,
+   "reasoning": 0,
+   "out_bytes": 584
+  },
+  "body": {
+   "in": 984,
+   "out": 230,
+   "reasoning": 0,
+   "out_bytes": 667
+  }
+ },
+ "final": "def odd_days(n: int) -> int:\n    \"\"\"Return the number of odd days in year n.\n\n    Odd days are the remainder when the total number of days in the\n    year is divided by 7. A leap year has 366 days (2 odd days), a\n    common year has 365 days (1 odd day).\n    \"\"\"\n    is_leap = n % 4 == 0 and (n % 100 != 0 or n % 400 == 0)\n    return 2 if is_leap else 1\n\n\ndef test_odd_days_common_year() -> None:\n    assert odd_days(2023) == 1\n\n\ndef test_odd_days_leap_year() -> None:\n    assert odd_days(2024) == 2\n\n\ndef test_odd_days_century_non_leap() -> None:\n    assert odd_days(1900) == 1\n\n\ndef test_odd_days_century_leap() -> None:\n    assert odd_days(2000) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 753,
+    "out": 191,
+    "reasoning": 0
+   },
+   "out_bytes": 584,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 984,
+    "out": 230,
+    "reasoning": 0
+   },
+   "out_bytes": 667,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/289",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def odd_days(n: int) -> int:\n    \"\"\"Return the number of odd days in year n.\n\n    Odd days are the remainder when the total number of days in the\n    year is divided by 7. A leap year has 366 days (2 odd days), a\n    common year has 365 days (1 odd day).\n    \"\"\"\n    is_leap = n % 4 == 0 and (n % 100 != 0 or n % 400 == 0)\n    return 2 if is_leap else 1\n\n\ndef test_odd_days_common_year() -> None:\n    assert odd_days(2023) == 1\n\n\ndef test_odd_days_leap_year() -> None:\n    assert odd_days(2024) == 2\n\n\ndef test_odd_days_century_non_leap() -> None:\n    assert odd_days(1900) == 1\n\n\ndef test_odd_days_century_leap() -> None:\n    assert odd_days(2000) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1582,
+   "out": 1389,
+   "reasoning": 1278,
+   "out_bytes": 266
+  },
+  "body": {
+   "in": 1741,
+   "out": 1552,
+   "reasoning": 1400,
+   "out_bytes": 358
+  }
+ },
+ "final": "accepted(cap: int, xs: List[int]) -> int uses nondet =\n  pre cap >= 0\n  post out >= 0\n  post out <= cap\n  post out <= xs.len()\n  ex accepted(2, [1, 2, 3]) == 2\n  ex accepted(5, [1, 2]) == 2\n  ex accepted(3, []) == 0\n  ex accepted(0, [9]) == 0\n  let (tx, rx) = Channel[int](cap)\n  var n = 0\n  for x in xs\n    tx.try_send(x) else break\n    n += 1\n  n\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 1582,
+    "out": 1389,
+    "reasoning": 1278
+   },
+   "out_bytes": 266,
+   "ok": true,
+   "report": "",
+   "codes": []
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1741,
+    "out": 1552,
+    "reasoning": 1400
+   },
+   "out_bytes": 358,
+   "ok": true,
+   "report": "",
+   "codes": []
+  }
+ ],
+ "schema": 1,
+ "task": "hard/channel_capacity",
+ "suite": "hard",
+ "arm": "yn",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "concurrency",
+ "first_draft": "accepted(cap: int, xs: List[int]) -> int uses nondet =\n  pre cap >= 0\n  post out >= 0\n  post out <= cap\n  post out <= xs.len()\n  ex accepted(2, [1, 2, 3]) == 2\n  ex accepted(5, [1, 2]) == 2\n  ex accepted(3, []) == 0\n  ex accepted(0, [9]) == 0\n  let (tx, rx) = Channel[int](cap)\n  var n = 0\n  for x in xs\n    tx.try_send(x) else break\n    n += 1\n  n\n",
+ "primer": "primer-yn.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

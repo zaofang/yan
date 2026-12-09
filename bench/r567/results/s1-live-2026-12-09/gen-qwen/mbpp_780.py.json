@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 799,
+   "out": 176,
+   "reasoning": 0,
+   "out_bytes": 509
+  },
+  "body": {
+   "in": 1023,
+   "out": 262,
+   "reasoning": 0,
+   "out_bytes": 809
+  }
+ },
+ "final": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Find all pairwise combinations of sums from tuples in the given list.\"\"\"\n    result: list[tuple[int, int]] = []\n    for i in range(len(test_list)):\n        for j in range(i + 1, len(test_list)):\n            sum_first = test_list[i][0] + test_list[j][0]\n            sum_second = test_list[i][1] + test_list[j][1]\n            result.append((sum_first, sum_second))\n    return result\n\n\ndef test_find_combinations() -> None:\n    assert find_combinations([(1, 2), (3, 4)]) == [(4, 6)]\n    assert find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n    assert find_combinations([]) == []\n    assert find_combinations([(1, 2)]) == []\n    assert find_combinations([(0, 0), (0, 0)]) == [(0, 0)]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 799,
+    "out": 176,
+    "reasoning": 0
+   },
+   "out_bytes": 509,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1023,
+    "out": 262,
+    "reasoning": 0
+   },
+   "out_bytes": 809,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/780",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def find_combinations(test_list: list[tuple[int, int]]) -> list[tuple[int, int]]:\n    \"\"\"Find all pairwise combinations of sums from tuples in the given list.\"\"\"\n    result: list[tuple[int, int]] = []\n    for i in range(len(test_list)):\n        for j in range(i + 1, len(test_list)):\n            sum_first = test_list[i][0] + test_list[j][0]\n            sum_second = test_list[i][1] + test_list[j][1]\n            result.append((sum_first, sum_second))\n    return result\n\n\ndef test_find_combinations() -> None:\n    assert find_combinations([(1, 2), (3, 4)]) == [(4, 6)]\n    assert find_combinations([(1, 2), (3, 4), (5, 6)]) == [(4, 6), (6, 8), (8, 10)]\n    assert find_combinations([]) == []\n    assert find_combinations([(1, 2)]) == []\n    assert find_combinations([(0, 0), (0, 0)]) == [(0, 0)]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

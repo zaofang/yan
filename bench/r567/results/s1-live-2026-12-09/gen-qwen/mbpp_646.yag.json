@@ -1,0 +1,95 @@
+{
+ "final": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Number of k x k x k sub-cubes inside an n x n x n cube.\n\n    A sub-cube is fixed by its corner, which can slide along each axis in\n    n - k + 1 positions, so the count is (n - k + 1) ** 3 when k <= n and\n    0 when k is larger than n.\n    \"\"\"\n    pre n >= 0\n    pre k >= 1\n    post out >= 0\n    ex no_of_cubes(4, 2) == 27\n    ex no_of_cubes(5, 1) == 125\n    ex no_of_cubes(3, 3) == 1\n    ex no_of_cubes(2, 3) == 0\n    if k > n:\n        return 0\n    side = n - k + 1\n    return side * side * side\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1915,
+    "out": 199,
+    "reasoning": 0
+   },
+   "out_bytes": 480
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2190,
+    "out": 226,
+    "reasoning": 0
+   },
+   "out_bytes": 554
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/646",
+ "tokens": {
+  "body": {
+   "in": 2190,
+   "out": 226,
+   "reasoning": 0,
+   "out_bytes": 554
+  },
+  "spec": {
+   "in": 1915,
+   "out": 199,
+   "reasoning": 0,
+   "out_bytes": 480
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def no_of_cubes(n: int, k: int) -> int:\n    \"\"\"Number of k x k x k sub-cubes inside an n x n x n cube.\n\n    A sub-cube is fixed by its corner, which can slide along each axis in\n    n - k + 1 positions, so the count is (n - k + 1) ** 3 when k <= n and\n    0 when k is larger than n.\n    \"\"\"\n    pre n >= 0\n    pre k >= 1\n    post out >= 0\n    ex no_of_cubes(4, 2) == 27\n    ex no_of_cubes(5, 1) == 125\n    ex no_of_cubes(3, 3) == 1\n    ex no_of_cubes(2, 3) == 0\n    if k > n:\n        return 0\n    side = n - k + 1\n    return side * side * side\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

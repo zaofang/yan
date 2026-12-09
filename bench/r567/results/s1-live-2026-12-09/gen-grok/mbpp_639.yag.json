@@ -1,0 +1,95 @@
+{
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum character counts of names that do not start with a lowercase letter.\"\"\"\n    post out >= 0\n    ex sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    ex sample_nam([\"Amy\", \"bob\", \"2\"]) == 4\n    ex sample_nam([]) == 0\n    total = 0\n    for name in sample_names:\n        lower = False\n        for c in name.chars():\n            lower = c >= \"a\" and c <= \"z\"\n            break\n        if not lower:\n            total += name.char_count()\n    return total\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3159,
+    "out": 3306,
+    "reasoning": 3202
+   },
+   "out_bytes": 321
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3336,
+    "out": 2053,
+    "reasoning": 1888
+   },
+   "out_bytes": 548
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/639",
+ "tokens": {
+  "body": {
+   "in": 3336,
+   "out": 2053,
+   "reasoning": 1888,
+   "out_bytes": 548
+  },
+  "spec": {
+   "in": 3159,
+   "out": 3306,
+   "reasoning": 3202,
+   "out_bytes": 321
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum character counts of names that do not start with a lowercase letter.\"\"\"\n    post out >= 0\n    ex sample_nam([\"sally\", \"Dylan\", \"rebecca\", \"Diana\", \"Joanne\", \"keith\"]) == 16\n    ex sample_nam([\"Amy\", \"bob\", \"2\"]) == 4\n    ex sample_nam([]) == 0\n    total = 0\n    for name in sample_names:\n        lower = False\n        for c in name.chars():\n            lower = c >= \"a\" and c <= \"z\"\n            break\n        if not lower:\n            total += name.char_count()\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

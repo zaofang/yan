@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2010,
+   "out": 3561,
+   "reasoning": 3263,
+   "out_bytes": 883
+  },
+  "body": {
+   "in": 2353,
+   "out": 664,
+   "reasoning": 304,
+   "out_bytes": 1061
+  }
+ },
+ "final": "def is_not_prime(n: int) -> bool:\n    \"\"\"True when n is not prime.\n\n    Primes are integers greater than 1 whose only positive divisors are 1 and\n    themselves. Every other integer, including negatives, 0, and 1, is not prime.\n    \"\"\"\n    if n < 2:\n        return True\n    if n % 2 == 0:\n        return n != 2\n    d = 3\n    while d * d <= n:\n        if n % d == 0:\n            return True\n        d += 2\n    return False\n\n\ndef test_is_not_prime_non_primes() -> None:\n    assert is_not_prime(-7) is True\n    assert is_not_prime(-1) is True\n    assert is_not_prime(0) is True\n    assert is_not_prime(1) is True\n    assert is_not_prime(4) is True\n    assert is_not_prime(9) is True\n    assert is_not_prime(15) is True\n    assert is_not_prime(25) is True\n    assert is_not_prime(91) is True\n\n\ndef test_is_not_prime_primes() -> None:\n    assert is_not_prime(2) is False\n    assert is_not_prime(3) is False\n    assert is_not_prime(5) is False\n    assert is_not_prime(7) is False\n    assert is_not_prime(11) is False\n    assert is_not_prime(97) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2010,
+    "out": 3561,
+    "reasoning": 3263
+   },
+   "out_bytes": 883,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2353,
+    "out": 664,
+    "reasoning": 304
+   },
+   "out_bytes": 1061,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/3",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_not_prime(n: int) -> bool:\n    \"\"\"True when n is not prime.\n\n    Primes are integers greater than 1 whose only positive divisors are 1 and\n    themselves. Every other integer, including negatives, 0, and 1, is not prime.\n    \"\"\"\n    if n < 2:\n        return True\n    if n % 2 == 0:\n        return n != 2\n    d = 3\n    while d * d <= n:\n        if n % d == 0:\n            return True\n        d += 2\n    return False\n\n\ndef test_is_not_prime_non_primes() -> None:\n    assert is_not_prime(-7) is True\n    assert is_not_prime(-1) is True\n    assert is_not_prime(0) is True\n    assert is_not_prime(1) is True\n    assert is_not_prime(4) is True\n    assert is_not_prime(9) is True\n    assert is_not_prime(15) is True\n    assert is_not_prime(25) is True\n    assert is_not_prime(91) is True\n\n\ndef test_is_not_prime_primes() -> None:\n    assert is_not_prime(2) is False\n    assert is_not_prime(3) is False\n    assert is_not_prime(5) is False\n    assert is_not_prime(7) is False\n    assert is_not_prime(11) is False\n    assert is_not_prime(97) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

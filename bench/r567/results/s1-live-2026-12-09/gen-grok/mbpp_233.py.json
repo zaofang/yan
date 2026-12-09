@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2017,
+   "out": 3366,
+   "reasoning": 3243,
+   "out_bytes": 364
+  },
+  "body": {
+   "in": 2185,
+   "out": 197,
+   "reasoning": 64,
+   "out_bytes": 387
+  }
+ },
+ "final": "import math\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Lateral surface area of a cylinder with radius r and height h.\"\"\"\n    return 2 * math.pi * r * h\n\n\ndef test_lateralsuface_cylinder() -> None:\n    assert lateralsuface_cylinder(1, 1) == 2 * math.pi\n    assert lateralsuface_cylinder(3, 5) == 30 * math.pi\n    assert lateralsuface_cylinder(0, 7) == 0.0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2017,
+    "out": 3366,
+    "reasoning": 3243
+   },
+   "out_bytes": 364,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2185,
+    "out": 197,
+    "reasoning": 64
+   },
+   "out_bytes": 387,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/233",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\n\ndef lateralsuface_cylinder(r: int, h: int) -> float:\n    \"\"\"Lateral surface area of a cylinder with radius r and height h.\"\"\"\n    return 2 * math.pi * r * h\n\n\ndef test_lateralsuface_cylinder() -> None:\n    assert lateralsuface_cylinder(1, 1) == 2 * math.pi\n    assert lateralsuface_cylinder(3, 5) == 30 * math.pi\n    assert lateralsuface_cylinder(0, 7) == 0.0\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}

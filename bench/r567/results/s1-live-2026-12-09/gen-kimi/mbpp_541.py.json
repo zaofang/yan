@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 755,
+   "out": 171,
+   "reasoning": 0,
+   "out_bytes": 619
+  },
+  "body": {
+   "in": 984,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 862
+  }
+ },
+ "final": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number, otherwise False.\n\n    An abundant number is a positive integer whose proper divisors sum to\n    more than the number itself.\n    \"\"\"\n    if n <= 0:\n        return False\n    divisor_sum = 1\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            divisor_sum += i\n            if i != n // i:\n                divisor_sum += n // i\n    return n > 1 and divisor_sum > n\n\n\ndef test_check_abundant() -> None:\n    assert check_abundant(12) is True\n    assert check_abundant(18) is True\n    assert check_abundant(20) is True\n    assert check_abundant(1) is False\n    assert check_abundant(6) is False\n    assert check_abundant(8) is False\n    assert check_abundant(28) is False\n    assert check_abundant(0) is False\n    assert check_abundant(-12) is False\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 755,
+    "out": 171,
+    "reasoning": 0
+   },
+   "out_bytes": 619,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 984,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 862,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/541",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_abundant(n: int) -> bool:\n    \"\"\"Return True if n is an abundant number, otherwise False.\n\n    An abundant number is a positive integer whose proper divisors sum to\n    more than the number itself.\n    \"\"\"\n    if n <= 0:\n        return False\n    divisor_sum = 1\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            divisor_sum += i\n            if i != n // i:\n                divisor_sum += n // i\n    return n > 1 and divisor_sum > n\n\n\ndef test_check_abundant() -> None:\n    assert check_abundant(12) is True\n    assert check_abundant(18) is True\n    assert check_abundant(20) is True\n    assert check_abundant(1) is False\n    assert check_abundant(6) is False\n    assert check_abundant(8) is False\n    assert check_abundant(28) is False\n    assert check_abundant(0) is False\n    assert check_abundant(-12) is False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

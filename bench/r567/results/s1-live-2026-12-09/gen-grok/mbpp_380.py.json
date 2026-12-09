@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2019,
+   "out": 2192,
+   "reasoning": 1998,
+   "out_bytes": 430
+  },
+  "body": {
+   "in": 2258,
+   "out": 600,
+   "reasoning": 386,
+   "out_bytes": 489
+  }
+ },
+ "final": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"Return a rownum-by-colnum array whose element at [i][j] is i * j.\"\"\"\n    return [[i * j for j in range(colnum)] for i in range(rownum)]\n\n\ndef test_multi_list() -> None:\n    assert multi_list(3, 4) == [[0, 0, 0, 0], [0, 1, 2, 3], [0, 2, 4, 6]]\n    assert multi_list(1, 1) == [[0]]\n    assert multi_list(2, 3) == [[0, 0, 0], [0, 1, 2]]\n    assert multi_list(0, 4) == []\n    assert multi_list(2, 0) == [[], []]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2019,
+    "out": 2192,
+    "reasoning": 1998
+   },
+   "out_bytes": 430,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2258,
+    "out": 600,
+    "reasoning": 386
+   },
+   "out_bytes": 489,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/380",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def multi_list(rownum: int, colnum: int) -> list[list[int]]:\n    \"\"\"Return a rownum-by-colnum array whose element at [i][j] is i * j.\"\"\"\n    return [[i * j for j in range(colnum)] for i in range(rownum)]\n\n\ndef test_multi_list() -> None:\n    assert multi_list(3, 4) == [[0, 0, 0, 0], [0, 1, 2, 3], [0, 2, 4, 6]]\n    assert multi_list(1, 1) == [[0]]\n    assert multi_list(2, 3) == [[0, 0, 0], [0, 1, 2]]\n    assert multi_list(0, 4) == []\n    assert multi_list(2, 0) == [[], []]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

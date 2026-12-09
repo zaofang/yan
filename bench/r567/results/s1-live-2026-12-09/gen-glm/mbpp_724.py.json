@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 742,
+   "out": 6094,
+   "reasoning": 5703,
+   "out_bytes": 1179
+  },
+  "body": {
+   "in": 1172,
+   "out": 1153,
+   "reasoning": 733,
+   "out_bytes": 1300
+  }
+ },
+ "final": "import pytest\n\n\ndef power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of ``base ** power``.\n\n    The magnitude of the result is used, so a negative base is fine.\n    Raises ValueError when power is negative.\n    \"\"\"\n    if power < 0:\n        raise ValueError(\"power must be non-negative\")\n    return sum(int(d) for d in str(abs(base ** power)))\n\n\ndef test_small_powers() -> None:\n    assert power_base_sum(3, 4) == 9  # 81\n    assert power_base_sum(5, 3) == 8  # 125\n    assert power_base_sum(2, 10) == 7  # 1024\n    assert power_base_sum(7, 4) == 7  # 2401\n\n\ndef test_power_of_ten() -> None:\n    assert power_base_sum(10, 1) == 1\n    assert power_base_sum(10, 5) == 1\n\n\ndef test_base_zero_and_power_zero() -> None:\n    assert power_base_sum(0, 7) == 0\n    assert power_base_sum(2, 0) == 1\n    assert power_base_sum(1, 999) == 1\n\n\ndef test_negative_base_uses_magnitude() -> None:\n    assert power_base_sum(-2, 3) == 8  # |-8|\n    assert power_base_sum(-5, 2) == 7  # 25\n\n\ndef test_large_powers() -> None:\n    assert power_base_sum(2, 100) == 115\n    assert power_base_sum(2, 1000) == 1366\n    assert power_base_sum(8, 15) == 62  # 35184372088832\n\n\ndef test_negative_power_rejected() -> None:\n    with pytest.raises(ValueError):\n        power_base_sum(2, -3)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 742,
+    "out": 6094,
+    "reasoning": 5703
+   },
+   "out_bytes": 1179,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1172,
+    "out": 1153,
+    "reasoning": 733
+   },
+   "out_bytes": 1300,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/724",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import pytest\n\n\ndef power_base_sum(base: int, power: int) -> int:\n    \"\"\"Sum of the decimal digits of ``base ** power``.\n\n    The magnitude of the result is used, so a negative base is fine.\n    Raises ValueError when power is negative.\n    \"\"\"\n    if power < 0:\n        raise ValueError(\"power must be non-negative\")\n    return sum(int(d) for d in str(abs(base ** power)))\n\n\ndef test_small_powers() -> None:\n    assert power_base_sum(3, 4) == 9  # 81\n    assert power_base_sum(5, 3) == 8  # 125\n    assert power_base_sum(2, 10) == 7  # 1024\n    assert power_base_sum(7, 4) == 7  # 2401\n\n\ndef test_power_of_ten() -> None:\n    assert power_base_sum(10, 1) == 1\n    assert power_base_sum(10, 5) == 1\n\n\ndef test_base_zero_and_power_zero() -> None:\n    assert power_base_sum(0, 7) == 0\n    assert power_base_sum(2, 0) == 1\n    assert power_base_sum(1, 999) == 1\n\n\ndef test_negative_base_uses_magnitude() -> None:\n    assert power_base_sum(-2, 3) == 8  # |-8|\n    assert power_base_sum(-5, 2) == 7  # 25\n\n\ndef test_large_powers() -> None:\n    assert power_base_sum(2, 100) == 115\n    assert power_base_sum(2, 1000) == 1366\n    assert power_base_sum(8, 15) == 62  # 35184372088832\n\n\ndef test_negative_power_rejected() -> None:\n    with pytest.raises(ValueError):\n        power_base_sum(2, -3)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

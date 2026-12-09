@@ -1,0 +1,127 @@
+{
+ "final": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Binomial coefficient C(n, r) taken modulo the prime p (Lucas' theorem).\n\n    Returns 0 when r > n. p must be a prime greater than 1.\n    \"\"\"\n    pre p >= 2\n    pre n >= 0\n    pre r >= 0\n    post out >= 0\n    post out < p\n    ex ncr_modp(10, 2, 13) == 6\n    ex ncr_modp(6, 2, 5) == 0\n    ex ncr_modp(5, 7, 13) == 0\n    ex ncr_modp(4, 2, 2) == 0\n    ex ncr_modp(0, 0, 7) == 1\n    if r > n:\n        return 0\n    res = 1\n    nn = n\n    rr = r\n    while nn > 0 or rr > 0:\n        ni = nn % p\n        ri = rr % p\n        if ri > ni:\n            return 0\n        num = 1\n        den = 1\n        for i in range(ri):\n            num = (num * (ni - i)) % p\n            den = (den * (i + 1)) % p\n        inv = 1\n        base = den\n        e = p - 2\n        while e > 0:\n            if e % 2 == 1:\n                inv = (inv * base) % p\n            base = (base * base) % p\n            e = e // 2\n        res = (res * num * inv) % p\n        nn = nn // p\n        rr = rr // p\n    return res\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1912,
+    "out": 207,
+    "reasoning": 0
+   },
+   "out_bytes": 444
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmpt2t9o4tp/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmpt2t9o4tp/work/task.yag:31:28 ncr_modp: `pow` `pow` takes 2 arguments",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E202"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2195,
+    "out": 361,
+    "reasoning": 0
+   },
+   "out_bytes": 855
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2664,
+    "out": 420,
+    "reasoning": 0
+   },
+   "out_bytes": 1040
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/402",
+ "tokens": {
+  "body": {
+   "in": 4859,
+   "out": 781,
+   "reasoning": 0,
+   "out_bytes": 1895
+  },
+  "spec": {
+   "in": 1912,
+   "out": 207,
+   "reasoning": 0,
+   "out_bytes": 444
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E202",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmpt2t9o4tp/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E202 /tmp/tmpt2t9o4tp/work/task.yag:31:28 ncr_modp: `pow` `pow` takes 2 arguments"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Binomial coefficient C(n, r) taken modulo the prime p (Lucas' theorem).\n\n    Returns 0 when r > n. p must be a prime greater than 1.\n    \"\"\"\n    pre p >= 2\n    pre n >= 0\n    pre r >= 0\n    post out >= 0\n    post out < p\n    ex ncr_modp(10, 2, 13) == 6\n    ex ncr_modp(6, 2, 5) == 0\n    ex ncr_modp(5, 7, 13) == 0\n    ex ncr_modp(4, 2, 2) == 0\n    ex ncr_modp(0, 0, 7) == 1\n    if r > n:\n        return 0\n    res = 1\n    nn = n\n    rr = r\n    while nn > 0 or rr > 0:\n        ni = nn % p\n        ri = rr % p\n        if ri > ni:\n            return 0\n        num = 1\n        den = 1\n        for i in range(ri):\n            num = (num * (ni - i)) % p\n            den = (den * (i + 1)) % p\n        res = (res * num * pow(den, p - 2, p)) % p\n        nn = nn // p\n        rr = rr // p\n    return res\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E202 ./task.yag:31:28 ncr_modp: `pow` `pow` takes 2 arguments\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

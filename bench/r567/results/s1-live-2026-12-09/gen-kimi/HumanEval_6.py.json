@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 823,
+   "out": 149,
+   "reasoning": 0,
+   "out_bytes": 504
+  },
+  "body": {
+   "in": 1030,
+   "out": 230,
+   "reasoning": 0,
+   "out_bytes": 874
+  }
+ },
+ "final": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Return the maximum nesting depth for each space-separated group.\"\"\"\n    depths: list[int] = []\n    for group in paren_string.split():\n        current_depth = 0\n        max_depth = 0\n        for char in group:\n            if char == \"(\":\n                current_depth += 1\n                max_depth = max(max_depth, current_depth)\n            elif char == \")\":\n                current_depth -= 1\n        depths.append(max_depth)\n    return depths\n\n\ndef test_parse_nested_parens() -> None:\n    assert parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    assert parse_nested_parens(\"\") == []\n    assert parse_nested_parens(\"()\") == [1]\n    assert parse_nested_parens(\"((()))\") == [3]\n    assert parse_nested_parens(\"() ()\") == [1, 1]\n    assert parse_nested_parens(\"(()())\") == [2]\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 823,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 504,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1030,
+    "out": 230,
+    "reasoning": 0
+   },
+   "out_bytes": 874,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "HumanEval/6",
+ "suite": "humaneval",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def parse_nested_parens(paren_string: str) -> list[int]:\n    \"\"\"Return the maximum nesting depth for each space-separated group.\"\"\"\n    depths: list[int] = []\n    for group in paren_string.split():\n        current_depth = 0\n        max_depth = 0\n        for char in group:\n            if char == \"(\":\n                current_depth += 1\n                max_depth = max(max_depth, current_depth)\n            elif char == \")\":\n                current_depth -= 1\n        depths.append(max_depth)\n    return depths\n\n\ndef test_parse_nested_parens() -> None:\n    assert parse_nested_parens(\"(()()) ((())) () ((())()())\") == [2, 3, 1, 3]\n    assert parse_nested_parens(\"\") == []\n    assert parse_nested_parens(\"()\") == [1]\n    assert parse_nested_parens(\"((()))\") == [3]\n    assert parse_nested_parens(\"() ()\") == [1, 1]\n    assert parse_nested_parens(\"(()())\") == [2]\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

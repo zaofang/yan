@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 818,
+   "out": 220,
+   "reasoning": 0,
+   "out_bytes": 722
+  },
+  "body": {
+   "in": 1086,
+   "out": 259,
+   "reasoning": 0,
+   "out_bytes": 871
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    return x * x\n\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Sum the squares of every element, computing squares in a thread pool.\"\"\"\n    if not xs:\n        return 0\n    with ThreadPoolExecutor() as executor:\n        squares = list(executor.map(square, xs))\n    return sum(squares)\n\n\ndef test_sum_squares_empty() -> None:\n    assert sum_squares([]) == 0\n\n\ndef test_sum_squares_single() -> None:\n    assert sum_squares([7]) == 49\n\n\ndef test_sum_squares_multiple() -> None:\n    assert sum_squares([1, 2, 3, 4]) == 30\n\n\ndef test_sum_squares_negative() -> None:\n    assert sum_squares([-3, -4]) == 25\n\n\ndef test_sum_squares_large() -> None:\n    xs = list(range(1000))\n    expected = sum(x * x for x in xs)\n    assert sum_squares(xs) == expected\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 818,
+    "out": 220,
+    "reasoning": 0
+   },
+   "out_bytes": 722,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1086,
+    "out": 259,
+    "reasoning": 0
+   },
+   "out_bytes": 871,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_sum",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    \"\"\"Return the square of x.\"\"\"\n    return x * x\n\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Sum the squares of every element, computing squares in a thread pool.\"\"\"\n    if not xs:\n        return 0\n    with ThreadPoolExecutor() as executor:\n        squares = list(executor.map(square, xs))\n    return sum(squares)\n\n\ndef test_sum_squares_empty() -> None:\n    assert sum_squares([]) == 0\n\n\ndef test_sum_squares_single() -> None:\n    assert sum_squares([7]) == 49\n\n\ndef test_sum_squares_multiple() -> None:\n    assert sum_squares([1, 2, 3, 4]) == 30\n\n\ndef test_sum_squares_negative() -> None:\n    assert sum_squares([-3, -4]) == 25\n\n\ndef test_sum_squares_large() -> None:\n    xs = list(range(1000))\n    expected = sum(x * x for x in xs)\n    assert sum_squares(xs) == expected\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

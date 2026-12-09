@@ -1,0 +1,98 @@
+{
+ "final": "def string_xor(a: str, b: str) -> str:\n    \"\"\"Perform binary XOR on two equal-length strings of 0s and 1s.\"\"\"\n    pre a.char_count() == b.char_count()\n    pre all([c == \"0\" or c == \"1\" for c in a.chars()])\n    pre all([c == \"0\" or c == \"1\" for c in b.chars()])\n    post out.char_count() == a.char_count()\n    ex string_xor(\"010\", \"110\") == \"100\"\n    out = \"\"\n    for ca, cb in zip(a.chars(), b.chars()):\n        if ca == cb:\n            out += \"0\"\n        else:\n            out += \"1\"\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/kimi-k3p1-pro",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18",
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1870,
+    "out": 125,
+    "reasoning": 0
+   },
+   "out_bytes": 360
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2081,
+    "out": 167,
+    "reasoning": 0
+   },
+   "out_bytes": 506
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "HumanEval/11",
+ "tokens": {
+  "body": {
+   "in": 2081,
+   "out": 167,
+   "reasoning": 0,
+   "out_bytes": 506
+  },
+  "spec": {
+   "in": 1870,
+   "out": 125,
+   "reasoning": 0,
+   "out_bytes": 360
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "humaneval",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def string_xor(a: str, b: str) -> str:\n    \"\"\"Perform binary XOR on two equal-length strings of 0s and 1s.\"\"\"\n    pre a.char_count() == b.char_count()\n    pre all(c == \"0\" or c == \"1\" for c in a.chars())\n    pre all(c == \"0\" or c == \"1\" for c in b.chars())\n    post out.char_count() == a.char_count()\n    ex string_xor(\"010\", \"110\") == \"100\"\n    out = \"\"\n    for ca, cb in zip(a.chars(), b.chars()):\n        if ca == cb:\n            out += \"0\"\n        else:\n            out += \"1\"\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the character counts of names that do not start with a lowercase letter.\"\"\"\n    post out >= 0\n    ex sample_nam([\"Ada\", \"bob\", \"\u00c9va\", \"42\", \"\"]) == 8\n    ex sample_nam([]) == 0\n    total = 0\n    for name in sample_names:\n        for first in name.chars():\n            if not first.islower():\n                total += name.char_count()\n            break\n    return total\n",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1845,
+    "out": 83,
+    "reasoning": 0
+   },
+   "out_bytes": 255
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 1999,
+    "out": 123,
+    "reasoning": 0
+   },
+   "out_bytes": 440
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/639",
+ "tokens": {
+  "body": {
+   "in": 1999,
+   "out": 123,
+   "reasoning": 0,
+   "out_bytes": 440
+  },
+  "spec": {
+   "in": 1845,
+   "out": 83,
+   "reasoning": 0,
+   "out_bytes": 255
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def sample_nam(sample_names: list[str]) -> int:\n    \"\"\"Sum the character counts of names that do not start with a lowercase letter.\"\"\"\n    post out >= 0\n    ex sample_nam([\"Ada\", \"bob\", \"\u00c9va\", \"42\", \"\"]) == 8\n    ex sample_nam([]) == 0\n    total = 0\n    for name in sample_names:\n        for first in name.chars():\n            if not first.islower():\n                total += name.char_count()\n            break\n    return total\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

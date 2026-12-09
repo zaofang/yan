@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 741,
+   "out": 12926,
+   "reasoning": 12087,
+   "out_bytes": 2225
+  },
+  "body": {
+   "in": 1619,
+   "out": 3685,
+   "reasoning": 2668,
+   "out_bytes": 2736
+  }
+ },
+ "final": "import math\n\nimport pytest\n\n\ndef ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return the binomial coefficient C(n, r) modulo the prime p.\n\n    p must be a prime greater than 1 (no primality check is performed;\n    the result is meaningless for composite p).  Lucas' theorem is used,\n    so the answer is correct even when r >= p -- where the naive\n    \"modular inverse of r!\" trick breaks down -- and even when n is far\n    too large to iterate over.  By convention, returns 0 when r < 0 or\n    r > n.  Raises ValueError when n < 0 or p < 2.\n    \"\"\"\n    if n < 0 or p < 2:\n        raise ValueError(\"n must be non-negative and p a prime >= 2\")\n    if r < 0 or r > n:\n        return 0\n    result = 1\n    nn, rr = n, r\n    while nn > 0 or rr > 0:\n        ni = nn % p\n        ri = rr % p\n        if ri > ni:\n            return 0\n        num = 1\n        den = 1\n        for k in range(ri):\n            num = num * (ni - k) % p\n            den = den * (k + 1) % p\n        result = result * num % p * pow(den, p - 2, p) % p\n        nn //= p\n        rr //= p\n    return result\n\n\ndef test_known_values() -> None:\n    assert ncr_modp(10, 2, 13) == 6  # C(10, 2) = 45\n    assert ncr_modp(7, 3, 11) == 2  # C(7, 3) = 35\n    assert ncr_modp(6, 3, 7) == 6  # C(6, 3) = 20\n\n\ndef test_trivial_rows() -> None:\n    assert ncr_modp(0, 0, 13) == 1\n    assert ncr_modp(5, 0, 13) == 1\n    assert ncr_modp(5, 5, 13) == 1\n\n\ndef test_r_out_of_range() -> None:\n    assert ncr_modp(5, 6, 13) == 0\n    assert ncr_modp(5, -1, 13) == 0\n\n\ndef test_lucas_territory() -> None:\n    # r >= p: the naive inverse-of-r! trick yields 0 for C(26, 13)\n    # mod 13, but the true value is 2.\n    assert ncr_modp(26, 13, 13) == 2\n    assert ncr_modp(100, 50, 13) == 0\n    assert ncr_modp(10, 3, 2) == 0  # C(10, 3) = 120 is even\n\n\ndef test_matches_math_comb_small_primes() -> None:\n    for p in (2, 3, 5, 7, 11, 13):\n        for n in range(30):\n            for r in range(n + 1):\n                assert ncr_modp(n, r, p) == math.comb(n, r) % p\n\n\ndef test_matches_math_comb_large_prime() -> None:\n    p = 1_000_000_007\n    for n in range(40):\n        for r in range(n + 1):\n            assert ncr_modp(n, r, p) == math.comb(n, r) % p\n\n\ndef test_huge_n() -> None:\n    # n is astronomically large, so only a digit-by-digit (Lucas) or\n    # otherwise logarithmic implementation can finish.\n    n = 10**18 + 4\n    assert ncr_modp(n, 2, 7) == math.comb(n, 2) % 7\n    assert ncr_modp(n, 2, 7) == 3\n    assert ncr_modp(n, n - 1, 7) == 5  # C(n, n - 1) = n and n % 7 == 5\n    assert ncr_modp(n, n, 7) == 1\n\n\ndef test_rejects_bad_input() -> None:\n    with pytest.raises(ValueError):\n        ncr_modp(-1, 0, 13)\n    with pytest.raises(ValueError):\n        ncr_modp(5, 2, 1)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 741,
+    "out": 12926,
+    "reasoning": 12087
+   },
+   "out_bytes": 2225,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1619,
+    "out": 3685,
+    "reasoning": 2668
+   },
+   "out_bytes": 2736,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/402",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "import math\n\nimport pytest\n\n\ndef ncr_modp(n: int, r: int, p: int) -> int:\n    \"\"\"Return the binomial coefficient C(n, r) modulo the prime p.\n\n    p must be a prime greater than 1 (no primality check is performed;\n    the result is meaningless for composite p).  Lucas' theorem is used,\n    so the answer is correct even when r >= p -- where the naive\n    \"modular inverse of r!\" trick breaks down -- and even when n is far\n    too large to iterate over.  By convention, returns 0 when r < 0 or\n    r > n.  Raises ValueError when n < 0 or p < 2.\n    \"\"\"\n    if n < 0 or p < 2:\n        raise ValueError(\"n must be non-negative and p a prime >= 2\")\n    if r < 0 or r > n:\n        return 0\n    result = 1\n    nn, rr = n, r\n    while nn > 0 or rr > 0:\n        ni = nn % p\n        ri = rr % p\n        if ri > ni:\n            return 0\n        num = 1\n        den = 1\n        for k in range(ri):\n            num = num * (ni - k) % p\n            den = den * (k + 1) % p\n        result = result * num % p * pow(den, p - 2, p) % p\n        nn //= p\n        rr //= p\n    return result\n\n\ndef test_known_values() -> None:\n    assert ncr_modp(10, 2, 13) == 6  # C(10, 2) = 45\n    assert ncr_modp(7, 3, 11) == 2  # C(7, 3) = 35\n    assert ncr_modp(6, 3, 7) == 6  # C(6, 3) = 20\n\n\ndef test_trivial_rows() -> None:\n    assert ncr_modp(0, 0, 13) == 1\n    assert ncr_modp(5, 0, 13) == 1\n    assert ncr_modp(5, 5, 13) == 1\n\n\ndef test_r_out_of_range() -> None:\n    assert ncr_modp(5, 6, 13) == 0\n    assert ncr_modp(5, -1, 13) == 0\n\n\ndef test_lucas_territory() -> None:\n    # r >= p: the naive inverse-of-r! trick yields 0 for C(26, 13)\n    # mod 13, but the true value is 2.\n    assert ncr_modp(26, 13, 13) == 2\n    assert ncr_modp(100, 50, 13) == 0\n    assert ncr_modp(10, 3, 2) == 0  # C(10, 3) = 120 is even\n\n\ndef test_matches_math_comb_small_primes() -> None:\n    for p in (2, 3, 5, 7, 11, 13):\n        for n in range(30):\n            for r in range(n + 1):\n                assert ncr_modp(n, r, p) == math.comb(n, r) % p\n\n\ndef test_matches_math_comb_large_prime() -> None:\n    p = 1_000_000_007\n    for n in range(40):\n        for r in range(n + 1):\n            assert ncr_modp(n, r, p) == math.comb(n, r) % p\n\n\ndef test_huge_n() -> None:\n    # n is astronomically large, so only a digit-by-digit (Lucas) or\n    # otherwise logarithmic implementation can finish.\n    n = 10**18 + 4\n    assert ncr_modp(n, 2, 7) == math.comb(n, 2) % 7\n    assert ncr_modp(n, 2, 7) == 3\n    assert ncr_modp(n, n - 1, 7) == 5  # C(n, n - 1) = n and n % 7 == 5\n    assert ncr_modp(n, n, 7) == 1\n\n\ndef test_rejects_bad_input() -> None:\n    with pytest.raises(ValueError):\n        ncr_modp(-1, 0, 13)\n    with pytest.raises(ValueError):\n        ncr_modp(5, 2, 1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 3,
+  "ok": false
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "final": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when the given month number (1-12) has 31 days.\"\"\"\n    pre 1 <= monthnum2 and monthnum2 <= 12\n    post out == (\n        monthnum2 == 1 or monthnum2 == 3 or monthnum2 == 5 or monthnum2 == 7 or monthnum2 == 8 or monthnum2 == 10 or monthnum2 == 12\n    )\n    ex check_monthnumb_number(1) == True\n    ex check_monthnumb_number(4) == False\n    ex check_monthnumb_number(12) == True\n    return monthnum2 == 1 or monthnum2 == 3 or monthnum2 == 5 or monthnum2 == 7 or monthnum2 == 8 or monthnum2 == 10 or monthnum2 == 12\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1913,
+    "out": 160,
+    "reasoning": 0
+   },
+   "out_bytes": 444
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2149,
+    "out": 210,
+    "reasoning": 0
+   },
+   "out_bytes": 572
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/455",
+ "tokens": {
+  "body": {
+   "in": 2149,
+   "out": 210,
+   "reasoning": 0,
+   "out_bytes": 572
+  },
+  "spec": {
+   "in": 1913,
+   "out": 160,
+   "reasoning": 0,
+   "out_bytes": 444
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_monthnumb_number(monthnum2: int) -> bool:\n    \"\"\"True when the given month number (1-12) has 31 days.\"\"\"\n    pre 1 <= monthnum2 and monthnum2 <= 12\n    post out == (monthnum2 == 1 or monthnum2 == 3 or monthnum2 == 5 or monthnum2 == 7 or monthnum2 == 8 or monthnum2 == 10 or monthnum2 == 12)\n    ex check_monthnumb_number(1) == True\n    ex check_monthnumb_number(4) == False\n    ex check_monthnumb_number(12) == True\n    return monthnum2 == 1 or monthnum2 == 3 or monthnum2 == 5 or monthnum2 == 7 or monthnum2 == 8 or monthnum2 == 10 or monthnum2 == 12\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

@@ -1,0 +1,127 @@
+{
+ "final": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list where each string of stringlist is reversed.\n\n    The order of the list itself is preserved; only the characters within\n    each string are reversed. The input list is not modified.\n    \"\"\"\n    pre True\n    post out.len() == stringlist.len()\n    ex reverse_string_list([\"Red\", \"Green\", \"Blue\"]) == [\"deR\", \"neerG\", \"eulB\"]\n    ex reverse_string_list([\"abc\", \"xy\"]) == [\"cba\", \"yx\"]\n    ex reverse_string_list([\"a\"]) == [\"a\"]\n    ex reverse_string_list([]) == []\n    out: list[str] = []\n    for s in stringlist:\n        chars = [c for c in s.chars()]\n        chars.reverse()\n        out.append(\"\".join(chars))\n    return out\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1831,
+    "out": 415,
+    "reasoning": 265
+   },
+   "out_bytes": 566
+  },
+  {
+   "ok": false,
+   "phase": "body",
+   "report": "#1 P003 /tmp/tmp30w858ic/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmp30w858ic/work/task.yag:16:15 reverse_string_list: `reverse()` `iter[char]` has no method `reverse`",
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "P003",
+      "E203"
+     ],
+     "tool": "apply_patch"
+    }
+   ],
+   "usage": {
+    "in": 2048,
+    "out": 823,
+    "reasoning": 638
+   },
+   "out_bytes": 707
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 1,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2321,
+    "out": 2388,
+    "reasoning": 2198
+   },
+   "out_bytes": 720
+  }
+ ],
+ "rounds_to_green": 2,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/456",
+ "tokens": {
+  "body": {
+   "in": 4369,
+   "out": 3211,
+   "reasoning": 2836,
+   "out_bytes": 1427
+  },
+  "spec": {
+   "in": 1831,
+   "out": 415,
+   "reasoning": 265,
+   "out_bytes": 566
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [
+  {
+   "phase": "body",
+   "round": 0,
+   "codes": [
+    "E203",
+    "P003"
+   ],
+   "report": "#1 P003 /tmp/tmp30w858ic/work/task.yag:1:1 the patch introduces 1 error(s)\n#2 E203 /tmp/tmp30w858ic/work/task.yag:16:15 reverse_string_list: `reverse()` `iter[char]` has no method `reverse`"
+  }
+ ],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def reverse_string_list(stringlist: list[str]) -> list[str]:\n    \"\"\"Return a new list where each string of stringlist is reversed.\n\n    The order of the list itself is preserved; only the characters within\n    each string are reversed. The input list is not modified.\n    \"\"\"\n    pre True\n    post out.len() == stringlist.len()\n    ex reverse_string_list([\"Red\", \"Green\", \"Blue\"]) == [\"deR\", \"neerG\", \"eulB\"]\n    ex reverse_string_list([\"abc\", \"xy\"]) == [\"cba\", \"yx\"]\n    ex reverse_string_list([\"a\"]) == [\"a\"]\n    ex reverse_string_list([]) == []\n    out: list[str] = []\n    for s in stringlist:\n        chars = s.chars()\n        chars.reverse()\n        out.append(\"\".join(chars))\n    return out\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false,
+  "error": "E203 ./task.yag:16:15 reverse_string_list: `reverse` `iter[char]` has no method `reverse`\n0 of 0 tests passed"
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

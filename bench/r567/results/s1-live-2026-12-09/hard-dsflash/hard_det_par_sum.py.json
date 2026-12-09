@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 784,
+   "out": 205,
+   "reasoning": 0,
+   "out_bytes": 673
+  },
+  "body": {
+   "in": 1029,
+   "out": 248,
+   "reasoning": 0,
+   "out_bytes": 826
+  }
+ },
+ "final": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    return x * x\n\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Sum of squares of xs, computed in parallel; independent of worker count.\"\"\"\n    if not xs:\n        return 0\n    workers = min(4, len(xs))\n    with ThreadPoolExecutor(max_workers=workers) as pool:\n        return sum(pool.map(square, xs))\n\n\ndef test_sum_squares_empty() -> None:\n    assert sum_squares([]) == 0\n\n\ndef test_sum_squares_single() -> None:\n    assert sum_squares([3]) == 9\n\n\ndef test_sum_squares_basic() -> None:\n    assert sum_squares([1, 2, 3]) == 14\n\n\ndef test_sum_squares_negatives() -> None:\n    assert sum_squares([-2, -3, 4]) == 29\n\n\ndef test_sum_squares_large() -> None:\n    xs = list(range(1000))\n    assert sum_squares(xs) == sum(x * x for x in xs)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 784,
+    "out": 205,
+    "reasoning": 0
+   },
+   "out_bytes": 673,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1029,
+    "out": 248,
+    "reasoning": 0
+   },
+   "out_bytes": 826,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "hard/det_par_sum",
+ "suite": "hard",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "determinism",
+ "first_draft": "from concurrent.futures import ThreadPoolExecutor\n\n\ndef square(x: int) -> int:\n    return x * x\n\n\ndef sum_squares(xs: list[int]) -> int:\n    \"\"\"Sum of squares of xs, computed in parallel; independent of worker count.\"\"\"\n    if not xs:\n        return 0\n    workers = min(4, len(xs))\n    with ThreadPoolExecutor(max_workers=workers) as pool:\n        return sum(pool.map(square, xs))\n\n\ndef test_sum_squares_empty() -> None:\n    assert sum_squares([]) == 0\n\n\ndef test_sum_squares_single() -> None:\n    assert sum_squares([3]) == 9\n\n\ndef test_sum_squares_basic() -> None:\n    assert sum_squares([1, 2, 3]) == 14\n\n\ndef test_sum_squares_negatives() -> None:\n    assert sum_squares([-2, -3, 4]) == 29\n\n\ndef test_sum_squares_large() -> None:\n    xs = list(range(1000))\n    assert sum_squares(xs) == sum(x * x for x in xs)\n",
+ "primer": "primer.md",
+ "cases": 2,
+ "hidden_first": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 2,
+  "total": 2,
+  "ok": true
+ }
+}

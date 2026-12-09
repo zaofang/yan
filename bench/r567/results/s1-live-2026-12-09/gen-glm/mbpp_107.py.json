@@ -1,0 +1,92 @@
+{
+ "status": "green",
+ "rounds_to_green": 3,
+ "tokens": {
+  "spec": {
+   "in": 737,
+   "out": 16000,
+   "reasoning": 16000,
+   "out_bytes": 0
+  },
+  "body": {
+   "in": 2436,
+   "out": 38493,
+   "reasoning": 37993,
+   "out_bytes": 1499
+  }
+ },
+ "final": "def count_hexadecimal(l: int, r: int) -> int:\n    \"\"\"Count the hexadecimal numbers in the inclusive range [l, r].\n\n    A number counts as a \"hexadecimal number\" when its base-16\n    representation consists solely of the digit characters 0-9, i.e. it\n    can be written in hexadecimal without using the letters a-f.\n    Negative integers never qualify, and an empty range (r < l) gives 0.\n    \"\"\"\n    digits: frozenset[str] = frozenset(\"0123456789\")\n    total = 0\n    for n in range(max(l, 0), r + 1):\n        if all(ch in digits for ch in format(n, \"x\")):\n            total += 1\n    return total\n\n\ndef test_single_hex_digit_block() -> None:\n    # 0x0 .. 0x9 are digit-only; 0xa .. 0xf need letters.\n    assert count_hexadecimal(0, 15) == 10\n    assert count_hexadecimal(0, 9) == 10\n    assert count_hexadecimal(10, 15) == 0\n\n\ndef test_two_digit_hex_values() -> None:\n    # 16 == 0x10 is digit-only.\n    assert count_hexadecimal(0, 16) == 11\n    # 25 == 0x19 qualifies; 26 .. 30 are 0x1a .. 0x1e.\n    assert count_hexadecimal(25, 30) == 1\n\n\ndef test_mixed_block() -> None:\n    # 99, 100, 101 are 0x63, 0x64, 0x65.\n    assert count_hexadecimal(99, 101) == 3\n    # 154 .. 160 are 0x9a .. 0x9f and 0xa0: all use letters.\n    assert count_hexadecimal(154, 160) == 0\n\n\ndef test_empty_and_negative_ranges() -> None:\n    assert count_hexadecimal(5, 3) == 0\n    # Only the non-negative side 0 .. 5 can qualify.\n    assert count_hexadecimal(-5, 5) == 6\n    assert count_hexadecimal(-10, -1) == 0\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 737,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 778,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 1,
+   "usage": {
+    "in": 812,
+    "out": 16000,
+    "reasoning": 16000
+   },
+   "out_bytes": 0,
+   "ok": false,
+   "report": "no tests ran in 0.00s"
+  },
+  {
+   "phase": "body",
+   "round": 2,
+   "usage": {
+    "in": 846,
+    "out": 6493,
+    "reasoning": 5993
+   },
+   "out_bytes": 1499,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/107",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 1,
+  "total": 3,
+  "ok": false
+ }
+}

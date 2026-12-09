@@ -1,0 +1,80 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 1874,
+   "out": 689,
+   "reasoning": 46,
+   "out_bytes": 2032
+  },
+  "body": {
+   "in": 1488,
+   "out": 383,
+   "reasoning": 0,
+   "out_bytes": 1234
+  }
+ },
+ "final": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the largest sum of a nonempty strictly increasing subsequence of arr[:n].\n\n    Requires 0 <= n <= len(arr). Return 0 when n is 0.\n    \"\"\"\n    best_ending_at = arr[:n]\n    for i in range(n):\n        for j in range(i):\n            if arr[j] < arr[i]:\n                best_ending_at[i] = max(best_ending_at[i], best_ending_at[j] + arr[i])\n    return max(best_ending_at, default=0)\n\n\ndef test_maximizes_sum_not_length() -> None:\n    assert max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n\n\ndef test_preserves_input_order() -> None:\n    assert max_sum_increasing_subsequence([9, 7, 3, 1], 4) == 9\n\n\ndef test_equal_values_do_not_extend_subsequence() -> None:\n    assert max_sum_increasing_subsequence([2, 2, 3, 3], 4) == 5\n\n\ndef test_all_negative_values() -> None:\n    assert max_sum_increasing_subsequence([-8, -5, -2], 3) == -2\n\n\ndef test_only_first_n_elements_count() -> None:\n    assert max_sum_increasing_subsequence([4, 1, 5, 100], 3) == 9\n\n\ndef test_empty_array() -> None:\n    assert max_sum_increasing_subsequence([], 0) == 0\n\n\ndef test_single_element() -> None:\n    assert max_sum_increasing_subsequence([7], 1) == 7\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 744,
+    "out": 347,
+    "reasoning": 21
+   },
+   "out_bytes": 1030,
+   "ok": false,
+   "report": "test_task.py:1: error: Unused \"type: ignore\" comment  [unused-ignore]\nFound 1 error in 1 file (checked 1 source file)"
+  },
+  {
+   "phase": "spec",
+   "round": 1,
+   "usage": {
+    "in": 1130,
+    "out": 342,
+    "reasoning": 25
+   },
+   "out_bytes": 1002,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 1488,
+    "out": 383,
+    "reasoning": 0
+   },
+   "out_bytes": 1234,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/524",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:openai/gpt-6.2-astra",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def max_sum_increasing_subsequence(arr: list[int], n: int) -> int:\n    \"\"\"Return the largest sum of a nonempty strictly increasing subsequence of arr[:n].\n\n    Requires 0 <= n <= len(arr). Return 0 when n is 0.\n    \"\"\"\n    best_ending_at = arr[:n]\n    for i in range(n):\n        for j in range(i):\n            if arr[j] < arr[i]:\n                best_ending_at[i] = max(best_ending_at[i], best_ending_at[j] + arr[i])\n    return max(best_ending_at, default=0)\n\n\ndef test_maximizes_sum_not_length() -> None:\n    assert max_sum_increasing_subsequence([1, 101, 2, 3, 100, 4, 5], 7) == 106\n\n\ndef test_preserves_input_order() -> None:\n    assert max_sum_increasing_subsequence([9, 7, 3, 1], 4) == 9\n\n\ndef test_equal_values_do_not_extend_subsequence() -> None:\n    assert max_sum_increasing_subsequence([2, 2, 3, 3], 4) == 5\n\n\ndef test_all_negative_values() -> None:\n    assert max_sum_increasing_subsequence([-8, -5, -2], 3) == -2\n\n\ndef test_only_first_n_elements_count() -> None:\n    assert max_sum_increasing_subsequence([4, 1, 5, 100], 3) == 9\n\n\ndef test_empty_array() -> None:\n    assert max_sum_increasing_subsequence([], 0) == 0\n\n\ndef test_single_element() -> None:\n    assert max_sum_increasing_subsequence([7], 1) == 7\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

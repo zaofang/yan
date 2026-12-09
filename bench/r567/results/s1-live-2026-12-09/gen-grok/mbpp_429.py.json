@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 2047,
+   "out": 2004,
+   "reasoning": 1755,
+   "out_bytes": 516
+  },
+  "body": {
+   "in": 2341,
+   "out": 1220,
+   "reasoning": 901,
+   "out_bytes": 675
+  }
+ },
+ "final": "def and_tuples(\n    test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]\n) -> tuple[int, int, int, int]:\n    \"\"\"Elementwise bitwise AND of two length-4 int tuples.\"\"\"\n    return (\n        test_tup1[0] & test_tup2[0],\n        test_tup1[1] & test_tup2[1],\n        test_tup1[2] & test_tup2[2],\n        test_tup1[3] & test_tup2[3],\n    )\n\n\ndef test_and_tuples() -> None:\n    assert and_tuples((10, 4, 6, 9), (5, 6, 3, 8)) == (0, 4, 2, 8)\n    assert and_tuples((1, 2, 3, 4), (5, 6, 7, 8)) == (1, 2, 3, 0)\n    assert and_tuples((0, 0, 0, 0), (255, 1, 2, 3)) == (0, 0, 0, 0)\n    assert and_tuples((15, 15, 15, 15), (7, 3, 1, 15)) == (7, 3, 1, 15)\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 2047,
+    "out": 2004,
+    "reasoning": 1755
+   },
+   "out_bytes": 516,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 2341,
+    "out": 1220,
+    "reasoning": 901
+   },
+   "out_bytes": 675,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/429",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "openrouter:x-ai/grok-4.7",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def and_tuples(\n    test_tup1: tuple[int, int, int, int], test_tup2: tuple[int, int, int, int]\n) -> tuple[int, int, int, int]:\n    \"\"\"Elementwise bitwise AND of two length-4 int tuples.\"\"\"\n    return (\n        test_tup1[0] & test_tup2[0],\n        test_tup1[1] & test_tup2[1],\n        test_tup1[2] & test_tup2[2],\n        test_tup1[3] & test_tup2[3],\n    )\n\n\ndef test_and_tuples() -> None:\n    assert and_tuples((10, 4, 6, 9), (5, 6, 3, 8)) == (0, 4, 2, 8)\n    assert and_tuples((1, 2, 3, 4), (5, 6, 7, 8)) == (1, 2, 3, 0)\n    assert and_tuples((0, 0, 0, 0), (255, 1, 2, 3)) == (0, 0, 0, 0)\n    assert and_tuples((15, 15, 15, 15), (7, 3, 1, 15)) == (7, 3, 1, 15)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

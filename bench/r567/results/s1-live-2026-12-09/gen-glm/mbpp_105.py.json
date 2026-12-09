@@ -1,0 +1,68 @@
+{
+ "status": "green",
+ "rounds_to_green": 1,
+ "tokens": {
+  "spec": {
+   "in": 734,
+   "out": 365,
+   "reasoning": 248,
+   "out_bytes": 406
+  },
+  "body": {
+   "in": 890,
+   "out": 215,
+   "reasoning": 89,
+   "out_bytes": 434
+  }
+ },
+ "final": "def count(lst: list[bool]) -> int:\n    \"\"\"Return the number of True values in lst.\"\"\"\n    return sum(1 for b in lst if b)\n\n\ndef test_count_empty() -> None:\n    assert count([]) == 0\n\n\ndef test_count_all_false() -> None:\n    assert count([False, False, False]) == 0\n\n\ndef test_count_mixed() -> None:\n    assert count([True, False, True, True]) == 3\n\n\ndef test_count_all_true() -> None:\n    assert count([True, True]) == 2\n",
+ "rounds": [
+  {
+   "phase": "spec",
+   "round": 0,
+   "usage": {
+    "in": 734,
+    "out": 365,
+    "reasoning": 248
+   },
+   "out_bytes": 406,
+   "ok": true,
+   "report": ""
+  },
+  {
+   "phase": "body",
+   "round": 0,
+   "usage": {
+    "in": 890,
+    "out": 215,
+    "reasoning": 89
+   },
+   "out_bytes": 434,
+   "ok": true,
+   "report": ""
+  }
+ ],
+ "schema": 1,
+ "task": "mbpp/105",
+ "suite": "mbpp",
+ "arm": "py",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def count(lst: list[bool]) -> int:\n    \"\"\"Return the number of True values in lst.\"\"\"\n    return sum(1 for b in lst if b)\n\n\ndef test_count_empty() -> None:\n    assert count([]) == 0\n\n\ndef test_count_all_false() -> None:\n    assert count([False, False, False]) == 0\n\n\ndef test_count_mixed() -> None:\n    assert count([True, False, True, True]) == 3\n\n\ndef test_count_all_true() -> None:\n    assert count([True, True]) == 2\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

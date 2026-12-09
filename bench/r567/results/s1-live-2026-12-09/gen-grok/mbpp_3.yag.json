@@ -1,0 +1,95 @@
+{
+ "final": "def is_not_prime(n: int) -> bool:\n    \"\"\"True when n is not a prime number.\"\"\"\n    post n >= 2 or out\n    ex is_not_prime(-3) == True\n    ex is_not_prime(0) == True\n    ex is_not_prime(1) == True\n    ex is_not_prime(2) == False\n    ex is_not_prime(4) == True\n    ex is_not_prime(9) == True\n    ex is_not_prime(17) == False\n    if n < 2:\n        return True\n    d = 2\n    while d <= n // d:\n        if n % d == 0:\n            return True\n        d += 1\n    return False\n",
+ "model": "openrouter:x-ai/grok-4.7",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 3141,
+    "out": 2750,
+    "reasoning": 2614
+   },
+   "out_bytes": 343
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 3350,
+    "out": 2159,
+    "reasoning": 1978
+   },
+   "out_bytes": 481
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/3",
+ "tokens": {
+  "body": {
+   "in": 3350,
+   "out": 2159,
+   "reasoning": 1978,
+   "out_bytes": 481
+  },
+  "spec": {
+   "in": 3141,
+   "out": 2750,
+   "reasoning": 2614,
+   "out_bytes": 343
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def is_not_prime(n: int) -> bool:\n    \"\"\"True when n is not a prime number.\"\"\"\n    post (n >= 2) or out\n    ex is_not_prime(-3) == True\n    ex is_not_prime(0) == True\n    ex is_not_prime(1) == True\n    ex is_not_prime(2) == False\n    ex is_not_prime(4) == True\n    ex is_not_prime(9) == True\n    ex is_not_prime(17) == False\n    if n < 2:\n        return True\n    d = 2\n    while d <= n // d:\n        if n % d == 0:\n            return True\n        d += 1\n    return False\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

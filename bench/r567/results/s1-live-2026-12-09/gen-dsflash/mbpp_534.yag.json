@@ -1,0 +1,95 @@
+{
+ "final": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Find the first occurrence of pattern in text.\n\n    Returns (start, end) where end is exclusive, or (-1, -1) when absent.\n    \"\"\"\n    pre pattern.char_count() > 0\n    ex search_literal(\"lo\", \"hello world\") == (3, 5)\n    ex search_literal(\"xyz\", \"hello\") == (-1, -1)\n    ex search_literal(\"h\", \"hello\") == (0, 1)\n    n = text.char_count()\n    m = pattern.char_count()\n    if m > n:\n        return (-1, -1)\n    for i in range(0, n - m + 1):\n        if text[i:i + m] == pattern:\n            return (i, i + m)\n    return (-1, -1)\n",
+ "model": "fireworks:accounts/fireworks/models/deepseek-v4p1-flash-1017",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1878,
+    "out": 126,
+    "reasoning": 0
+   },
+   "out_bytes": 400
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2073,
+    "out": 195,
+    "reasoning": 0
+   },
+   "out_bytes": 606
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/534",
+ "tokens": {
+  "body": {
+   "in": 2073,
+   "out": 195,
+   "reasoning": 0,
+   "out_bytes": 606
+  },
+  "spec": {
+   "in": 1878,
+   "out": 126,
+   "reasoning": 0,
+   "out_bytes": 400
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def search_literal(pattern: str, text: str) -> tuple[int, int]:\n    \"\"\"Find the first occurrence of pattern in text.\n\n    Returns (start, end) where end is exclusive, or (-1, -1) when absent.\n    \"\"\"\n    pre pattern.char_count() > 0\n    ex search_literal(\"lo\", \"hello world\") == (3, 5)\n    ex search_literal(\"xyz\", \"hello\") == (-1, -1)\n    ex search_literal(\"h\", \"hello\") == (0, 1)\n    n = text.char_count()\n    m = pattern.char_count()\n    if m > n:\n        return (-1, -1)\n    for i in range(0, n - m + 1):\n        if text[i:i + m] == pattern:\n            return (i, i + m)\n    return (-1, -1)\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

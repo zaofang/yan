@@ -1,0 +1,95 @@
+{
+ "final": "def check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"True when every element of test_tuple is one of the values in k.\n\n    The tuple may repeat values and k may hold extra values; the result is\n    False only when some element of test_tuple does not appear in k.\n    \"\"\"\n    ex check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3, 4, 5, 6]) == True\n    ex check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3]) == False\n    ex check_tuples((7, 7, 7, 7, 7, 7), [7]) == True\n    ex check_tuples((2, 2, 2, 2, 2, 2), [1, 2, 3]) == True\n    ex check_tuples((1, 1, 1, 1, 1, 1), []) == False\n    allowed = {v for v in k}\n    for x in test_tuple:\n        if x not in allowed:\n            return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/glm-5p3",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1844,
+    "out": 5521,
+    "reasoning": 5269
+   },
+   "out_bytes": 625
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2163,
+    "out": 1612,
+    "reasoning": 1330
+   },
+   "out_bytes": 741
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/878",
+ "tokens": {
+  "body": {
+   "in": 2163,
+   "out": 1612,
+   "reasoning": 1330,
+   "out_bytes": 741
+  },
+  "spec": {
+   "in": 1844,
+   "out": 5521,
+   "reasoning": 5269,
+   "out_bytes": 625
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def check_tuples(test_tuple: tuple[int, int, int, int, int, int], k: list[int]) -> bool:\n    \"\"\"True when every element of test_tuple is one of the values in k.\n\n    The tuple may repeat values and k may hold extra values; the result is\n    False only when some element of test_tuple does not appear in k.\n    \"\"\"\n    ex check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3, 4, 5, 6]) == True\n    ex check_tuples((1, 2, 3, 4, 5, 6), [1, 2, 3]) == False\n    ex check_tuples((7, 7, 7, 7, 7, 7), [7]) == True\n    ex check_tuples((2, 2, 2, 2, 2, 2), [1, 2, 3]) == True\n    ex check_tuples((1, 1, 1, 1, 1, 1), []) == False\n    allowed = {v for v in k}\n    for x in test_tuple:\n        if x not in allowed:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ },
+ "hidden_final": {
+  "passed": 3,
+  "total": 3,
+  "ok": true
+ }
+}

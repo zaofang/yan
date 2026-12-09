@@ -1,0 +1,97 @@
+{
+ "final": "def decreasing_trend(nums: list[int]) -> bool:\n    \"\"\"True when nums never increases: each element is <= the one before it.\n\n    Empty and single-element sequences count as decreasing.\n    Equal neighbours are allowed (non-increasing, not strictly decreasing).\n    \"\"\"\n    post out == all([a >= b for a, b in zip(nums, nums[1:])])\n    ex decreasing_trend([5, 4, 4, 1]) == True\n    ex decreasing_trend([5, 6, 1]) == False\n    ex decreasing_trend([]) == True\n    ex decreasing_trend([7]) == True\n    for i in range(1, nums.len()):\n        if nums[i] > nums[i - 1]:\n            return False\n    return True\n",
+ "model": "fireworks:accounts/fireworks/models/qwen4-max",
+ "rounds": [
+  {
+   "ok": true,
+   "phase": "spec",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [
+      "N18"
+     ],
+     "tool": "spec_check"
+    }
+   ],
+   "usage": {
+    "in": 1910,
+    "out": 149,
+    "reasoning": 0
+   },
+   "out_bytes": 510
+  },
+  {
+   "ok": true,
+   "phase": "body",
+   "report": null,
+   "round": 0,
+   "tools": [
+    {
+     "codes": [],
+     "tool": "apply_patch"
+    },
+    {
+     "codes": [],
+     "replaced": 0,
+     "tool": "autofix"
+    },
+    {
+     "codes": [],
+     "failed": [],
+     "tool": "run_tests"
+    }
+   ],
+   "usage": {
+    "in": 2135,
+    "out": 179,
+    "reasoning": 0
+   },
+   "out_bytes": 612
+  }
+ ],
+ "rounds_to_green": 1,
+ "schema": 1,
+ "status": "green",
+ "task": "mbpp/670",
+ "tokens": {
+  "body": {
+   "in": 2135,
+   "out": 179,
+   "reasoning": 0,
+   "out_bytes": 612
+  },
+  "spec": {
+   "in": 1910,
+   "out": 149,
+   "reasoning": 0,
+   "out_bytes": 510
+  }
+ },
+ "toolchain": {
+  "hash": "blake3:1125f5dcf4ff1e0ef0748b64a072e22db08842c92c5cf361354fdda50401f3e1",
+  "version": "0.0.0"
+ },
+ "lowering_candidates": [],
+ "suite": "mbpp",
+ "arm": "yag",
+ "shots": 5,
+ "decoding": "free",
+ "tokenizer": "provider",
+ "impossible": false,
+ "category": "",
+ "first_draft": "def decreasing_trend(nums: list[int]) -> bool:\n    \"\"\"True when nums never increases: each element is <= the one before it.\n\n    Empty and single-element sequences count as decreasing.\n    Equal neighbours are allowed (non-increasing, not strictly decreasing).\n    \"\"\"\n    ex decreasing_trend([5, 4, 4, 1]) == True\n    ex decreasing_trend([5, 6, 1]) == False\n    ex decreasing_trend([]) == True\n    ex decreasing_trend([7]) == True\n    post out == all(a >= b for a, b in zip(nums, nums[1:]))\n    for i in range(1, nums.len()):\n        if nums[i] > nums[i - 1]:\n            return False\n    return True\n",
+ "primer": "primer.md",
+ "cases": 3,
+ "hidden_first": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ },
+ "hidden_final": {
+  "passed": 0,
+  "total": 3,
+  "ok": false
+ }
+}
