@@ -82,6 +82,15 @@ pub(crate) fn module_create_path(dir: &Path, module: &str) -> Result<PathBuf, St
     Ok(path)
 }
 
+/// Writes the agent's accepted module, validating the existing parent at the point of creation.
+pub(crate) fn write_agent_module(root: &Path, path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+
+    yan_rt::beneath::open_output(root, relative(root, path)?, false, false)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
     path.strip_prefix(root)
         .map_err(|_| format!("{} is outside {}", path.display(), root.display()))
@@ -596,6 +605,24 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn agent_module_creation_checks_the_parent_of_a_missing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let outside = temp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("linked")).unwrap();
+        let path = super::module_create_path(&root, "linked.m").unwrap();
+        assert!(super::write_agent_module(&root, &path, "new").is_err());
+        assert!(!outside.join("m.yag").exists());
+        std::fs::create_dir(root.join("real")).unwrap();
+        let path = super::module_create_path(&root, "real.m").unwrap();
+        super::write_agent_module(&root, &path, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "new");
+    }
+
     use super::*;
 
     /// The P006 refusal message of applying `patch` to a module holding `before`, if any.

@@ -362,6 +362,19 @@ def new_case_files(base: str) -> list[Path]:
     ]
 
 
+def rewrite_target(path: Path) -> Path:
+    """Refuse rewrite destinations with a symlink at or below the checkout root."""
+    relative = path.relative_to(ROOT)
+    if ".." in relative.parts:
+        raise ValueError(f"rewrite target is outside the checkout: {path}")
+    current = ROOT
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            raise ValueError(f"symlink in row rewrite target: {current}")
+    return path
+
+
 def apply_renumbering(mapping: dict[str, str], base: str) -> None:
     def sub(m: re.Match[str]) -> str:
         return mapping.get(m.group(0), m.group(0))
@@ -370,15 +383,15 @@ def apply_renumbering(mapping: dict[str, str], base: str) -> None:
     cases = new_case_files(base)
     touched = False
     for path in [REGISTRY, ROOT / "SPEC_QUESTIONS.md", *SPEC.glob("*.md"), *cases]:
-        text = path.read_text()
+        text = rewrite_target(path).read_text()
         new = pattern.sub(sub, text)
         if new != text:
-            path.write_text(new)
+            rewrite_target(path).write_text(new)
             touched = touched or path in cases
     if touched:
         root = ROOT / "conformance"
         out = json.dumps(conform.manifest(conform.discover(root), root), indent=1) + "\n"
-        (root / "manifest.json").write_text(out)
+        rewrite_target(root / "manifest.json").write_text(out)
     stale = {p for rid, paths in cited_rows().items() if rid in mapping for p in paths}
     for p in sorted(p for p in stale if p.startswith("conformance/")):
         print(f"conformance case not in this branch cites a moved row: {p}", file=sys.stderr)
@@ -395,6 +408,11 @@ def next_code(family: str) -> str:
     width = 3 - len(family) + 1
     top = max((int(c[len(family) :]) for c in taken), default=-1)
     return f"{family}{top + 1:0{width}d}"
+
+
+def render_appendix() -> None:
+    text = rewrite_target(APPENDIX).read_text()
+    rewrite_target(APPENDIX).write_text(text.replace(block(text), render(load())))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -430,12 +448,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             if mapping:
                 apply_renumbering(mapping, args.base)
-                APPENDIX.write_text(
-                    APPENDIX.read_text().replace(block(APPENDIX.read_text()), render(load()))
-                )
+                render_appendix()
         case "render":
-            text = APPENDIX.read_text()
-            APPENDIX.write_text(text.replace(block(text), render(load())))
+            render_appendix()
     return 0
 
 

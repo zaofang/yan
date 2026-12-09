@@ -39,6 +39,18 @@ fn int(v: &Value) -> i128 {
     }
 }
 
+pub(crate) fn validate(f: &Value) -> Result<(), &'static str> {
+    let Value::List(cuts) = field(f, 4) else {
+        unreachable!("a list")
+    };
+    yan_rt::cluster::validate_fault_durations(
+        int(field(f, 1)),
+        int(field(f, 2)),
+        int(field(f, 3)),
+        cuts.iter().map(|c| (int(field(c, 0)), int(field(c, 1)))),
+    )
+}
+
 impl Faults {
     pub(crate) fn of(sim: &Value, it: &mut Interp) -> R<Self> {
         let f = field(sim, 1);
@@ -61,14 +73,9 @@ impl Faults {
             heal: int(field(f, 3)),
             cuts: Vec::new(),
         };
-        if faults.delay < 0 || faults.partition < 0 || faults.heal < 0 {
-            return crate::panic("value");
-        }
-        for c in cuts {
+        // `validate` checked the durations when the sim was built.
+        for _ in cuts {
             it.budget_step()?;
-            if int(field(c, 0)) < 0 || int(field(c, 1)) < 0 {
-                return crate::panic("value");
-            }
         }
         let mut left = it.remaining_heap();
         crate::value_storage::slice(cuts, &mut left)?;
@@ -106,15 +113,14 @@ impl Faults {
                 return Ok(true);
             }
         }
-        if self.partition == 0 || self.heal == 0 || self.nodes < 2 {
+        if self.partition <= 0 || self.heal == 0 || self.nodes < 2 {
             return Ok(false);
         }
         let mut end = 0i128;
         for k in 0u64.. {
             meter()?;
             let gap = (self.draw(b"gap", [k, 0, 0]) * 2.0 * self.partition as f64) as i128;
-            let start = end.saturating_add(gap);
-            let stop = start.saturating_add(self.heal);
+            let (start, stop) = yan_rt::cluster::partition_interval(end, gap, self.heal);
             if start > t {
                 return Ok(false);
             }
@@ -142,7 +148,7 @@ impl Faults {
                 return Ok(side_a != side_b);
             }
             if stop <= end {
-                return crate::panic("value");
+                return Ok(false); // The clock is saturated; there is no later interval.
             }
             end = stop;
         }

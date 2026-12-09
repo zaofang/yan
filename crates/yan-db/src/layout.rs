@@ -114,9 +114,13 @@ pub struct Issue {
 
 /// Every module of the package rooted at `root`, in path order, and the layout errors.
 pub fn scan(root: &Path) -> (Vec<Module>, Vec<Issue>) {
+    scan_scoped(root, None)
+}
+
+pub fn scan_scoped(root: &Path, served: Option<&Path>) -> (Vec<Module>, Vec<Issue>) {
     let mut files = Vec::new();
     for (name, _) in ROOTS {
-        collect(&root.join(name), &mut files);
+        collect(&root.join(name), served, &mut files);
     }
     files.sort();
     let mut modules: BTreeMap<(Root, Vec<String>), Vec<PathBuf>> = BTreeMap::new();
@@ -212,22 +216,22 @@ pub fn dependency_issues(
     issues
 }
 
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
     if !kind(dir).is_ok_and(|ty| ty.is_dir()) {
         return;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for e in rd.flatten() {
-        let p = e.path();
-        if e.file_name().to_string_lossy().starts_with('.') {
+    // Discovery skips links (#3211); under a served root a linked module stays listed so that
+    // reading it is refused and the refusal reported.
+    for p in crate::graph::children(dir, served) {
+        if p.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+        {
             continue;
         }
         let Ok(ty) = kind(&p) else { continue };
         if ty.is_dir() {
-            collect(&p, out);
-        } else if ty.is_file()
+            collect(&p, served, out);
+        } else if (ty.is_file() || served.is_some())
             && matches!(p.extension().and_then(|x| x.to_str()), Some("yn" | "yag"))
         {
             out.push(p);

@@ -78,7 +78,7 @@ impl Server {
     pub fn new(root: &Path, trusted: bool) -> Server {
         Server {
             root: root.to_path_buf(),
-            db: RefCell::new(session_db(trusted)),
+            db: RefCell::new(session_db(root, trusted)),
             trusted,
             left: RefCell::new(PER_SESSION),
         }
@@ -107,8 +107,8 @@ impl Server {
     }
 }
 
-fn session_db(trusted: bool) -> Database {
-    let db = Database::new(false, false);
+fn session_db(root: &Path, trusted: bool) -> Database {
+    let db = Database::new(false, false).confined(root);
     if trusted { db } else { db.untrusted() }
 }
 
@@ -297,7 +297,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let budget = args["budget"].as_u64().map_or(2000, |b| b as usize);
             let mut remaining = 32 << 20;
             let mut modules = Vec::new();
-            for (name, p) in test::modules(root)? {
+            for (name, p) in test::confined_modules(root)? {
                 if p.extension().is_some_and(|e| e == "yag") {
                     let src = patch::read_module(root, &p, remaining.min(patch::MODULE_BYTES))?;
                     remaining -= src.len() as u64;
@@ -356,6 +356,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let given = server.call_budget();
             let mut left = given;
             let diags = spec_check(
+                root,
                 &patch::module_create_path(root, module)?,
                 text,
                 server.trusted,
@@ -463,7 +464,7 @@ impl yan_interp::Host for Toolchain {
 /// back as JSON, or the diagnostics that stop it from running.
 fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<Value, String> {
     let path = root.join("query.yag");
-    let mut db = session_db(true);
+    let mut db = session_db(root, true);
     let f = db.file(&path, body);
     let diags = yan_ide::diagnostics(&db, f)?;
     if diags.iter().any(|d| d.severity == Severity::Error) {
@@ -522,6 +523,7 @@ fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<V
 /// `ex` line is well typed, and the arguments of each `ex` line satisfy `pre`. Nothing is written.
 /// `pre` runs only in a trusted root, under `budget`.
 fn spec_check(
+    root: &Path,
     path: &Path,
     text: &str,
     trusted: bool,
@@ -529,7 +531,7 @@ fn spec_check(
 ) -> Result<Vec<Diagnostic>, String> {
     let file = path.display().to_string();
     let (src, exs) = examples::augment(&file, text, true);
-    let mut db = session_db(trusted);
+    let mut db = session_db(root, trusted);
     let f = db.file(path, &src);
     let mut diags: Vec<Diagnostic> = examples::remap(yan_ide::diagnostics(&db, f)?, &exs)
         .into_iter()
@@ -684,7 +686,7 @@ fn doc_stub(root: &Path, module: &str, item: Option<&str>) -> Result<Value, Stri
     let file = path.display().to_string();
     let src = patch::read_module(root, &path, patch::MODULE_BYTES)?;
     let m = patch::parse(&file, &src)?;
-    let mut db = Database::new(false, false);
+    let mut db = Database::new(false, false).confined(root);
     let f = db.file(&path, &src);
     let stubs = yan_ide::doc_stubs(&db, f, item)?;
     let mut lines: Vec<String> = src.lines().map(|l| format!("{l}\n")).collect();
@@ -1043,19 +1045,15 @@ mod tests {
 
     #[test]
     fn a_panicking_request_fails_with_i002_and_the_server_goes_on() {
-        let root = std::env::temp_dir().join(format!("yan-ice-{}", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
         let respond = |req: &Value| -> Option<Value> {
             match req["method"].as_str() {
                 Some("boom") => panic!("boom"),
                 _ => Some(json!({"jsonrpc": "2.0", "id": req["id"], "result": {}})),
             }
         };
-        let r = answer(
-            r#"{"jsonrpc":"2.0","id":7,"method":"boom"}"#,
-            respond,
-            &root,
-        )
-        .unwrap();
+        let r = answer(r#"{"jsonrpc":"2.0","id":7,"method":"boom"}"#, respond, root).unwrap();
         assert_eq!(r["id"], 7);
         assert_eq!(r["error"]["code"], -32603);
         assert!(
@@ -1063,15 +1061,9 @@ mod tests {
             "{r}"
         );
         assert_eq!(std::fs::read_dir(root.join(".yan/ice")).unwrap().count(), 1);
-        let ok = answer(
-            r#"{"jsonrpc":"2.0","id":8,"method":"ping"}"#,
-            respond,
-            &root,
-        )
-        .unwrap();
+        let ok = answer(r#"{"jsonrpc":"2.0","id":8,"method":"ping"}"#, respond, root).unwrap();
         assert_eq!(ok["id"], 8);
-        assert!(answer(r#"{"jsonrpc":"2.0","method":"boom"}"#, respond, &root).is_none());
-        std::fs::remove_dir_all(&root).unwrap();
+        assert!(answer(r#"{"jsonrpc":"2.0","method":"boom"}"#, respond, root).is_none());
     }
 
     #[test]
@@ -1103,6 +1095,25 @@ mod tests {
             tool(&s, "search_type", json!({"type": "((("}))["isError"],
             true
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pack_context_refuses_linked_source() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let other = temp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("m.yag"), "def f() -> int:\n    return 1\n").unwrap();
+        let server = Server::new(&root, false);
+        let args = json!({"task": "edit f"});
+        let link = root.join("m.yag");
+        std::os::unix::fs::symlink(other.join("m.yag"), &link).unwrap();
+        assert!(call(&server, "pack_context", &args).is_err());
+        std::fs::remove_file(link).unwrap();
+        std::os::unix::fs::symlink(&other, root.join("linked")).unwrap();
+        assert!(call(&server, "pack_context", &args).is_err());
     }
 
     #[test]
@@ -1349,6 +1360,21 @@ mod tests {
     }
 
     #[test]
+    fn query_json_writer_respects_the_heap_budget() {
+        let dir = package("query-json-budget", "def f() -> int:\n    return 1\n");
+        let body = r#"
+def query() -> str fail JsonError:
+    return json.dump_value(json.parse_value("[0]")?, indent=65536)
+"#;
+        let mut budget = Budget {
+            heap: 32768,
+            ..PER_SESSION
+        };
+        let error = query(&dir, body, &json!({}), &mut budget).unwrap_err();
+        assert_eq!(error, "`query` ran out of its heap budget");
+    }
+
+    #[test]
     fn query_binds_no_other_capability() {
         let dir = package("query-env", "def f() -> int:\n    return 1\n");
         let body = "def query() -> str uses env:\n    return \"x\"\n";
@@ -1376,7 +1402,7 @@ mod tests {
                 .contains("yan trust")
         );
         let stage0 = |trusted| {
-            let mut db = session_db(trusted);
+            let mut db = session_db(&dir, trusted);
             let f = db.file(&dir.join("s.yn"), "let k: int = #(1 + 2)\n");
             let diags = yan_ide::diagnostics(&db, f).unwrap();
             diags.iter().any(|d| d.code == "E261")
