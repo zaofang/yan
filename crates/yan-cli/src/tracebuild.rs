@@ -34,7 +34,12 @@ pub(crate) fn build(edition: String, hashes: &[Hashed], roots: &[&str]) -> Build
 }
 
 /// Names the build of the run of `roots` in `m`, which is the checked module.
-pub(crate) fn set(edition: String, m: &yan_core::ast::Module, roots: &[&str]) {
-    let hashes = yan_core::hash::hash_module(m);
+pub(crate) fn set(
+    edition: String,
+    m: &yan_core::ast::Module,
+    roots: &[&str],
+) -> Result<(), String> {
+    let hashes = yan_core::hash::hash_module(m).map_err(|e| e.to_string())?;
     yan_rt::tracewire::set_build(build(edition, &hashes, roots));
+    Ok(())
 }

@@ -51,11 +51,8 @@ impl Lower<'_, '_, '_> {
                 self.err("E914", span, msg);
                 return Ok(Some(err));
             }
-            Err(NoLayout::Limit) => return crate::stage0::expansion_limit("layout analysis"),
-            Err(NoLayout::InlineCycle) => {
-                return unsupported(crate::unsupported_message(&format!(
-                    "inline recursive layout for `{text}`"
-                )));
+            Err(NoLayout::Resource) => {
+                return unsupported("fixed layout exceeds the compiler's resource limits");
             }
             Err(NoLayout::None) => {
                 self.err(

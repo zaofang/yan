@@ -14,19 +14,25 @@ use yan_yag::decode::{Decoder, Fenced, Vocab};
 
 fn main() {
     let (strict, loose) = (Decoder::new(true), Decoder::new(false));
-    let ascii = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
-    let mut vocab = Vocab::new(Vec::new());
+    let ascii = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect())
+        .expect("ASCII vocabulary");
+    let mut vocab = Vocab::new(Vec::new()).expect("empty vocabulary");
     let mut reply = Fenced::new(strict.start());
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let req: Value = serde_json::from_str(&line.expect("stdin")).expect("a JSON request");
         let ids =
             |mask: Vec<bool>| -> Vec<usize> { (0..mask.len()).filter(|i| mask[*i]).collect() };
-        let res = match req["op"].as_str() {
+        let mut res = match req["op"].as_str() {
             Some("vocab") => {
                 let entries = req["bytes"].as_array().expect("bytes");
-                vocab = Vocab::new(entries.iter().map(hex).collect());
-                json!({"size": vocab.entries().len()})
+                match Vocab::new(entries.iter().map(hex).collect()) {
+                    Ok(next) => {
+                        vocab = next;
+                        json!({"size": vocab.entries().len()})
+                    }
+                    Err(e) => json!({"error": e.to_string()}),
+                }
             }
             Some("start") => {
                 let d = if req["strict"] == false {
@@ -52,6 +58,9 @@ fn main() {
             }
             _ => json!({"error": "unknown op"}),
         };
+        if let Some(limit) = reply.limit() {
+            res["error"] = json!(format!("decoder resource limit: {limit:?}"));
+        }
         writeln!(out, "{res}").expect("stdout");
         out.flush().expect("stdout");
     }

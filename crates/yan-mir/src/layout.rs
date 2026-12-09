@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use yan_core::ast::Type;
 use yan_core::budget::Work;
-use yan_core::facts::{self, Base, Body, Class, Decls, Repr};
+use yan_core::facts::{self, Base, Body, Class, Decls, Repr, Traversal};
 use yan_core::target::Target;
 
 use crate::Ty;
@@ -53,9 +53,9 @@ fn place(start: u64, fields: &[Rc<Layout>]) -> Result<(Vec<u64>, u64), NoLayout>
     let mut offsets = vec![0; fields.len()];
     let mut at = start;
     for i in order {
-        at = checked_round(at, fields[i].align)?;
+        at = checked_round_up(at, fields[i].align)?;
         offsets[i] = at;
-        at = at.checked_add(fields[i].size).ok_or(NoLayout::Limit)?;
+        at = at.checked_add(fields[i].size).ok_or(NoLayout::Resource)?;
     }
     Ok((offsets, at))
 }
@@ -64,7 +64,7 @@ fn aggregate(fields: &[Rc<Layout>]) -> Result<Layout, NoLayout> {
     let align = fields.iter().map(|f| f.align).max().unwrap_or(1);
     let (offsets, end) = place(0, fields)?;
     Ok(Layout {
-        size: checked_round(end, align)?,
+        size: checked_round_up(end, align)?,
         align,
         offsets,
         sum: None,
@@ -113,40 +113,42 @@ pub enum NoLayout {
     Default,
     /// A capability or `dyn` type.
     None,
-    /// The fields contain the same inline type with no indirection.
-    InlineCycle,
-    /// The layout analysis exceeded its work or representable size.
-    Limit,
+    /// Excessive, cancelled or cyclic layout computation, or an unrepresentable size.
+    Resource,
 }
 
 /// The layout `t` fixes on `target`, for a type of portable or target class.
 pub fn fixed(d: Decls, target: &Target, t: &Type) -> Result<Layout, NoLayout> {
-    let mut work = Work::new(65_536);
-    match facts::facts_checked(d, t, &mut work)
-        .ok_or(NoLayout::Limit)?
+    fixed_with(d, target, t, &|| false)
+}
+
+/// Compute a fixed layout, consulting the caller's cancellation signal during traversal.
+pub fn fixed_with(
+    d: Decls,
+    target: &Target,
+    t: &Type,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Layout, NoLayout> {
+    let mut traversal = Traversal::bounded(cancelled);
+    match facts::facts_with(d, t, &mut traversal)
+        .map_err(|_| NoLayout::Resource)?
         .class
     {
         Class::Default => Err(NoLayout::Default),
         Class::None => Err(NoLayout::None),
         Class::Portable | Class::Target => {
-            let mut fixed = Fixed {
+            let mut walk = Fixed {
                 d,
                 target,
-                work,
-                active: HashSet::new(),
-                memo: HashMap::new(),
+                traversal: &mut traversal,
+                cache: HashMap::new(),
+                open: HashSet::new(),
             };
-            fixed.ty(t).map(|l| (*l).clone())
+            let result = walk.of(t, 0)?;
+            drop(walk);
+            Ok(Rc::unwrap_or_clone(result))
         }
     }
-}
-
-struct Fixed<'d> {
-    d: Decls<'d>,
-    target: &'d Target,
-    work: Work,
-    active: HashSet<String>,
-    memo: HashMap<String, Rc<Layout>>,
 }
 
 fn unsigned(bits: u32) -> Layout {
@@ -154,109 +156,103 @@ fn unsigned(bits: u32) -> Layout {
     plain(size, align)
 }
 
-impl Fixed<'_> {
-    fn ty(&mut self, t: &Type) -> Result<Rc<Layout>, NoLayout> {
-        if !self.work.charge(1) || self.active.len() >= 256 {
-            return Err(NoLayout::Limit);
+struct Fixed<'a, 'b, 'c> {
+    d: Decls<'a>,
+    target: &'a Target,
+    traversal: &'b mut Traversal<'c>,
+    cache: HashMap<Type, Rc<Layout>>,
+    open: HashSet<Type>,
+}
+
+impl Fixed<'_, '_, '_> {
+    fn of(&mut self, t: &Type, depth: usize) -> Result<Rc<Layout>, NoLayout> {
+        self.traversal
+            .key(t, depth)
+            .map_err(|_| NoLayout::Resource)?;
+        if let Some(result) = self.cache.get(t) {
+            return Ok(result.clone());
         }
+        if !self.open.insert(t.clone()) {
+            return Err(NoLayout::Resource);
+        }
+        let layout = self.uncached(t, depth);
+        self.open.remove(t);
+        let layout = Rc::new(layout?);
+        self.cache.insert(t.clone(), layout.clone());
+        Ok(layout)
+    }
+
+    fn uncached(&mut self, t: &Type, depth: usize) -> Result<Layout, NoLayout> {
         let n = match t {
             Type::Named(n) => n,
-            Type::Refined { ty, .. } => return self.ty(ty),
-            _ => return Err(NoLayout::Default),
+            Type::Refined { ty, .. } => return Ok(Rc::unwrap_or_clone(self.of(ty, depth + 1)?)),
+            _ => unreachable!("a fixed class is a named type"),
         };
-        if let Some(decl) = (self.d)(&n.path.join(".")) {
-            let key = yan_core::type_text(t);
-            if let Some(l) = self.memo.get(&key) {
-                return Ok(Rc::clone(l));
-            }
-            if !self.active.insert(key.clone()) {
-                return Err(NoLayout::InlineCycle);
-            }
-            let l = self.declared(decl.repr, decl.at(&n.args))?;
-            self.active.remove(&key);
-            let l = Rc::new(l);
-            self.memo.insert(key, Rc::clone(&l));
-            return Ok(l);
+        let name = n.path.join(".");
+        if let Some(decl) = (self.d)(&name) {
+            return self.declared(decl.repr, decl.at(&n.args), depth);
         }
         let last = n.path.last().map(String::as_str).unwrap_or_default();
         if let Some((size, align)) = facts::scalar(last) {
-            return Ok(plain(size, align).into());
+            return Ok(plain(size, align));
         }
         // `Addr`, `Ptr`, `Owned`, and the `Option` of a pointer, which uses null (12.4).
         let p = plain(
             self.target.pointer_size.into(),
             self.target.pointer_align.into(),
         );
-        Ok(Rc::new(match last {
+        Ok(match last {
             "Option" => Layout {
                 sum: Some(SumLayout::Niche),
                 ..p
             },
             _ => p,
-        }))
-    }
-}
-
-/// Places `fields` in declaration order after `start`, each aligned to at most `packed`; returns
-/// their offsets, the end of the last, and the greatest alignment used.
-fn in_order(
-    start: u64,
-    fields: &[Rc<Layout>],
-    packed: Option<u64>,
-) -> Result<(Vec<u64>, u64, u64), NoLayout> {
-    let (mut at, mut align, mut offsets) = (start, 1, Vec::new());
-    for f in fields {
-        let a = packed.map_or(f.align, |p| f.align.min(p));
-        at = checked_round(at, a)?;
-        offsets.push(at);
-        at = at.checked_add(f.size).ok_or(NoLayout::Limit)?;
-        align = align.max(a);
-    }
-    Ok((offsets, at, align))
-}
-
-fn checked_round(n: u64, a: u64) -> Result<u64, NoLayout> {
-    n.div_ceil(a).checked_mul(a).ok_or(NoLayout::Limit)
-}
-
-impl Fixed<'_> {
-    fn fields(&mut self, fs: &[(String, Type)]) -> Result<Vec<Rc<Layout>>, NoLayout> {
-        if !self.work.charge(fs.len()) {
-            return Err(NoLayout::Limit);
-        }
-        fs.iter().map(|(_, t)| self.ty(t)).collect()
+        })
     }
 
-    fn declared(&mut self, repr: Option<Repr>, body: Body) -> Result<Layout, NoLayout> {
+    fn fields(
+        &mut self,
+        fields: &[(String, Type)],
+        depth: usize,
+    ) -> Result<Vec<Rc<Layout>>, NoLayout> {
+        fields.iter().map(|(_, ty)| self.of(ty, depth)).collect()
+    }
+
+    fn declared(
+        &mut self,
+        repr: Option<Repr>,
+        body: Body,
+        depth: usize,
+    ) -> Result<Layout, NoLayout> {
         let Some(r) = repr else {
             let Body::Newtype(t) = body else {
                 unreachable!("a type with no `@layout` has default layout")
             };
-            return self.ty(&t).map(|l| (*l).clone());
+            return Ok(Rc::unwrap_or_clone(self.of(&t, depth + 1)?));
         };
-        Ok(match (r.base, body) {
-            (Base::Bits(n), _) => unsigned(n),
+        match (r.base, body) {
+            (Base::Bits(n), _) => Ok(unsigned(n)),
             (Base::Transparent, Body::Record(fs)) => {
-                let ls = self.fields(&fs)?;
+                let ls = self.fields(&fs, depth + 1)?;
                 let one = ls
                     .iter()
                     .find(|l| l.size > 0)
                     .map(|l| (**l).clone())
                     .unwrap_or(plain(0, 1));
-                Layout {
+                Ok(Layout {
                     offsets: vec![0; ls.len()],
                     ..one
-                }
+                })
             }
             (_, Body::Record(fs)) => {
-                let (offsets, end, a) = in_order(0, &self.fields(&fs)?, r.packed)?;
+                let (offsets, end, a) = in_order(0, &self.fields(&fs, depth + 1)?, r.packed)?;
                 let align = a.max(r.align.unwrap_or(1));
-                Layout {
-                    size: checked_round(end, align)?,
+                Ok(Layout {
+                    size: checked_round_up(end, align)?,
                     align,
                     offsets,
                     sum: None,
-                }
+                })
             }
             (base, Body::Sum(vs)) => {
                 let tag = match base {
@@ -269,22 +265,17 @@ impl Fixed<'_> {
                     }),
                 };
                 let tag_align = r.packed.map_or(tag.align, |p| tag.align.min(p));
-                if !self.work.charge(vs.len()) {
-                    return Err(NoLayout::Limit);
-                }
                 let placed: Vec<_> = vs
                     .iter()
-                    .map(|(_, fs)| in_order(0, &self.fields(fs)?, r.packed))
-                    .collect::<Result<_, NoLayout>>()?;
+                    .map(|(_, fs)| in_order(0, &self.fields(fs, depth + 1)?, r.packed))
+                    .collect::<Result<_, _>>()?;
                 let union_align = placed.iter().map(|p| p.2).max().unwrap_or(1);
                 let union_size = placed.iter().map(|p| p.1).max().unwrap_or(0);
-                let start = checked_round(tag.size, union_align)?;
+                let start = checked_round_up(tag.size, union_align)?;
                 let align = tag_align.max(union_align).max(r.align.unwrap_or(1));
-                Layout {
-                    size: checked_round(
-                        start.checked_add(union_size).ok_or(NoLayout::Limit)?,
-                        align,
-                    )?,
+                let end = start.checked_add(union_size).ok_or(NoLayout::Resource)?;
+                Ok(Layout {
+                    size: checked_round_up(end, align)?,
                     align,
                     offsets: Vec::new(),
                     sum: Some(SumLayout::Tagged {
@@ -294,12 +285,35 @@ impl Fixed<'_> {
                             .map(|(o, _, _)| o.into_iter().map(|o| o + start).collect())
                             .collect(),
                     }),
-                }
+                })
             }
-            (_, Body::Newtype(t)) => return self.ty(&t).map(|l| (*l).clone()),
+            (_, Body::Newtype(t)) => Ok(Rc::unwrap_or_clone(self.of(&t, depth + 1)?)),
             (_, Body::Capability { .. }) => unreachable!("a capability has no layout"),
-        })
+        }
     }
+}
+
+fn checked_round_up(n: u64, align: u64) -> Result<u64, NoLayout> {
+    n.div_ceil(align)
+        .checked_mul(align)
+        .ok_or(NoLayout::Resource)
+}
+
+/// Places fixed fields in declaration order, rejecting a size that does not fit in u64.
+fn in_order(
+    start: u64,
+    fields: &[Rc<Layout>],
+    packed: Option<u64>,
+) -> Result<(Vec<u64>, u64, u64), NoLayout> {
+    let (mut at, mut align, mut offsets) = (start, 1, Vec::new());
+    for f in fields {
+        let a = packed.map_or(f.align, |p| f.align.min(p));
+        at = checked_round_up(at, a)?;
+        offsets.push(at);
+        at = at.checked_add(f.size).ok_or(NoLayout::Resource)?;
+        align = align.max(a);
+    }
+    Ok((offsets, at, align))
 }
 
 pub fn layout(s: &Shape) -> Layout {
@@ -324,7 +338,7 @@ struct DefaultLayout<'a> {
 impl DefaultLayout<'_> {
     fn ty(&mut self, s: &Shape) -> Result<Rc<Layout>, NoLayout> {
         if !self.work.charge(1) {
-            return Err(NoLayout::Limit);
+            return Err(NoLayout::Resource);
         }
         Ok(Rc::new(match s {
             Shape::Scalar(t) => {
@@ -389,7 +403,7 @@ impl DefaultLayout<'_> {
                 let mut align = tag_size;
                 let mut end = tag_size;
                 if !self.work.charge(vs.len()) {
-                    return Err(NoLayout::Limit);
+                    return Err(NoLayout::Resource);
                 }
                 let mut variants = Vec::new();
                 for (_, fs) in vs {
@@ -403,7 +417,7 @@ impl DefaultLayout<'_> {
                     variants.push(offsets);
                 }
                 Layout {
-                    size: checked_round(end, align)?,
+                    size: checked_round_up(end, align)?,
                     align,
                     offsets: Vec::new(),
                     sum: Some(SumLayout::Tagged { tag_size, variants }),
@@ -664,10 +678,80 @@ mod fixed_tests {
 #[cfg(test)]
 mod layout_budget_tests {
     use super::*;
-    use yan_core::ast::{Named, TArg};
+    use std::cell::Cell;
+    use yan_core::ast::{Kind, Named, TArg, TParam};
     use yan_core::facts::Decl;
 
-    fn named(name: &str, args: Vec<TArg>) -> Type {
+    fn named(name: String) -> Type {
+        Type::Named(Named {
+            path: vec![name],
+            args: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn shared_declaration_graph_is_walked_once_per_pass() {
+        let visits = Cell::new(0);
+        let decl = |name: &str| {
+            let n: u32 = name.strip_prefix('R')?.parse().ok()?;
+            visits.set(visits.get() + 1);
+            let field = if n == 0 {
+                "u8".into()
+            } else {
+                format!("R{}", n - 1)
+            };
+            Some(Decl {
+                params: Vec::new(),
+                repr: Some(Repr {
+                    base: Base::Ordered { tag: None },
+                    packed: None,
+                    align: None,
+                }),
+                body: Body::Record(vec![
+                    ("a".into(), named(field.clone())),
+                    ("b".into(), named(field)),
+                ]),
+            })
+        };
+        let ty = named("R16".into());
+        let layout = fixed(&decl, Target::host(), &ty).unwrap();
+        assert_eq!(layout.size, 1 << 17);
+        assert_eq!(layout.offsets, [0, 1 << 16]);
+        assert_eq!(visits.get(), 34);
+        assert_eq!(
+            fixed_with(&decl, Target::host(), &ty, &|| true),
+            Err(NoLayout::Resource)
+        );
+        assert_eq!(
+            fixed(&decl, Target::host(), &named("R128".into())),
+            Err(NoLayout::Resource)
+        );
+    }
+    #[test]
+    fn repeated_generic_name_is_not_an_instantiation_cycle() {
+        let decl = |name: &str| {
+            (name == "Wrap").then(|| Decl {
+                params: vec![TParam {
+                    comptime: false,
+                    name: "T".into(),
+                    kind: Kind::Type,
+                    bounds: Vec::new(),
+                }],
+                repr: None,
+                body: Body::Newtype(named("T".into())),
+            })
+        };
+        let wrap = |arg| {
+            Type::Named(Named {
+                path: vec!["Wrap".into()],
+                args: vec![TArg::Type(arg)],
+            })
+        };
+        let ty = wrap(wrap(named("u32".into())));
+        assert_eq!(fixed(&decl, Target::host(), &ty), Ok(plain(4, 4)));
+    }
+
+    fn named_args(name: &str, args: Vec<TArg>) -> Type {
         Type::Named(Named {
             path: vec![name.into()],
             args,
@@ -695,43 +779,22 @@ mod layout_budget_tests {
     #[test]
     fn inline_cycle_is_rejected_but_pointer_cycle_terminates() {
         let d = |name: &str| match name {
-            "Inline" => Some(rec(vec![named("Inline", vec![])])),
-            "Indirect" => Some(rec(vec![named(
+            "Inline" => Some(rec(vec![named_args("Inline", vec![])])),
+            "Indirect" => Some(rec(vec![named_args(
                 "Ptr",
-                vec![TArg::Type(named("Indirect", vec![]))],
+                vec![TArg::Type(named_args("Indirect", vec![]))],
             )])),
             _ => None,
         };
         assert_eq!(
-            fixed(&d, Target::host(), &named("Inline", vec![])),
-            Err(NoLayout::InlineCycle)
+            fixed(&d, Target::host(), &named_args("Inline", vec![])),
+            Err(NoLayout::Resource)
         );
         assert_eq!(
-            fixed(&d, Target::host(), &named("Indirect", vec![]))
+            fixed(&d, Target::host(), &named_args("Indirect", vec![]))
                 .unwrap()
                 .size,
             u64::from(Target::host().pointer_size)
         );
-    }
-
-    #[test]
-    fn shared_field_layouts_are_memoized() {
-        let calls = std::cell::Cell::new(0);
-        let d = |name: &str| {
-            calls.set(calls.get() + 1);
-            let layer: u32 = name.strip_prefix('R')?.parse().ok()?;
-            if layer == 0 {
-                Some(rec(vec![named("u8", vec![])]))
-            } else {
-                Some(rec(vec![named(&format!("R{}", layer - 1), vec![]); 2]))
-            }
-        };
-        assert_eq!(
-            fixed(&d, Target::host(), &named("R12", vec![]))
-                .unwrap()
-                .size,
-            4096
-        );
-        assert!(calls.get() < 100);
     }
 }

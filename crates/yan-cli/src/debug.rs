@@ -42,7 +42,7 @@ fn record_with_limits(t: &Target, limits: Option<yan_interp::Limits>) -> Result<
             .join("\n"),
         Err(msg) => msg,
     })?;
-    crate::tracebuild::set(edition, module, &[t.test.as_deref().unwrap_or("main")]);
+    crate::tracebuild::set(edition, module, &[t.test.as_deref().unwrap_or("main")])?;
     let name = t.file.display().to_string();
     if let Ok(m) = yan_opt::optimize(&name, module)
         && let Ok(p) = yan_mir::lower(&m)

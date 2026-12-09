@@ -948,6 +948,7 @@ mod tests {
         };
         let (y, _) = elaborate("t.yn", src, &h, opts).expect("supported");
         let mut out: Vec<_> = yan_core::hash::hash_module(&y)
+            .unwrap()
             .into_iter()
             .map(|h| (h.key, h.salted.to_string()))
             .collect();

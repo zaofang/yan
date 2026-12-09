@@ -806,28 +806,30 @@ fn unsupported(
 
 /// The item hashes (3.6) of a module that elaborates.
 #[salsa::tracked(returns(ref))]
-pub fn hashes(db: &dyn Db, file: SourceFile) -> Option<Vec<Hashed>> {
+pub fn hashes(db: &dyn Db, file: SourceFile) -> Result<Option<Vec<Hashed>>, String> {
     match load(db, file) {
-        Ok(Loaded::Ready(m, _, _)) => Some(yan_core::hash::hash_module(m)),
-        _ => None,
+        Ok(Loaded::Ready(m, _, _)) => yan_core::hash::hash_module(m)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        _ => Ok(None),
     }
 }
 
 /// The module's items, in item order. Each is keyed by its salted hash (3.6) when the module
 /// elaborates, and otherwise, while it has errors, by the BLAKE3 hash of its written text.
 #[salsa::tracked(returns(ref))]
-pub fn items<'db>(db: &'db dyn Db, file: SourceFile) -> Vec<Item<'db>> {
-    if let Some(hs) = hashes(db, file) {
-        return hs
+pub fn items<'db>(db: &'db dyn Db, file: SourceFile) -> Result<Vec<Item<'db>>, String> {
+    if let Some(hs) = hashes(db, file).as_ref().map_err(Clone::clone)? {
+        return Ok(hs
             .iter()
             .map(|h| Item::new(db, file, h.key.clone(), h.salted.to_string()))
-            .collect();
+            .collect());
     }
     let Ok(Front::Hir(m, _)) = front(db, file) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let lines: Vec<&str> = file.text(db).lines().collect();
-    m.items
+    Ok(m.items
         .iter()
         .map(|it| {
             let from = (it.span.line as usize).saturating_sub(1).min(lines.len());
@@ -836,7 +838,7 @@ pub fn items<'db>(db: &'db dyn Db, file: SourceFile) -> Vec<Item<'db>> {
             let hash = format!("b3:{}", blake3::hash(text.as_bytes()).to_hex());
             Item::new(db, file, it.kind.name().to_owned(), hash)
         })
-        .collect()
+        .collect())
 }
 
 /// The diagnostics reported in one item.
@@ -862,6 +864,8 @@ mod tests {
         let mut db = Database::new(false, false);
         let file = db.file(Path::new("m.yag"), SRC);
         let before: Vec<_> = items(&db, file)
+            .as_ref()
+            .unwrap()
             .iter()
             .map(|i| i.hash(&db).clone())
             .collect();
@@ -869,6 +873,8 @@ mod tests {
         let edited = SRC.replace("f(1)", "f(2)");
         let file = db.file(Path::new("m.yag"), &edited);
         let after: Vec<_> = items(&db, file)
+            .as_ref()
+            .unwrap()
             .iter()
             .map(|i| i.hash(&db).clone())
             .collect();
@@ -884,7 +890,7 @@ mod tests {
         let file = db.file(Path::new("m.yag"), &SRC.replace("f(1)", "f(\"a\")"));
         let d = diagnostics(&db, file).as_ref().unwrap();
         assert!(d.iter().any(|d| d.item == "g"), "{d:?}");
-        let g = items(&db, file)[1];
+        let g = items(&db, file).as_ref().unwrap()[1];
         assert_eq!(item_diagnostics(&db, g).len(), d.len());
     }
 

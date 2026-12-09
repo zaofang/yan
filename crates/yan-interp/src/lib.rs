@@ -453,7 +453,8 @@ fn stage0_here(
     if limits.heap == usize::MAX {
         limits.heap = Limits::stage0().heap;
     }
-    let program = compile::compile_for(m, written, Some(f));
+    let program =
+        compile::compile_for(m, written, Some(f)).map_err(|e| Stop::Unsupported(e.to_string()))?;
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };
@@ -1308,7 +1309,7 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let program = compile::compile(m);
+    let program = compile::compile(m).map_err(|e| Stop::Unsupported(e.to_string()))?;
     entry_in(m, program, f, out, limits, argv, spent, mode, exit)
 }
 

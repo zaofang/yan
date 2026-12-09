@@ -168,7 +168,9 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 .any(|k| matches!(k, y::Contract::Requires(_))),
             _ => false,
         })
-        .then(|| yan_core::hash::hash_module(m));
+        .then(|| yan_core::hash::hash_module(m))
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
     let mut consts = Vec::new();
     for (ix, i) in m.items.iter().enumerate() {

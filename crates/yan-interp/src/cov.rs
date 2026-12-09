@@ -427,8 +427,8 @@ fn resolve(codes: &[Rc<Code>], s: Option<&Session>) -> Coverage {
 }
 
 /// Every code `m` compiles to, with zero counts: what the tests of `m` could cover.
-pub fn baseline(m: &yan_core::ast::Module) -> Coverage {
-    resolve(&crate::compile::compile(m).codes, None)
+pub fn baseline(m: &yan_core::ast::Module) -> Result<Coverage, yan_core::hash::NestingLimit> {
+    Ok(resolve(&crate::compile::compile(m)?.codes, None))
 }
 
 /// Start collecting what test threads spawned from this thread cover, from empty.
@@ -602,7 +602,7 @@ mod tests {
         );
         // A run code merged with the program's baseline keeps its counts; an unrun one is there
         // with none.
-        c.merge(baseline(&m));
+        c.merge(baseline(&m).unwrap());
         assert_eq!(code(&c, "clamp").calls, 6);
         let unused = code(&c, "unused");
         assert_eq!((unused.calls, unused.ops[0].ran), (0, 0));

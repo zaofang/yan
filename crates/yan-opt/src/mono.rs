@@ -58,7 +58,7 @@ fn mono_with_budget(
     m: &Module,
     budget: crate::budget::Instances,
 ) -> Result<Module, Error> {
-    let hashes = hash::hash_module(m);
+    let hashes = hash::hash_module(m).map_err(|e| Error::Unsupported(e.to_string()))?;
     let generic: HashMap<String, usize> = m
         .items
         .iter()
@@ -284,7 +284,7 @@ fn closure_bind(spec: &Spec, span: Span) -> Stmt {
 
 /// The closure's identity: the content hash of a function that only binds it over its captures,
 /// as a decimal so that it reads as an instance argument.
-fn spec_id(m: &Module, callee: &FnDef, spec: &Spec, span: Span) -> String {
+fn spec_id(m: &Module, callee: &FnDef, spec: &Spec, span: Span) -> Result<String, Error> {
     let mut def = FnDef {
         tparams: Vec::new(),
         params: spec
@@ -313,10 +313,13 @@ fn spec_id(m: &Module, callee: &FnDef, spec: &Spec, span: Span) -> String {
         path: m.path.clone(),
         items: vec![item],
     };
-    let hex = hash::hash_module(&probe)[0].identity.group.to_hex();
-    u64::from_str_radix(&hex[..16], 16)
+    let hex = hash::hash_module(&probe).map_err(|e| Error::Unsupported(e.to_string()))?[0]
+        .identity
+        .group
+        .to_hex();
+    Ok(u64::from_str_radix(&hex[..16], 16)
         .expect("hex digits")
-        .to_string()
+        .to_string())
 }
 
 struct Mono<'a> {
@@ -600,7 +603,13 @@ impl<'a> Walk<'a> {
                         closure: closure.clone(),
                         caps: caps.clone(),
                     };
-                    values.push(TArg::Nat(spec_id(self.m, callee, &spec, c.span)));
+                    match spec_id(self.m, callee, &spec, c.span) {
+                        Ok(id) => values.push(TArg::Nat(id)),
+                        Err(e) => {
+                            self.err.get_or_insert(e);
+                            return;
+                        }
+                    }
                     cap_args.extend(spec.caps.iter().map(|(cap, _)| {
                         Arg::Value(Conv::Let, Atom::Name(cap.clone(), *span), *span)
                     }));
