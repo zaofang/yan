@@ -310,6 +310,7 @@ pub fn fuzz_prop(
             fuzz.execs += 1;
             let ran = u32::try_from(fuzz.execs).unwrap_or(u32::MAX);
             match o {
+                Outcome::Limit(l) => return Some(Prop::limited(l, ran)),
                 Outcome::Fail(kind) => return Some(runner.minimize(out, &kind, drawn, ran)),
                 Outcome::Unsupported(what) => return Some(Prop::unsupported(what, ran)),
                 Outcome::Pass | Outcome::Discard if new => {

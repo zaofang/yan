@@ -84,7 +84,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                         ("epoch".into(), Value::Int(crate::time::mono_now(it))),
                     ],
                 };
-                it.sim = Some(sim.clone());
+                it.sim = Some(std::rc::Rc::new(crate::simfault::Faults::of(&sim, it)?));
                 it.seq.clear();
                 Ok(sim)
             }
@@ -122,7 +122,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let c = it.chans.len() - 1;
             it.monitors.push((id, c, owner));
             deliver(it, id);
-            crate::simfault::sweep(it);
+            crate::simfault::sweep(it)?;
             Ok(crate::sync::end("Receiver", c))
         }),
     ),
@@ -143,7 +143,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let me = vm.task_path.clone();
             let from = current(&vm.it, &me);
             let to = vm.it.actors[crate::sync::chan(&a[0])].home;
-            crate::simfault::request(&mut vm.it, &me, from, to);
+            crate::simfault::request(&mut vm.it, &me, from, to)?;
             Ok(a[0].clone())
         }),
     ),
@@ -153,7 +153,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Vm(|vm: &mut Vm, _, a| {
             let me = vm.task_path.clone();
             let outcome = std::mem::take(&mut a[0]);
-            Ok(crate::simfault::reply(&mut vm.it, &me, outcome))
+            crate::simfault::reply(&mut vm.it, &me, outcome)
         }),
     ),
     // An argument that cannot be encoded fails the call `SchemaMismatch` before the handler runs.
@@ -206,7 +206,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let me = vm.task_path.clone();
             let from = current(&vm.it, &me);
             let to = vm.it.actors[crate::sync::chan(&a[0])].home;
-            crate::simfault::request_send(&mut vm.it, &me, from, to);
+            crate::simfault::request_send(&mut vm.it, &me, from, to)?;
             Ok(Value::Unit)
         }),
     ),
