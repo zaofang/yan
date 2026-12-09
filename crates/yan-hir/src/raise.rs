@@ -1892,17 +1892,6 @@ fn kind_name(k: &y::StmtKind) -> &'static str {
     }
 }
 
-/// A pattern with a backslash is written raw.
-fn raw_if_backslash(x: &mut Expr) {
-    if let ExprKind::Lit(Lit::Str { prefix, value }) = &mut x.kind
-        && value.contains('\\')
-        && !value.ends_with('\\')
-        && !value.contains(['"', '\n', '\r'])
-    {
-        *prefix = "r".into();
-    }
-}
-
 fn call(f: Expr, args: Vec<Arg>) -> Expr {
     e(ExprKind::Call(Box::new(f), args))
 }
