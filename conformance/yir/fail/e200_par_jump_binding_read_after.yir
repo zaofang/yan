@@ -1,0 +1,29 @@
+-- spec: 3.5, 4.5
+-- note: a `par` whose branch can jump to an outer join point exports nothing, so its branch's view is out of scope after it; reading it there after its source was assigned read freed memory in native code (#3148)
+-- expect: E200 at 27:22
+
+module conf.e200_par_jump_binding_read_after
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let c: bool = ge_i64(let 0, let 1)
+    jp k() {
+        ret ()
+    }
+    par {
+        { let v: StrView = std.text.view(let y)
+          if c { jump k() } }
+    }
+    y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+    let q: Str = std.text.concat(let h, let "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY")
+    std.io.print(cap io, let q)
+    show(cap io, let v)
+    ret ()
+}
