@@ -126,3 +126,27 @@ def test_rewrite_targets_refuse_symlink_components(tmp_path, monkeypatch) -> Non
     with pytest.raises(ValueError):
         rows.rewrite_target(elsewhere / "manifest.json")
     assert rows.rewrite_target(checkout / "regular") == checkout / "regular"
+
+
+def test_refused_manifest_leaves_row_mapping_retryable(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from tools import rows
+
+    spec = tmp_path / "spec"
+    spec.mkdir()
+    cases = tmp_path / "conformance"
+    cases.mkdir()
+    registry = spec / "rows.toml"
+    case = cases / "case.yag"
+    for path in (registry, case, tmp_path / "SPEC_QUESTIONS.md"):
+        path.write_text("R12")
+    (cases / "manifest.json").symlink_to(tmp_path / "absent")
+    for key, value in dict(
+        ROOT=tmp_path, SPEC=spec, APPENDIX=spec / "a.md", REGISTRY=registry
+    ).items():
+        monkeypatch.setattr(rows, key, value)
+    monkeypatch.setattr(rows, "new_case_files", lambda _: [case])
+    with pytest.raises(ValueError, match="symlink"):
+        rows.apply_renumbering({"R12": "R13"}, "main")
+    assert registry.read_text() == case.read_text() == "R12"

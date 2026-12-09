@@ -98,6 +98,8 @@ pub struct Settings {
     /// `--level prove` (8.5).
     #[returns(copy)]
     pub prove: bool,
+    #[returns(ref)]
+    pub served_root: Option<PathBuf>,
 }
 
 /// An item of a module, keyed by its file, its name and its salted hash (3.6): an edited item
@@ -122,7 +124,6 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
-    served_root: Option<PathBuf>,
 }
 
 #[salsa::db]
@@ -144,6 +145,7 @@ impl Database {
             yan_elab::Analysis::Batch,
             false,
             false,
+            None,
         );
         PackageGraph::new(&db, Vec::new());
         FileIndex::new(&db, HashMap::new(), HashMap::new());
@@ -159,7 +161,10 @@ impl Database {
 
     /// Configure a fresh database to read source only beneath the served root.
     pub fn confined(mut self, root: &Path) -> Self {
-        self.served_root = Some(root.to_owned());
+        use salsa::Setter;
+        Settings::get(&self)
+            .set_served_root(&mut self)
+            .to(Some(root.to_owned()));
         self
     }
 
@@ -220,7 +225,7 @@ impl Database {
         if !self.probed.insert(dir) {
             return;
         }
-        let found = graph::build(path, self.served_root.as_deref());
+        let found = graph::build(path, Settings::get(self).served_root(self).as_deref());
         let graph = PackageGraph::get(self);
         let mut packages = graph.packages(self).clone();
         let before = packages.len();
@@ -244,7 +249,7 @@ impl Database {
             graph.set_packages(self).to(packages);
             for f in fresh {
                 if let Err(e) = self.open(&f)
-                    && self.served_root.is_some()
+                    && Settings::get(self).served_root(self).is_some()
                 {
                     // Keep the refusal with the input so checking an importing module
                     // can report why its sibling could not be loaded.
@@ -264,7 +269,7 @@ impl Database {
 
     /// The file at `path`, read from disk.
     pub fn open(&mut self, path: &Path) -> Result<SourceFile, String> {
-        let text = match &self.served_root {
+        let text = match Settings::get(self).served_root(self) {
             Some(root) => yan_rt::beneath::read_source(root, path)?,
             None => {
                 std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
@@ -542,7 +547,10 @@ fn elaborate(
                         index,
                         m,
                         sf,
-                        pkg.map_or_else(|| lone_sub_item_lint(path), |p| p.sub_item_lint),
+                        match pkg {
+                            Some(p) => p.sub_item_lint,
+                            None => lone_sub_item_lint(path, settings.served_root(db).as_deref())?,
+                        },
                     ));
                 }
                 if stop {
@@ -709,17 +717,34 @@ fn visible_modules(packages: &[Package], pkg: &Package, path: &Path) -> Vec<(Str
 
 /// W861 for a script outside any package: the nearest `yan.toml` above it (R848). Kept as a
 /// directory walk because the `yan.toml` of a lone script belongs to no package in the graph.
-fn lone_sub_item_lint(path: &Path) -> bool {
+fn lone_sub_item_lint(path: &Path, served: Option<&Path>) -> Result<bool, String> {
     let Some(dir) = path.parent() else {
-        return false;
+        return Ok(false);
     };
-    dir.ancestors()
-        .map(|d| d.join("yan.toml"))
-        .find(|p| p.is_file())
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|t| t.parse::<toml::Table>().ok())
-        .and_then(|t| t.get("lint")?.get("missing-sub-item-docs")?.as_bool())
-        .unwrap_or(false)
+    for dir in dir
+        .ancestors()
+        .take_while(|d| served.is_none_or(|root| d.starts_with(root)))
+    {
+        let config = dir.join("yan.toml");
+        let text = if let Some(root) = served {
+            let rel = config.strip_prefix(root).map_err(|e| e.to_string())?;
+            match yan_rt::beneath::read_file(root, rel) {
+                Ok(text) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(format!("{}: {e}", config.display())),
+            }
+        } else if config.is_file() {
+            std::fs::read_to_string(config).unwrap_or_default()
+        } else {
+            continue;
+        };
+        return Ok(text
+            .parse::<toml::Table>()
+            .ok()
+            .and_then(|t| t.get("lint")?.get("missing-sub-item-docs")?.as_bool())
+            .unwrap_or(false));
+    }
+    Ok(false)
 }
 
 /// The edition (20.4) `file` is written in: its package's, else the one a script-form manifest in
@@ -1086,6 +1111,31 @@ mod selftest {
         assert!(!codes("t.yag", src).contains(&"W832".to_owned()));
         let wrong = src.replace("        io, log", "        io");
         assert_eq!(codes("t.yag", &wrong), ["W832"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn standalone_lint_stops_at_served_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("served");
+        std::fs::create_dir(&root).unwrap();
+        let config = "[lint]\nmissing-sub-item-docs = true\n";
+        std::fs::write(temp.path().join("yan.toml"), config).unwrap();
+        let lint = || {
+            let mut db = Database::new(false, false).confined(&root);
+            let f = db.file(
+                &root.join("m.yag"),
+                "pub def f(x: int) -> int:\n    \"\"\"Does f.\"\"\"\n    return x\n",
+            );
+            diagnostics(&db, f)
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|d| d.code == "W861")
+        };
+        assert!(!lint());
+        std::fs::write(root.join("yan.toml"), config).unwrap();
+        assert!(lint());
     }
 
     #[test]
