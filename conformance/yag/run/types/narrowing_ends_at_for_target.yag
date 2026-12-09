@@ -1,0 +1,16 @@
+# spec: 14.1
+# rows: R285, R421
+# note: a `for` target named like a narrowed local is a new binding; the loop reads its own value, not the narrowed old one (#3170)
+# stdout:
+# 5
+
+def f(p: int | None) -> int:
+    out = p
+    if out is not None:
+        for out in [5]:
+            return out
+        return 9
+    return 0
+
+pub def main() uses io:
+    io.print(str(f(1)))
