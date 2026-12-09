@@ -533,7 +533,7 @@ fn spec_check(
     let (src, exs) = examples::augment(&file, text, true);
     let mut db = session_db(root, trusted);
     let f = db.file(path, &src);
-    let mut diags: Vec<Diagnostic> = examples::remap(yan_ide::diagnostics(&db, f)?, &exs)
+    let mut diags: Vec<Diagnostic> = examples::remap(&file, yan_ide::diagnostics(&db, f)?, &exs)
         .into_iter()
         .filter(|d| d.code != "H701")
         .collect();
@@ -544,7 +544,7 @@ fn spec_check(
     }
     let m = match yan_db::load(&db, f) {
         Ok(Loaded::Ready(m, _, _)) => m.clone(),
-        Ok(Loaded::Stopped(d)) => return Ok(examples::remap(d.clone(), &exs)),
+        Ok(Loaded::Stopped(d)) => return Ok(examples::remap(&file, d.clone(), &exs)),
         Err(msg) => return Err(msg.clone()),
     };
     let edition = crate::tracebuild::edition_of(&db, f);

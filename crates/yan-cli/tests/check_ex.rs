@@ -137,3 +137,46 @@ fn ex_quotes_never_hold_printed_spelling() {
     let e = diags.iter().find(|d| d["code"] == "E201").expect(&out);
     assert!(src.contains(e["quote"].as_str().unwrap()), "{out}");
 }
+
+/// A stopped import's error on a line that an appended `ex` function also takes stays in the
+/// import, in `yan test` as in `yan check` (#3218).
+#[test]
+fn a_stopped_imports_errors_stay_in_the_import() {
+    let dir = std::env::temp_dir().join(format!("yan-check-ex-{}-stopped", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("package.yag"),
+        "package: Package = Package(\n    name=\"@t/stopped\",\n    version=\"0.1.0\",\n    yan=\"1.x\",\n    platform=\"cli\",\n    capabilities=[\"io\"],\n    edition=\"next\",\n)\n",
+    )
+    .unwrap();
+    // `ex_of_f_1` is appended at lines 5 and 6 of main.yag, where bad.yag stops.
+    std::fs::write(
+        dir.join("src/main.yag"),
+        "pub def f(n: int) -> int:\n    ex f(1) == 1\n    return bad.g(n)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/bad.yag"),
+        "pub def g(n: int) -> int:\n    return n\n\n\ndef broken(:\n    return 0\n",
+    )
+    .unwrap();
+    let out = |args: &[&str]| {
+        let o = Command::new(common::yan())
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr)
+    };
+    let test = out(&["test", "--format", "line"]);
+    let check = out(&["check", "--format", "line"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    for text in [&test, &check] {
+        assert!(
+            heads(text).iter().all(|h| h == "E102 src/bad.yag:5:11"),
+            "{text}"
+        );
+        assert!(!heads(text).is_empty(), "{text}");
+        assert!(!text.contains("in `ex` of"), "{text}");
+    }
+}
