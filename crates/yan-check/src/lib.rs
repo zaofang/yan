@@ -436,6 +436,7 @@ struct Globals<'m> {
     ctors: own::Ctors,
     /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
     /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
+    extern_caps: HashMap<String, Named>,
     other_fns: HashSet<String>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
@@ -483,6 +484,7 @@ impl<'m> Globals<'m> {
             linear: HashSet::new(),
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
+            extern_caps: HashMap::new(),
             other_fns: HashSet::new(),
             traits: HashMap::new(),
             std_traits: HashSet::new(),
@@ -547,7 +549,16 @@ impl<'m> Globals<'m> {
                 // item 3): one record of which methods the module has.
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
-                        if let XItem::Fn { name, .. } = xi {
+                        if let XItem::Fn {
+                            name, uses_none, ..
+                        } = xi
+                        {
+                            if let Some(ty) =
+                                yan_core::facts::foreign_capability(&x.lib, *uses_none)
+                            {
+                                g.extern_caps.insert(name.clone(), ty.clone());
+                                g.extern_caps.insert(format!("{}.{name}", x.lib), ty);
+                            }
                             g.other_fns.insert(name.clone());
                             g.other_fns.insert(format!("{}.{name}", x.lib));
                         }
@@ -2400,6 +2411,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
+        if let Some(ty) = self.g.extern_caps.get(&name) {
+            self.cap_arg(c.args.first(), ty, c.span);
+        }
         if let Some(capability) =
             yan_std::registry::id(&name).and_then(|id| yan_std::registry::entry(id).capability)
         {

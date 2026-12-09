@@ -84,6 +84,8 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
 /// (#2504); the header holds each as the `int` with the same bits (`seed_word`).
 pub(crate) fn bound(handler: &Value) -> (&str, Option<u64>) {
     match handler {
+        Value::Net(k, _) => (k.name(), None),
+        Value::Seeded { seed, .. } => ("Seeded", Some(*seed)),
         Value::Cap(_) => ("live", None),
         Value::Data { name, fields } => (
             name.strip_prefix('#').unwrap_or(name),

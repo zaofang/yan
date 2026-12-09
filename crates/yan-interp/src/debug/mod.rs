@@ -287,3 +287,47 @@ pub fn record(
     };
     Ok(db)
 }
+
+#[cfg(test)]
+mod replay_authority_tests {
+    use super::*;
+
+    #[test]
+    fn trace_file_replay_refuses_even_a_pure_foreign_symbol() {
+        let src = "module t
+fn main() -> i64 {
+    ret 1
+}
+";
+        let parse = |s| yan_core::parse("t.yir", s).0.unwrap();
+        let record_run = |m: &_, trace| {
+            record(
+                m,
+                "main",
+                false,
+                vec![],
+                Run {
+                    trace,
+                    max_ops: MAX_OPS,
+                },
+            )
+            .unwrap()
+        };
+        let trace = record_run(&parse(src), None);
+        let src = r#"module t
+unsafe extern "C" lib sample {
+    safe fn ping() -> i64 uses none
+}
+fn main() -> i64 {
+    let x: i64 = ping()
+    ret x
+}
+"#;
+        let db = record_run(&parse(src), Some(trace.trace()));
+        assert!(
+            matches!(db.end(), End::Unsupported(m) if m.contains("during trace-file replay")),
+            "{:?}",
+            db.end()
+        );
+    }
+}

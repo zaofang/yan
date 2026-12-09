@@ -826,7 +826,7 @@ pub extern "C" fn yan_rt_hook_end(
             let sc = crate::wireslots::schemas(name(b as *const String));
             // SAFETY: the lowering passes a block of exactly the root type's slots.
             let w =
-                unsafe { std::slice::from_raw_parts(a as *const u64, crate::dynslots::width(&sc)) };
+                unsafe { crate::abi::codec_input(a as *const u64, crate::dynslots::width(&sc)) };
             // SAFETY: the slots hold a live value of the root type.
             let v = unsafe { crate::dynslots::read(&sc, w) };
             finish(h, capability, op, Slot::Dyn(v));
@@ -1089,9 +1089,19 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
 /// # Safety
 /// `into` has room for the root type's slots.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_hook_out_dyn(into: *mut u64, schema: *const String) {
+pub unsafe extern "C" fn yan_rt_hook_out_dyn(
+    into: *mut u64,
+    schema: *const String,
+    capacity: usize,
+) {
     let sc = crate::wireslots::schemas(name(schema));
+    if crate::dynslots::width(&sc) != capacity {
+        unsupported("a replay schema whose width differs from its destination");
+    }
     let slots = crate::dynslots::lay_out(&sc, out()).unwrap_or_else(bad);
+    if slots.len() != capacity {
+        unsupported("a replay result whose width differs from its destination");
+    }
     // SAFETY: the caller's contract.
     unsafe { crate::abi::store_slots(into, slots) };
 }

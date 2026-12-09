@@ -3,6 +3,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Intersect the active grant boundaries in the path passed to the inner handler.
+pub fn grant_prefix(active: Option<usize>, prepended: usize, granted: usize) -> usize {
+    active.map_or(granted, |n| n.saturating_add(prepended).min(granted))
+}
+
 /// Descriptor walks from `base` (`/` or `.`): the first `trusted` components are the grant root
 /// itself, followed as written; every one after them is opened from the previous directory's
 /// descriptor with `O_NOFOLLOW`, so no symlink is followed and no `..` is possible. Symlinks inside
@@ -191,6 +196,32 @@ pub fn read_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Stri
         .read_to_string(&mut text)
         .map_err(unix::errno)?;
     Ok(text)
+}
+
+/// Pin a child sandbox grant to an inode using the same no-follow boundary as a host read.
+#[cfg(target_os = "linux")]
+pub fn pin_grant(parts: &[&[u8]], trusted: usize) -> Result<std::os::fd::OwnedFd, String> {
+    let mut fd = unix::walk("/", &[], 0)?;
+    for (i, part) in parts.iter().enumerate() {
+        let flags = if i + 1 == parts.len() {
+            libc::O_PATH
+        } else {
+            libc::O_PATH | libc::O_DIRECTORY
+        };
+        fd = unix::step(&fd, part, flags, i < trusted)?;
+    }
+    // O_PATH|O_NOFOLLOW may pin the symlink itself. Inspect the pinned inode without
+    // reopening its pathname or requiring read permission on a write-only grant.
+    let file = std::fs::File::from(fd);
+    if file
+        .metadata()
+        .map_err(unix::errno)?
+        .file_type()
+        .is_symlink()
+    {
+        return Err(unix::denied());
+    }
+    Ok(file.into())
 }
 
 /// The entry names of the directory at `comps` under `base`, each as its bytes, unsorted and

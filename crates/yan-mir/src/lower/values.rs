@@ -965,6 +965,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 tys.insert(n.clone(), *t);
             }
         }
+        for n in yan_core::facts::cap_args(&c.body) {
+            if !self.caps.contains_key(&n) || caps.iter().any(|(name, _)| name == &n) {
+                continue;
+            }
+            if let Some(v) = self.names.get(&n) {
+                vals.extend(Self::ops(v));
+                caps.push((n, v.shape.clone()));
+            }
+        }
         let Shape::Fn(ps, ret) = want else {
             return unsupported("a closure of this type");
         };
@@ -986,7 +995,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ret: (**ret).clone(),
                 fails: c.fail.is_some(),
             });
-            m.todo.push(Todo::Closure(c, caps, tys));
+            m.todo.push(Todo::Closure(c, caps, tys, self.caps.clone()));
             id
         };
         if self.costing && !vals.is_empty() {

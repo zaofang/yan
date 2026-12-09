@@ -139,7 +139,7 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
                 };
                 let def = FnDef {
                     tparams: Vec::new(),
-                    path,
+                    path: impls.generated_path(path, i, &m),
                     ..f.clone()
                 };
                 let args = of_type
@@ -743,6 +743,26 @@ mod tests {
             .0
             .expect("optimized Yan Core parses");
         assert_eq!(yan_core::print(&again), text);
+    }
+
+    #[test]
+    fn generic_methods_keep_the_selected_trait() {
+        let src = "module t
+record Tag { n: i64 }
+trait A { fn get[T: Type](let self: Self, let x: T) -> i64 }
+trait B { fn get[T: Type](let self: Self, let x: T) -> i64 }
+impl A for Tag { fn get[T: Type](let self: Tag, let x: T) -> i64 { ret 1 } }
+impl B for Tag { fn get[T: Type](let self: Tag, let x: T) -> i64 { ret 2 } }
+fn main() -> i64 {
+    let t: Tag = Tag { n: 0 }
+    let a: i64 = A.get[i64](let t, let 0)
+    let b: i64 = B.get[i64](let t, let 0)
+    ret b
+}
+";
+        let text = yan_core::print(&opt(src).unwrap());
+        assert!(text.contains("inst fn Tag.A.get[i64]"));
+        assert!(text.contains("inst fn Tag.B.get[i64]"));
     }
 
     #[test]

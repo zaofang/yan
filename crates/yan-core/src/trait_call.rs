@@ -50,6 +50,11 @@ impl Traits {
         (!tr.is_empty() && self.contains(&tr.join("."))).then_some(m)
     }
 
+    /// The declaring trait selected by a qualified call through a bound.
+    pub fn qualifier<'p>(&self, path: &'p [Name]) -> Option<&'p [Name]> {
+        self.method(path).map(|_| &path[..path.len() - 1])
+    }
+
     /// The name a call of `path` dispatches on the type of its first argument by, where it does:
     /// a bare name (`same`, which may also name a function of the module), or a name through a
     /// trait ([`Self::method`]).
@@ -58,6 +63,14 @@ impl Traits {
             [m] => Some(m),
             _ => self.method(path),
         }
+    }
+}
+
+/// Internal dispatch suffix. The separator cannot occur in a source path.
+pub fn method_suffix(tr: Option<&[Name]>, method: &str) -> String {
+    match tr {
+        Some(tr) => format!(".@{}.{method}", tr.join(".")),
+        None => format!(".{method}"),
     }
 }
 
