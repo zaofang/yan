@@ -2,12 +2,13 @@
 # rows: R2
 # note: `out = [xs]` stores a view of the local `xs` where the caller reads it through `out` (#2454)
 # expect: E414 at 7:11
-def fill(var out: list[View[int]]) -> None:
+def fill(var out: list[View[int]]) -> int:
     xs = [1, 2, 3]
     out = [xs]
+    return len(out)
 
 pub def main() uses io:
     ys = [9]
     out: list[View[int]] = [ys]
-    fill(&out)
-    print(f"{len(out)}")
+    n = fill(&out)
+    print(f"{n} {len(out)}")

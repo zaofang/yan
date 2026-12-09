@@ -1,12 +1,11 @@
 # spec: 4.3, 4.5
 # rows: R2, R1411
 # note: `c` may be either part of one unpacked tuple, so a MutView of `c` beside one of `a` may alias it (#3079)
-# expect: E402 at 17:18
+# expect: E402 at 16:18
 def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:
     return (m[:k], m[k:])
 
 def both(a: MutView[int], b: MutView[int]) -> int:
-    a[0] = b[0]
     return len(a) + len(b)
 
 pub def main() uses io:

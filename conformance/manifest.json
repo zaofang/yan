@@ -5435,8 +5435,8 @@
    "expect": [
     {
      "code": "E402",
-     "line": 15,
-     "col": 41
+     "line": 14,
+     "col": 47
     }
    ]
   },
@@ -5456,7 +5456,7 @@
    "expect": [
     {
      "code": "E402",
-     "line": 17,
+     "line": 16,
      "col": 18
     }
    ]
@@ -5497,6 +5497,27 @@
      "code": "E402",
      "line": 11,
      "col": 24
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_optional_bound_splits_nothing.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.3",
+    "4.5"
+   ],
+   "rows": [
+    "R2",
+    "R1411"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 9,
+     "col": 25
     }
    ]
   },
@@ -6325,6 +6346,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e414_annotated_list_of_views_returned.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 8,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e414_guard_escapes.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6539,6 +6579,25 @@
      "code": "E414",
      "line": 11,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_view_in_dict_through_inout.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 7,
+     "col": 11
     }
    ]
   },

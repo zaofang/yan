@@ -1,0 +1,13 @@
+# spec: 4.5
+# rows: R2
+# note: the annotation `out: list[View[int]]` views the local `xs`, and returning `out` lets the view outlive `xs` (#2454)
+# expect: E414 at 8:12
+def leak(p: View[int]) -> tuple[list[View[int]], View[int]] from p:
+    xs = [1]
+    out: list[View[int]] = [xs]
+    return (out, p)
+
+pub def main() uses io:
+    ys = [9]
+    t = leak(ys)
+    print(f"{len(t[0])}")
