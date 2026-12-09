@@ -35,16 +35,49 @@ use yan_surface::TriviaTable;
 
 /// Each std module: its path below `std.`, its file name, its source and its HIR.
 pub fn std_modules() -> Vec<(&'static str, String, &'static str, yan_hir::Module)> {
+    std_modules_until(None).expect("parsing std without a deadline")
+}
+
+type StdModule = (&'static str, String, &'static str, yan_hir::Module);
+
+/// Parse embedded std modules, stopping if the request deadline expires.
+pub fn std_modules_until(
+    deadline: Option<std::time::Instant>,
+) -> Result<Vec<StdModule>, StdDeadline> {
+    let check = || {
+        if deadline.is_some_and(|at| std::time::Instant::now() >= at) {
+            Err(StdDeadline)
+        } else {
+            Ok(())
+        }
+    };
     yan_std::SOURCES
         .iter()
         .zip(yan_std::TIERS)
         .map(|(&(module, src), tier)| {
             let file = format!("{}/{}.yag", tier.dir(), module.replace('.', "/"));
-            let (m, diags) = yan_yag::parse(&file, src, true);
+            check()?;
+            let (m, diags) = match deadline {
+                Some(at) => yan_yag::parse_until(&file, src, true, at),
+                None => yan_yag::parse(&file, src, true),
+            };
+            check()?;
             assert!(diags.is_empty(), "std.{module}: {diags:?}");
-            (module, file, src, m.expect("std parses"))
+            Ok((module, file, src, m.expect("std parses")))
         })
         .collect()
+}
+
+/// The deadline expired while preparing the embedded std modules.
+#[derive(Debug)]
+pub struct StdDeadline;
+
+#[cfg(test)]
+mod std_deadline_tests {
+    #[test]
+    fn expired_deadline_refuses_std_parsing() {
+        assert!(super::std_modules_until(Some(std::time::Instant::now())).is_err());
+    }
 }
 
 /// The std items written in Yan (RFC 0150), as HIR whose spans are `PULLED` lines down: the

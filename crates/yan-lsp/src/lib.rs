@@ -8,6 +8,7 @@ use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestI
 use pos::Encoding;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::Arc;
 use yan_diag::{Diagnostic, Severity, Span};
 use yan_ide::{Database, SourceFile, SymbolKind};
 
@@ -35,7 +36,7 @@ pub fn run() -> Result<(), String> {
 
 struct Doc {
     file: SourceFile,
-    lines: pos::LineOffsets,
+    lines: Arc<pos::LineOffsets>,
 }
 
 /// Session state: the query database and the open documents, keyed by URI.
@@ -134,13 +135,11 @@ impl Server {
     fn update(&mut self, uri: &str, text: &str) -> Vec<Message> {
         let path = pos::uri_to_path(uri);
         let file = self.db.file(&path, text);
-        self.docs.insert(
-            uri.to_owned(),
-            Doc {
-                file,
-                lines: pos::LineOffsets::new(text),
-            },
-        );
+        let lines = Arc::new(pos::LineOffsets::new(text));
+        for doc in self.docs.values_mut().filter(|doc| doc.file == file) {
+            doc.lines = lines.clone();
+        }
+        self.docs.insert(uri.to_owned(), Doc { file, lines });
         let diags = match yan_ide::diagnostics(&self.db, file) {
             Ok(d) => d
                 .iter()
@@ -467,6 +466,24 @@ fn publish(uri: &str, diagnostics: Vec<Value>) -> Message {
         "textDocument/publishDiagnostics".to_owned(),
         json!({ "uri": uri, "diagnostics": diagnostics }),
     ))
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::*;
+
+    #[test]
+    fn symbols_use_current_offsets_for_every_uri_of_a_file() {
+        let mut server = Server::new();
+        let uri = "file:///tmp/alias.yn";
+        let alias = "file:///tmp/%61lias.yn";
+        server.update(uri, &format!("-- {}\n", "x".repeat(80)));
+        server.update(alias, "add(a: int, b: int) -> int = a + b\n");
+        let symbols = |uri: &str| json!({ "textDocument": { "uri": uri } });
+        let got = server.symbols(&symbols(uri)).unwrap();
+        assert_eq!(got[0]["name"], "add");
+        assert_eq!(got, server.symbols(&symbols(alias)).unwrap());
+    }
 }
 
 #[cfg(test)]

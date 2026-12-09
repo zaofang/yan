@@ -2413,6 +2413,37 @@ fn tool_failure(msg: &str) -> ExitCode {
 mod tests {
     use super::*;
 
+    #[test]
+    fn selfhost_reader_distinguishes_projection_from_generic_call() {
+        let src = concat!(
+            include_str!("../../../selfhost/s0/core_lex.yn"),
+            include_str!("../../../selfhost/s0/core_parse.yn"),
+            include_str!("../../../selfhost/s0/core_print.yn"),
+            r#"
+main() uses io =
+  let parsed = parse("module m\nfn f() -> Unit {\n    a[\"x\"]\n    ()\n    f[i64]()\n}\n")
+  match parsed.module
+    Some(m) -> io.print(print_module(m))
+    None -> io.print("parse failed")
+"#,
+        );
+        let mut db = yan_db::Database::new(false, false);
+        let input = db.file(std::path::Path::new("core_reader.yn"), src);
+        let yan_db::Loaded::Ready(module, _, _) = yan_db::load(&db, input).as_ref().unwrap() else {
+            panic!(
+                "selfhost reader did not load: {:?}",
+                yan_db::load(&db, input).as_ref().err()
+            );
+        };
+        let mut output = Vec::new();
+        assert_eq!(yan_interp::run(module, &mut output).unwrap(), 0);
+        let output = String::from_utf8(output).unwrap();
+        assert!(
+            output.contains("a[\"x\"]\n    ()\n    f[i64]()"),
+            "{output}"
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn selfhost_core_reader_skips_directory_aliases() {

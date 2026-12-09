@@ -25,9 +25,11 @@ pub fn search_type(query: &str) -> Result<Vec<TypeHit>, String> {
 pub fn search_type_until(query: &str, deadline: Option<Instant>) -> Result<Vec<TypeHit>, String> {
     let q = parse_type(query, deadline)?;
     let mut hits: Vec<(u8, String, String)> = Vec::new();
-    for (module, _, _, m) in yan_db::std_modules() {
+    let modules = yan_db::std_modules_until(deadline).map_err(|_| SEARCH_CANCELLED.to_owned())?;
+    for (module, _, _, m) in modules {
         check_deadline(deadline)?;
         for it in &m.items {
+            check_deadline(deadline)?;
             let ItemKind::Func(f) = &it.kind else {
                 continue;
             };
@@ -86,9 +88,11 @@ pub fn search_type_until(query: &str, deadline: Option<Instant>) -> Result<Vec<T
         .collect())
 }
 
+const SEARCH_CANCELLED: &str = "type search cancelled";
+
 fn check_deadline(deadline: Option<Instant>) -> Result<(), String> {
     if deadline.is_some_and(|at| Instant::now() >= at) {
-        return Err("type search cancelled".into());
+        return Err(SEARCH_CANCELLED.into());
     }
     Ok(())
 }

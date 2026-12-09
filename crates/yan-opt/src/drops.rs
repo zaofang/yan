@@ -675,7 +675,7 @@ impl Elab<'_> {
                     }
                     Branch {
                         flow: self.flow_of(&nb),
-                        stmts: nb.stmts,
+                        stmts: nb.into_stmts(),
                         end: Key::End(addr(b)),
                     }
                 }

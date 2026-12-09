@@ -187,7 +187,7 @@ impl Lower<'_, '_, '_> {
                         Ok(())
                     })?;
                     match &c.guard {
-                        None => l.out.extend(body.stmts),
+                        None => l.out.extend(body.into_stmts()),
                         Some(g) => {
                             let (cond, gt) = l.atom(g, Some(&Ty::Bool))?;
                             l.expect(&gt, &Ty::Bool, g.span);

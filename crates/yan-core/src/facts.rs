@@ -2,6 +2,7 @@
 //! class of a type, folded once over its declarations. Every site that asks one of these asks
 //! here (practice 12); `auto_traits` reads its result.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
@@ -160,19 +161,6 @@ impl Decl {
             Body::Capability { thread_affine } => Body::Capability {
                 thread_affine: *thread_affine,
             },
-        }
-    }
-
-    fn parts(&self, args: &[TArg]) -> Vec<Type> {
-        match self.at(args) {
-            Body::Record(fs) => fs.into_iter().map(|(_, t)| t).collect(),
-            Body::Sum(vs) => vs
-                .into_iter()
-                .flat_map(|(_, fs)| fs)
-                .map(|(_, t)| t)
-                .collect(),
-            Body::Newtype(t) => vec![t],
-            Body::Capability { .. } => Vec::new(),
         }
     }
 }
@@ -347,6 +335,25 @@ impl<'a> Traversal<'a> {
         Ok(())
     }
 
+    /// Instantiate one field at a time, charging the template and every replacement before
+    /// cloning. Callers charge the type arguments before constructing the substitution environment.
+    pub fn instantiate<'t>(
+        &mut self,
+        field: &'t Type,
+        env: &subst::Env,
+        depth: usize,
+    ) -> Result<Cow<'t, Type>, TraversalLimit> {
+        if env.is_empty() {
+            return Ok(Cow::Borrowed(field));
+        }
+        self.key(field, depth)?;
+        let mut ty = field.clone();
+        subst::ty_checked(&mut ty, env, &mut |_| {}, &mut |replacement| {
+            self.key(replacement, depth)
+        })?;
+        Ok(Cow::Owned(ty))
+    }
+
     /// Bound the work of hashing/cloning an instantiated key, including type arguments
     /// nested inside refinement predicates.
     pub fn key(&mut self, ty: &Type, depth: usize) -> Result<(), TraversalLimit> {
@@ -368,11 +375,12 @@ pub fn facts_with(
     t: &Type,
     traversal: &mut Traversal<'_>,
 ) -> Result<Facts, TraversalLimit> {
+    let cache = traversal.remaining.is_some().then(HashMap::new);
     Walk {
         d,
         traversal,
         open: Vec::new(),
-        cache: HashMap::new(),
+        cache,
         cycles: 0,
     }
     .walk(t, 0)
@@ -381,9 +389,9 @@ pub fn facts_with(
 struct Walk<'a, 'b, 'c> {
     d: Decls<'a>,
     traversal: &'b mut Traversal<'c>,
-    open: Vec<(String, HashSet<String>)>,
+    open: Vec<(String, Option<HashSet<String>>)>,
     // Cached folds include their dependencies so a lookup cannot mask an ancestor cut.
-    cache: HashMap<Type, (Facts, HashSet<String>)>,
+    cache: Option<HashMap<Type, (Facts, HashSet<String>)>>,
     cycles: usize,
 }
 
@@ -395,6 +403,27 @@ impl Walk<'_, '_, '_> {
     ) -> Result<Facts, TraversalLimit> {
         ts.into_iter()
             .try_fold(UNIT, |acc, t| Ok(acc.and(self.walk(t, depth)?)))
+    }
+
+    fn parts(&mut self, decl: &Decl, args: &[TArg], depth: usize) -> Result<Facts, TraversalLimit> {
+        let env = subst::env(&decl.params, args);
+        let fold_field = |this: &mut Self, acc: Facts, field: &Type| {
+            let field = this.traversal.instantiate(field, &env, depth)?;
+            Ok(acc.and(this.walk(&field, depth)?))
+        };
+        match &decl.body {
+            Body::Record(fields) => fields
+                .iter()
+                .try_fold(UNIT, |acc, (_, field)| fold_field(self, acc, field)),
+            Body::Sum(variants) => variants.iter().try_fold(UNIT, |acc, (_, fields)| {
+                self.traversal.visit(depth)?;
+                fields
+                    .iter()
+                    .try_fold(acc, |acc, (_, field)| fold_field(self, acc, field))
+            }),
+            Body::Newtype(field) => fold_field(self, UNIT, field),
+            Body::Capability { .. } => Ok(UNIT),
+        }
     }
 
     fn walk(&mut self, t: &Type, depth: usize) -> Result<Facts, TraversalLimit> {
@@ -459,7 +488,7 @@ impl Walk<'_, '_, '_> {
                     _ => {}
                 }
                 let name = n.path.join(".");
-                if let Some((_, deps)) = self.open.last_mut() {
+                if let Some((_, Some(deps))) = self.open.last_mut() {
                     deps.insert(name.clone());
                 }
                 if self.open.iter().any(|(open, _)| open == &name) {
@@ -479,10 +508,10 @@ impl Walk<'_, '_, '_> {
                     return Ok(args);
                 }
                 self.traversal.key(t, depth)?;
-                if let Some((parts, deps)) = self.cache.get(t)
+                if let Some((parts, deps)) = self.cache.as_ref().and_then(|cache| cache.get(t))
                     && self.open.iter().all(|(name, _)| !deps.contains(name))
                 {
-                    if let Some((_, parent)) = self.open.last_mut() {
+                    if let Some((_, Some(parent))) = self.open.last_mut() {
                         parent.extend(deps.iter().cloned());
                     }
                     return Ok(args.and(*parts).class(parts.class));
@@ -496,10 +525,11 @@ impl Walk<'_, '_, '_> {
                         });
                     }
                     let before = self.cycles;
-                    self.open.push((name, HashSet::new()));
-                    let parts = self.fold(&decl.parts(&n.args), depth + 1)?;
+                    self.open
+                        .push((name, self.cache.as_ref().map(|_| HashSet::new())));
+                    let parts = self.parts(&decl, &n.args, depth + 1)?;
                     let (_, deps) = self.open.pop().expect("the declaration is open");
-                    if let Some((_, parent)) = self.open.last_mut() {
+                    if let (Some((_, Some(parent))), Some(deps)) = (self.open.last_mut(), &deps) {
                         parent.extend(deps.iter().cloned());
                     }
                     let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
@@ -509,8 +539,10 @@ impl Walk<'_, '_, '_> {
                         (_, None) => Class::Default,
                     };
                     let parts = parts.class(parts.class.max(floor));
-                    if self.cycles == before {
-                        self.cache.insert(t.clone(), (parts, deps));
+                    if self.cycles == before
+                        && let (Some(cache), Some(deps)) = (&mut self.cache, deps)
+                    {
+                        cache.insert(t.clone(), (parts, deps));
                     }
                     return Ok(args.and(parts).class(parts.class));
                 }
@@ -593,6 +625,61 @@ mod selftest {
 
     fn class(t: Type) -> Class {
         facts(&decls, &t).class
+    }
+
+    #[test]
+    fn bounded_facts_charge_substitution_even_inside_function_leaves() {
+        use crate::ast::{Conv, FnType, Kind};
+        let d = |name: &str| {
+            (name == "R").then(|| {
+                let mut decl = rec(vec![named("T", vec![]); 8], None);
+                decl.params.push(TParam {
+                    comptime: false,
+                    name: "T".into(),
+                    kind: Kind::Type,
+                    bounds: vec![],
+                });
+                decl
+            })
+        };
+        let arg = Type::Fn(FnType {
+            par: false,
+            params: vec![(Conv::Let, named("u8", vec![])); 16],
+            ret: Box::new(named("Unit", vec![])),
+            uses: None,
+            fail: None,
+        });
+        let t = named("R", vec![arg]);
+        let mut budget = Traversal {
+            remaining: Some(96),
+            cancelled: &|| false,
+        };
+        assert_eq!(facts_with(&d, &t, &mut budget), Err(TraversalLimit));
+        assert_eq!(
+            facts_with(&d, &t, &mut Traversal::bounded(&|| false)),
+            Ok(facts(&d, &t))
+        );
+    }
+
+    #[test]
+    fn uncapped_facts_walk_without_memoizing_declarations() {
+        let body_reads = std::cell::Cell::new(0);
+        let declarations = |n: &str| match n {
+            "Top" => Some(rec(vec![named("Leaf", vec![]); 2], None)),
+            "Leaf" => {
+                body_reads.set(body_reads.get() + 1);
+                Some(rec(vec![named("u8", vec![])], None))
+            }
+            _ => None,
+        };
+        let t = named("Top", vec![]);
+        let result = facts(&declarations, &t);
+        assert_eq!(body_reads.replace(0), 2);
+        assert_eq!(
+            facts_with(&declarations, &t, &mut Traversal::bounded(&|| false)),
+            Ok(result)
+        );
+        assert_eq!(body_reads.get(), 1);
     }
 
     #[test]

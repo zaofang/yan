@@ -440,7 +440,7 @@ pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
             }
         };
         let keys: Vec<String> = yan_core::hash::hash_module(&m)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| hash_error(&file, e))?
             .into_iter()
             .map(|h| h.key)
             .collect();
@@ -454,9 +454,30 @@ pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
     Ok(out)
 }
 
+fn hash_error(file: &Path, err: yan_core::hash::NestingLimit) -> String {
+    format!("{}: {err}", file.display())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hash_failure_names_the_source_file() {
+        let span = yan_diag::Span {
+            line: 7,
+            col: 3,
+            ..Default::default()
+        };
+        let error = hash_error(
+            Path::new("src/worker.yn"),
+            yan_core::hash::NestingLimit(span),
+        );
+        assert_eq!(
+            error,
+            "src/worker.yn: Core item is too deeply nested to hash at 7:3"
+        );
+    }
 
     fn findings(src: &str) -> Vec<String> {
         let (m, d) = yan_core::parse("m.yir", src);
