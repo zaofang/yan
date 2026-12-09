@@ -379,17 +379,11 @@ pub(super) fn ceiling(entry: &[Value]) -> yan_sandbox::Ceiling {
         let (read, write) = fs_grants(h);
         c.read.extend(read);
         c.write.extend(write);
-        c.net |= net_granted(h);
+        // A boolean ceiling cannot express net.only grants. Request a restricted
+        // network ceiling so the sandbox refuses rather than granting all network access.
+        c.net |= matches!(h, Value::Cap(n) if n == "net");
     }
     c
-}
-
-fn net_granted(h: &Value) -> bool {
-    match h {
-        Value::Cap(n) => n == "net",
-        Value::Data { name, fields } if name == "OnlyNet" => net_granted(&fields[0].1),
-        _ => false,
-    }
 }
 
 type Dirs = Vec<std::path::PathBuf>;
