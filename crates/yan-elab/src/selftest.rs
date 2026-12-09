@@ -1965,6 +1965,8 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
         "def fill(var out: Tok) -> None:\n    xs = [1]\n    out.text = xs[0:1]\n",
         "def fill(var out: list[View[int]]) -> None:\n    xs = [1]\n    out.append(xs)\n",
         "def fill(out: MutView[Tok]) -> None:\n    xs = [1]\n    out[0] = Tok(text=xs, kind=1)\n",
+        // A narrowed name is stored at its declared type.
+        "def fill(var out: list[View[int]] | None) -> None:\n    if out is not None:\n        xs = [1]\n        out = Some([xs])\n",
     ] {
         let src = format!("{tok}{body}");
         assert_eq!(view_codes(&src), ["E414"], "{src}");
@@ -1974,7 +1976,9 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
         "{tok}def fill(var out: list[Tok], var w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n\
          \x20   w.text = w.text[0:1]\n\n\
          def local() -> int:\n    xs = [1]\n    toks: list[Tok] = []\n    toks.append(Tok(text=xs, kind=1))\n\
-         \x20   return len(toks)\n"
+         \x20   return len(toks)\n\n\
+         def keep(var out: list[int] | None) -> None:\n    if out is not None:\n        xs = [1]\n\
+         \x20       out = Some(xs)\n"
     );
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }
@@ -2016,6 +2020,267 @@ fn overlapping_views_in_one_statement_are_e402() {
          \x20   print(f\"{{p}}\")\n\n\
          def split(m: MutView[int], k: int) -> int:\n    n = both(&m[:k], &m[k:])\n\
          \x20   return n + both(&m[0:1], &m[1:2])\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+/// The view-check codes of a Yan module.
+fn yn_view_codes(src: &str) -> Vec<String> {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let codes = d.into_iter().map(|d| d.code);
+    codes.filter(|c| c == "E402" || c == "E414").collect()
+}
+
+#[test]
+fn a_closure_made_in_a_fallback_block_may_write_its_captured_var_parameter() {
+    // `change` is made in the fallback block, and its call may reset `k` between the two
+    // slices (4.3, 4.6).
+    let src = |make: &str| {
+        format!(
+            "reset(var k: int) -> int =\n  k = 0\n  0\n\n\
+             use_views(a: MutView[int], n: int, b: MutView[int]) -> int = len(a) + n + len(b)\n\n\
+             g() -> int? = None\n\n\
+             f(m: MutView[int], var k: int) -> int =\n  let x = g() else\n{make}\
+             \x20   return use_views(a: &m[..k], n: 0, b: &m[k..])\n  x\n"
+        )
+    };
+    let made = src("    let change: () -> int = () -> reset(&k)\n");
+    assert_eq!(yn_view_codes(&made), ["E402"], "{made}");
+    let plain = src("");
+    assert!(
+        yn_view_codes(&plain).is_empty(),
+        "{:?}",
+        yn_view_codes(&plain)
+    );
+}
+
+#[test]
+fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
+    // `m[:k]` and `m[k:]` split at one position only while `k` holds one value: here the first
+    // slice is taken before `reset(&k)` changes `k` and the second after, so the two
+    // `MutView`s may overlap (4.3, 4.5, #3079).
+    let fns = "def reset(var k: int) -> int:\n    k = 0\n    return 0\n\n\
+               def use_views(a: MutView[int], z: int, b: MutView[int]) -> int:\n\
+               \x20   a[0] = 7\n    return len(a) + len(b) + z\n\n\
+               def keep(m: MutView[int]) -> MutView[int] from m:\n    return m\n\n";
+    for body in [
+        "    var j = k\n    return use_views(&m[:j], reset(&j), &m[j:])\n",
+        "    var j = k\n    t = (keep(&m[:j]), reset(&j), keep(&m[j:]))\n    return len(t[0])\n",
+    ] {
+        let src = format!("{fns}def f(m: MutView[int], k: int) -> int:\n{body}");
+        assert!(view_codes(&src).contains(&"E402".to_owned()), "{src}");
+    }
+    // A closure that captures a `var` parameter by reference can change it when called.
+    let src = format!(
+        "{fns}def f(m: MutView[int], var k: int) -> int:\n\
+         \x20   change: Callable[[], int] = lambda: reset(&k)\n\
+         \x20   return use_views(&m[:k], change(), &m[k:])\n"
+    );
+    assert!(view_codes(&src).contains(&"E402".to_owned()), "{src}");
+    // The bound fixed over the statement still proves the split, and so does a literal one
+    // beside a changed bound.
+    let ok = format!(
+        "{fns}def f(m: MutView[int], k: int) -> int:\n    var j = k\n\
+         \x20   n = use_views(&m[:j], 0, &m[j:])\n    n = n + reset(&j)\n\
+         \x20   n = n + use_views(&m[:2], reset(&j), &m[2:])\n\
+         \x20   t = (keep(&m[:j]), keep(&m[j:]))\n    return n + len(t[0])\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
+#[test]
+fn an_annotated_local_is_not_the_var_parameter_it_hides() {
+    // The local `out` holds the view and ends with the call; the parameter is untouched (4.5).
+    let src = "def f(var out: list[View[int]]) -> None:\n    xs = [1]\n\
+               \x20   out: list[View[int]] = [xs]\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+}
+
+#[test]
+fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
+    // Nor is a parameter the captured `var` parameter of the same name a call may write.
+    let src = "def reset(var k: int) -> int:\n    k = 0\n    return 0\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f(m: MutView[int], var k: int) -> int:\n\
+               \x20   change: Callable[[], int] = lambda: reset(&k)\n\
+               \x20   split: Callable[[MutView[int], int], int] = lambda p, k: both(&p[:k], &p[k:])\n\
+               \x20   return split(m, k) + change()\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+    // `a` views the outer list `xs`; the parameter `xs` is another value, so passing both
+    // writes nothing `a` reads (4.5, 4.6).
+    let src = |p: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+             def f(ys: MutView[int]) -> int:\n    xs = [1, 2, 3]\n    a = tail(&xs)\n\
+             \x20   cb: Callable[[MutView[int]], int] = lambda {p}: both(a, {p})\n\
+             \x20   return cb(ys)\n"
+        )
+    };
+    for p in ["xs", "q"] {
+        assert!(view_codes(&src(p)).is_empty(), "{:?}", view_codes(&src(p)));
+    }
+}
+
+#[test]
+fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
+    // The new `out` is read, not the narrowed old one (4.6).
+    let src = "def f(p: int | None) -> int:\n    out = p\n    if out is not None:\n\
+               \x20       out: int = 5\n        return out\n    return 0\n\n\
+               pub def main() uses io:\n    io.print(str(f(1)))\n";
+    assert_eq!(run(src), "5\n");
+    // So do a `for` target and a lambda parameter of the same name, within their scope.
+    for body in [
+        "        for out in [5]:\n            return out\n        return 9\n",
+        "        g = lambda out: out + 4\n        return g(1) + out\n",
+    ] {
+        let src = format!(
+            "def f(p: int | None) -> int:\n    out = p\n    if out is not None:\n{body}\
+             \x20   return 0\n\npub def main() uses io:\n    io.print(str(f(1)))\n"
+        );
+        assert_eq!(
+            run(&src),
+            if body.contains("for") { "5\n" } else { "6\n" },
+            "{src}"
+        );
+    }
+    // The outer narrowing holds again when the scope of the new binding ends.
+    let src = "def f(p: int | None, c: bool) -> int:\n    out = p\n    if out is not None:\n\
+               \x20       if c:\n            out: int = 5\n        return out\n    return 0\n\n\
+               pub def main() uses io:\n    io.print(str(f(1, True)))\n";
+    assert_eq!(run(src), "1\n");
+    // Nor does the new binding lend at the old narrowed view type.
+    let src = "def f(p: View[int] | None) -> None:\n    out = p\n    if out is not None:\n\
+               \x20       xs = [1]\n        out: list[list[int]] = [xs]\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+}
+
+#[test]
+fn an_optional_slice_bound_proves_no_split() {
+    // `m[:k]` and `m[k:]` with `k: int | None` both cover all of `m` when `k` is `None`, so
+    // equal names prove a split only for a bound that is an integer (4.3, 4.5).
+    let both =
+        "def both(a: MutView[int], b: MutView[int]) -> int:\n    a[0] = 7\n    return b[0]\n\n";
+    let bad = format!(
+        "{both}def f(m: MutView[int], k: int | None) -> int:\n    return both(&m[:k], &m[k:])\n"
+    );
+    assert_eq!(view_codes(&bad), ["E402"], "{bad}");
+    let ok =
+        format!("{both}def f(m: MutView[int], k: int) -> int:\n    return both(&m[:k], &m[k:])\n");
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // A lambda's bound has its parameter's type, which only its own scope knows.
+    let lam = |k: &str| {
+        format!(
+            "{both}def make() -> Callable[[MutView[int], {k}], int]:\n\
+             \x20   f: Callable[[MutView[int], {k}], int] = lambda m, k: both(&m[:k], &m[k:])\n\
+             \x20   return f\n"
+        )
+    };
+    assert!(
+        view_codes(&lam("int")).is_empty(),
+        "{:?}",
+        view_codes(&lam("int"))
+    );
+    assert_eq!(
+        view_codes(&lam("int | None")),
+        ["E402"],
+        "{}",
+        lam("int | None")
+    );
+    // A lambda left for its first call has the types of that call's arguments.
+    let pending = |k: &str| {
+        format!(
+            "{both}def f(m: MutView[int], k: {k}) -> int:\n\
+             \x20   split = lambda p, q: both(&p[:q], &p[q:])\n    return split(m, k)\n"
+        )
+    };
+    assert!(
+        view_codes(&pending("int")).is_empty(),
+        "{:?}",
+        view_codes(&pending("int"))
+    );
+    assert_eq!(
+        view_codes(&pending("int | None")),
+        ["E402"],
+        "{}",
+        pending("int | None")
+    );
+}
+
+#[test]
+fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
+    // #2454: `out = [xs]` builds the list at `out`'s own type, `list[View[int]]`, so `xs` is
+    // viewed and the view outlives it through the caller's list (4.5). The same at an element
+    // and through an unpacking.
+    for body in [
+        "def fill(var out: list[View[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n",
+        "def fill(var out: list[View[int]]) -> None:\n    xs = [1, 2, 3]\n    out[0] = xs\n",
+        "def fill(var out: View[int], var n: int) -> None:\n    xs = [1, 2, 3]\n    n, out = (1, xs)\n",
+        "def fill(var out: dict[int, View[int]]) -> None:\n    xs = [1, 2, 3]\n    out = {0: xs}\n",
+        "def leak(p: View[int]) -> tuple[dict[int, View[int]], int] from p:\n    xs = [1, 2, 3]\n    return ({0: xs}, len(p))\n",
+        "def leak(p: View[int]) -> tuple[list[View[int]], View[int]] from p:\n    xs = [1]\n    out: list[View[int]] = [xs]\n    return (out, p)\n",
+    ] {
+        assert_eq!(view_codes(body), ["E414"], "{body}");
+    }
+    // An owned element stays owned, and a view of a parameter is not a local's.
+    let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
+              def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n\n\
+              def map(var out: dict[int, View[int]], p: View[int]) -> None:\n    out = {0: p}\n\n\
+              def own(var out: dict[int, list[int]]) -> None:\n    xs = [1]\n    out = {0: xs}\n\n\
+              def again(p: View[int]) -> tuple[list[list[int]], View[int]] from p:\n\
+              \x20   xs = [1]\n    out: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\
+              \x20   return (out, p)\n";
+    assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
+}
+
+#[test]
+fn an_ok_or_err_holding_a_view_of_a_local_returned_is_e414() {
+    // #2454: `Ok(v)` and `Err(v)` hold `v` at the `Result`'s own component type, so a local
+    // list there is viewed and escapes (4.5).
+    let head = "def leak(p: View[int]) -> ";
+    let local = ":\n    xs = [1, 2, 3]\n    return ";
+    for (ret, value) in [
+        (
+            "tuple[Result[View[int], int], int] from p",
+            "(Ok(xs), len(p))",
+        ),
+        ("list[Result[View[int], int]] from p", "[Ok(xs), Ok(p)]"),
+        ("list[Result[int, View[int]]] from p", "[Err(xs)]"),
+    ] {
+        let src = format!("{head}{ret}{local}{value}\n");
+        assert_eq!(view_codes(&src), ["E414"], "{src}");
+    }
+    // A payload that borrows the parameter named in `from`, or an owned one, is legal.
+    let ok = "def keep(p: View[int]) -> tuple[Result[View[int], int], int] from p:\n\
+              \x20   return (Ok(p[0:1]), 1)\n\n\
+              def own(p: View[int]) -> tuple[Result[list[int], int], View[int]] from p:\n\
+              \x20   xs = [1]\n    return (Ok(xs), p)\n";
+    assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
+}
+
+#[test]
+fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
+    // #3079: `c = a if flag else b` may be either part, so it overlaps `a`; two parts are
+    // apart only when each loan can reach its one part and nothing else (4.3, 4.5).
+    let fns = "def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:\n\
+               \x20   return (m[:k], m[k:])\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3, 4]\n    flag = len(xs) > 2\n\
+               \x20   a, b = halves(&xs, 2)\n";
+    for body in [
+        "    c = a if flag else b\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+        "    c = a if flag else b\n    n = both(&b, &c)\n    print(f\"{n}\")\n",
+        "    c = a\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+    let ok = format!(
+        "{fns}    n = both(&b, &a)\n    m = both(&a[0:1], &b)\n    print(f\"{{n}} {{m}}\")\n"
     );
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }
