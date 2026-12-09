@@ -948,6 +948,7 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::ClosureAlloc,
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
@@ -2521,6 +2522,12 @@ fn rt_fn(
             "yan_rt_alloc",
             abi::yan_rt_alloc as *const u8,
             &[I64],
+            Some(I64),
+        ),
+        RtFn::ClosureAlloc => (
+            "yan_rt_closure_alloc",
+            abi::yan_rt_closure_alloc as *const u8,
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::StrFree => (

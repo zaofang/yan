@@ -1264,10 +1264,17 @@ pub extern "C" fn yan_rt_exit(code: i64) -> ! {
 /// `words` zeroed words: a closure's captures. A header word before them holds the count.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_alloc(words: u64) -> *mut u64 {
-    let mut b = vec![0u64; words as usize + 1];
-    b[0] = words;
-    // SAFETY: the block has the header word.
-    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(1) };
+    yan_rt_closure_alloc(words, 0)
+}
+
+/// Allocate an environment whose heap captures are destroyed by `drop` (a compiled drop thunk).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64) -> *mut u64 {
+    let mut b = vec![0u64; words as usize + 2];
+    b[0] = drop;
+    b[1] = words;
+    // SAFETY: the block has both header words.
+    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(2) };
     crate::heap::block_taken(p as usize, release_env);
     p
 }
@@ -1282,8 +1289,15 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
         return;
     }
     crate::heap::block_freed(p as usize);
-    // SAFETY: the caller's contract.
-    unsafe { release_env(p as usize) };
+    // SAFETY: both allocation entry points set the header; a nonzero thunk destroys these slots.
+    unsafe {
+        let drop = *p.sub(2);
+        if drop != 0 {
+            let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(drop as usize);
+            drop(0, 0, p as u64);
+        }
+        release_env(p as usize);
+    }
 }
 
 /// Free the block at `p` from [`yan_rt_alloc`] without counting it.
@@ -1293,8 +1307,8 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
 unsafe fn release_env(p: usize) {
     // SAFETY: the header is one word before.
     unsafe {
-        let head = (p as *mut u64).sub(1);
-        let n = *head as usize + 1;
+        let head = (p as *mut u64).sub(2);
+        let n = *head.add(1) as usize + 2;
         drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(head, n)));
     }
 }

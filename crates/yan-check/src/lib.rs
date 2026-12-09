@@ -19,7 +19,7 @@ mod release_tests;
 mod views;
 mod widen;
 
-pub use flags::drop_flags;
+pub use flags::{drop_flags, flagged_drop, return_check_at};
 pub use post::check_optimized;
 
 use std::borrow::Cow;
@@ -1473,7 +1473,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                             if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
                                 Some(("E306", *sp))
                             } else {
-                                (*cv == Conv::Inout).then_some(("E406", *sp))
+                                (*cv == Conv::Inout
+                                    || self
+                                        .env
+                                        .get(n)
+                                        .and_then(|b| b.ty.as_ref())
+                                        .is_some_and(views::holds_ref))
+                                .then_some(("E406", *sp))
                             }
                         })
                         .collect(),
@@ -1513,7 +1519,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.passing.clone_from(&fail_sources);
                 let got = self.rhs(rhs, *rhs_span);
                 self.passing.clear();
-                self.compatible(ty, got, *rhs_span);
+                self.rhs_compatible(rhs, ty, got, *rhs_span);
                 if let Rhs::Dyn { place, .. } = rhs {
                     self.dyn_target(ty, *rhs_span);
                     if let (Type::Dyn(to), Some(from)) = (ty, self.place_ty(place)) {
@@ -1595,7 +1601,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     }
                 }
                 if let Some(t) = self.place_ty(place) {
-                    self.compatible(&t, got, *rhs_span);
+                    self.rhs_compatible(rhs, &t, got, *rhs_span);
                 }
                 if place.projs.is_empty()
                     && let Some(b) = self.env.get(&place.root)
@@ -2003,6 +2009,79 @@ impl<'g, 'm> Cx<'g, 'm> {
                 yan_diag::message("E201.widen_not_newtype", &[("s", &s), ("d", &d)]),
             );
         }
+    }
+
+    fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
+        if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
+            if let Some(got) = got {
+                self.expect_type(decl, &got, at);
+            }
+        } else {
+            self.compatible(decl, got, at);
+        }
+    }
+
+    fn expect_type(&mut self, decl: &Type, got: &str, at: Span) {
+        let d = value_text(decl);
+        if d != got {
+            self.err(
+                "E201",
+                at,
+                yan_diag::message("E201.expected_found_2", &[("d", &d), ("got", got)]),
+            );
+        }
+    }
+
+    fn arena_call(&mut self, id: yan_std::registry::Id, c: &Call) -> Option<String> {
+        let Some((params, ret)) = yan_core::arena::signature(id, &c.targs) else {
+            self.err(
+                "E201",
+                c.span,
+                yan_diag::message(
+                    "E201.expected_found_2",
+                    &[
+                        ("d", "the arena intrinsic's type arguments"),
+                        ("got", "invalid type arguments"),
+                    ],
+                ),
+            );
+            return None;
+        };
+        self.arity(c, params.len());
+        for (arg, (conv, ty)) in c.args.iter().zip(params) {
+            let Arg::Value(actual, atom, _) = arg else {
+                self.expect_type(&ty, "a capability argument", c.span);
+                continue;
+            };
+            if *actual != conv {
+                self.expect_type(&ty, "an argument with the wrong convention", atom.span());
+            }
+            match atom {
+                Atom::Name(n, _) => {
+                    if let Some(t) = self.env.get(n).and_then(|b| b.ty.as_ref()) {
+                        self.expect_type(&ty, &value_text(t), atom.span());
+                    }
+                }
+                Atom::Lit(l, _) => {
+                    let d = value_text(&ty);
+                    let valid = match l {
+                        Literal::Int(..) => {
+                            intrinsics::is_int(&d)
+                                || matches!(d.as_str(), "bigint" | "f64" | "f32" | "dec128")
+                        }
+                        Literal::Float(..) => matches!(d.as_str(), "f64" | "f32" | "dec128"),
+                        Literal::Bool(..) => d == "bool",
+                        Literal::Unit => d == "Unit",
+                        Literal::Str(..) => d == "Str",
+                        Literal::Char(..) => d == "char",
+                    };
+                    if !valid {
+                        self.expect_type(&ty, "a literal of a different type", atom.span());
+                    }
+                }
+            }
+        }
+        Some(value_text(&ret))
     }
 
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
@@ -2462,6 +2541,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Some(Cow::Borrowed(f)),
             );
         }
+        if let Some(id) = arena_id(c) {
+            return (self.arena_call(id, c), None);
+        }
         if let Some(s) = intrinsics::lookup(&name) {
             self.arity(c, s.arity);
             return (Some(s.ret), None);
@@ -2814,6 +2896,11 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 }
 
+fn arena_id(c: &Call) -> Option<yan_std::registry::Id> {
+    let id = yan_std::registry::id(&c.path.join("."))?;
+    yan_core::arena::IDS.contains(&id).then_some(id)
+}
+
 /// The text of a value's type for assignment checks. A refinement erases to its base type
 /// (RFC 0134); only the outermost one, since type arguments are invariant.
 fn value_text(t: &Type) -> String {
@@ -2826,6 +2913,63 @@ fn value_text(t: &Type) -> String {
 #[cfg(test)]
 mod selftest {
     use super::*;
+
+    #[test]
+    fn arena_dependencies_follow_a_copied_reference() {
+        let body = "fn from_parameter(let a: Arena) -> Ref[i64] from a {
+            let r: Ref[i64] = std.arena.alloc[i64](let a, sink 1)
+            let alias: Ref[i64] = r
+            ret alias
+        }
+        fn from_local(let a: Arena) -> Ref[i64] from a {
+            let local: Arena = std.arena.Arena()
+            let r: Ref[i64] = std.arena.alloc[i64](let local, sink 1)
+            let alias: Ref[i64] = r
+            ret alias
+        }";
+        let got = codes(body);
+        assert_eq!(
+            got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
+            ["E414"]
+        );
+    }
+
+    #[test]
+    fn an_arena_reference_cannot_leave_its_source_block() {
+        let got = codes(
+            "fn f(let a: Arena, let take_local: bool) -> i64 {
+            var r: Ref[i64] = std.arena.alloc[i64](let a, sink 1)
+            if take_local {
+                let local: Arena = std.arena.Arena()
+                r = std.arena.alloc[i64](let local, sink 2)
+            }
+            let n: i64 = std.arena.ref.get[i64](let r)
+            ret n
+        }",
+        );
+        assert_eq!(
+            got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
+            ["E414"]
+        );
+    }
+
+    #[test]
+    fn arena_calls_require_canonical_argument_and_result_types() {
+        let got = codes(
+            "fn f(let a: Arena, let r: Ref[i64]) -> Unit {
+            let x: Ref[i64] = std.arena.alloc[i64](let a, sink 1)
+            let n: i64 = std.arena.ref.get[i64](let x)
+            std.arena.ref.set[i64](let r, sink n)
+            let wrong_result: bool = std.arena.ref.get[i64](let r)
+            std.arena.ref.set[i64](let r, sink true)
+            ret ()
+        }",
+        );
+        assert_eq!(
+            got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
+            ["E201", "E201"]
+        );
+    }
 
     fn codes(body: &str) -> Vec<(String, u32, u32)> {
         let src = format!("module t\n{body}");

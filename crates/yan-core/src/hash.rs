@@ -269,6 +269,7 @@ fn canonical(it: &Item, keys: &HashMap<String, usize>, module: &[Name]) -> Canon
         labels: vec![HashMap::new()],
         names: Vec::new(),
         refs: Vec::new(),
+        keep_locals: false,
     };
     cx.item(&mut it);
     let mut refs = cx.refs;
@@ -281,6 +282,20 @@ fn canonical(it: &Item, keys: &HashMap<String, usize>, module: &[Name]) -> Canon
     }
 }
 
+/// Rename the bindings a closure captures and their uses, respecting inner shadowing.
+pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>) {
+    let mut cx = Cx {
+        keys: &HashMap::new(),
+        module: &[],
+        scopes: vec![names],
+        labels: vec![HashMap::new()],
+        names: Vec::new(),
+        refs: Vec::new(),
+        keep_locals: true,
+    };
+    cx.closure(c);
+}
+
 /// Renames locals by binding order and marks references to items of the module.
 struct Cx<'a> {
     keys: &'a HashMap<String, usize>,
@@ -290,6 +305,7 @@ struct Cx<'a> {
     labels: Vec<HashMap<Name, Name>>,
     names: Vec<Name>,
     refs: Vec<usize>,
+    keep_locals: bool,
 }
 
 impl Cx<'_> {
@@ -300,6 +316,9 @@ impl Cx<'_> {
     }
 
     fn bind(&mut self, n: &mut Name) {
+        if self.keep_locals {
+            return self.keep(n);
+        }
         let new = self.fresh(n);
         self.scopes
             .last_mut()
@@ -511,7 +530,9 @@ impl Cx<'_> {
     }
 
     fn named(&mut self, n: &mut Named) {
-        self.path(&mut n.path);
+        if !self.keep_locals {
+            self.path(&mut n.path);
+        }
         self.targs(&mut n.args);
     }
 
@@ -585,7 +606,9 @@ impl Cx<'_> {
                 targs,
                 fields,
             } => {
-                self.path(path);
+                if !self.keep_locals {
+                    self.path(path);
+                }
                 self.targs(targs);
                 fields.iter_mut().for_each(|(_, a)| self.atom(a));
             }
@@ -611,22 +634,24 @@ impl Cx<'_> {
             | Rhs::Dyn { place: p, .. }
             | Rhs::Widen { place: p, .. } => self.place(p),
             Rhs::Rest { root, .. } => self.name(root),
-            Rhs::Closure(c) => {
-                for (_, n, _) in &mut c.captures {
-                    self.name(n);
-                }
-                self.scoped(|cx| {
-                    for p in &mut c.params {
-                        cx.param(p);
-                    }
-                    cx.ty(&mut c.ret);
-                    if let Some(t) = &mut c.fail {
-                        cx.ty(t);
-                    }
-                    cx.block(&mut c.body);
-                });
-            }
+            Rhs::Closure(c) => self.closure(c),
         }
+    }
+
+    fn closure(&mut self, c: &mut Closure) {
+        for (_, n, _) in &mut c.captures {
+            self.name(n);
+        }
+        self.scoped(|cx| {
+            for p in &mut c.params {
+                cx.param(p);
+            }
+            cx.ty(&mut c.ret);
+            if let Some(t) = &mut c.fail {
+                cx.ty(t);
+            }
+            cx.block(&mut c.body);
+        });
     }
 
     /// A closure or join-point parameter: a local.
@@ -648,7 +673,9 @@ impl Cx<'_> {
             Pat::Wild | Pat::Lit(_) | Pat::Range(..) => {}
             Pat::Bind(n) => self.bind(n),
             Pat::Ctor { path, fields } => {
-                self.path(path);
+                if !self.keep_locals {
+                    self.path(path);
+                }
                 for (_, p) in fields.iter_mut().flat_map(|(fs, _)| fs.iter_mut()) {
                     self.pat(p);
                 }
@@ -737,7 +764,11 @@ impl Cx<'_> {
                 decreases,
                 body,
             } => self.scoped(|cx| {
-                let new = cx.fresh(label);
+                let new = if cx.keep_locals {
+                    label.clone()
+                } else {
+                    cx.fresh(label)
+                };
                 cx.labels
                     .last_mut()
                     .expect("a scope")

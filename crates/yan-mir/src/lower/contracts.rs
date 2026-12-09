@@ -2,6 +2,18 @@
 
 use super::*;
 
+#[derive(Default)]
+pub(super) struct Ensures {
+    pub(super) clauses: Vec<(y::Expr, i128)>,
+    olds: Vec<(String, Var)>,
+}
+
+impl Ensures {
+    pub(super) fn is_empty(&self) -> bool {
+        self.clauses.is_empty()
+    }
+}
+
 impl Fn<'_, '_> {
     /// Panic with kind `contract` unless predicate `e`, clause `clause` of the item, holds.
     pub(super) fn check_clause(&mut self, e: &y::Expr, clause: i128) -> R<()> {
@@ -21,40 +33,69 @@ impl Fn<'_, '_> {
     }
 
     /// Snapshot each parameter `p` that an `ensures` reads as `old_p`, the entry value.
-    pub(super) fn bind_olds(&mut self) {
+    pub(super) fn bind_olds(&mut self) -> R<()> {
         let mut olds = Vec::new();
-        for (e, _) in &self.ensures {
+        for (e, _) in &self.ensures.clauses {
             for n in free_names(e) {
                 if let Some(p) = n.strip_prefix("old_")
                     && !self.names.contains_key(&n)
+                    && !olds.iter().any(|(name, _)| *name == n)
                     && let Some(v) = self.names.get(p)
                 {
-                    olds.push((n.clone(), v.clone()));
+                    olds.push((n, v.clone()));
                 }
             }
         }
         for (n, v) in olds {
             let var = self.var(v.shape.clone());
-            self.copy_to(
-                &var.locals.clone(),
-                v.locals.iter().map(|l| Operand::Local(*l)).collect(),
-            );
-            self.names.insert(n, var);
+            let value = self.clone_value(Self::ops(&v), &v.shape)?;
+            self.copy_to(&var.locals, value);
+            self.ensures.olds.push((n, var));
+        }
+        Ok(())
+    }
+
+    pub(super) fn drop_olds(&mut self) {
+        for (_, v) in self.ensures.olds.clone().into_iter().rev() {
+            self.glue(&v.shape, &Self::ops(&v));
         }
     }
 
+    pub(super) fn check_return_at(&mut self, b: &y::Block, i: usize) -> R<()> {
+        if !self.ensures.is_empty()
+            && let Some(a) = yan_check::return_check_at(b, i, &self.flags)
+        {
+            self.line = b.stmts[i].span.line;
+            let ok = self.sig(self.me as FuncId).ok;
+            let v = self.atom(a, &ok)?;
+            self.check_ensures(&v, &ok)?;
+        }
+        Ok(())
+    }
+
     /// Check every `ensures` with `out` bound to the returned value `v` of shape `ok`.
-    pub(super) fn check_ensures(&mut self, v: &[Operand], ok: &Shape) -> R<()> {
+    fn check_ensures(&mut self, v: &[Operand], ok: &Shape) -> R<()> {
         let out = self.var(ok.clone());
         self.copy_to(&out.locals.clone(), v.to_vec());
-        let shadowed = self.names.insert("out".to_owned(), out);
-        for (e, clause) in self.ensures.clone() {
+        let mut bindings = self.ensures.olds.clone();
+        bindings.push(("out".to_owned(), out));
+        let shadowed: Vec<_> = bindings
+            .into_iter()
+            .map(|(n, v)| {
+                let old = self.names.insert(n.clone(), v);
+                (n, old)
+            })
+            .collect();
+        for (e, clause) in self.ensures.clauses.clone() {
             self.check_clause(&e, clause)?;
         }
-        match shadowed {
-            Some(s) => self.names.insert("out".to_owned(), s),
-            None => self.names.remove("out"),
-        };
+        for (n, old) in shadowed {
+            if let Some(old) = old {
+                self.names.insert(n, old);
+            } else {
+                self.names.remove(&n);
+            }
+        }
         Ok(())
     }
 }

@@ -37,16 +37,24 @@ use super::{Globals, error, own};
 /// Whether a value of type `t` is or holds a view: a view, or a tuple or generic instance of
 /// one (`Option[StrView]`, `List[View[u8]]`).
 fn holds_view(t: &Type) -> bool {
-    match t {
-        _ if own::is_view(t) => true,
-        Type::Named(n) => n
-            .args
-            .iter()
-            .any(|a| matches!(a, TArg::Type(t) if holds_view(t))),
-        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(holds_view),
-        Type::Refined { ty, .. } => holds_view(ty),
-        Type::Dyn(_) | Type::Fn(_) => false,
-    }
+    holds(t, own::is_view)
+}
+
+fn holds(t: &Type, test: fn(&Type) -> bool) -> bool {
+    test(t)
+        || match t {
+            Type::Named(n) => n
+                .args
+                .iter()
+                .any(|a| matches!(a, TArg::Type(t) if holds(t, test))),
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| holds(t, test)),
+            Type::Refined { ty, .. } => holds(ty, test),
+            Type::Dyn(_) | Type::Fn(_) => false,
+        }
+}
+
+pub(crate) fn holds_ref(t: &Type) -> bool {
+    holds(t, own::is_arena_ref)
 }
 
 /// What a statement names, writes and moves, nested blocks included (`Stmt.names`,
@@ -155,7 +163,7 @@ struct Fx<'g, 'a> {
     jp_visiting: RefCell<Vec<JpVisit<'a>>>,
     /// E402: where, the message and a later read of the view.
     broken: RefCell<Vec<(Span, String, Option<Span>)>>,
-    errs414: Vec<(Span, String)>,
+    errs414: RefCell<Vec<(Span, String)>>,
 }
 
 /// E402 and E414 for the body `def`, as the item `item`.
@@ -180,7 +188,7 @@ pub(crate) fn check(
         jump_to: HashMap::new(),
         jp_visiting: RefCell::new(Vec::new()),
         broken: RefCell::new(Vec::new()),
-        errs414: Vec::new(),
+        errs414: RefCell::default(),
     };
     for p in &def.params {
         if let Param::Value { name, ty, .. } = p {
@@ -196,8 +204,11 @@ pub(crate) fn check(
         let top = Later::default();
         fx.bad_at(&top, false, &top, b);
     }
-    for (at, msg) in fx.errs414 {
-        diags.push(error(file, src, item, "E414", at, msg));
+    let mut seen414 = HashSet::new();
+    for (at, msg) in fx.errs414.into_inner() {
+        if seen414.insert((at.line, at.col, msg.clone())) {
+            diags.push(error(file, src, item, "E414", at, msg));
+        }
     }
     let mut seen = HashSet::new();
     for (at, msg, used) in fx.broken.into_inner() {
@@ -595,8 +606,13 @@ impl<'g, 'a> Fx<'g, 'a> {
                     .collect(),
             );
         }
-        yan_std::registry::id(&path)
-            .and_then(|id| yan_std::registry::view_from(yan_std::registry::entry(id)))
+        let id = yan_std::registry::id(&path)?;
+        if id == yan_std::registry::id::STD_ARENA_REF_GET
+            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(t))
+        {
+            return Some(vec![0]);
+        }
+        yan_std::registry::view_from(yan_std::registry::entry(id))
     }
 
     fn call_srcs(&self, c: &'a Call) -> Vec<&'a str> {
@@ -608,6 +624,22 @@ impl<'g, 'a> Fx<'g, 'a> {
                 Arg::Value(_, a, _) => atom_name(a),
                 Arg::Cap(..) => None,
             })
+            .collect()
+    }
+
+    fn ref_members(&self, r: &'a Rhs) -> Vec<&'a str> {
+        let names: Vec<_> = match r {
+            Rhs::Ctor(Ctor::Named { fields, .. }) => {
+                fields.iter().filter_map(|(_, a)| atom_name(a)).collect()
+            }
+            Rhs::Ctor(Ctor::Tuple(args)) => args.iter().filter_map(atom_name).collect(),
+            Rhs::Closure(c) => c.captures.iter().map(|(_, n, _)| n.as_str()).collect(),
+            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) if !p.projs.is_empty() => vec![&p.root],
+            _ => vec![],
+        };
+        names
+            .into_iter()
+            .filter(|n| self.ty.get(n).is_some_and(|t| holds_ref(t)))
             .collect()
     }
 
@@ -754,6 +786,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         };
         let mut from = self.borrow_srcs(r);
         from.extend(Self::copy_of(r));
+        from.extend(self.ref_members(r));
         if from.iter().any(|y| c.contains(y)) {
             vec![w]
         } else {
@@ -937,6 +970,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// each copy of it the rest of the block makes, to a name the block has not bound by then.
     fn borrows_out(&self, bound: &[&'a str], own: bool, b: &'a Block) -> Vec<(&'a str, &'a str)> {
         let at = &self.blocks[&(b as *const Block)];
+        let initial = bound.len();
         let mut bound = bound.to_vec();
         let mut out = Vec::new();
         for (i, s) in b.stmts.iter().enumerate() {
@@ -950,7 +984,17 @@ impl<'g, 'a> Fx<'g, 'a> {
                     ws.extend(self.carries_out(&[x], &bound, own, &b.stmts[i + 1..]));
                 }
                 for w in ws {
-                    if !bound.contains(&w) && !out.contains(&(w, y)) {
+                    if bound.contains(&w) {
+                        continue;
+                    }
+                    if bound[initial..].contains(&y)
+                        && self
+                            .ty
+                            .get(y)
+                            .is_some_and(|t| matches!(t, Type::Named(n) if n.path == ["Arena"]))
+                    {
+                        self.err414(s.span, "E414.arena_ends_with_scope", &[("root", y)]);
+                    } else if !out.contains(&(w, y)) {
                         out.push((w, y));
                     }
                 }
@@ -1238,13 +1282,15 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     // ---- the `from` rules (E414) ----
 
-    fn err414(&mut self, at: Span, key: &str, args: &[(&str, &str)]) {
-        self.errs414.push((at, yan_diag::message(key, args)));
+    fn err414(&self, at: Span, key: &str, args: &[(&str, &str)]) {
+        self.errs414
+            .borrow_mut()
+            .push((at, yan_diag::message(key, args)));
     }
 
     /// `from` names parameters a view can borrow; a function that returns a view has a `from`
     /// clause; no failure is a view.
-    fn clause_rules(&mut self) {
+    fn clause_rules(&self) {
         let def = self.def;
         let f = def.path.join(".");
         let at = def.name_span;
@@ -1306,7 +1352,7 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// A function that returns a view does not `become`, and returns only views of the
     /// parameters its `from` clause names (`Fn.viewErrors`).
-    fn returns(&mut self, b: &'a Block) {
+    fn returns(&self, b: &'a Block) {
         if !holds_view(&self.def.ret) {
             return;
         }
@@ -1317,7 +1363,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.err414(s.span, "E414.become_returns_view", &[]);
             }
         }
-        if !own::is_view(&self.def.ret) {
+        if !own::is_view(&self.def.ret) && !holds_ref(&self.def.ret) {
             return;
         }
         // What each view variable borrows: the least solution of its bindings.
@@ -1354,9 +1400,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                 continue;
             };
             let got = self.src_of(&srcs, x);
-            if got.contains(&Src::Unknown) {
-                continue;
-            }
             for src in got {
                 match src {
                     Src::Local(n) => {
@@ -1420,6 +1463,11 @@ impl<'g, 'a> Fx<'g, 'a> {
                     None => BTreeSet::from([Src::Unknown]),
                 }
             }
+            Rhs::Ctor(_) => self
+                .ref_members(r)
+                .into_iter()
+                .flat_map(|n| self.src_of(srcs, n))
+                .collect(),
             _ => BTreeSet::from([Src::Unknown]),
         }
     }
