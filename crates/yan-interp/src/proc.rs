@@ -13,6 +13,9 @@ use super::{Interp, Key, R, Value};
 
 /// The record name of a `Command`, which no program can declare.
 pub(super) const COMMAND: &str = "proc.Command";
+pub(crate) const HOST: &str = "#host.proc";
+const FAKE: &str = "#FakeProc";
+const ONLY: &str = "#OnlyProc";
 const PROGRAM: usize = 0;
 const ARGS: usize = 1;
 const VARS: usize = 2;
@@ -210,30 +213,39 @@ fn run(
     cmd: &Value,
     left: Option<std::time::Duration>,
 ) -> Result<Value, Value> {
+    let program = text(field(cmd, PROGRAM));
     match h {
-        Value::Data { name, fields } if name == "OnlyProc" => {
-            let program = text(field(cmd, PROGRAM));
-            match &fields[1].1 {
-                Value::List(ps) if !ps.iter().any(|p| text(p) == program) => Err(error(
+        Value::Cap(n) if n == HOST => return host_run(it, cmd, left),
+        Value::Data { name, fields } if name == ONLY => {
+            if let [(_, inner), (_, Value::List(ps))] = &fields[..] {
+                if ps
+                    .iter()
+                    .any(|p| matches!(p, Value::Str(s) if &**s == program))
+                {
+                    return run(it, inner, cmd, left);
+                }
+                return Err(error(
                     program,
                     "PermissionDenied",
                     "not granted by proc.only".into(),
-                )),
-                _ => run(it, &fields[0].1, cmd, left),
+                ));
             }
         }
-        Value::Data { name, fields } if name == "FakeProc" => {
-            let program = text(field(cmd, PROGRAM));
-            match &fields[0].1 {
-                Value::Dict(d) => d
+        Value::Data { name, fields } if name == FAKE => {
+            if let [(_, Value::Dict(d))] = &fields[..] {
+                return d
                     .get(&Key(Value::Str(program.into())))
                     .cloned()
-                    .ok_or_else(|| error(program, "NotFound", "not in fake_proc".into())),
-                _ => unreachable!("a fake_proc map"),
+                    .ok_or_else(|| error(program, "NotFound", "not in fake_proc".into()));
             }
         }
-        _ => host_run(it, cmd, left),
+        _ => {}
     }
+    Err(error(
+        program,
+        "PermissionDenied",
+        "invalid `proc` handler".into(),
+    ))
 }
 
 pub(crate) fn test_default() -> Value {
@@ -242,7 +254,7 @@ pub(crate) fn test_default() -> Value {
 
 fn fake(outputs: Value) -> Value {
     Value::Data {
-        name: "FakeProc".into(),
+        name: FAKE.into(),
         fields: vec![("outputs".into(), outputs)],
     }
 }
@@ -342,7 +354,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_PROC_ONLY,
         Bind::Plain(|a| match a {
             [h, programs] => Ok(Value::Data {
-                name: "OnlyProc".into(),
+                name: ONLY.into(),
                 fields: vec![
                     ("inner".into(), h.clone()),
                     ("programs".into(), programs.clone()),

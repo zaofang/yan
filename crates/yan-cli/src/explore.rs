@@ -347,11 +347,7 @@ fn write_found(
     for (k, v) in fields {
         text += &format!("{k} = {v}\n");
     }
-    let err = |e: std::io::Error| format!("{}: {e}", file.display());
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(err)?;
-    }
-    std::fs::write(&file, text).map_err(err)?;
+    crate::artifact::write(root, &file, &text)?;
     Ok(file)
 }
 

@@ -120,12 +120,10 @@ fn save_corpus(root: &Path, test_hash: &str, added: Vec<Vec<u64>>) -> Result<(),
         return Ok(());
     }
     let dir = corpus_dir(root, test_hash);
-    let err = |e: std::io::Error| format!("{}: {e}", dir.display());
-    std::fs::create_dir_all(&dir).map_err(err)?;
     for c in added {
         let text = line(&c) + "\n";
         let name = blake3::hash(text.as_bytes()).to_hex()[..16].to_owned();
-        std::fs::write(dir.join(name), text).map_err(err)?;
+        crate::artifact::write(root, &dir.join(name), &text)?;
     }
     Ok(())
 }
@@ -165,11 +163,7 @@ fn write_found(
     for (k, v) in fields {
         text += &format!("{k} = {v}\n");
     }
-    let err = |e: std::io::Error| format!("{}: {e}", file.display());
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(err)?;
-    }
-    std::fs::write(&file, text).map_err(err)?;
+    crate::artifact::write(root, &file, &text)?;
     Ok(file)
 }
 
@@ -239,7 +233,7 @@ pub(crate) fn run(
                 match why {
                     None => (v, None, None),
                     Some(why) => {
-                        write_examples(&examples_file(root, &t.hash), Some(&choices))?;
+                        write_examples(root, &examples_file(root, &t.hash), Some(&choices))?;
                         let file = write_found(root, &t, (&args, &choices), why, &output)?;
                         (v, Some(args.join(", ")), Some(file))
                     }

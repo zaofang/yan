@@ -288,6 +288,9 @@ pub enum Stop {
     Limit(&'static str),
 }
 
+/// The panic kind the elaborator reports as E268 for a stage-0 foreign call.
+pub const STAGE0_EXTERN: &str = "stage0_extern";
+
 /// Budgets (10.4, R487, R676): call depth, steps counted as executed calls and loop
 /// iterations, bytes allocated above what the process held at the start (counted only under
 /// [`yan_rt::heap::Counting`]), and a wall-clock deadline.
@@ -438,7 +441,7 @@ fn stage0_here(
         },
     );
     vm.limit(limits);
-    vm.access = Some(access);
+    vm.stage0_access = Some(access);
     match vm.call(code, Vec::new())?.0 {
         Ok(v) => Ok(match (meta::reified(&v), meta::decls(&v)) {
             (Some(r), _) => Stage0::Type(r),
@@ -1226,6 +1229,10 @@ fn entry_in(
                             ("dir".into(), Value::Str(root.clone().into())),
                         ],
                     })
+                } else if capability == "env" {
+                    Ok(Value::Cap(env::HOST.into()))
+                } else if capability == "proc" {
+                    Ok(Value::Cap(proc::HOST.into()))
                 } else {
                     Ok(Value::Cap(capability))
                 }
@@ -1297,8 +1304,8 @@ fn entry_in(
             Value::Cap(_) if replaying => replay::handler_value(0),
             a if root.is_some() => a,
             Value::Cap(n) if limits.is_some() && n == "rand" => rand::seeded(&mut it, 0, "ChaCha8"),
-            Value::Cap(n) if limits.is_some() && n == "env" => env::test_default(),
-            Value::Cap(n) if limits.is_some() && n == "proc" => proc::test_default(),
+            Value::Cap(n) if limits.is_some() && n == env::HOST => env::test_default(),
+            Value::Cap(n) if limits.is_some() && n == proc::HOST => proc::test_default(),
             a => a,
         })
         .collect();

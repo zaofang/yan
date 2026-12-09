@@ -38,7 +38,9 @@ use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
 /// Types an integer or float literal can never have.
-const NON_NUMERIC: [&str; 6] = ["Str", "Bytes", "bool", "char", "Unit", "Never"];
+const NON_NUMERIC: [&str; 8] = [
+    "Str", "Bytes", "bool", "char", "Unit", "Never", "Env", "Proc",
+];
 
 /// A function of a std trait called through a bound, and the trait (#2668).
 type BoundCall = (String, String);
@@ -1699,7 +1701,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 body,
                 ..
             } => {
-                self.atom(handler, How::Read);
+                let got = self.atom(handler, How::Read);
                 self.consume(&s.kind, s.span);
                 let outer = self.env.get(name).cloned();
                 let ty = outer
@@ -1712,7 +1714,30 @@ impl<'g, 'm> Cx<'g, 'm> {
                             args: vec![],
                         })
                     });
-                if let Atom::Name(n, at) = handler
+                // Yan Core is also accepted as input. Do not pass a user value to the native
+                // built-in handler ABI (an env table index or a proc output map).
+                let host = match &ty {
+                    Type::Named(Named { path, args }) if args.is_empty() => match path.as_slice() {
+                        [p] if p == "Env" || p == "Proc" => Some(p.as_str()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(want) = host {
+                    if !matches!(got.as_deref(), Some(g) if g == want || g == "Never")
+                        || self.g.decls.contains_key(want)
+                    {
+                        let got = got.as_deref().unwrap_or("an untyped value");
+                        self.err(
+                            "E201",
+                            handler.span(),
+                            yan_diag::message(
+                                "E201.expected_found_2",
+                                &[("d", want), ("got", got)],
+                            ),
+                        );
+                    }
+                } else if let Atom::Name(n, at) = handler
                     && let Some(got) = self
                         .env
                         .get(n)

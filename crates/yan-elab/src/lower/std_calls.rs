@@ -570,10 +570,13 @@ impl Lower<'_, '_, '_> {
         } else {
             self.expect(&ta, &rt, xs[0].span);
         }
-        if let Some(w) = written {
-            if let Err(m) = crate::wire_schema::check_json(self.g, &rt, w) {
-                self.err("E201", at, m);
-                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        let validated = if let Some(w) = written {
+            match crate::wire_schema::check_json(self.g, &rt, w) {
+                Ok(schema) => Some(schema),
+                Err(m) => {
+                    self.err("E201", at, m);
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                }
             }
         } else if let Ty::Data(n) = &rt
             && !self.g.wires.contains(n)
@@ -584,9 +587,11 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E201.does_derive_wire", &[("n", n)]),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
-        }
-        let schema = match written {
-            Some(w) => w.to_owned(),
+        } else {
+            None
+        };
+        let schema = match validated {
+            Some(schema) => schema,
             None => match crate::jsonwire::schema(self.g, &rt) {
                 Some(s) => s,
                 None => {
@@ -655,10 +660,13 @@ impl Lower<'_, '_, '_> {
         } else {
             self.expect(&ta, &Ty::List(Box::new(rt.clone())), xs[0].span);
         }
-        if let Some(w) = written {
-            if let Err(m) = crate::wire_schema::check_csv(self.g, &rt, w) {
-                self.err("E201", at, m);
-                return Ok(unit);
+        let validated = if let Some(w) = written {
+            match crate::wire_schema::check_csv(self.g, &rt, w) {
+                Ok(schema) => Some(schema),
+                Err(m) => {
+                    self.err("E201", at, m);
+                    return Ok(unit);
+                }
             }
         } else if let Ty::Data(n) = &rt
             && !self.g.wires.contains(n)
@@ -669,12 +677,14 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E201.does_derive_wire", &[("n", n)]),
             );
             return Ok(unit);
-        }
+        } else {
+            None
+        };
         if written.is_none() {
             self.wire_call_mark(t.is_some(), xs.len() == 2, at);
         }
-        let schema = match written {
-            Some(w) => Ok(w.to_owned()),
+        let schema = match validated {
+            Some(schema) => Ok(schema),
             None => crate::csvwire::schema(self.g, &rt),
         };
         let schema = match schema {

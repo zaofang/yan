@@ -533,13 +533,7 @@ pub fn review(pkg: &Path, base: &str, head: Option<&str>) -> Result<Review, Stri
         ));
     }
 
-    let report = test::run(
-        &head_tree.root,
-        None,
-        false,
-        Some(&test::cache_file(pkg)),
-        None,
-    )?;
+    let report = test::run(&head_tree.root, None, false, Some(pkg), None)?;
     let mut untouched = 0;
     for t in &report.tests {
         let module = t.id.rsplit_once('.').map_or("", |(m, _)| m);
@@ -671,6 +665,31 @@ mod tests {
         std::fs::write(dir.join("m.yag"), head).expect("write");
 
         let r = review(&dir, "HEAD", None).expect("review runs");
+        // The same change committed and reviewed from a temporary checkout reuses the verdict
+        // cache under the package, not the checkout.
+        sh(&dir, &["commit", "-qam", "head"]);
+        let committed = review(&dir, "HEAD^", Some("HEAD")).expect("review runs");
+        assert!(dir.join(".yan/cache/verdicts.json").is_file());
+        let facts = |r: &Review| {
+            r.findings
+                .iter()
+                .map(|f| {
+                    (
+                        f.kind,
+                        f.item.clone(),
+                        f.attention,
+                        f.detail.replace("cached", "run"),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(facts(&committed), facts(&r));
+        assert!(
+            committed
+                .findings
+                .iter()
+                .any(|f| f.detail == "fail, proposed, cached")
+        );
         let _ = std::fs::remove_dir_all(&dir);
         let has = |kind: &str, item: &str| {
             r.findings

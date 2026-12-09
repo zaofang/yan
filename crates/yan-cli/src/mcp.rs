@@ -372,7 +372,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 root,
                 args["filter"].as_str(),
                 args["gate"].as_bool() == Some(true),
-                Some(&test::cache_file(root)),
+                Some(root),
                 Some(&mut left),
             );
             server.settle(given, left);

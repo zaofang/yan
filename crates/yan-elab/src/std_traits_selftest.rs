@@ -468,3 +468,22 @@ fn a_hand_written_std_declaration_is_the_std_sources() {
     // A trait of the module's own is not compared.
     assert!(check("pub trait Exit {\n    fn code(let self: Self) -> Str\n}\n").is_empty());
 }
+
+#[test]
+fn env_and_proc_bindings_require_capability_handlers() {
+    let src = "type Ordinary = { n: int }
+
+main() =
+  with env = Ordinary(n: 0)
+    return
+  with proc = Ordinary(n: 0)
+    return
+";
+    assert_eq!(
+        errors(&yn(src).1),
+        [
+            "E201 4:14 expected `Env`, found `Ordinary`",
+            "E201 6:15 expected `Proc`, found `Ordinary`",
+        ]
+    );
+}

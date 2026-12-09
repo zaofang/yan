@@ -860,6 +860,13 @@ def Stmt.namesBranches : List Block → List String
   | b :: bs => Block.names b ++ Stmt.namesBranches bs
 end
 
+/-- Join point bodies' variables: what a jump may read later. -/
+def jpsNames (jps : List (String × (List String × Block))) : List String :=
+  jps.flatMap fun j => Block.names j.2.2
+
+/-- The variables the `ensures` clauses of `f` name: what is read after its body. -/
+def Fn.ensNames (f : Fn) : List String := f.ensures.flatMap Rhs.names
+
 /-- The variable an argument passes `sink`, which leaves the caller. -/
 def Arg.sinkVar? : Arg → Option String
   | .val .sink (.var x) => some x

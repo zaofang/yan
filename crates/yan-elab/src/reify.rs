@@ -544,6 +544,9 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
             cx.label(s.at, &yan_diag::message("reify.label_stage_method", &[]));
             return Ok(None);
         }
+        Err(yan_interp::Stop::Panic(p)) if p.kind == yan_interp::STAGE0_EXTERN => {
+            ("E268", stage0::extern_diagnostic(&p.message, &callee))
+        }
         Err(yan_interp::Stop::Panic(p)) => (
             "E260",
             yan_diag::message(
