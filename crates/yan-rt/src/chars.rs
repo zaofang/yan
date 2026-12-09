@@ -40,7 +40,7 @@ pub unsafe extern "C" fn yan_rt_str_chars(s: *const String) -> *mut List {
 /// # Safety
 /// `s` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_char_at(s: *const String, i: i64) -> i64 {
+pub unsafe extern "C-unwind" fn yan_rt_char_at(s: *const String, i: i64) -> i64 {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
     match usize::try_from(i).ok().and_then(|i| s.chars().nth(i)) {

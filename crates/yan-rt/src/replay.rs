@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use crate::abi::{List, leak, str_block, str_list};
+use crate::abi::{List, leak, leak_list, str_block, str_list};
 use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
@@ -464,7 +464,7 @@ pub fn record_file() -> Vec<u8> {
 }
 
 fn strs(xs: &[String]) -> i64 {
-    let l = leak(List {
+    let l = leak_list(List {
         words: 1,
         data: xs.iter().map(|x| str_block(x) as u64).collect(),
         limit: -1,
@@ -486,7 +486,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         1 => strs(&crate::tracewire::build().roots),
         2 => str_block(&crate::tracewire::build().edition) as i64,
         3 => strs(rec.bound.bindings()),
-        4 => leak(List {
+        4 => leak_list(List {
             words: 1,
             data: rec.bound.seeds(),
             limit: -1,
@@ -503,7 +503,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
                     leak(e.result.clone()) as u64,
                 ]);
             }
-            leak(List {
+            leak_list(List {
                 words: ENTRY_WORDS,
                 data,
                 limit: -1,
