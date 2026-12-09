@@ -75,20 +75,21 @@ impl Faults {
 
     /// Whether a seeded or listed partition separates `a` and `b` at `t` ns since the binding.
     pub(crate) fn cut(&self, a: usize, b: usize, t: i64) -> bool {
-        if self
-            .cuts
-            .iter()
-            .any(|c| c.at <= t && t < c.at + c.heal && c.side.contains(&a) != c.side.contains(&b))
-        {
+        if self.cuts.iter().any(|c| {
+            c.at <= t
+                && i128::from(t) < i128::from(c.at) + i128::from(c.heal)
+                && c.side.contains(&a) != c.side.contains(&b)
+        }) {
             return true;
         }
-        if self.partition <= 0 || self.nodes < 2 {
+        if self.partition <= 0 || self.heal == 0 || self.nodes < 2 {
             return false;
         }
-        let mut end = 0i64;
+        let mut end = 0i128;
+        let t = i128::from(t);
         for k in 0u64.. {
-            let gap = (self.draw(b"gap", [k, 0, 0]) * 2.0 * self.partition as f64) as i64;
-            let (start, stop) = (end + gap, end + gap + self.heal);
+            let gap = (self.draw(b"gap", [k, 0, 0]) * 2.0 * self.partition as f64) as i128;
+            let (start, stop) = partition_interval(end, gap, i128::from(self.heal));
             if start > t {
                 return false;
             }
@@ -101,6 +102,9 @@ impl Faults {
                     side[(k as usize) % self.nodes] ^= true;
                 }
                 return side[a] != side[b];
+            }
+            if stop <= end {
+                return false; // The clock is saturated; there is no later interval.
             }
             end = stop;
         }
@@ -221,6 +225,32 @@ fn ns(hi: u64, lo: u64) -> i64 {
     n.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
 }
 
+/// A fault plan only accepts nonnegative durations, including explicit cut times.
+pub fn validate_fault_durations(
+    delay: i128,
+    partition: i128,
+    heal: i128,
+    cuts: impl IntoIterator<Item = (i128, i128)>,
+) -> Result<(), &'static str> {
+    if delay < 0
+        || partition < 0
+        || heal < 0
+        || cuts.into_iter().any(|(at, heal)| at < 0 || heal < 0)
+    {
+        Err("simulation fault durations must be nonnegative")
+    } else {
+        Ok(())
+    }
+}
+
+/// With positive healing, a generated interval advances even when its random gap rounds to zero.
+/// Saturation keeps interval arithmetic valid at the end of the clock's range.
+pub fn partition_interval(end: i128, gap: i128, heal: i128) -> (i128, i128) {
+    debug_assert!(gap >= 0 && heal > 0);
+    let start = end.saturating_add(gap);
+    (start, start.saturating_add(heal))
+}
+
 /// A built `sim` cluster: its nodes' ids and its faults.
 pub struct Sim {
     pub ids: Vec<String>,
@@ -230,24 +260,39 @@ pub struct Sim {
 /// `sim(nodes, seed, faults)`, shared by native code and the machine. `plan` holds a
 /// `FaultPlan`'s `drop`, `delay`, `partition` and `heal` slots (two words each but `drop`, which
 /// is one) as laid out in memory, `cuts` each `Cut`'s `at` and `heal` words and its side's
-/// node indices. `None` when `nodes < 1`.
+/// node indices.
 pub fn sim_new(
     nodes: i64,
     seed: i64,
     plan: &[u64; 7],
     cuts: &[([u64; 4], Vec<u64>)],
     epoch: i128,
-) -> Option<Sim> {
-    (nodes >= 1).then(|| Sim {
+) -> Result<Sim, String> {
+    if nodes < 1 {
+        return Err(crate::panic_text::describe("contract.sim_nodes", &[]).1);
+    }
+    let (delay, partition, heal) = (
+        ns(plan[1], plan[2]),
+        ns(plan[3], plan[4]),
+        ns(plan[5], plan[6]),
+    );
+    validate_fault_durations(
+        delay.into(),
+        partition.into(),
+        heal.into(),
+        cuts.iter()
+            .map(|(t, _)| (ns(t[0], t[1]).into(), ns(t[2], t[3]).into())),
+    )?;
+    Ok(Sim {
         ids: (0..nodes).map(|i| node_id(seed, i)).collect(),
         faults: Faults {
             seed: seed.into(),
             nodes: nodes as usize,
             epoch,
             drop: f64::from_bits(plan[0]),
-            delay: ns(plan[1], plan[2]),
-            partition: ns(plan[3], plan[4]),
-            heal: ns(plan[5], plan[6]),
+            delay,
+            partition,
+            heal,
             cuts: cuts
                 .iter()
                 .map(|(t, side)| Cut {
@@ -283,9 +328,8 @@ pub unsafe extern "C" fn yan_rt_sim_new(nodes: i64, seed: i64, plan: *const u64)
         })
         .collect();
     let plan: [u64; 7] = p[..7].try_into().expect("7 slots");
-    let Some(sim) = sim_new(nodes, seed, &plan, &cuts, crate::civil::mono_now()) else {
-        crate::actor::panic_at("contract.sim_nodes");
-    };
+    let sim = sim_new(nodes, seed, &plan, &cuts, crate::civil::mono_now())
+        .unwrap_or_else(|message| crate::abi::panic_with("contract", &message));
     register(sim)
 }
 
@@ -565,4 +609,28 @@ pub unsafe extern "C" fn yan_rt_sim_check(
     };
     // SAFETY: the caller's contract.
     unsafe { std::slice::from_raw_parts_mut(out, 5) }.copy_from_slice(&verdict);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fault_durations_cannot_reverse_the_schedule() {
+        let plan = [0, 0, 0, 0, 1, u64::MAX, u64::MAX];
+        assert!(sim_new(2, 0, &plan, &[], 0).is_err());
+        assert_eq!(partition_interval(12, 0, 1), (12, 13));
+        let mut faults = Faults {
+            nodes: 2,
+            partition: 1,
+            ..Faults::default()
+        };
+        assert!(!faults.cut(0, 1, i64::MAX)); // Zero healing produces no partitions.
+        faults.cuts.push(Cut {
+            at: 0,
+            heal: 1,
+            side: vec![0],
+        });
+        assert!(faults.cut(0, 1, 0));
+    }
 }

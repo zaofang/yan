@@ -411,11 +411,16 @@ impl KeyIndex {
         self.0.get(enc).copied()
     }
 
-    /// Adds `enc` as the last entry and returns its position.
-    pub fn push(&mut self, enc: Vec<u8>) -> usize {
+    /// Adds an absent key as the last entry, returning its position.
+    pub fn push(&mut self, enc: Vec<u8>) -> Option<usize> {
         let i = self.0.len();
-        self.0.insert(enc, i);
-        i
+        match self.0.entry(enc) {
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(i);
+                Some(i)
+            }
+            std::collections::hash_map::Entry::Occupied(_) => None,
+        }
     }
 
     /// Removes `enc`, returning its former position.
@@ -572,7 +577,9 @@ pub unsafe extern "C" fn yan_rt_map_push(m: *mut Map, key: *const u64) -> *mut u
     let m = unsafe { &mut *m };
     // SAFETY: as above.
     let enc = unsafe { m.encode(key) };
-    let i = m.index.push(enc);
+    let Some(i) = m.index.push(enc) else {
+        crate::abi::panic_with("value", "duplicate map key");
+    };
     // SAFETY: as above.
     m.data
         .extend_from_slice(unsafe { std::slice::from_raw_parts(key, m.kw) });

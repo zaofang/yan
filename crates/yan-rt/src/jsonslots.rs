@@ -67,6 +67,55 @@ pub(crate) fn wire(d: &Json) -> &str {
     }
 }
 
+/// Encode decoded key slots before allocating any native or checked Core blocks.
+fn encode_key(layout: &crate::map::Layout, slots: &[Slot]) -> Vec<u8> {
+    struct Decoded<'a>(&'a [Slot]);
+
+    impl crate::map::Blocks for Decoded<'_> {
+        type Err = std::convert::Infallible;
+
+        fn text(&self, word: u64) -> Result<std::borrow::Cow<'_, str>, Self::Err> {
+            let Slot::Str(s) = &self.0[word as usize] else {
+                unreachable!("a text slot")
+            };
+            Ok(std::borrow::Cow::Borrowed(s))
+        }
+
+        fn bytes(&self, _: u64) -> Result<std::borrow::Cow<'_, [u8]>, Self::Err> {
+            unreachable!("the supported decoded key layouts have no byte blocks")
+        }
+    }
+
+    let words = slots
+        .iter()
+        .enumerate()
+        .map(|(i, s)| match s {
+            Slot::Word(w) => *w,
+            Slot::Str(_) => i as u64,
+            _ => unreachable!("a key slot"),
+        })
+        .collect::<Vec<_>>();
+    let Ok(encoded) = layout.encode(&words, &Decoded(slots));
+    encoded
+}
+
+/// All maps in a decoded value have distinct keys under native lookup equality.
+pub fn unique_map_keys(slots: &[Slot]) -> bool {
+    slots.iter().all(|s| match s {
+        Slot::Map {
+            schema, entries, ..
+        } => {
+            let layout = crate::map::Layout::parse(schema);
+            let mut index = crate::map::KeyIndex::default();
+            entries
+                .iter()
+                .all(|(k, v)| index.push(encode_key(&layout, k)).is_some() && unique_map_keys(v))
+        }
+        Slot::List(_, xs) => unique_map_keys(xs),
+        _ => true,
+    })
+}
+
 fn kind(j: &Json) -> &'static str {
     match j {
         Json::Null => "null",
@@ -278,14 +327,14 @@ impl Cx<'_> {
                                         &mut v,
                                     )?;
                                     let k = vec![Slot::Str(name.clone())];
-                                    match entries.iter_mut().find(|(e, _)| *e == k) {
-                                        Some(e) => e.1 = v,
-                                        None => entries.push((k, v)),
-                                    }
+                                    // parse_pos already rejects duplicate object members.
+                                    entries.push((k, v));
                                 }
                             }
                             (Json::Str(k), _) if k == "str" => return Err(bad()),
                             (_, Json::Array(xs)) => {
+                                let layout = crate::map::Layout::parse(&schema);
+                                let mut index = crate::map::KeyIndex::default();
                                 for (i, x) in xs.iter().enumerate() {
                                     let here = format!("{path}[{i}]");
                                     let q = kid(p, i);
@@ -317,7 +366,7 @@ impl Cx<'_> {
                                         &format!("{here}[1]"),
                                         &mut v,
                                     )?;
-                                    if entries.iter().any(|(e, _)| *e == k) {
+                                    if index.push(encode_key(&layout, &k)).is_none() {
                                         return Err((
                                             q.at,
                                             Reason::Invalid {
@@ -735,20 +784,20 @@ fn value_json<H: Heap>(h: &H, w: &[u64]) -> Result<Json, H::Err> {
     })
 }
 
-/// `json.dump_value(v, indent)` of the `Value` in `w`, or `None` for a non-finite float (R572).
+/// `json.dump_value(v, indent)` of the `Value` in `w` (R572).
 pub fn dump_value_in<H: Heap>(
     h: &H,
     w: &[u64],
     indent: Option<usize>,
-) -> Result<Option<String>, H::Err> {
-    Ok(json::dump(&value_json(h, w)?, indent).ok())
+) -> Result<Result<String, json::DumpError>, H::Err> {
+    Ok(json::dump(&value_json(h, w)?, indent))
 }
 
 /// [`dump_value_in`] over native blocks.
 ///
 /// # Safety
 /// `w` holds a `Value`'s slots; the chosen variant's blocks are live.
-pub unsafe fn dump_value(w: &[u64], indent: Option<usize>) -> Option<String> {
+pub unsafe fn dump_value(w: &[u64], indent: Option<usize>) -> Result<String, json::DumpError> {
     match dump_value_in(&Raw, w, indent) {
         Ok(s) => s,
         Err(never) => match never {},
@@ -835,6 +884,20 @@ mod tests {
     use super::*;
 
     const SCHEMA: &str = r#"{"root":{"named":"P"},"defs":{"P":{"rec":[{"n":"a","t":"int"},{"n":"b","t":{"opt":"str"}}]}}}"#;
+
+    #[test]
+    fn typed_dictionaries_keep_order_and_compare_canonical_keys() {
+        let sc = r#"{"root":{"dict":["float","int"]}}"#;
+        let ok = parse("[[2.0,1],[1.0,2]]", sc);
+        assert!(matches!(&ok[1], Slot::Map { entries, .. }
+            if entries[0].0 == [Slot::Word(2.0f64.to_bits())]));
+        assert_eq!(parse("[[0.0,1],[-0.0,2]]", sc)[0], Slot::Word(1));
+
+        let sc = r#"{"root":{"dict":["str","int"]}}"#;
+        let ok = parse(r#"{"b":1,"a":2}"#, sc);
+        assert!(matches!(&ok[1], Slot::Map { entries, .. }
+            if entries[0].0 == [Slot::Str("b".into())]));
+    }
 
     #[test]
     fn parse_lays_out_a_result() {
