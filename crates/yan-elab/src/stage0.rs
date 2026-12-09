@@ -138,7 +138,7 @@ pub(crate) fn extern_diagnostic(what: &str, callee: &str) -> String {
 
 /// The budgets of 10.4, raised by `@limit(stage0_depth: n, stage0_steps: n)`.
 pub(crate) fn limits(it: &j::Item) -> R<Limits> {
-    let mut l = Limits::default();
+    let mut l = Limits::stage0();
     for d in it.decorators.iter().filter(|d| d.path == ["limit"]) {
         for a in d.args.iter().flatten() {
             let j::ArgKind::Expr(j::Expr {
@@ -157,7 +157,7 @@ pub(crate) fn limits(it: &j::Item) -> R<Limits> {
             match a.name.as_deref() {
                 Some("stage0_depth") => l.depth = n as usize,
                 Some("stage0_steps") => l.steps = n,
-                Some("stage0_heap") => {}
+                Some("stage0_heap") => l.heap = usize::try_from(n).unwrap_or(usize::MAX),
                 _ => return unsupported(yan_diag::message("E017.limit", &[])),
             }
         }

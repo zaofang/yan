@@ -72,6 +72,9 @@ pub mod pct;
 pub mod pool;
 #[allow(unsafe_code)]
 pub mod pq;
+#[allow(unsafe_code)]
+#[cfg(unix)]
+pub mod proc_io;
 pub mod rand;
 pub mod regex;
 #[allow(unsafe_code)]

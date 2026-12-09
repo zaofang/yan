@@ -497,10 +497,11 @@ pub fn parse(src: &str, delim: &str, sc: &str) -> Vec<Slot> {
     if src.len() > lim.bytes {
         return failed(top(Why::Limit));
     }
-    let rows = match csv::parse_cells(src, d) {
+    let rows = match csv::parse_cells_bounded(src, d, lim.len, lim.bytes) {
         Ok(r) => r,
         Err(e) => {
             let why = match e.reason {
+                Kernel::Limit => return failed(top(Why::Limit)),
                 Kernel::Syntax(m) => Why::Syntax(m.into()),
                 Kernel::Ragged { expected, found } => {
                     Why::Syntax(format!("row has {found} fields, expected {expected}"))
@@ -518,9 +519,7 @@ pub fn parse(src: &str, delim: &str, sc: &str) -> Vec<Slot> {
     if rows.is_empty() {
         return failed(top(Why::Header("missing header".into())));
     }
-    if rows.len() > lim.len || rows.iter().flatten().any(|c| c.text.len() > lim.len) {
-        return failed(top(Why::Limit));
-    }
+
     match cx.decode(&rows) {
         Ok(elems) => {
             // Ok is tag 0; the Err slots stay zero.

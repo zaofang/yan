@@ -131,6 +131,10 @@ fn rmw(it: &mut Interp, a: &mut [Value], f: fn(i128, i128) -> i128) -> Value {
 /// The park key of a task waiting on an atom: apart from channels and actors (R959).
 const FUTEX_KEY: usize = 1 << 62;
 /// The park key of a task waiting for a `Mutex` under schedule exploration (R304).
+pub(crate) fn is_mutex_wait(key: usize) -> bool {
+    (MUTEX_KEY..FUTEX_KEY).contains(&key)
+}
+
 const MUTEX_KEY: usize = 3 << 60;
 
 /// Under schedule exploration (R304) a task at task level yields before a synchronizing
@@ -189,7 +193,7 @@ fn blocked(it: &mut Interp, op: &str, chan: usize) -> R<Result<Value, Value>> {
         it.park = Some((op == "recv", chan));
         return Ok(Ok(Value::Unit));
     }
-    match wait_out(it) {
+    match wait_out(it)? {
         Some(t) => Ok(Err(t)),
         None if it.force || it.in_par == 0 => panic("deadlock"),
         None => unsupported(format!(
@@ -250,7 +254,7 @@ fn select_wait(vm: &mut Vm, a: &[Value]) -> R<Result<Value, Value>> {
         if let Some(e) = cancelled(&vm.it)? {
             return Ok(Err(e));
         }
-        crate::simfault::sweep(&mut vm.it);
+        crate::simfault::sweep(&mut vm.it)?;
         let now = mono_now(&vm.it);
         let mut timers = at.iter();
         let mut wake: Option<i128> = None;
@@ -286,8 +290,8 @@ fn select_wait(vm: &mut Vm, a: &[Value]) -> R<Result<Value, Value>> {
             return Ok(Ok(Value::Unit));
         }
         match (wake, super::time::cut(it)) {
-            (Some(w), Some(d)) if d < w => return Ok(Err(wait_until(it, d))),
-            (Some(w), _) => advance_to(it, w),
+            (Some(w), Some(d)) if d < w => return Ok(Err(wait_until(it, d)?)),
+            (Some(w), _) => advance_to(it, w)?,
             (None, _) => {
                 return blocked(
                     it,
@@ -461,6 +465,10 @@ pub(crate) fn run_idle(vm: &mut Vm) -> R<bool> {
 /// Where it cannot, the call deadline ends the wait with `Timeout`: the enclosing scope's, or
 /// 5 s after the wait began (9.6). `None` means it parked.
 fn wait(it: &mut Interp, id: usize, me: &[usize], what: &str) -> R<Option<Value>> {
+    if let Some(e) = cancelled(it)? {
+        unwait(it, me);
+        return Ok(Some(e));
+    }
     if it.park_ok && !it.force {
         if !it.wait_since.iter().any(|(p, _)| p == me) {
             let now = mono_now(it);
@@ -484,7 +492,7 @@ fn wait(it: &mut Interp, id: usize, me: &[usize], what: &str) -> R<Option<Value>
     // A drain's grace end cuts the wait when it comes first.
     let d = super::time::cut(it).map_or(d, |c| c.min(d));
     unwait(it, me);
-    Ok(Some(wait_until(it, d)))
+    wait_until(it, d).map(Some)
 }
 
 /// The deadline of a `call` or a `Block` send outside every deadline scope (9.6).
@@ -516,6 +524,10 @@ fn take_state(vm: &mut Vm, id: usize, me: Vec<usize>) -> R<Option<Result<Value, 
         vm.it.actors[id].holder = Some(me.clone());
         unwait(&mut vm.it, &me);
         return Ok(Some(Ok(s)));
+    }
+    if let Some(e) = cancelled(&vm.it)? {
+        unwait(&mut vm.it, &me);
+        return Ok(Some(Err(e)));
     }
     match cycle(&vm.it, &me, id) {
         Some(y) if y == me => {
@@ -693,6 +705,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                     // message first; waiting is a cancellation point (9.6).
                     Policy::Block => {
                         if let Some(c) = cancelled(&vm.it)? {
+                            unwait(&mut vm.it, &me);
                             return Ok(Err(undelivered(c, std::mem::take(&mut a[1]))));
                         }
                         if !run_queued(vm, id)? {
@@ -788,7 +801,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 if let Some(e) = cancelled(&vm.it)? {
                     return Ok(Err(e));
                 }
-                crate::simfault::sweep(&mut vm.it);
+                crate::simfault::sweep(&mut vm.it)?;
                 if let Some(v) = vm.it.chans[c].q.pop_front() {
                     vm.it.progress += 1;
                     return Ok(Ok(crate::native::opt(Some(v))));
@@ -812,7 +825,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             if let Some(e) = cancelled(&vm.it)? {
                 return Ok(Err(e));
             }
-            crate::simfault::sweep(&mut vm.it);
+            crate::simfault::sweep(&mut vm.it)?;
             if let Some(v) = vm.it.chans[c].q.pop_front() {
                 vm.it.progress += 1;
                 return Ok(Ok(Value::Data {
@@ -1136,6 +1149,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 let it = &mut vm.it;
                 if let Some(e) = cancelled(it)? {
                     it.futex.retain(|(p, _)| *p != me);
+                    it.woken.retain(|p| *p != me);
                     return Ok(Err(e));
                 }
                 if let Some(k) = it.woken.iter().position(|p| *p == me) {
@@ -1211,8 +1225,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_ARENA_ARENA,
         Bind::Cap(|it, _| {
             // A dead arena's slots are freed when the next one is made.
-            for d in it.arenas.iter_mut().filter(|d| d.dead.get()) {
-                d.slots = Vec::new();
+            loop {
+                let id = it.reclaim_arenas.borrow_mut().pop();
+                let Some(id) = id else { break };
+                it.check_host_time()?;
+                for _ in 0..it.arenas[id].slots.len().div_ceil(256) {
+                    it.budget_step()?;
+                }
+                it.arenas[id].slots = Vec::new();
             }
             let dead = Rc::new(Cell::new(false));
             it.arenas.push(ArenaSlots {
@@ -1222,6 +1242,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             Ok(Value::Arena(Rc::new(ArenaToken {
                 id: it.arenas.len() - 1,
                 dead,
+                reclaim: it.reclaim_arenas.clone(),
             })))
         }),
     ),
@@ -1286,3 +1307,42 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
 ];
+
+#[cfg(test)]
+#[test]
+fn cancelled_actor_wait_withdraws_registrations() {
+    let mut out = std::io::sink();
+    let mut it = Interp::new(&mut out);
+    let me = vec![1];
+    it.park_ok = true;
+    assert!(wait_call(&mut it, 0, me.clone()).unwrap().is_none());
+    assert!(!it.actor_waits.is_empty());
+    it.park = None;
+    it.cancel.push(true);
+    assert_eq!(
+        wait_call(&mut it, 0, me).unwrap(),
+        Some(failure("Cancelled"))
+    );
+    assert!(it.actor_waits.is_empty() && it.wait_since.is_empty() && it.park.is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn only_retired_arenas_are_reclaimed() {
+    use yan_std::registry::id::STD_ARENA_ARENA;
+    let mut out = std::io::sink();
+    let mut it = Interp::new(&mut out);
+    let Some(Bind::Cap(arena)) = crate::bind::get(STD_ARENA_ARENA) else {
+        panic!("arena bind")
+    };
+    let old = arena(&mut it, &mut []).unwrap();
+    let live = arena(&mut it, &mut []).unwrap();
+    it.arenas[0].slots.push(Value::Int(1));
+    it.arenas[1].slots.push(Value::Int(2));
+    drop(old);
+    let next = arena(&mut it, &mut []).unwrap();
+    assert!(it.arenas[0].dead.get() && it.arenas[0].slots.is_empty());
+    assert_eq!(it.arenas[1].slots, [Value::Int(2)]);
+    assert!(it.reclaim_arenas.borrow().is_empty());
+    drop((live, next));
+}

@@ -37,7 +37,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_META_INFO,
         Bind::Site(|vm, item, a| info(vm.stage0_access, item, a)),
     ),
-    (STD_META_IMPLEMENTS, Bind::Plain(implements)),
+    (STD_META_IMPLEMENTS, Bind::Cap(implements)),
     (
         STD_META_RECORD_TYPE,
         Bind::Site(|_, item, a| reify(item, a, Reifier::Record)),
@@ -78,17 +78,26 @@ pub(crate) struct Types {
     impls: Vec<(Path, Vec<TParam>, Type)>,
 }
 
+// The display form is just a bucket key. Structural equality keeps arguments and
+// refinements distinct even when they have the same display form.
+type CachedCheck = (Type, Named, Option<Option<bool>>);
+struct TraitChecks<'a, 'o> {
+    it: &'a mut crate::Interp<'o>,
+    cache: HashMap<(String, String), Vec<CachedCheck>>,
+}
+
 impl Types {
     /// A bound on trait `have` satisfies trait `want`: the same trait, or one `have` requires
     /// through its supertraits (RFC 0112).
-    fn implies(&self, have: &[Name], want: &[Name]) -> bool {
+    fn implies(&self, have: &[Name], want: &[Name], it: &mut crate::Interp) -> R<bool> {
         let mut seen = vec![have.to_vec()];
         let mut k = 0;
         while k < seen.len() {
+            it.budget_step()?;
             // Every std `Ord` type is `TotalOrd` (7.7, RFC 0169 D3).
             let std_ord = seen[k] == ["Ord"] && !self.decls.contains_key("Ord");
             if seen[k] == want || (std_ord && want == ["TotalOrd"]) {
-                return true;
+                return Ok(true);
             }
             // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
             let std_ord = [vec!["Eq".to_owned()]];
@@ -104,15 +113,60 @@ impl Types {
             }
             k += 1;
         }
-        false
+        Ok(false)
     }
 
     /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
     /// `None` for a type this module does not declare, or when a bound of the matching impl asks
     /// that of such a type.
-    fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
-        let Type::Named(n) = ty else { return None };
-        let (attrs, _) = self.decls.get(&n.path.join("."))?;
+    fn conforms(
+        &self,
+        ty: &Type,
+        tr: &Named,
+        cx: &mut TraitChecks<'_, '_>,
+        depth: usize,
+    ) -> R<Option<bool>> {
+        cx.it.budget_step()?;
+        if depth
+            >= cx
+                .it
+                .limits
+                .map_or(crate::Limits::default().depth, |(l, ..)| l.depth)
+        {
+            return Err(crate::Stop::Limit("depth"));
+        }
+        let key = (
+            yan_core::type_text(ty),
+            yan_core::type_text(&Type::Named(tr.clone())),
+        );
+        if let Some((_, _, ready)) = cx
+            .cache
+            .get(&key)
+            .and_then(|xs| xs.iter().find(|(t, r, _)| t == ty && r == tr))
+        {
+            return ready.ok_or_else(|| {
+                crate::Stop::Unsupported("cyclic trait implementation check".into())
+            });
+        }
+        let entries = cx.cache.entry(key.clone()).or_default();
+        let slot = entries.len();
+        entries.push((ty.clone(), tr.clone(), None));
+        let result = self.conforms_uncached(ty, &tr.path, cx, depth)?;
+        cx.cache.get_mut(&key).expect("inserted above")[slot].2 = Some(result);
+        Ok(result)
+    }
+
+    fn conforms_uncached(
+        &self,
+        ty: &Type,
+        tr: &[Name],
+        cx: &mut TraitChecks<'_, '_>,
+        depth: usize,
+    ) -> R<Option<bool>> {
+        let Type::Named(n) = ty else { return Ok(None) };
+        let Some((attrs, _)) = self.decls.get(&n.path.join(".")) else {
+            return Ok(None);
+        };
         let derived = attrs.iter().any(|a| {
             a.name == "derive"
                 && a.args.iter().flatten().any(|x| {
@@ -122,11 +176,15 @@ impl Types {
                 })
         });
         if derived {
-            return Some(true);
+            return Ok(Some(true));
         }
         // One impl whose for-type matches, and its bounds hold for the matched arguments
         // (10.2, RFC 0114).
-        for (_, ps, f) in self.impls.iter().filter(|(t, ..)| t == tr) {
+        for (t, ps, f) in &self.impls {
+            cx.it.budget_step()?;
+            if t != tr {
+                continue;
+            }
             let mut env = subst::Env::new();
             if !subst::matches(f, ty, ps, &mut env) {
                 continue;
@@ -136,25 +194,33 @@ impl Types {
                     continue;
                 };
                 for b in &p.bounds {
-                    // The impls are known by trait and type alone: a bound with arguments
-                    // is not decided here.
+                    cx.it.budget_step()?;
+                    // The matching table resolves path-only impls, as before.
                     if !b.args.is_empty() {
-                        return None;
+                        return Ok(None);
                     }
-                    let b = &b.path;
-                    let written = || {
-                        self.impls
-                            .iter()
-                            .any(|(t, ps, f)| t == b && ps.is_empty() && f == a)
-                    };
-                    if !self.conforms(a, b).or_else(|| written().then_some(true))? {
-                        return Some(false);
+                    match self.conforms(a, b, cx, depth + 1)? {
+                        Some(false) => return Ok(Some(false)),
+                        Some(true) => {}
+                        None => {
+                            let mut written = false;
+                            for (t, ps, f) in &self.impls {
+                                cx.it.budget_step()?;
+                                if *t == b.path && ps.is_empty() && f == a {
+                                    written = true;
+                                    break;
+                                }
+                            }
+                            if !written {
+                                return Ok(None);
+                            }
+                        }
                     }
                 }
             }
-            return Some(true);
+            return Ok(Some(true));
         }
-        Some(false)
+        Ok(Some(false))
     }
 
     /// The parameter `ty` is a handle to.
@@ -1016,7 +1082,7 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
 /// `std.meta.implements(p, tr)` (RFC 0107 D5): a bound of parameter `p` is `tr` or has it as a
 /// supertrait (RFC 0112), or
 /// `p` is a type of this module with an `impl` or `@derive` of `tr`.
-fn implements(args: &mut [Value]) -> R<Value> {
+fn implements(it: &mut crate::Interp, args: &mut [Value]) -> R<Value> {
     let [Value::Type(p), Value::Type(tr)] = args else {
         return unsupported("`std.meta.implements` without two types");
     };
@@ -1024,11 +1090,22 @@ fn implements(args: &mut [Value]) -> R<Value> {
         return unsupported("`std.meta.implements` of a trait that is not a named type");
     };
     if let Some(param) = p.types.param(&p.ty) {
-        return Ok(Value::Bool(param.bounds.iter().any(|b| {
-            p.types.implies(&b.path, &t.path) && (b.path != t.path || b.args == t.args)
-        })));
+        for b in &param.bounds {
+            if p.types.implies(&b.path, &t.path, it)? && (b.path != t.path || b.args == t.args) {
+                return Ok(Value::Bool(true));
+            }
+        }
+        return Ok(Value::Bool(false));
     }
-    match p.types.conforms(&p.ty, &t.path) {
+    match p.types.conforms(
+        &p.ty,
+        t,
+        &mut TraitChecks {
+            it,
+            cache: HashMap::new(),
+        },
+        0,
+    )? {
         Some(b) => Ok(Value::Bool(b)),
         None => unsupported("`std.meta.implements` of a type this module does not declare"),
     }
@@ -1102,4 +1179,53 @@ fn path_of(t: &yan_core::ast::Type) -> String {
         yan_core::ast::Type::Named(n) => n.path.join("."),
         _ => String::new(),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn trait_cache_remembers_complete_instantiations_and_meters_hits() {
+    let m = crate::selftest::checked_module(
+        "record R[T: Type] { pub x: T }\ntrait Flag {}\nimpl Flag for R[i64] {}\n",
+    );
+    let types = Types::of(&m, None);
+    let trait_ = Named {
+        path: vec!["Flag".into()],
+        args: vec![],
+    };
+    let ty = |s: &str| {
+        Type::Named(Named {
+            path: vec!["R".into()],
+            args: vec![TArg::Type(Type::Named(Named {
+                path: vec![s.into()],
+                args: vec![],
+            }))],
+        })
+    };
+    let mut out = std::io::sink();
+    let mut it = crate::Interp::new(&mut out);
+    let l = crate::Limits {
+        steps: 5,
+        ..crate::Limits::default()
+    };
+    it.limits = Some((l, 0, 0, yan_rt::heap::live()));
+    let mut cx = TraitChecks {
+        it: &mut it,
+        cache: HashMap::new(),
+    };
+    assert_eq!(
+        types.conforms(&ty("i64"), &trait_, &mut cx, 0).unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        types.conforms(&ty("bool"), &trait_, &mut cx, 0).unwrap(),
+        Some(false)
+    );
+    assert_eq!(
+        types.conforms(&ty("i64"), &trait_, &mut cx, 0).unwrap(),
+        Some(true)
+    );
+    assert!(matches!(
+        types.conforms(&ty("i64"), &trait_, &mut cx, 0),
+        Err(crate::Stop::Limit("steps"))
+    ));
 }
