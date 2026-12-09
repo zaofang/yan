@@ -839,6 +839,7 @@ struct FnC<'g, 'm> {
     cmps: Map<Name, [Atom; 2]>,
     /// `ensures` predicates with their clause position, checked at every `ret` (R882).
     ensures: Vec<(Expr, u32)>,
+    flags: std::collections::HashMap<Name, Name>,
     item: Option<[u8; 32]>,
     /// The names each enclosing `par concurrent` task binds, innermost last.
     task_binds: Vec<Vec<Name>>,
@@ -875,6 +876,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             at: Span::default(),
             cmps: Map::default(),
             ensures: Vec::new(),
+            flags: yan_check::drop_flags(params, body.unwrap_or(&Block { stmts: Vec::new() })),
             item: None,
             task_binds: Vec::new(),
             senders: Vec::new(),
@@ -1079,10 +1081,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             Ok(o) => o,
             Err(m) => return self.unsupported(m),
         };
-        if self.ensures.is_empty() {
-            self.emit(Op::Ret(o));
-            return;
-        }
+        self.emit(Op::Ret(o));
+    }
+
+    fn check_ensures(&mut self, a: &Atom) {
+        let ty = self.ret.clone();
+        let o = match self.typed_atom(a, ty.as_ref()) {
+            Ok(o) => o,
+            Err(m) => return self.unsupported(m),
+        };
         let out = self.reg_of(&"out".to_owned());
         self.emit(Op::Move { dst: out, src: o });
         for (e, clause) in self.ensures.clone() {
@@ -1101,7 +1108,6 @@ impl<'g, 'm> FnC<'g, 'm> {
             });
             self.emit(Op::Check { src: t, info });
         }
-        self.emit(Op::Ret(Opnd(out)));
     }
 
     fn closure(&mut self, k: &Closure, names: &[Name]) -> usize {
@@ -1314,7 +1320,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             sets: None,
         });
         let top = self.scopes.len() - 1;
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
             if let StmtKind::Jp { name, params, body } = &s.kind {
                 let over = self.emit(Op::Jmp(0));
                 let start = self.pc();
@@ -1337,6 +1343,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             if let Scope::Block { sets, .. } = &mut self.scopes[top] {
                 *sets = Some(Vec::new());
+            }
+            if !self.ensures.is_empty()
+                && let Some(a) = yan_check::return_check_at(b, i, &self.flags)
+            {
+                self.check_ensures(a);
             }
             self.stmt(s);
             let Scope::Block { sets, .. } = &mut self.scopes[top] else {

@@ -14,6 +14,7 @@ yan-std.workspace = true
 yan-rt.workspace = true
 yan-sandbox.workspace = true
 yan-core.workspace = true
+yan-check.workspace = true
 yan-diag.workspace = true
 yan-mir.workspace = true
 yan-names.workspace = true

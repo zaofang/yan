@@ -132,7 +132,7 @@ impl<'a> Fold<'a> {
             if let [a] = vals.as_slice() {
                 self.marks.accept(m);
                 let mut x = self.atom(a)?;
-                raw_if_backslash(&mut x);
+                super::std_call::raw_if_backslash(&mut x);
                 return Ok(Some(x));
             }
             self.marks.refuse(m);
@@ -217,7 +217,7 @@ impl<'a> Fold<'a> {
             rest.push(a);
             self.marks.accept(fm);
         }
-        raw_if_backslash(&mut head);
+        super::std_call::raw_if_backslash(&mut head);
         self.marks.accept(m);
         let mut args = vec![arg(head)];
         args.extend(rest);

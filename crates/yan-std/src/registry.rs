@@ -101,7 +101,11 @@ pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     let ret = ret.strip_suffix(':').unwrap_or(ret);
     let (ty, from) = ret.split_once(" from ")?;
     let ty = ty.trim();
-    if !(ty == "StrView" || ty.starts_with("View[") || ty.starts_with("MutView[")) {
+    if !(ty == "StrView"
+        || ty.starts_with("View[")
+        || ty.starts_with("MutView[")
+        || ty.starts_with("Ref["))
+    {
         return None;
     }
     let from: Vec<&str> = from.split(',').map(str::trim).collect();
@@ -113,6 +117,37 @@ pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
         .map(|(k, _)| k)
         .collect();
     (!at.is_empty()).then_some(at)
+}
+
+type ArenaDeclaration = (Vec<&'static str>, Vec<(bool, &'static str)>, &'static str);
+
+/// The value signature of an arena operation, in its std declaration's own type spelling.
+/// These declarations have only Type parameters and required, non-capability arguments.
+pub fn arena_declaration(id: Id) -> ArenaDeclaration {
+    let e = entry(id);
+    let (tparams, params, after) = parts(e).expect("arena intrinsic declaration");
+    let params = split_top(params)
+        .into_iter()
+        .map(|p| {
+            let (name, _) = p.split_once(':').expect("arena parameter");
+            (
+                name.trim().starts_with("take "),
+                param_type(p).expect("arena parameter type"),
+            )
+        })
+        .collect();
+    let ret = after
+        .trim()
+        .strip_prefix("->")
+        .expect("arena return type")
+        .trim();
+    let ret = ret
+        .strip_suffix("...")
+        .expect("arena intrinsic body")
+        .trim_end();
+    let ret = ret.strip_suffix(':').expect("arena intrinsic colon");
+    let ret = ret.split_once(" from ").map_or(ret, |(ty, _)| ty);
+    (tparams, params, ret)
 }
 
 /// The type parameters, the parameter list and the text after it of `e`'s declaration; `None`
@@ -214,8 +249,8 @@ mod selftest {
         ] {
             assert_eq!(at(p), Some(vec![0]), "{p}");
         }
-        // A `Ref` or a guard is no view, and an owned result borrows nothing.
-        assert_eq!(at("std.arena.alloc"), None);
+        // Arena references borrow their arena; an owned result borrows nothing.
+        assert_eq!(at("std.arena.alloc"), Some(vec![0]));
         assert_eq!(at("std.text.of_view"), None);
         assert_eq!(at("std.list.get"), None);
     }

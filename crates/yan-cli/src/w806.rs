@@ -5,17 +5,30 @@
 
 use yan_db::{Database, Loaded};
 use yan_diag::Diagnostic;
-use yan_interp::{Limits, Stop};
+use yan_interp::Limits;
+
+use crate::mcp::Budget;
+use std::time::Instant;
 
 use crate::examples::{self, Kind};
 
 const BRANCH: &str = "this branch special-cases an `ex` input";
 
 /// `diags` without the W806 warnings on `if` conditions that the rest of the body makes redundant.
-pub fn confirm(file: &str, src: &str, diags: Vec<Diagnostic>) -> Vec<Diagnostic> {
+pub fn confirm(
+    file: &str,
+    src: &str,
+    diags: Vec<Diagnostic>,
+    mut budget: Option<&mut Budget>,
+) -> Vec<Diagnostic> {
+    let Some(budget) = budget.as_mut() else {
+        return diags;
+    };
     diags
         .into_iter()
-        .filter(|d| d.code != "W806" || !d.message.contains(BRANCH) || !redundant(file, src, d))
+        .filter(|d| {
+            d.code != "W806" || !d.message.contains(BRANCH) || !redundant(file, src, d, budget)
+        })
         .collect()
 }
 
@@ -33,7 +46,10 @@ fn offset(src: &str, line: u32, col: u32) -> Option<usize> {
     Some(start + at)
 }
 
-fn redundant(file: &str, src: &str, d: &Diagnostic) -> bool {
+fn redundant(file: &str, src: &str, d: &Diagnostic, budget: &mut Budget) -> bool {
+    if budget.steps == 0 || budget.wall.is_zero() {
+        return false;
+    }
     // The warning's span is the start of the condition; it runs to the `:` that ends the line.
     let Some(a) = offset(src, d.span.line, d.span.col) else {
         return false;
@@ -57,9 +73,20 @@ fn redundant(file: &str, src: &str, d: &Diagnostic) -> bool {
         return false;
     };
     mine.iter().all(|x| {
-        let (mut out, mut steps) = (Vec::new(), 0);
-        let r = yan_interp::test_metered(m, &x.name, Limits::default(), &mut out, &mut steps);
-        !matches!(r, Err(Stop::Panic(_)) | Err(Stop::Limit(_)) | Ok(false)) && r.is_ok()
+        let mut steps = 0;
+        if budget.steps == 0 || budget.wall.is_zero() {
+            return false;
+        }
+        let start = Instant::now();
+        let r = yan_interp::test_metered(
+            m,
+            &x.name,
+            budget.limits(Limits::default()),
+            &mut std::io::sink(),
+            &mut steps,
+        );
+        budget.spend(steps, start.elapsed());
+        matches!(r, Ok(true))
     })
 }
 
@@ -75,7 +102,8 @@ mod tests {
         );
         let all = yan_ide::diagnostics(&db, f).expect("diagnostics");
         let all = examples::remap(all, &examples::augment("t.yag", src, false).1);
-        confirm("t.yag", src, all)
+        let mut budget = crate::mcp::PER_CALL;
+        confirm("t.yag", src, all, Some(&mut budget))
             .into_iter()
             .filter(|d| d.code == "W806")
             .map(|d| d.message)

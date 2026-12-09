@@ -5,6 +5,7 @@ mod budget;
 mod drops;
 mod erased;
 mod failinst;
+mod generated;
 mod impls;
 mod joins;
 mod mono;

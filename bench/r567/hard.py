@@ -430,12 +430,12 @@ def task_file(t: Hard, body: str) -> str:
     return body + "\n\n" + t.tests
 
 
-def make_fixture(d: str) -> None:
+def make_fixture(d: str, *, root: str | None = None) -> None:
     for rel, text in FIXTURE.items():
         pathlib.Path(d, rel).parent.mkdir(parents=True, exist_ok=True)
         pathlib.Path(d, rel).write_text(text)
     for rel, target in LINKS.items():
-        os.symlink(target.replace("{ROOT}", d), pathlib.Path(d, rel))
+        os.symlink(target.replace("{ROOT}", root or d), pathlib.Path(d, rel))
 
 
 def run_fixture(yan: str, name: str, source: str, expect: tuple[str, ...]) -> dict:
@@ -445,12 +445,19 @@ def run_fixture(yan: str, name: str, source: str, expect: tuple[str, ...]) -> di
         return run_expect([os.path.abspath(yan), "run", name], d, expect)
 
 
+FIXTURE_TIMEOUT = 300
+
+
 def run_expect(cmd: list[str], d: str, expect: tuple[str, ...]) -> dict:
     """Run a run-mode program in `d` and compare stdout with `expect` line by line."""
     try:
-        p = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=300)
+        p = subprocess.run(cmd, cwd=d, capture_output=True, text=True, timeout=FIXTURE_TIMEOUT)
     except subprocess.TimeoutExpired:
         return {"passed": 0, "total": len(expect), "ok": False, "error": "timeout"}
+    return fixture_result(p, expect)
+
+
+def fixture_result(p: subprocess.CompletedProcess, expect: tuple[str, ...]) -> dict:
     got = p.stdout.splitlines()
     passed = sum(g == e for g, e in zip(got, expect, strict=False))
     ok = p.returncode == 0 and got == list(expect)

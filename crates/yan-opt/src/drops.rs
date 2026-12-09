@@ -25,7 +25,6 @@
 //! Not covered yet: overwriting a field, and a field moved out of a name bound under an `or`
 //! pattern or a slice (it still moves the whole source).
 
-use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::mem;
 
@@ -33,8 +32,8 @@ use yan_check::own;
 use yan_core::ast::*;
 use yan_diag::Span;
 
-use crate::Error;
 use crate::owned::{Facts, Key, addr, owned_params, pat_decls};
+use crate::{Error, generated::Names};
 use yan_flow::Binding;
 /// A point in the scope stack: locals of scope `.0` from index `.1` on, and every deeper scope.
 type Pos = (usize, usize);
@@ -46,40 +45,25 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
 pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
     let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
-    // Keep the printable R770 flag names, but never reuse an identifier from the input.
-    // Build the reservation set only when this module needs its first flag.
-    let reserved = OnceCell::new();
-    let reserved = || {
-        reserved.get_or_init(|| {
-            yan_core::print(m)
-                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                .filter(|word| word.starts_with("_d"))
-                .map(str::to_owned)
-                .collect()
-        })
-    };
+    let names = Names::new(m);
     let mut out = m.clone();
     let mut joins = yan_core::budget::Work::new(1_000_000);
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(
-                        &obs, &copy, &f.params, b, &reserved, &mut joins, file,
-                    )?);
+                    f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(
-                            &obs, &copy, &f.params, b, &reserved, &mut joins, file,
-                        )?);
+                        f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
                     }
                 }
             }
             ItemKind::Test(t) => {
-                t.body = settle(&obs, &copy, &[], &t.body, &reserved, &mut joins, file)?
+                t.body = settle(&names, &obs, &copy, &[], &t.body, &mut joins, file)?
             }
             _ => {}
         }
@@ -88,19 +72,19 @@ pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
 }
 
 /// Run the pass over one body until the set of flagged locals stops growing.
-fn settle<'a>(
+fn settle(
+    reserved: &Names,
     obs: &own::Observable,
     copy: &own::Ctors,
     params: &[Param],
     body: &Block,
-    reserved: &impl Fn() -> &'a HashSet<Name>,
     joins: &mut yan_core::budget::Work,
     file: &str,
 ) -> Result<Block, Error> {
-    let body = &crate::joins::split(body, joins, file)?;
+    let mut reserved = reserved.clone();
+    let body = &crate::joins::split(body, &mut reserved, joins, file)?;
     let facts = Facts::new(params, body, copy);
     let mut flags: HashMap<Name, Name> = HashMap::new();
-    let mut candidates = (0..).map(|k| format!("_d{k}"));
     for _ in 0..8 {
         let mut e = Elab {
             obs,
@@ -110,6 +94,7 @@ fn settle<'a>(
             inouts: inout_params(params),
             need: Vec::new(),
             tmp: 0,
+            names: reserved.clone(),
             resumed: HashMap::new(),
             ends: HashSet::new(),
             unsupported: None,
@@ -123,12 +108,8 @@ fn settle<'a>(
             return Ok(b);
         }
         for n in e.need {
-            if let std::collections::hash_map::Entry::Vacant(slot) = flags.entry(n) {
-                let flag = candidates
-                    .find(|name| !reserved().contains(name))
-                    .ok_or_else(|| Error::Unsupported("ran out of drop flag names".into()))?;
-                slot.insert(flag);
-            }
+            let k = flags.len();
+            flags.entry(n).or_insert_with(|| reserved.fresh("_d", k));
         }
     }
     Err(Error::Unsupported("drop flags that do not settle".into()))
@@ -232,6 +213,7 @@ struct Elab<'a> {
     /// Locals found to need a flag this run.
     need: Vec<Name>,
     tmp: usize,
+    names: Names,
     /// Blocks whose end is reached.
     ends: HashSet<usize>,
     /// Statements some jump inside them left for a falling-through join point of their block,
@@ -619,7 +601,7 @@ impl Elab<'_> {
                 .map(|(_, p)| p.clone())
                 .collect();
             self.tmp += 1;
-            let n = format!("_p{}", self.tmp);
+            let n = self.names.fresh("_p", self.tmp);
             let kind = StmtKind::Let {
                 mutable: false,
                 pat: Pat::Bind(n.clone()),
@@ -779,7 +761,7 @@ impl Elab<'_> {
                             out.push(new);
                         } else {
                             self.tmp += 1;
-                            let t = format!("_o{}", self.tmp);
+                            let t = self.names.fresh("_o", self.tmp);
                             let StmtKind::Assign {
                                 rhs: r, rhs_span, ..
                             } = new.kind
@@ -1168,6 +1150,22 @@ mod tests {
             };
             at += i + 1;
         }
+    }
+
+    #[test]
+    fn cleanup_names_do_not_reuse_source_names() {
+        let src = "module t
+            @linear
+            record Resource { n: i64 }
+            fn close(sink r: Resource) -> Unit { ret () }
+            fn f(let _d0: bool) -> Unit {
+                let r: Resource = Resource { n: 1 }
+                if _d0 { close(sink r) }
+                ret ()
+            }";
+        let text = elab(src);
+        assert!(text.contains("var _d1: bool = true"), "{text}");
+        assert!(text.contains("if _d1 {"), "{text}");
     }
 
     #[test]

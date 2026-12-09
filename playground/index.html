@@ -196,6 +196,7 @@ pre.code.msg { white-space: pre-wrap; font-family: var(--f-body); color: var(--a
     <button class="btn" id="share" type="button">Share</button>
     <button class="btn btn-run" id="run" type="button">Run <kbd>Ctrl Enter</kbd></button>
     <span id="state">loading</span>
+    <span id="share-error" role="alert"></span>
   </div>
 </header>
 
@@ -506,19 +507,68 @@ function save() {
 // writes the same format for the tour.
 const b64url = (bytes) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+const SHARE_TEXT_LIMIT = 256 * 1024; // UTF-8 bytes
+const SHARE_FRAGMENT_LIMIT = 64 * 1024; // base64url characters, including the fragment prefix
+function checkShareSize(size, limit, message) {
+  if (size > limit) throw new Error(`${message} (limit: ${limit.toLocaleString("en-US")}).`);
+}
+function checkShareFragment(size) {
+  checkShareSize(size, SHARE_FRAGMENT_LIMIT, "Share link has too many characters");
+}
+function checkShareText(size) {
+  checkShareSize(size, SHARE_TEXT_LIMIT, "Share link source is too large in UTF-8 bytes");
+}
 async function pack(s, text) {
-  return `${s}/${b64url(await pipe(new TextEncoder().encode(text), new CompressionStream("deflate-raw")))}`;
+  checkShareText(text.length); // UTF-8 uses at least one byte per UTF-16 code unit.
+  const source = new TextEncoder().encode(text);
+  checkShareText(source.byteLength);
+  const fragment = `${s}/${b64url(await pipe(source, new CompressionStream("deflate-raw")))}`;
+  checkShareFragment(fragment.length + 1);
+  return fragment;
 }
 async function unpack(hash) {
+  checkShareFragment(hash.length);
   const m = /^#(yag|yn|yir)\/([\w-]+)$/.exec(hash);
   if (!m) return null;
   const b64 = m[2].replace(/-/g, "+").replace(/_/g, "/");
   const bytes = Uint8Array.from(atob(b64 + "=".repeat((4 - b64.length % 4) % 4)), (c) => c.charCodeAt(0));
-  return { surface: m[1], text: new TextDecoder().decode(await pipe(bytes, new DecompressionStream("deflate-raw"))) };
+  // Feed small slices so one decompressor write cannot queue the entire expanded fragment.
+  let offset = 0;
+  const input = new ReadableStream({
+    pull(controller) {
+      const end = Math.min(offset + 256, bytes.length);
+      controller.enqueue(bytes.subarray(offset, end));
+      offset = end;
+      if (offset === bytes.length) controller.close();
+    },
+  });
+  const reader = input.pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const decoder = new TextDecoder();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      checkShareText(size + value.byteLength);
+      size += value.byteLength;
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+  } catch (error) {
+    // Cancellation can itself reject if the decompressor already failed.
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  return { surface: m[1], text: chunks.join("") };
 }
 $("#share").onclick = async () => {
   const url = new URL(location.href);
-  url.hash = await pack(surface, src.value);
+  $("#share-error").textContent = "";
+  try { url.hash = await pack(surface, src.value); }
+  catch (error) { $("#share-error").textContent = error.message; return; }
   history.replaceState(null, "", url);
   const b = $("#share");
   try {
@@ -531,7 +581,9 @@ $("#share").onclick = async () => {
 };
 async function loadHash() {
   let shared = null;
-  try { shared = await unpack(location.hash); } catch {}
+  $("#share-error").textContent = "";
+  try { shared = await unpack(location.hash); }
+  catch (error) { $("#share-error").textContent = `Cannot open share link: ${error.message}`; }
   if (shared) load(shared.text, shared.surface);
   return shared !== null;
 }

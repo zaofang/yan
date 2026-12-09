@@ -15,33 +15,35 @@ use yan_core::ast::*;
 
 pub fn split(
     b: &Block,
+    reserved: &mut crate::generated::Names,
     work: &mut yan_core::budget::Work,
     file: &str,
 ) -> Result<Block, crate::Error> {
     let mut b = b.clone();
-    block(&mut b, false, work, file)?;
+    block(&mut b, false, reserved, work, file)?;
     Ok(b)
 }
 
 fn block(
     b: &mut Block,
     par_branch: bool,
+    reserved: &mut crate::generated::Names,
     work: &mut yan_core::budget::Work,
     file: &str,
 ) -> Result<(), crate::Error> {
     for s in &mut b.stmts {
         for (child, par) in kids_mut(&mut s.kind) {
-            block(child, par, work, file)?;
+            block(child, par, reserved, work, file)?;
         }
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &mut s.kind
             && let Rhs::Closure(c) = rhs
         {
-            block(&mut c.body, false, work, file)?;
+            block(&mut c.body, false, reserved, work, file)?;
         }
     }
     if !par_branch {
-        rewrite(b, work, file)?;
+        rewrite(b, reserved, work, file)?;
     }
     Ok(())
 }
@@ -134,6 +136,7 @@ fn diverges(b: &Block) -> bool {
 
 fn rewrite(
     b: &mut Block,
+    reserved: &mut crate::generated::Names,
     work: &mut yan_core::budget::Work,
     file: &str,
 ) -> Result<(), crate::Error> {
@@ -234,6 +237,21 @@ fn rewrite(
         }
     }
     let mut before: HashMap<usize, Vec<Stmt>> = HashMap::new();
+    let copies: Vec<HashMap<Name, Name>> = reach
+        .iter()
+        .enumerate()
+        .map(|(s, targets)| {
+            (0..names.len())
+                .filter(|&c| split[c] && targets.contains(&c))
+                .map(|c| {
+                    (
+                        names[c].clone(),
+                        reserved.fresh(&format!("{}__", names[c]), s),
+                    )
+                })
+                .collect()
+        })
+        .collect();
     let mut keep: Vec<(usize, Stmt)> = Vec::new();
     for (j, &at) in jp_at.iter().enumerate() {
         let users = stmts_of(j);
@@ -249,24 +267,19 @@ fn rewrite(
             i += 1;
         }
         let start = family.iter().map(|&c| jp_at[c]).min().unwrap_or(at);
-        let copies = if split[j] { users.len() } else { 1 };
+        let count = if split[j] { users.len() } else { 1 };
         let orig = &b.stmts[at];
-        if !work.product(copies, crate::budget::stmt_nodes(orig)) {
+        if !work.product(count, crate::budget::stmt_nodes(orig)) {
             return Err(limit(file, orig.span));
         }
         let make = |s: usize, rename_self: bool| {
             let mut copy = orig.clone();
-            let map: HashMap<Name, Name> = reach[s]
-                .iter()
-                .filter(|&&c| split[c])
-                .map(|&c| (names[c].clone(), format!("{}__{s}", names[c])))
-                .collect();
             if let StmtKind::Jp { name, body, .. } = &mut copy.kind {
                 for st in &mut body.stmts {
-                    rename_jumps(st, &map);
+                    rename_jumps(st, &copies[s]);
                 }
                 if rename_self {
-                    *name = format!("{name}__{s}");
+                    *name = copies[s][name].clone();
                 }
             }
             copy
@@ -304,12 +317,7 @@ fn rewrite(
             }
         } else {
             out.append(&mut before.remove(&i).unwrap_or_default());
-            let map: HashMap<Name, Name> = reach[i]
-                .iter()
-                .filter(|&&c| split[c])
-                .map(|&c| (names[c].clone(), format!("{}__{i}", names[c])))
-                .collect();
-            rename_jumps(&mut s, &map);
+            rename_jumps(&mut s, &copies[i]);
             out.push(s);
         }
     }
@@ -337,6 +345,7 @@ fn refuses_join_copies_when_the_generated_nodes_do_not_fit() {
     };
     let Err(crate::Error::Diag(d)) = split(
         f.body.as_ref().unwrap(),
+        &mut crate::generated::Names::new(&m),
         &mut yan_core::budget::Work::new(2),
         "t.yir",
     ) else {

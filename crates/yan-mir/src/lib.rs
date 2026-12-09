@@ -791,6 +791,8 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
+    /// `(words, drop thunk) -> Ptr`: an owned closure environment.
+    ClosureAlloc,
     /// `(Str)`: free the block; a literal's block is left alone.
     StrFree,
     /// `(List)`: free the block, not its elements.

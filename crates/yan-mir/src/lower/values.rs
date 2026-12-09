@@ -1,3 +1,4 @@
+use super::actor::Thunk;
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
@@ -954,12 +955,22 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut caps = Vec::new();
         let mut tys = HashMap::new();
         let mut vals = Vec::new();
+        let mut captured_owners = Vec::new();
         for (conv, n, _) in &c.captures {
             if *conv == y::Conv::Inout {
                 return unsupported("an `inout` capture");
             }
             let v = self.name(n)?.clone();
-            vals.extend(Self::ops(&v));
+            let slots = Self::ops(&v);
+            vals.extend(if *conv == y::Conv::Let {
+                captured_owners.push(v.shape.clone());
+                self.clone_value(slots, &v.shape)?
+            } else {
+                // An explicit sink capture transfers its slots, as before. The drop thunk
+                // owns only the copies made here; preserve offsets past transferred slots.
+                captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
+                slots
+            });
             caps.push((n.clone(), v.shape));
             if let Some(t) = self.tys.get(n) {
                 tys.insert(n.clone(), *t);
@@ -977,6 +988,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             },
             None => (**ret).clone(),
         };
+        let captures = Shape::Tuple(captured_owners);
+        let drop_shape = Self::has_heap(&captures).then_some(captures);
         let id = {
             let mut m = self.mono.borrow_mut();
             let id = m.sigs.len() as FuncId;
@@ -992,7 +1005,17 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.costing && !vals.is_empty() {
             self.count(1);
         }
-        let block = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(vals.len() as i128)]);
+        let size = Operand::Int(vals.len() as i128);
+        let block = if let Some(drop_shape) = drop_shape {
+            let thunk = self.thunk_id(Thunk::Drop, &drop_shape);
+            self.rt(
+                RtFn::ClosureAlloc,
+                Ty::Ptr,
+                vec![size, Operand::Func(thunk)],
+            )
+        } else {
+            self.rt(RtFn::Alloc, Ty::Ptr, vec![size])
+        };
         self.write(&At::Mem(block.clone(), 0), vals);
         Ok(vec![Operand::Func(id), block])
     }

@@ -246,6 +246,24 @@ pub fn forbidden(c: char) -> bool {
         | '\u{E0000}'..='\u{E007F}')
 }
 
+/// Whether a raw spelling with a one-character delimiter reads back unchanged with this delimiter.
+pub fn fits_raw(value: &str, quote: char, surface: Surface) -> bool {
+    if value.chars().any(|c| c.is_control() || forbidden(c)) {
+        return false;
+    }
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        if c == quote {
+            return false;
+        }
+        // Agent skips the next character while scanning for the close, even in raw strings.
+        if c == '\\' && surface == Surface::Agent && chars.next().is_none() {
+            return false;
+        }
+    }
+    true
+}
+
 /// The source form of `c` inside a non-raw literal quoted by `quote`, shared by both surfaces'
 /// printers: `\n`, `\r`, `\t`, `\\` and the quote escaped; NUL as `\0`, or `\u{0}` when `next`
 /// is a digit, so that the two do not read as an octal escape; any other control character and

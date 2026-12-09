@@ -37,7 +37,7 @@ pub fn apply_file(
         Ops::Json(serde_json::from_str(&text).map_err(|e| format!("{}: {e}", patch.display()))?)
     } else {
         let target = match module {
-            Some(m) => module_path(dir, m)?,
+            Some(m) => module_name_path(dir, m)?,
             None => plain_target(patch, dir)?,
         };
         Ops::Plain(target, text)
@@ -49,9 +49,16 @@ pub fn apply_file(
     Ok(r)
 }
 
-/// The file of `module` under `dir`. A module name is dotted identifiers, and the file must
-/// resolve beneath `dir` after symlinks, so a name never reaches a file outside the root (21.4).
+/// Validate that an existing module is a regular file beneath the root (21.4).
 pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
+    let path = module_name_path(dir, module)?;
+    let rel = relative(dir, &path)?;
+    yan_rt::beneath::open_regular(dir, rel).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// The relative name of a module, as a path rooted at `dir`.
+pub(crate) fn module_name_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
     let ident = |s: &str| {
         s.chars()
             .next()
@@ -61,13 +68,31 @@ pub fn module_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
     if !module.split('.').all(ident) {
         return Err(format!("`{module}` is not a module name"));
     }
-    let path = dir.join(format!("{}.yag", module.replace('.', "/")));
+    Ok(dir.join(format!("{}.yag", module.replace('.', "/"))))
+}
+
+// Agent creation and spec checks can name a module that is not on disk yet.
+pub(crate) fn module_create_path(dir: &Path, module: &str) -> Result<PathBuf, String> {
+    let path = module_name_path(dir, module)?;
     if let (Ok(root), Ok(real)) = (dir.canonicalize(), path.canonicalize())
         && !real.starts_with(&root)
     {
         return Err(format!("`{module}` resolves outside {}", dir.display()));
     }
     Ok(path)
+}
+
+fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
+    path.strip_prefix(root)
+        .map_err(|_| format!("{} is outside {}", path.display(), root.display()))
+}
+
+pub(crate) const MODULE_BYTES: u64 = 4 << 20;
+
+pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String, String> {
+    let raw = yan_rt::beneath::read_regular(root, relative(root, path)?, limit)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    String::from_utf8(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Writes an applied patch and appends it to the oplog (18.3 rule 7).
@@ -84,14 +109,14 @@ pub fn plan(
     diagnose: Diagnose,
 ) -> Result<Result<Applied, Refusal>, String> {
     let target = match &ops {
-        Ops::Json(v) => module_path(
+        Ops::Json(v) => module_name_path(
             dir,
             v["module"].as_str().ok_or("the patch has no `module`")?,
         )?,
         Ops::Plain(t, _) => t.clone(),
     };
     let file = target.display().to_string();
-    let before = read(&target)?;
+    let before = read_module(dir, &target, MODULE_BYTES)?;
     let m = parse(&file, &before)?;
     let refuse = |code: &str, at: Span, msg: String| {
         Ok(Err(vec![Diagnostic::error(code, &file, at, "", msg)]))

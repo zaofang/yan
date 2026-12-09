@@ -271,8 +271,8 @@ impl Machine<'_> {
                 return Ok(());
             }
             for d in queued {
-                let blocks = match d {
-                    Disposal::Env(env) => vec![env],
+                match d {
+                    Disposal::Env(env) => self.free_env(env)?,
                     Disposal::Message([thunk, _, env, args]) => {
                         let id = yan_mir::FuncId::try_from(i128::from(thunk) - crate::FUNC_TAG)
                             .map_err(|_| {
@@ -282,14 +282,26 @@ impl Machine<'_> {
                             id,
                             vec![Val::I(0), Val::I(i128::from(env)), Val::I(i128::from(args))],
                         )?;
-                        vec![env, args]
+                        self.free_env(env)?;
+                        if args != 0 {
+                            self.free_block(args)?;
+                        }
                     }
-                };
-                for b in blocks.into_iter().filter(|b| *b != 0) {
-                    self.free_block(b)?;
                 }
             }
         }
+    }
+
+    fn free_env(&mut self, env: u64) -> Result<(), Stop> {
+        if env == 0 {
+            return Ok(());
+        }
+        if let Some(drop) = self.closure_drops.remove(&env) {
+            let id = yan_mir::FuncId::try_from(drop - crate::FUNC_TAG)
+                .map_err(|_| Stop::Fault(format!("drop thunk {drop:#x} is not a function")))?;
+            self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(env))])?;
+        }
+        self.free_block(env)
     }
 
     /// Freeing a block twice is `ub(8)` under `--ub`.
@@ -1384,8 +1396,13 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::Alloc => Val::I(i128::from(self.mem.alloc(8 * (a[0].int() as usize + 1)))),
+            RtFn::ClosureAlloc => {
+                let env = self.mem.alloc(8 * (a[0].int() as usize + 1));
+                self.closure_drops.insert(env, a[1].int());
+                Val::I(i128::from(env))
+            }
             RtFn::EnvFree => {
-                self.free_block(a[0].addr())?;
+                self.free_env(a[0].addr())?;
                 Val::U
             }
             RtFn::ListNew => Val::I(i128::from(self.list_new(a[0].int() as usize))),
