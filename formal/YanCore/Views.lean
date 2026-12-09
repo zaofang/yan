@@ -170,17 +170,17 @@ mutual
 assigns from a call that returns a view (#3136), and one a block of it makes and leaves, by
 itself or by a copy, in a variable of an enclosing block (#3132). A loop body's are followed
 through the copies the body makes as it runs again; a `par` that exports its bindings leaves
-them too. -/
+them too. Each statement's are distinct, so nested blocks don't multiply them (#3149). -/
 def Stmt.borrows : Stmt → List (String × String)
   | .let_ _ (.bind x) _ r | .assign ⟨x, []⟩ r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
-  | .if_ _ t e => Block.borrowsOut [] true t ++ Block.borrowsOut [] true e
-  | .match_ _ arms => Stmt.borrowsArms arms
+  | .if_ _ t e => (Block.borrowsOut [] true t ++ Block.borrowsOut [] true e).eraseDups
+  | .match_ _ arms => (Stmt.borrowsArms arms).eraseDups
   | .loop l b =>
     let out := Block.borrowsOut [] true b
     (out ++ out.flatMap fun (w, y) => (Stmt.carries p [w] (.loop l b)).map (·, y)).eraseDups
-  | .jp _ ps b => Block.borrowsOut (ps.map (·.1)) true b
-  | .par bs => Stmt.borrowsBranches (parExports bs) bs
+  | .jp _ ps b => (Block.borrowsOut (ps.map (·.1)) true b).eraseDups
+  | .par bs => (Stmt.borrowsBranches (parExports bs) bs).eraseDups
   | _ => []
 
 /-- The borrows the statements of a block make that outlive it: the view, or each copy of it the
