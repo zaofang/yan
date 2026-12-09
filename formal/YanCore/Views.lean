@@ -157,7 +157,8 @@ def Module.viewsOk (m : Module) : Bool := m.viewErrors.isEmpty
 (`Block.borrowKeeps`, 4.5 with 4.3). A view of a variable that is itself a view borrows that
 view's sources, which the view's own borrow already covers, so only a variable that is not a view
 is a source here. Join points run after a jump from any later statement, so a variable they read
-is read later, and a source they write or move is kept by none. In a loop body, what runs before
+is read later at every statement of their block and of the blocks within it (#3075), and a source
+they write or move is kept by none. In a loop body, what runs before
 a view is made runs again before the next iteration makes it again, so a variable read there is
 read later too. The check assumes the module is well typed: a variable is read only in its scope. -/
 
@@ -228,62 +229,63 @@ frame (`Block.clean`), which writes no source once a view of it is made, passes 
 borrow wherever it moves no source either. -/
 
 section
-variable {p : Prog} {later : List String} {y : String}
+variable {p : Prog} {y : String}
 
 mutual
-theorem borrowKeeps_of_keeps : ∀ (b : Block) (C : List String), Block.noWrite y b = true →
+theorem borrowKeeps_of_keeps : ∀ (later : List String) (b : Block) (C : List String), Block.noWrite y b = true →
     Block.noMove y b = true → Block.borrowKeeps p later C y b = true
-  | [], _, _, _ => by simp [Block.borrowKeeps]
-  | t :: ts, C, hw, hm => by
+  | _, [], _, _, _ => by simp [Block.borrowKeeps]
+  | later, t :: ts, C, hw, hm => by
     simp only [Block.noWrite, Block.noMove, Bool.and_eq_true] at hw hm
     rw [Block.borrowKeeps]
     split
-    · simp only [Stmt.keepsSrc, hw.1, hm.1, Bool.and_self, borrowKeeps_of_keeps ts _ hw.2 hm.2]
-    · exact borrowLast_of_keeps t C hw.1 hm.1
+    · simp only [Stmt.keepsSrc, hw.1, hm.1, Bool.and_self, borrowKeeps_of_keeps later ts _ hw.2 hm.2]
+    · exact borrowLast_of_keeps later t C hw.1 hm.1
 
-theorem borrowLast_of_keeps : ∀ (s : Stmt) (C : List String), Stmt.noWrite y s = true →
+theorem borrowLast_of_keeps : ∀ (later : List String) (s : Stmt) (C : List String), Stmt.noWrite y s = true →
     Stmt.noMove y s = true → Stmt.borrowLast p later C y s = true
-  | .if_ a t e, C, hw, hm => by
+  | later, .if_ a t e, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.if_ a t e) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
     simp only [Stmt.borrowLast]
     split
     · exact hk
-    · simp only [borrowKeeps_of_keeps t C hw.1 hm.1, borrowKeeps_of_keeps e C hw.2 hm.2, Bool.and_self]
-  | .match_ a arms, C, hw, hm => by
+    · simp only [borrowKeeps_of_keeps _ t C hw.1 hm.1, borrowKeeps_of_keeps _ e C hw.2 hm.2, Bool.and_self]
+  | later, .match_ a arms, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.match_ a arms) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove] at hw hm
     simp only [Stmt.borrowLast]
     split
     · exact hk
-    · exact borrowLastArms_of_keeps arms C hw hm
-  | .let_ m pat t r, C, hw, hm => by
+    · exact borrowLastArms_of_keeps later arms C hw hm
+  | later, .let_ m pat t r, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.let_ m pat t r) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
     simp only [Stmt.borrowLast]
     split
     · simp only [hw.2, hm, Bool.and_self]
     · simp only [hk, Bool.or_true]
-  | .assign pl r, C, hw, hm => by
+  | later, .assign pl r, C, hw, hm => by
     have hk : Stmt.keepsSrc y (.assign pl r) = true := by simp only [Stmt.keepsSrc, hw, hm, Bool.and_self]
     simp only [Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at hw hm
     simp only [Stmt.borrowLast]
     split
     · exact hk
     · simp only [hw.2, hm, Bool.and_self, Bool.or_true]
-  | .loop l b, C, hw, hm | .break_ l v, C, hw, hm | .continue_ l, C, hw, hm | .jp k ps b, C, hw, hm
-  | .jump k as, C, hw, hm | .ret a, C, hw, hm | .fail a, C, hw, hm | .become c, C, hw, hm
-  | .par bs, C, hw, hm | .assert r, C, hw, hm | .unreachable, C, hw, hm | .rhs r, C, hw, hm => by
+  | _, .loop l b, C, hw, hm | _, .break_ l v, C, hw, hm | _, .continue_ l, C, hw, hm
+  | _, .jp k ps b, C, hw, hm | _, .jump k as, C, hw, hm | _, .ret a, C, hw, hm | _, .fail a, C, hw, hm
+  | _, .become c, C, hw, hm | _, .par bs, C, hw, hm | _, .assert r, C, hw, hm | _, .unreachable, C, hw, hm
+  | _, .rhs r, C, hw, hm => by
     simp only [Stmt.borrowLast, Stmt.keepsSrc, hw, hm, Bool.and_self, Bool.or_true]
 
-theorem borrowLastArms_of_keeps : ∀ (arms : List (Pat × Block)) (C : List String),
+theorem borrowLastArms_of_keeps : ∀ (later : List String) (arms : List (Pat × Block)) (C : List String),
     Stmt.noWriteArms y arms = true → Stmt.noMoveArms y arms = true →
     Stmt.borrowLastArms p later C y arms = true
-  | [], _, _, _ => by simp [Stmt.borrowLastArms]
-  | (q, b) :: rest, C, hw, hm => by
+  | _, [], _, _, _ => by simp [Stmt.borrowLastArms]
+  | later, (q, b) :: rest, C, hw, hm => by
     simp only [Stmt.noWriteArms, Stmt.noMoveArms, Bool.and_eq_true] at hw hm
-    simp only [Stmt.borrowLastArms, hw.1.1, borrowKeeps_of_keeps b C hw.1.2 hm.1,
-      borrowLastArms_of_keeps rest C hw.2 hm.2, Bool.and_self]
+    simp only [Stmt.borrowLastArms, hw.1.1, borrowKeeps_of_keeps _ b C hw.1.2 hm.1,
+      borrowLastArms_of_keeps later rest C hw.2 hm.2, Bool.and_self]
 end
 
 end

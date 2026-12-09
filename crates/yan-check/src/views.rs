@@ -11,9 +11,9 @@
 //!
 //! The rule is the Lean model's (`Block.borrowKeeps` and `Block.borrowBadAt` in
 //! `formal/YanCore`, decision #3045), so `yan check` and `yancore check` agree on Yan Core text:
-//! "still to be read" is "named by a later statement", a join point body counts as read later,
-//! and in a loop body what runs before the view is made runs again before the next iteration
-//! makes it. A move is what [`own::consumed`] says a statement consumes, as drop elaboration
+//! "still to be read" is "named by a later statement", a join point body counts as read later
+//! at every statement of its block and of the blocks within it, and in a loop body what runs
+//! before the view is made runs again before the next iteration makes it. A move is what [`own::consumed`] says a statement consumes, as drop elaboration
 //! reads it. `yan-elab` checks the same rule on surface code, before lowering (#3005).
 //!
 //! The `from` rules (E414): `from` names `let` or `inout` parameters that hold data (an `inout` one
@@ -630,9 +630,9 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// Whether `b` from statement `from` on keeps `y` while a name of `c` is still to be read
     /// (`Block.borrowKeeps`); where it does not, the statement that breaks it.
-    fn keeps(
-        &self,
-        later: &Later<'_, 'a>,
+    fn keeps<'s>(
+        &'s self,
+        later: &Later<'s, 'a>,
         mut c: Vec<&'a str>,
         y: &str,
         b: &'a Block,
@@ -665,8 +665,19 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// The statement `t` that reads a name of `c` last keeps `y` until its own last read
-    /// (`Stmt.borrowLast`).
-    fn last(&self, later: &Later<'_, 'a>, c: &[&'a str], y: &str, t: &'a Stmt) -> Option<Break> {
+    /// (`Stmt.borrowLast`). A branch's join points run at each `jump` to them, so the names
+    /// their bodies read are still to be read at every statement of the branch (#3075).
+    fn last<'s>(
+        &'s self,
+        later: &Later<'s, 'a>,
+        c: &[&'a str],
+        y: &str,
+        t: &'a Stmt,
+    ) -> Option<Break> {
+        let keeps = |b: &'a Block| {
+            let later = later.with(Part::Set(self.jp_set(b)));
+            self.keeps(&later, c.to_vec(), y, b, 0)
+        };
         let named = |ns: &HashSet<&str>| c.iter().any(|n| ns.contains(n));
         let whole = |t: &'a Stmt| (!self.info(t).keeps(y)).then(|| self.broke(y, t, None));
         let in_c = |a: &Atom| atom_name(a).is_some_and(|n| c.contains(&n));
@@ -675,10 +686,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 if in_c(cond) {
                     return whole(t);
                 }
-                self.keeps(later, c.to_vec(), y, then, 0).or_else(|| {
-                    els.as_ref()
-                        .and_then(|e| self.keeps(later, c.to_vec(), y, e, 0))
-                })
+                keeps(then).or_else(|| els.as_ref().and_then(&keeps))
             }
             StmtKind::Match { scrutinee, arms } => {
                 if in_c(scrutinee) {
@@ -688,7 +696,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     if binders(p).iter().any(|n| n == y) {
                         return Some(self.broke(y, t, None));
                     }
-                    self.keeps(later, c.to_vec(), y, b, 0)
+                    keeps(b)
                 })
             }
             StmtKind::Let { pat, rhs, .. } => {
@@ -1124,6 +1132,26 @@ fn eat(sink t: Str) -> Unit {
         assert!(e402(
             "var t: Str = \"a\"\nlet v: StrView = std.text.view(let t)\njp k(let r: i64) {\n    t = \"b\"\n}\nlet c: bool = true\nif c { jump k(1) } else { jump k(2) }\nshow(cap io, let v)"
         ));
+    }
+
+    #[test]
+    fn a_branch_join_point_reads_its_views_at_each_jump() {
+        // #3075: the join point reads `v` at the jump, after the write in the same branch.
+        let head = "var t: Str = \"hello\"\nlet v: StrView = whole(let t)\nlet c: bool = true\n";
+        let jp = "    jp k(let r: i64) {\n        show(cap io, let v)\n        ret ()\n    }\n";
+        assert!(e402(&format!(
+            "{head}if c {{\n{jp}    t = \"bye\"\n    jump k(1)\n}}\n"
+        )));
+        assert!(e402(&format!(
+            "{head}if c {{\n    ret ()\n}} else {{\n{jp}    t = \"bye\"\n    jump k(1)\n}}\n"
+        )));
+        assert!(e402(&format!(
+            "{head}let d: i64 = 0\nmatch d {{\n    0 => {{\n{jp}        t = \"bye\"\n        jump k(1)\n    }}\n    _ => {{\n        ret ()\n    }}\n}}\n"
+        )));
+        // After the branch, nothing reads `v`: the write there is fine.
+        assert!(!e402(&format!(
+            "{head}if c {{\n{jp}    jump k(1)\n}}\nt = \"bye\"\nstd.io.print(cap io, let t)\n"
+        )));
     }
 
     #[test]
