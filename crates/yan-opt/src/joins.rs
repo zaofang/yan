@@ -13,27 +13,37 @@ use std::collections::{HashMap, HashSet};
 use yan_check::own;
 use yan_core::ast::*;
 
-pub fn split(b: &Block) -> Block {
+pub fn split(
+    b: &Block,
+    work: &mut yan_core::budget::Work,
+    file: &str,
+) -> Result<Block, crate::Error> {
     let mut b = b.clone();
-    block(&mut b, false);
-    b
+    block(&mut b, false, work, file)?;
+    Ok(b)
 }
 
-fn block(b: &mut Block, par_branch: bool) {
+fn block(
+    b: &mut Block,
+    par_branch: bool,
+    work: &mut yan_core::budget::Work,
+    file: &str,
+) -> Result<(), crate::Error> {
     for s in &mut b.stmts {
         for (child, par) in kids_mut(&mut s.kind) {
-            block(child, par);
+            block(child, par, work, file)?;
         }
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &mut s.kind
             && let Rhs::Closure(c) = rhs
         {
-            block(&mut c.body, false);
+            block(&mut c.body, false, work, file)?;
         }
     }
     if !par_branch {
-        rewrite(b);
+        rewrite(b, work, file)?;
     }
+    Ok(())
 }
 
 fn kids_mut(k: &mut StmtKind) -> Vec<(&mut Block, bool)> {
@@ -55,7 +65,7 @@ fn kids_mut(k: &mut StmtKind) -> Vec<(&mut Block, bool)> {
     }
 }
 
-fn kids(k: &StmtKind) -> Vec<&Block> {
+pub(crate) fn kids(k: &StmtKind) -> Vec<&Block> {
     match k {
         StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
             let mut v = vec![then];
@@ -122,13 +132,20 @@ fn diverges(b: &Block) -> bool {
     }
 }
 
-fn rewrite(b: &mut Block) {
+fn rewrite(
+    b: &mut Block,
+    work: &mut yan_core::budget::Work,
+    file: &str,
+) -> Result<(), crate::Error> {
     let n = b.stmts.len();
     let jp_at: Vec<usize> = (0..n)
         .filter(|&i| matches!(b.stmts[i].kind, StmtKind::Jp { .. }))
         .collect();
     if jp_at.is_empty() {
-        return;
+        return Ok(());
+    }
+    if !work.product(n, jp_at.len()) {
+        return Err(limit(file, b.stmts[jp_at[0]].span));
     }
     let name_of = |s: &Stmt| match &s.kind {
         StmtKind::Jp { name, .. } => name.clone(),
@@ -232,7 +249,11 @@ fn rewrite(b: &mut Block) {
             i += 1;
         }
         let start = family.iter().map(|&c| jp_at[c]).min().unwrap_or(at);
-        let orig = b.stmts[at].clone();
+        let copies = if split[j] { users.len() } else { 1 };
+        let orig = &b.stmts[at];
+        if !work.product(copies, crate::budget::stmt_nodes(orig)) {
+            return Err(limit(file, orig.span));
+        }
         let make = |s: usize, rename_self: bool| {
             let mut copy = orig.clone();
             let map: HashMap<Name, Name> = reach[s]
@@ -276,14 +297,13 @@ fn rewrite(b: &mut Block) {
     }
     let mut out: Vec<Stmt> = Vec::new();
     let mut kept = keep.into_iter().peekable();
-    for (i, s) in b.stmts.iter().enumerate() {
+    for (i, mut s) in std::mem::take(&mut b.stmts).into_iter().enumerate() {
         if matches!(s.kind, StmtKind::Jp { .. }) {
             while let Some((_, inst)) = kept.next_if(|(at, _)| *at == i) {
                 out.push(inst);
             }
         } else {
             out.append(&mut before.remove(&i).unwrap_or_default());
-            let mut s = s.clone();
             let map: HashMap<Name, Name> = reach[i]
                 .iter()
                 .filter(|&&c| split[c])
@@ -294,4 +314,33 @@ fn rewrite(b: &mut Block) {
         }
     }
     b.stmts = out;
+    Ok(())
+}
+
+fn limit(file: &str, at: yan_diag::Span) -> crate::Error {
+    crate::budget_error(
+        file,
+        at,
+        "join splitting exceeding its generated-node budget",
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn refuses_join_copies_when_the_generated_nodes_do_not_fit() {
+    let src = "module t\nfn f() -> Unit {\n jp k() {\n  ret ()\n }\n jump k()\n}\n";
+    let (m, d) = yan_core::parse("t.yir", src);
+    assert!(d.is_empty(), "{d:?}");
+    let m = m.unwrap();
+    let yan_core::ast::ItemKind::Fn(f) = &m.items[0].kind else {
+        panic!("expected f")
+    };
+    let Err(crate::Error::Diag(d)) = split(
+        f.body.as_ref().unwrap(),
+        &mut yan_core::budget::Work::new(2),
+        "t.yir",
+    ) else {
+        panic!("expected a join budget diagnostic")
+    };
+    assert!(d.message.contains("generated-node budget"));
 }

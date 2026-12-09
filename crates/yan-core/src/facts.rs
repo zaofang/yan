@@ -321,135 +321,179 @@ pub fn scalar(name: &str) -> Option<(u64, u64)> {
 
 /// The facts of `t`.
 pub fn facts(d: Decls, t: &Type) -> Facts {
-    walk(d, t, &mut Vec::new())
+    let mut walk = Walk::default();
+    walk.ty(d, t)
 }
 
-fn fold<'t>(d: Decls, ts: impl IntoIterator<Item = &'t Type>, open: &mut Vec<String>) -> Facts {
-    ts.into_iter()
-        .fold(UNIT, |acc, t| acc.and(walk(d, t, open)))
+/// A bounded, memoized facts walk for layout queries.
+pub fn facts_checked(d: Decls, t: &Type, work: &mut crate::budget::Work) -> Option<Facts> {
+    let mut walk = Walk {
+        work: Some(work),
+        ..Walk::default()
+    };
+    let result = walk.ty(d, t);
+    (!walk.exhausted).then_some(result)
 }
 
-fn walk(d: Decls, t: &Type, open: &mut Vec<String>) -> Facts {
-    match t {
-        Type::Named(n) => {
-            let targs: Vec<&Type> = n
-                .args
-                .iter()
-                .filter_map(|a| match a {
-                    TArg::Type(t) => Some(t),
-                    TArg::Nat(_) => None,
-                })
-                .collect();
-            let args = fold(d, targs.iter().copied(), open);
-            let last = n.path.last().map(String::as_str).unwrap_or_default();
-            let handle = args.class(Class::Default);
-            match last {
-                "Rc" | "Weak" | "MutexGuard" => {
-                    return Facts {
-                        send: false,
-                        sync: false,
-                        ..handle
-                    };
-                }
-                // A handle sends messages; the actor owns its state, so `T` is never shared.
-                "Actor" => {
-                    return Facts {
-                        send: true,
-                        sync: true,
-                        ..handle
-                    };
-                }
-                "Cell" => {
-                    return Facts {
-                        sync: false,
-                        ..handle
-                    };
-                }
-                "Mutex" => {
-                    return Facts {
-                        sync: args.send,
-                        freeze: false,
-                        ..handle
-                    };
-                }
-                "Once" | "Lazy" => {
-                    return Facts {
-                        sync: args.send,
-                        ..handle
-                    };
-                }
-                // Every clone reaches the one value, from whichever task holds it.
-                "Arc" => {
-                    let both = args.send && args.sync;
-                    return Facts {
-                        send: both,
-                        sync: both,
-                        ..handle
-                    };
-                }
-                _ => {}
-            }
-            let name = n.path.join(".");
-            if let Some(decl) = d(&name) {
-                return declared(d, &name, &decl, &n.args, args, open);
-            }
-            if scalar(last).is_some() {
+#[derive(Default)]
+struct Walk<'a> {
+    open: Vec<String>,
+    work: Option<&'a mut crate::budget::Work>,
+    memo: HashMap<String, Facts>,
+    recursive: usize,
+    exhausted: bool,
+}
+
+impl Walk<'_> {
+    fn fold<'t>(&mut self, d: Decls, ts: impl IntoIterator<Item = &'t Type>) -> Facts {
+        ts.into_iter().fold(UNIT, |acc, t| acc.and(self.ty(d, t)))
+    }
+
+    fn ty(&mut self, d: Decls, t: &Type) -> Facts {
+        if let Some(work) = &mut self.work {
+            if self.exhausted || self.open.len() >= 256 || !work.charge(1) {
+                self.exhausted = true;
                 return UNIT;
             }
-            match last {
-                "Addr" | "Ptr" | "Owned" => args.class(Class::Target),
-                // The `Option` forms of 12.4 have C pointer layout.
-                "Option"
-                    if matches!(targs.as_slice(), [Type::Named(x)]
-                        if matches!(x.path.last().map(String::as_str), Some("Ptr" | "Owned"))) =>
-                {
-                    args.class(Class::Target)
+            if matches!(t, Type::Named(_)) {
+                let key = crate::type_text(t);
+                if let Some(&found) = self.memo.get(&key) {
+                    return found;
                 }
-                _ if yan_std::registry::is_capability(last) => args.class(Class::None),
-                _ => handle,
+                let recursive = self.recursive;
+                let result = self.walk(d, t);
+                if !self.exhausted && self.recursive == recursive {
+                    self.memo.insert(key, result);
+                }
+                return result;
             }
         }
-        Type::Tuple(ts) | Type::Union(ts) => {
-            let f = fold(d, ts, open);
-            f.class(f.class.max(Class::Default))
-        }
-        Type::Refined { ty, .. } => walk(d, ty, open),
-        Type::Fn(_) => UNIT.class(Class::Default),
-        Type::Dyn(_) => UNIT.class(Class::None),
+        self.walk(d, t)
     }
-}
 
-/// A user type: what its components have, its class fixed by its `@layout`.
-fn declared(
-    d: Decls,
-    name: &str,
-    decl: &Decl,
-    targs: &[TArg],
-    args: Facts,
-    open: &mut Vec<String>,
-) -> Facts {
-    if let Body::Capability { thread_affine } = decl.body {
-        return Facts {
-            send: args.send && !thread_affine,
-            sync: args.sync && !thread_affine,
-            ..args.class(Class::None)
+    fn walk(&mut self, d: Decls, t: &Type) -> Facts {
+        match t {
+            Type::Named(n) => {
+                let targs: Vec<&Type> = n
+                    .args
+                    .iter()
+                    .filter_map(|a| match a {
+                        TArg::Type(t) => Some(t),
+                        TArg::Nat(_) => None,
+                    })
+                    .collect();
+                let args = self.fold(d, targs.iter().copied());
+                let last = n.path.last().map(String::as_str).unwrap_or_default();
+                let handle = args.class(Class::Default);
+                match last {
+                    "Rc" | "Weak" | "MutexGuard" => {
+                        return Facts {
+                            send: false,
+                            sync: false,
+                            ..handle
+                        };
+                    }
+                    // A handle sends messages; the actor owns its state, so `T` is never shared.
+                    "Actor" => {
+                        return Facts {
+                            send: true,
+                            sync: true,
+                            ..handle
+                        };
+                    }
+                    "Cell" => {
+                        return Facts {
+                            sync: false,
+                            ..handle
+                        };
+                    }
+                    "Mutex" => {
+                        return Facts {
+                            sync: args.send,
+                            freeze: false,
+                            ..handle
+                        };
+                    }
+                    "Once" | "Lazy" => {
+                        return Facts {
+                            sync: args.send,
+                            ..handle
+                        };
+                    }
+                    // Every clone reaches the one value, from whichever task holds it.
+                    "Arc" => {
+                        let both = args.send && args.sync;
+                        return Facts {
+                            send: both,
+                            sync: both,
+                            ..handle
+                        };
+                    }
+                    _ => {}
+                }
+                let name = n.path.join(".");
+                if let Some(decl) = d(&name) {
+                    return self.declared(d, &name, &decl, &n.args, args);
+                }
+                if scalar(last).is_some() {
+                    return UNIT;
+                }
+                match last {
+                    "Addr" | "Ptr" | "Owned" => args.class(Class::Target),
+                    // The `Option` forms of 12.4 have C pointer layout.
+                    "Option"
+                        if matches!(targs.as_slice(), [Type::Named(x)]
+                        if matches!(x.path.last().map(String::as_str), Some("Ptr" | "Owned"))) =>
+                    {
+                        args.class(Class::Target)
+                    }
+                    _ if yan_std::registry::is_capability(last) => args.class(Class::None),
+                    _ => handle,
+                }
+            }
+            Type::Tuple(ts) | Type::Union(ts) => {
+                let f = self.fold(d, ts);
+                f.class(f.class.max(Class::Default))
+            }
+            Type::Refined { ty, .. } => self.ty(d, ty),
+            Type::Fn(_) => UNIT.class(Class::Default),
+            Type::Dyn(_) => UNIT.class(Class::None),
+        }
+    }
+
+    /// A user type: what its components have, its class fixed by its `@layout`.
+    fn declared(
+        &mut self,
+        d: Decls,
+        name: &str,
+        decl: &Decl,
+        targs: &[TArg],
+        args: Facts,
+    ) -> Facts {
+        if let Body::Capability { thread_affine } = decl.body {
+            return Facts {
+                send: args.send && !thread_affine,
+                sync: args.sync && !thread_affine,
+                ..args.class(Class::None)
+            };
+        }
+        // A recursive type adds nothing on the way back to itself.
+        if self.open.iter().any(|o| o == name) {
+            self.recursive = self.recursive.saturating_add(1);
+            return args;
+        }
+        self.open.push(name.to_owned());
+        let parts = self.fold(d, &decl.parts(targs));
+        self.open.pop();
+        let all = args.and(parts);
+        let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
+            (Body::Newtype(_), _) => Class::Portable,
+            (_, Some(Base::C)) => Class::Target,
+            (_, Some(_)) => Class::Portable,
+            (_, None) => Class::Default,
         };
+        all.class(parts.class.max(floor))
     }
-    // A recursive type adds nothing on the way back to itself.
-    if open.iter().any(|o| o == name) {
-        return args;
-    }
-    open.push(name.to_owned());
-    let parts = fold(d, &decl.parts(targs), open);
-    open.pop();
-    let all = args.and(parts);
-    let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
-        (Body::Newtype(_), _) => Class::Portable,
-        (_, Some(Base::C)) => Class::Target,
-        (_, Some(_)) => Class::Portable,
-        (_, None) => Class::Default,
-    };
-    all.class(parts.class.max(floor))
 }
 
 #[cfg(test)]

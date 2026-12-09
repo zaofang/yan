@@ -262,7 +262,7 @@ let badLines = new Set();
 
 // One worker answers views and hovers, another runs programs, so a looping program never
 // blocks the views and can be stopped by ending its worker.
-function worker() {
+function worker(timeout = 0) {
   const w = { pending: new Map(), seq: 0 };
   w.start = () => {
     w.raw = new Worker("worker.js");
@@ -273,21 +273,25 @@ function worker() {
       done?.(data);
     };
   };
-  w.restart = () => {
+  w.restart = (trap = "stopped") => {
     w.raw.terminate();
-    w.pending.forEach((done) => done({ trap: "stopped" }));
+    w.pending.forEach((done) => done({ trap }));
     w.pending.clear();
     w.start();
   };
   w.ask = (op, head, text) => new Promise((done) => {
     const id = ++w.seq;
-    w.pending.set(id, done);
+    const timer = timeout ? setTimeout(() => w.restart("analysis timed out"), timeout) : 0;
+    w.pending.set(id, (data) => {
+      clearTimeout(timer);
+      done(data);
+    });
     w.raw.postMessage({ id, op, head, src: text });
   });
   w.start();
   return w;
 }
-const viewer = worker(), runner = worker();
+const viewer = worker(5000), runner = worker();
 
 const KW = new Set(("def fn pub let var if else elif for in while return ret match case with uses fail " +
   "record data type trait impl loop break continue module cap jp ex where and or not true false True " +
@@ -336,7 +340,7 @@ async function refresh() {
   const r = await viewer.ask("view", surface, src.value);
   if (seq !== viewSeq) return;
   if (r.trap) {
-    state.textContent = "view crashed";
+    state.textContent = r.trap === "analysis timed out" ? r.trap : "view crashed";
     return;
   }
   const { diagnostics, views } = r.ok;

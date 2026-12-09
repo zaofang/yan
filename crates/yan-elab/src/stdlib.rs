@@ -1104,6 +1104,8 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         ffi: module.ends_with("ptr"),
         library: false,
         untrusted: false,
+        unroll: crate::stage0::unroll_budget(),
+        unroll_depth: 0,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),

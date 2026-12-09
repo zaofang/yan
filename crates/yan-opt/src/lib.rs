@@ -1,6 +1,7 @@
 //! Yan Core to Yan Core optimization (22.3, R771). Every pass reads and writes Yan Core; the
 //! code generators lower its output through `yan-mir`.
 
+mod budget;
 mod drops;
 mod erased;
 mod failinst;
@@ -23,6 +24,16 @@ pub enum Error {
     Diag(Box<Diagnostic>),
 }
 
+fn budget_error(file: &str, at: yan_diag::Span, what: &str) -> Error {
+    Error::Diag(Box::new(Diagnostic::error(
+        "E017",
+        file,
+        at,
+        "",
+        yan_diag::message("E017.unsupported", &[("what", what)]),
+    )))
+}
+
 /// Whether `m` has an impl for an instance of a generic type (`Pair[i64]`, or `Pair[T]` of an
 /// impl with parameters, RFC 0114). Its methods dispatch on type arguments, so a module that
 /// has one runs monomorphized on every backend.
@@ -37,7 +48,7 @@ pub fn has_instance_impls(m: &Module) -> bool {
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
-    let out = elaborate_drops(&failinst::instantiate(&monomorphize(file, m)?)?)?;
+    let out = drops::elaborate_in(file, &failinst::instantiate(file, &monomorphize(file, m)?)?)?;
     match yan_check::check_optimized(file, &out).into_iter().next() {
         None => Ok(out),
         Some(d) => Err(Error::Diag(Box::new(d))),

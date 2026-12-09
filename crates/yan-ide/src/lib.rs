@@ -26,7 +26,7 @@ use yan_db::{Db, Front, Loaded};
 use yan_diag::{Diagnostic, Span};
 use yan_names::Surface;
 
-pub use yan_db::{Database, SourceFile, ice};
+pub use yan_db::{Analysis, Database, SourceFile, ice};
 
 /// The context of the typed hole at 1-based `line` and `col` of a Yan Agent file (21.2, R997).
 pub fn hole_context(

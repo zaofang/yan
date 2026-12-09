@@ -50,6 +50,14 @@ pub(crate) struct Found {
 }
 
 pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
+    mono_with_budget(file, m, crate::budget::Instances::new())
+}
+
+fn mono_with_budget(
+    file: &str,
+    m: &Module,
+    budget: crate::budget::Instances,
+) -> Result<Module, Error> {
     let hashes = hash::hash_module(m);
     let generic: HashMap<String, usize> = m
         .items
@@ -75,6 +83,7 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
         m,
         keys: HashMap::new(),
         insts: Vec::new(),
+        budget,
     };
     let mut items = Vec::new();
     let none = HashMap::new();
@@ -297,6 +306,7 @@ struct Mono<'a> {
     keys: HashMap<Key, usize>,
     /// Each instance and its nesting depth.
     insts: Vec<(Found, usize)>,
+    budget: crate::budget::Instances,
 }
 
 impl Mono<'_> {
@@ -356,7 +366,7 @@ impl Mono<'_> {
                     TArg::Nat(n) => n.clone(),
                 }))
                 .collect();
-            let key = (hashes[def].identity, text);
+            let key: Key = (hashes[def].identity, text);
             if self.keys.contains_key(&key) {
                 continue;
             }
@@ -373,6 +383,27 @@ impl Mono<'_> {
                 )
                 .with_item(name);
                 return Err(Error::Diag(Box::new(d)));
+            }
+            let prototype = &self.m.items[def].kind;
+            let nodes = match (prototype, method) {
+                (ItemKind::Fn(f), _) => crate::budget::fn_nodes(f),
+                (ItemKind::Impl(i), Some(k)) => crate::budget::fn_nodes(&i.fns[k]),
+                (ItemKind::Impl(i), None) => i
+                    .fns
+                    .iter()
+                    .map(crate::budget::fn_nodes)
+                    .fold(1, usize::saturating_add),
+                _ => unreachable!(),
+            };
+            let ty_nodes = crate::budget::arg_nodes(args).max(1);
+            if !self.budget.admit(nodes.saturating_mul(ty_nodes)) {
+                return Err(crate::budget_error(
+                    self.file,
+                    at,
+                    &format!(
+                        "generic specialization of `{name}` exceeding its instance or node budget"
+                    ),
+                ));
             }
             self.keys.insert(key, self.insts.len());
             self.insts.push((f, depth));
@@ -718,6 +749,21 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.expect("parses");
         monomorphize("t.yir", &m)
+    }
+
+    #[test]
+    fn rejects_before_admitting_a_new_generic_instance() {
+        let src = "module t\nfn id[T: Type](let x: T) -> T {\n ret x\n}\nfn main() -> Unit {\n let x: i64 = id[i64](let 1)\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let budget = crate::budget::Instances {
+            instances: yan_core::budget::Work::new(0),
+            nodes: yan_core::budget::Work::new(100),
+        };
+        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget) else {
+            panic!("expected an instance budget diagnostic");
+        };
+        assert!(d.message.contains("instance or node budget"));
     }
 
     #[test]

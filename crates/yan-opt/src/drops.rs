@@ -40,6 +40,10 @@ use yan_flow::Binding;
 type Pos = (usize, usize);
 
 pub fn elaborate(m: &Module) -> Result<Module, Error> {
+    elaborate_in("", m)
+}
+
+pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
     let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
     // Keep the printable R770 flag names, but never reuse an identifier from the input.
@@ -55,21 +59,28 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
         })
     };
     let mut out = m.clone();
+    let mut joins = yan_core::budget::Work::new(1_000_000);
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(&obs, &copy, &f.params, b, &reserved)?);
+                    f.body = Some(settle(
+                        &obs, &copy, &f.params, b, &reserved, &mut joins, file,
+                    )?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(&obs, &copy, &f.params, b, &reserved)?);
+                        f.body = Some(settle(
+                            &obs, &copy, &f.params, b, &reserved, &mut joins, file,
+                        )?);
                     }
                 }
             }
-            ItemKind::Test(t) => t.body = settle(&obs, &copy, &[], &t.body, &reserved)?,
+            ItemKind::Test(t) => {
+                t.body = settle(&obs, &copy, &[], &t.body, &reserved, &mut joins, file)?
+            }
             _ => {}
         }
     }
@@ -83,8 +94,10 @@ fn settle<'a>(
     params: &[Param],
     body: &Block,
     reserved: &impl Fn() -> &'a HashSet<Name>,
+    joins: &mut yan_core::budget::Work,
+    file: &str,
 ) -> Result<Block, Error> {
-    let body = &crate::joins::split(body);
+    let body = &crate::joins::split(body, joins, file)?;
     let facts = Facts::new(params, body, copy);
     let mut flags: HashMap<Name, Name> = HashMap::new();
     let mut candidates = (0..).map(|k| format!("_d{k}"));

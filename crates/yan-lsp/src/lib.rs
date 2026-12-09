@@ -53,7 +53,7 @@ impl Default for Server {
 impl Server {
     pub fn new() -> Self {
         Self {
-            db: Database::new(false, false),
+            db: Database::new(false, false).with_analysis(yan_ide::Analysis::Editor),
             docs: HashMap::new(),
             encoding: Encoding::Utf16,
         }

@@ -250,6 +250,10 @@ impl Types {
                 LAYOUT_DEFAULT,
                 format!("`{text}` has default layout, which only an ffi module or std may observe"),
             ),
+            Err(NoLayout::Limit) => Err(crate::Stop::Limit("layout analysis")),
+            Err(NoLayout::InlineCycle) => {
+                crate::unsupported(format!("inline recursive layout for `{text}`"))
+            }
             Err(NoLayout::None) => {
                 panic_with(NO_LAYOUT, format!("`{text}` has no layout to ask for"))
             }

@@ -400,6 +400,29 @@ impl<'o> Vm<'o> {
         self.it.limits = Some((l, 0, 0, yan_rt::heap::live()));
     }
 
+    /// Checks list growth against the heap budget before the binding allocates; repetition
+    /// checks its own size in the binding (`prelude`).
+    fn preflight(&self, id: yan_std::registry::Id, a: &[Value]) -> R<()> {
+        use yan_std::registry::id::*;
+        if self.it.limits.is_none() {
+            return Ok(());
+        }
+        let mut left = self.it.remaining_heap();
+        match (id, a) {
+            (STD_LIST_CONCAT, [Value::List(x), Value::List(y)]) => {
+                crate::value_storage::slice(x, &mut left)?;
+                crate::value_storage::slice(y, &mut left)?;
+            }
+            (STD_LIST_APPEND | STD_LIST_INSERT, [Value::List(xs), ..])
+                if xs.len() == xs.capacity() =>
+            {
+                crate::allocation(xs.len().saturating_mul(2).max(4), size_of::<Value>(), left)?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub(crate) fn steps(&self) -> u64 {
         self.it.limits.map_or(0, |(_, _, s, _)| s)
     }
@@ -1832,6 +1855,7 @@ impl<'o> Vm<'o> {
                 // not log it (7.3, 7.6, #2490). The driver's replay of a trace file stands in for
                 // the live capabilities, and its operations are logged as they were.
                 let served = replayed.is_some_and(|(h, _)| self.it.replays[h].made);
+                self.preflight(id, &self.stack[new_base..])?;
                 let mut r = match b {
                     _ if let Some((h, args)) = replayed => {
                         let mut r = self.it.replay_step(h, id, &self.task_path, args)?;
