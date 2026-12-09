@@ -62,9 +62,13 @@ pub(crate) fn is_ffi_module(path: &Path) -> bool {
 /// The foreign set of the package rooted at `root`. Unreadable or unparsable modules still count as
 /// modules; their libraries cannot be read, and the module's own check reports the error.
 pub fn foreign_set(root: &Path) -> ForeignSet {
+    foreign_set_scoped(root, None)
+}
+
+pub fn foreign_set_scoped(root: &Path, served: Option<&Path>) -> ForeignSet {
     let mut files = Vec::new();
     for d in FFI_DIRS {
-        collect(&root.join(d), &mut files);
+        collect(&root.join(d), served, &mut files);
     }
     files.sort();
     let mut set = ForeignSet::default();
@@ -76,21 +80,17 @@ pub fn foreign_set(root: &Path) -> ForeignSet {
                 .collect::<Vec<_>>()
                 .join("/"),
         );
-        set.libs.extend(libs_of(&f));
+        set.libs.extend(libs_of(&f, served));
     }
     set.libs.sort();
     set.libs.dedup();
     set
 }
 
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for e in rd.flatten() {
-        let p = e.path();
+fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
+    for p in crate::graph::children(dir, served) {
         if p.is_dir() {
-            collect(&p, out);
+            collect(&p, served, out);
         } else if p.extension().is_some_and(|x| x == "yn" || x == "yag") {
             out.push(p);
         }
@@ -98,11 +98,15 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// Extern blocks are written in Yan only; a Yan Agent module under `ffi/` counts as a module.
-fn libs_of(file: &Path) -> Vec<ForeignLib> {
+fn libs_of(file: &Path, served: Option<&Path>) -> Vec<ForeignLib> {
     if file.extension().is_none_or(|x| x != "yn") {
         return Vec::new();
     }
-    let Ok(src) = std::fs::read_to_string(file) else {
+    let src = match served {
+        Some(root) => yan_rt::beneath::read_source(root, file).ok(),
+        None => std::fs::read_to_string(file).ok(),
+    };
+    let Some(src) = src else {
         return Vec::new();
     };
     let name = file.display().to_string();

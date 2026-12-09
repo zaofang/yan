@@ -196,7 +196,7 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
 }
 
 /// Builds the packages around a path: the driver's, since it knows the workspace layout.
-pub type GraphBuilder = fn(&Path) -> Vec<Package>;
+pub type GraphBuilder = fn(&Path, Option<&Path>) -> Vec<Package>;
 
 static BUILDER: OnceLock<GraphBuilder> = OnceLock::new();
 
@@ -205,6 +205,26 @@ pub fn install_graph_builder(f: GraphBuilder) {
     let _ = BUILDER.set(f);
 }
 
-pub(crate) fn build(path: &Path) -> Vec<Package> {
-    BUILDER.get().map_or_else(Vec::new, |f| f(path))
+pub(crate) fn build(path: &Path, served: Option<&Path>) -> Vec<Package> {
+    BUILDER.get().map_or_else(Vec::new, |f| f(path, served))
+}
+
+/// Directory entries for package discovery; scoped reads never traverse a symlinked directory.
+pub(crate) fn children(dir: &Path, served: Option<&Path>) -> Vec<PathBuf> {
+    match served {
+        Some(root) => dir
+            .strip_prefix(root)
+            .ok()
+            .and_then(|rel| yan_rt::beneath::list_dir(root, rel).ok())
+            .into_iter()
+            .flatten()
+            .map(|name| dir.join(name))
+            .collect(),
+        None => std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect(),
+    }
 }

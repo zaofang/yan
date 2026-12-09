@@ -24,7 +24,14 @@ pub(crate) struct Target<'a> {
 
 /// Check `t.file` and record its run under the debugger.
 pub(crate) fn record(t: &Target) -> Result<Db, String> {
+    record_scoped(t, None)
+}
+
+fn record_scoped(t: &Target, root: Option<&Path>) -> Result<Db, String> {
     let mut db = yan_db::Database::new(false, false);
+    if let Some(root) = root {
+        db = db.confined(root);
+    }
     let files = db
         .open(t.file)
         .map(|f| yan_db::module_files(&db, f))
@@ -74,11 +81,20 @@ pub(crate) fn record(t: &Target) -> Result<Db, String> {
     Ok(rec)
 }
 
-/// The program as it is at `rev`: a file, or a git revision of `file`, written to `scratch`. A
+/// A revision's file, with its temporary workspace kept alive while consumers read it.
+pub(crate) struct Revision {
+    pub path: PathBuf,
+    _scratch: Option<tempfile::TempDir>,
+}
+
+/// The program as it is at `rev`: a file, or a git revision of `file`. A
 /// revision is never passed to git as an option. `yan profile --diff` reads its revision here too.
-pub(crate) fn rev_file(file: &Path, rev: &str, scratch: &Path) -> Result<PathBuf, String> {
+pub(crate) fn rev_file(file: &Path, rev: &str) -> Result<Revision, String> {
     if Path::new(rev).is_file() {
-        return Ok(PathBuf::from(rev));
+        return Ok(Revision {
+            path: PathBuf::from(rev),
+            _scratch: None,
+        });
     }
     if rev.starts_with('-') {
         return Err(format!("`{rev}` is neither a file nor a git revision"));
@@ -101,32 +117,46 @@ pub(crate) fn rev_file(file: &Path, rev: &str, scratch: &Path) -> Result<PathBuf
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
-    let path = scratch.join(name);
-    std::fs::write(&path, out.stdout).map_err(|e| e.to_string())?;
-    Ok(path)
+    let scratch =
+        crate::scratch::private("yan-rev-").map_err(|e| format!("revision scratch: {e}"))?;
+    let path = scratch.path().join(name);
+    std::fs::File::create_new(&path)
+        .and_then(|mut f| f.write_all(&out.stdout))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Revision {
+        path,
+        _scratch: Some(scratch),
+    })
 }
 
 /// Answer one query over the record `db` of `t`; `diverge` records `t` again at the revision,
 /// replaying the same trace.
 pub(crate) fn answer(db: &Db, t: &Target, text: &str) -> Result<Answer, String> {
+    answer_scoped(db, t, text, None)
+}
+
+fn answer_scoped(db: &Db, t: &Target, text: &str, root: Option<&Path>) -> Result<Answer, String> {
     match Query::parse(text)? {
         Query::Diverge(rev) => {
-            let scratch =
-                std::env::temp_dir().join(format!("yan-debug-rev-{}", std::process::id()));
-            let path = rev_file(t.file, &rev, &scratch);
-            let other = path.and_then(|p| {
-                record(&Target {
-                    file: &p,
-                    // A test runs under the test handler set, so it needs no trace.
-                    trace: t.test.is_none().then(|| db.trace().to_vec()),
-                    test: t.test.clone(),
-                    args: t.args.clone(),
-                    max_ops: t.max_ops,
-                })
-            });
-            let _ = std::fs::remove_dir_all(&scratch);
-            Ok(debug::diverge(db, &other?, &rev))
+            let record_other = |path: &Path| {
+                record_scoped(
+                    &Target {
+                        file: path,
+                        // A test runs under the test handler set, so it needs no trace.
+                        trace: t.test.is_none().then(|| db.trace().to_vec()),
+                        test: t.test.clone(),
+                        args: t.args.clone(),
+                        max_ops: t.max_ops,
+                    },
+                    root,
+                )
+            };
+            let other = if let Some(root) = root {
+                record_other(&beneath_path(root, &rev, "diverge")?)?
+            } else {
+                record_other(&rev_file(t.file, &rev)?.path)?
+            };
+            Ok(debug::diverge(db, &other, &rev))
         }
         q => db.answer(&q),
     }
@@ -258,6 +288,9 @@ pub(crate) fn tool(
     max_ops: usize,
     ops: &mut usize,
 ) -> Result<serde_json::Value, String> {
+    let root = &root
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", root.display()))?;
     let beneath = |key: &str| -> Result<Option<PathBuf>, String> {
         args[key]
             .as_str()
@@ -273,15 +306,6 @@ pub(crate) fn tool(
         Some(p) => Some(std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?),
         None => None,
     };
-    // `diverge` reads another version: over MCP, only a file beneath the root, never a git revision.
-    let query = match Query::parse(query)? {
-        Query::Diverge(rev) => {
-            let p = beneath_path(root, &rev, "diverge")?;
-            format!("diverge({})", p.display())
-        }
-        _ => query.to_owned(),
-    };
-    let query = query.as_str();
     let test = args["test"].as_str().map(str::to_owned);
     if trace.is_none() && test.is_none() {
         return Err("the debug tool replays a `trace` or runs a `test`; it never binds a live capability (R306)".into());
@@ -293,12 +317,12 @@ pub(crate) fn tool(
         args: Vec::new(),
         max_ops,
     };
-    let mut db = record(&t)?;
+    let mut db = record_scoped(&t, Some(root))?;
     *ops = db.steps();
     if let Ok(r) = root.canonicalize() {
         db.relative_to(&r);
     }
-    let a = answer(&db, &t, query)?;
+    let a = answer_scoped(&db, &t, query, Some(root))?;
     let budget = args["max_tokens"].as_u64().map_or(2000, |n| n as usize);
     let (j, text) = a.render(Some(budget));
     Ok(serde_json::json!({
@@ -317,6 +341,56 @@ mod tests {
         let p = dir.join("m.yag");
         std::fs::write(&p, src).unwrap();
         p
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn revision_files_have_independent_private_lifetimes() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .current_dir(repo.path())
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        let file = repo.path().join("m.yag");
+        std::fs::write(&file, "revision source").unwrap();
+        git(&["add", "m.yag"]);
+        git(&[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "test revision",
+        ]);
+        let first = rev_file(&file, "HEAD").unwrap();
+        let second = rev_file(&file, "HEAD").unwrap();
+        assert_ne!(first.path.parent(), second.path.parent());
+        let parent = first.path.parent().unwrap();
+        assert_eq!(
+            parent.metadata().unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let path = first.path.clone();
+        drop(first);
+        assert!(!path.exists());
+        assert_eq!(
+            std::fs::read_to_string(second.path.as_path()).unwrap(),
+            "revision source"
+        );
     }
 
     const SRC: &str = "def scale(x: int, k: int) -> int:\n    y = x * k\n    return y + 1\n\npub def main() uses io:\n    total = 0\n    xs = [1, 2, 3]\n    for x in xs:\n        total += scale(x, 2)\n    io.print(total)\n";

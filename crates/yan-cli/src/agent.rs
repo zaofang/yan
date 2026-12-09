@@ -368,7 +368,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
             return Ok((finish(rec, &system, &msgs, None, None), false));
         };
         // The spec is accepted here and frozen for phase 2; a person accepts it outside the harness.
-        std::fs::write(&target, &spec).map_err(|e| format!("{}: {e}", target.display()))?;
+        patch::write_agent_module(&dir, &target, &spec)?;
         let frozen = patch::parse(&target.display().to_string(), &spec)?;
 
         // Phase 2: the bodies.

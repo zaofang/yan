@@ -325,8 +325,12 @@ fn verify_identity(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnosti
 /// The `[[package]]` records of the existing `yan.lock`, if it reads.
 pub(crate) fn records(root: &Path) -> Vec<toml::Value> {
     std::fs::read_to_string(root.join("yan.lock"))
+        .map_or_else(|_| Vec::new(), |t| parse_records(&t))
+}
+
+pub(crate) fn parse_records(text: &str) -> Vec<toml::Value> {
+    text.parse::<toml::Table>()
         .ok()
-        .and_then(|t| t.parse::<toml::Table>().ok())
         .and_then(|t| match t.get("package") {
             Some(toml::Value::Array(a)) => Some(a.clone()),
             _ => None,
@@ -361,7 +365,11 @@ pub fn locked_publisher(root: &Path, name: &str, version: &str) -> Option<String
 
 pub(crate) fn manifest_at(dir: &Path) -> Option<yan_elab::Manifest> {
     let src = std::fs::read_to_string(dir.join("package.yag")).ok()?;
-    let (m, _) = yan_yag::parse("package.yag", &src, false);
+    parse_manifest(&src)
+}
+
+pub(crate) fn parse_manifest(src: &str) -> Option<yan_elab::Manifest> {
+    let (m, _) = yan_yag::parse("package.yag", src, false);
     yan_elab::manifest(&m?)
 }
 

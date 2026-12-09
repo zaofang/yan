@@ -35,6 +35,7 @@ mod pyimport;
 mod registry;
 mod review;
 mod schema;
+mod scratch;
 mod semver;
 mod serve;
 mod sig;

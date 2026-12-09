@@ -112,9 +112,13 @@ pub struct Issue {
 
 /// Every module of the package rooted at `root`, in path order, and the layout errors.
 pub fn scan(root: &Path) -> (Vec<Module>, Vec<Issue>) {
+    scan_scoped(root, None)
+}
+
+pub fn scan_scoped(root: &Path, served: Option<&Path>) -> (Vec<Module>, Vec<Issue>) {
     let mut files = Vec::new();
     for (name, _) in ROOTS {
-        collect(&root.join(name), &mut files);
+        collect(&root.join(name), served, &mut files);
     }
     files.sort();
     let mut modules: BTreeMap<(Root, Vec<String>), Vec<PathBuf>> = BTreeMap::new();
@@ -210,17 +214,15 @@ pub fn dependency_issues(
     issues
 }
 
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for e in rd.flatten() {
-        let p = e.path();
-        if e.file_name().to_string_lossy().starts_with('.') {
+fn collect(dir: &Path, served: Option<&Path>, out: &mut Vec<PathBuf>) {
+    for p in crate::graph::children(dir, served) {
+        if p.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+        {
             continue;
         }
         if p.is_dir() {
-            collect(&p, out);
+            collect(&p, served, out);
         } else if matches!(p.extension().and_then(|x| x.to_str()), Some("yn" | "yag")) {
             out.push(p);
         }
