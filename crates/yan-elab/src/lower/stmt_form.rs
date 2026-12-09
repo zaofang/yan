@@ -122,7 +122,10 @@ impl Lower<'_, '_, '_> {
                 match &target.kind {
                     j::ExprKind::Tuple(_) => self.note_unpack(parts),
                     j::ExprKind::Name(n) => {
-                        if let Some(from) = &borrowed {
+                        // An annotated name is a new binding, never the parameter it hides.
+                        if ty.is_none()
+                            && let Some(from) = &borrowed
+                        {
                             self.leaves_through(n, from, value.span);
                         }
                         self.note_borrow(n, borrowed)

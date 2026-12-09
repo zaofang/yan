@@ -2020,6 +2020,40 @@ fn overlapping_views_in_one_statement_are_e402() {
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }
 
+/// The view-check codes of a Yan module.
+fn yn_view_codes(src: &str) -> Vec<String> {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let codes = d.into_iter().map(|d| d.code);
+    codes.filter(|c| c == "E402" || c == "E414").collect()
+}
+
+#[test]
+fn a_closure_made_in_a_fallback_block_may_write_its_captured_var_parameter() {
+    // `change` is made in the fallback block, and its call may reset `k` between the two
+    // slices (4.3, 4.6).
+    let src = |make: &str| {
+        format!(
+            "reset(var k: int) -> int =\n  k = 0\n  0\n\n\
+             use_views(a: MutView[int], n: int, b: MutView[int]) -> int = len(a) + n + len(b)\n\n\
+             g() -> int? = None\n\n\
+             f(m: MutView[int], var k: int) -> int =\n  let x = g() else\n{make}\
+             \x20   return use_views(a: &m[..k], n: 0, b: &m[k..])\n  x\n"
+        )
+    };
+    let made = src("    let change: () -> int = () -> reset(&k)\n");
+    assert_eq!(yn_view_codes(&made), ["E402"], "{made}");
+    let plain = src("");
+    assert!(
+        yn_view_codes(&plain).is_empty(),
+        "{:?}",
+        yn_view_codes(&plain)
+    );
+}
+
 #[test]
 fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
     // `m[:k]` and `m[k:]` split at one position only while `k` holds one value: here the first
@@ -2055,7 +2089,23 @@ fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
 }
 
 #[test]
+fn an_annotated_local_is_not_the_var_parameter_it_hides() {
+    // The local `out` holds the view and ends with the call; the parameter is untouched (4.5).
+    let src = "def f(var out: list[View[int]]) -> None:\n    xs = [1]\n\
+               \x20   out: list[View[int]] = [xs]\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+}
+
+#[test]
 fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
+    // Nor is a parameter the captured `var` parameter of the same name a call may write.
+    let src = "def reset(var k: int) -> int:\n    k = 0\n    return 0\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f(m: MutView[int], var k: int) -> int:\n\
+               \x20   change: Callable[[], int] = lambda: reset(&k)\n\
+               \x20   split: Callable[[MutView[int], int], int] = lambda p, k: both(&p[:k], &p[k:])\n\
+               \x20   return split(m, k) + change()\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
     // `a` views the outer list `xs`; the parameter `xs` is another value, so passing both
     // writes nothing `a` reads (4.5, 4.6).
     let src = |p: &str| {
@@ -2094,6 +2144,11 @@ fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
             "{src}"
         );
     }
+    // The outer narrowing holds again when the scope of the new binding ends.
+    let src = "def f(p: int | None, c: bool) -> int:\n    out = p\n    if out is not None:\n\
+               \x20       if c:\n            out: int = 5\n        return out\n    return 0\n\n\
+               pub def main() uses io:\n    io.print(str(f(1, True)))\n";
+    assert_eq!(run(src), "1\n");
     // Nor does the new binding lend at the old narrowed view type.
     let src = "def f(p: View[int] | None) -> None:\n    out = p\n    if out is not None:\n\
                \x20       xs = [1]\n        out: list[list[int]] = [xs]\n";
