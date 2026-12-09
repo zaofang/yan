@@ -1,0 +1,13 @@
+# spec: 4.5
+# rows: R2, R1411
+# note: each name bound from a tuple of views borrows its source, so assigning the source while one is read later is E402; native code read freed memory (#3079)
+# expect: E402 at 12:5
+
+def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:
+    return (m[:k], m[k:])
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    a, b = halves(&xs, 2)
+    xs = [7, 7, 7, 7, 7, 7, 7, 7]
+    print(f"{a} {b}")
