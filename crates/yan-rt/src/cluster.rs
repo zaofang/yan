@@ -413,7 +413,15 @@ pub extern "C" fn yan_rt_cluster_leave() {
 /// `Stopped` when actor `id` stops, or `NodeDown` when a partition cuts the watcher from it.
 /// The monitor keeps the sender end of `ch`.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_cluster_monitor(id: u64, ch: u64) {
+pub extern "C" fn yan_rt_cluster_monitor(id: u64, ch: u64, layout: u64) {
+    crate::chan::checked(crate::chan::check(
+        ch,
+        Some(true),
+        Some(crate::chan::Layout {
+            id: layout,
+            words: 2,
+        }),
+    ));
     let me = sched::path();
     with(|st| {
         let owner = current(st, &me);

@@ -441,7 +441,7 @@ mod tests {
     /// them; the trace is the order of completed operations, as the interpreter runs them.
     #[test]
     fn a_rendezvous_hands_over_in_send_order() {
-        let ch = yan_rt_chan_new(0, 1);
+        let ch = yan_rt_chan_new(0, 1, 0);
         let mut next = [0u64; 2];
         let mut trace = Vec::new();
         let h = yan_rt_par_begin(2, 0);
@@ -459,9 +459,9 @@ mod tests {
                 // SAFETY: a live channel and one-word buffers.
                 let st = unsafe {
                     if k == 0 {
-                        yan_rt_chan_send(ch, w.as_ptr(), 1)
+                        yan_rt_chan_send(ch | SENDER, w.as_ptr(), 1, 0, 1)
                     } else {
-                        yan_rt_chan_recv(ch, w.as_mut_ptr(), 1)
+                        yan_rt_chan_recv(ch, w.as_mut_ptr(), 1, 0, 1)
                     }
                 };
                 if st == BLOCKED {
@@ -474,9 +474,7 @@ mod tests {
         yan_rt_par_end(h);
         assert_eq!(trace, [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)]);
         // SAFETY: both ends, once each.
-        unsafe {
-            yan_rt_chan_drop(ch);
-            yan_rt_chan_drop(ch);
-        }
+        yan_rt_chan_drop_sender(ch | SENDER, 0);
+        yan_rt_chan_drop(ch, 0);
     }
 }

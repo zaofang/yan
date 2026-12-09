@@ -620,38 +620,78 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, r);
             }
             (id::STD_CHAN_CHANNEL, [(_, cap)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`Channel` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let Shape::Tuple(ends) = &dst.shape else {
+                    return unsupported("a Channel result without both endpoints");
+                };
+                let [tx, rx] = ends.as_slice() else {
+                    return unsupported("a Channel result without both endpoints");
+                };
+                self.chan_endpoint(tx, &ty, true)?;
+                self.chan_endpoint(rx, &ty, false)?;
                 let cap = self.scalar1(cap)?;
                 let words = Operand::Int(e.width() as i128);
-                let ch = self.rt(RtFn::ChanNew, Ty::Ptr, vec![cap, words]);
-                self.copy_to(&dst.locals, vec![ch.clone(), ch]);
+                let rx = self.rt(RtFn::ChanNew, I64, vec![cap, words, self.chan_layout(&ty)]);
+                let tx = self.chan_sender(rx.clone());
+                self.copy_to(&dst.locals, vec![tx, rx]);
             }
             (id::STD_CHAN_SENDER_SEND, [(_, tx), (_, a)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`send` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = tx else {
+                    return unsupported("a send without a Sender");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, true)?;
                 let tx = self.open_sender(tx)?;
-                let v = self.atom(a, &e)?;
+                let v = self.chan_payload(a, &e)?;
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
                 self.write(&At::Mem(buf.clone(), 0), v);
-                let st = self.blocking(RtFn::ChanSend, vec![tx, buf.clone()]);
+                let st = self.blocking(
+                    RtFn::ChanSend,
+                    vec![
+                        tx,
+                        buf.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                    ],
+                );
                 self.free(RtFn::EnvFree, buf);
                 self.chan_result(&dst, st, |_| Vec::new())?;
             }
             (id::STD_CHAN_RECEIVER_RECV, [(_, rx)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`recv` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = rx else {
+                    return unsupported("a receive without a Receiver");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, false)?;
+                self.chan_out(&dst.shape, "Some", &e)?;
                 let rx = self.scalar1(rx)?;
                 let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(e.width() as i128)]);
-                let st = self.blocking(RtFn::ChanRecv, vec![rx, out.clone()]);
+                let st = self.blocking(
+                    RtFn::ChanRecv,
+                    vec![
+                        rx,
+                        out.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                    ],
+                );
                 self.chan_result_with(&dst, st, true, |me| me.read(&At::Mem(out.clone(), 0), &e))?;
                 self.free(RtFn::EnvFree, out);
             }
             (id::STD_CHAN_RECEIVER_SELECT_KEY | id::STD_CHAN_SENDER_SELECT_KEY, [(_, ch)]) => {
-                // The channel block is 8-aligned, so its address carries the arm kind (`yan_rt::chan`).
+                // The handle reserves its low two bits for the arm kind (`yan_rt::chan`).
                 let key = if id == id::STD_CHAN_SENDER_SELECT_KEY {
                     let ch = self.open_sender(ch)?;
                     self.scalar_op(ScalarOp::AddChecked, I64, vec![ch, Operand::Int(1)])
@@ -675,15 +715,28 @@ impl<'a, 'm> Fn<'a, 'm> {
             (id::STD_CHAN_SENDER_CLOSE, [(_, y::Atom::Name(tx, _))]) => {
                 // A closed `Sender` is the null channel: its drop does nothing (`yan_rt::chan`).
                 let tx = self.name(tx)?.clone();
-                self.free(RtFn::ChanDropSender, Self::ops(&tx)[0].clone());
+                let Shape::Chan(_, true, ty) = &tx.shape else {
+                    return unsupported("`close` without a Sender layout");
+                };
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::ChanDropSender,
+                    args: vec![Self::ops(&tx)[0].clone(), self.chan_layout(ty)],
+                });
                 self.copy_to(&tx.locals, vec![Operand::Int(0)]);
             }
             (id::STD_CHAN_SENDER_TRY_SEND, [(_, tx), (_, a)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`try_send` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = tx else {
+                    return unsupported("a try_send without a Sender");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, true)?;
                 let tx = self.open_sender(tx)?;
-                let v_ops = self.atom(a, &e)?;
+                let v_ops = self.chan_payload(a, &e)?;
                 let buf = self.rt(
                     RtFn::Alloc,
                     Ty::Ptr,
@@ -691,18 +744,45 @@ impl<'a, 'm> Fn<'a, 'm> {
                 );
                 self.write(&At::Mem(buf.clone(), 0), v_ops.clone());
                 let in_task = Operand::Int(i128::from(self.in_task()));
-                let st = self.rt(RtFn::ChanTrySend, I64, vec![tx, buf.clone(), in_task]);
+                let st = self.rt(
+                    RtFn::ChanTrySend,
+                    I64,
+                    vec![
+                        tx,
+                        buf.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                        in_task,
+                    ],
+                );
                 self.free(RtFn::EnvFree, buf);
                 self.try_send_result(&dst, st, v_ops)?;
             }
             (id::STD_CHAN_RECEIVER_TRY_RECV, [(_, rx)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`try_recv` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = rx else {
+                    return unsupported("a receive without a Receiver");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, false)?;
+                self.chan_out(&dst.shape, "Got", &e)?;
                 let rx = self.scalar1(rx)?;
                 let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(e.width() as i128)]);
                 let in_task = Operand::Int(i128::from(self.in_task()));
-                let st = self.rt(RtFn::ChanTryRecv, I64, vec![rx, out.clone(), in_task]);
+                let st = self.rt(
+                    RtFn::ChanTryRecv,
+                    I64,
+                    vec![
+                        rx,
+                        out.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                        in_task,
+                    ],
+                );
                 self.try_recv_result(&dst, st, |me| me.read(&At::Mem(out.clone(), 0), &e))?;
                 self.free(RtFn::EnvFree, out);
             }

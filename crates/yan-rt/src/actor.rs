@@ -887,12 +887,8 @@ pub(crate) fn settle(st: &mut State) {
             kept.push((id, ch, owner));
             continue;
         };
-        // SAFETY: a live channel of a `Stopped`'s two slots, whose sender end is ours.
-        unsafe {
-            crate::chan::push(ch, &v);
-            crate::chan::yan_rt_chan_drop(ch as *mut crate::chan::Chan);
-        }
-        crate::sched::progressed();
+        crate::chan::checked(crate::chan::push(ch as u64, &v));
+        crate::chan::checked(crate::chan::drop_end(ch as u64, true, None));
     }
     st.monitors = kept;
 }
@@ -975,12 +971,8 @@ pub fn take_stopped() -> Vec<(usize, String)> {
 
 /// Completes a delivery from [`take_stopped`]: `text` is the host's `Str` of the error.
 pub fn deliver_stopped(ch: usize, text: u64) {
-    // SAFETY: `ch` is the live channel of a `Stopped`'s two slots, whose sender end is ours.
-    unsafe {
-        crate::chan::push(ch, &[2, text]);
-        crate::chan::yan_rt_chan_drop(ch as *mut crate::chan::Chan);
-    }
-    sched::progressed();
+    crate::chan::checked(crate::chan::push(ch as u64, &[2, text]));
+    crate::chan::checked(crate::chan::drop_end(ch as u64, true, None));
 }
 
 /// The program ends: the root supervisor's children stop, the last started first (R957).
@@ -993,8 +985,7 @@ pub fn end_root() {
         settle(st);
         // A monitor of an actor that never stopped holds its channel's sender end.
         for (_, ch, _) in std::mem::take(&mut st.monitors) {
-            // SAFETY: a live channel whose sender end is the monitor's.
-            unsafe { crate::chan::yan_rt_chan_drop(ch as *mut crate::chan::Chan) };
+            crate::chan::checked(crate::chan::drop_end(ch as u64, true, None));
         }
     });
 }

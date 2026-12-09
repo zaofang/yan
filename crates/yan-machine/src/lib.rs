@@ -116,6 +116,7 @@ pub struct Machine<'p> {
     ub: bool,
     mem: Memory,
     strs: Vec<Option<u64>>,
+    channels: std::collections::HashSet<u64>,
     pub(crate) lists: HashMap<u64, rt::List>,
     pub(crate) maps: HashMap<u64, rt::Map>,
     /// `bytes` and `bytearray` contents by handle block; handles stay valid as they grow.
@@ -175,33 +176,38 @@ fn run_with(
     seed: u64,
     out: Option<Vec<u8>>,
 ) -> (Result<Vec<Leak>, Stop>, Option<Vec<u8>>) {
-    let mut m = Machine {
-        prog,
-        ub,
-        mem: Memory::new(),
-        strs: vec![None; prog.strings.len()],
-        lists: HashMap::new(),
-        maps: HashMap::new(),
-        bytes: HashMap::new(),
-        exposed: HashMap::new(),
-        arenas: HashMap::new(),
-        scratch: None,
-        civil_out: Vec::new(),
-        fs_reason: String::new(),
-        race: RefCell::new(Race::seeded(seed)),
-        move_sites: HashMap::new(),
-        trees: RefCell::new(HashMap::new()),
-        via: Cell::new(0),
-        held: Vec::new(),
-        gc_at: 256,
-        atomic_words: std::collections::HashSet::new(),
-        out,
-    };
+    let mut m = Machine::new(prog, ub, seed, out);
     let r = m.run_main();
     (r, m.out.take())
 }
 
-impl Machine<'_> {
+impl<'p> Machine<'p> {
+    fn new(prog: &'p Program, ub: bool, seed: u64, out: Option<Vec<u8>>) -> Self {
+        Self {
+            prog,
+            ub,
+            mem: Memory::new(),
+            strs: vec![None; prog.strings.len()],
+            channels: Default::default(),
+            lists: HashMap::new(),
+            maps: HashMap::new(),
+            bytes: HashMap::new(),
+            exposed: HashMap::new(),
+            arenas: HashMap::new(),
+            scratch: None,
+            civil_out: Vec::new(),
+            fs_reason: String::new(),
+            race: RefCell::new(Race::seeded(seed)),
+            move_sites: HashMap::new(),
+            trees: RefCell::new(HashMap::new()),
+            via: Cell::new(0),
+            held: Vec::new(),
+            gc_at: 256,
+            atomic_words: std::collections::HashSet::new(),
+            out,
+        }
+    }
+
     fn run_main(&mut self) -> Result<Vec<Leak>, Stop> {
         yan_rt::actor::defer_disposal();
         yan_rt::actor::defer_stopped_text();
