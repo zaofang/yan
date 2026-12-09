@@ -1156,12 +1156,145 @@ def Rhs.copyOf? : Rhs → Option String
   | .atom (.var v) | .proj ⟨v, []⟩ | .copy ⟨v, []⟩ | .move ⟨v, []⟩ => some v
   | _ => none
 
-/-- The variables a statement binds or assigns to a value that carries a borrow of one of `C`:
-a view made from one of `C`, or a copy of one. -/
-def Stmt.carries (p : Prog) (C : List String) : Stmt → List String
-  | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
-    if (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList).any (· ∈ C) then [w] else []
+/-- The join points a block declares itself. -/
+def blockJpNames (b : Block) : List String :=
+  b.filterMap fun | .jp k _ _ => some k | _ => none
+
+mutual
+/-- The join points a statement jumps to that no block within it declares (`Block.jumpsOut` is
+a block's before its own join points are taken out). -/
+def Stmt.jumpsOut : Stmt → List String
+  | .jump k _ => [k]
+  | .if_ _ t e =>
+    (Block.jumpsOut t).filter (· ∉ blockJpNames t) ++ (Block.jumpsOut e).filter (· ∉ blockJpNames e)
+  | .match_ _ arms => Stmt.jumpsOutArms arms
+  | .loop _ b | .jp _ _ b => (Block.jumpsOut b).filter (· ∉ blockJpNames b)
+  | .par bs => Stmt.jumpsOutBranches bs
   | _ => []
+
+def Block.jumpsOut : Block → List String
+  | [] => []
+  | s :: ss => Stmt.jumpsOut s ++ Block.jumpsOut ss
+
+def Stmt.jumpsOutArms : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => (Block.jumpsOut b).filter (· ∉ blockJpNames b) ++ Stmt.jumpsOutArms rest
+
+def Stmt.jumpsOutBranches : List Block → List String
+  | [] => []
+  | b :: bs => (Block.jumpsOut b).filter (· ∉ blockJpNames b) ++ Stmt.jumpsOutBranches bs
+end
+
+/-- A `par` whose branches jump to no join point outside them: `stmtOk` then exports what its
+branches bind to the enclosing block, so their bindings are no boundary. -/
+def parExports (bs : List Block) : Bool := (Stmt.jumpsOutBranches bs).isEmpty
+
+mutual
+/-- The names a statement binds in its own block: what a `let` binds, and what the branches of a
+`par` that exports them bind in theirs (`parOk`). A name bound in a nested block is bound there,
+so the escapes of each block are filtered at its own boundary and renaming a binder never changes
+what escapes (#3137). -/
+def Stmt.topBinds : Stmt → List String
+  | .let_ _ pat _ _ => Pat.names pat
+  | .par bs => if parExports bs then Stmt.topBindsBranches bs else []
+  | _ => []
+
+def Block.topBinds : Block → List String
+  | [] => []
+  | s :: ss => Stmt.topBinds s ++ Block.topBinds ss
+
+def Stmt.topBindsBranches : List Block → List String
+  | [] => []
+  | b :: bs => Block.topBinds b ++ Stmt.topBindsBranches bs
+end
+
+/-- `D` grows by what `f` adds to it until nothing new comes, at most `n` times: the copies a loop
+body makes as it runs again. -/
+def growCarries (f : List String → List String) : Nat → List String → List String
+  | 0, D => D
+  | n + 1, D =>
+    let new := (f D).filter (· ∉ D)
+    if new.isEmpty then D else growCarries f n (D ++ new.eraseDups)
+
+/-- A carry relation: `(c, w)` says that a borrow of `c` reaches `w`. What a statement carries is
+the same for each name of `C` taken alone and for all of them (each rule asks whether some name
+it reads is in `C`), so a statement's carries are a relation, computed once however often a
+loop around it asks (#3142). -/
+abbrev Carry := List (String × String)
+
+/-- The names `R` carries from `C`. -/
+def Carry.img (R : Carry) (C : List String) : List String :=
+  (R.filter fun (e : String × String) => e.1 ∈ C).map (·.2)
+
+/-- `S` run after `R`, which binds `B`: what `S` carries from `C` with what `R` carried from `C`
+added. A name of `B` that `S` reads is `R`'s binding, not the incoming name it shadows. -/
+def Carry.seq (R S : Carry) (B : List String) : Carry :=
+  (S.filter (fun (e : String × String) => e.1 ∉ B) ++ R.flatMap fun (cm : String × String) =>
+    (S.filter fun (e : String × String) => e.1 == cm.2).map fun e => (cm.1, e.2)).eraseDups
+
+/-- A loop body with relations `A` (what it carries as it runs, bound in it or not) and `O`
+(what it leaves outside its bindings): the body runs again until nothing new comes, at most `n`
+times, then leaves what it carries. -/
+def Carry.loop (A O : Carry) (n : Nat) : Carry :=
+  ((A ++ O).map (·.1)).eraseDups.flatMap fun c =>
+    (O.img (c :: growCarries (fun D => A.img (c :: D)) n [])).eraseDups.map (c, ·)
+
+mutual
+/-- What a statement carries (`Stmt.carries`), as a relation: the variables it binds or assigns
+to a value that carries a borrow of a name, a view made from it or a copy of one. A statement
+with blocks carries what its blocks assign such a value to outside the names each block binds,
+the variables of an enclosing block (#3132): a loop body as it runs again, to a fixed point, a
+`match` on a name through the names its patterns bind, and a `par` that exports its bindings
+with them. -/
+def Stmt.carry (p : Prog) : Stmt → Carry
+  | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList).eraseDups.map (·, w)
+  | .if_ _ t e => (Block.carry p [] true t).2 ++ (Block.carry p [] true e).2
+  | .match_ a arms => Stmt.carryArms p (Atom.names a) arms
+  | .loop _ b =>
+    let (A, O) := Block.carry p [] true b
+    Carry.loop A O (Block.names b).length
+  | .jp _ ps b => (Block.carry p (ps.map (·.1)) true b).2.filter (·.1 ∉ ps.map (·.1))
+  | .par bs => Stmt.carryBranches p (parExports bs) bs
+  | _ => []
+
+/-- What a block carries as it runs, bound in it or not, and what it carries to names it has not
+bound so far: `bound` and, when `own`, the names its own statements bind before them. -/
+def Block.carry (p : Prog) (bound : List String) (own : Bool) : Block → Carry × Carry
+  | [] => ([], [])
+  | t :: ts =>
+    let R := Stmt.carry p t
+    let bd := bound ++ (if own then Stmt.topBinds t else [])
+    let (A, O) := Block.carry p bd own ts
+    let B := Stmt.topBinds t
+    ((R ++ R.seq A B).eraseDups, (R.filter (·.2 ∉ bd) ++ R.seq O B).eraseDups)
+
+/-- A `match` on the names `on`: an arm carries through its pattern's names from any of them, and
+from no incoming name its pattern shadows. -/
+def Stmt.carryArms (p : Prog) (on : List String) : List (Pat × Block) → Carry
+  | [] => []
+  | (q, b) :: rest =>
+    let O := (Block.carry p (Pat.names q) true b).2
+    O.filter (·.1 ∉ Pat.names q) ++ on.flatMap (fun a => (O.img (Pat.names q)).map (a, ·)) ++ Stmt.carryArms p on rest
+
+def Stmt.carryBranches (p : Prog) (exports : Bool) : List Block → Carry
+  | [] => []
+  | b :: bs => (Block.carry p [] (!exports) b).2 ++ Stmt.carryBranches p exports bs
+end
+
+/-- The variables a statement binds or assigns to a value that carries a borrow of one of `C`
+(`Stmt.carry`). -/
+def Stmt.carries (p : Prog) (C : List String) (s : Stmt) : List String :=
+  (Stmt.carry p s).img C
+
+/-- What the statements of a block carry from `C` to names it has not bound so far: `bound` and,
+when `own`, the names its own statements bind before them. -/
+def Block.carriesOut (p : Prog) (C bound : List String) (own : Bool) : Block → List String
+  | [] => []
+  | t :: ts =>
+    let n := Stmt.carries p C t
+    let bd := bound ++ (if own then Stmt.topBinds t else [])
+    n.filter (· ∉ bd) ++ Block.carriesOut p (C.filter (· ∉ Stmt.topBinds t) ++ n) bd own ts
 
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
@@ -1169,12 +1302,16 @@ mutual
 later statement or by `later`, the names read after `ss`. The last statement that reads one of
 them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
-side, which reads the view, has run. -/
+side, which reads the view, has run. A statement whose copies alone are read after it is such a
+last read too, with what follows it read later (#3132). -/
 def Block.borrowKeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
   | [] => true
   | t :: ts =>
-    if (Block.names ts ++ later).any (· ∈ C ++ Stmt.carries p C t) then
+    if (Block.names ts ++ later).any (· ∈ C) then
       Stmt.keepsSrc y t && Block.borrowKeeps p later (C ++ Stmt.carries p C t) y ts
+    else if (Block.names ts ++ later).any (· ∈ Stmt.carries p C t) then
+      Stmt.borrowLast p (Block.names ts ++ later) C y t &&
+        Block.borrowKeeps p later (C ++ Stmt.carries p C t) y ts
     else Stmt.borrowLast p later C y t
 
 /-- The statement that reads a name of `C` last keeps `y` until its own last read. A branch's
