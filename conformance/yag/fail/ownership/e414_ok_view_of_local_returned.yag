@@ -1,0 +1,12 @@
+# spec: 4.5
+# rows: R2
+# note: `Ok(xs)` inside a returned tuple holds a view of the local `xs`, which ends with the function (#2454)
+# expect: E414 at 7:12
+def leak(p: View[int]) -> tuple[Result[View[int], int], int] from p:
+    xs = [1, 2, 3]
+    return (Ok(xs), len(p))
+
+pub def main() uses io:
+    ys = [9]
+    r = leak(ys)
+    print(f"{r}")
