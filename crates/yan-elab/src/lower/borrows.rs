@@ -659,6 +659,9 @@ impl Lower<'_, '_, '_> {
 /// A view that an expression of one statement makes or reads: what it borrows, whether it is
 /// lent for writing, where it stands, and the arms of the conditionals it sits in, each by the
 /// conditional's span and whether it is the first arm (4.3, 4.5).
+/// The views of one evaluation, and the body of the lambda it is, if it is one.
+pub(super) type Unit = (Option<Span>, Vec<Loan>);
+
 pub(super) struct Loan {
     from: Vec<String>,
     write: bool,
@@ -762,7 +765,7 @@ enum Use {
 impl Lower<'_, '_, '_> {
     /// The views each expression of statement `s` makes or reads, one list per evaluation:
     /// each condition of an `if` is its own, and so is the body of each lambda (4.3, #3079).
-    pub(super) fn statement_loans(&self, s: &j::Stmt) -> Vec<Vec<Loan>> {
+    pub(super) fn statement_loans(&self, s: &j::Stmt) -> Vec<Unit> {
         use j::StmtKind as K;
         let roots: Vec<(&j::Expr, Use)> = match &s.kind {
             K::Expr(e) | K::Assert(e) | K::Fail(e) | K::Become(e) => vec![(e, Use::Read)],
@@ -775,14 +778,23 @@ impl Lower<'_, '_, '_> {
             K::Match { scrutinee, .. } => vec![(scrutinee, Use::Read)],
             _ => Vec::new(),
         };
+        self.units(roots)
+    }
+
+    /// The views a lambda's body makes or reads, found with its parameters declared.
+    pub(super) fn lambda_loans(&self, body: &j::Expr) -> Vec<Unit> {
+        self.units(vec![(body, Use::Read)])
+    }
+
+    fn units(&self, roots: Vec<(&j::Expr, Use)>) -> Vec<Unit> {
         let mut units = Vec::new();
         for (e, u) in roots {
             let (mut out, from) = (Vec::new(), units.len());
             self.loans(e, u, &mut Vec::new(), &mut out, &mut units);
-            units.push(out);
+            units.push((None, out));
             // A bound the evaluation may change proves no split, here or in its lambdas.
             let written = written_names([e]);
-            for l in units[from..].iter_mut().flatten() {
+            for l in units[from..].iter_mut().flat_map(|(_, u)| u) {
                 l.cut = l
                     .cut
                     .take()
@@ -795,8 +807,11 @@ impl Lower<'_, '_, '_> {
     /// E402: two views of one statement over one source, one of them lent for writing (4.5:
     /// "the law of exclusivity applies to views as to `inout` places"). Reported at the later
     /// one, unless a check of the call already reported there.
-    pub(super) fn report_loans(&mut self, units: Vec<Vec<Loan>>) {
-        for loans in units {
+    pub(super) fn report_loans(&mut self, units: Vec<Unit>) {
+        for (lambda, loans) in units {
+            if lambda.is_some_and(|b| self.typed_lambdas.contains(&b)) {
+                continue;
+            }
             for (j, b) in loans.iter().enumerate() {
                 let clash = loans[..j].iter().find_map(|a| {
                     if !(a.write || b.write) || !a.together(b) {
@@ -840,7 +855,7 @@ impl Lower<'_, '_, '_> {
         u: Use,
         arms: &mut Vec<(Span, bool)>,
         out: &mut Vec<Loan>,
-        units: &mut Vec<Vec<Loan>>,
+        units: &mut Vec<Unit>,
     ) {
         use j::ExprKind as E;
         let part = self.part_lent(e);
@@ -977,7 +992,7 @@ impl Lower<'_, '_, '_> {
             E::Lambda(_, body) => {
                 let mut own = Vec::new();
                 self.loans(body, Use::Read, &mut Vec::new(), &mut own, units);
-                units.push(own);
+                units.push((Some(body.span), own));
             }
             E::FStr { pieces, .. } => {
                 for p in pieces {
@@ -1003,7 +1018,7 @@ impl Lower<'_, '_, '_> {
         x: &j::Expr,
         arms: &mut Vec<(Span, bool)>,
         out: &mut Vec<Loan>,
-        units: &mut Vec<Vec<Loan>>,
+        units: &mut Vec<Unit>,
     ) {
         match &x.kind {
             j::ExprKind::Attr(b, ..) => self.subscripts(b, arms, out, units),

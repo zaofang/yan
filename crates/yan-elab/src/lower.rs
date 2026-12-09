@@ -144,6 +144,9 @@ struct Lower<'a, 'c, 's> {
     fn_calls: Vec<(String, Span)>,
     /// `k = lambda ...` with no expected type: the target and lambda, lowered at the first call.
     pending: HashMap<String, (j::Expr, j::Expr)>,
+    /// The bodies of the lambdas whose views were checked with their parameters declared, by
+    /// span: the check of the enclosing statement leaves them out (E402, #3170).
+    typed_lambdas: HashSet<Span>,
     /// The name the current statement assigns, for W822.
     target: Option<String>,
     /// Inside an `unsafe` block (12.1).
@@ -863,6 +866,7 @@ fn function_body_with(
         sched: sched::Ctx::of_fn(&f.name),
         fn_calls: Vec::new(),
         pending: HashMap::new(),
+        typed_lambdas: HashSet::new(),
         target: None,
         in_unsafe: false,
         blocking_seen: false,

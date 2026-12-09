@@ -2060,6 +2060,25 @@ fn an_optional_slice_bound_proves_no_split() {
     let ok =
         format!("{both}def f(m: MutView[int], k: int) -> int:\n    return both(&m[:k], &m[k:])\n");
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // A lambda's bound has its parameter's type, which only its own scope knows.
+    let lam = |k: &str| {
+        format!(
+            "{both}def make() -> Callable[[MutView[int], {k}], int]:\n\
+             \x20   f: Callable[[MutView[int], {k}], int] = lambda m, k: both(&m[:k], &m[k:])\n\
+             \x20   return f\n"
+        )
+    };
+    assert!(
+        view_codes(&lam("int")).is_empty(),
+        "{:?}",
+        view_codes(&lam("int"))
+    );
+    assert_eq!(
+        view_codes(&lam("int | None")),
+        ["E402"],
+        "{}",
+        lam("int | None")
+    );
 }
 
 #[test]
