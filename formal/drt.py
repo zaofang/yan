@@ -476,6 +476,92 @@ y = "bye"
 std.io.print(cap io, let y)""",
     ),
     (
+        "loop_copy_of_copy_in_use",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var a: StrView = w
+var b: StrView = w
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    b = a
+    let v: StrView = std.text.view(let y)
+    a = v
+    i = add_checked_i64(let i, let 1)
+}
+y = "bye"
+show(cap io, let b)""",
+    ),
+    (
+        "copy_out_past_arm_binder",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let c: bool = true
+if c {
+    let v: StrView = std.text.view(let y)
+    d = v
+    match w {
+        d => {
+            show(cap io, let d)
+        }
+    }
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "copy_out_past_inner_let",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let v: StrView = std.text.view(let y)
+let c: bool = true
+if c {
+    d = v
+    let f: bool = false
+    if f {
+        let d: StrView = w
+    }
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
+    (
+        "par_exports_view",
+        True,
+        """var y: Str = "hello"
+par {
+    { let v: StrView = std.text.view(let y) }
+}
+y = "bye"
+show(cap io, let v)""",
+    ),
+    (
+        "par_jump_exports_nothing",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k() {
+    ret ()
+}
+par {
+    { let v: StrView = std.text.view(let y)
+      jump k() }
+}
+y = "bye"
+let v: StrView = w
+show(cap io, let v)""",
+    ),
+    (
         "copy_in_one_branch_write_in_other",
         False,
         """var y: Str = "hello"
@@ -641,9 +727,13 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that copy a view out of a branch, which T2's premise leaves to the strict rule
-# (`Fn.copiesView`, #3133) until `YanCore.Ref` tracks such a copy (#3134).
-COPIES = {"copy_out_of_branch_after_last_use", "copy_in_one_branch_write_in_other"}
+# Accepted probes that copy a view (out of a branch, or `let v: StrView = w`), which T2's premise
+# leaves to the strict rule (`Fn.copiesView`, #3133) until `YanCore.Ref` tracks copies (#3134).
+COPIES = {
+    "copy_out_of_branch_after_last_use",
+    "copy_in_one_branch_write_in_other",
+    "par_jump_exports_nothing",
+}
 
 
 def clean_check(d: Path, yancore: str) -> int:

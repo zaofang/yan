@@ -53,8 +53,6 @@ struct Info<'a> {
     names: HashSet<&'a str>,
     writes: HashSet<&'a str>,
     moves: HashSet<&'a str>,
-    /// The names it binds (`Stmt.binds`): none is read after the block that binds it.
-    binds: HashSet<&'a str>,
     /// A `become`, which leaves nothing of the frame.
     becomes: bool,
 }
@@ -64,7 +62,6 @@ impl<'a> Info<'a> {
         self.names.extend(&o.names);
         self.writes.extend(&o.writes);
         self.moves.extend(&o.moves);
-        self.binds.extend(&o.binds);
         self.becomes |= o.becomes;
     }
 
@@ -125,13 +122,17 @@ enum Src<'a> {
     Unknown,
 }
 
+/// `Fx::carried`: `carries` answers by statement and sorted carried set.
+type Carried<'a> = HashMap<(*const Stmt, Vec<&'a str>), Vec<&'a str>>;
+
 struct Fx<'g, 'a> {
     g: &'g Globals<'a>,
     def: &'a FnDef,
     stmts: HashMap<*const Stmt, Info<'a>>,
     blocks: HashMap<*const Block, Span2<'a>>,
-    /// The names each block binds, nested blocks included (`Block.bindNames`).
-    bound: HashMap<*const Block, HashSet<&'a str>>,
+    /// What `carries` gave, by statement and the sorted names it carries from: a loop's fixed
+    /// point runs its body more than once, so nested loops ask again with the same names.
+    carried: RefCell<Carried<'a>>,
     /// Each variable's type where it is first declared: parameters, then `let`s in order.
     ty: HashMap<&'a str, &'a Type>,
     /// Join point bodies' names, by block.
@@ -155,7 +156,7 @@ pub(crate) fn check(
         def,
         stmts: HashMap::new(),
         blocks: HashMap::new(),
-        bound: HashMap::new(),
+        carried: RefCell::new(HashMap::new()),
         ty: HashMap::new(),
         jp_names: HashMap::new(),
         broken: RefCell::new(Vec::new()),
@@ -211,6 +212,51 @@ fn binders(p: &Pat) -> Vec<Name> {
     let mut out = Vec::new();
     own::pat_binders(p, &mut out);
     out
+}
+
+fn param_name(p: &Param) -> &str {
+    let (Param::Value { name, .. } | Param::Cap { name, .. }) = p;
+    name
+}
+
+/// The join points a block jumps to that no block within it declares (`Block.jumpsOut`).
+fn jumps_out(b: &Block) -> Vec<&str> {
+    let mut out = Vec::new();
+    for s in &b.stmts {
+        let inner: Vec<&Block> = match &s.kind {
+            StmtKind::Jump { name, .. } => {
+                out.push(name.as_str());
+                continue;
+            }
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                std::iter::once(then).chain(els).collect()
+            }
+            StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
+            StmtKind::Loop { body, .. }
+            | StmtKind::ComptimeFor { body, .. }
+            | StmtKind::Jp { body, .. }
+            | StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::Unsafe(body) => vec![body],
+            StmtKind::Par { blocks, .. } => blocks.iter().collect(),
+            _ => Vec::new(),
+        };
+        out.extend(inner.into_iter().flat_map(jumps_out));
+    }
+    let declared: Vec<&str> = (jps(b).into_iter())
+        .filter_map(|s| match &s.kind {
+            StmtKind::Jp { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    out.retain(|k| !declared.contains(k));
+    out
+}
+
+/// A `par` whose branches jump to no join point outside them exports what its branches bind
+/// to the enclosing block (`parExports`), so their bindings are no boundary.
+fn par_exports(blocks: &[Block]) -> bool {
+    blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 
 /// The join points declared directly in a block.
@@ -313,7 +359,6 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         self.blocks.insert(b, at);
         self.jp_names.insert(b, jn);
-        self.bound.insert(b, all.binds.clone());
         all
     }
 
@@ -330,7 +375,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                     let n: &'a str = self.binder(pat, &n);
                     i.names.insert(n);
                     i.writes.insert(n);
-                    i.binds.insert(n);
                 }
                 if let Pat::Bind(n) = pat {
                     self.ty.entry(n).or_insert(ty);
@@ -358,7 +402,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                         let n: &'a str = self.binder(p, &n);
                         i.names.insert(n);
                         i.writes.insert(n);
-                        i.binds.insert(n);
                     }
                     i.add(&self.block_info(b));
                 }
@@ -378,7 +421,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                     let (Param::Value { name, .. } | Param::Cap { name, .. }) = p;
                     i.names.insert(name);
                     i.writes.insert(name);
-                    i.binds.insert(name);
                 }
                 i.add(&self.block_info(body));
             }
@@ -390,7 +432,6 @@ impl<'g, 'a> Fx<'g, 'a> {
             } => {
                 i.names.insert(name);
                 i.writes.insert(name);
-                i.binds.insert(name);
                 i.names.extend(atom_name(handler));
                 i.add(&self.block_info(body));
             }
@@ -399,7 +440,6 @@ impl<'g, 'a> Fx<'g, 'a> {
             } => {
                 i.names.insert(name);
                 i.writes.insert(name);
-                i.binds.insert(name);
                 i.names.extend(atom_name(iter));
                 i.add(&self.block_info(body));
             }
@@ -535,16 +575,24 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// The variables a statement binds or assigns to a value that carries a borrow of one of `c`
     /// (`Stmt.carries`): a view made from one of `c`, or a copy of one. A statement with blocks
-    /// carries what its blocks assign such a value to and do not bind themselves, the variables
-    /// of an enclosing block (#3132); a loop body as often as it runs, and a `match` on one of
-    /// `c` through the names its patterns bind.
+    /// carries what its blocks assign such a value to outside the names each block binds, the
+    /// variables of an enclosing block (#3132): a loop body as it runs again, to a fixed point, a
+    /// `match` on one of `c` through the names its patterns bind, and a `par` that exports its
+    /// bindings with them.
     fn carries(&self, c: &[&'a str], s: &'a Stmt) -> Vec<&'a str> {
-        let out = |b: &'a Block, c: &[&'a str]| -> Vec<&'a str> {
-            let bound = self.bound_in(b);
-            (self.carries_all(c, &b.stmts).into_iter())
-                .filter(|w| !bound.contains(w))
-                .collect()
-        };
+        let mut key: Vec<&'a str> = c.to_vec();
+        key.sort_unstable();
+        key.dedup();
+        let key = (s as *const Stmt, key);
+        if let Some(v) = self.carried.borrow().get(&key) {
+            return v.clone();
+        }
+        let v = self.carries_of(c, s);
+        self.carried.borrow_mut().insert(key, v.clone());
+        v
+    }
+
+    fn carries_of(&self, c: &[&'a str], s: &'a Stmt) -> Vec<&'a str> {
         let (w, r) = match &s.kind {
             StmtKind::Let {
                 pat: Pat::Bind(w),
@@ -555,50 +603,65 @@ impl<'g, 'a> Fx<'g, 'a> {
                 (place.root.as_str(), rhs)
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                let mut v = out(then, c);
-                v.extend(els.iter().flat_map(|e| out(e, c)));
+                let mut v = self.carries_out(c, &[], true, &then.stmts);
+                v.extend(
+                    els.iter()
+                        .flat_map(|e| self.carries_out(c, &[], true, &e.stmts)),
+                );
                 return v;
             }
             StmtKind::Match { scrutinee, arms } => {
                 let on = atom_name(scrutinee).is_some_and(|n| c.contains(&n));
                 let mut v = Vec::new();
                 for (q, b) in arms {
+                    let names = self.pat_names(q);
                     let mut c2 = c.to_vec();
-                    let names: Vec<&'a str> =
-                        (binders(q).iter()).map(|n| self.binder(q, n)).collect();
                     if on {
                         c2.extend(&names);
                     }
-                    v.extend(out(b, &c2).into_iter().filter(|w| !names.contains(w)));
+                    v.extend(self.carries_out(&c2, &names, true, &b.stmts));
                 }
                 return v;
             }
             StmtKind::Loop { body, .. } | StmtKind::ComptimeFor { body, .. } => {
-                // The body runs again: what it carries grows until nothing new comes.
-                let mut d: Vec<&'a str> = Vec::new();
+                // The body runs again: what it carries grows until nothing new comes, then the
+                // names it leaves outside its own bindings.
+                let bound: Vec<&'a str> = match &s.kind {
+                    StmtKind::ComptimeFor { name, .. } => vec![name],
+                    _ => Vec::new(),
+                };
+                let mut c2 = c.to_vec();
                 loop {
-                    let mut c2 = c.to_vec();
-                    c2.extend(&d);
                     let new: Vec<&'a str> = (self.carries_all(&c2, &body.stmts).into_iter())
-                        .filter(|w| !d.contains(w))
+                        .filter(|w| !c2.contains(w))
                         .collect();
                     if new.is_empty() {
                         break;
                     }
                     for w in new {
-                        if !d.contains(&w) {
-                            d.push(w);
+                        if !c2.contains(&w) {
+                            c2.push(w);
                         }
                     }
                 }
-                let bound = self.bound_in(body);
-                return d.into_iter().filter(|w| !bound.contains(w)).collect();
+                return self.carries_out(&c2, &bound, true, &body.stmts);
             }
-            StmtKind::Jp { body, .. }
-            | StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => return out(body, c),
-            StmtKind::Par { blocks, .. } => return blocks.iter().flat_map(|b| out(b, c)).collect(),
+            StmtKind::Jp { params, body, .. } => {
+                let bound: Vec<&'a str> = params.iter().map(param_name).collect();
+                return self.carries_out(c, &bound, true, &body.stmts);
+            }
+            StmtKind::With { name, body, .. } => {
+                return self.carries_out(c, &[name.as_str()], true, &body.stmts);
+            }
+            StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => {
+                return self.carries_out(c, &[], true, &body.stmts);
+            }
+            StmtKind::Par { blocks, .. } => {
+                let own = !par_exports(blocks);
+                return (blocks.iter())
+                    .flat_map(|b| self.carries_out(c, &[], own, &b.stmts))
+                    .collect();
+            }
             _ => return Vec::new(),
         };
         let mut from = self.borrow_srcs(r);
@@ -610,7 +673,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// What the statements `ss` carry from `c` as they run, in order (`Block.carriesAll`).
+    /// What the statements `ss` carry from `c` as they run, in order, bound in them or not
+    /// (`Block.carriesAll`).
     fn carries_all(&self, c: &[&'a str], ss: &'a [Stmt]) -> Vec<&'a str> {
         let mut c = c.to_vec();
         let mut out = Vec::new();
@@ -622,8 +686,40 @@ impl<'g, 'a> Fx<'g, 'a> {
         out
     }
 
-    fn bound_in(&self, b: &Block) -> &HashSet<&'a str> {
-        &self.bound[&(b as *const Block)]
+    /// What the statements `ss` carry from `c` to names not bound by then (`Block.carriesOut`):
+    /// `bound` and, when `own`, what their own `let`s bind before. Escapes are filtered at each
+    /// block's boundary, so renaming a binder never changes what escapes.
+    fn carries_out(
+        &self,
+        c: &[&'a str],
+        bound: &[&'a str],
+        own: bool,
+        ss: &'a [Stmt],
+    ) -> Vec<&'a str> {
+        let mut c = c.to_vec();
+        let mut bound = bound.to_vec();
+        let mut out = Vec::new();
+        for t in ss {
+            if own {
+                bound.extend(self.top_binds(t));
+            }
+            let n = self.carries(&c, t);
+            out.extend(n.iter().copied().filter(|w| !bound.contains(w)));
+            c.extend(n);
+        }
+        out
+    }
+
+    /// The names a statement binds in its own block: what a `let` binds (`Stmt.topBinds`).
+    fn top_binds(&self, s: &'a Stmt) -> Vec<&'a str> {
+        match &s.kind {
+            StmtKind::Let { pat, .. } => self.pat_names(pat),
+            _ => Vec::new(),
+        }
+    }
+
+    fn pat_names(&self, p: &'a Pat) -> Vec<&'a str> {
+        binders(p).iter().map(|n| self.binder(p, n)).collect()
     }
 
     fn is_view_var(&self, y: &str) -> bool {
@@ -632,7 +728,9 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// The borrows `s` makes (`Stmt.borrows`), each a view with a source that is not a view: one
     /// it binds, or assigns from a call that returns a view (#3136), and one a block of it makes
-    /// and leaves, by itself or by a copy, in a variable of an enclosing block (#3132).
+    /// and leaves, by itself or by a copy, in a variable of an enclosing block (#3132). A loop
+    /// body's are followed through the copies the body makes as it runs again; a `par` that
+    /// exports its bindings leaves them too.
     fn borrows(&self, s: &'a Stmt) -> Vec<(&'a str, &'a str)> {
         let (x, rhs) = match &s.kind {
             StmtKind::Let {
@@ -644,30 +742,48 @@ impl<'g, 'a> Fx<'g, 'a> {
                 (place.root.as_str(), rhs)
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                let mut v = self.borrows_out(self.bound_in(then), then);
+                let mut v = self.borrows_out(&[], true, then);
                 if let Some(e) = els {
-                    v.extend(self.borrows_out(self.bound_in(e), e));
+                    v.extend(self.borrows_out(&[], true, e));
                 }
                 return v;
             }
             StmtKind::Match { arms, .. } => {
                 let mut v = Vec::new();
                 for (q, b) in arms {
-                    let mut bound = self.bound_in(b).clone();
-                    bound.extend(binders(q).iter().map(|n| self.binder(q, n)));
-                    v.extend(self.borrows_out(&bound, b));
+                    v.extend(self.borrows_out(&self.pat_names(q), true, b));
                 }
                 return v;
             }
-            StmtKind::Loop { body, .. }
-            | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Jp { body, .. }
-            | StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => return self.borrows_out(self.bound_in(body), body),
+            StmtKind::Loop { body, .. } | StmtKind::ComptimeFor { body, .. } => {
+                let bound: Vec<&'a str> = match &s.kind {
+                    StmtKind::ComptimeFor { name, .. } => vec![name],
+                    _ => Vec::new(),
+                };
+                let mut v = self.borrows_out(&bound, true, body);
+                for (w, y) in v.clone() {
+                    for u in self.carries(&[w], s) {
+                        if !v.contains(&(u, y)) {
+                            v.push((u, y));
+                        }
+                    }
+                }
+                return v;
+            }
+            StmtKind::Jp { params, body, .. } => {
+                let bound: Vec<&'a str> = params.iter().map(param_name).collect();
+                return self.borrows_out(&bound, true, body);
+            }
+            StmtKind::With { name, body, .. } => {
+                return self.borrows_out(&[name.as_str()], true, body);
+            }
+            StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => {
+                return self.borrows_out(&[], true, body);
+            }
             StmtKind::Par { blocks, .. } => {
+                let own = !par_exports(blocks);
                 return (blocks.iter())
-                    .flat_map(|b| self.borrows_out(self.bound_in(b), b))
+                    .flat_map(|b| self.borrows_out(&[], own, b))
                     .collect();
             }
             _ => return Vec::new(),
@@ -682,15 +798,19 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// The borrows the statements of `b` make that outlive it (`Block.borrowsOut`): the view, or
-    /// each copy of it the rest of the block makes, that is not bound in `bound`.
-    fn borrows_out(&self, bound: &HashSet<&'a str>, b: &'a Block) -> Vec<(&'a str, &'a str)> {
+    /// each copy of it the rest of the block makes, to a name the block has not bound by then.
+    fn borrows_out(&self, bound: &[&'a str], own: bool, b: &'a Block) -> Vec<(&'a str, &'a str)> {
+        let mut bound = bound.to_vec();
         let mut out = Vec::new();
         for (i, s) in b.stmts.iter().enumerate() {
+            if own {
+                bound.extend(self.top_binds(s));
+            }
             for (x, y) in self.borrows(s) {
                 let mut ws = vec![x];
-                ws.extend(self.carries_all(&[x], &b.stmts[i + 1..]));
+                ws.extend(self.carries_out(&[x], &bound, own, &b.stmts[i + 1..]));
                 for w in ws {
-                    if !bound.contains(w) && !out.contains(&(w, y)) {
+                    if !bound.contains(&w) && !out.contains(&(w, y)) {
                         out.push((w, y));
                     }
                 }
@@ -1334,6 +1454,30 @@ fn eat(sink t: Str) -> Unit {
         assert!(!e402(&format!(
             "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    let u: StrView = v\n    show(cap io, let u)\n}}\n{tail}"
         )));
+    }
+
+    #[test]
+    fn escapes_follow_scopes_loop_iterations_and_par() {
+        let head = "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\nvar d: StrView = w\nlet c: bool = true\n";
+        let tail = "y = \"bye\"\nshow(cap io, let d)";
+        // A binder of the same name in a nested block, run or not, does not hide the outer copy.
+        assert!(e402(&format!(
+            "{head}if c {{\n    let v: StrView = std.text.view(let y)\n    d = v\n    match w {{\n        d => {{\n            show(cap io, let d)\n        }}\n    }}\n}}\n{tail}"
+        )));
+        assert!(e402(&format!(
+            "{head}let v: StrView = std.text.view(let y)\nif c {{\n    d = v\n    let f: bool = false\n    if f {{\n        let d: StrView = w\n    }}\n}}\n{tail}"
+        )));
+        // A copy made before the view in the body copies the previous iteration's view.
+        assert!(e402(&format!(
+            "{head}var a: StrView = w\nvar i: i64 = 0\nloop 'l {{\n    let e: bool = ge_i64(let i, let 2)\n    if e {{ break 'l }}\n    d = a\n    let v: StrView = std.text.view(let y)\n    a = v\n    i = add_checked_i64(let i, let 1)\n}}\n{tail}"
+        )));
+        // A `par` exports its branches' bindings, unless a branch jumps out of it.
+        assert!(e402(
+            "var y: Str = \"hello\"\npar {\n    { let v: StrView = std.text.view(let y) }\n}\ny = \"bye\"\nshow(cap io, let v)"
+        ));
+        assert!(!e402(
+            "var y: Str = \"hello\"\nlet z: Str = \"zz\"\nlet w: StrView = std.text.view(let z)\njp k() {\n    ret ()\n}\npar {\n    { let v: StrView = std.text.view(let y)\n      jump k() }\n}\ny = \"bye\"\nlet v: StrView = w\nshow(cap io, let v)"
+        ));
     }
 
     #[test]
