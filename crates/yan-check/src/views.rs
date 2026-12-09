@@ -606,14 +606,17 @@ impl<'g, 'a> Fx<'g, 'a> {
         if !has_blocks(s) || self.in_loop.get() == 0 {
             return self.carries_of(c, s);
         }
-        let mut key: Vec<&'a str> = c.to_vec();
+        // What `s` carries depends only on the names of `c` that `s` names, so they are the key:
+        // a statement that reads none of a growing carried set keeps one small key.
+        let names = &self.info(s).names;
+        let mut key: Vec<&'a str> = (c.iter().copied()).filter(|n| names.contains(n)).collect();
         key.sort_unstable();
         key.dedup();
         let key = (s as *const Stmt, key);
         if let Some(v) = self.carried.borrow().get(&key) {
             return v.clone();
         }
-        let v = self.carries_of(c, s);
+        let v = self.carries_of(&key.1, s);
         self.carried.borrow_mut().insert(key, v.clone());
         v
     }
