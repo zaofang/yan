@@ -160,7 +160,7 @@ pub unsafe extern "C" fn yan_rt_bytes_copy(b: *const Vec<u8>) -> *mut Vec<u8> {
 /// # Safety
 /// `b` is a `bytearray` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_bytes_set(b: *mut Vec<u8>, i: i64, x: i64) {
+pub unsafe extern "C-unwind" fn yan_rt_bytes_set(b: *mut Vec<u8>, i: i64, x: i64) {
     // SAFETY: the caller's contract.
     let b = unsafe { &mut *b };
     match index_of(i, b.len()) {
@@ -283,7 +283,7 @@ fn out_of_range(i: i64, n: usize) -> ! {
 /// # Safety
 /// `b` is a `bytes` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_bytes_index(b: *const Vec<u8>, i: i64) -> *mut u64 {
+pub unsafe extern "C-unwind" fn yan_rt_bytes_index(b: *const Vec<u8>, i: i64) -> *mut u64 {
     thread_local!(static WORD: std::cell::UnsafeCell<u64> = const { std::cell::UnsafeCell::new(0) });
     // SAFETY: the caller's contract.
     let b = unsafe { &*b };
@@ -317,7 +317,11 @@ pub unsafe extern "C" fn yan_rt_bytes_find(b: *const Vec<u8>, sub: *const Vec<u8
 /// # Safety
 /// `b` is a `bytes` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_bytes_slice(b: *const Vec<u8>, i: i64, j: i64) -> *mut Vec<u8> {
+pub unsafe extern "C-unwind" fn yan_rt_bytes_slice(
+    b: *const Vec<u8>,
+    i: i64,
+    j: i64,
+) -> *mut Vec<u8> {
     // SAFETY: the caller's contract.
     let b = unsafe { &*b };
     match slice(b, i, j) {

@@ -22,6 +22,7 @@ use cranelift_module::{
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
 mod debug;
+mod jit_unwind;
 mod nan;
 use yan_mir::{
     AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
@@ -95,6 +96,7 @@ enum Strs<'a> {
 
 /// The module and what it takes to define more functions in it.
 struct State<M: Module> {
+    unwind: jit_unwind::Frames,
     module: M,
     program: Program,
     sigs: Vec<Signature>,
@@ -131,6 +133,7 @@ impl<M: Module> State<M> {
     /// Define function `i`, calling the others directly or through the jump table at `table`.
     fn define(&mut self, i: usize, table: Option<i64>) -> R<()> {
         let State {
+            unwind,
             module,
             program,
             sigs,
@@ -194,6 +197,7 @@ impl<M: Module> State<M> {
         .func();
         b.finalize(module.target_config());
         module.define_function(ids[i], ctx).map_err(err)?;
+        unwind.define(ctx, module.isa(), ids[i])?;
         if let Some(code) = ctx.compiled_code() {
             let base = ctx.func.params.base_srcloc();
             let rows = code
@@ -222,6 +226,8 @@ impl Lazy {
         let mut st = self.state.borrow_mut();
         st.define(i, Some(self.table_addr()))?;
         st.module.finalize_definitions().map_err(err)?;
+        let State { unwind, module, .. } = &mut *st;
+        unwind.register(module)?;
         let code = st.module.get_finalized_function(st.ids[i]) as usize;
         self.table[i].set(code);
         self.done.borrow_mut()[i] = true;
@@ -288,6 +294,21 @@ fn line_of(loc: cranelift_codegen::ir::MaybeRelSourceLoc, base: SourceLoc) -> u3
     if loc.is_default() { 0 } else { loc.bits() }
 }
 
+fn pool_unwinds(p: &Program) -> bool {
+    pool::NATIVE_UNWIND
+        && p.funcs.iter().flat_map(|f| &f.blocks).any(|b| {
+            b.insts.iter().any(|i| {
+                matches!(
+                    i,
+                    Inst::Rt {
+                        f: RtFn::PoolRun,
+                        ..
+                    }
+                )
+            })
+        })
+}
+
 fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
     let mut flags = settings::builder();
     flags.set("opt_level", "none").map_err(err)?;
@@ -330,8 +351,9 @@ type Source<'a> = (
 );
 
 fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
-    let builder =
+    let mut builder =
         ObjectBuilder::new(host_isa(true)?, "yan", default_libcall_names()).map_err(err)?;
+    builder.unwind_info(pool_unwinds(p));
     let mut module = ObjectModule::new(builder);
     let ptr = module.target_config().pointer_type();
     let (panic, exit, rt_ids) = declare_rt(&mut module)?;
@@ -376,6 +398,7 @@ fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
         kinds.insert(k, id);
     }
     let mut st = State {
+        unwind: jit_unwind::Frames::default(),
         module,
         program: p.clone(),
         sigs,
@@ -495,6 +518,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let n = p.funcs.len();
     let lazy = Box::new(Lazy {
         state: RefCell::new(State {
+            unwind: jit_unwind::Frames::new(pool_unwinds(p)),
             module,
             program: p.clone(),
             sigs,
@@ -653,7 +677,11 @@ fn stubs(st: &mut State<JITModule>, lazy: &Lazy, resolve: CFuncId) -> R<Vec<CFun
 /// finalize the module.
 fn entry_point(st: &mut State<JITModule>, main: CFuncId) -> R<extern "C" fn()> {
     let State {
-        module, fctx, ctx, ..
+        unwind,
+        module,
+        fctx,
+        ctx,
+        ..
     } = st;
     let entry_sig = module.make_signature();
     let entry = module
@@ -673,6 +701,7 @@ fn entry_point(st: &mut State<JITModule>, main: CFuncId) -> R<extern "C" fn()> {
     module.define_function(entry, ctx).map_err(err)?;
     module.clear_context(ctx);
     module.finalize_definitions().map_err(err)?;
+    unwind.register(module)?;
     let code = module.get_finalized_function(entry);
     #[allow(unsafe_code)]
     // SAFETY: `yan.entry` was defined above with the host's default C signature, no arguments
