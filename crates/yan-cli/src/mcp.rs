@@ -330,22 +330,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 "structuredContent": ctx,
             }))
         }
-        "search_type" => {
-            let hits = yan_ide::search_type(str_arg(args, "type")?)?;
-            let text = hits
-                .iter()
-                .map(|h| format!("{}: {}", h.name, h.signature))
-                .collect::<Vec<_>>()
-                .join("\n");
-            let matches: Vec<Value> = hits
-                .iter()
-                .map(|h| json!({"name": h.name, "signature": h.signature}))
-                .collect();
-            Ok(json!({
-                "content": [{"type": "text", "text": text}],
-                "structuredContent": {"matches": matches},
-            }))
-        }
+        "search_type" => type_search(str_arg(args, "type")?, None),
         "spec_check" => {
             let module = str_arg(args, "module")?;
             let text = str_arg(args, "text")?;
@@ -414,9 +399,26 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
+fn type_search(query: &str, deadline: Option<Instant>) -> Result<Value, String> {
+    let hits = yan_ide::search_type_until(query, deadline)?;
+    let text = hits
+        .iter()
+        .map(|h| format!("{}: {}", h.name, h.signature))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let matches: Vec<Value> = hits
+        .iter()
+        .map(|h| json!({"name": h.name, "signature": h.signature}))
+        .collect();
+    Ok(json!({
+        "content": [{"type": "text", "text": text}],
+        "structuredContent": {"matches": matches},
+    }))
+}
+
 /// Answers `toolchain` queries by calling the tools of the same name on a fresh server over
 /// `root`: the interpreter runs on its own thread, which a `Server` cannot cross.
-struct Toolchain(PathBuf);
+struct Toolchain(PathBuf, Option<Instant>);
 
 impl yan_interp::Host for Toolchain {
     fn toolchain(&self, op: &str, arg: &str) -> Result<String, String> {
@@ -426,7 +428,11 @@ impl yan_interp::Host for Toolchain {
             "search_type" => "type",
             _ => return Err(format!("no toolchain query `{op}`")),
         };
-        let r = call(&Server::new(&self.0, false), op, &json!({ key: arg }))?;
+        let r = if op == "search_type" {
+            type_search(arg, self.1)?
+        } else {
+            call(&Server::new(&self.0, false), op, &json!({ key: arg }))?
+        };
         Ok(r["content"][0]["text"]
             .as_str()
             .unwrap_or_default()
@@ -452,18 +458,19 @@ fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<V
         Ok(Loaded::Stopped(d)) => return Ok(diagnostics(d.clone(), max_tokens(args))),
         Err(msg) => return Err(msg.clone()),
     };
-    crate::tracebuild::set(crate::tracebuild::edition_of(&db, f), &m, &["query"]);
+    crate::tracebuild::set(crate::tracebuild::edition_of(&db, f), &m, &["query"])?;
     let mut limits = budget.limits(Limits::default());
     if let Some(n) = args["steps"].as_u64() {
         limits.steps = limits.steps.min(n);
     }
     let (start, mut steps) = (Instant::now(), 0);
+    let deadline = limits.deadline;
     let r = yan_interp::query(
         &m,
         "query",
         limits,
         &mut std::io::sink(),
-        &Toolchain(root.to_path_buf()),
+        &Toolchain(root.to_path_buf(), deadline),
         &mut steps,
     );
     budget.spend(steps, start.elapsed());
@@ -522,7 +529,7 @@ fn spec_check(
     let edition = crate::tracebuild::edition_of(&db, f);
     // Hashed only when an example runs: untrusted code runs none.
     let hashes = if trusted {
-        yan_core::hash::hash_module(&m)
+        yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?
     } else {
         Vec::new()
     };

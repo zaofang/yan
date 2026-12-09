@@ -131,7 +131,7 @@ mod tests {
                    fn main() -> Unit {\n ret ()\n}\n";
         let (m, d) = yan_core::parse("t.yir", &format!("module t\n{src}"));
         assert!(d.is_empty(), "{d:?}");
-        let p = crate::compile::compile(&m.unwrap());
+        let p = crate::compile::compile(&m.unwrap()).unwrap();
         let f = p.fns["w"];
         assert_eq!(p.codes[f].lends, [true, false]);
     }

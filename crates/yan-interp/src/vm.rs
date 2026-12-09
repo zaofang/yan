@@ -400,6 +400,10 @@ impl<'o> Vm<'o> {
         self.it.limits = Some((l, 0, 0, yan_rt::heap::live()));
     }
 
+    pub(crate) fn host_deadline(&self) -> Option<std::time::Instant> {
+        self.it.limits.and_then(|(l, _, _, _)| l.deadline)
+    }
+
     pub(crate) fn steps(&self) -> u64 {
         self.it.limits.map_or(0, |(_, _, s, _)| s)
     }

@@ -422,7 +422,8 @@ impl<'a> Fold<'a> {
                         body: Block {
                             inline: false,
                             stmts: self.stmts(rest)?,
-                        },
+                        }
+                        .into(),
                     });
                 }
                 out.push(stmt(StmtKind::Match { scrutinee, cases }));
