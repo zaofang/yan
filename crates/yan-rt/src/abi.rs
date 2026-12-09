@@ -1165,11 +1165,13 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
 pub unsafe extern "C" fn yan_rt_list_len(l: *const List) -> i64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
+    // One-word elements, the common case, need no division.
+    if l.words == 1 {
+        return l.data.len() as i64;
+    }
     l.data.len().checked_div(l.words).unwrap_or(0) as i64
 }
 
-/// The slots of element `i`; a `bounds` panic when there is none.
-///
 /// # Safety
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
@@ -1178,20 +1180,40 @@ pub unsafe extern "C" fn yan_rt_list_data(l: *mut List) -> *mut u64 {
     unsafe { &mut *l }.data.as_mut_ptr()
 }
 
+/// The first word of element `i` in a list's data of `len` words, `words` per element: `i *
+/// words` when `0 <= i < len / words` (none when `words` is 0), tested without the division.
+/// Element `i` is the words `i * words .. (i + 1) * words`, and it exists when they lie within
+/// the data. A negative `i` is a huge `usize`, so it passes the end or its product overflows.
+/// One-word elements, the common case, take one comparison.
+#[inline(always)]
+fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
+    let i = i as usize;
+    if words == 1 {
+        return (i < len).then_some(i);
+    }
+    let k = i.checked_mul(words)?;
+    // `words <= len - k` with `words > 0` gives `k < len`.
+    (words != 0 && k < len && words <= len - k).then_some(k)
+}
+
+/// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
+/// native code comes here.
+///
 /// # Safety
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_at(l: *mut List, i: i64) -> *mut u64 {
     // SAFETY: the caller's contract.
-    let n = unsafe { yan_rt_list_len(l) };
-    if !(0..n).contains(&i) {
+    let l = unsafe { &mut *l };
+    let (w, len) = (l.words, l.data.len());
+    let Some(k) = element_word(w, len, i) else {
+        let n = len.checked_div(w).unwrap_or(0) as i64;
         let kind = "bounds";
         // SAFETY: a str is valid UTF-8.
         unsafe { yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n) }
-    }
-    // SAFETY: as above; `i` is in bounds.
-    let l = unsafe { &mut *l };
-    l.data[i as usize * l.words..].as_mut_ptr()
+    };
+    // SAFETY: `k < len` words into the data.
+    unsafe { l.data.as_mut_ptr().add(k) }
 }
 
 /// # Safety
@@ -1528,6 +1550,35 @@ mod panic_ops_tests {
         let f = ops_fields("div_zero", 64, 0, -1, 0);
         assert_eq!(f[0], ("dividend", PanicOperand::Int(u64::MAX.into())));
         assert_eq!(f[1], ("divisor", PanicOperand::Int(0)));
+    }
+
+    #[test]
+    fn element_word_is_the_divided_bounds_check() {
+        // The definition it replaces: `0 <= i < len / words`, at word `i * words`.
+        let slow = |w: usize, len: usize, i: i64| {
+            let n = len.checked_div(w).unwrap_or(0) as i64;
+            (0..n).contains(&i).then(|| i as usize * w)
+        };
+        for w in 0..=5 {
+            for len in 0..=24 {
+                for i in -4..=26 {
+                    assert_eq!(element_word(w, len, i), slow(w, len, i), "{w} {len} {i}");
+                }
+            }
+        }
+        let big = usize::MAX >> 3;
+        for (w, len, i) in [
+            (1, big, i64::MAX),
+            (1, big, i64::MIN),
+            (2, big, i64::MAX),
+            (3, big, -1),
+            (usize::MAX, big, 1),
+            (usize::MAX, usize::MAX, 0),
+            (1 << 40, 1 << 41, 1),
+            (1 << 40, 1 << 41, 2),
+        ] {
+            assert_eq!(element_word(w, len, i), slow(w, len, i), "{w} {len} {i}");
+        }
     }
 
     #[test]

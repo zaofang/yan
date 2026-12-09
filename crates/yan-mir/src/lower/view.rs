@@ -3,6 +3,7 @@
 //! list's slot; making, slicing and passing a view copy no element. A `View[u8]` may borrow a
 //! `bytes` block instead, so it has a fourth slot saying which (decision #3014).
 
+use super::time::U64;
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
@@ -10,16 +11,11 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// there is none.
     pub(super) fn view_elem(&mut self, v: &[Operand], i: Operand) -> At {
         let (start, len) = (v[1].clone(), v[2].clone());
-        let fields = |me: &mut Self| {
-            let (index, length) = (me.lit("index"), me.lit("length"));
-            vec![(index, i.clone()), (length, len.clone())]
-        };
-        let low = self.scalar_op(ScalarOp::Ge, I64, vec![i.clone(), Operand::Int(0)]);
-        let f = fields(self);
-        self.check_fields(low, "bounds", f);
-        let high = self.scalar_op(ScalarOp::Lt, I64, vec![i.clone(), len.clone()]);
-        let f = fields(self);
-        self.check_fields(high, "bounds", f);
+        // `0 <= i < len` as one unsigned comparison: a view's length is never negative, and a
+        // negative `i` reads as a word above every length.
+        let inside = self.scalar_op(ScalarOp::Lt, U64, vec![i.clone(), len.clone()]);
+        let (index, length) = (self.lit("index"), self.lit("length"));
+        self.check_fields(inside, "bounds", vec![(index, i.clone()), (length, len)]);
         let k = self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i]);
         At::Mem(self.run_at(&Self::view_src(v), k), 0)
     }
