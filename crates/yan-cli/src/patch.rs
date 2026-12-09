@@ -1,10 +1,11 @@
 //! `yan patch` (18.3): apply a JSON patch, or a plain file of whole items, to a Yan Agent module.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use yan_diag::{Diagnostic, Severity, Span};
-use yan_hir::{Item, Module};
+use yan_hir::{FuncDef, Item, ItemKind, Module, ParBody, Stmt, StmtKind};
 
 /// What a refused patch reports; the module is left unchanged.
 pub type Refusal = Vec<Diagnostic>;
@@ -100,7 +101,15 @@ pub fn plan(
     let mut touched: Vec<String> = Vec::new();
     match ops {
         Ops::Plain(_, src) => {
-            for it in parse(&file, &src)?.items {
+            let incoming = parse(&file, &src)?;
+            if let Some(it) = duplicate(&incoming.items) {
+                return refuse(
+                    "P005",
+                    it.span,
+                    yan_diag::message("P005", &[("name", it.kind.name())]),
+                );
+            }
+            for it in incoming.items {
                 let name = it.kind.name().to_owned();
                 match items.iter().position(|x| x.kind.name() == name) {
                     Some(k) => items[k] = it,
@@ -216,10 +225,35 @@ pub fn plan(
             }
         }
     }
-    let frozen_names: Vec<String> = m.items.iter().flat_map(contract_names).collect();
+    let planned = Module { items, ..m.clone() };
+    let items = &planned.items;
+    let after = yan_yag::print(&planned);
+    if after != before {
+        let real = target.canonicalize().map_err(|e| format!("{file}: {e}"))?;
+        let real_dir = dir
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        let why = protected_path(dir, &target)
+            .or_else(|| protected_path(&real_dir, &real))
+            .or_else(|| {
+                (target.file_name().is_some_and(|n| n == "package.yag")
+                    || real.file_name().is_some_and(|n| n == "package.yag"))
+                .then_some(())
+                .filter(|_| package_policy(&m) != package_policy(&planned))
+                .map(|_| "it changes protected package policy")
+            });
+        if let Some(why) = why {
+            return refuse(
+                "P006",
+                whole(),
+                yan_diag::message("P006.protected", &[("name", &file), ("why", why)]),
+            );
+        }
+    }
+    let frozen_names: HashSet<String> = m.items.iter().flat_map(|it| contracts(it).1).collect();
     for name in &touched {
         let old = find(&m.items, name);
-        let new = find(&items, name);
+        let new = find(items, name);
         if old.is_none() && frozen_names.contains(name) {
             let at = new.map_or(whole(), |it| it.span);
             return refuse(
@@ -237,7 +271,6 @@ pub fn plan(
             );
         }
     }
-    let after = yan_yag::print(&Module { items, ..m });
     if check {
         let was = diagnose(&target, &before)?;
         let introduced: Vec<Diagnostic> = diagnose(&target, &after)?
@@ -296,11 +329,53 @@ fn plain_target(patch: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// §18.3 protects the package's test and FFI roots and the lockfile.
+fn protected_path(dir: &Path, path: &Path) -> Option<&'static str> {
+    if path.file_name().is_some_and(|n| n == "yan.lock") {
+        return Some("it changes the lockfile");
+    }
+    let package = path
+        .ancestors()
+        .skip(1)
+        .find(|p| p.join("package.yag").is_file())
+        .unwrap_or(dir);
+    match path
+        .strip_prefix(package)
+        .ok()?
+        .components()
+        .next()?
+        .as_os_str()
+        .to_str()?
+    {
+        "tests" => Some("it changes an item under `tests/`"),
+        "ffi" => Some("it changes an FFI overlay"),
+        _ => None,
+    }
+}
+
+fn package_policy(m: &Module) -> Vec<(&str, String)> {
+    yan_elab::package_args(m)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            let name = a.name.as_deref()?;
+            let yan_hir::ArgKind::Expr(value) = &a.kind else {
+                return None;
+            };
+            matches!(name, "capabilities" | "approvers" | "trust")
+                .then(|| (name, yan_yag::print_expr(value, 0)))
+        })
+        .collect()
+}
+
 /// R300 and 18.3: test functions, `@test_support` items and contract clauses are protected.
 fn protected(old: Option<&Item>, new: Option<&Item>) -> Option<&'static str> {
     if let Some(o) = old
         && new.is_none_or(|n| item_text(n) != item_text(o))
     {
+        if matches!(o.kind, yan_hir::ItemKind::Extern(_)) {
+            return Some("it changes an extern block");
+        }
         if o.kind.name().starts_with("test_") {
             return Some("it changes a test function");
         }
@@ -311,39 +386,120 @@ fn protected(old: Option<&Item>, new: Option<&Item>) -> Option<&'static str> {
             return Some("it changes a `@test_support` item");
         }
     }
-    let contracts = |it: Option<&Item>| it.map(contract_lines).unwrap_or_default();
-    (old.is_some() && contracts(old) != contracts(new)).then_some("it changes a contract clause")
+    if old.is_none() && new.is_some_and(|n| matches!(n.kind, yan_hir::ItemKind::Extern(_))) {
+        return Some("it adds an extern block");
+    }
+    let fingerprint = |it: Option<&Item>| it.and_then(|it| contracts(it).0);
+    (old.is_some() && fingerprint(old) != fingerprint(new))
+        .then_some("it changes a contract clause")
 }
 
-fn contract_lines(it: &Item) -> Vec<String> {
-    item_text(it)
-        .lines()
-        .map(str::trim)
-        .filter(|l| {
-            ["pre ", "post ", "ex ", "invariant ", "decreases ", "cost "]
-                .iter()
-                .any(|k| l.starts_with(k))
-        })
-        .map(str::to_owned)
-        .collect()
+/// Render only parsed clauses and the scope tree that owns them. Canonical rendering
+/// discards source spans without losing continuation expressions or treating docs as clauses.
+fn contracts(it: &Item) -> (Option<String>, HashSet<String>) {
+    let mut projected = it.clone();
+    let mut names = HashSet::new();
+    let mut project = |f: &mut FuncDef| {
+        let Some(b) = &mut f.body else { return false };
+        names.extend(yan_elab::contract_references(&b.contracts, &[]));
+        b.doc = None;
+        contract_scopes(&mut b.stmts, &mut names);
+        !b.contracts.is_empty() || !b.stmts.is_empty()
+    };
+    let has_contracts = match &mut projected.kind {
+        ItemKind::Func(f) | ItemKind::Lemma(f) | ItemKind::Sub(f) => project(f),
+        ItemKind::Impl(i) => {
+            i.fns.retain_mut(|(_, f)| project(f));
+            i.subs.retain_mut(|(_, f)| project(f));
+            !i.fns.is_empty() || !i.subs.is_empty()
+        }
+        ItemKind::Trait(t) => {
+            t.sigs.retain_mut(|(_, f)| project(f));
+            if let Some(derived) = &mut t.derived {
+                derived.retain_mut(|(_, f)| project(f));
+            }
+            !t.sigs.is_empty() || t.derived.as_ref().is_some_and(|d| !d.is_empty())
+        }
+        _ => false,
+    };
+    projected.decorators.clear();
+    (has_contracts.then(|| item_text(&projected)), names)
 }
 
-/// The identifiers a contract clause of `it` mentions: an item added beside a frozen clause
-/// may not take one of these names, or the clause would call the new item (21.1).
-fn contract_names(it: &Item) -> Vec<String> {
-    contract_lines(it)
-        .iter()
-        .flat_map(|l| {
-            l.split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                .filter(|w| {
-                    w.chars()
-                        .next()
-                        .is_some_and(|c| c.is_alphabetic() || c == '_')
-                })
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .collect()
+fn contract_scopes(stmts: &mut Vec<Stmt>, names: &mut HashSet<String>) {
+    use StmtKind as K;
+    let mut last = 0;
+    let mut scopes = Vec::new();
+    for mut stmt in std::mem::take(stmts) {
+        let mut nested = |body: &mut Vec<Stmt>| {
+            contract_scopes(body, names);
+            !body.is_empty()
+        };
+        let has = match &mut stmt.kind {
+            K::Unsafe(body)
+            | K::StageFor { body, .. }
+            | K::Par {
+                body: ParBody::Block(body),
+                ..
+            } => nested(body),
+            K::StageIf { then, els, .. } => nested(then) | els.as_mut().is_some_and(&mut nested),
+            K::If { arms, els } => {
+                let mut has = false;
+                for (_, b) in arms {
+                    has |= nested(&mut b.stmts);
+                }
+                has | els.as_mut().is_some_and(|b| nested(&mut b.stmts))
+            }
+            K::Match { cases, .. } => {
+                let mut has = false;
+                for c in cases {
+                    has |= nested(&mut c.body.stmts);
+                }
+                has
+            }
+            K::Select(arms) => {
+                let mut has = false;
+                for a in arms {
+                    has |= nested(&mut a.body.stmts);
+                }
+                has
+            }
+            K::With { body, .. } => nested(&mut body.stmts),
+            K::While {
+                contracts, body, ..
+            }
+            | K::For {
+                contracts, body, ..
+            }
+            | K::Par {
+                body: ParBody::For {
+                    contracts, body, ..
+                },
+                ..
+            } => {
+                let has = nested(body);
+                names.extend(yan_elab::contract_references(&[], contracts));
+                has || !contracts.is_empty()
+            }
+            _ => continue,
+        };
+        if has {
+            last = scopes.len() + 1;
+        } else {
+            // Keep a slot for earlier sibling scopes so identical loop headers cannot
+            // move a clause from one sibling to another.
+            stmt.kind = K::Pass;
+        }
+        scopes.push(stmt);
+    }
+    scopes.truncate(last);
+    *stmts = scopes;
+}
+
+/// Patch declarations are keyed by the same names that the planner uses for replacement.
+pub(crate) fn duplicate(items: &[Item]) -> Option<&Item> {
+    let mut seen = HashSet::new();
+    items.iter().find(|it| !seen.insert(it.kind.name()))
 }
 
 pub fn find<'m>(items: &'m [Item], name: &str) -> Option<&'m Item> {
@@ -570,8 +726,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn protected_paths_and_package_policy_require_confirmation() {
+        let dir = std::env::temp_dir().join(format!("yan-patch-policy-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        let manifest = "package: Package = Package(name=\"@a/b\", capabilities=[])\n";
+        let helper = "def helper() -> int:\n    return 1\n";
+        let none = |_: &Path, _: &str| Ok(Vec::new());
+        for (file, before, after) in [
+            ("tests/helper.yag", helper, helper.replace('1', "2")),
+            ("package.yag", manifest, manifest.replace("[]", "[\"io\"]")),
+        ] {
+            let path = dir.join(file);
+            std::fs::write(&path, before).unwrap();
+            let result = plan(&dir, Ops::Plain(path.clone(), after), false, &none).unwrap();
+            assert_eq!(result.err().unwrap()[0].code, "P006");
+            assert_eq!(std::fs::read_to_string(path).unwrap(), before);
+        }
+    }
+
     const SPEC: &str =
         "def dedup(xs: list[int]) -> list[int]:\n    ex len(dedup([1, 1])) == 1\n    ...\n";
+
+    #[test]
+    fn parsed_function_and_loop_contracts_stay_in_their_scopes() {
+        let src = "def f() -> int:\n    pre True\n    while False:\n        invariant True\n        pass\n    while False:\n        pass\n    return 1\n";
+        assert_eq!(
+            refused("body-only", src, &src.replace("return 1", "return 2")),
+            None
+        );
+        let moved = src.replace("        invariant True\n", "").replace(
+            "        pass\n    return",
+            "        invariant True\n        pass\n    return",
+        );
+        assert!(
+            refused("scope", src, &moved)
+                .unwrap()
+                .contains("contract clause")
+        );
+    }
 
     #[test]
     fn an_added_item_may_not_shadow_a_contract_name() {

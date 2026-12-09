@@ -436,7 +436,7 @@ mod tests {
     /// The one archive every fixture version carries: the lock check recomputes each foreign set
     /// from it (#1485).
     fn archive() -> Vec<u8> {
-        crate::store::tests::zip_of(&[("package.yag", b"")])
+        crate::store::tests::zip_of(&[("README", b"")])
     }
 
     /// Write `<v>.info` and the archive its digest names.
@@ -725,7 +725,7 @@ mod tests {
     fn declare_z(dir: &std::path::Path, v: &str) {
         let p = dir.join(format!("index/@a/b/@v/{v}.info"));
         let foreign = crate::store::tests::zip_of(&[
-            ("package.yag", b""),
+            ("README", b""),
             (
                 "ffi/z.yn",
                 b"unsafe extern \"C\" lib z link \"z\"\n  safe f() -> c_int\n",
@@ -751,7 +751,7 @@ mod tests {
         let dir = world("hidden-ffi");
         let p = dir.join("index/@a/b/@v/1.2.0.info");
         let foreign = crate::store::tests::zip_of(&[
-            ("package.yag", b""),
+            ("README", b""),
             (
                 "ffi/z.yn",
                 b"unsafe extern \"C\" lib z link \"z\"\n  safe f() -> c_int\n",
@@ -880,7 +880,7 @@ mod tests {
             lock::check(&dir, &reqs, true, true).unwrap_err().code,
             "E020"
         );
-        let bytes = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let bytes = crate::store::tests::zip_of(&[("README", b"")]);
         let digest = crate::store::sha256(&bytes);
         std::fs::create_dir_all(dir.join("vendor/archives")).unwrap();
         std::fs::write(
@@ -986,7 +986,7 @@ mod tests {
         assert!(lock.contains("approvals = [\"sha256:"));
 
         // Give every locked package a real archive in the index and the lock its digest.
-        let bytes = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let bytes = crate::store::tests::zip_of(&[("README", b"")]);
         let digest = crate::store::sha256(&bytes);
         for (n, v) in [("b", "1.2.0"), ("c", "1.0.0")] {
             let at = dir.join("index/@a").join(n).join("@v");

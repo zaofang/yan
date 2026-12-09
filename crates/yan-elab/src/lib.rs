@@ -78,9 +78,11 @@ use yan_hir as j;
 use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
 pub use config::{Config, config};
-pub use desugar::{DepKind, DepName, Manifest, manifest};
+pub use decor_marks::test_support;
+pub use desugar::{DepKind, DepName, Manifest, manifest, package_args};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
+pub use refs::contract_references;
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
 pub use stdsrc::{StdSrc, install_std_src};

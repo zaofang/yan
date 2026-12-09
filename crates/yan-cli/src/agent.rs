@@ -339,6 +339,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
             Some(why) => RESPEC_ASK.replace("{prompt}", prompt).replace("{why}", why),
             None => SPEC_ASK.replace("{prompt}", prompt),
         };
+        mcp.server.frozen = None;
         let mut spec = None;
         for n in 0..=o.spec_repairs {
             let (text, usage) = ask(&mut model, &mut msgs, &mut totals, "spec", content)?;
@@ -370,6 +371,7 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
         // The spec is accepted here and frozen for phase 2; a person accepts it outside the harness.
         std::fs::write(&target, &spec).map_err(|e| format!("{}: {e}", target.display()))?;
         let frozen = patch::parse(&target.display().to_string(), &spec)?;
+        mcp.server.frozen = Some((target.clone(), frozen.clone()));
 
         // Phase 2: the bodies.
         let mut content = BODY_ASK.to_owned();
@@ -452,7 +454,10 @@ fn body_round(
     let fix = mcp.call("autofix", json!({"name": module}))?;
     let p = &fix.data["patch"];
     if p["replace"].as_array().is_some_and(|r| !r.is_empty()) {
-        mcp.call("apply_patch", json!({"patch": p}))?;
+        let r = mcp.call("apply_patch", json!({"patch": p}))?;
+        if r.data["ok"] != true {
+            return Ok(("apply_patch", Some(r.text)));
+        }
     }
     let t = mcp.call("run_tests", json!({"filter": module}))?;
     Ok(("run_tests", (t.data["ok"] != true).then_some(t.text)))
@@ -460,11 +465,18 @@ fn body_round(
 
 /// A report when the body reply changes the frozen spec: an item of the spec missing, or one
 /// whose header, docstring or contracts differ.
-fn frozen_changes(frozen: &yan_hir::Module, code: &str, target: &Path) -> Option<String> {
+pub(crate) fn frozen_changes(
+    frozen: &yan_hir::Module,
+    code: &str,
+    target: &Path,
+) -> Option<String> {
     let new = match patch::parse(&target.display().to_string(), code) {
         Ok(m) => m,
         Err(e) => return Some(e),
     };
+    if let Some(it) = patch::duplicate(&new.items).or_else(|| patch::duplicate(&frozen.items)) {
+        return Some(yan_diag::message("P005", &[("name", it.kind.name())]));
+    }
     let changed: Vec<&str> = frozen
         .items
         .iter()
@@ -628,6 +640,20 @@ mod tests {
             .iter()
             .map(|r| (r["phase"].as_str().unwrap().to_owned(), r["ok"] == true))
             .collect()
+    }
+
+    #[test]
+    fn frozen_comparison_requires_unique_declarations() {
+        let path = Path::new("task.yag");
+        let source = extract(SPEC);
+        let frozen = patch::parse("task.yag", &source).unwrap();
+        assert!(frozen_changes(&frozen, &source, path).is_none());
+        let repeated = format!("{source}\n{source}");
+        assert!(
+            frozen_changes(&frozen, &repeated, path)
+                .unwrap()
+                .contains("already exists")
+        );
     }
 
     #[test]

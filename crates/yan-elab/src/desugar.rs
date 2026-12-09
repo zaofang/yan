@@ -462,7 +462,8 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
 }
 
 /// The arguments of the `Package(...)` constant a module declares.
-fn package_args(m: &j::Module) -> Option<&[j::Arg]> {
+/// The arguments of the manifest constant (19.1).
+pub fn package_args(m: &j::Module) -> Option<&[j::Arg]> {
     let value = m.items.iter().find_map(|it| match &it.kind {
         j::ItemKind::Const { name, value, .. } if name == "package" => Some(value),
         _ => None,

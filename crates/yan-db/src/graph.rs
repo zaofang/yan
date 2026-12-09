@@ -182,15 +182,13 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
         }
     }
     for (i, message) in closure::violations(&nodes) {
-        if local(&packages[i]) {
-            out.push(Diagnostic::error(
-                "E314",
-                &at(&packages[i]),
-                top,
-                "",
-                message,
-            ));
-        }
+        out.push(Diagnostic::error(
+            "E314",
+            &at(&packages[i]),
+            top,
+            "",
+            message,
+        ));
     }
     out
 }
@@ -207,4 +205,47 @@ pub fn install_graph_builder(f: GraphBuilder) {
 
 pub(crate) fn build(path: &Path) -> Vec<Package> {
     BUILDER.get().map_or_else(Vec::new, |f| f(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_locked_packages_missing_their_own_libraries() {
+        let db = crate::Database::new(false, false);
+        let package = Package {
+            name: Some("@a/lib".into()),
+            role: Role::Locked,
+            root: PathBuf::from("locked-lib"),
+            workspace: PathBuf::from("."),
+            manifest: yan_elab::Manifest {
+                capabilities: Some(vec![]),
+                ..Default::default()
+            },
+            foreign: ForeignSet {
+                modules: vec![],
+                libs: vec![crate::ForeignLib {
+                    name: "zlib".into(),
+                    link: "z".into(),
+                }],
+            },
+            layout: vec![],
+            modules: vec![],
+            deps: vec![],
+            dev_deps: vec![],
+            tools: vec![],
+            sub_item_lint: false,
+        };
+        let graph = PackageGraph::get(&db);
+        let mut db = db;
+        use salsa::Setter;
+        graph.set_packages(&mut db).to(vec![package]);
+        let diags = graph_diagnostics(&db, graph);
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.code == "E314" && d.file == "locked-lib/package.yag")
+        );
+    }
 }
