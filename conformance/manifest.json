@@ -26748,6 +26748,46 @@
    ]
   },
   {
+   "path": "yir/fail/e402_view_assigned_from_call.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 26,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_view_copied_out_of_branch.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R2"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 25,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_view_read_by_join_point.yir",
    "kind": "fail",
    "milestone": "M0",
