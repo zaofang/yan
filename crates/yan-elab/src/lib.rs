@@ -958,6 +958,19 @@ pub fn elaborate_pkg(
             code: e.code,
         })?;
     }
+    elaborate_linked(file, src, linked, opts, manifest, &mut links)
+}
+
+/// Elaborate an already linked module, retaining declaration homes across stage-zero passes.
+fn elaborate_linked(
+    file: &str,
+    src: &str,
+    mut linked: j::Module,
+    opts: Options,
+    manifest: Option<Manifest>,
+    links: &mut package::Linked,
+) -> R<(y::Module, TriviaTable, Vec<Diagnostic>)> {
+    package::declare_local(&mut links.homes, &linked);
     stdsrc::include(&mut linked, &mut links.homes);
     let m = &linked;
     let mut cx = Cx {
@@ -981,7 +994,7 @@ pub fn elaborate_pkg(
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
-        links,
+        links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),
         field_sites: Default::default(),
@@ -999,18 +1012,18 @@ pub fn elaborate_pkg(
     let mut m = desugar::module(m, &mut cx);
     desugar::without_manifest(&mut m);
     reify::surface(&m, &mut cx);
-    tyapp::hoist(&mut m);
+    tyapp::hoist(&mut m, &mut cx.links.homes);
     let reified_broken = reify::expand(&mut m, &mut cx)?;
     let mut expanded = typefn::expand(&mut m, &mut cx)?;
     expanded.broken.extend(reified_broken);
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
     derived::expand(&mut m, &mut cx);
-    impls::check(&mut m, &mut cx);
-    reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }
+    impls::check(&mut m, &mut cx);
+    reflect::expand(&m, &mut cx)?;
     if manifest.as_ref().is_some_and(|p| p.ffi_unconsented)
         && (cx.ffi
             || m.items
@@ -1381,6 +1394,7 @@ pub fn elaborate_pkg(
     for d in &mut cx.diags {
         d.labels.retain(|l| !l.span.is_pulled());
     }
+    *links = cx.links;
     Ok((module, table, cx.diags))
 }
 
@@ -2522,7 +2536,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 ..f.clone()
             };
             let at = cx.diags.len();
-            let def = lower::function(g, &f, &g.fns[&name], false, cx)?;
+            let def = package::method_body(cx, i, &f, name.clone(), |cx| {
+                lower::function(g, &f, &g.fns[&name], false, cx)
+            })?;
             cx.method_ranges.push(at..cx.diags.len());
             y::ItemKind::Fn(def)
         }
@@ -2538,8 +2554,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 let spelled = defaults::Spelled::of(cx);
                 self_param::mark(f, s, cx);
                 tybounds::signature(g, s, f, cx);
-                fns.push(with_prove(decs, cx, |cx| {
-                    lower::function(g, f, s, false, cx)
+                let name = format!("{}.{}", yan_core::type_text(&for_ty.core()), f.name);
+                fns.push(package::method_body(cx, i, f, name, |cx| {
+                    with_prove(decs, cx, |cx| lower::function(g, f, s, false, cx))
                 }));
                 defaults::once(cx, at);
                 spelled.specialized(cx, it.span, &f.name);

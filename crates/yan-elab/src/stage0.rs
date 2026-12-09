@@ -29,6 +29,9 @@ pub(crate) fn constant(
         unreachable!("a constant")
     };
     let fname = format!("__stage0_{name}");
+    if let Some(owner) = cx.links.homes.get(name).cloned() {
+        cx.links.homes.insert(fname.clone(), owner);
+    }
     let f = j::FuncDef {
         unsafe_at: None,
         name: fname.clone(),

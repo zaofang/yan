@@ -70,6 +70,9 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         if let Some((t, _)) = traits.get(tr) {
             let written = i.fns.len();
             conform(i, t, true, at, cx);
+            for (_, f) in &i.fns[written..] {
+                crate::package::inherit_method(&mut cx.links.homes, i, &f.name, &t.name);
+            }
             // The trait keeps each default body in Yan Core (RFC 0115 D1); its specializations
             // here are named so that `raise` prints the body once, in the trait (#2808).
             let kept = |m: &str| {

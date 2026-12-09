@@ -110,7 +110,11 @@ fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) {
             let Some(text) = apply_edits(file.text(db), &fix["edits"]) else {
                 continue;
             };
-            let mut fresh = Database::new(strict, release);
+            let mut fresh = if settings.untrusted(db) {
+                Database::new(strict, release).untrusted()
+            } else {
+                Database::new(strict, release)
+            };
             let f = fresh.file(file.path(db), &text);
             let Ok(after) = yan_db::diagnostics(&fresh, f) else {
                 continue;
@@ -801,6 +805,27 @@ mod tests {
         assert_eq!(d[0].code, "E279");
         assert_eq!(d[0].file, "t.yag");
         assert_eq!(d[0].message, "spelling not used by raise: Out at h [0]");
+    }
+
+    #[test]
+    fn fix_verification_keeps_the_untrusted_policy() {
+        for trusted in [true, false] {
+            let mut db = Database::new(false, false);
+            if !trusted {
+                db = db.untrusted();
+            }
+            let file = db.file(Path::new("m.yn"), "let x: int = 1\n");
+            let mut d = Diagnostic::error("E200", "m.yn", Span::default(), "", "test");
+            d.fixes.push(serde_json::json!({
+                "applicability": "auto",
+                "edits": [{
+                    "span": {"line":1, "end_line":1, "col":14, "end_col":15},
+                    "search": "1", "text": "#(1 + 2)"
+                }]
+            }));
+            verify_fixes(&db, file, std::slice::from_mut(&mut d));
+            assert_eq!(!d.fixes.is_empty(), trusted, "{:?}", d.fixes);
+        }
     }
 
     #[test]

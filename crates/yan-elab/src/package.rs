@@ -80,8 +80,12 @@ pub(crate) fn visible(vis: j::Vis, decl: &Home, from: &Home) -> bool {
 
 /// The module the item `item` was written in; `std` tells a std function from one of the package.
 pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
+    declaring_home(homes, item, std).unwrap_or_default()
+}
+
+pub(crate) fn declaring_home(homes: &Homes, item: &str, std: bool) -> Option<Home> {
     if let Some(d) = homes.get(item) {
-        return d.home.clone();
+        return Some(d.home.clone());
     }
     let d = std
         .then(|| {
@@ -89,13 +93,10 @@ pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
                 .or_else(|| crate::stdlib::decl(&format!("std.prelude.{item}")))
         })
         .flatten();
-    match d {
-        Some(d) => Home {
-            package: "std".into(),
-            module: d.module.to_owned(),
-        },
-        None => Home::default(),
-    }
+    d.map(|d| Home {
+        package: "std".into(),
+        module: d.module.to_owned(),
+    })
 }
 
 /// Where record `r` is declared, and its own visibility; `std` tells a std class from a record of
@@ -131,21 +132,28 @@ pub(crate) fn reflects<'a>(
 ) -> impl Fn(&str, &str, Option<&str>, j::Vis) -> bool + Sync + 'a {
     move |item, record, reified_in, own| {
         let d = match reified_in {
-            Some(by) => Declared {
-                home: written_in(homes, by, std_fn(by)),
-                vis: j::Vis::Pub,
-                newtype: false,
-            },
+            Some(by) => {
+                let Some(home) = declaring_home(homes, by, std_fn(by)) else {
+                    return false;
+                };
+                Declared {
+                    home,
+                    vis: j::Vis::Pub,
+                    newtype: false,
+                }
+            }
             None => declared(homes, record, std_record(record)),
         };
-        let from = written_in(homes, item, std_fn(item));
+        let Some(from) = declaring_home(homes, item, std_fn(item)) else {
+            return false;
+        };
         visible(field_vis(own, &d), &d.home, &from)
     }
 }
 
 /// What linking leaves for the attribute pass (RFC 0104 D4): an item an application adds has the
 /// visibility of its declaration, which only the run of the application can tell.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Linked {
     /// The module being elaborated, when it is one of a package.
     pub this: Option<String>,
@@ -153,13 +161,40 @@ pub(crate) struct Linked {
     pub unwritten: Vec<(String, Span)>,
     /// Where each record and function of the linked module is declared.
     pub homes: Homes,
+    /// A method body may share its short name with an unrelated module function.
+    pub body_home: Option<(String, Home)>,
     /// The reflected modules whose items wait for the attribute pass (RFC 0105 D4).
     pub reflected: Vec<Reflected>,
     /// The package's own `ffi` modules, from [`PackageEnv::ffi`].
     pub ffi: Vec<String>,
 }
 
+/// Give source declarations a home even in a standalone module.
+pub(crate) fn declare_local(homes: &mut Homes, m: &j::Module) {
+    for it in m.items.iter().filter(|it| !it.span.is_pulled()) {
+        homes.entry(match &it.kind {
+                j::ItemKind::Impl(i) => impl_key(i),
+                k => k.name().to_owned(),
+            }).or_insert_with(|| Declared {
+                home: Home::default(),
+                vis: it.vis,
+                newtype: matches!(&it.kind, j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Newtype(_))),
+            });
+    }
+}
+
 impl Linked {
+    /// Access of the lexical function or method being lowered.
+    pub(crate) fn body_home(&self, item: &str, std: bool) -> Home {
+        self.body_home
+            .as_ref()
+            .filter(|(name, _)| name == item)
+            .map_or_else(
+                || written_in(&self.homes, item, std),
+                |(_, home)| home.clone(),
+            )
+    }
+
     /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12), or of a
     /// std item written in Yan (`stdsrc`), which is ffi code too: the
     /// module it is written in, not the one it is copied into, decides whether it may hold
@@ -174,6 +209,45 @@ impl Linked {
                 || (d.home.package.is_empty() && self.ffi.contains(&d.home.module))
         })
     }
+}
+
+/// The declaration key of an impl, invariant as its default methods are added.
+pub(crate) fn impl_key(i: &j::Impl) -> String {
+    format!("\0impl:{:?}:{:?}:{:?}", i.trait_, i.for_ty, i.args)
+}
+
+pub(crate) fn inherit_method(homes: &mut Homes, imp: &j::Impl, method: &str, trait_: &str) {
+    if let Some(owner) = homes.get(trait_).cloned() {
+        homes.insert(format!("{}:{method}", impl_key(imp)), owner);
+    }
+}
+
+/// Lower a method with its declaring module, even when its executable name is synthetic.
+pub(crate) fn method_body<T>(
+    cx: &mut crate::Cx,
+    imp: &j::Impl,
+    f: &j::FuncDef,
+    core_name: String,
+    lower: impl FnOnce(&mut crate::Cx) -> crate::R<T>,
+) -> crate::R<T> {
+    let key = impl_key(imp);
+    let home = cx
+        .links
+        .homes
+        .get(&format!("{key}:{}", f.name))
+        .or_else(|| cx.site.as_ref().and_then(|(_, ty)| cx.links.homes.get(ty)))
+        .or_else(|| cx.links.homes.get(&key))
+        .cloned()
+        .ok_or_else(|| crate::Unsupported {
+            what: "a method body without a declaring module".into(),
+            at: Some(f.name_span),
+            code: None,
+        })?;
+    cx.links.homes.insert(core_name, home.clone());
+    let old = cx.links.body_home.replace((f.name.clone(), home.home));
+    let result = lower(cx);
+    cx.links.body_home = old;
+    result
 }
 
 fn xitem_name(xi: &j::XItem) -> &str {
@@ -291,16 +365,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         .collect();
     l.own_items = m.items.clone();
     l.own_reexports = m.reexports.clone();
-    for it in &m.items {
-        l.homes.insert(
-            it.kind.name().to_owned(),
-            Declared {
-                home: Home::default(),
-                vis: it.vis,
-                newtype: false,
-            },
-        );
-    }
+    declare_local(&mut l.homes, m);
     l.items(&mut m.items);
     let mut pulled = Vec::new();
     // An impl has no name to pull it by: it comes in with its type, or with its trait when its
@@ -330,6 +395,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         this: Some(env.this.clone()),
         unwritten: l.unwritten,
         homes: l.homes,
+        body_home: None,
         reflected: l.reflected,
         ffi: env.ffi.clone(),
     })
@@ -921,6 +987,16 @@ impl<'a> Linker<'a> {
             .items[k]
             .clone();
         self.rewrite_in(module, &mut it);
+        if let j::ItemKind::Impl(i) = &it.kind {
+            self.homes.insert(
+                impl_key(i),
+                Declared {
+                    home: self.home(module),
+                    vis: it.vis,
+                    newtype: false,
+                },
+            );
+        }
         it.vis = j::Vis::Private;
         it
     }

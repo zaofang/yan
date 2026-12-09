@@ -50,6 +50,15 @@ pub(crate) struct Found {
 }
 
 pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
+    monomorphize_with_origins(file, m, |_, _, _| {})
+}
+
+/// Track the source item and optional source method index of each emitted instance.
+pub fn monomorphize_with_origins(
+    file: &str,
+    m: &Module,
+    mut instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
+) -> Result<Module, Error> {
     let hashes = hash::hash_module(m);
     let generic: HashMap<String, usize> = m
         .items
@@ -154,6 +163,7 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
         w.item(&mut kind);
         w.finish()?;
         mono.add(w.found, depth + 1, &hashes)?;
+        instance(&it.kind, method, &kind);
         items.push(Item {
             attrs: it.attrs.clone(),
             kind,

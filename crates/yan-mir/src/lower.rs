@@ -332,12 +332,15 @@ struct Mono<'m> {
     traits: yan_core::trait_call::Traits,
 }
 
+/// A closure capture carries the identity of any handler in its slots.
+type Capture = (String, Shape, Option<&'static str>);
+
 #[derive(Clone)]
 enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
     /// parameter, and the captures' declared types where known.
-    Closure(&'m y::Closure, Vec<(String, Shape)>, Tys<'m>),
+    Closure(&'m y::Closure, Vec<Capture>, Tys<'m>),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -642,6 +645,7 @@ fn same_test(h: &y::Pat, p: &y::Pat) -> Option<bool> {
 struct Var {
     locals: Vec<Local>,
     shape: Shape,
+    handler: Option<&'static str>,
 }
 
 /// Where a place's slots are.
@@ -726,8 +730,8 @@ struct Fn<'a, 'm> {
     deadline_depth: Option<Local>,
     /// The `shield` blocks open at this point of the function (R812).
     shields: u32,
-    /// `main`'s `Rand` capabilities, bound to the OS generator.
-    os_rand: Vec<String>,
+    /// The host handlers bound at entry to `main`, by name and capability trait.
+    host_handlers: Vec<(String, &'static str)>,
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
@@ -778,7 +782,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             sup_depth: None,
             deadline_depth: None,
             shields: 0,
-            os_rand: Vec::new(),
+            host_handlers: Vec::new(),
             rands: Vec::new(),
             hooking: false,
             mismatch: None,
@@ -838,20 +842,27 @@ impl<'a, 'm> Fn<'a, 'm> {
             .map(str::to_owned)
             .collect();
         if f.path == ["main"] {
-            self.os_rand = f
+            self.host_handlers = f
                 .params
                 .iter()
                 .filter_map(handler_cap)
-                .map(|(n, _)| n.to_owned())
+                .map(|(n, kind)| (n.to_owned(), kind))
                 .collect();
         }
         self.flags = yan_check::drop_flags(&f.params, body);
-        let mut out = self.body(&f.path.join("."), &names, &f.contracts, body, Vec::new())?;
+        let mut out = self.body(
+            &f.path.join("."),
+            &names,
+            &f.params,
+            &f.contracts,
+            body,
+            Vec::new(),
+        )?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
     }
 
-    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>, tys: Tys<'m>) -> R<Func> {
+    fn closure(mut self, c: &'m y::Closure, caps: Vec<Capture>, tys: Tys<'m>) -> R<Func> {
         self.tys = tys;
         self.tys.extend(value_tys(&c.params));
         let mut names = vec![""];
@@ -862,7 +873,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             names.push(name);
         }
         self.flags = yan_check::drop_flags(&c.params, &c.body);
-        self.body("closure", &names, &[], &c.body, caps)
+        self.body("closure", &names, &c.params, &[], &c.body, caps)
     }
 
     /// With `caps`, the first parameter is the captures' block.
@@ -870,14 +881,19 @@ impl<'a, 'm> Fn<'a, 'm> {
         mut self,
         name: &str,
         param_names: &[&str],
+        params: &[y::Param],
         contracts: &[y::Contract],
         body: &'m y::Block,
-        caps: Vec<(String, Shape)>,
+        caps: Vec<Capture>,
     ) -> R<Func> {
         let sig = self.sig(self.me as FuncId);
         let mut env = None;
         for (name, (conv, shape)) in param_names.iter().zip(&sig.params) {
-            let v = self.var(shape.clone());
+            let mut v = self.var(shape.clone());
+            v.handler = params
+                .iter()
+                .filter_map(handler_cap)
+                .find_map(|(n, kind)| (n == *name).then_some(kind));
             if *conv == y::Conv::Inout {
                 self.inout.extend(&v.locals);
             }
@@ -892,17 +908,19 @@ impl<'a, 'm> Fn<'a, 'm> {
         ret.extend(sig.inout());
         self.cur = self.block_new();
         self.bind_consts()?;
-        for n in std::mem::take(&mut self.os_rand) {
-            let var = self.var(Shape::Scalar(I64));
+        for (n, kind) in std::mem::take(&mut self.host_handlers) {
+            let mut var = self.var(Shape::Scalar(I64));
+            var.handler = Some(kind);
             self.copy_to(&var.locals.clone(), vec![Operand::Int(0)]);
             self.names.insert(n, var);
         }
         if let Some(env) = env {
             let mut word = 0;
-            for (n, shape) in caps {
+            for (n, shape, handler) in caps {
                 let v = self.read(&At::Mem(env.clone(), word), &shape);
                 word += v.len() as u32;
-                let var = self.var(shape);
+                let mut var = self.var(shape);
+                var.handler = handler;
                 self.copy_to(&var.locals.clone(), v);
                 self.names.insert(n, var);
             }
@@ -961,7 +979,11 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     fn var(&mut self, shape: Shape) -> Var {
         let locals = shape.tys().into_iter().map(|t| self.local(t)).collect();
-        Var { locals, shape }
+        Var {
+            locals,
+            shape,
+            handler: None,
+        }
     }
 
     fn block_new(&mut self) -> BlockId {
@@ -1287,6 +1309,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Some(Var {
                         locals: vec![t],
                         shape: Shape::Scalar(ty),
+                        handler: None,
                     }),
                 )?;
                 Ok(Operand::Local(t))
@@ -1359,14 +1382,27 @@ impl<'a, 'm> Fn<'a, 'm> {
             .params
             .iter()
             .filter(|p| matches!(p, y::Param::Cap { .. }));
-        for (p, n) in caps.zip(given) {
+        for (i, p) in caps.enumerate() {
+            if matches!(handler_cap(p), Some((_, "Fs"))) {
+                let Some(n) = given.get(i) else {
+                    return unsupported("a call without its required Fs handler");
+                };
+                let v = self.name(n)?;
+                if v.handler != Some("Fs") {
+                    return unsupported("a call with a handler that is not Fs");
+                }
+                if def.path != ["main"] {
+                    out.extend(Self::ops(v));
+                }
+                continue;
+            }
+            let Some(n) = given.get(i) else { continue };
             match handler_cap(p) {
-                // An unbound `Fs`, `Log` or `Env` is the ambient one.
+                // These capabilities keep their existing ambient handlers.
                 Some((
                     _,
-                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand"
-                    | "Fault",
-                )) if !self.names.contains_key(n) => out.push(Operand::Int(0)),
+                    "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand" | "Fault",
+                )) if !self.names.contains_key(*n) => out.push(Operand::Int(0)),
                 Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
                 _ => {}
             }
@@ -1415,6 +1451,27 @@ fn comparison(rhs: &y::Rhs) -> Option<[y::Atom; 2]> {
 #[cfg(test)]
 mod selftest {
     use super::*;
+
+    #[test]
+    fn filesystem_lowering_requires_an_fs_handler() {
+        let src = "module t
+fn main(cap fs: Fs) -> Unit {
+    std.fs.read(cap fs, let \"fixture\")
+    ret ()
+}
+";
+        for invalid in [
+            src.replace("cap fs, ", ""),
+            src.replace("cap fs: Fs", "cap fs: Io"),
+        ] {
+            let (m, d) = yan_core::parse("t.yir", &invalid);
+            assert!(d.is_empty(), "{d:?}");
+            let Err(error) = lower(&m.unwrap()) else {
+                panic!("missing or mismatched Fs handler accepted");
+            };
+            assert!(error.contains("active Fs handler"), "{error}");
+        }
+    }
 
     #[test]
     fn lowers_join_points_and_reports_the_rest() {

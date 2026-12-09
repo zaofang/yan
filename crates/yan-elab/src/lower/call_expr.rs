@@ -447,7 +447,9 @@ impl Lower<'_, '_, '_> {
                 let Some(v) = fold(k, &self.stage) else {
                     return unsupported(yan_diag::message("E017.stage_argument_constant", &[]));
                 };
-                let (name, sig) = self.instance(n, v, at)?;
+                let Some((name, sig)) = self.instance(n, v, at)? else {
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                };
                 self.call_sig(&name, &sig, None, args, at)
             }
             j::ExprKind::Name(n) if !self.value_bound(n) && self.pending.contains_key(n) => {

@@ -960,7 +960,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             let v = self.name(n)?.clone();
             vals.extend(Self::ops(&v));
-            caps.push((n.clone(), v.shape));
+            caps.push((n.clone(), v.shape, v.handler));
             if let Some(t) = self.tys.get(n) {
                 tys.insert(n.clone(), *t);
             }

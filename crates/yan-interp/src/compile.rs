@@ -414,6 +414,8 @@ pub(crate) struct Code {
     pub msgs: Vec<String>,
     /// The item a panic trace names for this code.
     pub name: String,
+    /// The lexical item used for reflection, including within closures.
+    pub declaring_item: String,
     /// The statement each op came from, by pc.
     pub spans: Vec<Span>,
     /// Where the code is declared: its function's name, or the statement that makes a closure.
@@ -472,7 +474,7 @@ struct Globals<'m> {
     /// Module constants with literal or materialized (stage-0) values.
     consts: Map<Name, Value>,
     codes: Vec<Option<Code>>,
-    pending: Vec<(usize, Name, &'m FnDef, Option<[u8; 32]>)>,
+    pending: Vec<PendingCode<'m>>,
     hashes: Option<Vec<yan_core::hash::Hashed>>,
     module: &'m Module,
     types: Rc<crate::meta::Types>,
@@ -485,6 +487,8 @@ struct Globals<'m> {
     /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
     generics: Map<usize, Rc<crate::fails::Generic>>,
 }
+
+type PendingCode<'m> = (usize, Name, Name, &'m FnDef, Option<[u8; 32]>);
 
 fn const_value(c: &ConstVal) -> Option<Value> {
     Some(match c {
@@ -504,7 +508,7 @@ fn const_value(c: &ConstVal) -> Option<Value> {
 }
 
 /// `scale[3]`: an instance differs from its siblings by value arguments the erased types hide.
-fn instance_key(path: &[String], args: &[TArg]) -> String {
+pub fn instance_key(path: &[String], args: &[TArg]) -> String {
     let args: Vec<String> = args
         .iter()
         .map(|a| match a {
@@ -551,14 +555,18 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 let id = g.codes.len();
                 g.codes.push(None);
-                if let ItemKind::Inst(i) = &item.kind {
-                    g.fns.insert(instance_key(&f.path, &i.args), id);
+                let name = f.path.join(".");
+                let declaring = if let ItemKind::Inst(i) = &item.kind {
+                    let key = instance_key(&f.path, &i.args);
+                    g.fns.insert(key.clone(), id);
                     // An instance beside its own function (4.6) does not take its name.
-                    g.fns.entry(f.path.join(".")).or_insert(id);
+                    g.fns.entry(name.clone()).or_insert(id);
+                    key
                 } else {
-                    g.fns.insert(f.path.join("."), id);
-                }
-                g.pending.push((id, f.path.join("."), f, ih));
+                    g.fns.insert(name.clone(), id);
+                    name.clone()
+                };
+                g.pending.push((id, name, declaring, f, ih));
             }
             ItemKind::Impl(i) => {
                 let ty = yan_core::type_text(&i.for_ty);
@@ -567,7 +575,7 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
                     g.codes.push(None);
                     let name = format!("{ty}.{}", f.path.join("."));
                     g.methods.insert(name.clone(), id);
-                    g.pending.push((id, name, f, ih));
+                    g.pending.push((id, name.clone(), name, f, ih));
                 }
             }
             ItemKind::Sum(s) => {
@@ -631,9 +639,9 @@ pub(crate) fn compile_for(m: &Module, written: &Module, entry: Option<&str>) -> 
     }
     // A later item of the same name replaces an earlier one; compile only the live ones.
     let live: HashSet<usize> = g.fns.values().chain(g.methods.values()).copied().collect();
-    for (id, name, f, ih) in std::mem::take(&mut g.pending) {
+    for (id, name, declaring, f, ih) in std::mem::take(&mut g.pending) {
         if live.contains(&id) {
-            let code = FnC::item(&mut g, id, name, f, ih);
+            let code = FnC::item(&mut g, id, name, declaring, f, ih);
             g.codes[id] = Some(code);
         }
     }
@@ -917,6 +925,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         g: &'g mut Globals<'m>,
         id: usize,
         name: Name,
+        declaring: Name,
         f: &FnDef,
         item: Option<[u8; 32]>,
     ) -> Code {
@@ -928,6 +937,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         let mut c = FnC::new(g, &f.params, &hidden, f.body.as_ref(), &[]);
         c.fail = f.fail.clone();
         c.ret = Some(f.ret.clone());
+        c.code.declaring_item = declaring;
         c.code.name = name;
         c.code.decl = f.name_span;
         c.at = f.name_span;
@@ -1115,6 +1125,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             c.tys.entry(n).or_insert(t);
         }
         c.code.name = format!("closure in {}", self.code.name);
+        c.code.declaring_item = self.code.declaring_item.clone();
         c.code.decl = self.at;
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();

@@ -249,3 +249,168 @@ pub main() uses io =\n  io.print(str(large(traits.mk(5))))\n";
         ["traits.Big for traits.Q", "traits.Size for traits.Q"]
     );
 }
+
+#[test]
+fn imported_protocol_endpoints_keep_the_protocols_home() {
+    let main = "def f(p: peer.P) -> None: ...\n";
+    let peer = parse("pkg type P = session.protocol(\"a -> b: Send()\")\n");
+    let load = |n: &str| (n == "peer").then(|| peer.clone());
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main".into(), "peer".into()].to_vec(),
+        ffi: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let mut linked = parse(main);
+    let mut links = package::link(&mut linked, &env)
+        .map_err(|e| e.what)
+        .unwrap();
+    let (_, _, _) = elaborate_linked(
+        "main.yag",
+        main,
+        linked,
+        Options::default(),
+        None,
+        &mut links,
+    )
+    .unwrap_or_else(|e| panic!("{}", e.what));
+    let alias = &links.homes["peer.P"];
+    let endpoint = &links.homes["peer.P_a_0"];
+    assert_eq!(endpoint.home, alias.home);
+    assert_eq!(endpoint.vis, j::Vis::Pkg);
+    assert!(!package::visible(
+        j::Vis::Private,
+        &endpoint.home,
+        &package::Home::default()
+    ));
+}
+
+#[test]
+fn imported_template_errors_reach_the_call_site() {
+    let main = "\n\nf() -> int = origin.pick[0]()\n";
+    let origin = "pub pick[n: Nat]() -> int =\n  #if n == 0\n    return \"zero\"\n  n\n";
+    let load = |n: &str| (n == "origin").then(|| parse_yn(origin));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main".into(), "origin".into()].to_vec(),
+        ffi: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let (core, _, ds) = elaborate_pkg(
+        "main.yn",
+        main,
+        &parse_yn(main),
+        Options::default(),
+        None,
+        Some(&env),
+    )
+    .unwrap_or_else(|e| panic!("{}", e.what));
+    let d = ds
+        .iter()
+        .find(|d| d.code == "E272")
+        .unwrap_or_else(|| panic!("{ds:?}"));
+    assert_eq!(d.span.line, 3, "{d:?}");
+    assert!(
+        d.notes.iter().any(|n| n.contains("origin.pick:3:")),
+        "{d:?}"
+    );
+    assert!(
+        !yan_core::print(&core).contains("fn origin.pick__0"),
+        "{core:?}"
+    );
+}
+
+#[test]
+fn reflection_does_not_assign_unknown_generated_callers_to_the_current_module() {
+    let homes = package::Homes::from([
+        ("record".into(), package::Declared::default()),
+        ("written".into(), package::Declared::default()),
+    ]);
+    let access = package::reflects(&homes, &|_| false, &|_| false);
+    assert!(access("written", "record", None, j::Vis::Private));
+    assert!(!access(
+        "__unknown_generated",
+        "record",
+        None,
+        j::Vis::Private
+    ));
+    assert!(!access(
+        "written",
+        "record",
+        Some("__unknown_generated"),
+        j::Vis::Private
+    ));
+}
+
+#[test]
+fn explicit_codecs_do_not_grant_access_to_private_record_fields() {
+    let record = "pub class Row:\n    hidden: int\n";
+    let load = |n: &str| (n == "data").then(|| parse(record));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main".into(), "data".into()].to_vec(),
+        ffi: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    for (result, codec, schema) in [
+        (
+            "data.Row",
+            "json.parse[data.Row](\"{}\", SCHEMA)",
+            r#"{"root":{"named":"data.Row"},"defs":{"data.Row":{"rec":[{"n":"hidden","t":"int"}]}}}"#,
+        ),
+        (
+            "list[data.Row]",
+            "csv.parse[data.Row](\"\", \",\", SCHEMA)",
+            r#"{"root":"data.Row","def":{"rec":[{"n":"hidden","t":"int"}]}}"#,
+        ),
+        (
+            "data.Row",
+            "cli.parse_args([], SCHEMA)",
+            r#"{"name":"data.Row"}"#,
+        ),
+    ] {
+        let codec = codec.replace("SCHEMA", &format!("{schema:?}"));
+        let main = format!("def f() -> {result}:\n    return {codec}\n");
+        let (_, _, ds) = elaborate_pkg(
+            "main.yag",
+            &main,
+            &parse(&main),
+            Options::default(),
+            None,
+            Some(&env),
+        )
+        .unwrap_or_else(|e| panic!("{}", e.what));
+        assert!(ds.iter().any(|d| d.code == "E290"), "{codec}: {ds:?}");
+    }
+}
+
+#[test]
+fn a_synthetic_converter_keeps_the_implementation_modules_home() {
+    let main = "id(x: origin.Target) -> origin.Target = x\n";
+    let origin = "pub type Source = { n: int }\n\npub type Target = { n: int }\n\nimpl From[Source] for Target\n  convert(e: Source) -> Target = Target(n: e.n)\n";
+    let load = |n: &str| (n == "origin").then(|| parse_yn(origin));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main".into(), "origin".into()].to_vec(),
+        ffi: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let mut m = parse_yn(main);
+    let mut links = package::link(&mut m, &env).map_err(|e| e.what).unwrap();
+    let (core, _, d) = elaborate_linked("main.yn", main, m, Options::default(), None, &mut links)
+        .unwrap_or_else(|e| panic!("{}", e.what));
+    let def = core
+        .items
+        .iter()
+        .find_map(|it| match &it.kind {
+            y::ItemKind::Fn(f) if f.path.join(".").contains("__from_") => Some(f),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{d:?}"));
+    let home = &links.homes[&def.path.join(".")].home;
+    assert_eq!(home.module, "origin");
+}

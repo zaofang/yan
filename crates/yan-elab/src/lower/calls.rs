@@ -147,14 +147,14 @@ impl Lower<'_, '_, '_> {
 
     /// The instance of template `n` for stage-0 argument `v`, lowered on first use (10.4).
     /// Its errors are E272, noted with the instantiation site.
-    pub(super) fn instance(&mut self, n: &str, v: Sv, at: Span) -> R<(String, Sig)> {
+    pub(super) fn instance(&mut self, n: &str, v: Sv, at: Span) -> R<Option<(String, Sig)>> {
         let shown = match v {
             Sv::Int(i) => i.to_string(),
             Sv::Bool(b) => b.to_string(),
         };
         let name = format!("{n}__{}", shown.replace('-', "m"));
         if let Some(s) = self.g.instances.borrow().get(&name) {
-            return Ok((name, s.clone()));
+            return Ok(Some((name, s.clone())));
         }
         let (def, param) = self.g.templates[n].clone();
         let mut f = def.clone();
@@ -164,6 +164,9 @@ impl Lower<'_, '_, '_> {
             Sv::Int(i) if i >= 0 => Some((param.clone(), i.to_string())),
             _ => None,
         });
+        if let Some(owner) = self.cx.links.homes.get(n).cloned() {
+            self.cx.links.homes.insert(name.clone(), owner);
+        }
         let sig = crate::sig(self.g, &f, self.cx);
         let sig = match sig {
             Ok(s) => s,
@@ -179,7 +182,6 @@ impl Lower<'_, '_, '_> {
         let start = self.cx.diags.len();
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx);
         self.g.nat_binding.replace(prev);
-        let fd = fd?;
         let site = yan_diag::message(
             "calls.instantiated",
             &[
@@ -189,21 +191,39 @@ impl Lower<'_, '_, '_> {
                 ("col", &at.col.to_string()),
             ],
         );
+        let quote = self.cx.text(at).to_owned();
+        let mut invalid = false;
         for d in &mut self.cx.diags[start..] {
-            if d.severity == yan_diag::Severity::Error
-                && !matches!(d.code.as_str(), "E270" | "E264")
-            {
-                d.code = "E272".into();
+            if d.severity == yan_diag::Severity::Error {
+                invalid = true;
+                if d.span.is_pulled() && !at.is_pulled() {
+                    let original = d.span.line - crate::package::PULLED;
+                    d.notes
+                        .push(format!("{n}:{}:{}: {}", original, d.span.col, d.code));
+                    d.span = at;
+                    d.quote.clone_from(&quote);
+                    d.fixes.clear();
+                }
+                if !matches!(d.code.as_str(), "E270" | "E264") {
+                    d.code = "E272".into();
+                }
             }
             d.item = n.to_owned();
             d.notes.push(site.clone());
+        }
+        if invalid || fd.is_err() {
+            self.g.instances.borrow_mut().remove(&name);
+        }
+        let fd = fd.map_err(|u| u.at(at))?;
+        if invalid {
+            return Ok(None);
         }
         self.g.generated.borrow_mut().push(y::Item {
             attrs: Vec::new(),
             kind: y::ItemKind::Fn(fd),
             span: f.name_span,
         });
-        Ok((name, sig))
+        Ok(Some((name, sig)))
     }
 
     /// A call of a C variadic: the arguments past the declared ones get the default argument
@@ -216,6 +236,22 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let n = sig.params.len().min(args.len());
+        if sig
+            .caps
+            .iter()
+            .any(|c| self.cap_for(&sig.cap_trait(c), c).is_none())
+        {
+            // Diagnose a known unpromoted argument before checking whether the call
+            // can be emitted at all.
+            for a in &args[n..] {
+                if let j::ArgKind::Expr(e) = &a.kind
+                    && let Some(t) = self.probe(e)
+                    && self.variadic_promotion(&t, e.span)
+                {
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                }
+            }
+        }
         let (rhs, t, fail) = self.call_sig(name, sig, None, &args[..n], at)?;
         let Rhs::Call(mut c) = rhs else {
             return Ok((rhs, t, fail));
@@ -225,27 +261,24 @@ impl Lower<'_, '_, '_> {
                 return unsupported(yan_diag::message("E017.arguments_c_variadic", &[]));
             };
             let (v, vt) = self.atom(e, None)?;
-            if matches!(
-                vt,
-                Ty::Fixed("f32" | "i8" | "i16" | "u8" | "u16") | Ty::Bool
-            ) {
-                let to = if vt == Ty::Fixed("f32") {
-                    "f64"
-                } else {
-                    "c_int"
-                };
-                self.err(
-                    "E905",
-                    e.span,
-                    yan_diag::message(
-                        "E905",
-                        &[("vt", &self.ty_text(&vt).to_string()), ("to", to)],
-                    ),
-                );
-            }
+            self.variadic_promotion(&vt, e.span);
             c.args.push(let_arg(v));
         }
         Ok((Rhs::Call(c), t, fail))
+    }
+
+    fn variadic_promotion(&mut self, ty: &Ty, at: Span) -> bool {
+        let to = match ty {
+            Ty::Fixed("f32") => "f64",
+            Ty::Fixed("i8" | "i16" | "u8" | "u16") | Ty::Bool => "c_int",
+            _ => return false,
+        };
+        self.err(
+            "E905",
+            at,
+            yan_diag::message("E905", &[("vt", &self.ty_text(ty).to_string()), ("to", to)]),
+        );
+        true
     }
 
     /// `asm(...)` (12.9): operands are scalars or `Vec` (E910) in registers of the target (E911).
@@ -320,22 +353,22 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The caller's binding of capability trait `t`, which the callee binds as `callee`.
-    pub(super) fn cap_for(&self, t: &str, callee: &str) -> String {
-        if self.handlers.iter().any(|h| h == callee)
-            || self
-                .sig
-                .caps
-                .iter()
-                .any(|c| c == callee && self.sig.cap_trait(c) == t)
-        {
-            return callee.to_owned();
-        }
-        self.sig
-            .caps
+    fn cap_for(&self, t: &str, callee: &str) -> Option<String> {
+        let matches = |c: &String| self.sig.cap_trait(c) == t;
+        self.handlers
             .iter()
-            .find(|c| self.sig.cap_trait(c) == t)
+            .rev()
+            .chain(&self.sig.caps)
+            .filter(|c| matches(c))
+            .find(|c| c.as_str() == callee)
+            .or_else(|| {
+                self.handlers
+                    .iter()
+                    .rev()
+                    .chain(&self.sig.caps)
+                    .find(|c| matches(c))
+            })
             .cloned()
-            .unwrap_or_else(|| callee.to_owned())
     }
 
     /// A call of `path` with signature `sig`. A generic callee's type arguments are inferred
@@ -356,11 +389,25 @@ impl Lower<'_, '_, '_> {
             };
             self.err("E903", at, yan_diag::message(key, &[("path", path)]));
         }
-        let mut out: Vec<Arg> = sig
-            .caps
-            .iter()
-            .map(|c| Arg::Cap(self.cap_for(&sig.cap_trait(c), c), at))
-            .collect();
+        let mut out = Vec::new();
+        for c in &sig.caps {
+            let Some(binding) = self.cap_for(&sig.cap_trait(c), c) else {
+                if !self.g.stage0_fn(&self.item) || !self.cx.diags.iter().any(|d| d.code == "E268")
+                {
+                    self.err(
+                        "E301",
+                        at,
+                        yan_diag::message("E301.capability_scope", &[("n", c)]),
+                    );
+                }
+                return Ok((
+                    Rhs::Atom(Atom::Lit(Literal::Unit, at)),
+                    Ty::Err,
+                    sig.fail.as_ref().map(|_| Ty::Err),
+                ));
+            };
+            out.push(Arg::Cap(binding, at));
+        }
         let want = self.want_ret.take().filter(|(_, sp)| *sp == at);
         let outer = mem::take(&mut self.arg_tys);
         // Arguments for ghost parameters are erased with them.

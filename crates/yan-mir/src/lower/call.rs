@@ -10,15 +10,15 @@ pub(super) struct ClosureCall {
 }
 
 impl<'a, 'm> Fn<'a, 'm> {
-    /// The `fs` handler a call is made through; an unbound one is the ambient real file system (0).
-    fn fs_handler(&self, c: &y::Call) -> Operand {
-        match c.args.iter().find_map(|a| match a {
-            y::Arg::Cap(n, _) => self.names.get(n),
-            y::Arg::Value(..) => None,
-        }) {
-            Some(v) => Self::ops(v)[0].clone(),
-            None => Operand::Int(0),
+    /// The filesystem ABI takes the handle of the active Fs binding.
+    pub(super) fn fs_handler(&self, c: &y::Call) -> R<Operand> {
+        if let Some(y::Arg::Cap(n, _)) = c.args.first()
+            && let Some(v) = self.names.get(n)
+            && v.handler == Some("Fs")
+        {
+            return Ok(Self::ops(v)[0].clone());
         }
+        unsupported("a filesystem operation without an active Fs handler")
     }
 
     pub(super) fn closure_call(&mut self, c: &y::Call) -> R<Option<ClosureCall>> {
@@ -27,6 +27,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(Var {
                 shape: Shape::Fn(ps, ret),
                 locals,
+                ..
             }),
         ) = (
             c.path.as_slice(),
@@ -473,7 +474,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 } else {
                     self.scalar1(path)?
                 };
-                let h = self.fs_handler(c);
+                let h = self.fs_handler(c)?;
                 let p = self.rt(f, Ty::Ptr, vec![h, path.clone()]);
                 let failed = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (e, o) = self.branch(failed);
@@ -502,7 +503,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, h);
             }
             (id::STD_FS_ONLY, [(c1, read), (c2, write)]) => {
-                let h = self.fs_handler(c);
+                let h = self.fs_handler(c)?;
                 let ((r, sr), (w, sw)) = (self.atom_any(read)?, self.atom_any(write)?);
                 let derived = self.rt(RtFn::FsOnly, I64, vec![h, r[0].clone()]);
                 if matches!(c1, y::Conv::Sink) {
@@ -514,7 +515,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, derived);
             }
             (id::STD_FS_SUB, [(conv, dir)]) => {
-                let h = self.fs_handler(c);
+                let h = self.fs_handler(c)?;
                 let (d, s) = self.atom_any(dir)?;
                 let derived = self.rt(RtFn::FsSub, I64, vec![h, d[0].clone()]);
                 if matches!(conv, y::Conv::Sink) {
