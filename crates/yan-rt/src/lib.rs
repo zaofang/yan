@@ -73,6 +73,7 @@ pub mod pool;
 #[allow(unsafe_code)]
 pub mod pq;
 pub mod rand;
+pub mod record_text;
 pub mod regex;
 #[allow(unsafe_code)]
 pub mod regexabi;

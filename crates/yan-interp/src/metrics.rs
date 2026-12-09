@@ -2,6 +2,7 @@
 
 use std::io::Write as _;
 
+use yan_rt::record_text::metric_line;
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
@@ -35,7 +36,7 @@ fn record(it: &mut Interp, h: &Value, kind: &str, name: &str, value: String) -> 
     if sink == DISCARD {
         return Ok(Value::Unit);
     }
-    let line = format!("metric={kind} name={name} value={value}");
+    let line = metric_line(kind, name, &value);
     let done = if sink == STDOUT {
         writeln!(it.out, "{line}")
     } else {
