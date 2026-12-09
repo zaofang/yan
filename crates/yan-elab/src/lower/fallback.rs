@@ -54,7 +54,7 @@ impl Lower<'_, '_, '_> {
                 l.declare(n, t.clone());
             }
             // Its views are checked here, where its parameters have their types.
-            let units = l.lambda_loans(body);
+            let units = l.lambda_loans(body, names);
             let (a, t) = l.atom(body, ret.as_ref())?;
             l.report_loans(units);
             l.typed_lambdas.insert(body.span);

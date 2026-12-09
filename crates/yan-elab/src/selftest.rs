@@ -2055,6 +2055,37 @@ fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
 }
 
 #[test]
+fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
+    // `a` views the outer list `xs`; the parameter `xs` is another value, so passing both
+    // writes nothing `a` reads (4.5, 4.6).
+    let src = |p: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+             def f(ys: MutView[int]) -> int:\n    xs = [1, 2, 3]\n    a = tail(&xs)\n\
+             \x20   cb: Callable[[MutView[int]], int] = lambda {p}: both(a, {p})\n\
+             \x20   return cb(ys)\n"
+        )
+    };
+    for p in ["xs", "q"] {
+        assert!(view_codes(&src(p)).is_empty(), "{:?}", view_codes(&src(p)));
+    }
+}
+
+#[test]
+fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
+    // The new `out` is read, not the narrowed old one (4.6).
+    let src = "def f(p: int | None) -> int:\n    out = p\n    if out is not None:\n\
+               \x20       out: int = 5\n        return out\n    return 0\n\n\
+               pub def main() uses io:\n    io.print(str(f(1)))\n";
+    assert_eq!(run(src), "5\n");
+    // Nor does the new binding lend at the old narrowed view type.
+    let src = "def f(p: View[int] | None) -> None:\n    out = p\n    if out is not None:\n\
+               \x20       xs = [1]\n        out: list[list[int]] = [xs]\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+}
+
+#[test]
 fn an_optional_slice_bound_proves_no_split() {
     // `m[:k]` and `m[k:]` with `k: int | None` both cover all of `m` when `k` is `None`, so
     // equal names prove a split only for a bound that is an integer (4.3, 4.5).

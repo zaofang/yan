@@ -28,6 +28,10 @@ fn part_source(at: Span, k: usize) -> String {
     format!("{PART}{}:{}:{k}", at.line, at.col)
 }
 
+/// The mark that starts an outer binding a lambda parameter of the same name hides: a capture's
+/// view of it is of another value than the parameter (4.6).
+const SHADOWED: char = '\u{3}';
+
 /// The value and index of the part that the source `s` marks, if it marks one.
 fn part_of(s: &str) -> Option<(&str, &str)> {
     s.strip_prefix(PART)?.rsplit_once(':')
@@ -802,8 +806,20 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The views a lambda's body makes or reads, found with its parameters declared.
-    pub(super) fn lambda_loans(&self, body: &j::Expr) -> Vec<Unit> {
-        self.units(vec![(body, Use::Read)])
+    /// The views of a lambda's body, where its parameters `params` are declared: each is a
+    /// binding of its own, so what a capture's view lends from an outer binding it hides is
+    /// another source, and nothing the outer binding held is the parameter's.
+    pub(super) fn lambda_loans(&mut self, body: &j::Expr, params: &[String]) -> Vec<Unit> {
+        let outer = self.borrows.clone();
+        self.borrows.retain(|n, _| !params.contains(n));
+        for s in self.borrows.values_mut().flatten() {
+            if params.contains(s) {
+                s.insert(0, SHADOWED);
+            }
+        }
+        let units = self.units(vec![(body, Use::Read)]);
+        self.borrows = outer;
+        units
     }
 
     fn units(&self, roots: Vec<(&j::Expr, Use)>) -> Vec<Unit> {
