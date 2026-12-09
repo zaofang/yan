@@ -4,6 +4,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use yan_rt::beneath::ArtifactKind;
+
+use crate::artifact;
 use crate::deps::Failure;
 use crate::lock::fail;
 use crate::registry::Registries;
@@ -73,22 +76,29 @@ pub fn approve(root: &Path, spec: &str) -> Result<String, Failure> {
     ))
 }
 
-fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool, Failure> {
-    if std::fs::read(path).is_ok_and(|old| old == bytes) {
+fn write_if_changed(root: &Path, path: &Path, bytes: &[u8]) -> Result<bool, Failure> {
+    if artifact::read(root, path).map_err(Failure::Msg)?.as_deref() == Some(bytes) {
         return Ok(false);
     }
-    let io = |e: std::io::Error| Failure::Msg(format!("{}: {e}", path.display()));
-    std::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).map_err(io)?;
-    std::fs::write(path, bytes).map_err(io)?;
+    artifact::write_bytes(root, path, bytes).map_err(Failure::Msg)?;
     Ok(true)
 }
 
 /// Remove the files of `dir` whose stem is not in `keep`.
-fn prune(dir: &Path, keep: &HashSet<String>, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-        if !keep.contains(stem) && std::fs::remove_file(&path).is_ok() {
+fn prune(
+    root: &Path,
+    dir: &Path,
+    keep: &HashSet<String>,
+    out: &mut Vec<String>,
+) -> Result<(), Failure> {
+    for (name, kind) in artifact::list(root, dir).map_err(Failure::Msg)? {
+        let stem = Path::new(&name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if kind == ArtifactKind::File && !keep.contains(stem) {
+            let path = dir.join(name);
+            artifact::remove(root, &path, false).map_err(Failure::Msg)?;
             out.push(format!(
                 "removed {}",
                 path.strip_prefix(dir.parent().unwrap_or(dir))
@@ -97,6 +107,7 @@ fn prune(dir: &Path, keep: &HashSet<String>, out: &mut Vec<String>) {
             ));
         }
     }
+    Ok(())
 }
 
 /// `yan vendor`: `vendor/archives/<sha256>.zip` and `vendor/bundles/<sha256>.json` for everything
@@ -157,6 +168,7 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
         };
         archives.insert(hex.to_owned());
         if write_if_changed(
+            root,
             &root.join("vendor/archives").join(format!("{hex}.zip")),
             &bytes,
         )? {
@@ -183,15 +195,52 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
             };
             bundles.insert(b.to_owned());
             write_if_changed(
+                root,
                 &root.join("vendor/bundles").join(format!("{b}.json")),
                 &body,
             )?;
         }
     }
-    prune(&root.join("vendor/archives"), &archives, &mut out);
-    prune(&root.join("vendor/bundles"), &bundles, &mut out);
+    prune(root, &root.join("vendor/archives"), &archives, &mut out)?;
+    prune(root, &root.join("vendor/bundles"), &bundles, &mut out)?;
     if out.is_empty() {
         out.push("vendor is up to date".into());
     }
     Ok(out)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn vendor_writes_and_pruning_refuse_symlinked_directories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(root.join("vendor")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(root.join("yan.lock"), "").unwrap();
+        let archive = outside.join("unused.zip");
+        fs::write(&archive, b"keep").unwrap();
+
+        let dir = root.join("vendor/archives");
+        symlink(&outside, &dir).unwrap();
+        assert!(vendor(&root).is_err());
+        assert!(write_if_changed(&root, &dir.join("unused.zip"), b"keep").is_err());
+        assert_eq!(fs::read(&archive).unwrap(), b"keep");
+        fs::remove_file(&dir).unwrap();
+        fs::create_dir(&dir).unwrap();
+
+        let stale = dir.join("unused.zip");
+        fs::write(&stale, b"stale").unwrap();
+        assert!(
+            vendor(&root)
+                .unwrap()
+                .iter()
+                .any(|s| s == "removed archives/unused.zip")
+        );
+        assert!(!stale.exists());
+    }
 }
