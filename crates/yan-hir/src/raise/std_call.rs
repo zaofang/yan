@@ -244,3 +244,13 @@ impl<'a> Fold<'a> {
         Ok(out)
     }
 }
+
+/// Prefer raw spelling for regex escapes; the final printer checks its delimiter.
+pub(super) fn raw_if_backslash(x: &mut Expr) {
+    if let ExprKind::Lit(Lit::Str { prefix, value }) = &mut x.kind
+        && prefix.is_empty()
+        && value.contains('\\')
+    {
+        *prefix = "r".into();
+    }
+}
