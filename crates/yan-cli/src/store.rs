@@ -3,13 +3,17 @@
 //! the user store, searched in that order.
 
 use std::collections::HashSet;
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 use yan_diag::Diagnostic;
 
 use crate::lock::fail;
+
+const ARCHIVE_BYTES: u64 = 64 << 20;
+const MEMBER_BYTES: u64 = 64 << 20;
+const EXPANDED_BYTES: u64 = 256 << 20;
 
 /// The store directories in lookup order.
 pub fn roots(root: &Path, configured: Option<&str>) -> Vec<PathBuf> {
@@ -45,9 +49,23 @@ pub fn find(
 ) -> Result<Option<(PathBuf, Vec<u8>)>, Box<Diagnostic>> {
     let want = hex(digest);
     for r in roots {
-        let path = r.join("archives").join(format!("{want}.zip"));
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
+        let rel = Path::new("archives").join(format!("{want}.zip"));
+        let path = r.join(&rel);
+        let bytes = match yan_rt::beneath::read_regular(r, &rel, ARCHIVE_BYTES) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(fail(
+                    "E020",
+                    yan_diag::message(
+                        "E020.store_io",
+                        &[
+                            ("store", &r.display().to_string()),
+                            ("error", &format!("{}: {e}", path.display())),
+                        ],
+                    ),
+                ));
+            }
         };
         if sha256(&bytes) != want {
             return Err(fail(
@@ -70,6 +88,16 @@ fn e022(message: String) -> Box<Diagnostic> {
 /// Unpack `bytes` into `<store>/src/<digest>`, through a temporary directory and a rename.
 /// Rejects links, absolute and `..` paths and duplicate paths (E022).
 pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<Diagnostic>> {
+    unpack_with_limits(store, digest, bytes, MEMBER_BYTES, EXPANDED_BYTES)
+}
+
+fn unpack_with_limits(
+    store: &Path,
+    digest: &str,
+    bytes: &[u8],
+    member: u64,
+    total: u64,
+) -> Result<PathBuf, Box<Diagnostic>> {
     let dest = store.join("src").join(hex(digest));
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| {
         e022(yan_diag::message(
@@ -87,7 +115,7 @@ pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<D
     // A tree unpacked earlier is used only while it still holds exactly the archive's files, so
     // an edited `src/<digest>` cannot stand in for the archive the digest names.
     if dest.is_dir() {
-        return if tree_matches(&mut zip, &dest) {
+        return if tree_matches(&mut zip, &dest, member, total)? {
             Ok(dest)
         } else {
             Err(fail(
@@ -119,10 +147,10 @@ pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<D
         )
     };
     std::fs::create_dir_all(&tmp).map_err(io)?;
-    let result = extract(&mut zip, &tmp).and_then(|()| {
+    let result = extract(&mut zip, &tmp, member, total).and_then(|()| {
         match std::fs::rename(&tmp, &dest) {
             // A concurrent unpack of the same digest produced identical content.
-            Err(_) if dest.is_dir() => Ok(()),
+            Err(_) if dest.is_dir() => std::fs::remove_dir_all(&tmp).map_err(io),
             r => r.map_err(io),
         }
     });
@@ -133,37 +161,132 @@ pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<D
 }
 
 /// Whether `dir` holds exactly the files of the archive, byte for byte.
-fn tree_matches(zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, dir: &Path) -> bool {
-    fn files(dir: &Path, n: &mut usize) {
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                files(&p, n);
-            } else {
-                *n += 1;
+fn tree_matches(
+    zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>,
+    dir: &Path,
+    member: u64,
+    mut left: u64,
+) -> Result<bool, Box<Diagnostic>> {
+    fn count_files(dir: &Path, max: usize) -> io::Result<usize> {
+        let mut dirs = vec![dir.to_owned()];
+        let mut n = 0;
+        while let Some(dir) = dirs.pop() {
+            for e in std::fs::read_dir(dir)? {
+                let e = e?;
+                let ty = e.file_type()?;
+                if ty.is_dir() {
+                    dirs.push(e.path());
+                } else {
+                    n += 1;
+                    if !ty.is_file() || n > max {
+                        return Ok(max + 1);
+                    }
+                }
             }
         }
+        Ok(n)
     }
     let mut archived = 0;
+    let mut seen = HashSet::new();
     for i in 0..zip.len() {
-        let Ok(mut f) = zip.by_index(i) else {
-            return false;
-        };
+        let mut f = entry(zip, i)?;
+        let name = checked_name(&f, &mut seen)?;
         if f.is_dir() {
             continue;
         }
         archived += 1;
-        let name = String::from_utf8_lossy(f.name_raw()).into_owned();
-        let mut data = Vec::new();
-        if f.read_to_end(&mut data).is_err()
-            || std::fs::read(dir.join(&name)).ok().as_deref() != Some(&data[..])
-        {
-            return false;
+        let Ok(mut disk) = yan_rt::beneath::open_regular(dir, Path::new(&name)) else {
+            return Ok(false);
+        };
+        let mut equal = true;
+        let mut actual = [0; 8192];
+        stream(&mut f, &name, member, &mut left, |data| {
+            if equal {
+                equal = disk.read_exact(&mut actual[..data.len()]).is_ok()
+                    && data == &actual[..data.len()];
+            }
+            Ok(())
+        })?;
+        if !equal || !matches!(disk.read(&mut actual[..1]), Ok(0)) {
+            return Ok(false);
         }
     }
-    let mut on_disk = 0;
-    files(dir, &mut on_disk);
-    on_disk == archived
+    Ok(count_files(dir, archived).is_ok_and(|n| n == archived))
+}
+
+fn entry<'a, 'b>(
+    zip: &'a mut zip::ZipArchive<io::Cursor<&'b [u8]>>,
+    index: usize,
+) -> Result<zip::read::ZipFile<'a, io::Cursor<&'b [u8]>>, Box<Diagnostic>> {
+    zip.by_index(index).map_err(|e| {
+        e022(yan_diag::message(
+            "E022.entry",
+            &[("index", &index.to_string()), ("error", &e.to_string())],
+        ))
+    })
+}
+
+fn checked_name<R: Read>(
+    f: &zip::read::ZipFile<'_, R>,
+    seen: &mut HashSet<String>,
+) -> Result<String, Box<Diagnostic>> {
+    let name = String::from_utf8_lossy(f.name_raw()).into_owned();
+    if f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
+        return Err(e022(yan_diag::message("E022.link", &[("name", &name)])));
+    }
+    if name.starts_with('/')
+        || name.contains('\\')
+        || Path::new(&name)
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(e022(yan_diag::message("E022.path", &[("name", &name)])));
+    }
+    if !seen.insert(name.trim_end_matches('/').to_owned()) {
+        return Err(e022(yan_diag::message("E022.twice", &[("name", &name)])));
+    }
+    Ok(name)
+}
+
+fn entry_io(name: &str, error: &io::Error) -> Box<Diagnostic> {
+    e022(yan_diag::message(
+        "E022.entry_io",
+        &[("name", name), ("error", &error.to_string())],
+    ))
+}
+
+fn stream<R: Read>(
+    f: &mut zip::read::ZipFile<'_, R>,
+    name: &str,
+    member: u64,
+    left: &mut u64,
+    mut output: impl FnMut(&[u8]) -> io::Result<()>,
+) -> Result<(), Box<Diagnostic>> {
+    let limit = member.min(*left);
+    let too_large = || {
+        entry_io(
+            name,
+            &io::Error::other(format!("expanded entry exceeds {limit} bytes")),
+        )
+    };
+    if f.size() > limit {
+        return Err(too_large());
+    }
+    let mut count = 0;
+    let mut buf = [0; 8192];
+    loop {
+        let ask = (limit - count + 1).min(buf.len() as u64) as usize;
+        let n = f.read(&mut buf[..ask]).map_err(|e| entry_io(name, &e))?;
+        if n == 0 {
+            *left -= count;
+            return Ok(());
+        }
+        count += n as u64;
+        if count > limit {
+            return Err(too_large());
+        }
+        output(&buf[..n]).map_err(|e| entry_io(name, &e))?;
+    }
 }
 
 /// The entry count in the end-of-central-directory record (`None` for zip64 or no record).
@@ -176,41 +299,17 @@ fn declared_entries(bytes: &[u8]) -> Option<usize> {
 }
 
 fn extract(
-    zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>,
+    zip: &mut zip::ZipArchive<io::Cursor<&[u8]>>,
     into: &Path,
+    member: u64,
+    mut left: u64,
 ) -> Result<(), Box<Diagnostic>> {
     let mut seen = HashSet::new();
     for i in 0..zip.len() {
-        let mut f = zip.by_index(i).map_err(|e| {
-            e022(yan_diag::message(
-                "E022.entry",
-                &[("index", &i.to_string()), ("error", &e.to_string())],
-            ))
-        })?;
-        let name = String::from_utf8_lossy(f.name_raw()).into_owned();
-        let link = f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000);
-        let path = Path::new(&name);
-        let unsafe_path = name.starts_with('/')
-            || name.contains('\\')
-            || path
-                .components()
-                .any(|c| !matches!(c, std::path::Component::Normal(_)));
-        if link {
-            return Err(e022(yan_diag::message("E022.link", &[("name", &name)])));
-        }
-        if unsafe_path {
-            return Err(e022(yan_diag::message("E022.path", &[("name", &name)])));
-        }
-        if !seen.insert(name.trim_end_matches('/').to_owned()) {
-            return Err(e022(yan_diag::message("E022.twice", &[("name", &name)])));
-        }
-        let out = into.join(path);
-        let io = |e: std::io::Error| {
-            e022(yan_diag::message(
-                "E022.entry_io",
-                &[("name", &name.to_string()), ("error", &e.to_string())],
-            ))
-        };
+        let mut f = entry(zip, i)?;
+        let name = checked_name(&f, &mut seen)?;
+        let out = into.join(&name);
+        let io = |e| entry_io(&name, &e);
         if f.is_dir() {
             std::fs::create_dir_all(&out).map_err(io)?;
             continue;
@@ -218,9 +317,10 @@ fn extract(
         if let Some(parent) = out.parent() {
             std::fs::create_dir_all(parent).map_err(io)?;
         }
-        let mut data = Vec::new();
-        f.read_to_end(&mut data).map_err(io)?;
-        std::fs::write(&out, data).map_err(io)?;
+        let mut file = std::fs::File::create(&out).map_err(io)?;
+        stream(&mut f, &name, member, &mut left, |data| {
+            file.write_all(data)
+        })?;
     }
     Ok(())
 }
@@ -261,6 +361,51 @@ pub(crate) mod tests {
         std::fs::create_dir_all(store.join("archives")).unwrap();
         std::fs::write(store.join("archives").join(format!("{d}.zip")), bytes).unwrap();
         format!("sha256:{d}")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cached_archive_requires_a_regular_file_and_bounds_reads() {
+        let root = tempfile::tempdir().unwrap();
+        let store = root.path().to_owned();
+        let bytes = zip_of(&[("a", b"b")]);
+        let digest = put(&store, &bytes);
+        let path = store.join("archives").join(format!("{}.zip", hex(&digest)));
+        let sibling = store.join("other.zip");
+        std::fs::rename(&path, &sibling).unwrap();
+        std::os::unix::fs::symlink(&sibling, &path).unwrap();
+        assert_eq!(
+            find(std::slice::from_ref(&store), &digest)
+                .unwrap_err()
+                .code,
+            "E020"
+        );
+        std::fs::remove_file(&path).unwrap();
+        std::fs::rename(sibling, &path).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(ARCHIVE_BYTES + 1)
+            .unwrap();
+        assert_eq!(find(&[store], &digest).unwrap_err().code, "E020");
+    }
+
+    #[test]
+    fn applies_expansion_limits_to_new_and_existing_trees() {
+        let root = tempfile::tempdir().unwrap();
+        let bytes = zip_of(&[("a", b"abc"), ("b", b"def")]);
+        let digest = sha256(&bytes);
+        let unpack =
+            |member, total| unpack_with_limits(root.path(), &digest, &bytes, member, total);
+        for (member, total) in [(2, 6), (3, 5)] {
+            assert_eq!(unpack(member, total).unwrap_err().code, "E022");
+            assert_eq!(root.path().join("src").read_dir().unwrap().count(), 0);
+        }
+        let path = unpack(3, 6).unwrap();
+        assert_eq!(std::fs::read(path.join("b")).unwrap(), b"def");
+        assert_eq!(unpack(2, 6).unwrap_err().code, "E022");
+        assert_eq!(unpack(3, 5).unwrap_err().code, "E022");
     }
 
     #[test]

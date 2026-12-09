@@ -144,6 +144,36 @@ mod unix {
         Ok((dir, leaf))
     }
 
+    pub fn list_regular_dir(root: &Path, path: &Path) -> io::Result<Vec<std::ffi::OsString>> {
+        use std::os::unix::ffi::OsStringExt;
+        let entries = (|| {
+            let (parent, name) = artifact_parent(root, path, false)?;
+            let dir = open_at(&parent, &name, libc::O_DIRECTORY | libc::O_NOFOLLOW)?;
+            super::names(dir)
+        })();
+        match entries {
+            Ok(names) => Ok(names
+                .into_iter()
+                .map(std::ffi::OsString::from_vec)
+                .collect()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn open_regular(root: &Path, path: &Path) -> io::Result<File> {
+        let (parent, name) = artifact_parent(root, path, false)?;
+        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK;
+        let file = File::from(open_at(&parent, &name, flags)?);
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular file",
+            ));
+        }
+        Ok(file)
+    }
+
     pub fn open_artifact(root: &Path, path: &Path, append: bool) -> io::Result<File> {
         let (parent, name) = artifact_parent(root, path, true)?;
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_NONBLOCK;
@@ -242,11 +272,18 @@ pub fn read_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Stri
         return Err(unix::denied());
     };
     let dir = unix::walk(base, dirs, trusted)?;
-    let fd = unix::step(&dir, file, libc::O_RDONLY, dirs.len() < trusted)?;
+    let fd = unix::step(
+        &dir,
+        file,
+        libc::O_RDONLY | libc::O_NONBLOCK,
+        dirs.len() < trusted,
+    )?;
+    let mut file = std::fs::File::from(fd);
+    if !file.metadata().map_err(unix::errno)?.is_file() {
+        return Err("expected a regular file".into());
+    }
     let mut text = String::new();
-    std::fs::File::from(fd)
-        .read_to_string(&mut text)
-        .map_err(unix::errno)?;
+    file.read_to_string(&mut text).map_err(unix::errno)?;
     Ok(text)
 }
 
@@ -425,6 +462,45 @@ pub fn list_artifacts(
 #[cfg(not(unix))]
 pub fn read_artifact(_: &Path, _: &Path) -> std::io::Result<Vec<u8>> {
     Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// Open a regular file without following symlinks below the selected root.
+#[cfg(unix)]
+pub use unix::open_regular;
+
+#[cfg(not(unix))]
+pub fn open_regular(_: &Path, _: &Path) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// List a seed directory without following symlinks below its root.
+#[cfg(unix)]
+pub use unix::list_regular_dir;
+
+#[cfg(not(unix))]
+pub fn list_regular_dir(_: &Path, _: &Path) -> std::io::Result<Vec<std::ffi::OsString>> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// Read no more than `limit` bytes, checking for growth on the opened descriptor.
+pub fn read_regular(root: &Path, path: &Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind, Read};
+    let too_large = || {
+        Error::new(
+            ErrorKind::InvalidData,
+            format!("file exceeds {limit} bytes"),
+        )
+    };
+    let file = open_regular(root, path)?;
+    if file.metadata()?.len() > limit {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(too_large());
+    }
+    Ok(bytes)
 }
 
 /// Opens a package artifact for replacement or append without following symlinks below `root`.
