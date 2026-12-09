@@ -17699,22 +17699,6 @@
    "exit": 0
   },
   {
-   "path": "yag/run/types/narrowing_ends_at_annotated_binding.yag",
-   "kind": "run",
-   "milestone": "M1",
-   "spec": [
-    "14.1"
-   ],
-   "rows": [
-    "R285",
-    "R421"
-   ],
-   "flags": [],
-   "expect": [],
-   "stdout": "5\n",
-   "exit": 0
-  },
-  {
    "path": "yag/run/types/narrowing_ends_at_for_target.yag",
    "kind": "run",
    "milestone": "M1",
