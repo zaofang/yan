@@ -419,6 +419,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let sig = &self.sig(self.me as FuncId);
                 let (ok, ret, fails) = (sig.ok.clone(), sig.ret.clone(), sig.fails);
                 let v = self.atom(a, &ok)?;
+                self.bind_out(&v, &ok);
                 let v = if fails {
                     Self::variant_value(&ret, "Ok", v)
                 } else {

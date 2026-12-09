@@ -73,6 +73,14 @@ impl Fn<'_, '_> {
         Ok(())
     }
 
+    /// Bind `out` to the returned value `v` at the return itself, as before the postconditions
+    /// moved ahead of the return's cleanup (`check_return_at`), so that the MIR of a function
+    /// without `ensures` is unchanged.
+    pub(super) fn bind_out(&mut self, v: &[Operand], ok: &Shape) {
+        let out = self.var(ok.clone());
+        self.copy_to(&out.locals.clone(), v.to_vec());
+    }
+
     /// Check every `ensures` with `out` bound to the returned value `v` of shape `ok`.
     fn check_ensures(&mut self, v: &[Operand], ok: &Shape) -> R<()> {
         let out = self.var(ok.clone());
