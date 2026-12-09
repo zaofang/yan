@@ -2036,6 +2036,13 @@ fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
         let src = format!("{fns}def f(m: MutView[int], k: int) -> int:\n{body}");
         assert!(view_codes(&src).contains(&"E402".to_owned()), "{src}");
     }
+    // A closure that captures a `var` parameter by reference can change it when called.
+    let src = format!(
+        "{fns}def f(m: MutView[int], var k: int) -> int:\n\
+         \x20   change: Callable[[], int] = lambda: reset(&k)\n\
+         \x20   return use_views(&m[:k], change(), &m[k:])\n"
+    );
+    assert!(view_codes(&src).contains(&"E402".to_owned()), "{src}");
     // The bound fixed over the statement still proves the split, and so does a literal one
     // beside a changed bound.
     let ok = format!(
@@ -2078,6 +2085,24 @@ fn an_optional_slice_bound_proves_no_split() {
         ["E402"],
         "{}",
         lam("int | None")
+    );
+    // A lambda left for its first call has the types of that call's arguments.
+    let pending = |k: &str| {
+        format!(
+            "{both}def f(m: MutView[int], k: {k}) -> int:\n\
+             \x20   split = lambda p, q: both(&p[:q], &p[q:])\n    return split(m, k)\n"
+        )
+    };
+    assert!(
+        view_codes(&pending("int")).is_empty(),
+        "{:?}",
+        view_codes(&pending("int"))
+    );
+    assert_eq!(
+        view_codes(&pending("int | None")),
+        ["E402"],
+        "{}",
+        pending("int | None")
     );
 }
 

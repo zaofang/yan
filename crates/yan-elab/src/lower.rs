@@ -147,6 +147,8 @@ struct Lower<'a, 'c, 's> {
     /// The bodies of the lambdas whose views were checked with their parameters declared, by
     /// span: the check of the enclosing statement leaves them out (E402, #3170).
     typed_lambdas: HashSet<Span>,
+    /// The `var` parameters a lambda of the body captures: a call may write them (4.6).
+    inout_captured: HashSet<String>,
     /// The name the current statement assigns, for W822.
     target: Option<String>,
     /// Inside an `unsafe` block (12.1).
@@ -867,6 +869,7 @@ fn function_body_with(
         fn_calls: Vec::new(),
         pending: HashMap::new(),
         typed_lambdas: HashSet::new(),
+        inout_captured: HashSet::new(),
         target: None,
         in_unsafe: false,
         blocking_seen: false,
@@ -898,6 +901,9 @@ fn function_body_with(
         open: HashMap::new(),
     };
     indexed_names(&body.stmts, &mut l.indexed);
+    let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
+    let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
+    borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
     l.infer_decreases(f, &body.stmts);
     for p in &sig.params {
         if let Ty::Coll("Atomic", ts) = &p.ty

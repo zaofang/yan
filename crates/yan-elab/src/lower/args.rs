@@ -115,7 +115,7 @@ impl Lower<'_, '_, '_> {
         // The sources of the `MutView` arguments, for E402, and the locals the arguments may
         // change, which no slice bound may name to prove two slices apart.
         let mut views: Vec<(String, Option<super::borrows::Cut>)> = Vec::new();
-        let mut written = super::borrows::written_names(args.iter().map(|a| match &a.kind {
+        let mut written = self.may_write(args.iter().map(|a| match &a.kind {
             j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => x,
         }));
         written.extend(super::borrows::args_written(args));

@@ -781,6 +781,26 @@ impl Lower<'_, '_, '_> {
         self.units(roots)
     }
 
+    /// The names `es` may write: what they lend with `&`, pass with `become` or bind, and, if
+    /// they call anything, each `var` parameter a lambda captures by reference (4.6).
+    pub(super) fn may_write<'e>(
+        &self,
+        es: impl IntoIterator<Item = &'e j::Expr>,
+    ) -> HashSet<String> {
+        let es: Vec<&j::Expr> = es.into_iter().collect();
+        let mut out = written_names(es.iter().copied());
+        if !self.inout_captured.is_empty() {
+            let mut calls = false;
+            for e in &es {
+                walk(e, &mut |x| calls |= matches!(x.kind, j::ExprKind::Call(..)));
+            }
+            if calls {
+                out.extend(self.inout_captured.iter().cloned());
+            }
+        }
+        out
+    }
+
     /// The views a lambda's body makes or reads, found with its parameters declared.
     pub(super) fn lambda_loans(&self, body: &j::Expr) -> Vec<Unit> {
         self.units(vec![(body, Use::Read)])
@@ -793,7 +813,7 @@ impl Lower<'_, '_, '_> {
             self.loans(e, u, &mut Vec::new(), &mut out, &mut units);
             units.push((None, out));
             // A bound the evaluation may change proves no split, here or in its lambdas.
-            let written = written_names([e]);
+            let written = self.may_write([e]);
             for l in units[from..].iter_mut().flat_map(|(_, u)| u) {
                 l.cut = l
                     .cut
@@ -809,7 +829,14 @@ impl Lower<'_, '_, '_> {
     /// one, unless a check of the call already reported there.
     pub(super) fn report_loans(&mut self, units: Vec<Unit>) {
         for (lambda, loans) in units {
-            if lambda.is_some_and(|b| self.typed_lambdas.contains(&b)) {
+            // A pending lambda is checked where its first call lowers it, with the types of
+            // that call's arguments; one never called is never made, so it makes no view.
+            let pending = |b: Span| {
+                self.pending
+                    .values()
+                    .any(|(_, v)| matches!(&v.kind, j::ExprKind::Lambda(_, x) if x.span == b))
+            };
+            if lambda.is_some_and(|b| self.typed_lambdas.contains(&b) || pending(b)) {
                 continue;
             }
             for (j, b) in loans.iter().enumerate() {
@@ -1236,6 +1263,33 @@ pub(super) fn written_names<'e>(es: impl IntoIterator<Item = &'e j::Expr>) -> Ha
         });
     }
     out
+}
+
+/// Adds to `out` each of `inout` that a lambda in `stmts` names, so captures by reference.
+pub(in crate::lower) fn inout_captures(
+    stmts: &[j::Stmt],
+    inout: &HashSet<String>,
+    out: &mut HashSet<String>,
+) {
+    for s in stmts {
+        for e in crate::lower::stmt_exprs(s) {
+            walk(e, &mut |x| {
+                if let j::ExprKind::Lambda(ps, body) = &x.kind {
+                    walk(body, &mut |y| {
+                        if let j::ExprKind::Name(n) = &y.kind
+                            && inout.contains(n)
+                            && !ps.contains(n)
+                        {
+                            out.insert(n.clone());
+                        }
+                    });
+                }
+            });
+        }
+        for b in crate::lower::sub_blocks(s) {
+            inout_captures(b, inout, out);
+        }
+    }
 }
 
 /// The roots of the arguments of `args` lent with `&` or passed with `become`.
