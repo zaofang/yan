@@ -19,11 +19,14 @@ const DEFAULT_AGE_DAYS: i64 = 7;
 const DAY_SECONDS: i64 = 86400;
 const METADATA_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_METADATA_REQUESTS: usize = 1024;
+// Budget the input bytes backing retained parsed records; all reads still have a body limit.
+const INFO_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default)]
 struct Metadata {
     deadline: Option<Instant>,
     requests: usize,
+    info_bytes: usize,
     info: HashMap<(String, String, String), Option<Info>>,
     lists: HashMap<(String, String), Option<Vec<String>>>,
 }
@@ -317,33 +320,47 @@ fn get(
     Err(refuse(yan_diag::message("E017.redirects", &[])))
 }
 
+/// Check both ends of a blocking filesystem read. This cannot interrupt a stalled syscall.
+fn read_directory_metadata<T>(
+    metadata: &RefCell<Metadata>,
+    read: impl FnOnce() -> Result<T, Box<Diagnostic>>,
+) -> Result<T, Box<Diagnostic>> {
+    metadata.borrow_mut().request()?;
+    let result = read();
+    metadata.borrow_mut().remaining()?;
+    result
+}
+
 impl Index {
     fn read(&self, name: &str, file: &str, limit: u64) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
         let metadata = (limit == LIST_LIMIT).then_some(self.metadata.as_ref());
         match &self.location {
             Location::Dir(dir) => {
-                if let Some(m) = metadata {
-                    m.borrow_mut().request()?;
-                }
                 let path = dir.join(name).join("@v").join(file);
-                let input = match std::fs::File::open(&path) {
-                    Ok(input) => input,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                    Err(e) => return Err(fail("E017", format!("{}: {e}", path.display()))),
+                let read = || {
+                    let input = match std::fs::File::open(&path) {
+                        Ok(input) => input,
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                        Err(e) => return Err(fail("E017", format!("{}: {e}", path.display()))),
+                    };
+                    use std::io::Read;
+                    let mut bytes = Vec::new();
+                    input
+                        .take(limit + 1)
+                        .read_to_end(&mut bytes)
+                        .map_err(|e| fail("E017", format!("{}: {e}", path.display())))?;
+                    if bytes.len() as u64 > limit {
+                        return Err(fail(
+                            "E017",
+                            format!("{} exceeds the registry body limit", path.display()),
+                        ));
+                    }
+                    Ok(Some(bytes))
                 };
-                use std::io::Read;
-                let mut bytes = Vec::new();
-                input
-                    .take(limit + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|e| fail("E017", format!("{}: {e}", path.display())))?;
-                if bytes.len() as u64 > limit {
-                    return Err(fail(
-                        "E017",
-                        format!("{} exceeds the registry body limit", path.display()),
-                    ));
+                match metadata {
+                    Some(m) => read_directory_metadata(m, read),
+                    None => read(),
                 }
-                Ok(Some(bytes))
             }
             Location::Http(base) => get(&format!("{base}/{name}/@v/{file}"), limit, metadata),
         }
@@ -394,8 +411,9 @@ impl Index {
         if let Some(info) = self.metadata.borrow().info.get(&key) {
             return Ok(info.clone());
         }
-        let info = self
-            .read(name, &format!("{version}.info"), LIST_LIMIT)?
+        let bytes = self.read(name, &format!("{version}.info"), LIST_LIMIT)?;
+        let size = bytes.as_ref().map_or(0, Vec::len);
+        let info = bytes
             .map(|text| {
                 parse_info(&text, version).ok_or_else(|| {
                     fail(
@@ -405,7 +423,11 @@ impl Index {
                 })
             })
             .transpose()?;
-        self.metadata.borrow_mut().info.insert(key, info.clone());
+        let mut metadata = self.metadata.borrow_mut();
+        if size <= INFO_CACHE_BYTES - metadata.info_bytes {
+            metadata.info_bytes += size;
+            metadata.info.insert(key, info.clone());
+        }
         Ok(info)
     }
 
@@ -639,6 +661,45 @@ pub fn candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_directory_metadata_read_that_finishes_late_is_rejected() {
+        let metadata = RefCell::new(Metadata::default());
+        let read = read_directory_metadata(&metadata, || {
+            metadata.borrow_mut().deadline = Some(Instant::now());
+            Ok(Some(b"late metadata"))
+        });
+        assert!(matches!(read, Err(e) if e.code == "E017" && e.message.contains("time limit")));
+    }
+
+    #[test]
+    fn a_full_info_cache_still_reads_and_validates_new_records() {
+        let body = r#"{"digest":"sha256:ab","publisher":"p","time":"2020-01-01T00:00:00Z"}"#;
+        let index = http_index(&serve(vec![ok(body), ok(body), ok("malformed")]));
+        index.metadata.borrow_mut().info_bytes = INFO_CACHE_BYTES - body.len();
+        assert!(index.info("@a/b", "1.0.0").unwrap().is_some());
+        assert!(index.info("@a/b", "2.0.0").unwrap().is_some());
+        assert!(matches!(index.info("@a/b", "3.0.0"), Err(e) if e.code == "E017"));
+        assert!(index.info("@a/b", "1.0.0").unwrap().is_some());
+        let metadata = index.metadata.borrow();
+        assert_eq!(metadata.info_bytes, INFO_CACHE_BYTES);
+        assert_eq!(metadata.info.len(), 1);
+        assert_eq!(metadata.requests, 3);
+    }
+
+    #[test]
+    fn cool_off_accepts_yan_integer_literal_radices() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".yan")).unwrap();
+        for days in ["0xE", "0o16", "0b11_10", "1_4"] {
+            std::fs::write(
+                dir.path().join(".yan/config.yag"),
+                format!(r#"config: Config = Config(registries={{"@a":"index"}}, min_release_age={days})"#),
+            ).unwrap();
+            let index = Registries::load(dir.path()).unwrap().index("@a").unwrap();
+            assert_eq!(index.cool_off, 14 * DAY_SECONDS);
+        }
+    }
 
     #[test]
     fn unsupported_cool_off_is_a_config_error_and_time_comparison_does_not_wrap() {

@@ -41,30 +41,7 @@ pub fn check(
             Ok(())
         };
     };
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
-        fail(
-            "E020",
-            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
-        )
-    })?;
-    let format = table.get("format").and_then(toml::Value::as_integer);
-    match format {
-        Some(f) if f > FORMAT => {
-            return Err(fail(
-                "E019",
-                yan_diag::message(
-                    "E019",
-                    &[
-                        ("format", &f.to_string()),
-                        ("version", env!("CARGO_PKG_VERSION")),
-                        ("max", &FORMAT.to_string()),
-                    ],
-                ),
-            ));
-        }
-        Some(_) => {}
-        None => return Err(fail("E020", yan_diag::message("E020.lock_format", &[]))),
-    }
+    let table = lock_table(&text, true)?;
     if let Some(want) = table.get("pylock").and_then(toml::Value::as_str) {
         let have = std::fs::read(root.join("pylock.toml"))
             .map(|b| format!("sha256:{}", crate::store::sha256(&b)));
@@ -331,14 +308,41 @@ pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnost
     }
 }
 
-/// The `[[package]]` records of lock text, with errors kept for security gates.
-fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
-    let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
+fn lock_table(text: &str, require_format: bool) -> Result<toml::Table, Box<Diagnostic>> {
+    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
         fail(
             "E020",
             yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
         )
     })?;
+    let format = table.get("format").and_then(toml::Value::as_integer);
+    match format {
+        Some(f) if f > FORMAT => {
+            return Err(fail(
+                "E019",
+                yan_diag::message(
+                    "E019",
+                    &[
+                        ("format", &f.to_string()),
+                        ("version", env!("CARGO_PKG_VERSION")),
+                        ("max", &FORMAT.to_string()),
+                    ],
+                ),
+            ));
+        }
+        Some(_) => {}
+        None if !require_format && !table.contains_key("format") => {}
+        None => return Err(fail("E020", yan_diag::message("E020.lock_format", &[]))),
+    }
+    Ok(table)
+}
+
+/// The `[[package]]` records of lock text, with errors kept for security gates.
+pub(crate) fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
+    package_records(lock_table(text, true)?)
+}
+
+fn package_records(mut table: toml::Table) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
     match table.remove("package") {
         Some(toml::Value::Array(records)) => Ok(records),
         None => Ok(Vec::new()),
@@ -347,12 +351,16 @@ fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
 }
 
 pub(crate) fn records(root: &Path) -> Vec<toml::Value> {
-    read_records(root).unwrap_or_default()
+    std::fs::read_to_string(root.join("yan.lock"))
+        .map_or_else(|_| Vec::new(), |text| parse_records(&text))
 }
 
-/// The `[[package]]` records of lock text, or none if it does not parse.
+/// Best-effort graph discovery accepts legacy locks without a header, but never uses records
+/// from a declared format that this toolchain does not understand.
 pub(crate) fn parse_records(text: &str) -> Vec<toml::Value> {
-    checked_records(text).unwrap_or_default()
+    lock_table(text, false)
+        .and_then(package_records)
+        .unwrap_or_default()
 }
 
 /// Whether `yan.lock` has a record for `name`, at any version.
@@ -418,7 +426,7 @@ struct Locked {
 const MAX_ROUNDS: usize = 64;
 
 #[derive(Clone)]
-/// A registry requirement's accumulated minimum (R894): the largest minimum any requirer wrote.
+/// The greatest stable minimum (R894), or an exact prerelease (R643).
 struct Min {
     name: String,
     want: String,
@@ -438,13 +446,42 @@ fn raise(mins: &mut BTreeMap<Key, Min>, requirer: &str, req: &str) -> Result<(),
         want: want.to_owned(),
         requirers: Vec::new(),
     });
-    if parts(want) > parts(&min.want) {
-        min.want = want.to_owned();
-    }
     if !min.requirers.iter().any(|r| r == requirer) {
         min.requirers.push(requirer.to_owned());
     }
+    if crate::registry::is_prerelease(want) || crate::registry::is_prerelease(&min.want) {
+        if min.want != want {
+            return Err(min.unsatisfied(&format!("{} and {want}", min.want)));
+        }
+    } else if parts(want) > parts(&min.want) {
+        min.want = want.to_owned();
+    }
     Ok(())
+}
+
+impl Min {
+    fn unsatisfied(&self, want: &str) -> Box<Diagnostic> {
+        fail(
+            "E021",
+            yan_diag::message(
+                "E021.unsatisfied",
+                &[
+                    ("name", &self.name),
+                    ("want", want),
+                    ("requirers", &self.requirers.join(", ")),
+                ],
+            ),
+        )
+    }
+}
+
+/// Workspace and override versions have numeric minimums, but prereleases must match exactly.
+pub(crate) fn local_satisfies(version: &str, want: &str) -> bool {
+    if crate::registry::is_prerelease(version) || crate::registry::is_prerelease(want) {
+        crate::registry::satisfies(version, want)
+    } else {
+        parts(version) >= parts(want)
+    }
 }
 
 /// Minimal version selection: the smallest published version at or above the minimum. A yanked
@@ -466,19 +503,7 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
             best = Some(i);
         }
     }
-    let chosen = best.ok_or_else(|| {
-        fail(
-            "E021",
-            yan_diag::message(
-                "E021.unsatisfied",
-                &[
-                    ("name", &m.name),
-                    ("want", &m.want),
-                    ("requirers", &m.requirers.join(", ")),
-                ],
-            ),
-        )
-    })?;
+    let chosen = best.ok_or_else(|| m.unsatisfied(&m.want))?;
     match &chosen.malicious {
         Some(advisory) => Err(malicious(index, &m.name, &chosen, advisory)),
         None => Ok(chosen),
@@ -487,30 +512,28 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
 
 /// E007 for `bad`, naming the nearest clean version above it (R947).
 pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -> Box<Diagnostic> {
-    let mut clean: Option<Info> = None;
-    let versions = match index.versions(name) {
-        Ok(versions) => versions,
-        Err(e) => return e,
-    };
-    for v in versions
-        .into_iter()
-        .flatten()
-        .filter(|v| parts(v) > parts(&bad.version) && !crate::registry::is_prerelease(v))
-    {
-        match index.info(name, &v) {
-            Ok(Some(info))
-                if info.malicious.is_none()
-                    && !info.yanked
-                    && clean
-                        .as_ref()
-                        .is_none_or(|c| parts(&info.version) < parts(&c.version)) =>
+    let lookup = || -> Result<String, Box<Diagnostic>> {
+        let mut clean: Option<Info> = None;
+        for v in index
+            .versions(name)?
+            .into_iter()
+            .flatten()
+            .filter(|v| parts(v) > parts(&bad.version) && !crate::registry::is_prerelease(v))
+        {
+            if let Some(info) = index.info(name, &v)?
+                && info.malicious.is_none()
+                && !info.yanked
+                && clean
+                    .as_ref()
+                    .is_none_or(|c| parts(&info.version) < parts(&c.version))
             {
                 clean = Some(info);
             }
-            Ok(_) => {}
-            Err(e) => return e,
         }
-    }
+        Ok(clean.map_or("none".into(), |c| c.version))
+    };
+    let clean =
+        lookup().unwrap_or_else(|e| format!("could not determine ({}: {})", e.code, e.message));
     fail(
         "E007",
         yan_diag::message(
@@ -519,7 +542,7 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
                 ("name", name),
                 ("version", &bad.version),
                 ("advisory", advisory),
-                ("clean", &clean.map_or("none".into(), |c| c.version)),
+                ("clean", &clean),
             ],
         ),
     )
@@ -596,7 +619,7 @@ fn resolve(
             raise(&mut mins, requirer, r)?;
             continue;
         };
-        if parts(&v) < parts(version.trim()) {
+        if !local_satisfies(&v, version.trim()) {
             return Err(fail(
                 "E021",
                 yan_diag::message(
@@ -667,8 +690,8 @@ fn resolve(
     }
     // The index is untrusted for consent (RFC 0079, #1485): a registry version's `.info` foreign
     // set must equal the one recomputed from its archive before consent reads it.
-    for (key, (source, info)) in &chosen {
-        if source != "override" && !info.digest.is_empty() {
+    for (key, (_, info)) in &chosen {
+        if !overrides.contains_key(key) && !info.digest.is_empty() {
             verify_info(root, registries, &key.0, info)?;
         }
     }
@@ -705,7 +728,7 @@ fn resolve(
                 .unwrap_or_default()
         };
         out.push(Locked {
-            approvals: if source == "override" {
+            approvals: if overrides.contains_key(&key) {
                 Vec::new()
             } else {
                 crate::vendor::approvals_of(root, &key.0, &info)
@@ -792,7 +815,15 @@ fn subgraph_kinds(
             if seen.contains(&key) {
                 continue;
             }
-            if let Some((_, info)) = chosen.get(&key) {
+            if let Some((_, member)) = members.iter().find(|(_, member)| {
+                member
+                    .name
+                    .as_deref()
+                    .zip(member.version.as_deref())
+                    .is_some_and(|(n, v)| identity(n, v) == key)
+            }) {
+                todo.extend(member.dependencies.iter().filter_map(|r| requirement(r)));
+            } else if let Some((_, info)) = chosen.get(&key) {
                 todo.extend(info.requirements.iter().filter_map(|r| requirement(r)));
             }
             out.entry(key.clone()).or_default().push(kind);
@@ -984,7 +1015,7 @@ fn overridden(
     foreign: yan_db::ForeignSet,
 ) -> Result<Info, Box<Diagnostic>> {
     let version = manifest.version.clone().unwrap_or_default();
-    if parts(&version) < parts(&m.want) {
+    if !local_satisfies(&version, &m.want) {
         return Err(fail(
             "E021",
             yan_diag::message(
@@ -1144,6 +1175,7 @@ impl Prepared {
             Some((
                 identity(p.get("name")?.as_str()?, p.get("version")?.as_str()?),
                 p.get("publisher").and_then(toml::Value::as_str),
+                p.get("path").and_then(toml::Value::as_str).is_some(),
             ))
         });
         match gate {
@@ -1151,7 +1183,7 @@ impl Prepared {
             Gate::Agent(name, version) => {
                 let key = identity(name, version);
                 let chosen = self.packages.iter().find(|p| p.key == key);
-                if !prior.into_iter().any(|(p, _)| p == key)
+                if !prior.into_iter().any(|(p, _, _)| p == key)
                     && !chosen.is_some_and(|p| !p.approvals.is_empty())
                 {
                     return Err(fail(
@@ -1167,10 +1199,15 @@ impl Prepared {
                 }
             }
             Gate::Update => {
-                for (key, publisher) in prior {
+                for (key, publisher, was_override) in prior {
                     if let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) {
                         let p = &self.packages[i];
-                        if publisher != p.publisher.as_deref() && p.approvals.is_empty() {
+                        let restoring_registry =
+                            was_override && p.path.is_none() && p.publisher.is_some();
+                        if !restoring_registry
+                            && publisher != p.publisher.as_deref()
+                            && p.approvals.is_empty()
+                        {
                             return Err(fail(
                                 "E005",
                                 yan_diag::message(

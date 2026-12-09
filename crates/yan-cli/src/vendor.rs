@@ -126,17 +126,7 @@ fn prune(
 pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
     let text = std::fs::read_to_string(root.join("yan.lock"))
         .map_err(|_| fail("E020", yan_diag::message("E020.lock_missing_run", &[])))?;
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
-        fail(
-            "E020",
-            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
-        )
-    })?;
-    let records = table
-        .get("package")
-        .and_then(toml::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let records = crate::lock::checked_records(&text)?;
     let configured = crate::registry::configured_store(root);
     let roots = store::roots(root, configured.as_deref());
     let registries = Registries::load(root)?;
@@ -232,7 +222,7 @@ mod tests {
         let outside = tmp.path().join("outside");
         fs::create_dir_all(root.join("vendor")).unwrap();
         fs::create_dir_all(&outside).unwrap();
-        fs::write(root.join("yan.lock"), "").unwrap();
+        fs::write(root.join("yan.lock"), "format = 1\n").unwrap();
         let archive = outside.join("unused.zip");
         fs::write(&archive, b"keep").unwrap();
 
