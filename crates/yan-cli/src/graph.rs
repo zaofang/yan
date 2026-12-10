@@ -26,6 +26,13 @@ pub(crate) fn package(
     role: Role,
     served: Option<&Path>,
 ) -> Option<Package> {
+    // Beneath a served root every read is relative and refuses `..` and symlinks, so a member or
+    // dependency written with `..` is resolved lexically first; one that leaves the root is not
+    // read.
+    let root = match served {
+        Some(_) => lexical(&root),
+        None => root,
+    };
     let manifest = manifest(&root, served)?;
     let (modules, mut layout) = yan_db::scan_layout_scoped(&root, served);
     layout.extend(yan_db::dependency_issues(&root, &manifest, &modules));
@@ -45,6 +52,24 @@ pub(crate) fn package(
     })
 }
 
+/// `path` with `.` and `..` resolved without reading the filesystem.
+fn lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(c);
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// The packages of the workspace that holds `path`: every `package.yag` above it, the members of the
 /// outermost, and what its lock pins. Nothing for a script outside any package.
 fn around(path: &Path) -> Vec<Package> {
@@ -61,7 +86,15 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
     let Some(root) = package(top.to_owned(), top, Role::Root, served) else {
         return Vec::new();
     };
-    let members: Vec<PathBuf> = root.manifest.members.iter().map(|m| top.join(m)).collect();
+    let members: Vec<PathBuf> = root
+        .manifest
+        .members
+        .iter()
+        .map(|m| match served {
+            Some(_) => lexical(&top.join(m)),
+            None => top.join(m),
+        })
+        .collect();
     let mut out = vec![root];
     let nested = dir
         .ancestors()
@@ -332,6 +365,61 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert!(index.by_path(&db).contains_key(&local_module));
         assert_eq!(graph.packages(&db).len(), 2);
         assert_eq!(around(&entry).len(), 3);
+    }
+
+    /// A locked dependency written `../dep` that stays beneath the served root is in the graph.
+    #[cfg(unix)]
+    #[test]
+    fn confined_graph_keeps_an_in_root_dependency_written_with_dot_dot() {
+        let temp = tempfile::tempdir().unwrap();
+        let served = temp.path().join("served");
+        let app = served.join("app");
+        let dep = served.join("dep");
+        std::fs::create_dir_all(app.join("src")).unwrap();
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(app.join("package.yag"), manifest("@t/app", "")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        std::fs::write(
+            dep.join("src/lib.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        std::fs::write(app.join("yan.lock"), "[[package]]\npath = '../dep'\n").unwrap();
+        let g = around_scoped(&app.join("src/main.yag"), Some(&served));
+        let names: Vec<_> = g.iter().map(|p| p.name.as_deref()).collect();
+        assert_eq!(names, [Some("@t/app"), Some("@t/dep")]);
+        assert_eq!(g[1].root, dep);
+        assert_eq!(g[1].modules.len(), 1);
+    }
+
+    /// A sibling refused once is read again when a module is checked again.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_sibling_is_read_again_once_it_is_a_regular_file() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("package.yag"), manifest("@t/p", "")).unwrap();
+        let outside = temp.path().join("lib.yag");
+        let lib = "pub def f() -> int:\n    return 7\n";
+        std::fs::write(&outside, lib).unwrap();
+        let linked = root.join("src/sibling.yag");
+        std::os::unix::fs::symlink(&outside, &linked).unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def main() uses io:\n    io.print(sibling.f())\n";
+        std::fs::write(&entry, main).unwrap();
+
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        let f = db.open(&entry).unwrap();
+        assert!(yan_db::load(&db, f).is_err());
+        std::fs::remove_file(&linked).unwrap();
+        std::fs::write(&linked, lib).unwrap();
+        let f = db.file(&entry, main);
+        let index = yan_db::FileIndex::get(&db);
+        assert!(!index.read_errors(&db).contains_key(&linked));
+        assert!(index.by_path(&db).contains_key(&linked));
+        assert!(yan_db::load(&db, f).is_ok());
     }
 
     #[test]

@@ -195,7 +195,25 @@ impl Database {
     }
 
     /// The file at `path` with text `text`: the existing input, updated if the text changed.
+    /// Other files whose read was refused earlier are read again first, so a refusal that no
+    /// longer holds does not outlive its cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
+        let refused: Vec<PathBuf> = FileIndex::get(self)
+            .read_errors(self)
+            .keys()
+            .filter(|p| *p != path)
+            .cloned()
+            .collect();
+        for p in refused {
+            if let Ok(text) = self.read(&p) {
+                self.load(&p, &text);
+            }
+        }
+        self.load(path, text)
+    }
+
+    /// [`Database::file`] without reading refused files again.
+    fn load(&mut self, path: &Path, text: &str) -> SourceFile {
         use salsa::Setter;
         self.cover(path);
         let index = FileIndex::get(self);
@@ -269,13 +287,16 @@ impl Database {
 
     /// The file at `path`, read from disk.
     pub fn open(&mut self, path: &Path) -> Result<SourceFile, String> {
-        let text = match Settings::get(self).served_root(self) {
-            Some(root) => yan_rt::beneath::read_source(root, path)?,
-            None => {
-                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?
-            }
-        };
+        let text = self.read(path)?;
         Ok(self.file(path, &text))
+    }
+
+    /// The text of the file at `path`, beneath the served root when there is one.
+    fn read(&self, path: &Path) -> Result<String, String> {
+        match Settings::get(self).served_root(self) {
+            Some(root) => yan_rt::beneath::read_source(root, path),
+            None => std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display())),
+        }
     }
 }
 
@@ -520,15 +541,17 @@ fn elaborate(
         }
     }
     Ok(
-        match yan_elab::with_analysis(settings.analysis(db), || {
-            yan_elab::elaborate_pkg(
-                &name,
-                file.text(db),
-                m,
-                opts,
-                package_manifest(packages, path),
-                env.as_ref(),
-            )
+        match yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+            yan_elab::with_analysis(settings.analysis(db), || {
+                yan_elab::elaborate_pkg(
+                    &name,
+                    file.text(db),
+                    m,
+                    opts,
+                    package_manifest(packages, path),
+                    env.as_ref(),
+                )
+            })
         }) {
             Err(u) => Loaded::Stopped(unsupported(
                 &name,
@@ -1024,6 +1047,31 @@ mod tests {
         };
         assert_eq!(codes(&mut db, "out"), ["E267"]);
         assert!(codes(&mut db, "in").is_empty());
+    }
+
+    /// Under a served root, a `yan.toml` above it does not widen what `#embed` may read.
+    #[cfg(unix)]
+    #[test]
+    fn embed_stays_beneath_the_served_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("served");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(temp.path().join("yan.toml"), "").unwrap();
+        std::fs::write(temp.path().join("secret.txt"), "s").unwrap();
+        std::fs::write(root.join("ok.txt"), "o").unwrap();
+        let mut db = Database::new(false, false).confined(&root);
+        let mut codes = |target: &str| -> Vec<String> {
+            let src = format!("let t: str = #embed(\"{target}\")\n");
+            let f = db.file(&root.join("m.yn"), &src);
+            diagnostics(&db, f)
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|d| d.code.clone())
+                .collect()
+        };
+        assert_eq!(codes("../secret.txt"), ["E267"]);
+        assert!(codes("ok.txt").is_empty());
     }
 }
 

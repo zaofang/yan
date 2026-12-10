@@ -81,7 +81,7 @@ pub use config::{Config, config};
 pub use desugar::{DepKind, DepName, Manifest, manifest, package_call};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
-pub use stage0::{Analysis, with_analysis};
+pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
 pub use stdsrc::{StdSrc, install_std_src};

@@ -119,8 +119,15 @@ impl Ice {
             "{}.json",
             &blake3::hash(text.as_bytes()).to_hex()[..16]
         ));
-        yan_rt::beneath::publish_new(root, &path, |f| f.write_all(text.as_bytes())).ok()?;
-        Some(root.join(path))
+        match yan_rt::beneath::publish_new(root, &path, |f| f.write_all(text.as_bytes())) {
+            Ok(()) => Some(root.join(path)),
+            // The name is the record's hash: an earlier report of the same panic is this record,
+            // read back without following a symlink.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                (yan_rt::beneath::read_file(root, &path).ok()? == text).then(|| root.join(path))
+            }
+            Err(_) => None,
+        }
     }
 
     /// Writes the record under `root` and returns the I002 diagnostic that points to it.
@@ -169,8 +176,11 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let ice = catch(|| panic!("boom")).unwrap_err();
         let path = ice.write(temp.path()).unwrap();
-        assert!(ice.write(temp.path()).is_none());
+        // A repeat of the same panic points at the record already written.
+        assert_eq!(ice.write(temp.path()).as_deref(), Some(path.as_path()));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), ice.json());
+        std::fs::write(&path, "{").unwrap();
+        assert!(ice.write(temp.path()).is_none());
         std::fs::remove_file(&path).unwrap();
         let outside = tempfile::NamedTempFile::new().unwrap();
         std::os::unix::fs::symlink(outside.path(), &path).unwrap();
