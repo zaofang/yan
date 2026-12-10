@@ -995,6 +995,7 @@ const RT: &[RtFn] = &[
     RtFn::WireRoundtrip,
     RtFn::Alloc,
     RtFn::ClosureAlloc,
+    RtFn::ClosureCopy,
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
@@ -2573,7 +2574,13 @@ fn rt_fn(
         RtFn::ClosureAlloc => (
             "yan_rt_closure_alloc",
             abi::yan_rt_closure_alloc as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::ClosureCopy => (
+            "yan_rt_closure_copy",
+            abi::yan_rt_closure_copy as *const u8,
+            &[I64],
             Some(I64),
         ),
         RtFn::StrFree => (
