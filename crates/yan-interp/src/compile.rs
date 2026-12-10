@@ -835,6 +835,9 @@ struct FnC<'g, 'm> {
     /// The declared type of each local bound so far.
     tys: Map<Name, Type>,
     scopes: Vec<Scope>,
+    /// Per open block, the unit-variant names a `let` there bound to a local, with the register
+    /// each name had before, so the variant is read again once the block ends.
+    unit_lets: Vec<Vec<(Name, Option<Reg>)>>,
     /// The last pc taken as a jump target; ops before it cannot fuse with ops after.
     barrier: u32,
     /// The statement being compiled.
@@ -876,6 +879,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             regs: Map::default(),
             tys: Map::default(),
             scopes: Vec::new(),
+            unit_lets: Vec::new(),
             barrier: 0,
             at: Span::default(),
             cmps: Map::default(),
@@ -1333,6 +1337,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             cont,
             sets: None,
         });
+        self.unit_lets.push(Vec::new());
         let top = self.scopes.len() - 1;
         for (i, s) in b.stmts.iter().enumerate() {
             if let StmtKind::Jp { name, params, body } = &s.kind {
@@ -1375,6 +1380,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         }
+        for (n, old) in self.unit_lets.pop().unwrap_or_default().into_iter().rev() {
+            match old {
+                Some(r) => self.regs.insert(n, r),
+                None => self.regs.remove(&n),
+            };
+        }
         self.scopes.pop();
     }
 
@@ -1387,7 +1398,17 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn stmt_ops(&mut self, s: &Stmt) {
         match &s.kind {
             StmtKind::Let { pat, rhs, ty, .. } => match pat {
-                Pat::Bind(n) if !self.g.nullary.contains(n) => {
+                Pat::Bind(n) => {
+                    // A `let`'s whole name binds even where a unit variant shares it
+                    // (`bindings::Site::Let`); the variant is read again after the block.
+                    if self.g.nullary.contains(n) {
+                        let r = self.temp();
+                        self.code.names.push((n.clone(), r));
+                        let old = self.regs.insert(n.clone(), r);
+                        if let Some(scope) = self.unit_lets.last_mut() {
+                            scope.push((n.clone(), old));
+                        }
+                    }
                     self.tys.insert(n.clone(), ty.clone());
                     if is_sender(ty) {
                         self.senders.push(n.clone());
