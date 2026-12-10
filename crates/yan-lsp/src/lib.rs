@@ -140,7 +140,12 @@ impl Server {
             doc.lines = lines.clone();
         }
         self.docs.insert(uri.to_owned(), Doc { file, lines });
-        let diags = match yan_ide::diagnostics(&self.db, file) {
+        // `ex` lines are part of the header (R210), checked as `yan check` checks them.
+        let found = yan_ide::diagnostics(&self.db, file).and_then(|mut d| {
+            d.extend(yan_ide::examples::ex_errors(&mut self.db, &path, text)?);
+            Ok(d)
+        });
+        let diags = match found {
             Ok(d) => d
                 .iter()
                 .map(|d| diagnostic(d, uri, text, self.encoding))
@@ -483,6 +488,25 @@ mod alias_tests {
         let got = server.symbols(&symbols(uri)).unwrap();
         assert_eq!(got[0]["name"], "add");
         assert_eq!(got, server.symbols(&symbols(alias)).unwrap());
+    }
+
+    #[test]
+    fn ex_line_errors_are_published_on_the_written_line() {
+        let mut server = Server::new();
+        let uri = "file:///tmp/ex_lsp.yag";
+        let src = "def f(n: int) -> int:\n    ex f(1) == \"a\"\n    return n\n";
+        let out = server.update(uri, src);
+        let [Message::Notification(n)] = out.as_slice() else {
+            panic!("one publish")
+        };
+        let diags = n.params["diagnostics"].as_array().unwrap();
+        let e = diags.iter().find(|d| d["code"] == "E201").expect("E201");
+        assert_eq!(e["range"]["start"]["line"], 1, "{e}");
+        // The open buffer keeps its written text, not the appended `ex` functions.
+        let got = server
+            .symbols(&json!({ "textDocument": { "uri": uri } }))
+            .unwrap();
+        assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
     }
 }
 
