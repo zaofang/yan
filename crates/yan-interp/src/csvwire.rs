@@ -235,12 +235,18 @@ impl Cx<'_> {
                             t
                         }
                     };
+                    // The decoded value keeps its own charge; the copy is dropped here, so
+                    // its charge goes back to the allowance.
+                    let copied = text.len();
                     let c = Cell {
                         text,
                         quoted: d.is_string(),
                         at,
                     };
-                    self.cell(&f["t"], &c, row, n, left)?
+                    let v = self.cell(&f["t"], &c, row, n, left)?;
+                    drop(c);
+                    *left += copied;
+                    v
                 }
                 None if f["t"].get("opt").is_some() => opt(None),
                 None => {
@@ -626,6 +632,22 @@ fn csv_defaults_are_charged_before_they_are_copied() {
         panic!("a record")
     };
     assert!(matches!(&fields[1], (n, Str(s)) if n == "b" && &**s == "zz"));
+}
+
+#[cfg(test)]
+#[test]
+fn a_dropped_default_copy_returns_its_charge() {
+    // 1,000 rows each keep a 4 KiB default: about 4 MiB live. Charging the dropped copy too
+    // would need about 8 MiB.
+    let input = "a\n".to_owned() + &"x\n".repeat(1_000);
+    let d = "y".repeat(4 << 10);
+    let schema = format!(
+        r#"{{"root":"P","def":{{"rec":[{{"n":"a","t":"str"}},{{"n":"b","t":"str","d":"{d}"}}]}}}}"#
+    );
+    let Ok(Ok(List(rows))) = parse(&input, ",", &schema, 6 << 20) else {
+        panic!("the live rows fit the allowance")
+    };
+    assert_eq!(rows.len(), 1_000);
 }
 
 pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[

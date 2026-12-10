@@ -1449,10 +1449,13 @@ fn entry_in(
     // A failing `main` exits with the `code` of its error's `Exit` impl (8.1, R430).
     if let (Err(Value::Data { name, .. }), true) = (&r, f == "main")
         && let Some(&c) = methods.get(format!("{name}.code").as_str())
-        && let (Ok(Value::Int(n)), _) =
-            vm.call(c, vec![r.as_ref().err().cloned().unwrap_or(Value::Unit)])?
     {
-        *exit = i32::try_from(n).ok();
+        let before = vm.steps();
+        let code = vm.call(c, vec![r.as_ref().err().cloned().unwrap_or(Value::Unit)]);
+        *spent += vm.steps() - before;
+        if let (Ok(Value::Int(n)), _) = code? {
+            *exit = i32::try_from(n).ok();
+        }
     }
     Ok(r)
 }
