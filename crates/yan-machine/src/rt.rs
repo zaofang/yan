@@ -905,12 +905,12 @@ impl Machine<'_> {
                 use yan_rt::strindex::{Op, after, before, bytes, refusal};
                 let s = self.str_of(a[0].addr())?;
                 let n = a[1].int() as i64;
-                let (r, op) = match f {
-                    RtFn::StrAfter => (after(&s, n).ok_or(n), Op::After),
-                    RtFn::StrBefore => (before(&s, n).ok_or(n), Op::Before),
-                    _ => (bytes(&s, n, a[2].int() as i64), Op::Bytes(n)),
+                let r = match f {
+                    RtFn::StrAfter => after(&s, n).ok_or((n, Op::After)),
+                    RtFn::StrBefore => before(&s, n).ok_or((n, Op::Before)),
+                    _ => bytes(&s, n, a[2].int() as i64),
                 };
-                let r = r.map_err(|i| Stop::panic_with("bounds", refusal(&s, i, op)))?;
+                let r = r.map_err(|(i, op)| Stop::panic_with("bounds", refusal(&s, i, op)))?;
                 Val::I(i128::from(r))
             }
             RtFn::ReadLine => match yan_rt::abi::read_line() {

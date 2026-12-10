@@ -137,7 +137,7 @@ pub(crate) const BINDS: &[(Id, Bind)] = &[
                         start: i as usize,
                         len: len as usize,
                     })),
-                    Err(e) => refused(s, e, strindex::Op::Bytes(i)),
+                    Err((e, op)) => refused(s, e, op),
                 }
             }
             _ => crate::unsupported(format!("`slice_bytes` of {a:?}")),

@@ -33,20 +33,21 @@ pub fn before(s: &str, n: i64) -> Option<i64> {
 }
 
 /// The byte slice `a..b` of `s` is exact: `Ok(b - a)`, or `Err` of the end that is not a
-/// boundary of `s` or is out of order.
-pub fn bytes(s: &str, a: i64, b: i64) -> Result<i64, i64> {
-    at_byte(s, a).ok_or(a)?;
-    at_byte(s, b).filter(|&b| b >= a).ok_or(b)?;
+/// boundary of `s` or is out of order, and which end it is.
+pub fn bytes(s: &str, a: i64, b: i64) -> Result<i64, (i64, Op)> {
+    at_byte(s, a).ok_or((a, Op::Start))?;
+    at_byte(s, b).filter(|&b| b >= a).ok_or((b, Op::End(a)))?;
     Ok(b - a)
 }
 
-/// The call that refused a byte index: a step one char forward or back, or `slice_bytes` whose
-/// start is the operand.
+/// What refused a byte index: a step one char forward or back, or the start or end of a slice
+/// (an end carries its start).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Op {
     After,
     Before,
-    Bytes(i64),
+    Start,
+    End(i64),
 }
 
 /// The message of the `bounds` panic when `op` refuses byte index `i` of `s` (RFC 0175 D3): out
@@ -54,17 +55,26 @@ pub enum Op {
 /// of a slice before its start.
 pub fn refusal(s: &str, i: i64, op: Op) -> String {
     let len = s.len();
+    let end = match op {
+        Op::Start => "slice start",
+        Op::End(_) => "slice end",
+        Op::After | Op::Before => "byte index",
+    };
     match usize::try_from(i).ok().filter(|&n| n <= len) {
-        None => crate::panic_text::index(i.into(), len as i128),
+        None if matches!(op, Op::After | Op::Before) => {
+            crate::panic_text::index(i.into(), len as i128)
+        }
+        None => format!("{end} {i} is out of range for length {len}"),
         Some(n) if !s.is_char_boundary(n) => {
             let a = (0..n).rev().find(|&k| s.is_char_boundary(k)).unwrap_or(0);
             let b = a + s[a..].chars().next().map_or(0, char::len_utf8);
-            format!("byte index {i} is inside the char at bytes {a}..{b}")
+            format!("{end} {i} is inside the char at bytes {a}..{b}")
         }
         _ => match op {
             Op::After => format!("no char after byte index {i}, the end of a str of {len} bytes"),
             Op::Before => format!("no char before byte index {i}, the start of the str"),
-            Op::Bytes(a) => format!("slice {a}:{i} ends before it starts"),
+            Op::End(a) => format!("slice end {i} is before its start {a}"),
+            Op::Start => unreachable!("a start on a char boundary is never refused"),
         },
     }
 }
@@ -129,7 +139,7 @@ pub unsafe extern "C-unwind" fn yan_rt_str_before(s: *const String, n: i64) -> i
 pub unsafe extern "C-unwind" fn yan_rt_str_bytes(s: *const String, a: i64, b: i64) -> i64 {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
-    bytes(s, a, b).unwrap_or_else(|i| bounds(s, i, Op::Bytes(a)))
+    bytes(s, a, b).unwrap_or_else(|(i, op)| bounds(s, i, op))
 }
 
 #[cfg(test)]
@@ -175,7 +185,12 @@ mod tests {
                 bytes(s, 3, 1),
                 bytes(s, 0, 9)
             ),
-            (Err(2), Err(5), Err(1), Err(9))
+            (
+                Err((2, Op::Start)),
+                Err((5, Op::End(1))),
+                Err((1, Op::End(3))),
+                Err((9, Op::End(0)))
+            )
         );
     }
 
@@ -187,8 +202,8 @@ mod tests {
             "index 9 is out of range for length 7"
         );
         assert_eq!(
-            refusal(s, 4, Op::Bytes(1)),
-            "byte index 4 is inside the char at bytes 3..6"
+            refusal(s, 4, Op::End(1)),
+            "slice end 4 is inside the char at bytes 3..6"
         );
         assert_eq!(
             refusal(s, 7, Op::After),
@@ -199,8 +214,12 @@ mod tests {
             "no char before byte index 0, the start of the str"
         );
         assert_eq!(
-            refusal(s, 1, Op::Bytes(3)),
-            "slice 3:1 ends before it starts"
+            refusal(s, 1, Op::End(3)),
+            "slice end 1 is before its start 3"
+        );
+        assert_eq!(
+            refusal(s, -1, Op::Start),
+            "slice start -1 is out of range for length 7"
         );
     }
 }
