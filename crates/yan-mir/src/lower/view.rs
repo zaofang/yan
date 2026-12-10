@@ -228,7 +228,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (tag, at, _) = opt.variant("Some").expect("an option");
         let x = b[at].clone();
         let neg = self.scalar_op(ScalarOp::Lt, I64, vec![x.clone(), Operand::Int(0)]);
-        let from_end = self.scalar_op(ScalarOp::AddChecked, I64, vec![x.clone(), len.clone()]);
+        // `min(x, 0) + len`: equal to `x + len` where it is picked, and no overflow for a large `x`.
+        let back = self.pick(neg.clone(), x.clone(), Operand::Int(0));
+        let from_end = self.scalar_op(ScalarOp::AddChecked, I64, vec![back, len.clone()]);
         let below = self.scalar_op(ScalarOp::Lt, I64, vec![from_end.clone(), Operand::Int(0)]);
         let from_end = self.pick(below, Operand::Int(0), from_end);
         let over = self.scalar_op(ScalarOp::Gt, I64, vec![x.clone(), len.clone()]);
