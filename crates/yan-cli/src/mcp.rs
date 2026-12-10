@@ -191,10 +191,16 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let src = patch::read_module(root, &path, patch::MODULE_BYTES)?;
             let mut db = db.borrow_mut();
             let f = db.file(&path, &src);
-            let diags = match &item {
+            let mut diags = match &item {
                 Some(i) => yan_ide::item_diagnostics(&*db, f, i)?,
                 None => yan_ide::diagnostics(&*db, f)?,
             };
+            // `ex` lines are part of the header (R210), checked as `yan check` checks them.
+            let ex = examples::ex_errors(&mut db, &path, &src)?;
+            diags.extend(
+                ex.into_iter()
+                    .filter(|d| item.as_ref().is_none_or(|i| d.item == *i)),
+            );
             Ok(diagnostics(
                 finish(diags, DEFAULT_MAX_ERRORS),
                 max_tokens(args),
@@ -1696,5 +1702,25 @@ def test_timeout():
         let text = r["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("E201") && text.contains("Rand"), "{text}");
         assert_eq!(text.matches("E201").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn check_reports_ex_line_errors_as_yan_check_does() {
+        let dir = package(
+            "exline",
+            "def f(n: int) -> int:\n    ex f(1) == \"a\"\n    return n\n\ndef g() -> int:\n    return 1\n",
+        );
+        let s = Server::new(&dir, true);
+        let text = |name: &str| {
+            let r = tool(&s, "check", json!({ "name": name }));
+            r["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        for name in ["m", "m.f"] {
+            let t = text(name);
+            assert!(t.contains("E201") && t.contains(":2:"), "{name}: {t}");
+        }
+        assert!(!text("m.g").contains("E201"));
+        // The module keeps its written text: a second check sees no appended function twice.
+        assert_eq!(text("m").matches("E201").count(), 1);
     }
 }

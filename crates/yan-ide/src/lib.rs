@@ -4,6 +4,7 @@
 mod assist;
 mod context;
 pub mod docs;
+pub mod examples;
 mod hole;
 mod hover;
 mod stub;
