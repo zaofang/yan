@@ -1,5 +1,5 @@
 # spec: 3.3, 17.3
-# rows: R1417, R1418
+# rows: R1421, R1422
 # note: a StrIndex is a byte offset that steps by whole chars, compares, hashes and prints as its offset; index_at_byte and index_at_char give None off a char boundary or out of range (RFC 0175 D1, D2)
 # stdout:
 # 0 1 3 7 3
