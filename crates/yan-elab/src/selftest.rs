@@ -1812,6 +1812,15 @@ fn run_yn(src: &str) -> String {
 }
 
 #[test]
+fn a_declared_ref_record_returned_through_a_local_holds_no_view() {
+    // RFC 0173 D3: a module's own `Ref` hides the arena reference, so it is no view to escape.
+    let src = "type Ref[T] = { value: T }\n\n\
+               hold(x: str) -> Ref[str] =\n  b = Ref(value: x)\n  c = b\n  c\n\n\
+               main() uses io =\n  io.print(hold(\"a\").value)\n";
+    assert_eq!(run_yn(src), "a\n");
+}
+
+#[test]
 fn a_let_in_a_sibling_branch_leaves_a_var_mutable() {
     // #1744: mutability is the declaration's, not the name's.
     let src = "f(n: int) -> str =\n  if n == 0\n    var s = \"\"\n    s = s + \"a\"\n    return s\n\

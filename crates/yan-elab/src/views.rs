@@ -13,6 +13,9 @@ use crate::ty::Ty;
 pub(crate) struct Holders {
     pub types: HashSet<String>,
     pub ctors: HashMap<String, Vec<String>>,
+    /// The records and sums the module declares: a declared `Ref` hides the arena reference
+    /// (17.2), as type resolution has it, so it is an ordinary record (RFC 0173 D3).
+    declared: HashSet<String>,
 }
 
 impl Holders {
@@ -21,7 +24,8 @@ impl Holders {
         match t {
             j::Type::Named { path, args } => {
                 let last = path.last().map(String::as_str);
-                matches!(last, Some("View" | "MutView" | "StrView" | "Ref"))
+                matches!(last, Some("View" | "MutView" | "StrView"))
+                    || last.is_some_and(|n| n == "Ref" && !self.declared.contains(n))
                     || last.is_some_and(|n| self.types.contains(n))
                     || args
                         .iter()
@@ -65,9 +69,13 @@ impl Holders {
         let mut ctors: Vec<(&str, &str, &[j::Field])> = Vec::new();
         for it in items {
             match &it.kind {
-                j::ItemKind::Record(r) => ctors.push((&r.name, &r.name, &r.fields)),
+                j::ItemKind::Record(r) => {
+                    self.declared.insert(r.name.clone());
+                    ctors.push((&r.name, &r.name, &r.fields));
+                }
                 j::ItemKind::Type(td) => {
                     if let j::TypeRhs::Sum(vs) = &td.rhs {
+                        self.declared.insert(td.name.clone());
                         ctors.extend(vs.iter().map(|v| (&*td.name, &*v.name, &*v.fields)));
                     }
                 }

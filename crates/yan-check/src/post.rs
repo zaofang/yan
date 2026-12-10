@@ -125,7 +125,7 @@ impl V {
     fn func(&mut self, path: &Path, f: &FnDef) {
         self.item = format!("{}.{}", path.join("."), f.path.join("."));
         if let Some(b) = &f.body {
-            let owned = owned_params(&f.params);
+            let owned = owned_params(&self.copy, &f.params);
             self.run(
                 &owned.into_iter().cloned().collect::<Vec<_>>(),
                 param_tys(&f.params),
@@ -196,7 +196,7 @@ impl V {
 
     fn declare_pat(&mut self, p: &Pat, ty: &Type) {
         match (p, ty) {
-            (Pat::Bind(n), _) if !own::is_copy(ty) => self.declare(n),
+            (Pat::Bind(n), _) if !self.copy.is_copy(ty) => self.declare(n),
             (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
                 ps.iter().zip(ts).for_each(|(p, t)| self.declare_pat(p, t));
             }
@@ -289,7 +289,10 @@ impl V {
         };
         let jp = self.jps[name].clone();
         self.st = Some(jp.entry.unwrap_or(jp.decl));
-        let owned: Vec<Name> = owned_params(params).into_iter().cloned().collect();
+        let owned: Vec<Name> = owned_params(&self.copy, params)
+            .into_iter()
+            .cloned()
+            .collect();
         self.tys.extend(param_tys(params));
         // The body sees only what was declared before the join point.
         let after = self.scopes[jp.pos.0].split_off(jp.pos.1);
@@ -334,7 +337,10 @@ impl V {
             };
             let jp = self.jps[name].clone();
             self.st = Some(jp.entry.unwrap_or(jp.decl));
-            let owned: Vec<Name> = owned_params(params).into_iter().cloned().collect();
+            let owned: Vec<Name> = owned_params(&self.copy, params)
+                .into_iter()
+                .cloned()
+                .collect();
             self.tys.extend(param_tys(params));
             // The body sees only what was declared before the join point.
             let _after = self.scopes[jp.pos.0].split_off(jp.pos.1);
@@ -435,7 +441,10 @@ impl V {
 
     fn closure(&mut self, r: &Rhs) {
         if let Rhs::Closure(c) = r {
-            let owned: Vec<Name> = owned_params(&c.params).into_iter().cloned().collect();
+            let owned: Vec<Name> = owned_params(&self.copy, &c.params)
+                .into_iter()
+                .cloned()
+                .collect();
             let mut tys: HashMap<Name, Type> = c
                 .captures
                 .iter()
@@ -509,7 +518,7 @@ impl V {
                 self.closure(rhs);
                 self.consume(&s.kind, next, at, false);
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
-                    && !own::is_copy(ty)
+                    && !self.copy.is_copy(ty)
                 {
                     let v = own::proj_view(&self.views, p);
                     self.views.insert(x.clone(), v);

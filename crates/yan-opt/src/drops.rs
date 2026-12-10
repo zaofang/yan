@@ -82,7 +82,7 @@ fn settle(
     file: &str,
 ) -> Result<Block, Error> {
     let mut reserved = reserved.clone();
-    let body = &crate::joins::split(body, &mut reserved, joins, file)?;
+    let body = &crate::joins::split(copy, body, &mut reserved, joins, file)?;
     let facts = Facts::new(params, body, copy);
     let mut flags: HashMap<Name, Name> = HashMap::new();
     for _ in 0..8 {
@@ -91,7 +91,7 @@ fn settle(
             copy,
             facts: &facts,
             flags: flags.clone(),
-            inouts: inout_params(params),
+            inouts: inout_params(copy, params),
             need: Vec::new(),
             tmp: 0,
             names: reserved.clone(),
@@ -115,7 +115,7 @@ fn settle(
     Err(Error::Unsupported("drop flags that do not settle".into()))
 }
 
-fn inout_params(params: &[Param]) -> HashMap<Name, Type> {
+fn inout_params(copy: &own::Ctors, params: &[Param]) -> HashMap<Name, Type> {
     params
         .iter()
         .filter_map(|p| match p {
@@ -124,7 +124,7 @@ fn inout_params(params: &[Param]) -> HashMap<Name, Type> {
                 name,
                 ty,
                 ..
-            } if !own::is_copy(ty) => Some((name.clone(), ty.clone())),
+            } if !copy.is_copy(ty) => Some((name.clone(), ty.clone())),
             _ => None,
         })
         .collect()
@@ -425,7 +425,7 @@ impl Elab<'_> {
     }
 
     fn declare(&mut self, n: &Name, ty: &Type, site: usize, at: Span, out: &mut Vec<Stmt>) {
-        if own::is_copy(ty) {
+        if self.copy.is_copy(ty) {
             return;
         }
         self.declare_as(n, ty, self.facts.binding(site, n), None, at, out);
@@ -723,7 +723,7 @@ impl Elab<'_> {
                 out.push(new);
                 self.clear_flags(flagged, at, out);
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
-                    && !own::is_copy(ty)
+                    && !self.copy.is_copy(ty)
                 {
                     let v = own::proj_view(&self.cx.views, p);
                     self.cx.views.insert(x.clone(), v);
@@ -732,7 +732,7 @@ impl Elab<'_> {
                 }
                 if !matches!(rhs, Rhs::Proj(_)) {
                     let mut ds = Vec::new();
-                    pat_decls(pat, ty, &mut ds);
+                    pat_decls(self.copy, pat, ty, &mut ds);
                     for (n, t) in ds {
                         self.declare(n, t, key, at, out);
                     }
@@ -1166,6 +1166,18 @@ mod tests {
         let text = elab(src);
         assert!(text.contains("var _d1: bool = true"), "{text}");
         assert!(text.contains("if _d1 {"), "{text}");
+    }
+
+    #[test]
+    fn a_declared_ref_record_is_dropped_like_any_record() {
+        let t = elab(
+            "module t\nrecord Ref[T: Type] { value: T }\nfn f() -> Unit {\n\
+             let k: Str = \"k\"\n let r: Ref[Str] = Ref { value: k }\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &["let r: Ref[Str] = Ref { value: k }", "drop r", "ret ()"],
+        );
     }
 
     #[test]

@@ -38,12 +38,17 @@ pub(crate) fn addr<T>(x: &T) -> usize {
 }
 
 /// The owned locals a pattern declares, with their types.
-pub(crate) fn pat_decls<'a>(p: &'a Pat, ty: &'a Type, out: &mut Vec<(&'a Name, &'a Type)>) {
+pub(crate) fn pat_decls<'a>(
+    c: &own::Ctors,
+    p: &'a Pat,
+    ty: &'a Type,
+    out: &mut Vec<(&'a Name, &'a Type)>,
+) {
     match (p, ty) {
-        (Pat::Bind(n), _) if !own::is_copy(ty) => out.push((n, ty)),
+        (Pat::Bind(n), _) if !c.is_copy(ty) => out.push((n, ty)),
         (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
             for (p, t) in ps.iter().zip(ts) {
-                pat_decls(p, t, out);
+                pat_decls(c, p, t, out);
             }
         }
         _ => {}
@@ -281,7 +286,7 @@ impl<'a> Lower<'a> {
     fn block(&mut self, b: &'a Block, owned: &[(Name, Type)]) {
         self.scopes.push(Vec::new());
         for (n, ty) in owned {
-            if !own::is_copy(ty) {
+            if !self.copy.is_copy(ty) {
                 self.tys.insert(n.clone(), ty.clone());
                 self.declare(addr(b), n);
             }
@@ -337,7 +342,7 @@ impl<'a> Lower<'a> {
             self.mark(Key::Join(addr(s)));
             if hoisted {
                 for (n, ty) in owned_params(params) {
-                    if !own::is_copy(&ty) {
+                    if !self.copy.is_copy(&ty) {
                         self.declare(addr(body), &n);
                     }
                 }
@@ -428,7 +433,7 @@ impl<'a> Lower<'a> {
         match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
-                    && !own::is_copy(ty)
+                    && !self.copy.is_copy(ty)
                 {
                     let v = own::proj_view(&self.views, p);
                     self.views.insert(x.clone(), v);
@@ -437,7 +442,7 @@ impl<'a> Lower<'a> {
                 }
                 if !matches!(rhs, Rhs::Proj(_)) {
                     let mut ds = Vec::new();
-                    pat_decls(pat, ty, &mut ds);
+                    pat_decls(self.copy, pat, ty, &mut ds);
                     for (n, t) in ds {
                         self.tys.insert(n.clone(), t.clone());
                         self.declare(key, n);

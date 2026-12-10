@@ -19,13 +19,19 @@ pub(crate) fn is_flag_init(s: &Stmt) -> Option<&Name> {
 }
 
 /// Each flagged local of a body to its flag. Closure bodies are left to their own call.
-pub fn drop_flags(params: &[Param], body: &Block) -> HashMap<Name, Name> {
+/// `c` is the module's [`own::ctors`], which says which locals are copy and so carry no flag.
+pub fn drop_flags(c: &own::Ctors, params: &[Param], body: &Block) -> HashMap<Name, Name> {
     let mut out = HashMap::new();
-    walk(owned_params(params).last().copied(), body, &mut out);
+    walk(c, owned_params(c, params).last().copied(), body, &mut out);
     out
 }
 
-fn walk<'a>(mut last: Option<&'a Name>, b: &'a Block, out: &mut HashMap<Name, Name>) {
+fn walk<'a>(
+    c: &own::Ctors,
+    mut last: Option<&'a Name>,
+    b: &'a Block,
+    out: &mut HashMap<Name, Name>,
+) {
     for s in &b.stmts {
         if let Some(f) = is_flag_init(s) {
             if let Some(x) = last.take() {
@@ -36,42 +42,44 @@ fn walk<'a>(mut last: Option<&'a Name>, b: &'a Block, out: &mut HashMap<Name, Na
         last = None;
         match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } if !matches!(rhs, Rhs::Proj(_)) => {
-                last = last_decl(pat, ty);
+                last = last_decl(c, pat, ty);
             }
             StmtKind::Jp { params, body, .. } => {
-                let owned = owned_params(params);
-                walk(owned.last().copied(), body, out);
+                let owned = owned_params(c, params);
+                walk(c, owned.last().copied(), body, out);
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                walk(None, then, out);
+                walk(c, None, then, out);
                 if let Some(e) = els {
-                    walk(None, e, out);
+                    walk(c, None, e, out);
                 }
             }
-            StmtKind::Match { arms, .. } => arms.iter().for_each(|(_, a)| walk(None, a, out)),
-            StmtKind::Par { blocks, .. } => blocks.iter().for_each(|a| walk(None, a, out)),
+            StmtKind::Match { arms, .. } => arms.iter().for_each(|(_, a)| walk(c, None, a, out)),
+            StmtKind::Par { blocks, .. } => blocks.iter().for_each(|a| walk(c, None, a, out)),
             StmtKind::Loop { body, .. }
             | StmtKind::With { body, .. }
             | StmtKind::Deadline { body, .. }
             | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Unsafe(body) => walk(None, body, out),
+            | StmtKind::Unsafe(body) => walk(c, None, body, out),
             _ => {}
         }
     }
 }
 
 /// The last non-copy name `p` declares.
-fn last_decl<'a>(p: &'a Pat, ty: &Type) -> Option<&'a Name> {
+fn last_decl<'a>(c: &own::Ctors, p: &'a Pat, ty: &Type) -> Option<&'a Name> {
     match (p, ty) {
-        (Pat::Bind(n), _) if !own::is_copy(ty) => Some(n),
-        (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
-            ps.iter().zip(ts).rev().find_map(|(p, t)| last_decl(p, t))
-        }
+        (Pat::Bind(n), _) if !c.is_copy(ty) => Some(n),
+        (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => ps
+            .iter()
+            .zip(ts)
+            .rev()
+            .find_map(|(p, t)| last_decl(c, p, t)),
         _ => None,
     }
 }
 
-pub(crate) fn owned_params(params: &[Param]) -> Vec<&Name> {
+pub(crate) fn owned_params<'a>(c: &own::Ctors, params: &'a [Param]) -> Vec<&'a Name> {
     params
         .iter()
         .filter_map(|p| match p {
@@ -80,7 +88,7 @@ pub(crate) fn owned_params(params: &[Param]) -> Vec<&Name> {
                 name,
                 ty,
                 ..
-            } if !own::is_copy(ty) => Some(name),
+            } if !c.is_copy(ty) => Some(name),
             _ => None,
         })
         .collect()

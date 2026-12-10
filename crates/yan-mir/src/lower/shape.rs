@@ -508,7 +508,7 @@ impl Types<'_> {
                         return Ok(Shape::Ptr);
                     }
                     ("Arena", []) if !self.recs.contains_key(name) => return Ok(Shape::Arena),
-                    ("Ref", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
+                    ("Ref", [y::TArg::Type(e)]) if !self.declares(name) => {
                         return Ok(Shape::Ref(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Atomic", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
@@ -532,7 +532,7 @@ impl Types<'_> {
                         return Ok(Shape::Guard(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("char", []) => return Ok(Shape::Char),
-                    ("StrView", []) if !self.recs.contains_key(name) => return Ok(Shape::StrView),
+                    ("StrView", []) if !self.declares(name) => return Ok(Shape::StrView),
                     ("Secret", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
                         return Ok(Shape::Rec(
                             "Secret".into(),
@@ -544,7 +544,7 @@ impl Types<'_> {
                         return Ok(Shape::List(Box::new(self.shape_in(e, stack)?)));
                     }
                     // A `MutView` is laid out as a `View`; only the checks differ (4.5).
-                    ("View" | "MutView", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
+                    ("View" | "MutView", [y::TArg::Type(e)]) if !self.declares(name) => {
                         return Ok(Shape::View(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Map", [y::TArg::Type(k), y::TArg::Type(v)]) => {
