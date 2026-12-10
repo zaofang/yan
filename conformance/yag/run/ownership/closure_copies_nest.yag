@@ -1,5 +1,5 @@
 # spec: 4.6, 5.1
-# rows: R1417
+# rows: R1419
 # note: closures returned from functions capture other closures two levels deep, are copied with `copy()` into a list and a record, and are copied again when a closure captures the record; every copy runs and owns its own captures (RFC 0173 D4, #3245)
 # stdout:
 # hi! hi!hi! hi!hi!hi!hi!

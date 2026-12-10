@@ -10,7 +10,7 @@ There is no tracing garbage collector and no implicit reference counting. Every 
 - Sums use niche optimization: `Option[T]` costs no extra space when `T` has an invalid bit pattern (`bool`, `char`, refined integers, `Ptr`, Owned). Only the `Option` layouts of section 12.4 are guaranteed.
 - `Map` and `Set` iterate in insertion order (section 7.7).
 
-**Copying a closure (R1417, RFC 0173 D4).** A closure's environment block carries a copy thunk beside its drop thunk, both over the captures the environment owns. A copy of a closure (`copy f`, a `let` capture of a closure by another closure, the `old_` snapshot of a closure parameter) has the same code and a new environment that owns copies of those captures, closures among them, to any depth; each copy is dropped once and frees only what it owns. Every backend copies it; native code does not refuse it.
+**Copying a closure (R1419, RFC 0173 D4).** A closure's environment block carries a copy thunk beside its drop thunk, both over the captures the environment owns. A copy of a closure (`copy f`, a `let` capture of a closure by another closure, the `old_` snapshot of a closure parameter) has the same code and a new environment that owns copies of those captures, closures among them, to any depth; each copy is dropped once and frees only what it owns. Every backend copies it; native code does not refuse it.
 
 ### 5.2 Layout
 

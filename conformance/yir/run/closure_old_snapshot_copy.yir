@@ -1,5 +1,5 @@
 -- spec: 5.1, 8.4
--- rows: R1417
+-- rows: R1419
 -- note: the entry snapshot `old_f` of a `sink` closure parameter is a copy of the closure with its own copy of the list it holds; the postcondition calls the copy after the body consumed `f` (RFC 0173 D4, #3245)
 -- stdout:
 -- 7

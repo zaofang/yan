@@ -1,5 +1,5 @@
 # spec: 4.6, 5.1
-# rows: R1417
+# rows: R1419
 # note: `g` and `k` each capture the closure `f`, and `h` captures `g` and `k`: each capture is a copy of the closure with its own copy of the list and the string it holds, so every closure still runs after the others and each copy is freed once (RFC 0173 D4, #3245)
 # stdout:
 # 2 1
