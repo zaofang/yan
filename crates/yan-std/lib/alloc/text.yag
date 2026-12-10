@@ -176,14 +176,12 @@ pub def as_path(self: str) -> Path: ...
 pub def count(self: str, part: str) -> int: ...
 
 @since("1.0")
-pub def find(self: str, part: str) -> int:
-    """The char index of the first `part` in `self`, or -1 when absent (Python's `str.find`)."""
-    if part == "":
-        return 0
+pub def find(self: str, part: str) -> StrIndex | None:
+    """The offset of the first `part` in `self`, or None when absent (Python's `str.find`, without its -1)."""
     head, sep, _ = self.partition(part)
-    if sep == "":
-        return -1
-    return head.char_count()
+    if sep == "" and part != "":
+        return None
+    return self.index_at_byte(head.byte_len())
 
 @since("1.0")
 pub def capitalize(self: str) -> str:
@@ -191,19 +189,15 @@ pub def capitalize(self: str) -> str:
     return self.slice_clamped(0, 1, None).upper() + self.slice_clamped(1, None, None).lower()
 
 @since("1.0")
-pub def rfind(self: str, part: str) -> int:
-    """The char index of the last `part` in `self`, or -1 when absent (Python's `str.rfind`)."""
-    n = self.char_count()
-    if part == "":
-        return n
-    k = part.char_count()
-    i = n - k
-    while i >= 0:
-        j = i + k
-        if self.slice_clamped(i, j, None) == part:
-            return i
-        i -= 1
-    return -1
+pub def rfind(self: str, part: str) -> StrIndex | None:
+    """The offset of the last `part` in `self`, or None when absent (Python's `str.rfind`, without its -1)."""
+    k = part.byte_len()
+    j = self.byte_len() - k
+    while j >= 0:
+        if self.is_char_boundary(j) and self.is_char_boundary(j + k) and self.slice_bytes(j, j + k) == part:
+            return self.index_at_byte(j)
+        j -= 1
+    return None
 
 @since("1.0")
 pub def center(self: str, width: int, fill: str = " ") -> str:
@@ -217,10 +211,10 @@ pub def center(self: str, width: int, fill: str = " ") -> str:
 @since("1.0")
 pub def index(self: str, part: str) -> int | None:
     """The char index of the first `part` in `self`, or None when absent (Python's `str.index`, which raises)."""
-    i = self.find(part)
-    if i < 0:
+    head, sep, _ = self.partition(part)
+    if sep == "" and part != "":
         return None
-    return i
+    return head.char_count()
 
 @since("1.0")
 pub def lstrip(self: str) -> str:
