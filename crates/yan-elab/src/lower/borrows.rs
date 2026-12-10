@@ -1011,13 +1011,15 @@ impl Lower<'_, '_, '_> {
                     match &a.kind {
                         j::ArgKind::Ref(x) if k == Use::Write => {
                             let at = super::args::arg_span(a, x, true);
+                            let end = (x.span.end_line, x.span.end_col)
+                                .max((a.span.end_line, a.span.end_col));
                             out.push(Loan {
                                 from: self.lent_by(x),
                                 write: true,
                                 at,
                                 whole: Span {
-                                    end_line: x.span.end_line,
-                                    end_col: x.span.end_col,
+                                    end_line: end.0,
+                                    end_col: end.1,
                                     ..at
                                 },
                                 arms: arms.clone(),
