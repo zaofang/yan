@@ -3,7 +3,9 @@
 //! here (practice 12); `auto_traits` reads its result.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::ast::{
     Attr, AttrArg, ConstVal, Field, Item, ItemKind, Literal, Name, TArg, TParam, Type,
@@ -375,24 +377,34 @@ pub fn facts_with(
     t: &Type,
     traversal: &mut Traversal<'_>,
 ) -> Result<Facts, TraversalLimit> {
-    let cache = traversal.remaining.is_some().then(HashMap::new);
     Walk {
         d,
         traversal,
         open: Vec::new(),
-        cache,
+        cache: HashMap::new(),
         cycles: 0,
+        pushes: 0,
     }
     .walk(t, 0)
+}
+
+/// The declarations one fold opened, shared with every fold that reused it, so a query keeps
+/// one node per cached declaration rather than a copy of its transitive dependencies.
+struct Deps {
+    name: String,
+    parts: Vec<Rc<Deps>>,
+    /// `pushes` when none of these declarations was open; still true while nothing is pushed.
+    disjoint: Cell<Option<usize>>,
 }
 
 struct Walk<'a, 'b, 'c> {
     d: Decls<'a>,
     traversal: &'b mut Traversal<'c>,
-    open: Vec<(String, Option<HashSet<String>>)>,
+    open: Vec<(String, Vec<Rc<Deps>>)>,
     // Cached folds include their dependencies so a lookup cannot mask an ancestor cut.
-    cache: Option<HashMap<Type, (Facts, HashSet<String>)>>,
+    cache: HashMap<Type, (Facts, Rc<Deps>)>,
     cycles: usize,
+    pushes: usize,
 }
 
 impl Walk<'_, '_, '_> {
@@ -403,6 +415,26 @@ impl Walk<'_, '_, '_> {
     ) -> Result<Facts, TraversalLimit> {
         ts.into_iter()
             .try_fold(UNIT, |acc, t| Ok(acc.and(self.walk(t, depth)?)))
+    }
+
+    /// Whether a cached fold stands for a fresh one here: none of the declarations it opened is
+    /// open now. A node found disjoint stays so until the next push, so shared nodes are checked
+    /// once per push rather than once per path.
+    fn reusable(&mut self, deps: &Deps, depth: usize) -> Result<bool, TraversalLimit> {
+        if deps.disjoint.get() == Some(self.pushes) {
+            return Ok(true);
+        }
+        self.traversal.visit(depth)?;
+        if self.open.iter().any(|(open, _)| *open == deps.name) {
+            return Ok(false);
+        }
+        for part in &deps.parts {
+            if !self.reusable(part, depth)? {
+                return Ok(false);
+            }
+        }
+        deps.disjoint.set(Some(self.pushes));
+        Ok(true)
     }
 
     fn parts(&mut self, decl: &Decl, args: &[TArg], depth: usize) -> Result<Facts, TraversalLimit> {
@@ -488,9 +520,6 @@ impl Walk<'_, '_, '_> {
                     _ => {}
                 }
                 let name = n.path.join(".");
-                if let Some((_, Some(deps))) = self.open.last_mut() {
-                    deps.insert(name.clone());
-                }
                 if self.open.iter().any(|(open, _)| open == &name) {
                     self.cycles += 1;
                     // Thread affinity is observed before cutting a declaration cycle.
@@ -508,13 +537,13 @@ impl Walk<'_, '_, '_> {
                     return Ok(args);
                 }
                 self.traversal.key(t, depth)?;
-                if let Some((parts, deps)) = self.cache.as_ref().and_then(|cache| cache.get(t))
-                    && self.open.iter().all(|(name, _)| !deps.contains(name))
+                if let Some((parts, deps)) = self.cache.get(t).cloned()
+                    && self.reusable(&deps, depth)?
                 {
-                    if let Some((_, Some(parent))) = self.open.last_mut() {
-                        parent.extend(deps.iter().cloned());
+                    if let Some((_, parent)) = self.open.last_mut() {
+                        parent.push(deps);
                     }
-                    return Ok(args.and(*parts).class(parts.class));
+                    return Ok(args.and(parts).class(parts.class));
                 }
                 if let Some(decl) = (self.d)(&name) {
                     if let Body::Capability { thread_affine } = decl.body {
@@ -525,12 +554,19 @@ impl Walk<'_, '_, '_> {
                         });
                     }
                     let before = self.cycles;
-                    self.open
-                        .push((name, self.cache.as_ref().map(|_| HashSet::new())));
+                    self.pushes += 1;
+                    self.open.push((name, Vec::new()));
                     let parts = self.parts(&decl, &n.args, depth + 1)?;
-                    let (_, deps) = self.open.pop().expect("the declaration is open");
-                    if let (Some((_, Some(parent))), Some(deps)) = (self.open.last_mut(), &deps) {
-                        parent.extend(deps.iter().cloned());
+                    let (name, children) = self.open.pop().expect("the declaration is open");
+                    let clean = self.cycles == before;
+                    // A clean fold met no open declaration, so it is disjoint from what is open now.
+                    let deps = Rc::new(Deps {
+                        name,
+                        parts: children,
+                        disjoint: Cell::new(clean.then_some(self.pushes)),
+                    });
+                    if let Some((_, parent)) = self.open.last_mut() {
+                        parent.push(Rc::clone(&deps));
                     }
                     let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
                         (Body::Newtype(_), _) => Class::Portable,
@@ -539,10 +575,8 @@ impl Walk<'_, '_, '_> {
                         (_, None) => Class::Default,
                     };
                     let parts = parts.class(parts.class.max(floor));
-                    if self.cycles == before
-                        && let (Some(cache), Some(deps)) = (&mut self.cache, deps)
-                    {
-                        cache.insert(t.clone(), (parts, deps));
+                    if clean {
+                        self.cache.insert(t.clone(), (parts, deps));
                     }
                     return Ok(args.and(parts).class(parts.class));
                 }
@@ -662,24 +696,67 @@ mod selftest {
     }
 
     #[test]
-    fn uncapped_facts_walk_without_memoizing_declarations() {
+    fn shared_declarations_are_folded_once() {
+        // `D0 { u8 }`, `Di { D(i-1), D(i-1) }`: 2^30 paths, 31 declarations.
         let body_reads = std::cell::Cell::new(0);
-        let declarations = |n: &str| match n {
-            "Top" => Some(rec(vec![named("Leaf", vec![]); 2], None)),
-            "Leaf" => {
-                body_reads.set(body_reads.get() + 1);
-                Some(rec(vec![named("u8", vec![])], None))
-            }
-            _ => None,
+        let declarations = |n: &str| {
+            let i: usize = n.strip_prefix('D')?.parse().ok()?;
+            body_reads.set(body_reads.get() + 1);
+            let field = match i {
+                0 => named("u8", vec![]),
+                _ => named(&format!("D{}", i - 1), vec![]),
+            };
+            Some(rec(vec![field; 2], None))
         };
-        let t = named("Top", vec![]);
+        let t = named("D30", vec![]);
         let result = facts(&declarations, &t);
-        assert_eq!(body_reads.replace(0), 2);
+        assert_eq!(body_reads.replace(0), 31);
         assert_eq!(
             facts_with(&declarations, &t, &mut Traversal::bounded(&|| false)),
             Ok(result)
         );
-        assert_eq!(body_reads.get(), 1);
+        assert_eq!(body_reads.get(), 31);
+    }
+
+    #[test]
+    fn a_reused_fold_does_not_mask_an_open_declaration() {
+        let wrap_reads = std::cell::Cell::new(0);
+        let declarations = |n: &str| match n {
+            "Box2" => {
+                let mut decl = rec(vec![named("T", vec![])], None);
+                decl.params.push(TParam {
+                    comptime: false,
+                    name: "T".into(),
+                    kind: crate::ast::Kind::Type,
+                    bounds: vec![],
+                });
+                Some(decl)
+            }
+            "Wrap" => {
+                wrap_reads.set(wrap_reads.get() + 1);
+                Some(rec(vec![named("Box2", vec![named("u8", vec![])])], None))
+            }
+            "First" => Some(rec(
+                vec![
+                    named("Wrap", vec![]),
+                    named("Box2", vec![named("Wrap", vec![])]),
+                ],
+                None,
+            )),
+            "Last" => Some(rec(
+                vec![
+                    named("Box2", vec![named("Wrap", vec![])]),
+                    named("Wrap", vec![]),
+                ],
+                None,
+            )),
+            _ => None,
+        };
+        // `Wrap` reaches `Box2`, so its cached fold cannot stand in while `Box2<Wrap>` is open.
+        let first = facts(&declarations, &named("First", vec![]));
+        assert_eq!(wrap_reads.replace(0), 2);
+        assert_eq!(facts(&declarations, &named("Last", vec![])), first);
+        assert_eq!(wrap_reads.get(), 2);
     }
 
     #[test]
