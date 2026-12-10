@@ -3644,6 +3644,6 @@ topic = "a `bytes` where a `View[u8]` is expected, and `b[a:b]` of one where one
 sections = "4.5"
 
 [[entry]]
-rows = "R1414"
+rows = "R1417"
 topic = "a closure's environment carries a copy thunk beside its drop thunk over the captures it owns, so a copy of a closure (`copy f`, a `let` capture of a closure by a closure, an `old_` snapshot of a closure parameter) has the same code and its own deep copy of those captures on every backend, each copy dropped once; native code no longer refuses it (RFC 0173 D4, #3245)"
 sections = "5.1"
