@@ -157,6 +157,19 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 graph.add_fn(&key, c, caps(f));
             }
             ItemKind::Impl(imp) => {
+                if let (_, Some(a)) = methods::assoc_env(imp) {
+                    let what = format!(
+                        "associated type `{a}`, which grows past the instantiation bound (R772)"
+                    );
+                    diags.push(error(
+                        file,
+                        src,
+                        &format!("{module}.{}", imp.trait_.path.join(".")),
+                        "E017",
+                        it.span,
+                        yan_diag::message("E017.unsupported", &[("what", &what)]),
+                    ));
+                }
                 let is_drop = imp.trait_.path.last().is_some_and(|n| n == "Drop");
                 for f in &imp.fns {
                     let item = format!("{module}.{}", f.path.join("."));
