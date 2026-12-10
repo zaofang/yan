@@ -11,6 +11,7 @@
 use std::collections::{HashMap, HashSet};
 
 use yan_core::ast::*;
+use yan_core::bindings;
 use yan_core::hash::{self, ItemHash};
 use yan_diag::{Diagnostic, Span};
 
@@ -678,7 +679,8 @@ impl<'a> Walk<'a> {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 self.ty(ty);
                 self.rhs(rhs);
-                self.impls.bind(pat, ty, &mut self.locals);
+                self.impls
+                    .bind(pat, ty, bindings::Site::Let, &mut self.locals);
                 if let Pat::Bind(n) = pat {
                     self.closures.remove(n);
                     if let Rhs::Closure(c) = rhs {
@@ -700,7 +702,8 @@ impl<'a> Walk<'a> {
                 };
                 for (p, b) in arms {
                     if let Some(t) = &ty {
-                        self.impls.bind(p, t, &mut self.locals);
+                        self.impls
+                            .bind(p, t, bindings::Site::Test, &mut self.locals);
                     }
                     self.block(b);
                 }
@@ -1031,6 +1034,27 @@ mod tests {
             inst.contains("let _capture0: bool, let _capture1: S"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_let_of_a_variant_name_gives_its_capture_a_type() {
+        // `let A: S` binds a local `A` though a variant of `S` is named `A`, so a closure that
+        // captures it is lifted with the local's type.
+        let src = format!(
+            "{APPLY}
+            sum S {{ A, B }}
+            fn g(let s: S) -> Unit {{
+                let A: S = s
+                let f: Fn(let i64) -> i64 = fn [let A](let n: i64) -> i64 {{
+                    ret n
+                }}
+                let y: i64 = apply(let f, let 42)
+                ret ()
+            }}"
+        );
+        let text = yan_core::print(&opt(&src).expect("specializes"));
+        let inst = &text[text.find("inst fn").expect("an instance")..];
+        assert!(inst.contains("let _capture0: S"), "{text}");
     }
 
     #[test]

@@ -185,6 +185,13 @@ type Carried<'a> = HashMap<(*const Stmt, Vec<&'a str>), Vec<&'a str>>;
 /// parameters a `jump` back into it asked for that it does not follow yet.
 type JpVisit<'a> = (*const Stmt, Vec<&'a str>, Vec<&'a str>);
 
+/// A view-bearing binder of a declaration, what it holds a borrow from, and the record fields
+/// leading to it from the bound value where only record and variant patterns lie between.
+type ViewBind<'a> = (&'a str, Vec<&'a str>, Option<Vec<&'a str>>);
+
+/// A set of parameters for each statement or join point (`Fx::hidden_params`).
+type Hidden<'a> = HashMap<*const Stmt, HashSet<&'a str>>;
+
 struct Fx<'g, 'a> {
     g: &'g Globals<'a>,
     def: &'a FnDef,
@@ -706,26 +713,28 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// View-bearing bindings of a declaration. Destructuring a constructor in the same
-    /// statement follows the operand of each field directly.
-    fn view_binds(&self, p: &'a Pat, t: &Type, r: &'a Rhs) -> Vec<(&'a str, Vec<&'a str>)> {
+    /// View-bearing bindings of a declaration, each with the record fields that lead to it from
+    /// the bound value, where only record and variant patterns lie between. Destructuring a
+    /// constructor in the same statement follows the operand of each field directly.
+    fn view_binds(&self, p: &'a Pat, t: &Type, r: &'a Rhs) -> Vec<ViewBind<'a>> {
         fn walk<'a>(
             g: &Globals<'_>,
             p: &'a Pat,
             t: &Type,
             fields: Option<&'a [Atom]>,
             inputs: &[&'a str],
-            out: &mut Vec<(&'a str, Vec<&'a str>)>,
+            trail: Option<Vec<&'a str>>,
+            out: &mut Vec<ViewBind<'a>>,
         ) {
             match (p, t) {
-                (Pat::Bind(n), _) if holds_view(g, t) => out.push((n, inputs.to_vec())),
+                (Pat::Bind(n), _) if holds_view(g, t) => out.push((n, inputs.to_vec(), trail)),
                 (Pat::Tuple(ps), Type::Tuple(ts)) => {
                     for (i, (p, t)) in ps.iter().zip(ts).enumerate() {
                         if let Some(a) = fields.and_then(|fs| fs.get(i)) {
                             let from: Vec<_> = atom_name(a).into_iter().collect();
-                            walk(g, p, t, None, &from, out);
+                            walk(g, p, t, None, &from, None, out);
                         } else {
-                            walk(g, p, t, None, inputs, out);
+                            walk(g, p, t, None, inputs, None, out);
                         }
                     }
                 }
@@ -752,7 +761,11 @@ impl<'g, 'a> Fx<'g, 'a> {
                     };
                     for (f, sub) in fs {
                         if let Some((_, t)) = declared.iter().find(|(d, _)| d == f) {
-                            walk(g, sub, t, None, inputs, out);
+                            let trail = trail.clone().map(|mut p| {
+                                p.push(f.as_str());
+                                p
+                            });
+                            walk(g, sub, t, None, inputs, trail, out);
                         }
                     }
                 }
@@ -765,7 +778,16 @@ impl<'g, 'a> Fx<'g, 'a> {
             Rhs::Ctor(Ctor::Tuple(xs)) => Some(xs.as_slice()),
             _ => None,
         };
-        walk(self.g, p, t, fields, &Self::value_inputs(r), &mut out);
+        let trail = fields.is_none().then(Vec::new);
+        walk(
+            self.g,
+            p,
+            t,
+            fields,
+            &Self::value_inputs(r),
+            trail,
+            &mut out,
+        );
         out
     }
 
@@ -806,8 +828,8 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let mut out: Vec<&'a str> = self
                     .view_binds(pat, ty, rhs)
                     .into_iter()
-                    .filter(|(_, from)| call || from.iter().any(|y| c.contains(y)))
-                    .map(|(name, _)| name)
+                    .filter(|(_, from, _)| call || from.iter().any(|y| c.contains(y)))
+                    .map(|(name, ..)| name)
                     .collect();
                 out.extend(self.ref_store(rhs, c));
                 return out;
@@ -1053,7 +1075,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 return self
                     .view_binds(pat, ty, rhs)
                     .into_iter()
-                    .flat_map(|(x, _)| {
+                    .flat_map(|(x, ..)| {
                         srcs.iter()
                             .filter(|y| !self.is_view_var(y))
                             .map(move |&y| (x, y))
@@ -1503,12 +1525,24 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// Follow a projection through known constructor fields. If a base can have several
-    /// definitions (or is an opaque call result), retain the origins of the whole base.
-    fn projected_input(p: &'a Place, ctors: &HashMap<&'a str, &'a Ctor>) -> Option<&'a str> {
-        let mut base = p.root.as_str();
-        for proj in &p.projs {
-            let Proj::Field(f, _) = proj else { break };
+    /// Follow the projection `projs` of `root`, then the record fields `then`, through known
+    /// constructor fields. If a base can have several definitions (or is an opaque call result),
+    /// retain the origins of the whole base.
+    fn projected_input(
+        root: &'a str,
+        projs: &[Proj],
+        then: &[&str],
+        ctors: &HashMap<&'a str, &'a Ctor>,
+    ) -> Option<&'a str> {
+        let mut base = root;
+        let fields = (projs.iter())
+            .map(|proj| match proj {
+                Proj::Field(f, _) => Some(f.as_str()),
+                _ => None,
+            })
+            .chain(then.iter().map(|f| Some(*f)));
+        for f in fields {
+            let Some(f) = f else { break };
             let Some(ctor) = ctors.get(base) else { break };
             let field = match ctor {
                 Ctor::Tuple(xs) => f
@@ -1581,8 +1615,23 @@ impl<'g, 'a> Fx<'g, 'a> {
             let at = *s as *const Stmt;
             match &s.kind {
                 StmtKind::Let { pat, ty, rhs, .. } => {
-                    for (x, inputs) in self.view_binds(pat, ty, rhs) {
-                        binds.push((x, Some(rhs), inputs, at));
+                    for (x, inputs, path) in self.view_binds(pat, ty, rhs) {
+                        let place = match rhs {
+                            Rhs::Atom(Atom::Name(n, _)) => Some((n, &[][..])),
+                            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
+                                Some((&p.root, &p.projs[..]))
+                            }
+                            _ => None,
+                        };
+                        match (place, path) {
+                            // A field a pattern binds out of a place: that field's operand where
+                            // its constructor is known, as for a projection of the field.
+                            (Some((root, projs)), Some(path)) if !path.is_empty() => {
+                                let input = Self::projected_input(root, projs, &path, &ctors);
+                                binds.push((x, None, input.into_iter().collect(), at));
+                            }
+                            _ => binds.push((x, Some(rhs), inputs, at)),
+                        }
                     }
                 }
                 StmtKind::Assign { place, rhs, .. } if self.is_view_var(&place.root) => {
@@ -1620,9 +1669,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         let mut srcs: HashMap<&'a str, BTreeSet<Src<'a>>> =
             binds.iter().map(|(x, ..)| (*x, BTreeSet::new())).collect();
         // Where a parameter's own binding is out of sight: under a binder of its name, or after
-        // an assignment of the whole of it earlier in the same block.
-        let mut hidden = HashMap::new();
-        self.hidden_params(b, &HashSet::new(), &HashSet::new(), &mut hidden);
+        // an assignment of the whole of it earlier in the same block or before every `jump` into
+        // a join point.
+        let hidden = self.out_of_sight(b);
         loop {
             let mut changed = false;
             for (x, r, inputs, at) in &binds {
@@ -1632,7 +1681,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         self.call_srcs(c).into_iter().flat_map(src).collect()
                     }
                     Some(Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)) if !p.projs.is_empty() => {
-                        Self::projected_input(p, &ctors)
+                        Self::projected_input(&p.root, &p.projs, &[], &ctors)
                             .into_iter()
                             .flat_map(src)
                             .collect()
@@ -1681,7 +1730,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     fn src_at(
         &self,
         srcs: &HashMap<&'a str, BTreeSet<Src<'a>>>,
-        hidden: &HashMap<*const Stmt, HashSet<&'a str>>,
+        hidden: &Hidden<'a>,
         at: *const Stmt,
         x: &str,
     ) -> BTreeSet<Src<'a>> {
@@ -1695,17 +1744,57 @@ impl<'g, 'a> Fx<'g, 'a> {
         out
     }
 
+    /// For each statement of body `b`, the parameters whose own binding it cannot see
+    /// ([`Self::hidden_params`]). A join point body runs only from its `jump`s, so it starts with
+    /// the parameters assigned whole before every one of them: the greatest such sets, from all
+    /// parameters at each join point a `jump` reaches, narrowed until they hold. If they do not
+    /// settle within `JP_ROUNDS` rounds, join point bodies start with none, which keeps every
+    /// source.
+    fn out_of_sight(&self, b: &'a Block) -> Hidden<'a> {
+        const JP_ROUNDS: usize = 16;
+        let none = HashSet::new();
+        let params: HashSet<&'a str> = self.def.params.iter().map(param_name).collect();
+        let mut entry: Hidden<'a> = (self.jump_to.values())
+            .map(|&jp| (jp as *const Stmt, params.clone()))
+            .collect();
+        for _ in 0..JP_ROUNDS {
+            let mut out = HashMap::new();
+            let mut at_jump = HashMap::new();
+            self.hidden_params(b, &none, &none, (&entry, &mut at_jump), &mut out);
+            let mut next: Hidden<'a> = HashMap::new();
+            for (j, killed) in at_jump {
+                let Some(&jp) = self.jump_to.get(&j) else {
+                    continue;
+                };
+                (next.entry(jp as *const Stmt))
+                    .and_modify(|e| e.retain(|p| killed.contains(p)))
+                    .or_insert_with(|| killed);
+            }
+            if next == entry {
+                return out;
+            }
+            entry = next;
+        }
+        let mut out = HashMap::new();
+        let never = HashMap::new();
+        self.hidden_params(b, &none, &none, (&never, &mut HashMap::new()), &mut out);
+        out
+    }
+
     /// For each statement of `b`, the parameters whose own binding it cannot see: `shadow`, the
     /// names bound around it, and `killed`, the parameters assigned whole by an earlier statement
     /// of its block or an enclosing one. A join point body may run from a `jump` anywhere its
-    /// name is in scope, so only the names bound around it carry into it.
+    /// name is in scope, so only the names bound around it carry into it, with the parameters
+    /// `jps.0` says are assigned whole on entry. `jps.1` gets `killed` at each `jump`.
     fn hidden_params(
         &self,
         b: &'a Block,
         shadow: &HashSet<&'a str>,
         killed: &HashSet<&'a str>,
-        out: &mut HashMap<*const Stmt, HashSet<&'a str>>,
+        jps: (&Hidden<'a>, &mut Hidden<'a>),
+        out: &mut Hidden<'a>,
     ) {
+        let (entry, at_jump) = jps;
         let params: HashSet<&'a str> = self.def.params.iter().map(param_name).collect();
         let mut shadow = shadow.clone();
         let mut killed = killed.clone();
@@ -1718,32 +1807,50 @@ impl<'g, 'a> Fx<'g, 'a> {
             };
             match &s.kind {
                 StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                    self.hidden_params(then, &shadow, &killed, out);
+                    self.hidden_params(then, &shadow, &killed, (entry, &mut *at_jump), out);
                     if let Some(e) = els {
-                        self.hidden_params(e, &shadow, &killed, out);
+                        self.hidden_params(e, &shadow, &killed, (entry, &mut *at_jump), out);
                     }
                 }
                 StmtKind::Match { arms, .. } => {
                     for (p, b) in arms {
-                        self.hidden_params(b, &with(&self.pat_names(p)), &killed, out);
+                        self.hidden_params(
+                            b,
+                            &with(&self.pat_names(p)),
+                            &killed,
+                            (entry, &mut *at_jump),
+                            out,
+                        );
                     }
                 }
                 StmtKind::Loop { body, .. }
                 | StmtKind::Deadline { body, .. }
-                | StmtKind::Unsafe(body) => self.hidden_params(body, &shadow, &killed, out),
+                | StmtKind::Unsafe(body) => {
+                    self.hidden_params(body, &shadow, &killed, (entry, &mut *at_jump), out)
+                }
                 StmtKind::ComptimeFor { name, body, .. } | StmtKind::With { name, body, .. } => {
-                    self.hidden_params(body, &with(&[name.as_str()]), &killed, out);
+                    self.hidden_params(
+                        body,
+                        &with(&[name.as_str()]),
+                        &killed,
+                        (entry, &mut *at_jump),
+                        out,
+                    );
                 }
                 StmtKind::Jp {
                     params: ps, body, ..
                 } => {
                     let names: Vec<&'a str> = ps.iter().map(param_name).collect();
-                    self.hidden_params(body, &with(&names), &HashSet::new(), out);
+                    let on_entry = entry.get(&(s as *const Stmt)).cloned().unwrap_or_default();
+                    self.hidden_params(body, &with(&names), &on_entry, (entry, &mut *at_jump), out);
                 }
                 StmtKind::Par { blocks, .. } => {
                     for b in blocks {
-                        self.hidden_params(b, &shadow, &killed, out);
+                        self.hidden_params(b, &shadow, &killed, (entry, &mut *at_jump), out);
                     }
+                }
+                StmtKind::Jump { .. } => {
+                    at_jump.insert(s as *const Stmt, killed.clone());
                 }
                 StmtKind::Assign { place, .. }
                     if place.projs.is_empty()
@@ -2157,6 +2264,70 @@ fn eat(sink t: Str) -> Unit {
         assert!(
             codes("fn f(let p: Tuple(StrView, i64)) -> Tuple(StrView, i64) from p {\n ret p\n}\n")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn destructuring_a_record_field_uses_that_fields_origin() {
+        let src = "record Pair { first: StrView, second: StrView }\n\
+            fn f(let a: StrView, let b: StrView) -> StrView from a {\n\
+            let h: Pair = Pair { first: a, second: b }\n\
+            EXTRACT\n ret w\n}\n";
+        for (extract, errors) in [
+            ("let w: StrView = h.first", 0),
+            ("let Pair { first: w, second: _ }: Pair = h", 0),
+            ("let w: StrView = h.second", 1),
+            ("let Pair { first: _, second: w }: Pair = h", 1),
+        ] {
+            assert_eq!(
+                codes(&src.replace("EXTRACT", extract)).len(),
+                errors,
+                "{extract}"
+            );
+        }
+        // A value whose constructor is not known keeps the origins of the whole value.
+        let opaque = "record Pair { first: StrView, second: StrView }\n\
+            fn f(let h: Pair, let a: StrView) -> StrView from a {\n\
+            let Pair { first: w, second: _ }: Pair = h\n ret w\n}\n";
+        assert_eq!(codes(opaque).len(), 1);
+    }
+
+    #[test]
+    fn a_join_point_sees_the_assignments_before_every_jump_to_it() {
+        let e414 = |src: &str| -> usize {
+            let got = codes(src);
+            assert!(got.iter().all(|(c, _)| c == "E414"), "{got:?}");
+            got.len()
+        };
+        let head = "fn f(inout a: StrView, let b: StrView, let c: bool) -> StrView from b {\n";
+        // Every jump follows `a = b`, so in the body `a` views `b` only.
+        assert_eq!(
+            e414(&format!(
+                "{head}    a = b\n    jp k() {{\n        ret a\n    }}\n    jump k()\n}}\n"
+            )),
+            0
+        );
+        assert_eq!(
+            e414(&format!(
+                "{head}    jp k() {{\n        ret a\n    }}\n    a = b\n    jump k()\n}}\n"
+            )),
+            0
+        );
+        // A jump before the assignment reaches the body with `a` as given.
+        assert_eq!(
+            e414(&format!(
+                "{head}    jp k() {{\n        ret a\n    }}\n    if c {{\n        jump k()\n    }}\n    \
+                 a = b\n    jump k()\n}}\n"
+            )),
+            1
+        );
+        // A jump back from the body keeps what held on entry.
+        assert_eq!(
+            e414(&format!(
+                "{head}    a = b\n    jp k() {{\n        if c {{\n            jump k()\n        }}\n        \
+                 ret a\n    }}\n    jump k()\n}}\n"
+            )),
+            0
         );
     }
 

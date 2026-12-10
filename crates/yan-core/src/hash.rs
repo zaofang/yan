@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::ast::*;
+use crate::bindings::Site;
 use crate::printer;
 
 /// The toolchain salt of the salted hash.
@@ -861,30 +862,33 @@ impl Cx<'_> {
         }
     }
 
-    fn pat(&mut self, p: &mut Pat) {
+    /// Binds the names of pattern `p`, which stands at `site`. In [`rename_captures`] a name of a
+    /// variant without fields binds nothing where [`Site::binds`] says so.
+    fn pat(&mut self, p: &mut Pat, site: Site) {
+        let part = Site::Test;
         match p {
             Pat::Wild | Pat::Lit(_) | Pat::Range(..) => {}
-            Pat::Bind(n) if self.keep_locals && self.units.contains(n) => {}
+            Pat::Bind(n) if self.keep_locals && !site.binds(|| self.units.contains(n)) => {}
             Pat::Bind(n) => self.bind(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
                 for (_, p) in fields.iter_mut().flat_map(|(fs, _)| fs.iter_mut()) {
-                    self.pat(p);
+                    self.pat(p, part);
                 }
             }
-            Pat::Tuple(ps) => ps.iter_mut().for_each(|p| self.pat(p)),
+            Pat::Tuple(ps) => ps.iter_mut().for_each(|p| self.pat(p, part)),
             // Every alternative binds the same names; they get the first alternative's numbers.
             Pat::Or(ps) => {
                 let Some((first, rest)) = ps.split_first_mut() else {
                     return;
                 };
-                self.pat(first);
+                self.pat(first, part);
                 for p in rest {
                     self.rename_bound(p);
                 }
             }
             Pat::Slice { elems, rest } => {
-                elems.iter_mut().for_each(|p| self.pat(p));
+                elems.iter_mut().for_each(|p| self.pat(p, part));
                 if let Some(Some(n)) = rest {
                     self.bind(n);
                 }
@@ -895,7 +899,7 @@ impl Cx<'_> {
     /// Renames the bindings of a later or-pattern alternative to the numbers already given.
     fn rename_bound(&mut self, p: &mut Pat) {
         match p {
-            Pat::Bind(n) if self.keep_locals && self.units.contains(n) => {}
+            Pat::Bind(n) if self.keep_locals && !Site::Test.binds(|| self.units.contains(n)) => {}
             Pat::Bind(n) => self.name(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
@@ -955,7 +959,7 @@ impl Cx<'_> {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 self.ty(ty);
                 self.rhs(rhs);
-                self.pat(pat);
+                self.pat(pat, Site::Let);
             }
             StmtKind::Assign { place, rhs, .. } => {
                 self.rhs(rhs);
@@ -972,7 +976,7 @@ impl Cx<'_> {
                 self.atom(scrutinee);
                 for (p, b) in arms {
                     self.scoped(|cx| {
-                        cx.pat(p);
+                        cx.pat(p, Site::Test);
                         cx.block(b);
                     });
                 }
@@ -1443,6 +1447,58 @@ mod capture_tests {
             matches!(cond, Atom::Name(n, _) if n == "_capture0"),
             "{cond:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod let_capture_tests {
+    use super::*;
+
+    /// A `let` binds its name even where a variant without fields has it, so it hides the
+    /// capture of that name from the statements after it.
+    #[test]
+    fn a_let_of_a_variant_name_hides_the_renamed_capture() {
+        let src = "module t\nsum S { A, B }\nfn g(let A: i64) -> Unit {\n    \
+            let f: Fn() -> i64 = fn [let A]() -> i64 {\n        let x: i64 = A\n        \
+            let A: i64 = 2\n        ret A\n    }\n    ret ()\n}\n";
+        let (m, d) = crate::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let ItemKind::Fn(f) = &m.items[1].kind else {
+            unreachable!("the second item is `g`")
+        };
+        let StmtKind::Let {
+            rhs: Rhs::Closure(c),
+            ..
+        } = &f.body.as_ref().expect("a body").stmts[0].kind
+        else {
+            unreachable!("`g` binds a closure first")
+        };
+        let mut c = c.clone();
+        let names = HashMap::from([("A".to_owned(), "_capture0".to_owned())]);
+        rename_captures(
+            &mut c,
+            names,
+            &HashSet::from(["A".to_owned(), "B".to_owned()]),
+        );
+        let stmts = &c.body.stmts;
+        // Before the `let`, `A` is the capture.
+        let StmtKind::Let {
+            rhs: Rhs::Atom(Atom::Name(before, _)),
+            ..
+        } = &stmts[0].kind
+        else {
+            unreachable!("the closure reads `A` first: {:?}", stmts[0].kind)
+        };
+        assert_eq!(before, "_capture0");
+        let StmtKind::Let { pat, .. } = &stmts[1].kind else {
+            unreachable!("then binds `A`")
+        };
+        assert_eq!(*pat, Pat::Bind("A".into()));
+        let StmtKind::Ret(Atom::Name(after, _)) = &stmts[2].kind else {
+            unreachable!("then returns")
+        };
+        assert_eq!(after, "A");
     }
 }
 

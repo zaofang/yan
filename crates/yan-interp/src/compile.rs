@@ -1144,10 +1144,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         id
     }
 
-    /// Records the type of each name `p` binds in a value of type `t`.
-    fn bind_tys(&mut self, p: &Pat, t: &Type) {
+    /// Records the type of each name `p` binds in a value of type `t`, where `p` stands at
+    /// `site`.
+    fn bind_tys(&mut self, p: &Pat, t: &Type, site: yan_core::bindings::Site) {
         let tys = &mut self.tys;
-        yan_core::bindings::bind(self.g.module, p, t, &mut |n, t| {
+        yan_core::bindings::bind(self.g.module, p, t, site, &mut |n, t| {
             tys.insert(n.clone(), t.clone());
         });
     }
@@ -1412,7 +1413,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     }
                 }
                 _ => {
-                    self.bind_tys(pat, ty);
+                    self.bind_tys(pat, ty, yan_core::bindings::Site::Let);
                     let t = self.temp();
                     self.rhs(rhs, t);
                     let p = self.pat(pat);
@@ -1497,7 +1498,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 };
                 for (p, b) in arms {
                     if let Some(t) = &ty {
-                        self.bind_tys(p, t);
+                        self.bind_tys(p, t, yan_core::bindings::Site::Test);
                     }
                     let p = self.pat(p);
                     let at = self.emit(Op::Match { pat: p, src, to: 0 });
