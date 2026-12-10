@@ -372,6 +372,53 @@ mod tests {
     }
 
     #[test]
+    fn an_invalid_random_handler_in_an_arm_is_that_arm_s_panic() {
+        use crate::abi::{
+            yan_rt_rand_below, yan_rt_rand_f64, yan_rt_rand_next, yan_rt_rand_next_op,
+            yan_rt_rand_state, yan_rt_rand_take,
+        };
+        extern "C-unwind" fn state(_: *mut u64) -> i64 {
+            yan_rt_rand_state(-5) as i64
+        }
+        extern "C-unwind" fn take(_: *mut u64) -> i64 {
+            yan_rt_rand_take(-5)
+        }
+        extern "C-unwind" fn next(_: *mut u64) -> i64 {
+            yan_rt_rand_next(-5)
+        }
+        extern "C-unwind" fn next_op(_: *mut u64) -> i64 {
+            yan_rt_rand_next_op(-5)
+        }
+        extern "C-unwind" fn f64(_: *mut u64) -> i64 {
+            yan_rt_rand_f64(-5) as i64
+        }
+        extern "C-unwind" fn below(_: *mut u64) -> i64 {
+            yan_rt_rand_below(-5, 3)
+        }
+        let arms: [extern "C-unwind" fn(*mut u64) -> i64; 6] =
+            [state, take, next, next_op, f64, below];
+        for arm in arms {
+            let mut frame = [arm as *const () as u64];
+            let r = Region {
+                n: 1,
+                frame: frame.as_mut_ptr() as usize,
+                next: AtomicUsize::new(0),
+                failed: Mutex::default(),
+                out: Mutex::new(vec![Vec::new()]),
+            };
+            if let Some(blocks) = work(&r) {
+                blocks.reclaim();
+            }
+            let failed = r.failed.into_inner().expect("not poisoned");
+            assert!(
+                matches!(&failed, Some((0, Left::Panic(report, _)))
+                    if report == "panic(value): invalid random handler -5"),
+                "the arm's panic reaches its worker"
+            );
+        }
+    }
+
+    #[test]
     fn worker_exits_when_its_panic_is_discarded() {
         struct Exited(Sender<()>);
         impl Drop for Exited {
