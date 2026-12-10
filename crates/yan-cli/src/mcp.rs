@@ -258,6 +258,9 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                     let write = tool == "apply_patch";
                     if write {
                         patch::commit(root, &applied)?;
+                        // The gate left the session's input at the text before the patch; other
+                        // modules resolve this one from that input, so it follows the disk.
+                        db.borrow_mut().file(&applied.target, &applied.after);
                     }
                     let hashes: serde_json::Map<String, Value> = applied
                         .hashes
@@ -1277,6 +1280,43 @@ mod tests {
         assert!(dir.join(".yan/oplog.jsonl").exists());
         assert!(!dir.join(".yir").exists());
         assert_eq!(tool(&s, "undo", json!({}))["isError"], true);
+    }
+
+    /// A module checked after a patch to its sibling sees the patched text.
+    #[test]
+    fn an_applied_patch_reaches_the_modules_that_use_it() {
+        crate::graph::install();
+        let dir = package("patch-sync", "");
+        std::fs::remove_file(dir.join("m.yag")).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("package.yag"),
+            "package: Package = Package(name=\"@t/p\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\")\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/m.yag"), "pub def f() -> int:\n    return 1\n").unwrap();
+        std::fs::write(
+            dir.join("src/n.yag"),
+            "pub def g() -> int:\n    return m.f()\n",
+        )
+        .unwrap();
+        let s = Server::new(&dir, false);
+        let errors = |r: &Value| {
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|d| d["severity"] == "error")
+                .count()
+        };
+        let r = tool(&s, "check", json!({"name": "src.n"}));
+        assert_eq!(errors(&r), 0, "{r}");
+        let body = "pub def f() -> str:\n    return \"one\"\n";
+        let r = tool(&s, "apply_patch", json!({"module": "src.m", "patch": body}));
+        assert_eq!(r["structuredContent"]["written"], true, "{r}");
+        let r = tool(&s, "check", json!({"name": "src.n"}));
+        assert_eq!(errors(&r), 1, "{r}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

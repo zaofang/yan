@@ -209,17 +209,33 @@ mod unix {
     }
 
     pub fn read_artifact(root: &Path, path: &Path) -> io::Result<Vec<u8>> {
+        read_artifact_within(root, path, u64::MAX)
+    }
+
+    pub fn read_artifact_within(root: &Path, path: &Path, limit: u64) -> io::Result<Vec<u8>> {
         use std::io::Read;
 
+        let too_large = || {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("file exceeds {limit} bytes"),
+            )
+        };
         let (parent, name) = artifact_parent(root, path, false)?;
-        let mut file = File::from(open_at(
+        let file = File::from(open_at(
             &parent,
             &name,
             libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
         )?);
         check_artifact(&file)?;
+        if file.metadata()?.len() > limit {
+            return Err(too_large());
+        }
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
+        file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit {
+            return Err(too_large());
+        }
         Ok(bytes)
     }
 
@@ -524,6 +540,9 @@ pub use unix::list_artifacts;
 /// Reads a regular package artifact without following symlinks.
 #[cfg(unix)]
 pub use unix::read_artifact;
+/// [`read_artifact`], refusing a file of more than `limit` bytes before reading past it.
+#[cfg(unix)]
+pub use unix::read_artifact_within;
 
 #[cfg(unix)]
 pub use unix::{create_file, open_output, publish_new};
@@ -547,6 +566,11 @@ pub fn list_artifacts(
 
 #[cfg(not(unix))]
 pub fn read_artifact(_: &Path, _: &Path) -> std::io::Result<Vec<u8>> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(unix))]
+pub fn read_artifact_within(_: &Path, _: &Path, _: u64) -> std::io::Result<Vec<u8>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 

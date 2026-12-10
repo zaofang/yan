@@ -42,13 +42,22 @@ pub(crate) fn text_allocation(count: usize, width: usize, remaining: usize) -> R
     crate::allocation(count, width, remaining.saturating_sub(header) / 2)
 }
 
+/// `x` then `y` in one allocation of their exact length, the size the heap check before the
+/// call budgets (`Vm::check_allocation`); `format!` would grow a buffer past it.
+fn concat(x: &str, y: &str) -> String {
+    let mut text = String::with_capacity(x.len() + y.len());
+    text.push_str(x);
+    text.push_str(y);
+    text
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_FMT_SHOW, |a| { [v] => s(show(v, false)) }),
     f!(STD_FMT_SHOW_FIXED, |a| { [Float(x), Int(p)] => s(yan_rt::fmt::float_fixed(*x, count(*p)?)) }),
     f!(STD_FMT_SHOW_FLOAT, |a| {
         [Float(x), Int(p), Int(f)] => s(yan_rt::fmt::float_form(*x, *p as i64, *f as i64))
     }),
-    f!(STD_TEXT_CONCAT, |a| { [Str(x), Str(y)] => s(format!("{x}{y}")) }),
+    f!(STD_TEXT_CONCAT, |a| { [Str(x), Str(y)] => s(concat(x, y)) }),
     // A count of 0 or less repeats nothing (R660).
     (
         STD_TEXT_REPEAT,
@@ -456,4 +465,15 @@ fn repeat_uses_the_same_heap_guard_for_text_and_lists() {
             Err(crate::Stop::Limit("heap"))
         ));
     }
+}
+
+/// Concatenation allocates exactly the length the heap check budgets, also when the left
+/// operand is the longer.
+#[cfg(test)]
+#[test]
+fn concat_allocates_its_exact_length() {
+    let text = concat("abcdefghi", "j");
+    assert_eq!(text, "abcdefghij");
+    assert_eq!(text.capacity(), 10);
+    assert_eq!(concat("", "").capacity(), 0);
 }

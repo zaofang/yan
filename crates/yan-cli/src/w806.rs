@@ -5,7 +5,7 @@
 
 use yan_db::{Database, Loaded};
 use yan_diag::Diagnostic;
-use yan_interp::Limits;
+use yan_interp::{Limits, Stop};
 
 use crate::mcp::Budget;
 use std::time::Instant;
@@ -107,9 +107,17 @@ fn rerun(file: &str, src: &str, d: &Diagnostic, budget: &mut Budget) -> Status {
         budget.spend(steps, start.elapsed());
         match r {
             Ok(true) => {}
-            // An example that fails without the branch confirms the warning.
+            // An example that fails without the branch confirms the warning: a false `ex` line
+            // stops at the appended function's own `assert`.
             Ok(false) => return Status::Confirmed,
-            // A stop (budget, panic) is no result either way.
+            Err(Stop::Panic(p))
+                if x.panics.is_none()
+                    && p.kind == "assert"
+                    && p.trace.first().is_some_and(|f| f.item == x.name) =>
+            {
+                return Status::Confirmed;
+            }
+            // Any other stop (budget, unsupported, a panic in the body) is no result either way.
             Err(_) => return Status::Unconfirmed,
         }
     }
@@ -140,6 +148,35 @@ mod tests {
     fn a_guard_the_body_already_covers_is_not_flagged() {
         let src = "def f(s: str) -> bool:\n    ex f(\"\") == False\n    ex f(\"a\") == True\n    if s == \"\":\n        return False\n    return s.char_count() > 0\n";
         assert!(w806(src).is_empty());
+    }
+
+    fn statuses(src: &str, budget: &mut Budget) -> Vec<Status> {
+        let mut db = Database::new(false, false);
+        let f = db.file(std::path::Path::new("t.yag"), src);
+        yan_ide::diagnostics(&db, f)
+            .expect("diagnostics")
+            .iter()
+            .filter(|d| d.code == "W806")
+            .map(|d| status("t.yag", src, d, Some(&mut *budget)))
+            .collect()
+    }
+
+    /// An `ex` line that fails without the branch confirms it; an assertion inside the body,
+    /// or a run out of budget, does not.
+    #[test]
+    fn a_failing_example_confirms_and_other_stops_do_not() {
+        let special = "def f(n: int) -> int:\n    ex f(7) == 42\n    if n == 7:\n        return 42\n    return n\n";
+        let full = || crate::mcp::PER_CALL;
+        assert_eq!(statuses(special, &mut full()), [Status::Confirmed]);
+        let body_assert = special.replace("    return n\n", "    assert n < 7\n    return 42\n");
+        assert_eq!(statuses(&body_assert, &mut full()), [Status::Unconfirmed]);
+        let mut spent = full();
+        spent.steps = 1;
+        let looped = special.replace(
+            "    return n\n",
+            "    t = 0\n    for i in range(1000):\n        t = t + 1\n    return t\n",
+        );
+        assert_eq!(statuses(&looped, &mut spent), [Status::Unconfirmed]);
     }
 
     #[test]
