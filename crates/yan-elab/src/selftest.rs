@@ -2602,3 +2602,23 @@ fn a_call_argument_diagnostic_spans_the_whole_argument() {
     let s = e402[0].span;
     assert_eq!((s.line, s.col, s.end_line, s.end_col), (6, 27, 6, 35));
 }
+
+#[test]
+fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
+    // Each iteration of `[tail(&xs) for ...]` keeps a `MutView` of `xs` in the list, so the
+    // elements overlap (4.5, #3164); an element that keeps no view, or only reads, does not.
+    let fns = "def tail(xs: MutView[int]) -> MutView[int] from xs:\n    return xs[1:]\n\n\
+               def peek(xs: View[int]) -> View[int] from xs:\n    return xs[1:]\n\n";
+    let src = format!(
+        "{fns}def f(var xs: List[int]) -> int:\n\
+         \x20   vs = [tail(&xs) for _ in range(2)]\n    return len(vs)\n"
+    );
+    assert_eq!(view_codes(&src), ["E402"], "{src}");
+    for elem in ["len(tail(&xs))", "peek(xs)"] {
+        let src = format!(
+            "{fns}def f(var xs: List[int]) -> int:\n\
+             \x20   vs = [{elem} for _ in range(2)]\n    return len(vs)\n"
+        );
+        assert!(view_codes(&src).is_empty(), "{src}");
+    }
+}
