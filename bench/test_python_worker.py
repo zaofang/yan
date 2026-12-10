@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from python_worker import OUTPUT_LIMIT, OutputOverflow, run_python, runtime_paths
+from python_worker import OUTPUT_LIMIT, TMP_LIMIT, OutputOverflow, run_python, runtime_paths
 
 BENCH = Path(__file__).resolve().parent
 sys.path[:0] = [str(BENCH / "r567"), str(BENCH / "s4")]
@@ -130,6 +130,25 @@ with socket.socket() as client:
             self.assertRaisesRegex(RuntimeError, "stdout exceeded"),
         ):
             run_python(sys.executable, ["-c", f"print('x' * {OUTPUT_LIMIT})"], work, 10)
+
+    def test_writable_mounts_are_size_limited(self):
+        probe = f"""
+import os
+for path in ("/dev/shm", "/tmp", "/work"):
+    st = os.statvfs(path)
+    assert st.f_blocks * st.f_frsize <= {TMP_LIMIT}, path
+    open(os.path.join(path, "probe"), "wb").close()
+for path in ("/", "/dev"):
+    try:
+        open(os.path.join(path, "probe"), "wb").close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError(path + " is writable")
+"""
+        with tempfile.TemporaryDirectory() as work:
+            result = run_python(sys.executable, ["-c", probe], work, 20)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_worker_timeout_is_reported(self):
         with tempfile.TemporaryDirectory() as work, self.assertRaises(subprocess.TimeoutExpired):

@@ -1758,7 +1758,7 @@ pub extern "C-unwind" fn yan_rt_rand_seeded_at(seed: i64, algorithm: i64, at: i6
 /// `rand.state()` under `h` (R823): the `RandState` bytes of a `seeded` handler, or null for
 /// `None`.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
+pub extern "C-unwind" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
     rand_result(crate::rand::state_of(h)).map_or(std::ptr::null_mut(), leak)
 }
 
@@ -1798,7 +1798,7 @@ pub extern "C-unwind" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
 
 /// The split counter a `par` under `h` takes before its branches start; it advances (R685).
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_take(h: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_take(h: i64) -> i64 {
     rand_result(crate::rand::take_split(h)) as i64
 }
 
@@ -1809,14 +1809,14 @@ pub extern "C-unwind" fn yan_rt_rand_branch(h: i64, c: i64, k: i64) -> i64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_next(h: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_next(h: i64) -> i64 {
     rand_result(crate::rand::next(h)) as i64
 }
 
 /// `next_u64` as a hooked operation (R305): recorded live, or the recorded draw under `replay`.
 /// A divergence is read with `yan_rt_replay_div(4)`; the draw is then 0.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_next_op(h: i64) -> i64 {
     use crate::replay::{Run, Slot, begin, binding, end, uint_of};
     match begin(h, "rand", "next_u64", &[]) {
         Run::Live(digest) => {
@@ -1841,7 +1841,7 @@ pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_f64(h: i64) -> f64 {
+pub extern "C-unwind" fn yan_rt_rand_f64(h: i64) -> f64 {
     crate::rand::f64_from(rand_result(crate::rand::next(h)))
 }
 
@@ -1867,6 +1867,6 @@ pub extern "C" fn yan_rt_ptr_exposed(addr: i64) -> i64 {
 
 /// Uniform in `[0, n)`, `n > 0`.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_below(h: i64, n: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_below(h: i64, n: i64) -> i64 {
     rand_result(crate::rand::below_from(h, n as u64)) as i64
 }

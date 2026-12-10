@@ -1824,12 +1824,7 @@ fn checked_or<'a>(
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
             for dep in yan_db::dependency_modules(db, f) {
-                diags.extend(
-                    yan_ide::diagnostics(db, dep)
-                        .map_err(Err)?
-                        .into_iter()
-                        .filter(|d| d.severity == Severity::Error),
-                );
+                diags.extend(dependency_errors(db, dep).map_err(Err)?);
             }
             let diags = finish(diags, DEFAULT_MAX_ERRORS);
             if diags.iter().any(|d| d.severity == Severity::Error) {
@@ -1843,6 +1838,17 @@ fn checked_or<'a>(
         Ok(Loaded::Stopped(_)) => Err(Err(format!("{} does not parse", file.display()))),
         Err(msg) => Err(Err(msg.to_string())),
     }
+}
+
+/// The errors of dependency module `dep`; a failure to check it names the dependency's file.
+fn dependency_errors(db: &Database, dep: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
+    yan_ide::diagnostics(db, dep)
+        .map(|d| {
+            d.into_iter()
+                .filter(|d| d.severity == Severity::Error)
+                .collect()
+        })
+        .map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2068,8 +2074,8 @@ fn check(
             continue;
         }
         texts.insert(key, dep.text(&db).clone());
-        match yan_ide::diagnostics(&db, dep) {
-            Ok(d) => diags.extend(d.into_iter().filter(|d| d.severity == Severity::Error)),
+        match dependency_errors(&db, dep) {
+            Ok(d) => diags.extend(d),
             Err(msg) => return tool_failure(&msg),
         }
     }
@@ -2414,6 +2420,20 @@ fn tool_failure(msg: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dependency_check_failure_names_the_dependency() {
+        // Each unread parameter carries a verified fix; more than the verification budget fail.
+        let params: Vec<_> = (0..65).map(|i| format!("a{i}: int")).collect();
+        let src = format!("def f({}) -> int:\n    return 0\n", params.join(", "));
+        let mut db = Database::new(false, false);
+        let dep = db.file(Path::new("vendor/dep/m.yag"), &src);
+        let err = dependency_errors(&db, dep).unwrap_err();
+        assert_eq!(
+            err,
+            "dependency vendor/dep/m.yag: automatic fix verification exceeded its work budget"
+        );
+    }
 
     #[test]
     fn selfhost_reader_distinguishes_projection_from_generic_call() {
