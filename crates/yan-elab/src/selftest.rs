@@ -1979,10 +1979,15 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
         let src = format!("{tok}{body}");
         assert_eq!(view_codes(&src), ["E414"], "{src}");
     }
+    // A view of another parameter is the caller's, which cannot see that `out` keeps it
+    // (#3163).
+    let src = format!(
+        "{tok}def fill(var out: list[Tok], w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n"
+    );
+    assert_eq!(view_codes(&src), ["E414"], "{src}");
     // A view of the parameter itself, an owned value, and a local container are legal.
     let ok = format!(
-        "{tok}def fill(var out: list[Tok], var w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n\
-         \x20   w.text = w.text[0:1]\n\n\
+        "{tok}def fill(var w: Tok) -> None:\n    w.text = w.text[0:1]\n\n\
          def local() -> int:\n    xs = [1]\n    toks: list[Tok] = []\n    toks.append(Tok(text=xs, kind=1))\n\
          \x20   return len(toks)\n\n\
          def keep(var out: list[int] | None) -> None:\n    if out is not None:\n        xs = [1]\n\
@@ -2318,10 +2323,16 @@ fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
     ] {
         assert_eq!(view_codes(body), ["E414"], "{body}");
     }
-    // An owned element stays owned, and a view of a parameter is not a local's.
+    // A view of another parameter is the caller's, which cannot see that `out` keeps it
+    // (#3163).
+    for body in [
+        "def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n",
+        "def map(var out: dict[int, View[int]], p: View[int]) -> None:\n    out = {0: p}\n",
+    ] {
+        assert_eq!(view_codes(body), ["E414"], "{body}");
+    }
+    // An owned element stays owned.
     let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
-              def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n\n\
-              def map(var out: dict[int, View[int]], p: View[int]) -> None:\n    out = {0: p}\n\n\
               def own(var out: dict[int, list[int]]) -> None:\n    xs = [1]\n    out = {0: xs}\n\n\
               def again(p: View[int]) -> tuple[list[list[int]], View[int]] from p:\n\
               \x20   xs = [1]\n    out: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\

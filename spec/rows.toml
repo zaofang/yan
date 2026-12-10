@@ -3717,3 +3717,8 @@ sections = "21.1"
 rows = "R1432"
 topic = "an `ex` line that does not hold with the branch in place is no evidence for W806 on that branch: the warning is confirmed only by an example that holds with the branch and fails without it (RFC 0178 D2, #3204)"
 sections = "21.1"
+
+[[entry]]
+rows = "R1433"
+topic = "a container passed `inout`, or the list under a `MutView` parameter, escapes the call: a value stored there that borrows a local or another parameter is E414 (the caller cannot see the link; return views of a parameter `from` it); a channel's payload is checked as sent, E415 (RFC 0179 D1, #3163)"
+sections = "4.5"
