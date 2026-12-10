@@ -2466,16 +2466,9 @@ main() uses io =
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn selfhost_core_reader_skips_directory_aliases() {
-        let root = tempfile::tempdir().unwrap();
-        let corpus = root.path().join("corpus");
-        std::fs::create_dir_all(corpus.join("real")).unwrap();
-        std::fs::write(corpus.join("real/t.yir"), "").unwrap();
-        std::os::unix::fs::symlink("real", corpus.join("alias")).unwrap();
-        // Exercise the real driver with small parser and printer stubs. The corpus
-        // parity script checks the full reader on both backends.
+    /// The real selfhost driver with small parser and printer stubs, run on `args`: its exit code
+    /// and output. The corpus parity script checks the full reader on both backends.
+    fn selfhost_core_reader(args: Vec<String>) -> (i32, String) {
         let src = concat!(
             include_str!("../../../selfhost/s0/core_main.yn"),
             r#"
@@ -2494,17 +2487,39 @@ print_module(m: str) -> str uses none =
             panic!("selfhost reader did not load");
         };
         let mut out = Vec::new();
-        let (code, _) =
-            yan_interp::run_reporting(module, &mut out, vec![corpus.display().to_string()])
-                .unwrap();
+        let (code, _) = yan_interp::run_reporting(module, &mut out, args).unwrap();
+        (code, String::from_utf8(out).unwrap())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn selfhost_core_reader_skips_directory_aliases() {
+        let root = tempfile::tempdir().unwrap();
+        let corpus = root.path().join("corpus");
+        std::fs::create_dir_all(corpus.join("real")).unwrap();
+        std::fs::write(corpus.join("real/t.yir"), "").unwrap();
+        std::os::unix::fs::symlink("real", corpus.join("alias")).unwrap();
+        let (code, out) = selfhost_core_reader(vec![corpus.display().to_string()]);
         assert_eq!(code, 0);
-        let out = String::from_utf8(out).unwrap();
         assert_eq!(
             out.lines()
                 .filter(|l| l.starts_with("file "))
                 .collect::<Vec<_>>(),
             [format!("file {}", corpus.join("real/t.yir").display())]
         );
+    }
+
+    #[test]
+    fn selfhost_core_reader_fails_an_argument_its_grant_refuses() {
+        // A leading `..` is outside the argument's own grant, so neither form is read.
+        for arg in ["../corpus", "../corpus/t.yir"] {
+            let (code, out) = selfhost_core_reader(vec![arg.to_owned()]);
+            assert_ne!(code, 0, "{arg}: {out}");
+            assert!(
+                out.contains(&format!("cannot read {arg}: not granted")),
+                "{out}"
+            );
+        }
     }
 
     #[test]
