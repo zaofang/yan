@@ -1,0 +1,13 @@
+# spec: 4.5, 4.6
+# rows: R1415
+# note: a closure returned `from` a view borrows the caller's argument until its last use
+# expect: E402 at 12:5
+
+def adder(s: View[int]) -> Callable[[int], int] from s:
+    return lambda i: s[i] + 1
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    f = adder(xs)
+    xs.append(4)
+    io.print(f"{f(1)}")

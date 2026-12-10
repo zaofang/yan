@@ -178,6 +178,29 @@ impl Lower<'_, '_, '_> {
                 }
                 self.lent_by(b)
             }
+            // A closure holds what it captures, so it borrows what each captured view does (4.6).
+            j::ExprKind::Lambda(ps, body) => {
+                let mut out = Vec::new();
+                walk(body, &mut |x| {
+                    if let j::ExprKind::Name(y) = &x.kind
+                        && !ps.contains(y)
+                    {
+                        let held = self
+                            .ty_of_local(x)
+                            .is_some_and(|t| self.g.views.holds_ty(&t));
+                        let found = self
+                            .sources(x)
+                            .or_else(|| held.then(|| vec![y.clone()]))
+                            .unwrap_or_default();
+                        for s in found {
+                            if !out.contains(&s) {
+                                out.push(s);
+                            }
+                        }
+                    }
+                });
+                out
+            }
             j::ExprKind::Call(f, args) => match &f.kind {
                 j::ExprKind::Attr(recv, m, _) => {
                     let j::ExprKind::Name(y) = &recv.kind else {
@@ -510,21 +533,21 @@ impl Lower<'_, '_, '_> {
     /// E402: the local `n`, read or assigned at `at` in the statement or call `within`, is
     /// assigned, written or moved while a local that holds a view of it is read later. A view
     /// borrows its sources until its last use (4.5), so its source stays put and unchanged
-    /// until then; native code would otherwise read a freed or moved block (#3005).
+    /// until then; native code would otherwise read a freed or moved block (#3005). A closure a
+    /// `from` function returns holds its views too (4.6), so it borrows the same way.
     pub(super) fn source_exclusive(&mut self, n: &str, at: Span, within: Span, access: Access) {
-        let mut viewers: Vec<String> = self
-            .borrows
-            .iter()
-            .filter(|(v, from)| {
-                *v != n
-                    && from.iter().any(|s| s == n)
-                    && self
-                        .locals
-                        .get(*v)
-                        .is_some_and(|l| self.g.views.holds_ty(&l.ty))
-            })
-            .map(|(v, _)| v.clone())
-            .collect();
+        let mut viewers: Vec<String> =
+            self.borrows
+                .iter()
+                .filter(|(v, from)| {
+                    *v != n
+                        && from.iter().any(|s| s == n)
+                        && self.locals.get(*v).is_some_and(|l| {
+                            self.g.views.holds_ty(&l.ty) || matches!(l.ty, Ty::Fn(..))
+                        })
+                })
+                .map(|(v, _)| v.clone())
+                .collect();
         viewers.sort();
         for v in viewers {
             if let Some(later) = self.use_after(&v, at, within) {
@@ -598,6 +621,14 @@ impl Lower<'_, '_, '_> {
         self.locals
             .get(n)
             .is_some_and(|l| matches!(l.ty, Ty::Coll("Ref", _)))
+    }
+
+    /// Everything `n` borrows is a parameter the `from` clause names, so a returned closure may
+    /// capture it (4.6).
+    pub(super) fn lent_from(&self, n: &str) -> bool {
+        self.chain(n)
+            .iter()
+            .all(|x| self.borrows.contains_key(x) || self.sig.from.contains(x))
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.

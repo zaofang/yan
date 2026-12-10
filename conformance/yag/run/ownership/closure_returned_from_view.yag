@@ -1,0 +1,30 @@
+# spec: 4.5, 4.6
+# rows: R1415
+# note: a closure that captures views of `from` parameters, directly, through a slice or through a class field, is returned `from` them; one that captures an owned list is returned as before
+# stdout:
+# 3 30 12 4
+
+class Tok:
+    text: View[int]
+    kind: int
+
+def adder(s: View[int]) -> Callable[[int], int] from s:
+    return lambda i: s[i] + 1
+
+def scaled(s: View[int]) -> Callable[[int], int] from s:
+    w = s[1:3]
+    return lambda i: w[i] * 10
+
+def reader(t: Tok) -> Callable[[int], int] from t:
+    return lambda i: t.text[i] + t.kind
+
+def own() -> Callable[[int], int]:
+    ys = [4, 5]
+    return lambda i: ys[i]
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    f = adder(xs)
+    g = scaled(xs)
+    h = reader(Tok(text=xs, kind=10))
+    io.print(f"{f(1)} {g(1)} {h(1)} {own()(0)}")

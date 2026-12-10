@@ -1,0 +1,15 @@
+# spec: 4.5
+# rows: R1414
+# note: a class with a view field is second-class: one built from a view of a local cannot be returned
+# expect: E414 at 12:12
+
+class Tok:
+    text: View[int]
+    kind: int
+
+def leak() -> Tok:
+    xs = [1, 2, 3]
+    return Tok(text=xs, kind=1)
+
+pub def main() uses io:
+    io.print(str(leak().kind))

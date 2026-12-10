@@ -1,0 +1,14 @@
+# spec: 4.5, 4.6
+# rows: R1415
+# note: a returned closure that borrows a parameter the `from` clause does not name is E414
+# expect: E414 at 10:12
+
+def adder(s: View[int]) -> Callable[[int], int] from s:
+    return lambda i: s[i] + 1
+
+def wrap(b: View[int]) -> Callable[[int], int]:
+    return adder(b)
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    io.print(f"{wrap(xs)(1)}")

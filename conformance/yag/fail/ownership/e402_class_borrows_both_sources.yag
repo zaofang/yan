@@ -1,0 +1,18 @@
+# spec: 4.5
+# rows: R1414
+# note: a class built from views of two sources borrows both while it is used, even where only one field is read
+# expect: E402 at 17:5
+
+class Pair:
+    a: View[int]
+    b: View[int]
+
+def both(x: View[int], y: View[int]) -> Pair from x, y:
+    return Pair(a=x, b=y)
+
+pub def main() uses io:
+    xs = [1, 2]
+    ys = [3, 4]
+    p = both(xs, ys)
+    ys.append(5)
+    io.print(f"{p.a}")

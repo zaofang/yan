@@ -1,0 +1,17 @@
+-- spec: 4.5, 4.6
+-- rows: R1415
+-- note: a closure that captures a view of a `from` parameter is returned `from` it; the caller may change the source once the closure is no longer used
+-- stdout:
+-- 3
+-- 4
+
+adder(s: View[int]) -> ((int) -> int) from s = (i) -> s[i] + 1
+
+wrap(s: View[int]) -> ((int) -> int) from s = adder(s)
+
+main() uses io =
+  var xs = [1, 2, 3]
+  let f = wrap(xs)
+  io.print("\(f(1))")
+  xs.append(4)
+  io.print("\(xs[3])")
