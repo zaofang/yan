@@ -5514,6 +5514,45 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_class_borrows_both_sources.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1415"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 17,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_closure_from_source_changed.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 12,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e402_conditional_part_aliases_part.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5943,6 +5982,31 @@
      "code": "E405",
      "line": 9,
      "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e406_closure_captures_unnamed_view.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E406",
+     "line": 12,
+     "col": 29
+    },
+    {
+     "code": "E406",
+     "line": 15,
+     "col": 22
     }
    ]
   },
@@ -6433,6 +6497,70 @@
     {
      "code": "E414",
      "line": 8,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_class_holds_view_of_local.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1415"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 12,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_closure_borrows_local.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 12,
+     "col": 12
+    },
+    {
+     "code": "E414",
+     "line": 18,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_closure_unnamed_source.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 10,
      "col": 12
     }
    ]
@@ -13896,6 +14024,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/closure_returned_from_view.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 30 12 4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/discard_reads_place.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14566,6 +14710,21 @@
    "flags": [],
    "expect": [],
    "stdout": "AB 2 C\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/records_holding_views.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1415"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[1, 2] 1\n[1, 2]\n[1, 2] 1\n[3, 4] 2\nword [2, 3]\n[9] 0\n",
    "exit": 0
   },
   {
@@ -25257,6 +25416,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ownership/closure_returned_from_view.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ownership/discard_let_reads_place.yn",
    "kind": "run",
    "milestone": "M3",
@@ -34413,6 +34588,32 @@
    }
   },
   {
+   "path": "mcp/refuse_unreadable_lock",
+   "kind": "mcp",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1414"
+   ],
+   "flags": [
+    "--list"
+   ],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1414"
+    ],
+    "note": "a yan.lock the confined reader refuses (here, not UTF-8) is E027 on the lock, and the served module is not checked without it, so the server does not start (RFC 0173 D1)",
+    "flags": [
+     "--list"
+    ],
+    "code": "E027"
+   }
+  },
+  {
    "path": "mcp/tc_autofix",
    "kind": "mcp",
    "milestone": "M1",
@@ -35934,14 +36135,14 @@
     "19.1"
    ],
    "rows": [
-    "R1414"
+    "R1417"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "19.1",
     "rows": [
-     "R1414"
+     "R1417"
     ],
     "note": "`yan lock --recover` rebuilds a yan.lock that does not parse from the records that parse alone and prints on stderr each publisher record the new lock does not carry and each unreadable record, in file order",
     "command": [
@@ -35961,14 +36162,14 @@
     "19.1"
    ],
    "rows": [
-    "R1414"
+    "R1417"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "19.1",
     "rows": [
-     "R1414"
+     "R1417"
     ],
     "note": "plain `yan lock` refuses a yan.lock that does not parse with E020 and leaves the file as it is",
     "command": [

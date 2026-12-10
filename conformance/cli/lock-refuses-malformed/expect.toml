@@ -1,5 +1,5 @@
 spec = "19.1"
-rows = ["R1414"]
+rows = ["R1417"]
 note = "plain `yan lock` refuses a yan.lock that does not parse with E020 and leaves the file as it is"
 command = ["lock"]
 code = "E020"
