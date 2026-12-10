@@ -99,22 +99,35 @@ impl Holders {
         }
     }
 
-    /// Adds the records and sums of `items` that hold a view, through each other in any order.
+    /// Adds the records, sums and aliases of `items` that hold a view or a closure, through each
+    /// other in any order.
     pub fn collect(&mut self, items: &[j::Item]) {
         let mut ctors: Vec<(&str, &str, &[j::Field])> = Vec::new();
+        let mut aliases: Vec<(&str, &[j::Type])> = Vec::new();
         for it in items {
             match &it.kind {
                 j::ItemKind::Record(r) => ctors.push((&r.name, &r.name, &r.fields)),
-                j::ItemKind::Type(td) => {
-                    if let j::TypeRhs::Sum(vs) = &td.rhs {
+                j::ItemKind::Type(td) => match &td.rhs {
+                    j::TypeRhs::Sum(vs) => {
                         ctors.extend(vs.iter().map(|v| (&*td.name, &*v.name, &*v.fields)));
                     }
-                }
+                    // An alias holds what the type it names does (#3265).
+                    j::TypeRhs::Alias(ts) => aliases.push((&td.name, ts)),
+                    _ => {}
+                },
                 _ => {}
             }
         }
         loop {
             let before = self.types.len() + self.fns.len();
+            for (name, ts) in &aliases {
+                if ts.iter().any(|t| self.holds(t)) {
+                    self.types.insert((*name).to_owned());
+                }
+                if ts.iter().any(|t| self.holds_fn(t)) {
+                    self.fns.insert((*name).to_owned());
+                }
+            }
             for (ty, ctor, fields) in &ctors {
                 if fields.iter().any(|f| self.holds(&f.ty)) {
                     self.types.insert((*ty).to_owned());
