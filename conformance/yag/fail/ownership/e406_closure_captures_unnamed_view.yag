@@ -1,0 +1,19 @@
+# spec: 4.5, 4.6
+# rows: R1416
+# note: a returned closure may capture only views of parameters its `from` clause names; a view of another parameter, or a class that holds one, is E406
+# expect: E406 at 12:29
+# expect: E406 at 15:22
+
+class Tok:
+    text: View[int]
+    kind: int
+
+def adder(s: View[int], t: View[int]) -> Callable[[int], int] from s:
+    return lambda i: s[i] + t[i]
+
+def reader(t: Tok) -> Callable[[int], int]:
+    return lambda i: t.text[i]
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    io.print(f"{adder(xs, xs)(1)} {reader(Tok(text=xs, kind=0))(1)}")

@@ -682,9 +682,10 @@ fn expr_tail(e: &Expr) -> (String, Option<&Vec<Stmt>>) {
 fn sig_ret(s: &Sig) -> String {
     let mut out = String::new();
     if let Some(r) = &s.ret {
-        // `fail` and `uses` after a function type belong to it (R464), so a function's own
-        // clauses after a function-typed result need the result parenthesized.
-        let own = s.fail.is_some() || s.uses.is_some();
+        // `fail` and `uses` after a function type belong to it (R464), and `from` cannot follow
+        // one, so a function's own clauses after a function-typed result need the result
+        // parenthesized.
+        let own = s.fail.is_some() || s.uses.is_some() || !s.from.is_empty();
         out.push_str(&format!(" -> {}", fn_operand(r, own)));
         if !s.from.is_empty() {
             out.push_str(&format!(" from {}", s.from.join(", ")));

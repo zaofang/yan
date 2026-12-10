@@ -2080,23 +2080,11 @@ fn check(
         }
     }
     diags.extend(db.graph_diagnostics());
-    // `ex` lines are part of the header (R210): each is typed as `yan test` types it, as a
-    // function appended to its module, and only the errors of those functions are added.
+    // `ex` lines are part of the header (R210).
     for file in files {
-        let key = file.display().to_string();
-        let (text, exs) = examples::augment(&key, &texts[&key], false);
-        if exs.is_empty() {
-            continue;
-        }
-        let f = db.file(file, &text);
-        // As `yan test` reads them: a module that stops keeps its diagnostics as they were found.
-        let found = match yan_db::load(&db, f) {
-            Ok(Loaded::Ready(..)) => yan_ide::diagnostics(&db, f),
-            Ok(Loaded::Stopped(d)) => Ok(d.clone()),
-            Err(msg) => Err(msg.clone()),
-        };
-        match found {
-            Ok(d) => diags.extend(examples::errors(&key, d, &exs)),
+        let text = &texts[&file.display().to_string()];
+        match examples::ex_errors(&mut db, file, text) {
+            Ok(d) => diags.extend(d),
             Err(msg) => return tool_failure(&msg),
         }
     }

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use yan_db::{Package, Role};
+use yan_db::{Package, Refused, Role};
 
 use crate::lock::{manifest_at, parse_manifest, parse_records, records};
 
@@ -11,12 +11,32 @@ pub fn install() {
     yan_db::install_graph_builder(around_scoped);
 }
 
-fn manifest(root: &Path, served: Option<&Path>) -> Option<yan_elab::Manifest> {
+/// The manifest at `root`, or `None` where there is none. Beneath a served root a `package.yag`
+/// the confined reader refuses is kept as that refusal (RFC 0173 D1, R1414), so the package stays
+/// in the graph and stops with E027 rather than being checked without its manifest.
+fn manifest(root: &Path, served: Option<&Path>) -> Option<Result<yan_elab::Manifest, Refused>> {
     match served {
-        Some(served) => {
-            parse_manifest(&yan_rt::beneath::read_source(served, &root.join("package.yag")).ok()?)
-        }
-        None => manifest_at(root),
+        Some(served) => match read_served(served, &root.join("package.yag")) {
+            Ok(text) => parse_manifest(&text?).map(Ok),
+            Err(r) => Some(Err(r)),
+        },
+        None => manifest_at(root).map(Ok),
+    }
+}
+
+/// `file` read by the confined reader beneath `served`: `None` when there is no such file or it
+/// lies outside the root (it is not read), the refusal when the reader refuses it.
+fn read_served(served: &Path, file: &Path) -> Result<Option<String>, Refused> {
+    let Ok(rel) = file.strip_prefix(served) else {
+        return Ok(None);
+    };
+    match yan_rt::beneath::read_file(served, rel) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Refused {
+            file: file.to_owned(),
+            message: e.to_string(),
+        }),
     }
 }
 
@@ -33,7 +53,10 @@ pub(crate) fn package(
         Some(_) => lexical(&root),
         None => root,
     };
-    let manifest = manifest(&root, served)?;
+    let (manifest, refused) = match manifest(&root, served)? {
+        Ok(m) => (m, Vec::new()),
+        Err(r) => (yan_elab::Manifest::default(), vec![r]),
+    };
     let (modules, mut layout) = yan_db::scan_layout_scoped(&root, served);
     layout.extend(yan_db::dependency_issues(&root, &manifest, &modules));
     Some(Package {
@@ -46,6 +69,7 @@ pub(crate) fn package(
         dev_deps: manifest.dev_dependencies.clone(),
         tools: manifest.tools.clone(),
         sub_item_lint: missing_sub_item_docs(&root, served),
+        refused,
         workspace: workspace.to_owned(),
         manifest,
         root,
@@ -122,7 +146,7 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
         };
         out.extend(package(d, top, role, served));
     }
-    out.extend(locked(top, served));
+    add_locked(&mut out, top, served);
     out
 }
 
@@ -191,21 +215,32 @@ pub(crate) fn member_package(top: &Path, member: &str) -> Option<Package> {
     package(top.join(member), top, Role::Member, None)
 }
 
-/// The packages `yan.lock` pins whose source is on disk.
-fn locked(top: &Path, served: Option<&Path>) -> Vec<Package> {
+/// The packages `yan.lock` pins whose source is on disk. Beneath a served root a `yan.lock` the
+/// confined reader refuses is that refusal (RFC 0173 D1, R1414).
+fn locked(top: &Path, served: Option<&Path>) -> Result<Vec<Package>, Refused> {
     let roots = served.is_none().then(|| {
         let store = crate::registry::configured_store(top);
         crate::store::roots(top, store.as_deref())
     });
     let records = match served {
-        Some(root) => yan_rt::beneath::read_source(root, &top.join("yan.lock"))
-            .map_or_else(|_| Vec::new(), |s| parse_records(&s)),
+        Some(root) => {
+            read_served(root, &top.join("yan.lock"))?.map_or_else(Vec::new, |s| parse_records(&s))
+        }
         None => records(top),
     };
-    records
+    Ok(records
         .iter()
         .filter_map(|r| locked_package(top, r, roots.as_deref(), served))
-        .collect()
+        .collect())
+}
+
+/// Add what the lock pins to `out`, whose first package is the workspace root; a refused lock
+/// is kept on that root, whose workspace then stops with E027.
+fn add_locked(out: &mut Vec<Package>, top: &Path, served: Option<&Path>) {
+    match locked(top, served) {
+        Ok(pinned) => out.extend(pinned),
+        Err(r) => out[0].refused.push(r),
+    }
 }
 
 /// The root of the workspace at `top`, its members and what its lock pins: the graph a locked build
@@ -218,7 +253,7 @@ pub(crate) fn packages(top: &Path) -> Vec<Package> {
     for m in &root.manifest.members {
         out.extend(package(top.join(m), top, Role::Member, None));
     }
-    out.extend(locked(top, None));
+    add_locked(&mut out, top, None);
     out
 }
 
@@ -430,6 +465,90 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert!(!index.read_errors(&db).contains_key(&linked));
         assert!(index.by_path(&db).contains_key(&linked));
         assert!(yan_db::load(&db, f).is_ok());
+    }
+
+    /// The E027 records of a module of `entry`, checked beneath `served`, and of the graph.
+    #[cfg(unix)]
+    fn refusals(served: &Path, entry: &Path) -> (Vec<String>, Vec<String>) {
+        install();
+        let mut db = yan_db::Database::new(false, false).confined(served);
+        let f = db.open(entry).unwrap();
+        let module = match yan_db::load(&db, f).as_ref().unwrap() {
+            yan_db::Loaded::Stopped(d) => d.clone(),
+            yan_db::Loaded::Ready(..) => Vec::new(),
+        };
+        let at = |d: Vec<yan_diag::Diagnostic>| {
+            d.into_iter()
+                .filter(|d| d.code == "E027")
+                .map(|d| d.file)
+                .collect::<Vec<_>>()
+        };
+        (at(module), at(db.graph_diagnostics()))
+    }
+
+    /// A `package.yag` the confined reader refuses keeps its package in the graph, is E027 on
+    /// that file, and stops the package's modules instead of checking them with no manifest
+    /// (RFC 0173 D1, R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_manifest_is_e027_and_stops_its_modules() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let outside = temp.path().join("package.yag");
+        std::fs::write(&outside, manifest("@t/p", ", capabilities=[]")).unwrap();
+        let yag = root.join("package.yag");
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def main() uses io:\n    io.print(1)\n").unwrap();
+        let g = around_scoped(&entry, Some(&root));
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].refused.len(), 1);
+        assert_eq!(g[0].refused[0].file, yag);
+        let here = yag.display().to_string();
+        assert_eq!(refusals(&root, &entry), (vec![here.clone()], vec![here]));
+    }
+
+    /// A refused `yan.lock` is E027 on the lock and stops every module of the workspace; a
+    /// member whose own `package.yag` is refused stops alone.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_lock_stops_the_workspace_and_a_refused_member_stops_itself() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("ws");
+        for d in ["src", "a/src"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::fs::write(
+            root.join("package.yag"),
+            manifest("@t/root", ", members=[\"a\"]"),
+        )
+        .unwrap();
+        let outside = temp.path().join("a.yag");
+        std::fs::write(&outside, manifest("@t/a", "")).unwrap();
+        let member_yag = root.join("a/package.yag");
+        std::os::unix::fs::symlink(&outside, &member_yag).unwrap();
+        let main = root.join("src/main.yag");
+        let member = root.join("a/src/lib.yag");
+        for f in [&main, &member] {
+            std::fs::write(f, "pub def f() -> int:\n    return 1\n").unwrap();
+        }
+        let member_at = member_yag.display().to_string();
+        assert_eq!(refusals(&root, &main), (vec![], vec![member_at.clone()]));
+        assert_eq!(refusals(&root, &member).0, vec![member_at]);
+
+        std::fs::remove_file(&member_yag).unwrap();
+        std::fs::write(&member_yag, manifest("@t/a", "")).unwrap();
+        let lock = temp.path().join("yan.lock");
+        std::fs::write(&lock, "[[package]]\npath = 'a'\n").unwrap();
+        std::os::unix::fs::symlink(&lock, root.join("yan.lock")).unwrap();
+        let lock_at = root.join("yan.lock").display().to_string();
+        for f in [&main, &member] {
+            assert_eq!(
+                refusals(&root, f),
+                (vec![lock_at.clone()], vec![lock_at.clone()])
+            );
+        }
     }
 
     /// Lexical resolution keeps a `./` start while the path stays beneath it.
