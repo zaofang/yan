@@ -1,5 +1,5 @@
 # spec: 3.3
-# rows: R1418
+# rows: R1422
 # note: after at the end of a str panics with kind bounds (RFC 0175 D2)
 # stdout:
 # 7

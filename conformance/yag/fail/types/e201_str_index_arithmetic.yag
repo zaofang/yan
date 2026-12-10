@@ -1,5 +1,5 @@
 # spec: 3.3
-# rows: R1417
+# rows: R1421
 # note: a StrIndex has no arithmetic, so stepping by bytes is refused before it can land inside a char (RFC 0175 D1)
 # expect: E201 at 8:9
 
