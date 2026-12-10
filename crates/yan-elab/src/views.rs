@@ -8,11 +8,14 @@ use yan_hir as j;
 
 use crate::ty::Ty;
 
-/// The records and sums that hold a view, and the fields of each constructor that do.
+/// The records and sums that hold a view, those that hold a closure, and the fields of each
+/// constructor that hold either.
 #[derive(Default)]
 pub(crate) struct Holders {
     pub types: HashSet<String>,
     pub ctors: HashMap<String, Vec<String>>,
+    /// The records and sums with a field that holds a closure, which may hold a view.
+    pub fns: HashSet<String>,
 }
 
 impl Holders {
@@ -27,6 +30,42 @@ impl Holders {
                         .iter()
                         .any(|a| matches!(a, j::TArg::Type(t) if self.holds(t)))
             }
+            _ => false,
+        }
+    }
+
+    /// Whether a value of written type `t` holds a closure: one itself, or a container, tuple,
+    /// record or sum that holds one.
+    fn holds_fn(&self, t: &j::Type) -> bool {
+        match t {
+            j::Type::Callable { .. } => true,
+            j::Type::Named { path, args } => {
+                path.last().is_some_and(|n| self.fns.contains(n))
+                    || args
+                        .iter()
+                        .any(|a| matches!(a, j::TArg::Type(t) if self.holds_fn(t)))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a value of type `t` may carry a view's sources: it holds a view, or it holds a
+    /// closure, which holds what it captures (4.6). The type of a closure does not say whether
+    /// it captured a view, so the value's own sources decide; this only says it can have some.
+    pub fn carries(&self, t: &Ty) -> bool {
+        self.holds_ty(t) || self.carries_fn(t)
+    }
+
+    fn carries_fn(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Fn(..) => true,
+            Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.carries_fn(e),
+            Ty::Dict(k, v) | Ty::Result(k, v) => self.carries_fn(k) || self.carries_fn(v),
+            Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => {
+                ts.iter().any(|t| self.carries_fn(t))
+            }
+            Ty::Data(n) => self.fns.contains(n),
+            Ty::Inst(n, ts) => self.fns.contains(n) || ts.iter().any(|t| self.carries_fn(t)),
             _ => false,
         }
     }
@@ -75,19 +114,26 @@ impl Holders {
             }
         }
         loop {
-            let before = self.types.len();
+            let before = self.types.len() + self.fns.len();
             for (ty, ctor, fields) in &ctors {
+                if fields.iter().any(|f| self.holds(&f.ty)) {
+                    self.types.insert((*ty).to_owned());
+                }
+                if fields.iter().any(|f| self.holds_fn(&f.ty)) {
+                    self.fns.insert((*ty).to_owned());
+                }
+                // A closure field lends what the closure captured, as a view field lends its
+                // sources, but does not make the record second-class by its type.
                 let held: Vec<String> = fields
                     .iter()
-                    .filter(|f| self.holds(&f.ty))
+                    .filter(|f| self.holds(&f.ty) || self.holds_fn(&f.ty))
                     .map(|f| f.name.clone())
                     .collect();
                 if !held.is_empty() {
-                    self.types.insert((*ty).to_owned());
                     self.ctors.insert((*ctor).to_owned(), held);
                 }
             }
-            if self.types.len() == before {
+            if self.types.len() + self.fns.len() == before {
                 return;
             }
         }

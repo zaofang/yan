@@ -53,6 +53,10 @@ construction. A field read, a `match` binding and a copy borrow the same sources
 value source set #2444 introduced and the place sets of Carbon P8118.
 
 - Decision: as proposed, under standing acceptance, 2026-12-10.
+- Correction (2026-12-10, #3265): a later store into the value (a field assignment, an element
+  store or a method that stores its argument) adds the stored value's sources and keeps the
+  construction-time ones, as the checker does; sources are not tracked per field, so none is
+  dropped. The set is taken at construction and grows, not fixed.
 - Row: R1415
 
 ### D3: returned `from` its sources
