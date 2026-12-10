@@ -328,7 +328,7 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
-    /// The records and sums that hold a view (4.5).
+    /// The records, sums and aliases that hold a view or a closure (4.5).
     pub views: views::Holders,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
