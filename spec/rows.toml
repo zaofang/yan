@@ -3672,3 +3672,8 @@ sections = "3.3, 17.3"
 rows = "R1419"
 topic = "`slice_bytes(a, b) -> StrView` views bytes `a` to `b` of a `str` and panics `bounds` unless `0 <= a <= b <= byte_len()` and both are char boundaries; `is_char_boundary(n)` is O(1), true at 0 and `byte_len()`, false outside them (RFC 0175 D5, #3168)"
 sections = "3.3, 17.3"
+
+[[entry]]
+rows = "R1420"
+topic = "a store copy of a pinned archive that is present but unreadable or refused by the store reader (symbolic link, not a regular file, over the size limit) is E020 naming that store and ends the search; no later store, network fetch or fresh `git archive` of an override is tried in its place (RFC 0173 D6, #3247)"
+sections = "19.3"
