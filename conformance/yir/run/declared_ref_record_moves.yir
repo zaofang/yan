@@ -1,5 +1,5 @@
 -- spec: 4.2, 4.7
--- rows: R1414
+-- rows: R1417
 -- note: a record the module declares as `Ref` is an ordinary record: binding it to a new name moves it, and each one built in the loop is dropped with its owned field, on every backend (RFC 0173 D3, #3244)
 -- stdout:
 -- a
