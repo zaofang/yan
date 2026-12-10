@@ -1199,15 +1199,23 @@ fn lock_write_error(e: std::io::Error) -> Box<Diagnostic> {
 pub(crate) fn project_write_guard(root: &Path) -> Result<std::fs::File, Box<Diagnostic>> {
     let file = yan_rt::beneath::open_artifact(root, Path::new(".yan/dependency-write.lock"), true)
         .map_err(lock_write_error)?;
-    file.try_lock().map_err(|e| {
-        lock_write_error(match e {
-            std::fs::TryLockError::WouldBlock => {
-                std::io::Error::other("another dependency command is writing this project")
+    // A process forked by another thread holds a copy of a just-released lock until it execs, so a
+    // short contention is retried before it is reported as another writer.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            std::fs::TryLockError::Error(e) => e,
-        })
-    })?;
-    Ok(file)
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(lock_write_error(std::io::Error::other(
+                    "another dependency command is writing this project",
+                )));
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(lock_write_error(e)),
+        }
+    }
 }
 
 /// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed.
