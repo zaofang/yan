@@ -1,6 +1,6 @@
 //! `yan fix` (18.2, R292): applies the `auto` fixes of a file's diagnostics until none is left.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use yan_diag::{Diagnostic, Span};
 
@@ -88,6 +88,24 @@ pub fn run(file: &Path, dry_run: bool, diagnose: Diagnose) -> Result<Fixed, Stri
     Ok(Fixed { applied })
 }
 
+/// Fixes each of `files` in turn, stopping at the first failure. Every file is committed on its
+/// own, so the files fixed before a failure stay written and logged: they are returned with the
+/// failure for the caller to report before it stops.
+pub fn run_all<'f>(
+    files: &'f [PathBuf],
+    dry_run: bool,
+    diagnose: Diagnose,
+) -> (Vec<(&'f Path, Fixed)>, Result<(), String>) {
+    let mut done = Vec::new();
+    for file in files {
+        match run(file, dry_run, diagnose) {
+            Ok(r) => done.push((file.as_path(), r)),
+            Err(msg) => return (done, Err(msg)),
+        }
+    }
+    (done, Ok(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +123,31 @@ mod tests {
             "edits": [{"span": span, "search": search, "text": text}],
         }));
         d
+    }
+
+    #[test]
+    fn a_later_failure_still_reports_the_files_already_fixed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let files: Vec<PathBuf> = ["a.yag", "b.yag"].map(|n| tmp.path().join(n)).into();
+        for f in &files {
+            std::fs::write(f, "a").unwrap();
+        }
+        let diagnose = |p: &Path, src: &str| {
+            if p.ends_with("b.yag") {
+                return Err("budget exhausted".to_owned());
+            }
+            Ok(if src == "a" {
+                vec![diag(1, 1, "a", "b", "auto")]
+            } else {
+                Vec::new()
+            })
+        };
+        let (done, failed) = run_all(&files, false, &diagnose);
+        assert_eq!(failed, Err("budget exhausted".to_owned()));
+        assert_eq!(done.len(), 1);
+        assert_eq!((done[0].0, done[0].1.applied), (files[0].as_path(), 1));
+        assert_eq!(std::fs::read_to_string(&files[0]).unwrap(), "b");
+        assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), "a");
     }
 
     #[test]
