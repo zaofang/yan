@@ -3670,7 +3670,7 @@ sections = "3.3"
 
 [[entry]]
 rows = "R1422"
-topic = "on `str`, `start()` and `end()` are offsets 0 and `byte_len()`; `after(i)` and `before(i)` step one char and panic `bounds` past either end or off a char boundary; `index_at_byte(n)` (O(1)) and `index_at_char(k)` (O(k)) return `StrIndex | None`, `None` off a boundary or out of range; `i.byte_offset()` is the offset as `int` (RFC 0175 D2, #3168)"
+topic = "on `str`, `start()` and `end()` are offsets 0 and `byte_len()`; `after(i)` and `before(i)` step one char and panic `bounds` past either end or off a char boundary; `index_at_byte(n)` (O(1)) and `index_at_char(k)` (O(k)) return `StrIndex \\| None`, `None` off a boundary or out of range; `i.byte_offset()` is the offset as `int` (RFC 0175 D2, #3168)"
 sections = "3.3, 17.3"
 
 [[entry]]
