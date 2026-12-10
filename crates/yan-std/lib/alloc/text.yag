@@ -64,6 +64,22 @@ pub def is_char_boundary(self: str, n: int) -> bool: ...
 @since("1.0")
 pub def slice_bytes(self: str, a: int, b: int) -> StrView from self: ...
 
+# Each char with the `StrIndex` where it starts, in order.
+@since("1.0")
+pub def char_indices(self: str) -> iter[tuple[StrIndex, char]]:
+    out: list[tuple[StrIndex, char]] = []
+    i = self.start()
+    for c in self.chars():
+        out.append((i, c))
+        i = self.after(i)
+    return out.iter()
+
+# What `s[i]` by a `StrIndex` lowers to: the char that starts at `i`; panics `bounds` at
+# `end()` or inside a char.
+@intrinsic
+@since("1.0")
+pub def char_at_index(self: str, i: StrIndex) -> char: ...
+
 # What `s[start:stop:step]` lowers to: Python's slice over chars.
 @intrinsic
 @since("1.0")

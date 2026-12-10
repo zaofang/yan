@@ -22,6 +22,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_TEXT_BYTE_OFFSET,
             id::STD_TEXT_IS_CHAR_BOUNDARY,
             id::STD_TEXT_SLICE_BYTES,
+            id::STD_TEXT_CHAR_AT_INDEX,
         ]
         .contains(&id)
         {
@@ -38,6 +39,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_TEXT_AFTER => vec![self.rt(RtFn::StrAfter, I64, v)],
             id::STD_TEXT_BEFORE => vec![self.rt(RtFn::StrBefore, I64, v)],
             id::STD_TEXT_BYTE_OFFSET => vec![v[0].clone()],
+            id::STD_TEXT_CHAR_AT_INDEX => vec![self.rt(RtFn::StrCharAtIndex, I64, v)],
             id::STD_TEXT_IS_CHAR_BOUNDARY => {
                 let r = self.rt(RtFn::StrIndexAtByte, I64, v);
                 vec![self.scalar_op(ScalarOp::Ge, I64, vec![r, Operand::Int(0)])]

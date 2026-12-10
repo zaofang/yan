@@ -1,0 +1,10 @@
+# spec: 3.3
+# rows: R1420
+# note: a slice by StrIndex is exact, so a step is refused (RFC 0175 D3, D8)
+# expect: E201 at 10:20
+
+pub def main() uses io:
+    s = "aé€x"
+    b = s.after(s.start())
+    c = s.after(b)
+    io.print(s[b:c:1])

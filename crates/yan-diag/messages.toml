@@ -497,6 +497,8 @@
 "E201.shift_amount_integer" = "a shift amount must be an integer, not `{nt}`"
 "E201.slice" = "cannot slice a `{t}`"
 "E201.slice_view_step" = "a view is contiguous, so its slice has no step; slice `copy` of the view for a stepped list"
+"E201.str_index_mix" = "both ends of a slice by `StrIndex` are `StrIndex`, found `{t}`"
+"E201.str_index_step" = "a slice by `StrIndex` is exact, so it has no step"
 "E201.start_childspec_top" = "the start of a `ChildSpec` is a top-level function; `{function}` is not one"
 "E201.takes_indices_found" = "a `{ty_text}` takes {dims} indices, found {parts}"
 "E201.trunc_converts_float" = "`trunc_as` converts a `float`, not a `{from}`; use `wrap_as`, `sat_as` or `checked_as`"

@@ -1,0 +1,11 @@
+# spec: 3.3
+# rows: R1421
+# note: s[i] at end() has no char and panics bounds (RFC 0175 D4)
+# stdout:
+# x
+# exit: 101
+
+pub def main() uses io:
+    s = "aé€x"
+    io.print(f"{s[s.before(s.end())]}")
+    io.print(f"{s[s.end()]}")

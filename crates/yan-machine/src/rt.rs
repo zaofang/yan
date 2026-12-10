@@ -901,6 +901,14 @@ impl Machine<'_> {
                 };
                 Val::I(i128::from(r.unwrap_or(-1)))
             }
+            RtFn::StrCharAtIndex => {
+                use yan_rt::strindex::{Op, char_at, refusal};
+                let s = self.str_of(a[0].addr())?;
+                let n = a[1].int() as i64;
+                let c = char_at(&s, n)
+                    .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
+                Val::I(i128::from(u32::from(c)))
+            }
             RtFn::StrAfter | RtFn::StrBefore | RtFn::StrBytes => {
                 use yan_rt::strindex::{Op, after, before, bytes, refusal};
                 let s = self.str_of(a[0].addr())?;

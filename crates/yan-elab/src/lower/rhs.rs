@@ -492,7 +492,11 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
-                    None if matches!(t, Ty::Str | Ty::StrView) && !self.cx.strict => {
+                    None if t == Ty::Str => {
+                        let s = self.tmp(&t, Rhs::Proj(p), b.span);
+                        return self.str_char(s, b, k, at);
+                    }
+                    None if t == Ty::StrView && !self.cx.strict => {
                         let item = self.item.clone();
                         self.cx
                             .note("N12", at, &item, yan_diag::message("N12", &[]));
@@ -762,6 +766,9 @@ impl Lower<'_, '_, '_> {
             K::Comp { .. } => self.comprehension(e, want)?,
             K::Slice(b, bounds, _) => {
                 let (xs, t) = self.atom(b, None)?;
+                if t == Ty::Str {
+                    return self.str_slice(xs, b, bounds, want, at);
+                }
                 if let Some(r) = self.slice_as_view(&xs, &t, bounds, want, at)? {
                     return Ok(r);
                 }
@@ -784,20 +791,6 @@ impl Lower<'_, '_, '_> {
                         return self.str_view_slice(xs, bounds, at);
                     }
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
-                    Ty::Str if self.cx.strict => {
-                        let s = self.cx.text(b.span);
-                        self.err(
-                            "E504",
-                            at,
-                            yan_diag::message("E504.slice_str_use", &[("s", s)]),
-                        );
-                        return Ok((Rhs::Atom(xs), Ty::Err));
-                    }
-                    Ty::Str => {
-                        self.lenient("N50", at, &yan_diag::message("N50", &[]));
-                        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-                        Ty::Str
-                    }
                     t => {
                         self.err(
                             "E201",
@@ -820,11 +813,7 @@ impl Lower<'_, '_, '_> {
                     };
                     args.push(let_arg(a));
                 }
-                let c = if t == Ty::Str {
-                    call("std.text.slice_clamped", vec![], args, at)
-                } else {
-                    call("std.list.slice_clamped", vec![et.targ()], args, at)
-                };
+                let c = call("std.list.slice_clamped", vec![et.targ()], args, at);
                 (Rhs::Call(c), t)
             }
             K::Lambda(ps, body) => self.lambda(ps, body, want)?,

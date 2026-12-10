@@ -1,0 +1,11 @@
+-- spec: 3.3, 15
+-- rows: R1420, R1421
+-- note: in Yan, s[i..j] and s[i] by StrIndex are exact and need no lenient form (RFC 0175 D3, D4)
+-- stdout:
+-- é aé €x €
+
+pub main() uses io =
+  let s = "aé€x"
+  let b = s.after(s.start())
+  let c = s.after(b)
+  io.print("\(s[b..c]) \(s[..c]) \(s[c..]) \(s[c])")
