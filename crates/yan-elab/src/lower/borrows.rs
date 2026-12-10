@@ -234,15 +234,16 @@ impl Lower<'_, '_, '_> {
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
                             && lent.lent.contains(&p)
                         {
-                            // A field lends what its argument does at the field's type: a list
-                            // display only what its elements do, a closure what it holds; a
-                            // call's result is a temporary only where a view is kept (#3275).
+                            // A view field views its argument, so a call's result is a
+                            // temporary there; any other field lends what its argument does at
+                            // the field's type: a display what its elements do, a closure what
+                            // it holds (#3275, #3289).
                             let field = self
                                 .ctor_fields(callee)
                                 .and_then(|fs| fs.iter().find(|f| f.name == p));
                             out.extend(match field {
-                                Some(f) => self.lent_at(x, &f.ty),
-                                None => self.lent_by(x),
+                                Some(f) if !viewed_at(&f.ty) => self.lent_at(x, &f.ty),
+                                _ => self.lent_by(x),
                             });
                         }
                     }
@@ -315,10 +316,9 @@ impl Lower<'_, '_, '_> {
             }
             (j::ExprKind::Lit(j::Lit::None), _) => Vec::new(),
             (_, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => self.viewed(e),
-            // A value where an `Option` of a view is expected is that view, wrapped.
-            (_, Ty::Option(t)) if matches!(**t, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => {
-                self.viewed(e)
-            }
+            // A value where an `Option` is expected is wrapped, so it lends what it does at the
+            // type the `Option` holds (#3289).
+            (_, Ty::Option(t)) => self.lent_at(e, t),
             _ => self.sources(e).unwrap_or_default(),
         }
     }
@@ -1411,6 +1411,16 @@ pub(super) type Unpacked = (j::Expr, Option<Vec<String>>);
 struct Lent {
     positional: Vec<String>,
     lent: Vec<String>,
+}
+
+/// Whether a value passed where `ty` is expected is viewed, not held: a view, or an `Option` of
+/// one. A call's result there is a temporary unless the call borrows.
+fn viewed_at(ty: &Ty) -> bool {
+    match ty {
+        Ty::View(_) | Ty::MutView(_) | Ty::StrView => true,
+        Ty::Option(t) => viewed_at(t),
+        _ => false,
+    }
 }
 
 /// Whether `e` makes a new value that is no place: it lives only until the end of its
