@@ -8,7 +8,7 @@
 //! receiver's type, whose arguments come first: `inst fn Pair.join[Tag, Other]`. Its calls are
 //! renamed to match.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use yan_core::ast::*;
 use yan_core::hash::{self, ItemHash};
@@ -87,6 +87,7 @@ fn mono_with_budget(
     };
     let mut items = Vec::new();
     let mut names = Names::new(m);
+    let ctors = yan_check::own::ctors(&m.items);
     let none = HashMap::new();
     for it in &m.items {
         if matches!(&it.kind, ItemKind::Fn(f) if is_generic(f))
@@ -128,6 +129,7 @@ fn mono_with_budget(
                     specs,
                     it.span,
                     &mut names,
+                    ctors.units(),
                 );
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
@@ -213,6 +215,7 @@ fn bind_comptime_values(
     specs: Vec<Spec>,
     span: Span,
     names: &mut Names,
+    units: &HashSet<Name>,
 ) {
     let mut binds = Vec::new();
     let mut vals = values.iter();
@@ -237,7 +240,7 @@ fn bind_comptime_values(
                     let fresh = names.fresh("_capture", cap_params.len() + renames.len());
                     renames.insert(std::mem::replace(n, fresh.clone()), fresh);
                 }
-                hash::rename_captures(&mut spec.closure, renames);
+                hash::rename_captures(&mut spec.closure, renames, units);
                 cap_params.extend(spec.caps.iter().map(|(n, t)| Param::Value {
                     comptime: false,
                     conv: Conv::Let,
@@ -992,6 +995,42 @@ mod tests {
         assert!(text.contains("fn [let _capture0](let n: i64)"), "{text}");
         assert!(text.contains("if _capture0 {"), "{text}");
         assert!(text.contains("let r: i64 = f(let x)"), "{text}");
+    }
+
+    #[test]
+    fn a_nullary_variant_pattern_does_not_hide_a_lifted_capture() {
+        // `A` in the arm's pattern is the variant, not a binder: the `A` the arm reads is still
+        // the capture.
+        let src = format!(
+            "{APPLY}
+            sum S {{ A, B }}
+            fn g(let s: S) -> Unit {{
+                let A: bool = true
+                let f: Fn(let i64) -> i64 = fn [let A let s](let n: i64) -> i64 {{
+                    match s {{
+                        A => {{
+                            if A {{ ret n }}
+                            ret 1
+                        }}
+                        B => {{
+                            ret 0
+                        }}
+                    }}
+                }}
+                let y: i64 = apply(let f, let 42)
+                ret ()
+            }}"
+        );
+        let text = yan_core::print(&opt(&src).expect("specializes"));
+        let inst = &text[text.find("inst fn").expect("an instance")..];
+        assert!(inst.contains("A => {"), "{text}");
+        assert!(!inst.contains("if A {"), "{text}");
+        assert!(inst.contains("if _capture0 {"), "{text}");
+        // The capture keeps its own type: the pattern binds no `A` of the sum.
+        assert!(
+            inst.contains("let _capture0: bool, let _capture1: S"),
+            "{text}"
+        );
     }
 
     #[test]

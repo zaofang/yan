@@ -410,12 +410,64 @@ impl<'m> Methods<'m> {
         };
         let mut env = subst::Env::new();
         env.insert("Self".to_owned(), TArg::Type(i.for_ty.clone()));
-        for (a, t) in &i.assoc {
-            let mut t = t.clone();
-            subst::ty(&mut t, &env, &mut |_| {});
-            env.insert(format!("Self.{a}"), TArg::Type(t));
+        // An associated type may name another, declared before or after it: each is resolved
+        // after the ones it names, so `type A = Self.B` with `type B = i64` gives `i64` in either
+        // order. A cycle is left unresolved where it closes.
+        let decl: HashMap<String, &Type> = (i.assoc.iter())
+            .map(|(a, t)| (format!("Self.{a}"), t))
+            .collect();
+        let mut active = Vec::new();
+        for (a, _) in &i.assoc {
+            resolve_assoc(&format!("Self.{a}"), &decl, &mut env, &mut active);
         }
         env
+    }
+}
+
+/// Puts associated type `key` of `decl` into `env`, after the associated types its declaration
+/// names. `active` holds the ones being resolved: a name on it closes a cycle and stays as written.
+fn resolve_assoc(
+    key: &str,
+    decl: &HashMap<String, &Type>,
+    env: &mut subst::Env,
+    active: &mut Vec<String>,
+) {
+    if env.contains_key(key) || active.iter().any(|k| k == key) {
+        return;
+    }
+    let Some(&t) = decl.get(key) else { return };
+    active.push(key.to_owned());
+    let mut named = Vec::new();
+    assoc_names(t, &mut named);
+    for n in named.into_iter().filter(|n| decl.contains_key(n)) {
+        resolve_assoc(&n, decl, env, active);
+    }
+    active.pop();
+    let mut t = t.clone();
+    subst::ty(&mut t, env, &mut |_| {});
+    env.insert(key.to_owned(), TArg::Type(t));
+}
+
+/// The paths of several names that `t` mentions without arguments, such as `Self.A`.
+fn assoc_names(t: &Type, out: &mut Vec<String>) {
+    match t {
+        Type::Named(n) if n.args.is_empty() && n.path.len() > 1 => out.push(n.path.join(".")),
+        Type::Named(n) | Type::Dyn(n) => {
+            for a in &n.args {
+                if let TArg::Type(t) = a {
+                    assoc_names(t, out);
+                }
+            }
+        }
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter().for_each(|t| assoc_names(t, out)),
+        Type::Fn(f) => {
+            f.params.iter().for_each(|(_, t)| assoc_names(t, out));
+            assoc_names(&f.ret, out);
+            if let Some(t) = &f.fail {
+                assoc_names(t, out);
+            }
+        }
+        Type::Refined { ty, .. } => assoc_names(ty, out),
     }
 }
 
@@ -1280,5 +1332,32 @@ fn main() -> Unit {
         assert_eq!(codes(src, false, "E310"), [18]);
         assert_eq!(codes(src, false, "E017"), [27]);
         assert!(codes(src, false, "E200").is_empty());
+    }
+
+    #[test]
+    fn an_associated_type_resolves_through_another_in_either_order() {
+        let src = "record W { n: i64 }
+trait Get {
+    type A
+    type B
+    fn get(let self: Self) -> Self.A
+}
+impl Get for W {
+    type A = Self.B
+    type B = i64
+    fn get(let self: Self) -> Self.A {
+        ret 1
+    }
+}
+";
+        assert!(codes(src, false, "E201").is_empty());
+        let swapped = src.replace(
+            "type A = Self.B\n    type B = i64",
+            "type B = i64\n    type A = Self.B",
+        );
+        assert!(codes(&swapped, false, "E201").is_empty());
+        // A cycle resolves to no number, and the check ends.
+        let cycle = src.replace("type B = i64", "type B = Self.A");
+        assert_eq!(codes(&cycle, false, "E201"), [12]);
     }
 }

@@ -8,6 +8,8 @@ use crate::subst;
 /// Calls `out` with each name `p` binds and its type, when the matched value has type `t`.
 pub fn bind(m: &Module, p: &Pat, t: &Type, out: &mut dyn FnMut(&Name, &Type)) {
     match (p, t) {
+        // A variant without fields is written as a name, but binds nothing.
+        (Pat::Bind(n), Type::Named(sum)) if is_unit(m, sum, n) => {}
         (Pat::Bind(n), _) => out(n, t),
         (Pat::Tuple(ps), Type::Tuple(ts)) => {
             ps.iter().zip(ts).for_each(|(p, t)| bind(m, p, t, out))
@@ -39,6 +41,19 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, out: &mut dyn FnMut(&Name, &Type)) {
     }
 }
 
+/// Whether `name` is a variant without fields of the sum type `n`.
+fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
+    let Some(head) = n.path.last() else {
+        return false;
+    };
+    let mut items = crate::prelude::items().iter().chain(&m.items);
+    items.any(|it| match &it.kind {
+        ItemKind::Sum(s) if s.path.last() == Some(head) => (s.variants.iter())
+            .any(|v| v.name == name && v.fields.as_deref().is_none_or(<[Field]>::is_empty)),
+        _ => false,
+    })
+}
+
 /// The type of field `f` of constructor `ctor` in a value of type `n`.
 fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
     let head = n.path.last()?;
@@ -53,4 +68,32 @@ fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
     })?;
     let field = fields.iter().find(|x| x.name == f)?;
     Some(subst::apply(&field.ty, tparams, &n.args))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_variant_without_fields_binds_nothing() {
+        let (m, d) = crate::parse(
+            "t.yir",
+            "module t\nsum S { A, B { x: i64 } }\nfn f() -> Unit {\n    ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let s = Type::Named(Named {
+            path: vec!["S".into()],
+            args: Vec::new(),
+        });
+        let names = |p: &Pat| {
+            let mut out = Vec::new();
+            bind(&m, p, &s, &mut |n, _| out.push(n.clone()));
+            out
+        };
+        assert!(names(&Pat::Bind("A".into())).is_empty());
+        assert_eq!(names(&Pat::Bind("a".into())), ["a"]);
+        // `B` has a field, so a name `B` is a binder.
+        assert_eq!(names(&Pat::Bind("B".into())), ["B"]);
+    }
 }
