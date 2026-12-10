@@ -1,5 +1,5 @@
 # spec: 3.3, 4.5
-# rows: R1420, R1421
+# rows: R1421, R1422
 # note: s[i:j] by StrIndex ends slices exactly by byte offset, an omitted end being the start or end; a StrView where one is expected, a str elsewhere; s[i] is the char that starts at i (RFC 0175 D3, D4)
 # stdout:
 # é 1 €x a||
