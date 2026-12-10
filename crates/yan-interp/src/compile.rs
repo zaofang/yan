@@ -1094,7 +1094,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             Ok(o) => o,
             Err(m) => return self.unsupported(m),
         };
-        let out = self.reg_of(&"out".to_owned());
+        // `out` gets its own register: a source binding named `out` keeps its value for the
+        // cleanup that follows the check.
+        let out = self.temp();
+        let name = "out".to_owned();
+        self.code.names.push((name.clone(), out));
+        let shadowed = self.regs.insert(name.clone(), out);
         self.emit(Op::Move { dst: out, src: o });
         for (e, clause) in self.ensures.clone() {
             let t = self.temp();
@@ -1112,6 +1117,10 @@ impl<'g, 'm> FnC<'g, 'm> {
             });
             self.emit(Op::Check { src: t, info });
         }
+        match shadowed {
+            Some(r) => self.regs.insert(name, r),
+            None => self.regs.remove(&name),
+        };
     }
 
     fn closure(&mut self, k: &Closure, names: &[Name]) -> usize {

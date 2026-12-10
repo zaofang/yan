@@ -2141,6 +2141,22 @@ end
         assert!(run_src("ensures ge_i64(let out, let 0)").is_ok());
     }
 
+    /// The postcondition's `out` is not the parameter named `out`: the sender is still dropped
+    /// after the check, so its channel closes.
+    #[test]
+    fn ensures_out_leaves_a_parameter_named_out_to_its_cleanup() {
+        let (s, out) = run_src(
+            "fn close(sink out: Sender[i64]) -> Unit ensures true {\n drop out\n ret ()\n}\n\
+             fn main(cap io: Io) -> Unit {\n\
+             let c: Tuple(Sender[i64], Receiver[i64]) = std.chan.Channel[i64](let 1)\n\
+             var tx: Sender[i64] = c._0\n var rx: Receiver[i64] = c._1\n close(sink tx)\n\
+             let r: Result[TryRecv[i64], Cancelled] = try std.chan.receiver.try_recv[i64](inout rx)\n\
+             let s: Str = std.fmt.show[Result[TryRecv[i64], Cancelled]](let r)\n\
+             std.io.print(cap io, let s)\n drop rx\n ret ()\n}\n",
+        );
+        assert_eq!((s, out.as_str()), (0, "Ok(value=Closed())\n"));
+    }
+
     #[test]
     fn ensures_reads_entry_value_of_inout_parameter() {
         let run_src = |ens: &str| {
