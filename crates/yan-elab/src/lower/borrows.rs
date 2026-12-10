@@ -234,7 +234,17 @@ impl Lower<'_, '_, '_> {
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
                             && lent.lent.contains(&p)
                         {
-                            out.extend(self.lent_by(x));
+                            // A field that holds a closure and no view keeps what the closure
+                            // holds; it views nothing, so a call's result is no temporary (#3265).
+                            let closure = self.ctor_fields(callee).is_some_and(|fs| {
+                                fs.iter()
+                                    .any(|f| f.name == p && !self.g.views.holds_ty(&f.ty))
+                            });
+                            out.extend(if closure {
+                                self.sources(x).unwrap_or_default()
+                            } else {
+                                self.lent_by(x)
+                            });
                         }
                     }
                     out
@@ -536,18 +546,19 @@ impl Lower<'_, '_, '_> {
     /// until then; native code would otherwise read a freed or moved block (#3005). A closure a
     /// `from` function returns holds its views too (4.6), so it borrows the same way.
     pub(super) fn source_exclusive(&mut self, n: &str, at: Span, within: Span, access: Access) {
-        let mut viewers: Vec<String> =
-            self.borrows
-                .iter()
-                .filter(|(v, from)| {
-                    *v != n
-                        && from.iter().any(|s| s == n)
-                        && self.locals.get(*v).is_some_and(|l| {
-                            self.g.views.holds_ty(&l.ty) || matches!(l.ty, Ty::Fn(..))
-                        })
-                })
-                .map(|(v, _)| v.clone())
-                .collect();
+        let mut viewers: Vec<String> = self
+            .borrows
+            .iter()
+            .filter(|(v, from)| {
+                *v != n
+                    && from.iter().any(|s| s == n)
+                    && self
+                        .locals
+                        .get(*v)
+                        .is_some_and(|l| self.g.views.carries(&l.ty))
+            })
+            .map(|(v, _)| v.clone())
+            .collect();
         viewers.sort();
         for v in viewers {
             if let Some(later) = self.use_after(&v, at, within) {
@@ -1115,13 +1126,18 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// The fields of `callee` when it is a record or a variant of the module.
+    fn ctor_fields(&self, callee: &str) -> Option<&Vec<crate::Field>> {
+        self.g.records.get(callee).or_else(|| {
+            let s = self.g.sums.get(self.g.variant_of.get(callee)?)?;
+            s.iter().find(|(v, _)| v == callee).map(|(_, fs)| fs)
+        })
+    }
+
     /// How a call of `callee`, a function or constructor of the module, uses each of `args`:
     /// by the type of the parameter or field it is passed to. A std function only reads.
     fn arg_uses(&self, callee: &str, args: &[j::Arg]) -> Vec<Use> {
-        let ctor = self.g.records.get(callee).or_else(|| {
-            let s = self.g.sums.get(self.g.variant_of.get(callee)?)?;
-            s.iter().find(|(v, _)| v == callee).map(|(_, fs)| fs)
-        });
+        let ctor = self.ctor_fields(callee);
         let params: Vec<(&str, &Ty)> = match (ctor, self.g.fns.get(callee)) {
             (Some(fs), _) => fs.iter().map(|f| (f.name.as_str(), &f.ty)).collect(),
             (None, Some(s)) => s.params.iter().map(|p| (p.name.as_str(), &p.ty)).collect(),

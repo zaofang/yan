@@ -3650,12 +3650,12 @@ sections = "19.1"
 
 [[entry]]
 rows = "R1415"
-topic = "a record or sum (Yan Agent class) with a `View`, `MutView` or `StrView` field, directly or through a tuple, `Option`, `List` or another such type, is second-class with no marker, a generic type at the arguments that make it hold a view; its sources are the union of the views it is built from, fixed at construction and kept by field reads, `match` bindings and copies; not tracked per field (a value from views of `a` and `b` keeps both borrowed, E402); returned only `from` its sources, one from a view of a local is E414 (RFC 0174 D1 to D4, D6; #2445)"
+topic = "a record or sum (Yan Agent class) with a `View`, `MutView` or `StrView` field, directly or through a tuple, `Option`, `List` or another such type, is second-class with no marker, a generic type at the arguments that make it hold a view; its sources are the union of the views it is built from, taken at construction, grown by each later store into the value and kept by field reads, `match` bindings and copies; not tracked per field (a value from views of `a` and `b` keeps both borrowed, E402); returned only `from` its sources, one from a view of a local is E414 (RFC 0174 D1 to D4, D6; #2445)"
 sections = "4.5"
 
 [[entry]]
 rows = "R1416"
-topic = "a function returns a closure that captures views when everything each captured view borrows (directly, through a slice or through a record that holds it) is a parameter its `from` clause names; the closure is second-class, carries its views' sources and keeps the caller's `from` arguments borrowed until its last use (E402); a returned closure capturing a view of another parameter or a local is E406, and a returned value holding a closure that borrows a local or a parameter its `from` does not name is E414 (RFC 0174 D5, #2445)"
+topic = "a function returns a closure that captures views when everything each captured view borrows (directly, through a slice or through a record that holds it) is a parameter its `from` clause names; the closure is second-class, carries its views' sources, as does a list, tuple, `Option` or record holding it, and keeps the caller's `from` arguments borrowed until its last use (E402); a returned closure capturing a view of another parameter or a local is E406, and a returned value holding a closure that borrows a local or a parameter its `from` does not name is E414 (RFC 0174 D5, #2445)"
 sections = "4.5, 4.6"
 
 [[entry]]
