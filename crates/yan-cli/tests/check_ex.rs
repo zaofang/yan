@@ -87,18 +87,7 @@ fn ex_errors_quote_and_fix_the_written_text() {
             args.push("m.yag");
         }
         let (_, out) = run(&format!("quote-{cmd}"), "m.yag", src, &args);
-        let diags: Vec<serde_json::Value> = out
-            .lines()
-            .filter_map(|l| serde_json::from_str(l).ok())
-            .flat_map(|v: serde_json::Value| match v {
-                serde_json::Value::Array(a) => a,
-                v => v["diagnostics"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_else(|| vec![v]),
-            })
-            .filter(|d| d["code"] == "E200")
-            .collect();
+        let diags = json_diags(&out, "E200");
         assert_eq!(diags.len(), 1, "{cmd}: {out}");
         assert_eq!(diags[0]["quote"], "doubel", "{cmd}: {out}");
         for e in diags[0]["fixes"].as_array().into_iter().flatten() {
@@ -106,6 +95,67 @@ fn ex_errors_quote_and_fix_the_written_text() {
                 assert!(e["span"]["line"].as_u64().unwrap() <= lines, "{cmd}: {out}");
             }
         }
+    }
+}
+
+/// The diagnostics of code `code` in `yan check` or `yan test` JSON output.
+fn json_diags(out: &str, code: &str) -> Vec<serde_json::Value> {
+    out.lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .flat_map(|v: serde_json::Value| match v {
+            serde_json::Value::Array(a) => a,
+            v => v["diagnostics"]
+                .as_array()
+                .cloned()
+                .unwrap_or_else(|| vec![v]),
+        })
+        .filter(|d| d["code"] == code)
+        .collect()
+}
+
+/// An `ex` line spelled as it prints keeps the fix the same mistake gets in a function body, on the
+/// written token; one spelled otherwise has none. Both report at the expression's start (#3217).
+#[test]
+fn ex_errors_keep_their_fixes_when_written_as_printed() {
+    let spans = |e: &serde_json::Value| -> Vec<(u64, u64)> {
+        e["fixes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|f| f["edits"].as_array().cloned().unwrap_or_default())
+            .map(|e| {
+                (
+                    e["span"]["line"].as_u64().unwrap(),
+                    e["span"]["col"].as_u64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    for cmd in ["check", "test"] {
+        let mut args = vec![cmd, "--format", "json"];
+        if cmd == "check" {
+            args.push("m.yag");
+        }
+        let src = "def double(n: int) -> int:\n    ex 1 + doubel(2) == 5\n    return n * 2\n";
+        let (_, out) = run(&format!("fix-{cmd}"), "m.yag", src, &args);
+        let d = json_diags(&out, "E200");
+        assert_eq!(d.len(), 1, "{cmd}: {out}");
+        assert_eq!(
+            (&d[0]["span"]["line"], &d[0]["span"]["col"]),
+            (&2.into(), &8.into()),
+            "{cmd}: {out}"
+        );
+        assert_eq!(spans(&d[0]), [(2, 12)], "{cmd}: {out}");
+        let src = "def double(n: int) -> int:\n    ex 1 + doubel( 2 ) == 5\n    return n * 2\n";
+        let (_, out) = run(&format!("nofix-{cmd}"), "m.yag", src, &args);
+        let d = json_diags(&out, "E200");
+        assert_eq!(d.len(), 1, "{cmd}: {out}");
+        assert_eq!(
+            (&d[0]["span"]["line"], &d[0]["span"]["col"]),
+            (&2.into(), &8.into()),
+            "{cmd}: {out}"
+        );
+        assert!(spans(&d[0]).is_empty(), "{cmd}: {out}");
     }
 }
 
