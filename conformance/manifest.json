@@ -34413,6 +34413,32 @@
    }
   },
   {
+   "path": "mcp/refuse_unreadable_lock",
+   "kind": "mcp",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1414"
+   ],
+   "flags": [
+    "--list"
+   ],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1414"
+    ],
+    "note": "a yan.lock the confined reader refuses (here, not UTF-8) is E027 on the lock, and the served module is not checked without it, so the server does not start (RFC 0173 D1)",
+    "flags": [
+     "--list"
+    ],
+    "code": "E027"
+   }
+  },
+  {
    "path": "mcp/tc_autofix",
    "kind": "mcp",
    "milestone": "M1",

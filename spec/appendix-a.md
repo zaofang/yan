@@ -735,6 +735,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1411 | `&xs` and `&xs[a:b]` where a `MutView[T]` is expected lend the list or a run of it for writing (without `&`, E404 with a fix); writes land in the list through any slice of the view and a `from` return; a `MutView` reads as a `View`; two `MutView` arguments of one call over overlapping runs of one list are E402 (decision #3012, #2446) | 4.5, 13.2 |
 | R1412 | a `str` where a `StrView` is expected, and `s[a:b]` of a `str` where one is, view the `str` itself and copy no char; positions are chars (`v[a:b]` clamps as `s[a:b]`, N50, E504 under `--strict`; a step is E201; `len` counts chars, `byte_len()` bytes); `str` methods, std `str` functions, `in`, `for`, `==`, `<` and printing read the view as its `str`, `copy v` is an owned `str`, a user `str` parameter takes no `StrView` (E201); `StrView` is `Eq` and `Ord`, not `Hash` (decisions #3002, #3012, #2446) | 4.5 |
 | R1413 | a `bytes` where a `View[u8]` is expected, and `b[a:b]` of one where one is, view the `bytes` itself and copy no byte in native code; the view reads as any `View[u8]` (R1410), so a `View[u8]` parameter takes `bytes` and `List[u8]` alike; `&b` where a `MutView[u8]` is expected is E201 (decision #3014, #2446) | 4.5 |
+| R1414 | beneath a served root a `package.yag` or `yan.lock` the confined reader refuses is E027 on that file; the package stays in the graph and its modules stop, a refused lock or root manifest stops the whole workspace (RFC 0173 D1, #3243) | 19.1 |
 
 <!-- /rows -->
 
