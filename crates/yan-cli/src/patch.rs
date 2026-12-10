@@ -91,8 +91,12 @@ pub(crate) fn write_agent_module(root: &Path, path: &Path, text: &str) -> Result
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// `path` below `root`, compared by components; a leading `.` on either side is ignored, so
+/// `m.yag` lies under `.` as `./m.yag` does.
 fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
-    path.strip_prefix(root)
+    let dot = |p: &'a Path| p.strip_prefix(".").unwrap_or(p);
+    dot(path)
+        .strip_prefix(root.strip_prefix(".").unwrap_or(root))
         .map_err(|_| format!("{} is outside {}", path.display(), root.display()))
 }
 
@@ -104,12 +108,14 @@ pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String
     String::from_utf8(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Writes an applied patch and appends it to the oplog (18.3 rule 7).
+/// Writes an applied patch and appends it to the oplog (18.3 rule 7). The module is written
+/// through the confined root, as `plan` read it and as `yan undo` restores it, so a written patch
+/// is always one its own log entry can revert.
 pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
     use std::io::Write;
     let mut log = yan_rt::beneath::open_artifact(dir, Path::new(OPLOG), true)
         .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))?;
-    std::fs::write(&a.target, &a.after).map_err(|e| format!("{}: {e}", a.target.display()))?;
+    write_agent_module(dir, &a.target, &a.after)?;
     let op = Op::edit(&a.target.display().to_string(), &a.before, &a.after);
     log.write_all(format!("{}\n", op.json()).as_bytes())
         .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))
@@ -539,7 +545,7 @@ pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
 /// Existing records contain the displayed target path. Accept an absolute target under the
 /// selected project, a target prefixed by the original relative project path, or a bare path
 /// relative to the selected project. Never resolve an untrusted component through the filesystem.
-fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a Path, String> {
+fn undo_path(dir: &Path, absolute: &Path, recorded: &Path) -> Result<PathBuf, String> {
     use std::path::Component;
 
     let invalid = || {
@@ -549,15 +555,27 @@ fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a 
             dir.display()
         )
     };
-    if recorded.components().any(|c| c == Component::ParentDir) {
+    let relative = if recorded.starts_with(Component::ParentDir) {
+        // A project path spelled from the working directory, as `../project/m.yag` from inside
+        // `project`: only its leading `..` are resolved, against the canonical working directory.
+        let cwd = std::env::current_dir()
+            .and_then(|c| c.canonicalize())
+            .map_err(|e| format!("{}: {e}", recorded.display()))?;
+        let root = dir
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        beneath_parent(&cwd, &root, recorded).ok_or_else(invalid)?
+    } else if recorded.components().any(|c| c == Component::ParentDir) {
         return Err(invalid());
-    }
-    let relative = if recorded.is_absolute() {
-        recorded.strip_prefix(absolute).map_err(|_| invalid())?
+    } else if recorded.is_absolute() {
+        recorded
+            .strip_prefix(absolute)
+            .map_err(|_| invalid())?
+            .to_path_buf()
     } else {
         let recorded = recorded.strip_prefix(".").unwrap_or(recorded);
         let dir = dir.strip_prefix(".").unwrap_or(dir);
-        recorded.strip_prefix(dir).unwrap_or(recorded)
+        recorded.strip_prefix(dir).unwrap_or(recorded).to_path_buf()
     };
     if relative.as_os_str().is_empty()
         || relative == Path::new(OPLOG)
@@ -568,6 +586,32 @@ fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a 
         return Err(invalid());
     }
     Ok(relative)
+}
+
+/// `recorded`, a run of leading `..` then plain names, taken from the canonical directory `cwd`,
+/// as a path under the canonical project `root`; `None` when it names no such path. The names are
+/// compared, never resolved, so a symlink among them cannot lead out of `root`.
+fn beneath_parent(cwd: &Path, root: &Path, recorded: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+
+    let mut parts = recorded.components().peekable();
+    let mut base = cwd.to_path_buf();
+    while parts.next_if_eq(&Component::ParentDir).is_some() {
+        if !base.pop() {
+            return None;
+        }
+    }
+    let rest: PathBuf = parts.collect();
+    if rest
+        .components()
+        .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return None;
+    }
+    base.join(rest)
+        .strip_prefix(root)
+        .ok()
+        .map(Path::to_path_buf)
 }
 
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
@@ -694,6 +738,80 @@ mod tests {
         log_change(&root, &dest, Some("before"), None).unwrap();
         undo(&root, 1).unwrap();
         assert_eq!(fs::read_to_string(dest).unwrap(), "before");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn commit_writes_only_through_the_confined_root() {
+        use std::{fs, os::unix::fs::symlink};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/m.yag"), "before").unwrap();
+        symlink("sub", root.join("link")).unwrap();
+        let edit = |target: PathBuf| Applied {
+            target,
+            before: "before".into(),
+            after: "after".into(),
+            hashes: vec![],
+        };
+        assert!(commit(&root, &edit(root.join("link/m.yag"))).is_err());
+        assert_eq!(
+            fs::read_to_string(root.join("sub/m.yag")).unwrap(),
+            "before"
+        );
+        assert!(log(&root).unwrap().is_empty());
+
+        commit(&root, &edit(root.join("sub/m.yag"))).unwrap();
+        assert_eq!(fs::read_to_string(root.join("sub/m.yag")).unwrap(), "after");
+        undo(&root, 1).unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join("sub/m.yag")).unwrap(),
+            "before"
+        );
+        assert_eq!(
+            relative(Path::new("."), Path::new("m.yag")),
+            Ok(Path::new("m.yag"))
+        );
+    }
+
+    #[test]
+    fn a_leading_parent_run_resolves_by_name_under_the_project() {
+        let at = |recorded: &str| {
+            beneath_parent(
+                Path::new("/w/project"),
+                Path::new("/w/project"),
+                Path::new(recorded),
+            )
+        };
+        assert_eq!(at("../project/m.yag"), Some(PathBuf::from("m.yag")));
+        assert_eq!(at("../project/sub/m.yag"), Some(PathBuf::from("sub/m.yag")));
+        assert_eq!(at("../other/m.yag"), None);
+        assert_eq!(at("../project/../other/m.yag"), None);
+        assert_eq!(at("../../../../m.yag"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_restores_a_legacy_record_spelled_through_the_parent() {
+        use std::fs;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap().join("project");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("m.yag"), "after").unwrap();
+        // The project as spelled from the working directory: up to `/`, then down again.
+        let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let mut recorded = PathBuf::new();
+        for _ in cwd.components().skip(1) {
+            recorded.push("..");
+        }
+        recorded.push(root.strip_prefix("/").unwrap());
+        let op = Op::edit(recorded.join("m.yag").to_str().unwrap(), "before", "after");
+        crate::artifact::write(&root, &root.join(OPLOG), &format!("{}\n", op.json())).unwrap();
+        undo(&root, 1).unwrap();
+        assert_eq!(fs::read_to_string(root.join("m.yag")).unwrap(), "before");
     }
 
     #[test]

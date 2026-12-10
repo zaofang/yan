@@ -2140,13 +2140,8 @@ fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {
         let f = db.file(p, src);
         yan_ide::diagnostics(&*db, f)
     };
-    let mut report = Vec::new();
-    for file in files {
-        match fix::run(file, dry_run, &diagnose) {
-            Ok(r) => report.push((file, r)),
-            Err(msg) => return tool_failure(&msg),
-        }
-    }
+    // A failure stops the run, but the files fixed before it are written and logged: report them.
+    let (report, done) = fix::run_all(files, dry_run, &diagnose);
     if json {
         let rows: Vec<_> = report
             .iter()
@@ -2158,7 +2153,10 @@ fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {
             println!("{}: {} fixes", f.display(), r.applied);
         }
     }
-    ExitCode::SUCCESS
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => tool_failure(&msg),
+    }
 }
 
 /// `yan fix --doc [ITEM]`: insert the doc skeletons of R1319.
