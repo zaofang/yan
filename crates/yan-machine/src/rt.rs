@@ -891,6 +891,28 @@ impl Machine<'_> {
                 let v = self.str_view(a)?;
                 Val::I(i128::from(self.new_str(&v)))
             }
+            RtFn::StrIndexAtByte | RtFn::StrIndexAtChar => {
+                let s = self.str_of(a[0].addr())?;
+                let n = a[1].int() as i64;
+                let r = if f == RtFn::StrIndexAtByte {
+                    yan_rt::strindex::at_byte(&s, n)
+                } else {
+                    yan_rt::strindex::at_char(&s, n)
+                };
+                Val::I(i128::from(r.unwrap_or(-1)))
+            }
+            RtFn::StrAfter | RtFn::StrBefore | RtFn::StrBytes => {
+                use yan_rt::strindex::{Op, after, before, bytes, refusal};
+                let s = self.str_of(a[0].addr())?;
+                let n = a[1].int() as i64;
+                let (r, op) = match f {
+                    RtFn::StrAfter => (after(&s, n).ok_or(n), Op::After),
+                    RtFn::StrBefore => (before(&s, n).ok_or(n), Op::Before),
+                    _ => (bytes(&s, n, a[2].int() as i64), Op::Bytes(n)),
+                };
+                let r = r.map_err(|i| Stop::panic_with("bounds", refusal(&s, i, op)))?;
+                Val::I(i128::from(r))
+            }
             RtFn::ReadLine => match yan_rt::abi::read_line() {
                 Ok(Some(l)) => Val::I(i128::from(self.new_str(&l))),
                 Ok(None) => Val::I(0),

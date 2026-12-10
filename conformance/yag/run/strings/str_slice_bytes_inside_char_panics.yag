@@ -1,0 +1,11 @@
+# spec: 3.3
+# rows: R1419
+# note: slice_bytes refuses an end inside a char with kind bounds and says which char, never rounding (RFC 0175 D5, D10)
+# stdout:
+# a
+# exit: 101
+
+pub def main() uses io:
+    s = "aé€x"
+    io.print(str(s.slice_bytes(0, 1)))
+    io.print(str(s.slice_bytes(1, 4)))

@@ -30,7 +30,7 @@ use yan_mir::{
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
     fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
-    slice, strview, timeabi,
+    slice, strindex, strview, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -964,6 +964,11 @@ const RT: &[RtFn] = &[
     RtFn::StrViewCount,
     RtFn::StrViewByte,
     RtFn::StrViewCopy,
+    RtFn::StrIndexAtByte,
+    RtFn::StrIndexAtChar,
+    RtFn::StrAfter,
+    RtFn::StrBefore,
+    RtFn::StrBytes,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -2387,6 +2392,36 @@ fn rt_fn(
         RtFn::StrViewCopy => (
             "yan_rt_str_view_copy",
             strview::yan_rt_str_view_copy as *const u8,
+            &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrIndexAtByte => (
+            "yan_rt_str_index_at_byte",
+            strindex::yan_rt_str_index_at_byte as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrIndexAtChar => (
+            "yan_rt_str_index_at_char",
+            strindex::yan_rt_str_index_at_char as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrAfter => (
+            "yan_rt_str_after",
+            strindex::yan_rt_str_after as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrBefore => (
+            "yan_rt_str_before",
+            strindex::yan_rt_str_before as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrBytes => (
+            "yan_rt_str_bytes",
+            strindex::yan_rt_str_bytes as *const u8,
             &[I64, I64, I64],
             Some(I64),
         ),

@@ -97,10 +97,11 @@ fn every_intrinsic_method_instantiates() {
                 .params
                 .first()
                 .is_some_and(|p| matches!(p, j::Param::Value { name, .. } if name == "self"));
-            // `char` methods are declared in `std.text` beside the `str` ones.
+            // `char` and `StrIndex` methods are declared in `std.text` beside the `str` ones.
             let on_char = matches!(
                 f.params.first(),
-                Some(j::Param::Value { ty: j::Type::Named { path, .. }, .. }) if path == &["char"]
+                Some(j::Param::Value { ty: j::Type::Named { path, .. }, .. })
+                    if path == &["char"] || path == &["StrIndex"]
             );
             let path = format!("std.{module}.{}", f.name);
             let d = stdlib::decl(&path).expect("declared");

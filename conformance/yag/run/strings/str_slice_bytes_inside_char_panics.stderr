@@ -1,0 +1,1 @@
+panic(bounds): byte index 4 is inside the char at bytes 3..6

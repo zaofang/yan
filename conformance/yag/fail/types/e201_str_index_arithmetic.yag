@@ -1,0 +1,9 @@
+# spec: 3.3
+# rows: R1417
+# note: a StrIndex has no arithmetic, so stepping by bytes is refused before it can land inside a char (RFC 0175 D1)
+# expect: E201 at 8:9
+
+pub def main() uses io:
+    s = "aé€x"
+    i = s.start() + 1
+    io.print(str(i))
