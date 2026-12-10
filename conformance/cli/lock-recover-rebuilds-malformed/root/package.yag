@@ -1,0 +1,9 @@
+package: Package = Package(
+    name="@conf/recover",
+    version="0.1.0",
+    edition="next",
+    yan="1.x",
+    platform="cli",
+    dependencies=["@r/lib 1.0.0"],
+    allow_ffi=["@r/lib"],
+)

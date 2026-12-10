@@ -1,0 +1,4 @@
+yan.lock does not parse; rebuilt it from the manifest and the 2 records that could be read
+yan.lock:3: dropped @r/lib 1.2.0, publisher "q"
+yan.lock:12: dropped @r/old 2.0.0, publisher "o"
+yan.lock:18: dropped a record that does not parse
