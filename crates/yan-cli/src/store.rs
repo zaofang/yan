@@ -45,6 +45,8 @@ pub fn sha256(bytes: &[u8]) -> String {
 }
 
 /// The first store holding the archive for `digest`, re-verified against it (E020 on a mismatch).
+/// A copy that is present but unreadable or refused is E020 and ends the search; a later store
+/// is not tried in its place (RFC 0173 D6, R1420).
 pub fn find(
     roots: &[PathBuf],
     digest: &str,
@@ -419,6 +421,28 @@ pub(crate) mod tests {
         let src = source(&roots, &digest).unwrap().unwrap();
         assert_eq!(src, dir.join("vendor/src").join(hex(&digest)));
         assert_eq!(std::fs::read(src.join("a/b.txt")).unwrap(), b"hi");
+    }
+
+    /// A copy that is present but refused stops the search with E020: the valid copy in a later
+    /// store is not tried in its place (RFC 0173 D6, R1420).
+    #[test]
+    fn a_refused_earlier_copy_stops_the_search() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = zip_of(&[("a", b"x")]);
+        let digest = put(&dir.path().join("vendor"), &bytes);
+        let earlier = dir
+            .path()
+            .join(".yan/store/archives")
+            .join(format!("{}.zip", hex(&digest)));
+        std::fs::create_dir_all(&earlier).unwrap();
+        let roots = roots(dir.path(), None);
+        let err = find(&roots, &digest).unwrap_err();
+        assert_eq!(err.code, "E020");
+        assert!(err.message.contains(".yan/store"), "{}", err.message);
+        assert_eq!(source(&roots, &digest).unwrap_err().code, "E020");
+        assert!(!dir.path().join("vendor/src").exists());
+        std::fs::remove_dir(&earlier).unwrap();
+        assert!(find(&roots, &digest).unwrap().is_some());
     }
 
     #[test]

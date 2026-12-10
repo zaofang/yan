@@ -234,16 +234,15 @@ impl Lower<'_, '_, '_> {
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
                             && lent.lent.contains(&p)
                         {
-                            // A field that holds a closure and no view keeps what the closure
-                            // holds; it views nothing, so a call's result is no temporary (#3265).
-                            let closure = self.ctor_fields(callee).is_some_and(|fs| {
-                                fs.iter()
-                                    .any(|f| f.name == p && !self.g.views.holds_ty(&f.ty))
-                            });
-                            out.extend(if closure {
-                                self.sources(x).unwrap_or_default()
-                            } else {
-                                self.lent_by(x)
+                            // A field lends what its argument does at the field's type: a list
+                            // display only what its elements do, a closure what it holds; a
+                            // call's result is a temporary only where a view is kept (#3275).
+                            let field = self
+                                .ctor_fields(callee)
+                                .and_then(|fs| fs.iter().find(|f| f.name == p));
+                            out.extend(match field {
+                                Some(f) => self.lent_at(x, &f.ty),
+                                None => self.lent_by(x),
                             });
                         }
                     }
