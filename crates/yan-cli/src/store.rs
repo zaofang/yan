@@ -11,7 +11,9 @@ use yan_diag::Diagnostic;
 
 use crate::lock::fail;
 
-const ARCHIVE_BYTES: u64 = 64 << 20;
+/// The largest archive the store keeps or reads; registry fetches share it, so an archive that
+/// is fetched and cached can be read back (R944).
+pub(crate) const ARCHIVE_BYTES: u64 = 64 << 20;
 const MEMBER_BYTES: u64 = 64 << 20;
 const EXPANDED_BYTES: u64 = 256 << 20;
 
