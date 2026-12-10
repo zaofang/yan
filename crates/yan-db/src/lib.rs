@@ -14,8 +14,8 @@ mod link;
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
 pub use graph::{
-    GraphBuilder, Package, PackageGraph, Role, consented, dependency_roots, graph_diagnostics,
-    install_graph_builder, owner,
+    GraphBuilder, Package, PackageGraph, Refused, Role, consented, dependency_roots,
+    graph_diagnostics, install_graph_builder, owner, refusal_diagnostics,
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
@@ -455,6 +455,15 @@ pub fn load_reversed(db: &dyn Db, file: SourceFile) -> Result<Loaded, String> {
 }
 
 fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, String> {
+    // A module of a package whose `package.yag` or `yan.lock` the confined reader refused is not
+    // checked without them (RFC 0173 D1, R1414): it stops with E027.
+    let packages = PackageGraph::get(db).packages(db);
+    if let Some(pkg) = owner(packages, file.path(db)) {
+        let refused = graph::stopping_refusals(packages, pkg);
+        if !refused.is_empty() {
+            return Ok(Loaded::Stopped(refused));
+        }
+    }
     Ok(match front(db, file).clone()? {
         Front::Yir(mut m) => {
             if reverse {
