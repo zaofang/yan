@@ -36153,6 +36153,60 @@
    }
   },
   {
+   "path": "cli/lock-recover-rebuilds-malformed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1418"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1418"
+    ],
+    "note": "`yan lock --recover` rebuilds a yan.lock that does not parse from the records that parse alone and prints on stderr each publisher record the new lock does not carry and each unreadable record, in file order",
+    "command": [
+     "lock",
+     "--recover"
+    ],
+    "files": [
+     "yan.lock"
+    ]
+   }
+  },
+  {
+   "path": "cli/lock-refuses-malformed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1418"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1418"
+    ],
+    "note": "plain `yan lock` refuses a yan.lock that does not parse with E020 and leaves the file as it is",
+    "command": [
+     "lock"
+    ],
+    "code": "E020",
+    "files": [
+     "yan.lock"
+    ]
+   }
+  },
+  {
    "path": "cli/method-call-quote",
    "kind": "cli",
    "milestone": "M1",

@@ -274,6 +274,7 @@
 "E020.lock_parse" = "`yan.lock` does not parse: {error}"
 "E020.lock_write" = "cannot write `yan.lock`: {error}"
 "E020.no_archive" = "no archive for `{name}` {version} in any store or its index"
+"E020.note_recover" = "`yan lock --recover` rebuilds it and prints the publisher records it drops"
 "E020.offline" = "offline: no archive for `{digest}` in the workspace store, `vendor` or the user store"
 "E020.override_archive" = "override `{key}`: commit {commit} does not archive to `sha256:{digest}`"
 "E020.pylock_hash" = "`pylock.toml` does not hash to the locked `{want}`"
