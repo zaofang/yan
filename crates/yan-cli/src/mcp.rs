@@ -281,6 +281,9 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 Some(v) => v.as_u64().ok_or("`count` is not a number")? as usize,
             };
             let ops = patch::undo(root, n)?;
+            // The session's inputs still hold the undone text, and an undo can restore or remove
+            // several files, so the session starts again from the disk.
+            *db.borrow_mut() = session_db(root, server.trusted);
             let reverted: Vec<Value> = ops
                 .iter()
                 .rev()
@@ -1282,7 +1285,8 @@ mod tests {
         assert_eq!(tool(&s, "undo", json!({}))["isError"], true);
     }
 
-    /// A module checked after a patch to its sibling sees the patched text.
+    /// A module checked after a patch to its sibling sees the patched text, and after an undo the
+    /// restored text.
     #[test]
     fn an_applied_patch_reaches_the_modules_that_use_it() {
         crate::graph::install();
@@ -1316,6 +1320,10 @@ mod tests {
         assert_eq!(r["structuredContent"]["written"], true, "{r}");
         let r = tool(&s, "check", json!({"name": "src.n"}));
         assert_eq!(errors(&r), 1, "{r}");
+        let r = tool(&s, "undo", json!({}));
+        assert_eq!(r["structuredContent"]["ok"], true, "{r}");
+        let r = tool(&s, "check", json!({"name": "src.n"}));
+        assert_eq!(errors(&r), 0, "{r}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
