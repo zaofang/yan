@@ -743,6 +743,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1421 | `StrIndex` (std.text) is an opaque byte offset into a `str`: `Copy`, `Eq`, `Ord`, `Hash` and `Show` (the decimal offset), with no arithmetic and no constructor from `int`; not tied to one `str`, a misplaced one is caught by the check that uses it, never rounded (RFC 0175 D1, #3168) | 3.3 |
 | R1422 | on `str`, `start()` and `end()` are offsets 0 and `byte_len()`; `after(i)` and `before(i)` step one char and panic `bounds` past either end or off a char boundary; `index_at_byte(n)` (O(1)) and `index_at_char(k)` (O(k)) return `StrIndex \| None`, `None` off a boundary or out of range; `i.byte_offset()` is the offset as `int` (RFC 0175 D2, #3168) | 3.3, 17.3 |
 | R1423 | `slice_bytes(a, b) -> StrView` views bytes `a` to `b` of a `str` and panics `bounds` unless `0 <= a <= b <= byte_len()` and both are char boundaries; `is_char_boundary(n)` is O(1), true at 0 and `byte_len()`, false outside them (RFC 0175 D5, #3168) | 3.3, 17.3 |
+| R1424 | a function with no parameters has no clause form: a first body line with a top-level `->` is E100, with an auto fix that parenthesizes a one-line body as the lambda it returns when the declared result is a function type (RFC 0177 D1, D2; #3255) | 15.3 |
 
 <!-- /rows -->
 
