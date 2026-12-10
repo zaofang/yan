@@ -183,7 +183,7 @@ fn answer_with(
 }
 
 /// Print an answer as text, or as one JSON object per line.
-fn print(a: &Answer, json: bool, max_tokens: Option<usize>, out: &mut dyn Write) {
+fn print(a: Answer, json: bool, max_tokens: Option<usize>, out: &mut dyn Write) {
     let (j, text) = a.render(max_tokens);
     let _ = if json {
         writeln!(out, "{j}")
@@ -210,7 +210,7 @@ pub(crate) fn command(
     if !queries.is_empty() {
         for q in queries {
             match answer(&db, t, q) {
-                Ok(a) => print(&a, json, max_tokens, &mut out),
+                Ok(a) => print(a, json, max_tokens, &mut out),
                 Err(msg) => {
                     eprintln!("error: {msg}");
                     return ExitCode::FAILURE;
@@ -250,7 +250,7 @@ fn session(
         db.end().render()
     );
     print(
-        &db.answer_state("state", s.cursor, Some(s.cursor)),
+        db.answer_state("state", s.cursor, Some(s.cursor)),
         json,
         max_tokens,
         out,
@@ -269,7 +269,7 @@ fn session(
             _ => s.command(line),
         };
         match r {
-            Ok(a) => print(&a, json, max_tokens, out),
+            Ok(a) => print(a, json, max_tokens, out),
             Err(msg) => {
                 let _ = writeln!(out, "error: {msg}");
             }

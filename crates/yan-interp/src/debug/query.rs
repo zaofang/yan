@@ -218,7 +218,9 @@ impl Answer {
 
     /// The answer as JSON and as text, keeping as many items as fit `max_tokens` (about four
     /// characters a token); what is left out is counted under `more`.
-    pub fn render(&self, max_tokens: Option<usize>) -> (J, String) {
+    /// Rendering consumes the answer: its values move into the result, so the bounded queries'
+    /// reservation of three copies per value (JSON, line, joined text) covers it.
+    pub fn render(mut self, max_tokens: Option<usize>) -> (J, String) {
         let mut used = self.title.len() / 4 + 1;
         let mut keep = 0;
         for (_, line) in &self.items {
@@ -229,22 +231,22 @@ impl Answer {
             used += cost;
             keep += 1;
         }
-        let mut j = self.head.clone();
-        if !(self.items.is_empty() && self.key == "items") {
-            j.insert(
-                self.key.into(),
-                J::Array(self.items[..keep].iter().map(|(j, _)| j.clone()).collect()),
-            );
-        }
+        let empty = self.items.is_empty();
         let more = self.items.len() - keep;
+        self.items.truncate(keep);
+        let (items, lines): (Vec<J>, Vec<String>) = self.items.into_iter().unzip();
+        let mut j = self.head;
+        if !(empty && self.key == "items") {
+            j.insert(self.key.into(), J::Array(items));
+        }
         if more > 0 {
             j.insert("more".into(), json!(more));
         }
         if !self.notes.is_empty() {
             j.insert("notes".into(), json!(self.notes));
         }
-        let mut text = vec![self.title.clone()];
-        text.extend(self.items[..keep].iter().map(|(_, l)| l.clone()));
+        let mut text = vec![self.title];
+        text.extend(lines);
         if more > 0 {
             text.push(format!("... {more} more"));
         }
@@ -342,22 +344,24 @@ impl Db {
 
     /// The registers frame `f`'s code binds to `name`, sorted, resolved once per lookup so a
     /// scan over the frame's defs does not rescan the names for each def.
-    fn regs(&self, f: u32, name: &str) -> Vec<Reg> {
+    /// The list is charged to `left` before it is built.
+    fn regs(&self, f: u32, name: &str, left: &mut usize) -> Result<Vec<Reg>, String> {
         let code = &self.codes[self.frames[f as usize].code as usize];
-        let mut regs: Vec<Reg> = code
-            .names
-            .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, r)| *r)
-            .collect();
+        let bound = || code.names.iter().filter(|(n, _)| n == name);
+        charge(
+            left,
+            bound().count().saturating_mul(std::mem::size_of::<Reg>()),
+        )?;
+        let mut regs: Vec<Reg> = bound().map(|(_, r)| *r).collect();
         regs.sort_unstable();
         regs.dedup();
-        regs
+        Ok(regs)
     }
 
     /// The def of variable `name` in frame `f` before step `s`.
     fn var(&self, f: u32, s: u32, name: &str) -> Option<u32> {
-        let regs = self.regs(f, name);
+        let mut left = usize::MAX;
+        let regs = self.regs(f, name, &mut left).ok()?;
         if regs.is_empty() {
             return None;
         }
@@ -872,7 +876,7 @@ impl Db {
         self.charge_at(s, 4, left)?;
         let f = self.steps[s as usize].frame;
         let value = self.eval(f, s, &e, left)?;
-        let regs = self.regs(f, root);
+        let regs = self.regs(f, root, left)?;
         let fr = &self.frames[f as usize];
         let end = fr.defs.partition_point(|&d| self.defs[d as usize].step < s);
         let writes = fr.defs[..end]
@@ -1235,7 +1239,10 @@ fn a_variable_lookup_matches_every_register_its_name_binds() {
         ],
         ..Db::default()
     };
-    assert_eq!(db.regs(0, "x"), vec![0, 2]);
+    let mut left = usize::MAX;
+    assert_eq!(db.regs(0, "x", &mut left), Ok(vec![0, 2]));
+    let mut left = 1;
+    assert!(db.regs(0, "x", &mut left).is_err());
     assert_eq!(db.var(0, 0, "x"), None);
     assert_eq!(db.var(0, 1, "x"), Some(0));
     assert_eq!(db.var(0, 3, "x"), Some(2));
