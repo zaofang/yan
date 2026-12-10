@@ -21,6 +21,11 @@
 //! (#3144). A move is what [`own::consumed`] says a statement consumes, as drop elaboration
 //! reads it. `yan-elab` checks the same rule on surface code, before lowering (#3005).
 //!
+//! A closure holds the views it captures (4.6, R1416): a function returns one only `from` what
+//! its captured views borrow (E406 at the capture otherwise), and a call of such a function
+//! lends its `from` arguments to the closure as a view's call does (#3253). The Lean model still
+//! rejects every closure capture of a view, so it has no counterpart yet (#3272).
+//!
 //! The `from` rules (E414): `from` names `let` or `inout` parameters that hold data (an `inout` one
 //! lends as a lending iterator's `self` does, 4.5); a function that returns a view has a `from`
 //! clause, does not `become` and returns only views of the parameters it names; a failure is
@@ -36,6 +41,16 @@ use super::{Globals, error, own};
 
 /// A view, or a type containing one, including fields of a declared record or sum.
 fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, own::is_view)
+}
+
+/// A closure, or a type containing one, including fields of a declared record or sum.
+fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |t| matches!(t, Type::Fn(_)))
+}
+
+/// A type `leaf` holds, or a type containing one, including fields of a declared record or sum.
+fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Type) -> bool) -> bool {
     use yan_core::facts::Body;
     /// `seen` holds the declarations on the path being followed, which ends a cycle; `done`
     /// the answer for each named type followed to its end, so a declaration reached along
@@ -44,18 +59,19 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     fn visit(
         g: &Globals<'_>,
         t: &Type,
+        leaf: fn(&Type) -> bool,
         seen: &mut HashSet<Name>,
         done: &mut HashMap<Type, bool>,
     ) -> bool {
         match t {
-            _ if own::is_view(t) => true,
+            _ if leaf(t) => true,
             Type::Named(n) => {
                 if let Some(&r) = done.get(t) {
                     return r;
                 }
                 if n.args
                     .iter()
-                    .any(|a| matches!(a, TArg::Type(t) if visit(g, t, seen, done)))
+                    .any(|a| matches!(a, TArg::Type(t) if visit(g, t, leaf, seen, done)))
                 {
                     done.insert(t.clone(), true);
                     return true;
@@ -65,24 +81,33 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
                     return false;
                 }
                 let result = g.decl(&name).is_some_and(|d| match d.at(&n.args) {
-                    Body::Record(fields) => fields.iter().any(|(_, t)| visit(g, t, seen, done)),
+                    Body::Record(fields) => {
+                        fields.iter().any(|(_, t)| visit(g, t, leaf, seen, done))
+                    }
                     Body::Sum(variants) => variants
                         .iter()
                         .flat_map(|(_, fields)| fields)
-                        .any(|(_, t)| visit(g, t, seen, done)),
-                    Body::Newtype(t) => visit(g, &t, seen, done),
+                        .any(|(_, t)| visit(g, t, leaf, seen, done)),
+                    Body::Newtype(t) => visit(g, &t, leaf, seen, done),
                     Body::Capability { .. } => false,
                 });
                 seen.remove(&name);
                 done.insert(t.clone(), result);
                 result
             }
-            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen, done)),
-            Type::Refined { ty, .. } => visit(g, ty, seen, done),
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, leaf, seen, done)),
+            Type::Refined { ty, .. } => visit(g, ty, leaf, seen, done),
             Type::Dyn(_) | Type::Fn(_) => false,
         }
     }
-    visit(g, t, &mut HashSet::new(), &mut HashMap::new())
+    visit(g, t, leaf, &mut HashSet::new(), &mut HashMap::new())
+}
+
+/// A type whose values can carry a view's sources: one that holds a view, or a closure, which
+/// holds the views it captures (4.6, R1416). A closure's type does not say what it captured, so
+/// its bindings decide what it borrows; this only says it can borrow.
+fn carries_view(g: &Globals<'_>, t: &Type) -> bool {
+    holds_view(g, t) || holds_fn(g, t)
 }
 
 fn holds(t: &Type, test: fn(&Type) -> bool) -> bool {
@@ -216,6 +241,9 @@ struct Fx<'g, 'a> {
     /// E402: where, the message and a later read of the view.
     broken: RefCell<Vec<(Span, String, Option<Span>)>>,
     errs414: RefCell<Vec<(Span, String)>>,
+    /// E406: a returned closure that captures a view of a local or of a parameter its function's
+    /// `from` clause does not name (4.6, R1416).
+    errs406: RefCell<Vec<(Span, String)>>,
 }
 
 /// E402 and E414 for the body `def`, as the item `item`.
@@ -241,6 +269,7 @@ pub(crate) fn check(
         jp_visiting: RefCell::new(Vec::new()),
         broken: RefCell::new(Vec::new()),
         errs414: RefCell::default(),
+        errs406: RefCell::default(),
     };
     for p in &def.params {
         if let Param::Value { name, ty, .. } = p {
@@ -257,9 +286,11 @@ pub(crate) fn check(
         fx.bad_at(&top, false, &top, b);
     }
     let mut seen414 = HashSet::new();
-    for (at, msg) in fx.errs414.into_inner() {
-        if seen414.insert((at.line, at.col, msg.clone())) {
-            diags.push(error(file, src, item, "E414", at, msg));
+    for (code, errs) in [("E406", fx.errs406.take()), ("E414", fx.errs414.take())] {
+        for (at, msg) in errs {
+            if seen414.insert((at.line, at.col, msg.clone())) {
+                diags.push(error(file, src, item, code, at, msg));
+            }
         }
     }
     let mut seen = HashSet::new();
@@ -644,7 +675,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let path = c.path.join(".");
         if let Some(f) = self.g.fns.get(&path) {
-            if !holds_view(self.g, &f.ret) {
+            if !carries_view(self.g, &f.ret) {
                 return None;
             }
             let names = f.params.iter().map(|p| match p {
@@ -709,6 +740,8 @@ impl<'g, 'a> Fx<'g, 'a> {
             Rhs::Ctor(Ctor::Named { fields, .. }) => {
                 fields.iter().filter_map(|(_, a)| atom_name(a)).collect()
             }
+            // A closure holds what it captures (4.6).
+            Rhs::Closure(c) => c.captures.iter().map(|(_, n, _)| n.as_str()).collect(),
             _ => Vec::new(),
         }
     }
@@ -727,7 +760,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             out: &mut Vec<ViewBind<'a>>,
         ) {
             match (p, t) {
-                (Pat::Bind(n), _) if holds_view(g, t) => out.push((n, inputs.to_vec(), trail)),
+                (Pat::Bind(n), _) if carries_view(g, t) => out.push((n, inputs.to_vec(), trail)),
                 (Pat::Tuple(ps), Type::Tuple(ts)) => {
                     for (i, (p, t)) in ps.iter().zip(ts).enumerate() {
                         if let Some(a) = fields.and_then(|fs| fs.get(i)) {
@@ -932,7 +965,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         from.extend(Self::value_inputs(r));
         from.extend(self.ref_members(r));
         if from.iter().any(|y| c.contains(y))
-            && self.ty.get(w).is_none_or(|t| holds_view(self.g, t))
+            && self.ty.get(w).is_none_or(|t| carries_view(self.g, t))
         {
             vec![w]
         } else {
@@ -1057,7 +1090,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     fn is_view_var(&self, y: &str) -> bool {
-        self.ty.get(y).is_some_and(|t| holds_view(self.g, t))
+        self.ty.get(y).is_some_and(|t| carries_view(self.g, t))
     }
 
     /// The borrows `s` makes (`Stmt.borrows`), each a view with a source that is not a view: one
@@ -1559,14 +1592,16 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// A function that returns a view does not `become`, and returns only views of the
     /// parameters its `from` clause names (`Fn.viewErrors`).
     fn returns(&self, b: &'a Block) {
-        if !holds_view(self.g, &self.def.ret) {
+        if !carries_view(self.g, &self.def.ret) {
             return;
         }
         let mut stmts = Vec::new();
         Self::all_stmts(b, &mut stmts);
-        for s in &stmts {
-            if let StmtKind::Become(_) = s.kind {
-                self.err414(s.span, "E414.become_returns_view", &[]);
+        if holds_view(self.g, &self.def.ret) {
+            for s in &stmts {
+                if let StmtKind::Become(_) = s.kind {
+                    self.err414(s.span, "E414.become_returns_view", &[]);
+                }
             }
         }
         // A unique constructor definition can answer queries about one field. A write
@@ -1652,7 +1687,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         && let StmtKind::Jp { params, .. } = &jp.kind
                     {
                         for (p, a) in params.iter().zip(args) {
-                            if matches!(p, Param::Value { ty, .. } if holds_view(self.g, ty)) {
+                            if matches!(p, Param::Value { ty, .. } if carries_view(self.g, ty)) {
                                 binds.push((
                                     param_name(p),
                                     None,
@@ -1686,7 +1721,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                             .flat_map(src)
                             .collect()
                     }
-                    Some(Rhs::Ctor(_)) => inputs
+                    Some(Rhs::Ctor(_) | Rhs::Closure(_)) => inputs
                         .iter()
                         .filter(|y| srcs.contains_key(**y) || self.is_view_var(y))
                         .flat_map(|y| src(y))
@@ -1702,11 +1737,45 @@ impl<'g, 'a> Fx<'g, 'a> {
                 break;
             }
         }
+        let closures: HashMap<&'a str, &'a Closure> = (stmts.iter())
+            .filter_map(|s| match &s.kind {
+                StmtKind::Let {
+                    pat: Pat::Bind(n),
+                    rhs: Rhs::Closure(c),
+                    ..
+                } if writes.get(n.as_str()) == Some(&1) => Some((n.as_str(), &**c)),
+                _ => None,
+            })
+            .collect();
         for s in &stmts {
             let StmtKind::Ret(Atom::Name(x, _)) = &s.kind else {
                 continue;
             };
-            let got = self.src_at(&srcs, &hidden, *s as *const Stmt, x);
+            let at = *s as *const Stmt;
+            // A returned closure made here: E406 at the capture that borrows what `from` does
+            // not name, as the surface checker reports it.
+            if let Some(c) = closures.get(x.as_str()) {
+                let bad = c.captures.iter().find(|(_, n, _)| {
+                    self.ty
+                        .get(n.as_str())
+                        .is_some_and(|t| carries_view(self.g, t))
+                        && self
+                            .src_at(&srcs, &hidden, at, n)
+                            .iter()
+                            .any(|src| match src {
+                                Src::Local(_) => true,
+                                Src::Param(p) => !self.def.from.iter().any(|f| f == p),
+                                Src::Unknown => false,
+                            })
+                });
+                if let Some((_, n, sp)) = bad {
+                    self.errs406
+                        .borrow_mut()
+                        .push((*sp, yan_diag::message("E406", &[("n", n)])));
+                    continue;
+                }
+            }
+            let got = self.src_at(&srcs, &hidden, at, x);
             for src in got {
                 match src {
                     Src::Local(n) => {
@@ -1927,7 +1996,7 @@ fn eat(sink t: Str) -> Unit {
         );
         super::super::check("t.yir", &src, &m.expect("parses"))
             .into_iter()
-            .filter(|d| d.code == "E402" || d.code == "E414")
+            .filter(|d| ["E402", "E406", "E414"].contains(&d.code.as_str()))
             .map(|d| (d.code, d.span.line))
             .collect()
     }
@@ -2329,6 +2398,51 @@ fn eat(sink t: Str) -> Unit {
             )),
             0
         );
+    }
+
+    #[test]
+    fn a_closure_returned_from_a_view_borrows_and_needs_from() {
+        // #3253: a closure that captures a view parameter is returned only `from` it (E406
+        // otherwise), and the caller's `from` argument stays borrowed while it is live (E402).
+        let adder = |from: &str| {
+            format!(
+                "fn adder(let s: View[i64]) -> Fn(let i64) -> i64{from} {{
+    let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {{
+        let a: i64 = s[i]
+        ret a
+    }}
+    ret f
+}}
+"
+            )
+        };
+        let main = |tail: &str| {
+            format!(
+                "fn main() -> i64 {{
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    let v: View[i64] = std.list.view[i64](let xs)
+    let f: Fn(let i64) -> i64 = adder(let v)
+{tail}}}
+"
+            )
+        };
+        let late = "    std.list.append[i64](inout xs, sink 3)
+    let r: i64 = f(let 1)
+    ret r
+";
+        let done = "    let r: i64 = f(let 1)
+    std.list.append[i64](inout xs, sink 3)
+    ret r
+";
+        assert_eq!(codes(&adder("")), [("E406".to_owned(), 4)]);
+        assert_eq!(
+            codes(&format!("{}\n{}", adder(" from s"), main(late))),
+            [("E402".to_owned(), 17)]
+        );
+        let ok = format!("{}\n{}", adder(" from s"), main(done));
+        assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
     }
 
     #[test]
