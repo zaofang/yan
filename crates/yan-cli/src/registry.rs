@@ -286,13 +286,22 @@ fn get(
         match status {
             404 => return Ok(None),
             200..=299 => {
-                return resp
-                    .body_mut()
+                // The limit holds for the decoded body, which is what is checked and cached; a
+                // body of exactly `limit` bytes reaches its end. The wire may carry up to twice
+                // that, room for a content encoding's overhead on data that does not compress.
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                resp.body_mut()
                     .with_config()
-                    .limit(limit)
-                    .read_to_vec()
-                    .map(Some)
-                    .map_err(|e| refuse(e.to_string()));
+                    .limit(limit.saturating_mul(2))
+                    .reader()
+                    .take(limit.saturating_add(1))
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| refuse(e.to_string()))?;
+                if bytes.len() as u64 > limit {
+                    return Err(refuse(format!("the response exceeds {limit} bytes")));
+                }
+                return Ok(Some(bytes));
             }
             301 | 302 | 303 | 307 | 308 => {
                 let to = resp
@@ -710,6 +719,10 @@ mod tests {
 
     /// A loopback server answering each request with the next canned response.
     fn serve(responses: Vec<String>) -> String {
+        serve_bytes(responses.into_iter().map(String::into_bytes).collect())
+    }
+
+    fn serve_bytes(responses: Vec<Vec<u8>>) -> String {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -718,7 +731,7 @@ mod tests {
                 let (mut c, _) = listener.accept().unwrap();
                 let mut buf = [0; 2048];
                 let _ = c.read(&mut buf);
-                c.write_all(r.as_bytes()).unwrap();
+                c.write_all(&r).unwrap();
             }
         });
         format!("http://{addr}")
@@ -766,6 +779,35 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(index.versions("@a/b").unwrap_err().code, "E017");
         }
+    }
+
+    /// The limit counts decoded bytes: a body of exactly the limit is read, and a gzip body
+    /// whose wire size is under the limit but which decodes past it is refused.
+    #[test]
+    fn http_bodies_are_limited_after_decoding() {
+        // 4096 zero bytes, gzipped.
+        const GZ: [u8; 38] = [
+            0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xed, 0xc1, 0x01, 0x0d,
+            0x00, 0x00, 0x00, 0xc2, 0xa0, 0xf7, 0x4f, 0x6d, 0x0f, 0x07, 0x14, 0x00, 0x00, 0x00,
+            0xf0, 0x6e, 0x11, 0x00, 0x1c, 0xc7, 0x00, 0x10, 0x00, 0x00,
+        ];
+        let gz = |len: usize| {
+            let mut r = format!(
+                "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+            )
+            .into_bytes();
+            r.extend_from_slice(&GZ);
+            r
+        };
+        let base = serve_bytes(vec![
+            ok("12345678").into_bytes(),
+            gz(GZ.len()),
+            gz(GZ.len()),
+        ]);
+        let url = format!("{base}/x");
+        assert_eq!(get(&url, 8, None).unwrap().unwrap(), b"12345678");
+        assert_eq!(get(&url, 1024, None).unwrap_err().code, "E017");
+        assert_eq!(get(&url, 4096, None).unwrap().unwrap(), [0; 4096]);
     }
 
     #[test]

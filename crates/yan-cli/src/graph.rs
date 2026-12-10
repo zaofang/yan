@@ -52,20 +52,30 @@ pub(crate) fn package(
     })
 }
 
-/// `path` with `.` and `..` resolved without reading the filesystem.
+/// `path` with `.` and `..` resolved without reading the filesystem. A path written from `.`
+/// keeps that start while it stays beneath it, so it still lies under a served root of `.`; one
+/// that climbs above it starts with `..` and is refused by the confined reads.
 fn lexical(path: &Path) -> PathBuf {
     use std::path::Component;
     let mut out = PathBuf::new();
+    let mut names = 0usize;
     for c in path.components() {
         match c {
             Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push(c);
-                }
+            Component::ParentDir if names > 0 => {
+                out.pop();
+                names -= 1;
+            }
+            Component::Normal(_) => {
+                out.push(c);
+                names += 1;
             }
             c => out.push(c),
         }
+    }
+    let here = path.components().next() == Some(Component::CurDir);
+    if here && !out.starts_with("..") {
+        return Path::new(".").join(out.as_path()).components().collect();
     }
     out
 }
@@ -420,6 +430,44 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert!(!index.read_errors(&db).contains_key(&linked));
         assert!(index.by_path(&db).contains_key(&linked));
         assert!(yan_db::load(&db, f).is_ok());
+    }
+
+    /// Lexical resolution keeps a `./` start while the path stays beneath it.
+    #[test]
+    fn lexical_keeps_the_dot_root() {
+        let l = |p: &str| lexical(Path::new(p));
+        assert_eq!(l("."), Path::new("."));
+        assert_eq!(l("./"), Path::new("."));
+        assert_eq!(l("./a/../b"), Path::new("./b"));
+        assert_eq!(l("./a/.."), Path::new("."));
+        assert_eq!(l("./.."), Path::new(".."));
+        assert_eq!(l("./../x"), Path::new("../x"));
+        assert_eq!(l("a/../.."), Path::new(".."));
+        assert_eq!(l("../.."), Path::new("../.."));
+        assert_eq!(l("/r/a/../b"), Path::new("/r/b"));
+    }
+
+    /// A served root written from `.` (as `yan mcp` serves the working directory) keeps its
+    /// package and modules in the graph.
+    #[test]
+    fn a_dot_form_served_root_keeps_its_package() {
+        let temp = tempfile::Builder::new()
+            .prefix("yan-graph-dot-")
+            .tempdir_in(".")
+            .unwrap();
+        let served = Path::new(".").join(temp.path().file_name().unwrap());
+        std::fs::create_dir_all(served.join("src")).unwrap();
+        std::fs::write(served.join("package.yag"), manifest("@t/dot", "")).unwrap();
+        std::fs::write(
+            served.join("src/lib.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let g = around_scoped(&served.join("src/main.yag"), Some(&served));
+        let names: Vec<_> = g.iter().map(|p| p.name.as_deref()).collect();
+        assert_eq!(names, [Some("@t/dot")]);
+        assert_eq!(g[0].root, served);
+        assert_eq!(g[0].modules.len(), 1);
     }
 
     #[test]
