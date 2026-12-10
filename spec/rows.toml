@@ -3675,6 +3675,11 @@ sections = "3.3, 17.3"
 
 [[entry]]
 rows = "R1420"
+topic = "a store copy of a pinned archive that is present but unreadable or refused by the store reader (symbolic link, not a regular file, over the size limit) is E020 naming that store and ends the search; no later store, network fetch or fresh `git archive` of an override is tried in its place (RFC 0173 D6, #3247)"
+sections = "19.3"
+
+[[entry]]
+rows = "R1420"
 topic = "`s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168)"
 sections = "3.3"
 
