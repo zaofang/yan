@@ -276,7 +276,9 @@ impl Db {
             && self.span(s).line == loc.line
             && loc.file.as_deref().is_none_or(|f| {
                 let mine = self.file(st.code);
-                mine == f || mine.ends_with(&format!("/{f}")) || f.ends_with(&format!("/{mine}"))
+                mine == f
+                    || mine.strip_suffix(f).is_some_and(|p| p.ends_with('/'))
+                    || f.strip_suffix(mine).is_some_and(|p| p.ends_with('/'))
             })
     }
 
@@ -333,6 +335,13 @@ impl Db {
     }
 
     fn step_at_bounded(&self, p: &Pos, left: &mut usize) -> Result<u32, String> {
+        // The requested file name is copied into a no-match error and the answer's title.
+        if let Pos::Loc(loc) = p {
+            charge(
+                left,
+                loc.file.as_deref().map_or(0, str::len).saturating_mul(2),
+            )?;
+        }
         if let Pos::Loc(loc) = p
             && loc.hit == Hit::All
             && let Some(s) = (0..self.steps.len() as u32).find(|&s| self.matches(s, loc))
@@ -685,8 +694,8 @@ impl Db {
             };
             let v = &self.defs[d as usize].value;
             if !is_cap(v) {
-                charge(left, 512usize.saturating_add(2 * n.len()))?;
-                let v = query_show(v, 2, left)?;
+                charge(left, 512usize.saturating_add(n.len().saturating_mul(3)))?;
+                let v = query_show(v, 3, left)?;
                 a.items
                     .push((json!({"name": n, "value": v}), format!("  {n} = {v}")));
             }
@@ -748,7 +757,8 @@ impl Db {
         for (k, s) in steps.iter().enumerate() {
             let f = self.steps[*s as usize].frame;
             self.charge_at(*s, 3, left)?;
-            charge(left, text.len())?;
+            // The line keeps the expression, and rendering joins a second copy.
+            charge(left, text.len().saturating_mul(2))?;
             let v = match self.eval(f, *s, &e, left) {
                 Ok(v) => Ok(query_show(&v, 3, left)?),
                 Err(e) if e == HEAP_LIMIT => return Err(e),

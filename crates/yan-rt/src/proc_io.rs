@@ -83,7 +83,9 @@ fn read_some<R: Read>(
 }
 
 /// Collect the child's status and all pipe I/O up to the same absolute deadline. On refusal or
-/// pipe failure, close our descriptors and terminate the group before returning.
+/// pipe failure, close our descriptors and terminate the child before returning. A child with a
+/// deadline leads its own group so the whole group can be ended; one without stays in ours, so a
+/// terminal interrupt still reaches it.
 #[cfg(unix)]
 pub fn output_until(
     cmd: &mut Command,
@@ -94,12 +96,16 @@ pub fn output_until(
     if end.is_some_and(|end| Instant::now() >= end) {
         return Ok(Collected::Timeout);
     }
-    let mut child = cmd.process_group(0).spawn()?;
+    let group = end.is_some();
+    if group {
+        cmd.process_group(0);
+    }
+    let mut child = cmd.spawn()?;
     let result = collect(&mut child, input, end, heap);
     if !matches!(result, Ok(Collected::Output(_))) {
         // Do not reap the group leader before all pipes finish. Until then its ID is held,
         // even if the leader has exited, so signalling the group cannot target a reused ID.
-        if let Ok(pid) = libc::pid_t::try_from(child.id()) {
+        if group && let Ok(pid) = libc::pid_t::try_from(child.id()) {
             // SAFETY: the caller spawned the child as its own group leader and has not reaped it.
             unsafe { libc::killpg(pid, libc::SIGKILL) };
         }
@@ -192,6 +198,32 @@ mod tests {
         assert!(a.is_none());
         assert_eq!(output, b"ok");
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn only_a_child_with_a_deadline_leads_its_own_group() {
+    use std::process::Stdio;
+    let group = |end| {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "ps -o pgid= -p $$"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let Collected::Output(out) = output_until(&mut cmd, b"", end, 1 << 20).unwrap() else {
+            panic!("the child finishes")
+        };
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap()
+    };
+    // SAFETY: getpgrp has no preconditions.
+    let ours = unsafe { libc::getpgrp() };
+    assert_eq!(group(None), ours);
+    let far = Instant::now() + Duration::from_secs(60);
+    assert_ne!(group(Some(far)), ours);
 }
 
 #[cfg(all(test, unix))]
