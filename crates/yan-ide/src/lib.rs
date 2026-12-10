@@ -126,7 +126,14 @@ fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) -> Resu
             let Some(text) = apply_edits(src, &fix["edits"]) else {
                 continue;
             };
-            let scratch = scratch.get_or_insert_with(|| Database::new(strict, release));
+            // The re-check reads only what the session may: beneath its served root.
+            let scratch = scratch.get_or_insert_with(|| {
+                let fresh = Database::new(strict, release);
+                match settings.served_root(db) {
+                    Some(root) => fresh.confined(root),
+                    None => fresh,
+                }
+            });
             let f = scratch.file(file.path(db), &text);
             let Ok(after) = yan_db::diagnostics(scratch, f) else {
                 continue;
@@ -843,6 +850,32 @@ mod tests {
             .collect();
         // `nane + 1` would be a new E201, so g's near name is dropped.
         assert_eq!(fixes, [vec![("count".into(), true.into())], vec![]]);
+    }
+
+    /// The re-check of a fix reads what the session reads: a `yan.toml` above the served root
+    /// turns W861 on only outside it, so it does not make the fix look like it adds a warning.
+    #[test]
+    fn fixes_are_verified_beneath_the_served_root() {
+        let dir = std::env::temp_dir().join(format!("yan-ide-served-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("served");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            dir.join("yan.toml"),
+            "[lint]\nmissing-sub-item-docs = true\n",
+        )
+        .unwrap();
+        let src = "def f(name: str, count: int) -> int:\n    _ = name\n    return cont + 1\n\n\
+                   pub def h(x: int) -> int:\n    \"\"\"Does h.\"\"\"\n    return x\n";
+        let mut db = Database::new(false, false).confined(&root);
+        let file = db.file(&root.join("m.yag"), src);
+        let fixes: Vec<_> = diagnostics(&db, file)
+            .unwrap()
+            .iter()
+            .flat_map(|d| d.fixes.iter().map(|f| f["verified"].clone()))
+            .collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(fixes, [serde_json::Value::Bool(true)]);
     }
 
     #[test]
