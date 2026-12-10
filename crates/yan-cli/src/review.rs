@@ -282,7 +282,13 @@ fn unkeyed(lines: Vec<String>) -> Vec<(String, String)> {
 /// own, and lines outside any method are keyed by the empty name.
 fn trait_contracts(x: &yan_hir::Item, t: &yan_hir::Trait) -> Vec<(String, String)> {
     let lines = |kind| {
-        let it = yan_hir::Item { kind, ..x.clone() };
+        let it = yan_hir::Item {
+            decorators: x.decorators.clone(),
+            vis: x.vis,
+            kind,
+            span: x.span,
+            name_span: x.name_span,
+        };
         contract_lines(&patch::item_text(&it), &SURFACE_CONTRACTS)
     };
     let bare = yan_hir::Trait {
