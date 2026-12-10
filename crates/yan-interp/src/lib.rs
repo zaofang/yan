@@ -1273,7 +1273,11 @@ fn json_of(v: &Value, left: &mut usize) -> R<serde_json::Value> {
         }
         Value::List(xs) | Value::Tuple(xs) => {
             take(left, xs.len(), std::mem::size_of::<J>())?;
-            J::Array(xs.iter().map(|x| json_of(x, left)).collect::<R<_>>()?)
+            let mut array = Vec::with_capacity(xs.len());
+            for x in xs {
+                array.push(json_of(x, left)?);
+            }
+            J::Array(array)
         }
         v => J::String(bounded_show(v, left)?),
     })
@@ -1294,7 +1298,7 @@ fn bounded_display(v: &Value, left: &mut usize, show: impl FnOnce(&Value) -> Str
 fn check_display(v: &Value, left: usize) -> R<()> {
     // Escaping can expand an input byte to six output bytes.
     let mut estimate = left / 6;
-    value_storage::value(v, &mut estimate, true)
+    value_storage::display(v, &mut estimate)
 }
 
 /// Call `fn f` of `m` with its capabilities bound; `false` when it returns a failure.
@@ -1445,10 +1449,13 @@ fn entry_in(
     // A failing `main` exits with the `code` of its error's `Exit` impl (8.1, R430).
     if let (Err(Value::Data { name, .. }), true) = (&r, f == "main")
         && let Some(&c) = methods.get(format!("{name}.code").as_str())
-        && let (Ok(Value::Int(n)), _) =
-            vm.call(c, vec![r.as_ref().err().cloned().unwrap_or(Value::Unit)])?
     {
-        *exit = i32::try_from(n).ok();
+        let before = vm.steps();
+        let code = vm.call(c, vec![r.as_ref().err().cloned().unwrap_or(Value::Unit)]);
+        *spent += vm.steps() - before;
+        if let (Ok(Value::Int(n)), _) = code? {
+            *exit = i32::try_from(n).ok();
+        }
     }
     Ok(r)
 }
@@ -1737,6 +1744,28 @@ mod selftest {
             json_of(&list, &mut (slots + 10)).unwrap(),
             serde_json::json!(["hello", "hello"])
         );
+    }
+
+    #[test]
+    fn query_array_reserves_only_the_charged_slots() {
+        let list = Value::List(vec![Value::Unit; 1025]);
+        let mut heap = 1025 * std::mem::size_of::<serde_json::Value>();
+        let serde_json::Value::Array(xs) = json_of(&list, &mut heap).unwrap() else {
+            panic!("expected array");
+        };
+        assert_eq!(heap, 0);
+        assert_eq!((xs.len(), xs.capacity()), (1025, 1025));
+    }
+
+    #[test]
+    fn display_accounts_for_redacted_values_without_inspecting_the_payload() {
+        let secret = Value::Secret(Rc::new(Value::Str("x".repeat(2048).into())));
+        let mut left = 512;
+        assert_eq!(bounded_show(&secret, &mut left).unwrap(), "Secret(***)");
+        assert!(matches!(
+            value_storage::value(&secret, &mut 512, true),
+            Err(Stop::Limit("heap"))
+        ));
     }
 
     fn run_src(body: &str) -> (i32, String) {

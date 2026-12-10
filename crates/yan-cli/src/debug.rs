@@ -24,13 +24,14 @@ pub(crate) struct Target<'a> {
 
 /// Check `t.file` and record its run under the debugger.
 pub(crate) fn record(t: &Target) -> Result<Db, String> {
-    record_with(t, None, None)
+    record_with(t, None, None, &mut 0)
 }
 
 fn record_with(
     t: &Target,
     root: Option<&Path>,
     limits: Option<yan_interp::Limits>,
+    spent: &mut u64,
 ) -> Result<Db, String> {
     let mut db = yan_db::Database::new(false, false);
     if let Some(root) = root {
@@ -73,7 +74,8 @@ fn record_with(
         trace: t.trace.as_deref(),
         max_ops: t.max_ops,
     };
-    let mut rec = debug::record_with_limits(&m, f, t.test.is_some(), t.args.clone(), run, limits)?;
+    let mut rec =
+        debug::record_with_usage(&m, f, t.test.is_some(), t.args.clone(), run, limits, spent)?;
     if rec.steps() == 0
         && let debug::End::Unsupported(w) = rec.end()
     {
@@ -136,7 +138,7 @@ pub(crate) fn rev_file(file: &Path, rev: &str) -> Result<Revision, String> {
 /// Answer one query over the record `db` of `t`; `diverge` records `t` again at the revision,
 /// replaying the same trace.
 pub(crate) fn answer(db: &Db, t: &Target, text: &str) -> Result<Answer, String> {
-    answer_with(db, t, text, None, None)
+    answer_with(db, t, text, None, None, &mut 0)
 }
 
 fn answer_with(
@@ -145,10 +147,12 @@ fn answer_with(
     text: &str,
     root: Option<&Path>,
     limits: Option<yan_interp::Limits>,
+    spent: &mut u64,
 ) -> Result<Answer, String> {
     match Query::parse(text)? {
         Query::Diverge(rev) => {
-            let record_other = |path: &Path| {
+            let base = yan_rt::heap::live();
+            let mut record_other = |path: &Path| {
                 record_with(
                     &Target {
                         file: path,
@@ -160,6 +164,7 @@ fn answer_with(
                     },
                     root,
                     limits,
+                    spent,
                 )
             };
             let other = if let Some(root) = root {
@@ -167,14 +172,18 @@ fn answer_with(
             } else {
                 record_other(&rev_file(t.file, &rev)?.path)?
             };
-            Ok(debug::diverge(db, &other, &rev))
+            let left = limits.map_or(usize::MAX, |l| {
+                l.heap
+                    .saturating_sub(yan_rt::heap::live().saturating_sub(base))
+            });
+            debug::diverge_with_heap(db, &other, &rev, left)
         }
         q => db.answer_with_heap(&q, limits.map_or(usize::MAX, |l| l.heap)),
     }
 }
 
 /// Print an answer as text, or as one JSON object per line.
-fn print(a: &Answer, json: bool, max_tokens: Option<usize>, out: &mut dyn Write) {
+fn print(a: Answer, json: bool, max_tokens: Option<usize>, out: &mut dyn Write) {
     let (j, text) = a.render(max_tokens);
     let _ = if json {
         writeln!(out, "{j}")
@@ -201,7 +210,7 @@ pub(crate) fn command(
     if !queries.is_empty() {
         for q in queries {
             match answer(&db, t, q) {
-                Ok(a) => print(&a, json, max_tokens, &mut out),
+                Ok(a) => print(a, json, max_tokens, &mut out),
                 Err(msg) => {
                     eprintln!("error: {msg}");
                     return ExitCode::FAILURE;
@@ -241,7 +250,7 @@ fn session(
         db.end().render()
     );
     print(
-        &db.answer_state("state", s.cursor, Some(s.cursor)),
+        db.answer_state("state", s.cursor, Some(s.cursor)),
         json,
         max_tokens,
         out,
@@ -260,7 +269,7 @@ fn session(
             _ => s.command(line),
         };
         match r {
-            Ok(a) => print(&a, json, max_tokens, out),
+            Ok(a) => print(a, json, max_tokens, out),
             Err(msg) => {
                 let _ = writeln!(out, "error: {msg}");
             }
@@ -298,7 +307,7 @@ pub(crate) fn tool(
     args: &serde_json::Value,
     max_ops: usize,
     limits: yan_interp::Limits,
-    ops: &mut usize,
+    ops: &mut u64,
 ) -> Result<serde_json::Value, String> {
     let root = &root
         .canonicalize()
@@ -330,8 +339,7 @@ pub(crate) fn tool(
         max_ops,
     };
     let base = yan_rt::heap::live();
-    let mut db = record_with(&t, Some(root), Some(limits))?;
-    *ops = db.steps();
+    let mut db = record_with(&t, Some(root), Some(limits), ops)?;
     if let Ok(r) = root.canonicalize() {
         db.relative_to(&r);
     }
@@ -339,10 +347,10 @@ pub(crate) fn tool(
         heap: limits
             .heap
             .saturating_sub(yan_rt::heap::live().saturating_sub(base)),
-        steps: limits.steps.saturating_sub(*ops as u64),
+        steps: limits.steps.saturating_sub(*ops),
         ..limits
     };
-    let a = answer_with(&db, &t, query, Some(root), Some(left))?;
+    let a = answer_with(&db, &t, query, Some(root), Some(left), ops)?;
     let budget = args["max_tokens"].as_u64().map_or(2000, |n| n as usize);
     let (j, text) = a.render(Some(budget));
     Ok(serde_json::json!({
@@ -427,6 +435,46 @@ mod tests {
 
     fn text(db: &Db, t: &Target, q: &str) -> String {
         answer(db, t, q).unwrap().render(None).1
+    }
+
+    #[test]
+    fn limited_recording_reports_work_without_returning_a_trace() {
+        let p = program(
+            "limited",
+            "def test_grow():\n    xs = [0]\n    while True:\n        xs = xs + xs\n",
+        );
+        let t = Target {
+            test: Some("test_grow".into()),
+            ..target(&p)
+        };
+        let mut spent = 0;
+        let limits = yan_interp::Limits {
+            steps: 100,
+            heap: 1 << 20,
+            ..yan_interp::Limits::default()
+        };
+        let Err(error) = record_with(&t, None, Some(limits), &mut spent) else {
+            panic!("the recording exceeded its heap allowance");
+        };
+        assert!(error.contains("heap budget"), "{error}");
+        assert!((1..limits.steps).contains(&spent), "{spent}");
+    }
+
+    #[test]
+    fn recorded_queries_apply_one_heap_allowance() {
+        let p = program("heap-query", SRC);
+        let t = target(&p);
+        let db = record(&t).unwrap();
+        for q in [
+            "at(9, total)",
+            "last_write(10, total)",
+            "state(9)",
+            "why(10, total)",
+        ] {
+            let q = Query::parse(q).unwrap();
+            assert!(db.answer_with_heap(&q, 1 << 20).is_ok(), "{q:?}");
+            assert!(db.answer_with_heap(&q, 700).is_err(), "{q:?}");
+        }
     }
 
     #[test]

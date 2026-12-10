@@ -228,9 +228,8 @@ pub(crate) fn run(
             }) => {
                 let v = verdict_of(result, None, None, &t.shown, &t.text, &t.id)?;
                 let why = match &v {
-                    Verdict::Pass => None,
+                    Verdict::Pass | Verdict::Budget => None,
                     Verdict::Fail(why) | Verdict::Incomplete(why) => Some(why.as_str()),
-                    Verdict::Budget => Some("ran out of its step budget"),
                 };
                 match why {
                     None => (v, None, None),
@@ -337,6 +336,35 @@ mod tests {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn limited_fuzzing_does_not_publish_a_witness() {
+        let dir = package("limited", "def test_pass():\n    pass\n");
+        let (m, notes) =
+            yan_core::parse("test.yir", "module t\nfn check() -> Unit {\n ret ()\n}\n");
+        assert!(notes.is_empty(), "{notes:?}");
+        let target = super::Target {
+            id: "t.check".into(),
+            hash: "test".into(),
+            build: yan_rt::tracewire::build(),
+            fname: "check".into(),
+            m: std::rc::Rc::new(m.unwrap()),
+            shown: "test.yir".into(),
+            text: "".into(),
+            reach: vec![],
+        };
+        let example = super::examples_file(&dir, "test");
+        super::write_examples(&dir, &example, Some(&[1])).unwrap();
+        let limits = yan_interp::Limits {
+            steps: 0,
+            ..yan_interp::Limits::default()
+        };
+        let (records, stats) = super::run(&dir, vec![target], &opts("all"), limits, |_| 0).unwrap();
+        assert_eq!(records[0].verdict, Verdict::Budget);
+        assert!(stats[0].found.is_none());
+        assert!(!dir.join(".yan/found").exists());
+        assert_eq!(std::fs::read_to_string(example).unwrap(), "1\n");
     }
 
     #[test]

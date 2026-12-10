@@ -12,6 +12,8 @@ pub enum Reason {
     /// The delimiter is a quote, CR or LF.
     Delimiter,
     Limit,
+    /// The parser exceeded its decoded storage allowance.
+    Storage,
 }
 
 /// `line` and `col` start at 1 and `col` counts chars; `row` is the index of the record the
@@ -62,8 +64,34 @@ pub fn parse_cells(s: &str, delim: char) -> Result<Vec<Vec<Cell>>, CsvError> {
     parse_cells_bounded(s, delim, usize::MAX, usize::MAX)
 }
 
+/// Logical storage for a wire input: each byte can contribute at most one cell
+/// separator, and unescaping cannot lengthen a field. The final cell needs one
+/// extra slot. The wire input size and collection lengths are checked separately.
+pub fn wire_storage_bound(input_bytes: usize) -> usize {
+    input_bytes.saturating_add(
+        input_bytes
+            .saturating_add(1)
+            .saturating_mul(std::mem::size_of::<Cell>() + std::mem::size_of::<Vec<Cell>>()),
+    )
+}
+
 /// Parse with the wire decoder's length and storage bounds.
 pub fn parse_cells_bounded(
+    s: &str,
+    delim: char,
+    len: usize,
+    bytes: usize,
+) -> Result<Vec<Vec<Cell>>, CsvError> {
+    parse_cells_with_storage(s, delim, len, bytes).map_err(|mut e| {
+        if e.reason == Reason::Storage {
+            e.reason = Reason::Limit;
+        }
+        e
+    })
+}
+
+/// As above, with storage exhaustion reported separately from a wire length limit.
+pub fn parse_cells_with_storage(
     s: &str,
     delim: char,
     len: usize,
@@ -93,7 +121,7 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>, len: usize, mut bytes: u
     let mut field_at = 0;
     let mut row_at = 0;
     let charge = |bytes: &mut usize, n, at| {
-        *bytes = bytes.checked_sub(n).ok_or((at, Reason::Limit))?;
+        *bytes = bytes.checked_sub(n).ok_or((at, Reason::Storage))?;
         Ok(())
     };
     let push_char = |field: &mut String, c: char, bytes: &mut usize, at| {

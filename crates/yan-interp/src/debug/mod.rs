@@ -22,7 +22,9 @@ use yan_diag::Span;
 use crate::Value;
 use crate::compile::{Code, Reg};
 
-pub use query::{Answer, FrameView, Hit, Loc, Motion, Pos, Query, Session, diverge};
+pub use query::{
+    Answer, FrameView, Hit, Loc, Motion, Pos, Query, Session, diverge, diverge_with_heap,
+};
 
 /// One op the run executed.
 #[derive(Clone, Copy, Debug)]
@@ -264,6 +266,19 @@ pub fn record_with_limits(
     run: Run,
     limits: Option<crate::Limits>,
 ) -> Result<Db, String> {
+    record_with_usage(m, f, test, args, run, limits, &mut 0)
+}
+
+/// Like [`record_with_limits`], also reports VM steps on a failed recording.
+pub fn record_with_usage(
+    m: &yan_core::ast::Module,
+    f: &str,
+    test: bool,
+    args: Vec<String>,
+    run: Run,
+    limits: Option<crate::Limits>,
+    spent: &mut u64,
+) -> Result<Db, String> {
     let replay = match run.trace {
         Some(t) => Some(crate::replay::from_file(t)?),
         None => None,
@@ -284,7 +299,7 @@ pub fn record_with_limits(
         &mut out,
         limits,
         args,
-        &mut 0,
+        spent,
         crate::Mode::Debug(replay, &mut trace),
         &mut code,
     );

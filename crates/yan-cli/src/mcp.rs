@@ -411,7 +411,7 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 &mut ops,
             );
             let mut left = given;
-            left.spend(ops as u64, started.elapsed());
+            left.spend(ops, started.elapsed());
             server.settle(given, left);
             r
         }

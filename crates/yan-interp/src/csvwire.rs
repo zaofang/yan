@@ -19,6 +19,8 @@ enum Why {
     Unknown(String),
     Invalid(String),
     Limit,
+    /// The decoded rows would exceed the VM's remaining heap allowance.
+    Heap,
 }
 
 /// A failure at byte offset `at`, in data row `row` (0 is the header) and column `column`.
@@ -30,6 +32,21 @@ struct Fail {
 }
 
 type D<T> = Result<T, Fail>;
+
+/// Charge `count` items of `width` bytes against the decode allowance before allocating them.
+fn charge(left: &mut usize, count: usize, width: usize, at: usize, row: usize) -> D<()> {
+    crate::value_storage::take(left, count, width).map_err(|_| Fail {
+        at,
+        row,
+        column: String::new(),
+        why: Why::Heap,
+    })
+}
+
+/// The heap a decoded `Str` of `n` bytes takes: its text and the `Rc` counts.
+fn str_bytes(n: usize) -> usize {
+    n.saturating_add(2 * std::mem::size_of::<usize>())
+}
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
     Data {
@@ -123,7 +140,7 @@ impl Cx<'_> {
         out
     }
 
-    fn cell(&self, t: &S, c: &Cell, row: usize, column: &str) -> D<Value> {
+    fn cell(&self, t: &S, c: &Cell, row: usize, column: &str, left: &mut usize) -> D<Value> {
         let fail = |why| Fail {
             at: c.at,
             row,
@@ -133,7 +150,10 @@ impl Cx<'_> {
         let bad = || fail(Why::Mismatch(expected(t), found(c)));
         Ok(match t {
             S::String(n) => match n.as_str() {
-                "str" => text(&c.text),
+                "str" => {
+                    charge(left, str_bytes(c.text.len()), 1, c.at, row)?;
+                    text(&c.text)
+                }
                 "bool" => match c.text.as_str() {
                     "true" => Bool(true),
                     "false" => Bool(false),
@@ -153,11 +173,19 @@ impl Cx<'_> {
             },
             S::Object(o) => match o.iter().next().expect("a schema") {
                 (k, _) if k == "opt" && c.text.is_empty() && !c.quoted => opt(None),
-                (k, t) if k == "opt" => opt(Some(self.cell(t, c, row, column)?)),
+                (k, t) if k == "opt" => {
+                    // `Some { value }`: its one field and the two names.
+                    let some = std::mem::size_of::<(String, Value)>() + "Somevalue".len();
+                    charge(left, some, 1, c.at, row)?;
+                    opt(Some(self.cell(t, c, row, column, left)?))
+                }
                 (_, vs) => {
                     let vs = vs.as_array().expect("a schema");
                     match vs.iter().find(|v| name(v) == c.text) {
-                        Some(v) => data(own(v), vec![]),
+                        Some(v) => {
+                            charge(left, own(v).len(), 1, c.at, row)?;
+                            data(own(v), vec![])
+                        }
                         None => {
                             return Err(fail(Why::Mismatch(expected(t), c.text.clone())));
                         }
@@ -176,29 +204,49 @@ impl Cx<'_> {
         cols: &[(String, Option<usize>)],
         row: usize,
         at: usize,
+        left: &mut usize,
     ) -> D<Vec<(String, Value)>> {
-        let mut out = Vec::new();
+        charge(
+            left,
+            decl.len(),
+            std::mem::size_of::<(String, Value)>(),
+            at,
+            row,
+        )?;
+        let mut out = Vec::with_capacity(decl.len());
         for f in decl {
             let n = name(f);
+            charge(left, own(f).len(), 1, at, row)?;
             let v = match cols.iter().find(|(c, _)| c == n).and_then(|(_, i)| *i) {
-                Some(i) => self.cell(&f["t"], &cells[i], row, n)?,
+                Some(i) => self.cell(&f["t"], &cells[i], row, n, left)?,
                 None if f.get("d").is_some() => {
+                    // A default is copied into every row that lacks its column: charge the
+                    // copy before making it.
                     let d = &f["d"];
+                    let text = match d {
+                        S::Null => String::new(),
+                        S::String(s) => {
+                            charge(left, s.len(), 1, at, row)?;
+                            s.clone()
+                        }
+                        d => {
+                            let t = d.to_string();
+                            charge(left, t.len(), 1, at, row)?;
+                            t
+                        }
+                    };
+                    // The decoded value keeps its own charge; the copy is dropped here, so
+                    // its charge goes back to the allowance.
+                    let copied = text.len();
                     let c = Cell {
-                        text: d.as_str().map_or_else(|| d.to_string(), str::to_owned),
+                        text,
                         quoted: d.is_string(),
                         at,
                     };
-                    let c = if d.is_null() {
-                        Cell {
-                            text: String::new(),
-                            quoted: false,
-                            ..c
-                        }
-                    } else {
-                        c
-                    };
-                    self.cell(&f["t"], &c, row, n)?
+                    let v = self.cell(&f["t"], &c, row, n, left)?;
+                    drop(c);
+                    *left += copied;
+                    v
                 }
                 None if f["t"].get("opt").is_some() => opt(None),
                 None => {
@@ -215,12 +263,22 @@ impl Cx<'_> {
         Ok(out)
     }
 
-    fn row(&self, cells: &[Cell], cols: &[(String, Option<usize>)], row: usize) -> D<Value> {
+    fn row(
+        &self,
+        cells: &[Cell],
+        cols: &[(String, Option<usize>)],
+        row: usize,
+        left: &mut usize,
+    ) -> D<Value> {
         let at = cells.first().map_or(0, |c| c.at);
         let root = self.def["name"].as_str().unwrap_or("");
         let Some(vs) = self.sum() else {
             let decl = self.def["rec"].as_array().expect("a schema");
-            return Ok(data_owned(root, self.fields(decl, cells, cols, row, at)?));
+            charge(left, root.len(), 1, at, row)?;
+            return Ok(data_owned(
+                root,
+                self.fields(decl, cells, cols, row, at, left)?,
+            ));
         };
         let i = cols
             .iter()
@@ -252,10 +310,15 @@ impl Cx<'_> {
                 });
             }
         }
-        Ok(data_owned(own(v), self.fields(decl, cells, cols, row, at)?))
+        charge(left, own(v).len(), 1, at, row)?;
+        Ok(data_owned(
+            own(v),
+            self.fields(decl, cells, cols, row, at, left)?,
+        ))
     }
 
-    fn decode(&self, rows: &[Vec<Cell>]) -> D<Value> {
+    /// Decode `rows` within `left` bytes of heap for the decoded values.
+    fn decode(&self, rows: &[Vec<Cell>], left: &mut usize) -> D<Value> {
         let header = &rows[0];
         let known = self.columns();
         let mut cols: Vec<(String, Option<usize>)> =
@@ -298,9 +361,11 @@ impl Cx<'_> {
                 why: Why::Missing(self.tag().into()),
             });
         }
-        let mut out = Vec::new();
+        let records = rows.len() - 1;
+        charge(left, records, std::mem::size_of::<Value>(), at, 0)?;
+        let mut out = Vec::with_capacity(records);
         for (r, cells) in rows.iter().enumerate().skip(1) {
-            out.push(self.row(cells, &cols, r)?);
+            out.push(self.row(cells, &cols, r, left)?);
         }
         Ok(List(out))
     }
@@ -409,6 +474,7 @@ fn error(s: &str, f: Fail) -> Value {
         Why::Unknown(n) => data("Unknown", vec![("field", text(&n))]),
         Why::Invalid(m) => data("Invalid", vec![("msg", text(&m))]),
         Why::Limit => data("Limit", vec![]),
+        Why::Heap => unreachable!("a heap stop is not a CsvError"),
     };
     data(
         "CsvError",
@@ -455,7 +521,7 @@ fn schema(s: &str) -> S {
     sc
 }
 
-fn parse(src: &str, delim: &str, sc: &str) -> Result<Value, Value> {
+fn parse(src: &str, delim: &str, sc: &str, heap: usize) -> crate::R<Result<Value, Value>> {
     let sc = schema(sc);
     let cx = Cx { def: &sc["def"] };
     let lim = Limits::default();
@@ -471,47 +537,127 @@ fn parse(src: &str, delim: &str, sc: &str) -> Result<Value, Value> {
         )
     };
     let Some(d) = delimiter(delim).filter(|c| !matches!(c, '"' | '\r' | '\n')) else {
-        return Err(top(Why::Syntax(
+        return Ok(Err(top(Why::Syntax(
             "the delimiter is one character other than a quote or a line break".into(),
-        )));
+        ))));
     };
     if src.len() > lim.bytes {
-        return Err(top(Why::Limit));
+        return Ok(Err(top(Why::Limit)));
     }
-    let rows = csv::parse_cells_bounded(src, d, lim.len, lim.bytes).map_err(|e| {
-        let why = match e.reason {
-            Kernel::Limit => return top(Why::Limit),
-            Kernel::Syntax(m) => Why::Syntax(m.into()),
-            Kernel::Ragged { expected, found } => {
-                Why::Syntax(format!("row has {found} fields, expected {expected}"))
-            }
-            Kernel::Delimiter => Why::Syntax("invalid delimiter".into()),
-        };
-        error(
-            src,
-            Fail {
-                at: e.at,
-                row: e.row,
-                column: String::new(),
-                why,
-            },
-        )
-    })?;
+    // Leave room for growth within the parser's String and Vec buffers. The wire's
+    // input and collection limits still apply independently to the document.
+    let storage = csv::wire_storage_bound(src.len()).min(heap / 4);
+    let rows = match csv::parse_cells_with_storage(src, d, lim.len, storage) {
+        Ok(rows) => rows,
+        Err(e) => {
+            let why = match e.reason {
+                Kernel::Storage => return Err(crate::Stop::Limit("heap")),
+                Kernel::Limit => return Ok(Err(top(Why::Limit))),
+                Kernel::Syntax(m) => Why::Syntax(m.into()),
+                Kernel::Ragged { expected, found } => {
+                    Why::Syntax(format!("row has {found} fields, expected {expected}"))
+                }
+                Kernel::Delimiter => Why::Syntax("invalid delimiter".into()),
+            };
+            return Ok(Err(error(
+                src,
+                Fail {
+                    at: e.at,
+                    row: e.row,
+                    column: String::new(),
+                    why,
+                },
+            )));
+        }
+    };
     if rows.is_empty() {
-        return Err(top(Why::Header("missing header".into())));
+        return Ok(Err(top(Why::Header("missing header".into()))));
     }
 
-    cx.decode(&rows).map_err(|f| error(src, f))
+    // The decoded values share the heap with the parsed cells, which stay live until decoding
+    // ends.
+    let cells = rows.iter().fold(
+        rows.capacity()
+            .saturating_mul(std::mem::size_of::<Vec<Cell>>()),
+        |n, row| {
+            row.iter().fold(
+                n.saturating_add(row.capacity().saturating_mul(std::mem::size_of::<Cell>())),
+                |n, c| n.saturating_add(c.text.capacity()),
+            )
+        },
+    );
+    let mut left = heap.saturating_sub(cells);
+    match cx.decode(&rows, &mut left) {
+        Ok(v) => Ok(Ok(v)),
+        Err(Fail { why: Why::Heap, .. }) => Err(crate::Stop::Limit("heap")),
+        Err(f) => Ok(Err(error(src, f))),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn csv_input_bytes_and_vm_heap_are_separate_limits() {
+    let input = "a\n".to_owned() + &"x\n".repeat(300_000);
+    let schema = r#"{"root":"P","def":{"rec":[{"n":"a","t":"str"}]}}"#;
+    assert!(matches!(
+        parse(&input, ",", schema, 16 << 20),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(
+        matches!(parse(&input, ",", schema, usize::MAX), Ok(Ok(List(rows))) if rows.len() == 300_000)
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn csv_defaults_are_charged_before_they_are_copied() {
+    // A small input whose rows each copy a large default must stop at the heap allowance
+    // instead of building the copies first.
+    let input = "a\n".to_owned() + &"x\n".repeat(1_000);
+    let big = "y".repeat(64 << 10);
+    let schema = |d: &str| {
+        format!(
+            r#"{{"root":"P","def":{{"rec":[{{"n":"a","t":"str"}},{{"n":"b","t":"str","d":"{d}"}}]}}}}"#
+        )
+    };
+    assert!(matches!(
+        parse(&input, ",", &schema(&big), 8 << 20),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    let Ok(Ok(List(rows))) = parse(&input, ",", &schema("zz"), 8 << 20) else {
+        panic!("a small default fits")
+    };
+    assert_eq!(rows.len(), 1_000);
+    let Data { fields, .. } = &rows[0] else {
+        panic!("a record")
+    };
+    assert!(matches!(&fields[1], (n, Str(s)) if n == "b" && &**s == "zz"));
+}
+
+#[cfg(test)]
+#[test]
+fn a_dropped_default_copy_returns_its_charge() {
+    // 1,000 rows each keep a 4 KiB default: about 4 MiB live. Charging the dropped copy too
+    // would need about 8 MiB.
+    let input = "a\n".to_owned() + &"x\n".repeat(1_000);
+    let d = "y".repeat(4 << 10);
+    let schema = format!(
+        r#"{{"root":"P","def":{{"rec":[{{"n":"a","t":"str"}},{{"n":"b","t":"str","d":"{d}"}}]}}}}"#
+    );
+    let Ok(Ok(List(rows))) = parse(&input, ",", &schema, 6 << 20) else {
+        panic!("the live rows fit the allowance")
+    };
+    assert_eq!(rows.len(), 1_000);
 }
 
 pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     (
         yan_std::registry::id::STD_CSV_PARSE,
-        Bind::Fallible(|a| {
+        Bind::CapFallible(|it, a| {
             let [Str(src), Str(d), Str(sc)] = a else {
                 return bad_args(yan_std::registry::id::STD_CSV_PARSE);
             };
-            Ok(parse(src, d, sc))
+            parse(src, d, sc, it.remaining_heap())
         }),
     ),
     (
