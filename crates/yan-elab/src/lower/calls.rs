@@ -641,16 +641,21 @@ impl Lower<'_, '_, '_> {
         }))
     }
 
-    /// A returned closure may not capture a view (E406), and a returned value that holds a view
-    /// must borrow from parameters only, not a local (E414, 4.5).
+    /// A returned closure may capture a view only when everything the view borrows is a
+    /// parameter the `from` clause names, else E406; a returned value that holds a view must
+    /// borrow from parameters only, not a local (E414, 4.5).
     pub(super) fn view_escape(&mut self, e: &j::Expr) {
         if let j::ExprKind::Lambda(ps, body) = &e.kind {
             let mut hit = None;
             walk(body, &mut |x| {
                 if let j::ExprKind::Name(n) = &x.kind
                     && hit.is_none()
-                    && (self.views.contains(n)
+                    && ((self.views.contains(n)
                         || self.borrows.contains_key(n)
+                        || self
+                            .ty_of_local(x)
+                            .is_some_and(|t| self.g.views.holds_ty(&t)))
+                        && !self.lent_from(n)
                         || self.mutable.contains(n) && self.locals.contains_key(n)
                         || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
                     && !ps.contains(n)
@@ -662,6 +667,9 @@ impl Lower<'_, '_, '_> {
                 self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
             }
             return;
+        }
+        if holds_fn(&self.sig.ret) {
+            self.closure_escape(e);
         }
         if !self.returns_view {
             return;
@@ -683,6 +691,40 @@ impl Lower<'_, '_, '_> {
                     yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
                 ),
             }
+        }
+    }
+
+    /// A returned closure that a `from` function made keeps the views it captured, so it
+    /// borrows that call's `from` arguments (4.6): each must be a parameter the `from` clause
+    /// names, not a local (E414).
+    fn closure_escape(&mut self, e: &j::Expr) {
+        let Some(sources) = self.sources(e) else {
+            return;
+        };
+        // A function that returns a view reports a local source below, with its other values.
+        if !self.returns_view
+            && let Some(root) = self.root_of(&sources)
+        {
+            match super::borrows::temporary_at(&root) {
+                Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
+                None => self.err(
+                    "E414",
+                    e.span,
+                    yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
+                ),
+            }
+            return;
+        }
+        let unnamed = sources
+            .iter()
+            .find(|s| self.sig.params.iter().any(|q| q.name == **s) && !self.sig.from.contains(s))
+            .cloned();
+        if let Some(n) = unnamed {
+            self.err(
+                "E414",
+                e.span,
+                yan_diag::message("E414.closure_unnamed_source", &[("n", &n)]),
+            );
         }
     }
 
@@ -744,5 +786,16 @@ impl Lower<'_, '_, '_> {
             kind: j::ExprKind::Call(f.clone(), args),
             ..e.clone()
         }
+    }
+}
+
+/// Whether a value of type `t` is or holds a closure.
+fn holds_fn(t: &Ty) -> bool {
+    match t {
+        Ty::Fn(..) => true,
+        Ty::Option(x) | Ty::List(x) | Ty::Set(x) => holds_fn(x),
+        Ty::Dict(a, b) | Ty::Result(a, b) => holds_fn(a) || holds_fn(b),
+        Ty::Tuple(ts) => ts.iter().any(holds_fn),
+        _ => false,
     }
 }
