@@ -536,18 +536,19 @@ impl Lower<'_, '_, '_> {
     /// until then; native code would otherwise read a freed or moved block (#3005). A closure a
     /// `from` function returns holds its views too (4.6), so it borrows the same way.
     pub(super) fn source_exclusive(&mut self, n: &str, at: Span, within: Span, access: Access) {
-        let mut viewers: Vec<String> =
-            self.borrows
-                .iter()
-                .filter(|(v, from)| {
-                    *v != n
-                        && from.iter().any(|s| s == n)
-                        && self.locals.get(*v).is_some_and(|l| {
-                            self.g.views.holds_ty(&l.ty) || matches!(l.ty, Ty::Fn(..))
-                        })
-                })
-                .map(|(v, _)| v.clone())
-                .collect();
+        let mut viewers: Vec<String> = self
+            .borrows
+            .iter()
+            .filter(|(v, from)| {
+                *v != n
+                    && from.iter().any(|s| s == n)
+                    && self
+                        .locals
+                        .get(*v)
+                        .is_some_and(|l| self.g.views.carries(&l.ty))
+            })
+            .map(|(v, _)| v.clone())
+            .collect();
         viewers.sort();
         for v in viewers {
             if let Some(later) = self.use_after(&v, at, within) {
