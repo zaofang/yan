@@ -310,6 +310,7 @@
 "E024.why.reserved" = "`{name}` is a reserved root name"
 "E025" = "{name} requires yan {requirement}, installed {installed}; fetching toolchains is not available yet"
 "E026" = "`{name}` is pub and has no doc summary; publish needs one"
+"E027" = "the served root's reader refuses this file ({error}); its package is not checked without it"
 "E100.char_len" = "a char literal holds exactly one character"
 "E100.character" = "unexpected character"
 "E100.closing" = "unmatched closing bracket"

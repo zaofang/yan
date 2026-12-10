@@ -43,6 +43,52 @@ pub struct Package {
     pub tools: Vec<String>,
     /// `[lint] missing-sub-item-docs` of the `yan.toml` at or above the root (R848).
     pub sub_item_lint: bool,
+    /// The package files the confined reader refused beneath a served root (RFC 0173 D1, R1414):
+    /// this package's `package.yag`, and for a workspace root its `yan.lock`. Each is E027 on its
+    /// file, and the modules of the package, or of the whole workspace for a root, stop with it.
+    pub refused: Vec<Refused>,
+}
+
+/// A package file the confined reader refused, with the reader's message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub file: PathBuf,
+    pub message: String,
+}
+
+/// E027 on each file `pkg` could not read beneath the served root (RFC 0173 D1, R1414).
+pub fn refusal_diagnostics(pkg: &Package) -> Vec<Diagnostic> {
+    let top = Span {
+        line: 1,
+        col: 1,
+        end_line: 1,
+        end_col: 1,
+    };
+    pkg.refused
+        .iter()
+        .map(|r| {
+            Diagnostic::error(
+                "E027",
+                &r.file.display().to_string(),
+                top,
+                "",
+                yan_diag::message("E027", &[("error", &r.message)]),
+            )
+        })
+        .collect()
+}
+
+/// The refusals a module of `pkg` stops with: its package's own and its workspace root's, since
+/// the root's manifest and lock decide consent and the pinned dependencies of every member.
+pub fn stopping_refusals(packages: &[Package], pkg: &Package) -> Vec<Diagnostic> {
+    let mut out = refusal_diagnostics(pkg);
+    if let Some(root) = packages
+        .iter()
+        .find(|p| p.role == Role::Root && p.root == pkg.workspace && p.root != pkg.root)
+    {
+        out.extend(refusal_diagnostics(root));
+    }
+    out
 }
 
 /// Every package known to the database. A module outside all of them is a lone script.
@@ -99,7 +145,7 @@ pub fn dependency_roots<'a>(
         .collect()
 }
 
-/// E023 and E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
+/// E027 (RFC 0173 D1), E023 and E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
 /// package rather than per module. The closure runs over every package in the graph, so a member added
 /// without `yan lock` or a hand-edited lock is still checked.
 #[salsa::tracked(returns(ref))]
@@ -113,11 +159,12 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
         end_line: 1,
         end_col: 1,
     };
-    let mut out = Vec::new();
+    let mut out: Vec<Diagnostic> = packages.iter().flat_map(refusal_diagnostics).collect();
     // Consent is read from the recomputed set, so a lock whose `ffi` array was emptied by hand
-    // does not grant it. A locked package is reported on the manifest of its workspace root.
+    // does not grant it. A locked package is reported on the manifest of its workspace root. A
+    // package whose manifest was refused has no name to consent to; E027 already stops it.
     for p in packages {
-        if p.foreign.is_empty() || consented(packages, p) {
+        if p.foreign.is_empty() || consented(packages, p) || !p.refused.is_empty() {
             continue;
         }
         if local(p) {

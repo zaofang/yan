@@ -3644,6 +3644,11 @@ topic = "a `bytes` where a `View[u8]` is expected, and `b[a:b]` of one where one
 sections = "4.5"
 
 [[entry]]
+rows = "R1414"
+topic = "beneath a served root a `package.yag` or `yan.lock` the confined reader refuses is E027 on that file; the package stays in the graph and its modules stop, a refused lock or root manifest stops the whole workspace (RFC 0173 D1, #3243)"
+sections = "19.1"
+
+[[entry]]
 rows = "R1415"
 topic = "a record or sum (Yan Agent class) with a `View`, `MutView` or `StrView` field, directly or through a tuple, `Option`, `List` or another such type, is second-class with no marker, a generic type at the arguments that make it hold a view; its sources are the union of the views it is built from, fixed at construction and kept by field reads, `match` bindings and copies; not tracked per field (a value from views of `a` and `b` keeps both borrowed, E402); returned only `from` its sources, one from a view of a local is E414 (RFC 0174 D1 to D4, D6; #2445)"
 sections = "4.5"
