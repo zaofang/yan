@@ -912,7 +912,33 @@ impl Cx<'_> {
     }
 
     fn block(&mut self, b: &mut Block) {
-        self.scoped(|cx| b.stmts.iter_mut().for_each(|s| cx.stmt(s)));
+        let outer = self.scopes.len();
+        let mut block = b;
+        loop {
+            self.scopes.push(HashMap::new());
+            self.labels.push(HashMap::new());
+            let Some((last, prefix)) = block.stmts.split_last_mut() else {
+                break;
+            };
+            prefix.iter_mut().for_each(|s| self.stmt(s));
+            if !matches!(last.kind, StmtKind::If { els: Some(_), .. }) {
+                self.stmt(last);
+                break;
+            }
+            let StmtKind::If {
+                cond,
+                then,
+                els: Some(next),
+            } = &mut last.kind
+            else {
+                unreachable!("checked for a tail if with an else block");
+            };
+            self.atom(cond);
+            self.block(then);
+            block = next;
+        }
+        self.scopes.truncate(outer);
+        self.labels.truncate(outer);
     }
 
     fn stmt(&mut self, s: &mut Stmt) {
@@ -1064,6 +1090,43 @@ fn main(cap io: Io) -> Unit {
     ret ()
 }
 ";
+
+    #[test]
+    fn long_else_spine_preserves_canonical_hash() {
+        let src = "module m\nfn f() -> Unit {\n    ret ()\n}\n";
+        let mut module = crate::parse("m.yir", src).0.unwrap();
+        let item = &mut module.items[0];
+        let span = item.span;
+        let ItemKind::Fn(f) = &mut item.kind else {
+            unreachable!()
+        };
+        let mut body = f.body.take().unwrap();
+        let arms = 64;
+        for _ in 0..arms {
+            body = Block {
+                stmts: vec![Stmt {
+                    kind: StmtKind::If {
+                        cond: Atom::Lit(Literal::Bool(true), span),
+                        then: Block { stmts: Vec::new() },
+                        els: Some(body),
+                    },
+                    span,
+                }],
+            };
+        }
+        f.body = Some(body);
+        let mut expected = String::from("fn f() -> Unit {\n");
+        for i in 1..=arms {
+            let indent = "    ".repeat(i);
+            expected.push_str(&format!("{indent}if true {{\n{indent}}} else {{\n"));
+        }
+        expected.push_str(&format!("{}ret ()\n", "    ".repeat(arms + 1)));
+        for i in (0..=arms).rev() {
+            expected.push_str(&format!("{}}}\n", "    ".repeat(i)));
+        }
+        let hashed = hash_module(&module).unwrap();
+        assert_eq!(hashed[0].identity.group, digest(&expected, None));
+    }
 
     #[test]
     fn an_examples_panic_kind_and_text_are_in_the_hash() {
