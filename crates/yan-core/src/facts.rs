@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{
@@ -397,10 +397,29 @@ struct Deps {
     disjoint: Cell<Option<usize>>,
 }
 
+// Chains of cached folds can be far deeper than any one fold, so release them without recursion.
+impl Drop for Deps {
+    fn drop(&mut self) {
+        let mut parts = std::mem::take(&mut self.parts);
+        while let Some(part) = parts.pop() {
+            if let Ok(mut part) = Rc::try_unwrap(part) {
+                parts.append(&mut part.parts);
+            }
+        }
+    }
+}
+
+/// One open declaration and the distinct folds it depends on.
+struct Open {
+    name: String,
+    parts: Vec<Rc<Deps>>,
+    seen: HashSet<*const Deps>,
+}
+
 struct Walk<'a, 'b, 'c> {
     d: Decls<'a>,
     traversal: &'b mut Traversal<'c>,
-    open: Vec<(String, Vec<Rc<Deps>>)>,
+    open: Vec<Open>,
     // Cached folds include their dependencies so a lookup cannot mask an ancestor cut.
     cache: HashMap<Type, (Facts, Rc<Deps>)>,
     cycles: usize,
@@ -420,21 +439,40 @@ impl Walk<'_, '_, '_> {
     /// Whether a cached fold stands for a fresh one here: none of the declarations it opened is
     /// open now. A node found disjoint stays so until the next push, so shared nodes are checked
     /// once per push rather than once per path.
-    fn reusable(&mut self, deps: &Deps, depth: usize) -> Result<bool, TraversalLimit> {
-        if deps.disjoint.get() == Some(self.pushes) {
-            return Ok(true);
-        }
-        self.traversal.visit(depth)?;
-        if self.open.iter().any(|(open, _)| *open == deps.name) {
-            return Ok(false);
-        }
-        for part in &deps.parts {
-            if !self.reusable(part, depth)? {
-                return Ok(false);
+    /// The check keeps its own stack: a chain of cached folds can be far deeper than any one fold.
+    fn reusable(&mut self, deps: &Rc<Deps>, depth: usize) -> Result<bool, TraversalLimit> {
+        let mut stack: Vec<(Rc<Deps>, usize)> = Vec::new();
+        let mut next = Some(Rc::clone(deps));
+        loop {
+            if let Some(node) = next.take()
+                && node.disjoint.get() != Some(self.pushes)
+            {
+                self.traversal.visit(depth)?;
+                if self.open.iter().any(|open| open.name == node.name) {
+                    return Ok(false);
+                }
+                stack.push((node, 0));
+            }
+            let Some((node, i)) = stack.last_mut() else {
+                return Ok(true);
+            };
+            if let Some(part) = node.parts.get(*i) {
+                *i += 1;
+                next = Some(Rc::clone(part));
+            } else {
+                node.disjoint.set(Some(self.pushes));
+                stack.pop();
             }
         }
-        deps.disjoint.set(Some(self.pushes));
-        Ok(true)
+    }
+
+    /// Record that the innermost open declaration depends on `deps`, once per distinct fold.
+    fn depend(&mut self, deps: &Rc<Deps>) {
+        if let Some(open) = self.open.last_mut()
+            && open.seen.insert(Rc::as_ptr(deps))
+        {
+            open.parts.push(Rc::clone(deps));
+        }
     }
 
     fn parts(&mut self, decl: &Decl, args: &[TArg], depth: usize) -> Result<Facts, TraversalLimit> {
@@ -520,7 +558,7 @@ impl Walk<'_, '_, '_> {
                     _ => {}
                 }
                 let name = n.path.join(".");
-                if self.open.iter().any(|(open, _)| open == &name) {
+                if self.open.iter().any(|open| open.name == name) {
                     self.cycles += 1;
                     // Thread affinity is observed before cutting a declaration cycle.
                     if let Some(Decl {
@@ -540,9 +578,7 @@ impl Walk<'_, '_, '_> {
                 if let Some((parts, deps)) = self.cache.get(t).cloned()
                     && self.reusable(&deps, depth)?
                 {
-                    if let Some((_, parent)) = self.open.last_mut() {
-                        parent.push(deps);
-                    }
+                    self.depend(&deps);
                     return Ok(args.and(parts).class(parts.class));
                 }
                 if let Some(decl) = (self.d)(&name) {
@@ -555,9 +591,17 @@ impl Walk<'_, '_, '_> {
                     }
                     let before = self.cycles;
                     self.pushes += 1;
-                    self.open.push((name, Vec::new()));
+                    self.open.push(Open {
+                        name,
+                        parts: Vec::new(),
+                        seen: HashSet::new(),
+                    });
                     let parts = self.parts(&decl, &n.args, depth + 1)?;
-                    let (name, children) = self.open.pop().expect("the declaration is open");
+                    let Open {
+                        name,
+                        parts: children,
+                        ..
+                    } = self.open.pop().expect("the declaration is open");
                     let clean = self.cycles == before;
                     // A clean fold met no open declaration, so it is disjoint from what is open now.
                     let deps = Rc::new(Deps {
@@ -565,9 +609,7 @@ impl Walk<'_, '_, '_> {
                         parts: children,
                         disjoint: Cell::new(clean.then_some(self.pushes)),
                     });
-                    if let Some((_, parent)) = self.open.last_mut() {
-                        parent.push(Rc::clone(&deps));
-                    }
+                    self.depend(&deps);
                     let floor = match (&decl.body, decl.repr.map(|r| r.base)) {
                         (Body::Newtype(_), _) => Class::Portable,
                         (_, Some(Base::C)) => Class::Target,
@@ -716,6 +758,58 @@ mod selftest {
             Ok(result)
         );
         assert_eq!(body_reads.get(), 31);
+    }
+
+    #[test]
+    fn repeated_fields_record_one_dependency() {
+        let declarations = |n: &str| match n {
+            "Leaf" => Some(rec(vec![named("u8", vec![])], None)),
+            "Wide" => Some(rec(vec![named("Leaf", vec![]); 1_000], None)),
+            _ => None,
+        };
+        let mut traversal = Traversal::bounded(&|| false);
+        let mut walk = Walk {
+            d: &declarations,
+            traversal: &mut traversal,
+            open: Vec::new(),
+            cache: HashMap::new(),
+            cycles: 0,
+            pushes: 0,
+        };
+        let wide = named("Wide", vec![]);
+        walk.walk(&wide, 0).expect("within budget");
+        assert_eq!(walk.cache[&wide].1.parts.len(), 1);
+    }
+
+    #[test]
+    fn a_deep_chain_of_cached_folds_is_checked_and_released_without_recursion() {
+        let mut deps = Rc::new(Deps {
+            name: "C0".into(),
+            parts: Vec::new(),
+            disjoint: Cell::new(None),
+        });
+        for i in 1..1_000_000 {
+            deps = Rc::new(Deps {
+                name: format!("C{i}"),
+                parts: vec![deps],
+                disjoint: Cell::new(None),
+            });
+        }
+        let declarations = |_: &str| None;
+        let mut traversal = Traversal {
+            remaining: None,
+            cancelled: &|| false,
+        };
+        let mut walk = Walk {
+            d: &declarations,
+            traversal: &mut traversal,
+            open: Vec::new(),
+            cache: HashMap::new(),
+            cycles: 0,
+            pushes: 1,
+        };
+        assert_eq!(walk.reusable(&deps, 0), Ok(true));
+        drop(deps);
     }
 
     #[test]
