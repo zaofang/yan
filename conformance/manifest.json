@@ -27113,6 +27113,31 @@
    ]
   },
   {
+   "path": "yir/fail/e401_declared_ref_record.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1414"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 23,
+     "col": 28
+    },
+    {
+     "code": "E401",
+     "line": 29,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e401_move_in_loop.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -27887,6 +27912,22 @@
    "flags": [],
    "expect": [],
    "stdout": "34\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/declared_ref_record_moves.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1414"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\na\na\n",
    "exit": 0
   },
   {

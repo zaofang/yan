@@ -1,0 +1,31 @@
+-- spec: 4.2, 4.7
+-- rows: R1414
+-- note: a record the module declares as `Ref` hides the arena reference and moves like any record, so a second `sink` of it is a use after the move; so does a declared `View` (RFC 0173 D3, #3244)
+-- expect: E401 at 23:28
+-- expect: E401 at 29:28
+
+module conf.e401_declared_ref_record
+
+record Ref[T: Type] { value: T }
+
+record View[T: Type] { value: T }
+
+fn keep(sink r: Ref[Str]) -> i64 {
+    ret 0
+}
+
+fn look(sink v: View[Str]) -> i64 {
+    ret 0
+}
+
+fn f(sink r: Ref[Str]) -> i64 {
+    let a: i64 = keep(sink r)
+    let b: i64 = keep(sink r)
+    ret a
+}
+
+fn g(sink v: View[Str]) -> i64 {
+    let a: i64 = look(sink v)
+    let b: i64 = look(sink v)
+    ret a
+}

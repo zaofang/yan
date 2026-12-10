@@ -3642,3 +3642,8 @@ sections = "4.5"
 rows = "R1413"
 topic = "a `bytes` where a `View[u8]` is expected, and `b[a:b]` of one where one is, view the `bytes` itself and copy no byte in native code; the view reads as any `View[u8]` (R1410), so a `View[u8]` parameter takes `bytes` and `List[u8]` alike; `&b` where a `MutView[u8]` is expected is E201 (decision #3014, #2446)"
 sections = "4.5"
+
+[[entry]]
+rows = "R1414"
+topic = "only the built-in arena reference `Ref[T]` (4.7) is copy by its name: a record or sum a module declares named `Ref` hides it and is an ordinary type, so binding or passing it moves it (a later use is E401) and its owned fields are dropped as any record's; in Yan Core a record or sum declared as `View`, `MutView` or `StrView` is likewise an ordinary type, not a view (decision #3242, RFC 0173 D3, #3244)"
+sections = "4.2, 4.7"
