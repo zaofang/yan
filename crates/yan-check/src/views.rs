@@ -37,14 +37,27 @@ use super::{Globals, error, own};
 /// A view, or a type containing one, including fields of a declared record or sum.
 fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     use yan_core::facts::Body;
-    fn visit(g: &Globals<'_>, t: &Type, seen: &mut HashSet<Name>) -> bool {
+    /// `seen` holds the declarations on the path being followed, which ends a cycle; `done`
+    /// the answer for each named type followed to its end, so a declaration reached along
+    /// several paths is followed once. An answer cut short by a cycle can only be `false` while
+    /// an enclosing type is still being followed; were that type `true`, so would the whole be.
+    fn visit(
+        g: &Globals<'_>,
+        t: &Type,
+        seen: &mut HashSet<Name>,
+        done: &mut HashMap<Type, bool>,
+    ) -> bool {
         match t {
             _ if own::is_view(t) => true,
             Type::Named(n) => {
+                if let Some(&r) = done.get(t) {
+                    return r;
+                }
                 if n.args
                     .iter()
-                    .any(|a| matches!(a, TArg::Type(t) if visit(g, t, seen)))
+                    .any(|a| matches!(a, TArg::Type(t) if visit(g, t, seen, done)))
                 {
+                    done.insert(t.clone(), true);
                     return true;
                 }
                 let name = n.path.join(".");
@@ -52,23 +65,24 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
                     return false;
                 }
                 let result = g.decl(&name).is_some_and(|d| match d.at(&n.args) {
-                    Body::Record(fields) => fields.iter().any(|(_, t)| visit(g, t, seen)),
+                    Body::Record(fields) => fields.iter().any(|(_, t)| visit(g, t, seen, done)),
                     Body::Sum(variants) => variants
                         .iter()
                         .flat_map(|(_, fields)| fields)
-                        .any(|(_, t)| visit(g, t, seen)),
-                    Body::Newtype(t) => visit(g, &t, seen),
+                        .any(|(_, t)| visit(g, t, seen, done)),
+                    Body::Newtype(t) => visit(g, &t, seen, done),
                     Body::Capability { .. } => false,
                 });
                 seen.remove(&name);
+                done.insert(t.clone(), result);
                 result
             }
-            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen)),
-            Type::Refined { ty, .. } => visit(g, ty, seen),
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen, done)),
+            Type::Refined { ty, .. } => visit(g, ty, seen, done),
             Type::Dyn(_) | Type::Fn(_) => false,
         }
     }
-    visit(g, t, &mut HashSet::new())
+    visit(g, t, &mut HashSet::new(), &mut HashMap::new())
 }
 
 fn holds(t: &Type, test: fn(&Type) -> bool) -> bool {
@@ -715,6 +729,33 @@ impl<'g, 'a> Fx<'g, 'a> {
                         }
                     }
                 }
+                // A record or variant pattern: each field's binder holds what the value holds,
+                // at the field's declared type.
+                (
+                    Pat::Ctor {
+                        path,
+                        fields: Some((fs, _)),
+                    },
+                    Type::Named(n),
+                ) => {
+                    use yan_core::facts::Body;
+                    let Some(d) = g.decl(&n.path.join(".")) else {
+                        return;
+                    };
+                    let declared = match d.at(&n.args) {
+                        Body::Record(fs) => fs,
+                        Body::Sum(vs) => (vs.into_iter())
+                            .find(|(v, _)| path.last() == Some(v))
+                            .map(|(_, fs)| fs)
+                            .unwrap_or_default(),
+                        Body::Newtype(_) | Body::Capability { .. } => return,
+                    };
+                    for (f, sub) in fs {
+                        if let Some((_, t)) = declared.iter().find(|(d, _)| d == f) {
+                            walk(g, sub, t, None, inputs, out);
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -762,13 +803,16 @@ impl<'g, 'a> Fx<'g, 'a> {
         let (w, r) = match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 let call = self.borrow_srcs(rhs).iter().any(|y| c.contains(y));
-                return self
+                let mut out: Vec<&'a str> = self
                     .view_binds(pat, ty, rhs)
                     .into_iter()
                     .filter(|(_, from)| call || from.iter().any(|y| c.contains(y)))
                     .map(|(name, _)| name)
                     .collect();
+                out.extend(self.ref_store(rhs, c));
+                return out;
             }
+            StmtKind::Rhs(rhs) => return self.ref_store(rhs, c).into_iter().collect(),
             StmtKind::Assign { place, rhs, .. } => (place.root.as_str(), rhs),
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
                 let mut v = self.carries_out(c, &[], true, &then.stmts);
@@ -872,6 +916,25 @@ impl<'g, 'a> Fx<'g, 'a> {
         } else {
             Vec::new()
         }
+    }
+
+    /// The reference a `std.arena.ref.set` of a reference stores, when it carries one of `c`:
+    /// the stored reference then lives in the destination's slot, so the destination carries its
+    /// borrows as an assignment of it would.
+    fn ref_store(&self, r: &'a Rhs, c: &[&'a str]) -> Option<&'a str> {
+        let Rhs::Call(call) = r else { return None };
+        if self.via_var(call)
+            || yan_std::registry::id(&call.path.join("."))
+                != Some(yan_std::registry::id::STD_ARENA_REF_SET)
+            || !matches!(call.targs.as_slice(), [TArg::Type(t)] if holds_view(self.g, t))
+        {
+            return None;
+        }
+        let [Arg::Value(_, dest, _), Arg::Value(_, stored, _)] = call.args.as_slice() else {
+            return None;
+        };
+        let (dest, stored) = (atom_name(dest)?, atom_name(stored)?);
+        c.contains(&stored).then_some(dest)
     }
 
     /// What the body of the join point `jp`, with parameters `ps`, carries from the parameters
@@ -1515,14 +1578,15 @@ impl<'g, 'a> Fx<'g, 'a> {
         // What each view variable borrows: the least solution of its bindings.
         let mut binds = Vec::new();
         for s in &stmts {
+            let at = *s as *const Stmt;
             match &s.kind {
                 StmtKind::Let { pat, ty, rhs, .. } => {
                     for (x, inputs) in self.view_binds(pat, ty, rhs) {
-                        binds.push((x, Some(rhs), inputs));
+                        binds.push((x, Some(rhs), inputs, at));
                     }
                 }
                 StmtKind::Assign { place, rhs, .. } if self.is_view_var(&place.root) => {
-                    binds.push((place.root.as_str(), Some(rhs), Self::value_inputs(rhs)));
+                    binds.push((place.root.as_str(), Some(rhs), Self::value_inputs(rhs), at));
                 }
                 StmtKind::Match {
                     scrutinee: Atom::Name(x, _),
@@ -1530,7 +1594,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 } => {
                     for (p, _) in arms {
                         for n in self.pat_names(p) {
-                            binds.push((n, None, vec![x.as_str()]));
+                            binds.push((n, None, vec![x.as_str()], at));
                         }
                     }
                 }
@@ -1544,6 +1608,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                                     param_name(p),
                                     None,
                                     atom_name(a).into_iter().collect(),
+                                    at,
                                 ));
                             }
                         }
@@ -1552,31 +1617,32 @@ impl<'g, 'a> Fx<'g, 'a> {
                 _ => {}
             }
         }
-        let mut srcs: HashMap<&'a str, BTreeSet<Src<'a>>> = binds
-            .iter()
-            .map(|(x, _, _)| (*x, BTreeSet::new()))
-            .collect();
+        let mut srcs: HashMap<&'a str, BTreeSet<Src<'a>>> =
+            binds.iter().map(|(x, ..)| (*x, BTreeSet::new())).collect();
+        // Where a parameter's own binding is out of sight: under a binder of its name, or after
+        // an assignment of the whole of it earlier in the same block.
+        let mut hidden = HashMap::new();
+        self.hidden_params(b, &HashSet::new(), &HashSet::new(), &mut hidden);
         loop {
             let mut changed = false;
-            for (x, r, inputs) in &binds {
+            for (x, r, inputs, at) in &binds {
+                let src = |y: &str| self.src_at(&srcs, &hidden, *at, y);
                 let new: BTreeSet<_> = match r {
-                    Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) => self
-                        .call_srcs(c)
-                        .into_iter()
-                        .flat_map(|y| self.src_of(&srcs, y))
-                        .collect(),
+                    Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) => {
+                        self.call_srcs(c).into_iter().flat_map(src).collect()
+                    }
                     Some(Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)) if !p.projs.is_empty() => {
                         Self::projected_input(p, &ctors)
                             .into_iter()
-                            .flat_map(|n| self.src_of(&srcs, n))
+                            .flat_map(src)
                             .collect()
                     }
                     Some(Rhs::Ctor(_)) => inputs
                         .iter()
                         .filter(|y| srcs.contains_key(**y) || self.is_view_var(y))
-                        .flat_map(|y| self.src_of(&srcs, y))
+                        .flat_map(|y| src(y))
                         .collect(),
-                    _ => inputs.iter().flat_map(|y| self.src_of(&srcs, y)).collect(),
+                    _ => inputs.iter().flat_map(|y| src(y)).collect(),
                 };
                 let old = srcs.get_mut(x).expect("all carriers initialized");
                 let n = old.len();
@@ -1591,7 +1657,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             let StmtKind::Ret(Atom::Name(x, _)) = &s.kind else {
                 continue;
             };
-            let got = self.src_of(&srcs, x);
+            let got = self.src_at(&srcs, &hidden, *s as *const Stmt, x);
             for src in got {
                 match src {
                     Src::Local(n) => {
@@ -1605,6 +1671,90 @@ impl<'g, 'a> Fx<'g, 'a> {
                     _ => {}
                 }
             }
+        }
+    }
+
+    /// What reading `x` at statement `at` borrows: what [`Fx::src_of`] says, and, for a
+    /// parameter some binding or assignment of a view also names, the parameter itself where its
+    /// own binding is still in sight. The bindings of a name are not told apart, so this keeps
+    /// every source a read there may see.
+    fn src_at(
+        &self,
+        srcs: &HashMap<&'a str, BTreeSet<Src<'a>>>,
+        hidden: &HashMap<*const Stmt, HashSet<&'a str>>,
+        at: *const Stmt,
+        x: &str,
+    ) -> BTreeSet<Src<'a>> {
+        let mut out = self.src_of(srcs, x);
+        if srcs.contains_key(x)
+            && !hidden.get(&at).is_some_and(|h| h.contains(x))
+            && let Some(p) = self.def.params.iter().map(param_name).find(|p| *p == x)
+        {
+            out.insert(Src::Param(p));
+        }
+        out
+    }
+
+    /// For each statement of `b`, the parameters whose own binding it cannot see: `shadow`, the
+    /// names bound around it, and `killed`, the parameters assigned whole by an earlier statement
+    /// of its block or an enclosing one. A join point body may run from a `jump` anywhere its
+    /// name is in scope, so only the names bound around it carry into it.
+    fn hidden_params(
+        &self,
+        b: &'a Block,
+        shadow: &HashSet<&'a str>,
+        killed: &HashSet<&'a str>,
+        out: &mut HashMap<*const Stmt, HashSet<&'a str>>,
+    ) {
+        let params: HashSet<&'a str> = self.def.params.iter().map(param_name).collect();
+        let mut shadow = shadow.clone();
+        let mut killed = killed.clone();
+        for s in &b.stmts {
+            out.insert(s as *const Stmt, shadow.union(&killed).copied().collect());
+            let with = |names: &[&'a str]| -> HashSet<&'a str> {
+                let mut h = shadow.clone();
+                h.extend(names.iter().filter(|n| params.contains(*n)));
+                h
+            };
+            match &s.kind {
+                StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                    self.hidden_params(then, &shadow, &killed, out);
+                    if let Some(e) = els {
+                        self.hidden_params(e, &shadow, &killed, out);
+                    }
+                }
+                StmtKind::Match { arms, .. } => {
+                    for (p, b) in arms {
+                        self.hidden_params(b, &with(&self.pat_names(p)), &killed, out);
+                    }
+                }
+                StmtKind::Loop { body, .. }
+                | StmtKind::Deadline { body, .. }
+                | StmtKind::Unsafe(body) => self.hidden_params(body, &shadow, &killed, out),
+                StmtKind::ComptimeFor { name, body, .. } | StmtKind::With { name, body, .. } => {
+                    self.hidden_params(body, &with(&[name.as_str()]), &killed, out);
+                }
+                StmtKind::Jp {
+                    params: ps, body, ..
+                } => {
+                    let names: Vec<&'a str> = ps.iter().map(param_name).collect();
+                    self.hidden_params(body, &with(&names), &HashSet::new(), out);
+                }
+                StmtKind::Par { blocks, .. } => {
+                    for b in blocks {
+                        self.hidden_params(b, &shadow, &killed, out);
+                    }
+                }
+                StmtKind::Assign { place, .. }
+                    if place.projs.is_empty()
+                        && params.contains(place.root.as_str())
+                        && !shadow.contains(place.root.as_str()) =>
+                {
+                    killed.insert(place.root.as_str());
+                }
+                _ => {}
+            }
+            shadow.extend(self.top_binds(s).into_iter().filter(|n| params.contains(n)));
         }
     }
 
@@ -1957,6 +2107,33 @@ fn eat(sink t: Str) -> Unit {
     }
 
     #[test]
+    fn record_holders_keep_a_loan_through_destructuring() {
+        for extract in [
+            "let w: StrView = h.v",
+            "let Holder { v: w, n: _ }: Holder = h",
+        ] {
+            let pre = "var t: Str = \"hello\"\n    let v: StrView = whole(let t)\n    \
+                let h: Holder = Holder { v: v, n: 1 }";
+            let run = |tail: &str| {
+                codes(&format!(
+                    "record Holder {{ v: StrView, n: i64 }}\n{FNS}\nfn main(cap io: Io) -> Unit {{\n    \
+                     {pre}\n    {extract}\n{tail}    ret ()\n}}\n"
+                ))
+            };
+            let got = run("    t = \"bye\"\n    show(cap io, let w)\n");
+            assert_eq!(
+                got.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>(),
+                ["E402"],
+                "{extract}"
+            );
+            assert!(
+                run("    show(cap io, let w)\n    t = \"bye\"\n").is_empty(),
+                "{extract}"
+            );
+        }
+    }
+
+    #[test]
     fn an_aggregate_return_checks_the_origin_of_its_views() {
         let src = "fn f(let a: Str, let b: Str) -> Tuple(StrView, i64) from a {\n\
              let v: StrView = std.text.view(let SOURCE)\n\
@@ -1980,6 +2157,59 @@ fn eat(sink t: Str) -> Unit {
         assert!(
             codes("fn f(let p: Tuple(StrView, i64)) -> Tuple(StrView, i64) from p {\n ret p\n}\n")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_declaration_reached_along_many_paths_is_followed_once() {
+        // `R40` reaches `R0` along 2^40 paths, none of which holds a view.
+        let mut src = String::from("record R0 { n: i64 }\n");
+        for i in 1..=40 {
+            src.push_str(&format!("record R{i} {{ a: R{p}, b: R{p} }}\n", p = i - 1));
+        }
+        src.push_str("fn f(let r: R40) -> R40 {\n    ret r\n}\n");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(codes(&src)));
+        let got = rx
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the check ends");
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn a_parameter_keeps_its_own_source_where_its_binding_is_in_sight() {
+        let e414 = |src: &str| -> usize {
+            let got = codes(src);
+            assert!(got.iter().all(|(c, _)| c == "E414"), "{got:?}");
+            got.len()
+        };
+        let head = "fn f(inout a: StrView, let b: StrView, let c: bool) -> StrView from b {\n";
+        // A copy of `a` made before `a = b` still views what `a` was given.
+        assert_eq!(
+            e414(&format!(
+                "{head}    let r: StrView = a\n    a = b\n    ret r\n}}\n"
+            )),
+            1
+        );
+        // After `a = b`, `a` views `b`; an assignment in a branch may not have run.
+        assert_eq!(e414(&format!("{head}    a = b\n    ret a\n}}\n")), 0);
+        assert_eq!(
+            e414(&format!(
+                "{head}    if c {{\n        a = b\n    }}\n    ret a\n}}\n"
+            )),
+            1
+        );
+        // An arm's binder of the same name is not the parameter outside the arm, and is inside.
+        let arm = "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
+                   a => {\n            RET\n        }\n    }\n    ret a\n}\n";
+        assert_eq!(e414(&arm.replace("RET", "let u: StrView = a")), 1);
+        assert_eq!(e414(&arm.replace("RET", "ret a")), 1);
+        assert_eq!(
+            e414(
+                "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
+                 a => {\n            ret a\n        }\n    }\n}\n"
+            ),
+            0
         );
     }
 

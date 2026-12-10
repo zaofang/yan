@@ -2105,7 +2105,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         Literal::Float(..) => matches!(d.as_str(), "f64" | "f32" | "dec128"),
                         Literal::Bool(..) => d == "bool",
                         Literal::Unit => d == "Unit",
-                        Literal::Str(..) => d == "Str",
+                        // As `compatible` says: one string literal, a `CStr` where one is declared.
+                        Literal::Str(..) => d == "Str" || d == "CStr",
                         Literal::Char(..) => d == "char",
                     };
                     if !valid {
@@ -3008,6 +3009,47 @@ mod selftest {
     }
 
     #[test]
+    fn a_reference_stored_through_ref_set_cannot_outlive_its_arena() {
+        let src = "fn f(let a: Arena) -> i64 {
+            let z: Ref[i64] = std.arena.alloc[i64](let a, sink 0)
+            let cell: Ref[Ref[i64]] = std.arena.alloc[Ref[i64]](let a, sink z)
+            let c: bool = true
+            if c {
+                let b: Arena = std.arena.Arena()
+                let r: Ref[i64] = std.arena.alloc[i64](let ARENA, sink 1)
+                std.arena.ref.set[Ref[i64]](let cell, sink r)
+            }
+            let x: Ref[i64] = std.arena.ref.get[Ref[i64]](let cell)
+            let n: i64 = std.arena.ref.get[i64](let x)
+            ret n
+        }";
+        let got = codes(&src.replace("ARENA", "b"));
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 8)]
+        );
+        // A reference into the destination's own arena may be stored.
+        assert!(codes(&src.replace("ARENA", "a")).is_empty());
+    }
+
+    #[test]
+    fn an_arena_call_takes_a_string_literal_at_cstr() {
+        let got = codes(
+            "fn f(let a: Arena) -> Unit {
+            let r: Ref[CStr] = std.arena.alloc[CStr](let a, sink \"abc\")
+            let s: CStr = \"abc\"
+            let q: Ref[CStr] = std.arena.alloc[CStr](let a, sink s)
+            let n: Ref[i64] = std.arena.alloc[i64](let a, sink \"abc\")
+            ret ()
+        }",
+        );
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E201", 6)]
+        );
+    }
+
+    #[test]
     fn arena_calls_require_canonical_argument_and_result_types() {
         let got = codes(
             "fn f(let a: Arena, let r: Ref[i64]) -> Unit {
@@ -3177,6 +3219,26 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(
             got.iter()
                 .map(|(code, ..)| code.as_str())
+                .collect::<Vec<_>>(),
+            ["E401"]
+        );
+    }
+
+    #[test]
+    fn a_copy_bound_from_a_tuple_is_no_partial_move() {
+        // A `bool` bound out of an owned tuple is a value: using it twice moves nothing. A
+        // `Str` bound the same way is a part of the tuple, so moving it twice is E401.
+        let src = "fn f(sink p: Tuple(Str, bool)) -> Tuple(bool, bool) {\n    match p {\n\
+                   \x20       (s, n) => {\n            let q: Tuple(bool, bool) = (n, n)\n\
+                   \x20           ret q\n        }\n    }\n}\n";
+        assert_eq!(codes(src), []);
+        let moved = "fn f(sink p: Tuple(Str, bool)) -> Tuple(Str, Str) {\n    match p {\n\
+                   \x20       (s, n) => {\n            let q: Tuple(Str, Str) = (s, s)\n\
+                   \x20           ret q\n        }\n    }\n}\n";
+        assert_eq!(
+            codes(moved)
+                .iter()
+                .map(|d| d.0.as_str())
                 .collect::<Vec<_>>(),
             ["E401"]
         );

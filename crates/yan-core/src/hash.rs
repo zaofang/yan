@@ -7,7 +7,7 @@
 //! SPEC-Q: 3.6 does not say how references outside the module are hashed. Assumed until the
 //! query database hashes std: a path that names no item of the module is kept as written.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::ast::*;
@@ -382,6 +382,7 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
         names: Vec::new(),
         refs: Vec::new(),
         keep_locals: false,
+        units: &HashSet::new(),
     };
     cx.item(&mut it);
     let mut refs = cx.refs;
@@ -404,8 +405,10 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
     }
 }
 
-/// Rename the bindings a closure captures and their uses, respecting inner shadowing.
-pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>) {
+/// Rename the bindings a closure captures and their uses, respecting inner shadowing. `units`
+/// holds the module's variants without fields: a pattern that names one binds nothing, so it
+/// hides no capture.
+pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>, units: &HashSet<Name>) {
     let mut cx = Cx {
         keys: &HashMap::new(),
         module: &[],
@@ -419,6 +422,7 @@ pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>) {
         names: Vec::new(),
         refs: Vec::new(),
         keep_locals: true,
+        units,
     };
     cx.closure(c);
 }
@@ -463,6 +467,9 @@ struct Cx<'a> {
     /// Rename only the bindings in `scopes` and keep every other name as written
     /// ([`rename_captures`]).
     keep_locals: bool,
+    /// The variants without fields, which a pattern names without binding them
+    /// ([`rename_captures`]).
+    units: &'a HashSet<Name>,
 }
 
 impl Cx<'_> {
@@ -857,6 +864,7 @@ impl Cx<'_> {
     fn pat(&mut self, p: &mut Pat) {
         match p {
             Pat::Wild | Pat::Lit(_) | Pat::Range(..) => {}
+            Pat::Bind(n) if self.keep_locals && self.units.contains(n) => {}
             Pat::Bind(n) => self.bind(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
@@ -887,6 +895,7 @@ impl Cx<'_> {
     /// Renames the bindings of a later or-pattern alternative to the numbers already given.
     fn rename_bound(&mut self, p: &mut Pat) {
         match p {
+            Pat::Bind(n) if self.keep_locals && self.units.contains(n) => {}
             Pat::Bind(n) => self.name(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
@@ -1326,6 +1335,50 @@ fn a() -> i64 {
         assert_eq!(
             hashes[0].salted.group.to_hex().as_str(),
             "3061803f5e258418d4628009b99700351ed8c232622fca7b6567af36009fa647"
+        );
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[test]
+    fn a_variant_pattern_does_not_hide_a_renamed_capture() {
+        let src = "module t\nsum S { A, B }\nfn g(let s: S, let A: bool) -> Unit {\n    \
+            let f: Fn() -> i64 = fn [let A let s]() -> i64 {\n        match s {\n            \
+            A => {\n                if A { ret 1 }\n                ret 2\n            }\n            \
+            B => {\n                ret 0\n            }\n        }\n    }\n    ret ()\n}\n";
+        let (m, d) = crate::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let ItemKind::Fn(f) = &m.items[1].kind else {
+            unreachable!("the second item is `g`")
+        };
+        let StmtKind::Let {
+            rhs: Rhs::Closure(c),
+            ..
+        } = &f.body.as_ref().expect("a body").stmts[0].kind
+        else {
+            unreachable!("`g` binds a closure first")
+        };
+        let mut c = c.clone();
+        let names = HashMap::from([("A".to_owned(), "_capture0".to_owned())]);
+        rename_captures(
+            &mut c,
+            names,
+            &HashSet::from(["A".to_owned(), "B".to_owned()]),
+        );
+        let StmtKind::Match { arms, .. } = &c.body.stmts[0].kind else {
+            unreachable!("the closure matches first")
+        };
+        assert_eq!(arms[0].0, Pat::Bind("A".into()));
+        let StmtKind::If { cond, .. } = &arms[0].1.stmts[0].kind else {
+            unreachable!("the arm tests first")
+        };
+        assert!(
+            matches!(cond, Atom::Name(n, _) if n == "_capture0"),
+            "{cond:?}"
         );
     }
 }

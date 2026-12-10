@@ -228,6 +228,11 @@ pub struct Ctors {
 }
 
 impl Ctors {
+    /// The variants without fields: a pattern that names one binds nothing.
+    pub fn units(&self) -> &HashSet<Name> {
+        &self.units
+    }
+
     pub fn is_copy_field(&self, ctor: &str, field: &str) -> bool {
         self.copy.contains(&(ctor.to_owned(), field.to_owned()))
     }
@@ -331,6 +336,10 @@ pub fn view_paths(
                     Some(Type::Tuple(ts)) if ts.len() == ps.len() => Some(&ts[i]),
                     _ => None,
                 };
+                // A name bound to a copy element is a value, as a copy field is above.
+                if matches!(sub, Pat::Bind(_)) && elem.is_some_and(is_copy) {
+                    continue;
+                }
                 at.push(format!("_{i}"));
                 view_paths(sub, ctors, elem, at, out);
                 at.pop();
