@@ -1723,4 +1723,18 @@ def test_timeout():
         // The module keeps its written text: a second check sees no appended function twice.
         assert_eq!(text("m").matches("E201").count(), 1);
     }
+
+    #[test]
+    fn ex_lines_never_verify_the_modules_other_fixes() {
+        // 65 fixable warnings outside `f` pass the item check, which verifies none of them; the
+        // `ex` pass must not verify them either, or it runs past the 64-candidate budget.
+        let mut src = "def f(n: int) -> int:\n    ex f(1) == 1\n    return n\n".to_owned();
+        for k in 0..65 {
+            src += &format!("\ndef g{k}(x: int) -> int:\n    return 1\n");
+        }
+        let s = Server::new(&package("exbudget", &src), true);
+        let r = tool(&s, "check", json!({ "name": "m.f" }));
+        let t = r["content"][0]["text"].as_str().unwrap();
+        assert!(!t.contains("budget") && r["isError"] != true, "{r}");
+    }
 }

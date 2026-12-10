@@ -5,7 +5,7 @@
 //! pre`, which holds when the example's arguments satisfy the precondition. A code fence becomes a
 //! function the same way. Diagnostics in the appended text are moved to the written line.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use yan_db::{Database, Loaded};
@@ -187,29 +187,47 @@ fn written_quote(quote: &str, written: &str) -> String {
 
 /// The written text of an `ex` line from its expression on: the expression's span may cover only
 /// its head, and a quote never holds the `ex` keyword before it.
-fn written(src: &str, span: Span) -> String {
-    let line = src
-        .lines()
-        .nth((span.line as usize).wrapping_sub(1))
+fn written(lines: &[&str], span: Span) -> String {
+    let line = lines
+        .get((span.line as usize).wrapping_sub(1))
+        .copied()
         .unwrap_or("");
     line.get((span.col as usize).saturating_sub(1)..)
         .unwrap_or("")
         .to_owned()
 }
 
-/// `name`, or `name_2`, `name_3` and on, the first that no text of `out` holds, so an appended function never shares
-/// a name with a written or appended one.
-fn fresh(out: &str, name: String) -> String {
-    (1..)
-        .map(|n| {
-            if n == 1 {
-                name.clone()
-            } else {
-                format!("{name}_{n}")
-            }
-        })
-        .find(|n| !out.contains(n.as_str()))
-        .unwrap_or(name)
+/// The names an appended function may not take: every identifier of the written text and each
+/// name already appended, read once so a module of many `ex` lines is not rescanned per line.
+struct Taken(HashSet<String>);
+
+impl Taken {
+    fn of(src: &str) -> Taken {
+        let ident = |c: char| c.is_alphanumeric() || c == '_';
+        Taken(
+            src.split(|c| !ident(c))
+                .filter(|w| !w.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+
+    /// `name`, or `name_2`, `name_3` and on, the first not taken, so an appended function never
+    /// shares a name with a written or appended one.
+    fn fresh(&mut self, name: String) -> String {
+        let name = (1..)
+            .map(|n| {
+                if n == 1 {
+                    name.clone()
+                } else {
+                    format!("{name}_{n}")
+                }
+            })
+            .find(|n| !self.0.contains(n))
+            .unwrap_or(name);
+        self.0.insert(name.clone());
+        name
+    }
 }
 
 /// `src` with every `ex` line appended as a function, and the appended functions. `pre` adds
@@ -222,6 +240,8 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
         return (src.to_owned(), Vec::new());
     };
     let text = |e: &yan_yag::ast::Expr| yan_yag::print_expr(e, 0);
+    let lines: Vec<&str> = src.lines().collect();
+    let mut taken = Taken::of(src);
     let mut out = src.trim_end().to_owned();
     out.push('\n');
     let mut next = out.lines().count() as u32 + 1;
@@ -233,13 +253,10 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
                     e: &yan_yag::ast::Expr,
                     body: String,
                     panics: Option<Expect>| {
-        let name = fresh(
-            out,
-            match kind {
-                Kind::Holds => format!("ex_of_{f}_{k}"),
-                Kind::Pre | Kind::Fence => format!("pre_of_{f}_{k}"),
-            },
-        );
+        let name = taken.fresh(match kind {
+            Kind::Holds => format!("ex_of_{f}_{k}"),
+            Kind::Pre | Kind::Fence => format!("pre_of_{f}_{k}"),
+        });
         let item = format!("\ndef {name}():\n{body}");
         let first = next + 1;
         next += item.lines().count() as u32;
@@ -251,7 +268,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             name,
             span: e.span,
             text: yan_yag::print_expr(e, 0),
-            written: written(src, e.span),
+            written: written(&lines, e.span),
             panics,
             first,
             last: next - 1,
@@ -321,6 +338,8 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
     if d.iter().any(|d| d.severity == Severity::Error) {
         return (src.to_owned(), Vec::new());
     }
+    let lines: Vec<&str> = src.lines().collect();
+    let mut taken = Taken::of(src);
     let mut out = src.trim_end().to_owned();
     out.push('\n');
     let mut next = out.lines().count() as u32 + 1;
@@ -333,7 +352,7 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
         let exs = contracts.iter().filter(|c| c.kind == ContractKind::Ex);
         for (k, c) in exs.enumerate() {
             let k = k + 1;
-            let name = fresh(&out, format!("ex_of_{}_{k}", f.sig.name));
+            let name = taken.fresh(format!("ex_of_{}_{k}", f.sig.name));
             let e = yan_yn::print_expr(&c.expr);
             let body = match &c.panics {
                 Some(_) => format!("  let _ = {e}\n"),
@@ -350,7 +369,7 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
                 name,
                 span: c.expr.span,
                 text: e,
-                written: written(src, c.expr.span),
+                written: written(&lines, c.expr.span),
                 panics: c.panics.as_ref().map(Expect::of),
                 first,
                 last: next - 1,
@@ -1098,14 +1117,35 @@ pub fn ex_errors(db: &mut Database, path: &Path, src: &str) -> Result<Vec<Diagno
     if exs.is_empty() {
         return Ok(Vec::new());
     }
-    let f = db.file(path, &text);
-    let found = match yan_db::load(db, f) {
-        Ok(Loaded::Ready(..)) => crate::diagnostics(db, f),
-        Ok(Loaded::Stopped(d)) => Ok(d.clone()),
-        Err(msg) => Err(msg.clone()),
+    // The written text goes back even when the check unwinds, so the open buffer never keeps
+    // the appended functions.
+    struct Restore<'a> {
+        db: &'a mut Database,
+        path: &'a Path,
+        src: &'a str,
+    }
+    impl Drop for Restore<'_> {
+        fn drop(&mut self) {
+            self.db.file(self.path, self.src);
+        }
+    }
+    let r = Restore { db, path, src };
+    let f = r.db.file(path, &text);
+    let db = &*r.db;
+    // Only the appended functions' errors are kept, and only their fixes are verified, so the
+    // written text's other fixes never spend the verification budget twice (R292).
+    let ours = |d: &Diagnostic| {
+        d.severity == Severity::Error
+            && d.code.starts_with('E')
+            && exs.iter().any(|x| x.covers(&file, d))
     };
-    db.file(path, src);
-    Ok(errors(&file, found?, &exs))
+    let found = match yan_db::load(db, f) {
+        Ok(Loaded::Ready(..)) => crate::diagnostics_where(db, f, ours)?,
+        Ok(Loaded::Stopped(d)) => d.clone(),
+        Err(msg) => return Err(msg.clone()),
+    };
+    drop(r);
+    Ok(errors(&file, found, &exs))
 }
 
 /// Diagnostics of the augmented text, named `file`, as the written text reports them: errors in
