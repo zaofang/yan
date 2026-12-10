@@ -1244,8 +1244,31 @@ fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn yan_rt_list_at(l: *mut List, i: i64) -> *mut u64 {
+    if crate::pool::arms_ran() {
+        // SAFETY: the caller's contract.
+        return unsafe { list_at_tracked(l, i) };
+    }
+    // SAFETY: the caller's contract.
+    unsafe { list_at(l, i) }
+}
+
+/// `yan_rt_list_at` on a thread that may be running an arm. Kept apart so the common path makes
+/// no call and saves no registers (#3262).
+///
+/// # Safety
+/// `l` is a `List` block.
+#[inline(never)]
+unsafe fn list_at_tracked(l: *mut List, i: i64) -> *mut u64 {
     // SAFETY: the caller supplies a live list; its slots may retain new blocks.
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
+    // SAFETY: the caller's contract.
+    unsafe { list_at(l, i) }
+}
+
+/// # Safety
+/// `l` is a `List` block.
+#[inline(always)]
+unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let (w, len) = (l.words, l.data.len());

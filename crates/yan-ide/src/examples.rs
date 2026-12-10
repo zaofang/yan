@@ -230,6 +230,26 @@ impl Taken {
     }
 }
 
+/// The column map of an appended `ex` line whose expression, printed as `text`, starts at column
+/// `col` of body line `line` of the function whose header is line `first`, when the written line
+/// spells the expression the same way; otherwise none, and its diagnostics go to the expression's
+/// start without their fixes and labels (R210).
+fn copy_of(
+    text: &str,
+    written: &str,
+    span: Span,
+    first: u32,
+    (line, col): (u32, u32),
+) -> Option<Segment> {
+    (written.trim_end() == text).then(|| Segment {
+        at: first + 1 + line,
+        len: 1,
+        line: span.line,
+        shift: i64::from(span.col) - i64::from(col),
+        translated: false,
+    })
+}
+
 /// `src` with every `ex` line appended as a function, and the appended functions. `pre` adds
 /// the precondition checks. A module that does not parse comes back unchanged.
 pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
@@ -252,7 +272,8 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
                     k,
                     e: &yan_yag::ast::Expr,
                     body: String,
-                    panics: Option<Expect>| {
+                    panics: Option<Expect>,
+                    at: Option<(u32, u32)>| {
         let name = taken.fresh(match kind {
             Kind::Holds => format!("ex_of_{f}_{k}"),
             Kind::Pre | Kind::Fence => format!("pre_of_{f}_{k}"),
@@ -261,18 +282,23 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
         let first = next + 1;
         next += item.lines().count() as u32;
         out.push_str(&item);
+        let text = yan_yag::print_expr(e, 0);
+        let written = written(&lines, e.span);
         found.push(Example {
             kind,
             func: f.to_owned(),
             k,
             name,
             span: e.span,
-            text: yan_yag::print_expr(e, 0),
-            written: written(&lines, e.span),
+            copied: at
+                .into_iter()
+                .filter_map(|a| copy_of(&text, &written, e.span, first, a))
+                .collect(),
+            text,
+            written,
             panics,
             first,
             last: next - 1,
-            copied: Vec::new(),
             page: false,
         });
     };
@@ -303,13 +329,11 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             }
             // An example that expects a panic evaluates its expression and drops the value; the
             // verdict comes from how the run ended (RFC 0128 D1, D3).
-            if panics.is_some() {
-                held.push_str(&format!("{indent}_ = {}\n", text(e)));
-            } else {
-                held.push_str(&format!("{indent}assert {}\n", text(e)));
-            }
+            let lead = if panics.is_some() { "_ = " } else { "assert " };
+            held.push_str(&format!("{indent}{lead}{}\n", text(e)));
+            let at = (with.len() as u32, (indent.len() + lead.len()) as u32 + 1);
             let expect = panics.as_ref().map(Expect::of);
-            push(&mut out, Kind::Holds, &f.name, k, e, held, expect);
+            push(&mut out, Kind::Holds, &f.name, k, e, held, expect, Some(at));
             // Its arguments break `pre` on purpose when it expects a `contract` panic, so E619
             // does not check them.
             if pre
@@ -322,7 +346,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
                     .map(|(n, v)| format!("    {n} = {v}\n"))
                     .collect();
                 body.push_str(&format!("    assert {}\n", pres.join(" and ")));
-                push(&mut out, Kind::Pre, &f.name, k, e, body, None);
+                push(&mut out, Kind::Pre, &f.name, k, e, body, None, None);
             }
         }
     }
@@ -354,14 +378,20 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
             let k = k + 1;
             let name = taken.fresh(format!("ex_of_{}_{k}", f.sig.name));
             let e = yan_yn::print_expr(&c.expr);
-            let body = match &c.panics {
-                Some(_) => format!("  let _ = {e}\n"),
-                None => format!("  assert {e}\n"),
+            let lead = if c.panics.is_some() {
+                "  let _ = "
+            } else {
+                "  assert "
             };
-            let item = format!("\n{name}() =\n{body}");
+            let item = format!("\n{name}() =\n{lead}{e}\n");
             let first = next + 1;
             next += item.lines().count() as u32;
             out.push_str(&item);
+            let written = written(&lines, c.expr.span);
+            let at = (0, lead.len() as u32 + 1);
+            let copied = copy_of(&e, &written, c.expr.span, first, at)
+                .into_iter()
+                .collect();
             found.push(Example {
                 kind: Kind::Holds,
                 func: f.sig.name.clone(),
@@ -369,11 +399,11 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
                 name,
                 span: c.expr.span,
                 text: e,
-                written: written(&lines, c.expr.span),
+                written,
                 panics: c.panics.as_ref().map(Expect::of),
                 first,
                 last: next - 1,
-                copied: Vec::new(),
+                copied,
                 page: false,
             });
         }
@@ -1166,7 +1196,12 @@ pub fn remap(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagn
                 Kind::Pre => "common.ex_pre",
                 Kind::Fence => "common.doc_fence",
             };
-            d.span = x.place(d.span).unwrap_or(x.span);
+            // An `ex` error stays at the expression's start, where conformance pins it; only its
+            // labels and fixes move to the written tokens.
+            d.span = match x.kind {
+                Kind::Fence => x.place(d.span).unwrap_or(x.span),
+                Kind::Holds | Kind::Pre => x.span,
+            };
             if matches!(x.kind, Kind::Holds) {
                 d.quote = written_quote(&d.quote, &x.written);
             }

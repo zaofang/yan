@@ -1984,6 +1984,45 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
 }
 
 #[test]
+fn a_holder_of_a_closure_from_a_view_borrows_its_sources() {
+    // #3265: a list, tuple, optional or record that holds a closure returned `from` a view
+    // carries the closure's sources (4.5, R1416), so changing the source while it is live is
+    // E402, also through an alias of the closure type; one that holds a closure capturing
+    // nothing borrowed is not, and keeps no temporary when the closure is a call's result. A
+    // field lends at its own type: an empty list of views lends nothing (#3275).
+    let fns = "type F = Callable[[int], int]\n\n\
+               class Holder:\n    f: Callable[[int], int]\n\n\
+               class Aliased:\n    f: F\n\n\
+               type Vs = List[View[int]]\n\n\
+               class Many:\n    vs: Vs\n\n\
+               def adder(s: View[int]) -> Callable[[int], int] from s:\n    return lambda i: s[i] + 1\n\n\
+               def plain() -> Callable[[int], int]:\n    return lambda i: i + 1\n\n";
+    let main = "pub def main() uses io:\n    xs = [1, 2, 3]\n";
+    for body in [
+        "    fs: list[Callable[[int], int]] = []\n    fs.append(adder(xs))\n    xs.clear()\n\
+         \x20   print(f\"{fs[0](1)}\")\n",
+        "    p = (adder(xs), 1)\n    xs.clear()\n    g = p[0]\n    print(f\"{g(1)}\")\n",
+        "    o: Callable[[int], int] | None = adder(xs)\n    xs.clear()\n    if o is not None:\n\
+         \x20       print(f\"{o(1)}\")\n",
+        "    h = Holder(f=adder(xs))\n    xs.clear()\n    g = h.f\n    print(f\"{g(1)}\")\n",
+        "    h = Aliased(f=adder(xs))\n    xs.clear()\n    g = h.f\n    print(f\"{g(1)}\")\n",
+        "    m = Many(vs=[xs])\n    xs.clear()\n    print(f\"{len(m.vs)}\")\n",
+    ] {
+        assert_eq!(
+            view_codes(&format!("{fns}{main}{body}")),
+            ["E402"],
+            "{body}"
+        );
+    }
+    let ok = "    fs: list[Callable[[int], int]] = []\n    fs.append(lambda i: i + 1)\n\
+              \x20   xs.clear()\n    h = Holder(f=adder(xs))\n    g = h.f\n    print(f\"{fs[0](1)} {g(0)}\")\n\
+              \x20   p = Holder(f=plain())\n    q = p.f\n    print(f\"{q(1)}\")\n\
+              \x20   m = Many(vs=[])\n    print(f\"{len(m.vs)}\")\n";
+    let src = format!("{fns}{main}{ok}");
+    assert!(view_codes(&src).is_empty(), "{:?}", view_codes(&src));
+}
+
+#[test]
 fn overlapping_views_in_one_statement_are_e402() {
     // #3079: two views of one statement over one source, one lent for writing, whatever form
     // holds them: a tuple, a call's result and its source, a constructor (4.3, 4.5).

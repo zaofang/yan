@@ -923,9 +923,11 @@ pub(crate) fn fetch_git(
     digest: &str,
 ) -> Result<PathBuf, Box<Diagnostic>> {
     let kept = store.join("archives").join(format!("{digest}.zip"));
-    let bytes = match std::fs::read(&kept) {
-        Ok(b) => b,
-        Err(_) => {
+    // The kept copy is read like any store entry: a copy that is present but refused or
+    // unreadable is E020, never replaced by a fresh fetch (RFC 0173 D6, R1420).
+    let bytes = match crate::store::find(std::slice::from_ref(&store.to_owned()), digest)? {
+        Some((_, b)) => b,
+        None => {
             let git = |dir: &Path, args: &[&str]| {
                 let out = std::process::Command::new("git")
                     .args(args)
@@ -972,6 +974,13 @@ pub(crate) fn fetch_git(
             git(&tmp, &["fetch", "--quiet", "--depth", "1", url, commit])?;
             let bytes = git(&tmp, &["archive", "--format=zip", commit])?;
             std::fs::remove_dir_all(&tmp).map_err(io)?;
+            // Bounded like a registry archive, so the kept copy can be read back.
+            if bytes.len() as u64 > crate::store::ARCHIVE_BYTES {
+                return Err(io(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("archive exceeds {} bytes", crate::store::ARCHIVE_BYTES),
+                )));
+            }
             bytes
         }
     };
@@ -1231,15 +1240,23 @@ fn lock_write_error(e: std::io::Error) -> Box<Diagnostic> {
 pub(crate) fn project_write_guard(root: &Path) -> Result<std::fs::File, Box<Diagnostic>> {
     let file = yan_rt::beneath::open_artifact(root, Path::new(".yan/dependency-write.lock"), true)
         .map_err(lock_write_error)?;
-    file.try_lock().map_err(|e| {
-        lock_write_error(match e {
-            std::fs::TryLockError::WouldBlock => {
-                std::io::Error::other("another dependency command is writing this project")
+    // A process forked by another thread holds a copy of a just-released lock until it execs, so a
+    // short contention is retried before it is reported as another writer.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            std::fs::TryLockError::Error(e) => e,
-        })
-    })?;
-    Ok(file)
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(lock_write_error(std::io::Error::other(
+                    "another dependency command is writing this project",
+                )));
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(lock_write_error(e)),
+        }
+    }
 }
 
 /// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed. A
@@ -1402,6 +1419,20 @@ pub(crate) fn install_lock(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A kept override archive that is present but refused is E020 before any fetch, never
+    /// replaced by a fresh `git archive` (RFC 0173 D6, R1420).
+    #[test]
+    fn a_refused_kept_override_archive_is_e020_without_a_fetch() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join(".yan/store");
+        let digest = "1".repeat(64);
+        std::fs::create_dir_all(store.join("archives").join(format!("{digest}.zip"))).unwrap();
+        let url = dir.path().join("no-such-repo").display().to_string();
+        let err = fetch_git(&store, "k", &url, &"2".repeat(40), &digest).unwrap_err();
+        assert_eq!(err.code, "E020", "{}", err.message);
+        assert!(!store.join(format!("git-{digest}")).exists());
+    }
 
     #[test]
     fn failed_lock_publication_preserves_the_existing_lock() {
