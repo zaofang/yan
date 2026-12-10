@@ -2591,3 +2591,14 @@ fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
     yan_interp::run(&m, &mut out).expect("runs");
     assert_eq!(String::from_utf8(out).unwrap(), "pz nz other 1\n");
 }
+
+#[test]
+fn a_call_argument_diagnostic_spans_the_whole_argument() {
+    let src = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f() -> int:\n    xs = [1, 2, 3, 4]\n    return both(&xs[0:2], &xs[1:3])\n";
+    let (_, d) = lower(src);
+    let e402: Vec<_> = d.iter().filter(|d| d.code == "E402").collect();
+    assert_eq!(e402.len(), 1, "{d:?}");
+    let s = e402[0].span;
+    assert_eq!((s.line, s.col, s.end_line, s.end_col), (6, 27, 6, 35));
+}
