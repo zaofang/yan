@@ -1,5 +1,5 @@
 # spec: 4.5
-# rows: R1414
+# rows: R1415
 # note: a class with a view field is second-class: one built from a view of a local cannot be returned
 # expect: E414 at 12:12
 

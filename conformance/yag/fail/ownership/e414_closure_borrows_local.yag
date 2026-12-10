@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: R1415
+# rows: R1416
 # note: a closure that holds a view of a local, made by a `from` call or bound to a name first, cannot be returned
 # expect: E414 at 12:12
 # expect: E414 at 18:12

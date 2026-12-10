@@ -1,5 +1,5 @@
 # spec: 4.5
-# rows: R1414
+# rows: R1415
 # note: a class built from views of two sources borrows both while it is used, even where only one field is read
 # expect: E402 at 17:5
 

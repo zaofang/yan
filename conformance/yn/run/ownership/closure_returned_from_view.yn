@@ -1,5 +1,5 @@
 -- spec: 4.5, 4.6
--- rows: R1415
+-- rows: R1416
 -- note: a closure that captures a view of a `from` parameter is returned `from` it; the caller may change the source once the closure is no longer used
 -- stdout:
 -- 3

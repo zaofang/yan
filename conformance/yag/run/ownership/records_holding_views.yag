@@ -1,5 +1,5 @@
 # spec: 4.5
-# rows: R1414
+# rows: R1415
 # note: a class or sum with a view field is second-class without a marker; a function returns one, an optional one or a list of them `from` its sources, and one built from two views borrows both
 # stdout:
 # [1, 2] 1

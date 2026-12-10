@@ -4,7 +4,7 @@
 - Research: [S5, stored borrows](../docs/research/2026-12-01-stored-borrows.md) (#2439), bench
   `bench/s5/` at main 17d8a76, 2026-12-01; the probes in this RFC's PR at main 76763eb,
   2026-12-10
-- Rows: R1414, R1415
+- Rows: R1415, R1416
 
 ## Summary
 
@@ -14,10 +14,10 @@ closure to capture a view. The S5 study recommended keeping views second-class, 
 or origin parameters, and specifying the narrow form that sentence implies: a declared record, sum
 or closure that holds a view is second-class, its sources are the union of its parts', and it is
 returned `from` them (#2445). Records, sums and generic containers that hold views already check
-and run on the interpreter and Cranelift at main 76763eb; this RFC writes their rule down (R1414). Closures
+and run on the interpreter and Cranelift at main 76763eb; this RFC writes their rule down (R1415). Closures
 did not: a closure that captured a view of a `from` parameter was E406 even when returned `from`
 it, and a closure that held a view of a local, bound to a name first, could be returned and crashed
-native code. R1415 allows the first and rejects the second.
+native code. R1416 allows the first and rejects the second.
 
 ## Prior art
 
@@ -44,7 +44,7 @@ the field types already say it, the archived v0.3 text did the same (`spec/archi
 and a marker would be one more fact to keep in step with the fields (practice 12).
 
 - Decision: inferred from the fields, under standing acceptance (#2437), 2026-12-10.
-- Row: R1414
+- Row: R1415
 
 ### D2: one source set per value, fixed at construction
 
@@ -53,7 +53,7 @@ construction. A field read, a `match` binding and a copy borrow the same sources
 value source set #2444 introduced and the place sets of Carbon P8118.
 
 - Decision: as proposed, under standing acceptance, 2026-12-10.
-- Row: R1414
+- Row: R1415
 
 ### D3: returned `from` its sources
 
@@ -62,7 +62,7 @@ A function returns such a value only `from` the parameters its views borrow, as 
 is E414.
 
 - Decision: as proposed, under standing acceptance, 2026-12-10.
-- Row: R1414
+- Row: R1415
 
 ### D4: generic containers are second-class at the arguments that hold a view
 
@@ -71,7 +71,7 @@ is E414.
 Swift's conditional `Escapable`.
 
 - Decision: as proposed, under standing acceptance, 2026-12-10.
-- Row: R1414
+- Row: R1415
 
 ### D5: a closure may be returned `from` the views it captures
 
@@ -91,7 +91,7 @@ borrow, which closes a native use-after-free found while probing: `f = lambda i:
 Cranelift.
 
 - Decision: allowed under `from`, under standing acceptance, 2026-12-10.
-- Row: R1415
+- Row: R1416
 
 ### D6: sources are not tracked per field
 
@@ -100,12 +100,12 @@ read. Per-field tracking would need field-indexed source sets in every pass that
 the formal model; Swift resolves the same case the same way (all dependencies apply).
 
 - Decision: not tracked per field, under standing acceptance, 2026-12-10.
-- Row: R1414
+- Row: R1415
 
 ## Spec changes
 
-- 4.5: a bullet for R1414 (D1 to D4, D6).
-- 4.6: the escaping-closure bullet names the R1415 exception, and a bullet for R1415 (D5).
+- 4.5: a bullet for R1415 (D1 to D4, D6).
+- 4.6: the escaping-closure bullet names the R1416 exception, and a bullet for R1416 (D5).
 
 ## Not in this RFC
 

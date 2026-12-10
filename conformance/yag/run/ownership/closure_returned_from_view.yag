@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: R1415
+# rows: R1416
 # note: a closure that captures views of `from` parameters, directly, through a slice or through a class field, is returned `from` them; one that captures an owned list is returned as before
 # stdout:
 # 3 30 12 4

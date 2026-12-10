@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: R1415
+# rows: R1416
 # note: a returned closure that borrows a parameter the `from` clause does not name is E414
 # expect: E414 at 10:12
 
