@@ -1818,7 +1818,6 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[cfg(unix)]
     #[test]
     fn test_discovery_skips_nested_and_top_level_aliases() {
         let dir = tempfile::tempdir().unwrap();
@@ -1854,6 +1853,7 @@ mod tests {
         assert!(super::read_examples(root, &seed, &mut left).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn fixtures_refuse_symlinks_at_each_level() {
         use std::fs;

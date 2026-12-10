@@ -35,6 +35,13 @@ fn s(x: String) -> Value {
     Str(x.into())
 }
 
+/// Checks a new text of `count` pieces of `width` bytes against `remaining`: the `String` built
+/// and its copy into `Rc<str>` (with the `Rc` header) are both live at the peak.
+pub(crate) fn text_allocation(count: usize, width: usize, remaining: usize) -> R<usize> {
+    let header = 2 * mem::size_of::<usize>();
+    crate::allocation(count, width, remaining.saturating_sub(header) / 2)
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_FMT_SHOW, |a| { [v] => s(show(v, false)) }),
     f!(STD_FMT_SHOW_FIXED, |a| { [Float(x), Int(p)] => s(yan_rt::fmt::float_fixed(*x, count(*p)?)) }),
@@ -48,10 +55,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Cap(|it, a| match a {
             [Str(x), Int(n)] => {
                 let n = count(*n)?;
-                // String::repeat and conversion to Rc<str> both hold a copy at the peak.
-                let header = 2 * mem::size_of::<usize>();
-                let left = it.remaining_heap().saturating_sub(header) / 2;
-                crate::allocation(x.len(), n, left)?;
+                text_allocation(x.len(), n, it.remaining_heap())?;
                 Ok(s(x.repeat(n)))
             }
             _ => bad_args(STD_TEXT_REPEAT),

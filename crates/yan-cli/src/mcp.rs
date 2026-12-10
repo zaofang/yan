@@ -16,6 +16,7 @@ use yan_interp::{Limits, Stop};
 
 use crate::examples::{self, Kind};
 use crate::patch::{self, Ops};
+use crate::w806::{self, Status};
 use crate::{test, trust};
 
 pub(crate) const PROTOCOL: &str = "2026-07-28";
@@ -210,24 +211,46 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             };
             let given = server.call_budget();
             let left = RefCell::new(given);
-            // In the spec gate W806 is an error (21.1, R675).
-            let diagnose = |p: &Path, src: &str| {
-                let mut db = db.borrow_mut();
-                let f = db.file(p, src);
-                let diags = yan_ide::diagnostics(&*db, f)?;
+            // In the spec gate W806 is an error (21.1, R675). The patched module's warnings are
+            // confirmed first, so a redundant one is dropped before the baseline spends any
+            // budget; a baseline W806 counts as already there only when its rerun confirmed
+            // it, never when it could not be rerun.
+            let gate = |p: &Path, before: &str, after: &str| {
+                let file = p.display().to_string();
+                let raw = |src: &str| {
+                    let mut db = db.borrow_mut();
+                    let f = db.file(p, src);
+                    yan_ide::diagnostics(&*db, f)
+                };
                 let mut left = left.borrow_mut();
-                let mut diags = crate::w806::confirm(
-                    &p.display().to_string(),
-                    src,
-                    diags,
-                    server.trusted.then_some(&mut *left),
-                );
-                for d in diags.iter_mut().filter(|d| d.code == "W806") {
-                    d.severity = Severity::Error;
+                let mut budget = server.trusted.then_some(&mut *left);
+                let mut now = Vec::new();
+                for mut d in raw(after)? {
+                    if w806::status(&file, after, &d, budget.as_deref_mut()) == Status::Redundant {
+                        continue;
+                    }
+                    if d.code == "W806" {
+                        d.severity = Severity::Error;
+                    }
+                    now.push(d);
                 }
-                Ok(diags)
+                let mut was = Vec::new();
+                let mut proven: Vec<String> = Vec::new();
+                for w in raw(before)? {
+                    if w.code != "W806" {
+                        was.push(w);
+                    } else if !proven.contains(&w.item)
+                        && now.iter().any(|d| d.code == "W806" && d.item == w.item)
+                        && w806::status(&file, before, &w, budget.as_deref_mut())
+                            == Status::Confirmed
+                    {
+                        proven.push(w.item.clone());
+                        was.push(w);
+                    }
+                }
+                Ok(patch::introduced(&was, now))
             };
-            let plan = patch::plan(root, ops, true, &diagnose);
+            let plan = patch::plan(root, ops, Some(&gate));
             server.settle(given, left.into_inner());
             match plan? {
                 Err(diags) => Ok(diagnostics(diags, max_tokens(args))),
@@ -1004,6 +1027,46 @@ mod tests {
         trusted.left.borrow_mut().steps = 1;
         denied(&trusted);
         assert_eq!(trusted.left.borrow().steps, 0);
+    }
+
+    const SPECIAL: &str = "def f(n: int) -> int:\n    ex f(7) == 42\n    if n == 7:\n        return 42\n    return n * 6\n";
+
+    #[test]
+    fn an_unconfirmed_baseline_w806_is_no_evidence_for_a_changed_function() {
+        let dir = package("w806-unconfirmed", SPECIAL);
+        let body = SPECIAL.replace("return n * 6", "return n");
+        let r = tool(
+            &Server::new(&dir, false),
+            "check_patch",
+            json!({"module": "m", "patch": body}),
+        );
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("P003") && text.contains("W806"), "{text}");
+    }
+
+    #[test]
+    fn an_unchanged_redundant_w806_does_not_depend_on_diagnosis_order() {
+        let looped = "    t = 0\n    for i in range(6):\n        t = t + n\n    return t\n";
+        let src = format!(
+            "{}\ndef g(n: int) -> int:\n    return n\n",
+            SPECIAL.replace("    return n * 6\n", looped)
+        );
+        let dir = package("w806-order", &src);
+        // The steps of one confirmation of f's redundant branch.
+        let mut db = Database::new(false, false);
+        let f = db.file(&dir.join("m.yag"), &src);
+        let diags = yan_ide::diagnostics(&db, f).unwrap();
+        assert!(diags.iter().any(|d| d.code == "W806"), "{diags:?}");
+        let mut budget = PER_CALL;
+        assert!(w806::confirm("m.yag", &src, diags, Some(&mut budget)).is_empty());
+        let one = PER_CALL.steps - budget.steps;
+        assert!(one > 1, "{one}");
+        // Enough for one confirmation and not two.
+        let s = Server::new(&dir, true);
+        s.left.borrow_mut().steps = one + one / 2;
+        let body = "def g(n: int) -> int:\n    return n + 1\n";
+        let r = tool(&s, "check_patch", json!({"module": "m", "patch": body}));
+        assert_eq!(r["structuredContent"]["ok"], true, "{r}");
     }
 
     #[test]

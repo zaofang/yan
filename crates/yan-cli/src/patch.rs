@@ -12,6 +12,18 @@ pub type Refusal = Vec<Diagnostic>;
 /// A source checker: the diagnostics of `src` as the module at `path`.
 pub type Diagnose<'a> = &'a dyn Fn(&Path, &str) -> Result<Vec<Diagnostic>, String>;
 
+/// A patch gate: given the module's path and its text before and after the patch, the errors
+/// the patch introduces (P003).
+pub type Gate<'a> = &'a dyn Fn(&Path, &str, &str) -> Result<Vec<Diagnostic>, String>;
+
+/// The errors of `now` whose code and item no diagnostic of `was` has.
+pub fn introduced(was: &[Diagnostic], now: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    now.into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .filter(|d| !was.iter().any(|w| w.code == d.code && w.item == d.item))
+        .collect()
+}
+
 /// A patch that applies: the module, its text before and after, and each touched item's new
 /// hash (none when it was deleted).
 pub struct Applied {
@@ -42,7 +54,11 @@ pub fn apply_file(
         };
         Ops::Plain(target, text)
     };
-    let r = plan(dir, ops, check, diagnose)?;
+    let gate = |p: &Path, before: &str, after: &str| {
+        let was = diagnose(p, before)?;
+        Ok(introduced(&was, diagnose(p, after)?))
+    };
+    let r = plan(dir, ops, check.then_some(&gate as Gate))?;
     if let Ok(a) = &r {
         commit(dir, a)?;
     }
@@ -86,6 +102,7 @@ pub(crate) fn module_create_path(dir: &Path, module: &str) -> Result<PathBuf, St
 pub(crate) fn write_agent_module(root: &Path, path: &Path, text: &str) -> Result<(), String> {
     use std::io::Write;
 
+    fits(path, text)?;
     yan_rt::beneath::open_output(root, relative(root, path)?, false, false)
         .and_then(|mut file| file.write_all(text.as_bytes()))
         .map_err(|e| format!("{}: {e}", path.display()))
@@ -101,6 +118,17 @@ fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
 }
 
 pub(crate) const MODULE_BYTES: u64 = 4 << 20;
+
+/// A module written for an agent must stay within the limit it is read back under.
+fn fits(path: &Path, text: &str) -> Result<(), String> {
+    if text.len() as u64 > MODULE_BYTES {
+        return Err(format!(
+            "{}: file exceeds {MODULE_BYTES} bytes",
+            path.display()
+        ));
+    }
+    Ok(())
+}
 
 pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String, String> {
     let raw = yan_rt::beneath::read_regular(root, relative(root, path)?, limit)
@@ -121,13 +149,9 @@ pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))
 }
 
-/// Checks `ops` against the module under `dir` without writing anything.
-pub fn plan(
-    dir: &Path,
-    ops: Ops,
-    check: bool,
-    diagnose: Diagnose,
-) -> Result<Result<Applied, Refusal>, String> {
+/// Checks `ops` against the module under `dir` without writing anything; with a `gate`, a
+/// patch that introduces errors is refused.
+pub fn plan(dir: &Path, ops: Ops, gate: Option<Gate>) -> Result<Result<Applied, Refusal>, String> {
     let target = match &ops {
         Ops::Json(v) => module_name_path(
             dir,
@@ -283,13 +307,9 @@ pub fn plan(
         }
     }
     let after = yan_yag::print(&Module { items, ..m });
-    if check {
-        let was = diagnose(&target, &before)?;
-        let introduced: Vec<Diagnostic> = diagnose(&target, &after)?
-            .into_iter()
-            .filter(|d| d.severity == Severity::Error)
-            .filter(|d| !was.iter().any(|w| w.code == d.code && w.item == d.item))
-            .collect();
+    fits(&target, &after)?;
+    if let Some(gate) = gate {
+        let introduced = gate(&target, &before, &after)?;
         if !introduced.is_empty() {
             let mut out = vec![Diagnostic::error(
                 "P003",
@@ -694,12 +714,25 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("yan-patch-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), before).unwrap();
-        let none = |_: &Path, _: &str| Ok(Vec::new());
         let ops = Ops::Plain(dir.join("m.yag"), patch.to_owned());
-        match plan(&dir, ops, false, &none).unwrap() {
+        match plan(&dir, ops, None).unwrap() {
             Ok(_) => None,
             Err(d) => Some(d[0].message.clone()),
         }
+    }
+
+    #[test]
+    fn a_patch_may_not_grow_a_module_past_the_read_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("m.yag"), "def f() -> int:\n    return 1\n").unwrap();
+        let big = "x".repeat(MODULE_BYTES as usize + 1);
+        let item = format!("def g() -> str:\n    return \"{big}\"\n");
+        let ops = Ops::Plain(tmp.path().join("m.yag"), item);
+        let err = plan(tmp.path(), ops, None).err().expect("refused");
+        assert!(err.contains("exceeds"), "{err}");
+        let path = tmp.path().join("n.yag");
+        assert!(write_agent_module(tmp.path(), &path, &big).is_err());
+        assert!(!path.exists());
     }
 
     const SPEC: &str =

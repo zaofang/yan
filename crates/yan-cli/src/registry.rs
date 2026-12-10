@@ -247,7 +247,7 @@ fn destination(url: &str) -> Result<Uri, Box<Diagnostic>> {
 }
 
 const LIST_LIMIT: u64 = 1 << 20;
-const ARCHIVE_LIMIT: u64 = 256 << 20;
+const ARCHIVE_LIMIT: u64 = crate::store::ARCHIVE_BYTES;
 
 /// GET a validated destination, following only same-authority HTTPS redirects.
 fn get(
@@ -766,6 +766,24 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(index.versions("@a/b").unwrap_err().code, "E017");
         }
+    }
+
+    #[test]
+    fn an_archive_the_store_could_not_read_back_is_refused_before_caching() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = dir.path().join("@a/b/@v");
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::File::create(at.join("1.0.0.zip"))
+            .unwrap()
+            .set_len(crate::store::ARCHIVE_BYTES + 1)
+            .unwrap();
+        let index = Index {
+            source: dir.path().display().to_string(),
+            location: Location::Dir(dir.path().to_owned()),
+            cool_off: 0,
+            metadata: Default::default(),
+        };
+        assert_eq!(index.archive("@a/b", "1.0.0").unwrap_err().code, "E017");
     }
 
     #[test]

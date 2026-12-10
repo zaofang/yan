@@ -419,7 +419,7 @@ impl<'o> Vm<'o> {
         let mut left = self.it.remaining_heap();
         match (id, args) {
             (STD_TEXT_CONCAT, [Value::Str(x), Value::Str(y)]) => {
-                crate::allocation(x.len().saturating_add(y.len()), 1, left)?;
+                crate::prelude::text_allocation(x.len().saturating_add(y.len()), 1, left)?;
             }
             (STD_LIST_CONCAT, [Value::List(x), Value::List(y)]) => {
                 crate::value_storage::slice(x, &mut left)?;
@@ -2299,6 +2299,40 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+    use yan_std::registry::id::STD_TEXT_CONCAT;
+
+    #[test]
+    fn text_concat_budgets_the_string_and_its_rc_copy() {
+        let mut out = std::io::sink();
+        let program = Program {
+            codes: Vec::new(),
+            fns: Default::default(),
+            methods: Default::default(),
+            ranks: Default::default(),
+        };
+        let mut vm = Vm::new(program, Interp::new(&mut out));
+        let header = 2 * size_of::<usize>();
+        let args = [Value::Str("abcd".into()), Value::Str("efgh".into())];
+        // Room for one copy of the 8 bytes and not two.
+        vm.limit(crate::Limits {
+            heap: 8 + header + 4,
+            ..crate::Limits::default()
+        });
+        assert!(matches!(
+            vm.check_allocation(STD_TEXT_CONCAT, &args),
+            Err(Stop::Limit("heap"))
+        ));
+        vm.limit(crate::Limits {
+            heap: 16 + header,
+            ..crate::Limits::default()
+        });
+        assert!(vm.check_allocation(STD_TEXT_CONCAT, &args).is_ok());
     }
 }
 
