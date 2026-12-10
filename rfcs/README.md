@@ -187,3 +187,4 @@ conformance case in the same PR set.
 | [0171](0171-float-remainder-and-floor-division.md) | Float remainder and floor division, and integer division by zero | accepted | R1391 to R1395 |
 | [0172](0172-ieee-remaining-operations.md) | The remaining IEEE 754 operations: integer conversions, classification, total order, minimum and maximum, bits, hexadecimal conversions, and the empty sum | accepted | rows land with the implementing PRs |
 | [0173](0173-review-follow-up-decisions.md) | Follow-ups from the review of the hardening fixes | accepted | rows land with the implementing PRs |
+| [0174](0174-records-sums-and-closures-that-hold-views.md) | Records, sums and closures that hold views | accepted | R1415, R1416 |

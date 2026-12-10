@@ -1,0 +1,21 @@
+# spec: 4.5, 4.6
+# rows: R1416
+# note: a closure that holds a view of a local, made by a `from` call or bound to a name first, cannot be returned
+# expect: E414 at 12:12
+# expect: E414 at 18:12
+
+def adder(s: View[int]) -> Callable[[int], int] from s:
+    return lambda i: s[i] + 1
+
+def leak() -> Callable[[int], int]:
+    xs = [1, 2, 3]
+    return adder(xs)
+
+def bound() -> Callable[[int], int]:
+    ys = [1, 2, 3]
+    v: View[int] = ys
+    f: Callable[[int], int] = lambda i: v[i]
+    return f
+
+pub def main() uses io:
+    io.print(f"{leak()(1)} {bound()(1)}")
