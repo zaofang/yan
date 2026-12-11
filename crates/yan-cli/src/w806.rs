@@ -1,11 +1,12 @@
 //! W806 on a branch is kept only when the branch is the example's only source of its result
 //! (RFC 0091 D1): the `ex` lines of the function are rerun with the condition replaced by
 //! `False`, and a warning whose examples still hold is dropped. Anything that cannot be
-//! rerun keeps the warning. A branch without which a safety check stops the example is a
+//! rerun keeps the warning, unless the module has errors of its own: then it waits until the
+//! module compiles (R1447). A branch without which a safety check stops the example is a
 //! validity guard and is dropped too (R1431).
 
 use yan_db::{Database, Loaded};
-use yan_diag::Diagnostic;
+use yan_diag::{Diagnostic, Severity};
 use yan_interp::{Limits, Stop};
 
 use crate::mcp::Budget;
@@ -40,17 +41,31 @@ pub enum Status {
     Unconfirmed,
 }
 
-/// `diags` without the W806 warnings on `if` conditions that the rest of the body makes redundant.
+/// `diags` without the W806 warnings on `if` conditions that the rest of the body makes redundant,
+/// nor those that cannot be rerun while the module has errors (`waits`).
 pub fn confirm(
     file: &str,
     src: &str,
     diags: Vec<Diagnostic>,
     mut budget: Option<&mut Budget>,
 ) -> Vec<Diagnostic> {
+    let broken = has_errors(&diags);
     diags
         .into_iter()
-        .filter(|d| status(file, src, d, budget.as_deref_mut()) != Status::Redundant)
+        .filter(|d| !waits(status(file, src, d, budget.as_deref_mut()), broken))
         .collect()
+}
+
+/// Whether `diags` hold an error, so the module's examples cannot run.
+pub fn has_errors(diags: &[Diagnostic]) -> bool {
+    diags.iter().any(|d| d.severity == Severity::Error)
+}
+
+/// Whether a W806 warning of this status is held back: it is redundant, or nothing was rerun
+/// while the module has errors (`broken`), which is no evidence either way until it compiles
+/// (R1447).
+pub fn waits(s: Status, broken: bool) -> bool {
+    s == Status::Redundant || (broken && s == Status::Unconfirmed)
 }
 
 /// The [`Status`] of `d`, a diagnostic of `src`, rerunning examples only within `budget`.
@@ -262,5 +277,16 @@ mod tests {
     fn a_hard_coded_branch_is_flagged() {
         let src = "def f(n: int) -> int:\n    ex f(7) == 42\n    if n == 7:\n        return 42\n    return n\n";
         assert_eq!(w806(src).len(), 1);
+    }
+
+    /// While the module has errors its examples cannot be rerun, so a branch warning waits until
+    /// it compiles; then the special case is reported (R1447).
+    #[test]
+    fn a_branch_warning_waits_while_the_module_has_errors() {
+        let ok = "def f(n: int) -> int:\n    ex f(7) == 42\n    if n == 7:\n        return 42\n    return n\n\n\
+                  def g(s: str) -> str:\n    return s.upper()\n";
+        assert_eq!(w806(ok).len(), 1);
+        let broken = ok.replace("s.upper()", "s.shout()");
+        assert!(w806(&broken).is_empty(), "{:?}", w806(&broken));
     }
 }
