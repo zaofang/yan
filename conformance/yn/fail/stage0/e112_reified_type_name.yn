@@ -1,0 +1,25 @@
+-- spec: 17.3, 13.1
+-- rows: R1428
+-- note: a reified record name follows the 13.1 type-name rule, so HTTPMirror is E112 at the application
+-- expect: E112 at 22:1
+
+mirror(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) ->
+      meta.record_type(
+          RecordInfo(
+              name: "HTTPMirror",
+              params: [],
+              fields: info.fields,
+              annotations: [],
+              layout: None,
+          ),
+      )
+    _ -> t
+
+type Point = { x: int, y: float }
+
+type Twin = mirror(Point)
+
+main() uses io =
+  io.print("unreached")

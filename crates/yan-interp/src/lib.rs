@@ -57,7 +57,10 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
-pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
+pub use meta::{
+    Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
+    PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
+};
 mod metrics;
 mod mutview;
 mod native;

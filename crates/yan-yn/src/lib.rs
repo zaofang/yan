@@ -139,9 +139,12 @@ mod selftest {
         let mut failures = Vec::new();
         for path in &paths {
             let src = std::fs::read_to_string(path).unwrap();
+            // A stage-0 case's E110 and E112 are a reifier's name check (R1428), not the lexer's.
+            let stage0 = path.components().any(|c| c.as_os_str() == "stage0");
             let want: Vec<_> = expected(&src)
                 .into_iter()
                 .filter(|(c, ..)| SYNTAX_CODES.contains(&c.as_str()))
+                .filter(|(c, ..)| !(stage0 && matches!(c.as_str(), "E110" | "E112")))
                 .collect();
             let (_, diags) = super::parse("case.yn", &src);
             let mut got: Vec<_> = diags
