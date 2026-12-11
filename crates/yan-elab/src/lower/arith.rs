@@ -331,7 +331,7 @@ impl Lower<'_, '_, '_> {
                     b.span,
                     yan_diag::message("E201.shift_amount_integer", &[("nt", &nt.to_string())]),
                 );
-                self.str_index_int_note(&tx, &nt);
+                self.str_index_int_note(&Ty::Int, &nt);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
             let f = if op == "<<" { "shl" } else { "shr" };

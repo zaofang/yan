@@ -559,7 +559,7 @@ fn continues(s: &y::Stmt, label: &str) -> bool {
 }
 
 /// The names `stmts` assign or bind, nested blocks included.
-fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
+pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
     visit(stmts, &mut |s| match &s.kind {
         StmtKind::Assign { place, .. } => {
             out.insert(place.root.clone());

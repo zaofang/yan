@@ -2661,9 +2661,15 @@ def g(s: str) -> int:
 
 def h(s: str, b: bigint) -> bigint:
     return b ** s.find(\":\")
+
+def k(s: str, x: int32) -> int32:
+    return x << s.find(\":\")
+
+def m(s: str, b: bigint) -> bigint:
+    return b << s.find(\":\")
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 3, "{d:?}");
+    assert_eq!(d.len(), 5, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
