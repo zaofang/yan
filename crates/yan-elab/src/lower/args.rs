@@ -12,6 +12,8 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<Option<Vec<Arg>>> {
         let mut slots: Vec<Option<Given>> = (0..ps.len()).map(|_| None).collect();
+        // The slots in the order their arguments are written: the receiver, then each argument.
+        let mut written_at: Vec<usize> = Vec::new();
         let mut next = 0;
         if let Some(r) = recv {
             if ps.is_empty() {
@@ -19,6 +21,7 @@ impl Lower<'_, '_, '_> {
                 return Ok(None);
             }
             slots[0] = Some(Given::Recv(r));
+            written_at.push(0);
             next = 1;
         }
         for a in args {
@@ -62,6 +65,7 @@ impl Lower<'_, '_, '_> {
                 self.packed_borrow(e, e.span);
             }
             slots[k] = Some(Given::Expr(e, is_ref, sp, a.name.is_some()));
+            written_at.push(k);
         }
         // E210: parameters that share a type take keyword arguments, in a callee with three or
         // more parameters (R800). The lenient reader takes them by position and reads them as
@@ -107,10 +111,17 @@ impl Lower<'_, '_, '_> {
         }
         let mut elems: Vec<(String, Atom)> = Vec::new();
         let mut inouts: Vec<(String, Vec<String>, bool)> = Vec::new();
-        // Lambdas go last, so their parameter types can come from the other arguments.
+        // Arguments run in the order they are written, keywords included, and defaults after them
+        // in parameter order. Lambdas go last, so their parameter types can come from the other
+        // arguments; making a closure has no effect, so this order is not observable.
         let lambda = |s: &Option<Given>| matches!(s, Some(Given::Expr(e, ..)) if self.fn_value(e));
-        let mut order: Vec<usize> = (0..ps.len()).filter(|&k| !lambda(&slots[k])).collect();
-        order.extend((0..ps.len()).filter(|&k| lambda(&slots[k])));
+        let mut order: Vec<usize> = written_at
+            .iter()
+            .copied()
+            .filter(|&k| !lambda(&slots[k]))
+            .collect();
+        order.extend((0..ps.len()).filter(|&k| slots[k].is_none()));
+        order.extend(written_at.iter().copied().filter(|&k| lambda(&slots[k])));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
         // The sources of the `MutView` arguments, for E402, and the locals the arguments may
         // change, which no slice bound may name to prove two slices apart.

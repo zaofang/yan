@@ -227,6 +227,12 @@ impl Lower<'_, '_, '_> {
             _ => None,
         };
         let (r, t) = self.view_of(r, t, declared.as_ref(), at);
+        // The value runs before the target's subexpressions, as in a tuple assignment (#3360).
+        let r = if target_works(target) && value_works(&r) {
+            Rhs::Atom(self.tmp(&t, r, at))
+        } else {
+            r
+        };
         let r = match &target.kind {
             j::ExprKind::Name(n) => {
                 // Reassigning a local from a projection moves the projection out through a
@@ -895,6 +901,34 @@ impl Lower<'_, '_, '_> {
 }
 
 /// A value that names a place, a local or a projection of one, rather than computing one.
+/// Whether finding the place `target` names runs code that can fail or has an effect: an index
+/// other than a name or a literal, or a base other than a name.
+fn target_works(target: &j::Expr) -> bool {
+    match &target.kind {
+        j::ExprKind::Index(b, k) => {
+            !matches!(&k.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_)) || target_works(b)
+        }
+        j::ExprKind::Attr(b, ..) => {
+            !matches!(
+                b.kind,
+                j::ExprKind::Name(_) | j::ExprKind::Index(..) | j::ExprKind::Attr(..)
+            ) || target_works(b)
+        }
+        _ => false,
+    }
+}
+
+/// Whether computing the value `r` can fail or has an effect: a call, or a read through an index.
+fn value_works(r: &Rhs) -> bool {
+    match r {
+        Rhs::Call(_) | Rhs::Propagate { .. } | Rhs::Try(_) => true,
+        Rhs::Copy(p) | Rhs::Proj(p) | Rhs::Move(p) => {
+            p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
+        }
+        _ => false,
+    }
+}
+
 fn is_place(r: &Rhs) -> bool {
     matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
 }
