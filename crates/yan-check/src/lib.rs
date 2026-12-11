@@ -454,6 +454,8 @@ fn signature(f: &FnDef) -> String {
 }
 
 struct Globals<'m> {
+    /// The module itself, for the shared facts that read its items (`yan_core::bindings`).
+    ast: &'m Module,
     module: String,
     fns: HashMap<String, &'m FnDef>,
     gens: HashSet<String>,
@@ -507,6 +509,7 @@ impl<'m> Globals<'m> {
 
     fn new(m: &'m Module) -> Self {
         let mut g = Globals {
+            ast: m,
             module: m.path.join("."),
             fns: HashMap::new(),
             gens: HashSet::new(),

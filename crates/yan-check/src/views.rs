@@ -35,6 +35,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use yan_core::ast::*;
+use yan_core::bindings::Site;
 use yan_diag::{Diagnostic, Span};
 
 use super::{Globals, error, own};
@@ -141,43 +142,25 @@ fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
     visit(g, t, &mut HashSet::new(), &mut HashMap::new())
 }
 
-/// The type each binder of pattern `p` gets from a value of type `t`, where the type says it:
-/// through tuples, or-patterns and the fields of a declared record or variant.
-fn bind_types<'p>(g: &Globals<'_>, p: &'p Pat, t: &Type, out: &mut Vec<(&'p str, Type)>) {
-    use yan_core::facts::Body;
-    match (p, t) {
-        (Pat::Bind(n), _) => out.push((n, t.clone())),
-        (_, Type::Refined { ty, .. }) => bind_types(g, p, ty, out),
-        (Pat::Or(ps), _) => ps.iter().for_each(|p| bind_types(g, p, t, out)),
-        (Pat::Tuple(ps), Type::Tuple(ts)) => {
-            (ps.iter().zip(ts)).for_each(|(p, t)| bind_types(g, p, t, out));
-        }
-        (
-            Pat::Ctor {
-                path,
-                fields: Some((fs, _)),
-            },
-            Type::Named(n),
-        ) => {
-            let Some(d) = g.decl(&n.path.join(".")) else {
-                return;
-            };
-            let declared = match d.at(&n.args) {
-                Body::Record(fs) => fs,
-                Body::Sum(vs) => (vs.into_iter())
-                    .find(|(v, _)| path.last() == Some(v))
-                    .map(|(_, fs)| fs)
-                    .unwrap_or_default(),
-                Body::Newtype(_) | Body::Capability { .. } => return,
-            };
-            for (f, sub) in fs {
-                if let Some((_, t)) = declared.iter().find(|(d, _)| d == f) {
-                    bind_types(g, sub, t, out);
-                }
-            }
-        }
-        _ => {}
-    }
+/// The type each binder of pattern `p` at `site` gets from a value of type `t`, where the type
+/// says it: the binder typing every pass shares (`yan_core::bindings`).
+fn bind_types<'p>(
+    g: &Globals<'_>,
+    p: &'p Pat,
+    t: &Type,
+    site: Site,
+    out: &mut Vec<(&'p str, Type)>,
+) {
+    yan_core::bindings::bind(g.ast, p, t, site, &mut |n, t| out.push((n, t.clone())));
+}
+
+/// Where the storage a local binding owns lies: its own, inside the place a pattern names,
+/// resolved where the binding statement stands, or nowhere (a literal field).
+#[derive(Clone, Copy)]
+enum Storage<'a> {
+    Own,
+    In(&'a str, *const Stmt),
+    None,
 }
 
 /// A type `leaf` holds, or a type containing one, including fields of a declared record or sum.
@@ -1804,13 +1787,14 @@ impl<'g, 'a> Fx<'g, 'a> {
         // storage.
         let mut tys: HashMap<&'a str, Type> =
             (self.ty.iter()).map(|(n, t)| (*n, (*t).clone())).collect();
-        let mut stores: HashMap<&'a str, Vec<Option<&'a str>>> = HashMap::new();
+        let mut stores: HashMap<&'a str, Vec<Storage<'a>>> = HashMap::new();
         for s in &stmts {
+            let at = *s as *const Stmt;
             let mut bound = Vec::new();
             let mut place = None;
             match &s.kind {
                 StmtKind::Let { pat, ty, rhs, .. } => {
-                    bind_types(self.g, pat, ty, &mut bound);
+                    bind_types(self.g, pat, ty, Site::Let, &mut bound);
                     place = match rhs {
                         _ if matches!(pat, Pat::Bind(_)) => None,
                         Rhs::Atom(Atom::Name(n, _)) => Some((n.as_str(), &[][..], pat)),
@@ -1827,13 +1811,14 @@ impl<'g, 'a> Fx<'g, 'a> {
                     if let Some(t) = tys.get(x.as_str()).cloned() {
                         for (p, _) in arms {
                             let mut here = Vec::new();
-                            bind_types(self.g, p, &t, &mut here);
+                            bind_types(self.g, p, &t, Site::Test, &mut here);
                             for (n, t) in here {
-                                let at = field_trail(p, n)
+                                let into = field_trail(p, n)
                                     .map(|path| Self::projected_input(x, &[], &path, &ctors))
                                     .unwrap_or(Some(x.as_str()));
                                 if owns_storage(self.g, &t) {
-                                    stores.entry(n).or_default().push(at);
+                                    let place = into.map_or(Storage::None, |m| Storage::In(m, at));
+                                    stores.entry(n).or_default().push(place);
                                 }
                                 tys.insert(n, t);
                             }
@@ -1850,13 +1835,14 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             for (n, t) in bound {
                 if owns_storage(self.g, &t) {
-                    let at = match place {
+                    let place = match place {
                         Some((root, projs, pat)) => field_trail(pat, n)
                             .map(|path| Self::projected_input(root, projs, &path, &ctors))
-                            .unwrap_or(Some(root)),
-                        None => Some(n),
+                            .unwrap_or(Some(root))
+                            .map_or(Storage::None, |m| Storage::In(m, at)),
+                        None => Storage::Own,
                     };
-                    stores.entry(n).or_default().push(at);
+                    stores.entry(n).or_default().push(place);
                 }
                 tys.insert(n, t);
             }
@@ -2040,23 +2026,23 @@ impl<'g, 'a> Fx<'g, 'a> {
 
     /// Where the storage that a view of `y` at statement `at` points into lies, if `y` owns
     /// storage: a parameter's, viewed, or a local's, following a pattern binder to the place it
-    /// names (`stores`). A binder that hides a parameter of its name is a local.
+    /// names (`stores`) as seen where the binder is bound. A binding that hides a parameter of
+    /// its name is a local.
     fn storage(
         &self,
         y: &'a str,
         at: *const Stmt,
         shadowed: &Hidden<'a>,
-        stores: &HashMap<&'a str, Vec<Option<&'a str>>>,
+        stores: &HashMap<&'a str, Vec<Storage<'a>>>,
     ) -> BTreeSet<Src<'a>> {
         let mut out = BTreeSet::new();
         let mut seen = HashSet::new();
-        let mut todo = vec![y];
-        let hides = |n: &str| shadowed.get(&at).is_some_and(|h| h.contains(n));
-        while let Some(n) = todo.pop() {
-            if !seen.insert(n) {
+        let mut todo = vec![(y, at)];
+        while let Some((n, at)) = todo.pop() {
+            if !seen.insert((n, at)) {
                 continue;
             }
-            if self.is_param(n) && !hides(n) {
+            if self.is_param(n) && !shadowed.get(&at).is_some_and(|h| h.contains(n)) {
                 let ty = self.def.params.iter().find_map(|q| match q {
                     Param::Value { name, ty, .. } if name == n => Some(ty),
                     _ => None,
@@ -2068,12 +2054,11 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             for place in stores.get(n).into_iter().flatten() {
                 match *place {
-                    Some(m) if m == n => {
+                    Storage::Own => {
                         out.insert(Src::Local(n));
                     }
-                    Some(m) => todo.push(m),
-                    // A literal field owns nothing.
-                    None => {}
+                    Storage::In(m, bound_at) => todo.push((m, bound_at)),
+                    Storage::None => {}
                 }
             }
         }
@@ -2965,6 +2950,31 @@ fn first(let p: Tuple(List[Fn(let i64) -> i64], i64)) -> View[Fn(let i64) -> i64
 }
 ";
         assert_eq!(codes(part), [("E414".to_owned(), 9)]);
+        // A slice pattern's element binder names part of the scrutinee too (E414); a binder that
+        // takes the name of the parameter it is bound over still views that parameter.
+        let slice = "fn bad(let s: View[Fn(let i64) -> i64]) -> View[Fn(let i64) -> i64] from s {
+    let outer: List[List[Fn(let i64) -> i64]] = std.list.new[List[Fn(let i64) -> i64]]()
+    match outer {
+        [fs, ..] => {
+            let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+            ret v
+        }
+        _ => {
+            ret s
+        }
+    }
+}
+
+fn same(let p: Tuple(List[Fn(let i64) -> i64], i64)) -> View[Fn(let i64) -> i64] from p {
+    match p {
+        (p, _) => {
+            let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let p)
+            ret v
+        }
+    }
+}
+";
+        assert_eq!(codes(slice), [("E414".to_owned(), 8)]);
         // A list of closures moved into the result beside a view is passed on, not borrowed.
         let moved = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Tuple(List[Fn(let i64) -> i64], StrView) from s {
     let t: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)

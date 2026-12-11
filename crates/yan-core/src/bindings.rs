@@ -25,8 +25,14 @@ impl Site {
 }
 
 /// Calls `out` with each name `p` binds and its type, when the matched value has type `t` and
-/// `p` stands at `site`.
-pub fn bind(m: &Module, p: &Pat, t: &Type, site: Site, out: &mut dyn FnMut(&Name, &Type)) {
+/// `p` stands at `site`. A refinement binds as its base type does, and its binder keeps it.
+pub fn bind<'p>(
+    m: &Module,
+    p: &'p Pat,
+    t: &Type,
+    site: Site,
+    out: &mut dyn FnMut(&'p Name, &Type),
+) {
     let part = Site::Test;
     match (p, t) {
         (Pat::Bind(n), _) => {
@@ -34,6 +40,7 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, site: Site, out: &mut dyn FnMut(&Name
                 out(n, t)
             }
         }
+        (_, Type::Refined { ty, .. }) => bind(m, p, ty, site, out),
         (Pat::Tuple(ps), Type::Tuple(ts)) => ps
             .iter()
             .zip(ts)
