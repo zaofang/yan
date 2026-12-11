@@ -1253,10 +1253,20 @@ impl<'o> Vm<'o> {
                     _ => unreachable!("join point continuation is set before the jump"),
                 },
                 Op::Ret(o) => return Ok(Ok(dup(self.val(code, base, o)))),
-                Op::Fail(o) => return Ok(Err(dup(self.val(code, base, o)))),
+                Op::Fail(o) => {
+                    let e = dup(self.val(code, base, o));
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
+                }
                 Op::FailShield(o) => {
                     let e = dup(self.val(code, base, o));
-                    return Ok(Err(self.leave_shield(e)));
+                    let e = self.leave_shield(e);
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
                 }
                 Op::Par(i) => {
                     let (entries, join) = code.pars[i as usize].clone();

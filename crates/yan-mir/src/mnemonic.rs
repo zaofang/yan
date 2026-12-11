@@ -351,6 +351,7 @@ rt_fns! {
     StrBefore = "str_before" / 2 -> 1,
     StrBytes = "str_bytes" / 3 -> 1,
     StrCharAtIndex = "str_char_at_index" / 2 -> 1,
+    StrViewBytes = "str_view_bytes" / 5 -> 1,
     ListSlice = "list_slice" / 7 -> 1,
     Select = "select" / 3 -> 1,
     DqLimit = "dq_limit" / 2 -> 0,

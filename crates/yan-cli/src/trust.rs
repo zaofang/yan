@@ -31,16 +31,25 @@ fn path_line(path: &Path) -> Result<&str, String> {
     Ok(line)
 }
 
-fn read(store: &Path) -> Result<String, String> {
+/// The recorded paths, each checked. A line ends at `\n`, or at `\r\n` as written by editors
+/// on Windows: a valid path holds no line break, so the `\r` is dropped only after the line it
+/// ends is known, and any other `\r` still makes the record invalid.
+fn read(store: &Path) -> Result<Vec<String>, String> {
     let text = match std::fs::read_to_string(store) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("{}: {e}", store.display())),
     };
-    for (i, line) in text.split_terminator('\n').enumerate() {
+    let mut lines = Vec::new();
+    for (i, line) in text.split_inclusive('\n').enumerate() {
+        let line = line
+            .strip_suffix("\r\n")
+            .or_else(|| line.strip_suffix('\n'))
+            .unwrap_or(line);
         path_line(Path::new(line)).map_err(|e| format!("{}:{}: {e}", store.display(), i + 1))?;
+        lines.push(line.to_owned());
     }
-    Ok(text)
+    Ok(lines)
 }
 
 pub fn is_trusted(dir: &Path) -> Result<bool, String> {
@@ -49,29 +58,32 @@ pub fn is_trusted(dir: &Path) -> Result<bool, String> {
     let Some(store) = store() else {
         return Ok(false);
     };
-    Ok(read(&store)?
-        .split_terminator('\n')
-        .any(|line| dir.starts_with(line)))
+    Ok(read(&store)?.iter().any(|line| dir.starts_with(line)))
 }
 
-/// Records `dir` as trusted; its canonical path.
+/// Records `dir` as trusted; its canonical path. The record is rewritten with `\n` line ends.
 pub fn add(dir: &Path) -> Result<PathBuf, String> {
     let dir = canonical(dir)?;
     let line = path_line(&dir)?;
     let store = store().ok_or("no home directory to record trust in; set YAN_HOME")?;
-    let mut text = read(&store)?;
-    if !text.split_terminator('\n').any(|l| Path::new(l) == dir) {
-        if !text.is_empty() && !text.ends_with('\n') {
-            text.push('\n');
-        }
-        text.push_str(line);
-        text.push('\n');
+    add_in(&store, &dir, line)?;
+    Ok(dir)
+}
+
+fn add_in(store: &Path, dir: &Path, line: &str) -> Result<(), String> {
+    let mut lines = read(store)?;
+    if !lines.iter().any(|l| Path::new(l) == dir) {
+        lines.push(line.to_owned());
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    if std::fs::read_to_string(store).ok().as_deref() != Some(text.as_str()) {
         if let Some(parent) = store.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        std::fs::write(&store, text).map_err(|e| format!("{}: {e}", store.display()))?;
+        std::fs::write(store, text).map_err(|e| format!("{}: {e}", store.display()))?;
     }
-    Ok(dir)
+    Ok(())
 }
 
 #[cfg(all(test, unix))]
@@ -92,5 +104,39 @@ mod tests {
             std::fs::write(&store, format!("{}\n\n", dir.path().display())).unwrap();
             assert!(read(&store).is_err());
         }
+    }
+
+    #[test]
+    fn crlf_line_ends_are_read_after_each_entry_is_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        let store = dir.path().join("trusted");
+        std::fs::write(&store, format!("{}\r\n{}\r\n", a.display(), b.display())).unwrap();
+        assert_eq!(
+            read(&store).unwrap(),
+            [a.display().to_string(), b.display().to_string()]
+        );
+        // A bare carriage return, or one ending the file without a line feed, is not a line end.
+        for text in [
+            format!("{}\r{}\n", a.display(), b.display()),
+            format!("{}\r\n\r\n", a.display()),
+            format!("{}\r", a.display()),
+        ] {
+            std::fs::write(&store, text).unwrap();
+            assert!(read(&store).is_err());
+        }
+    }
+
+    #[test]
+    fn adding_an_already_trusted_directory_rewrites_crlf_line_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let store = dir.path().join("trusted");
+        std::fs::write(&store, format!("{}\r\n", a.display())).unwrap();
+        add_in(&store, &a, a.to_str().unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&store).unwrap(),
+            format!("{}\n", a.display())
+        );
     }
 }

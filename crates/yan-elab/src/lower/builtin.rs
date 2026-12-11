@@ -143,6 +143,9 @@ impl Lower<'_, '_, '_> {
                                 &[("n", n), ("t", &self.ty_text(&t).to_string())],
                             ),
                         );
+                        if matches!(n, "int" | "bigint" | "float" | "abs") {
+                            self.str_index_int_note(&t, &Ty::Int);
+                        }
                         return Ok(err);
                     }
                 };

@@ -6,8 +6,8 @@ def digits_value(s: str, base: int) -> int:
     t = s[1:] if neg else s
     n = 0
     for c in t:
-        d = "0123456789abcdef".find(c.to_str())
-        assert d >= 0 and d < base
+        d = "0123456789abcdef".index(c.to_str()) else base
+        assert d < base
         n = n * base - d
     return n if neg else -n
 

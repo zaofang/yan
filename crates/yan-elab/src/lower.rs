@@ -53,6 +53,7 @@ mod loops;
 mod matching;
 mod method;
 mod narrow;
+mod probe;
 mod propagate;
 mod ptr;
 mod pyfid;
@@ -66,6 +67,8 @@ pub(crate) mod signature;
 mod std_calls;
 mod stmt_form;
 mod str_index;
+mod subexprs;
+pub(crate) use subexprs::walk;
 pub(crate) mod subscript;
 mod tuple_seq;
 mod view;
@@ -77,6 +80,7 @@ const MUTATING: [&str; 11] = [
     "update",
 ];
 
+#[derive(Clone)]
 struct Local {
     ty: Ty,
     /// The binding, among all the item makes: a narrowing holds for the binding it tested.
@@ -333,78 +337,6 @@ fn int_text(s: &str) -> R<String> {
     match i128::from_str_radix(digits, radix) {
         Ok(v) => Ok(v.to_string()),
         Err(_) => unsupported(yan_diag::message("E017.integer_literal_out", &[])),
-    }
-}
-
-pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
-    f(e);
-    use j::ExprKind as K;
-    match &e.kind {
-        K::Tuple(xs) | K::List(xs) | K::Set(xs) => xs.iter().for_each(|x| walk(x, f)),
-        K::Dict(kvs) => kvs.iter().for_each(|(k, v)| {
-            walk(k, f);
-            walk(v, f);
-        }),
-        K::Comp {
-            elem,
-            value,
-            iter,
-            cond,
-            ..
-        } => {
-            walk(elem, f);
-            value.iter().for_each(|v| walk(v, f));
-            walk(iter, f);
-            cond.iter().for_each(|c| walk(c, f));
-        }
-        K::Attr(b, ..)
-        | K::Reflect(b, _)
-        | K::Try(b)
-        | K::Unary(_, b)
-        | K::Not(b)
-        | K::Lambda(_, b)
-        | K::Reify(b)
-        | K::Stage(b)
-        | K::Cast(b, _) => walk(b, f),
-        K::Call(c, args) => {
-            walk(c, f);
-            for a in args {
-                match &a.kind {
-                    j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => walk(x, f),
-                }
-            }
-        }
-        K::Index(a, b) | K::Binary(_, a, b) | K::Compare(_, a, b) => {
-            walk(a, f);
-            walk(b, f);
-        }
-        K::Slice(a, parts, _) => {
-            walk(a, f);
-            parts.iter().flatten().for_each(|p| walk(p, f));
-        }
-        K::Cond { then, cond, els } => {
-            walk(then, f);
-            walk(cond, f);
-            walk(els, f);
-        }
-        K::Fallback(a, fb) => {
-            walk(a, f);
-            match &**fb {
-                j::Fallback::Value(x) | j::Fallback::Bind(_, x) | j::Fallback::Fail(x) => {
-                    walk(x, f)
-                }
-                j::Fallback::Return(x) => x.iter().for_each(|x| walk(x, f)),
-                j::Fallback::Break | j::Fallback::Continue | j::Fallback::Block(..) => {}
-            }
-        }
-        K::FStr { pieces, .. } => {
-            for p in pieces {
-                if let j::FPiece::Expr(x, _) = p {
-                    walk(x, f);
-                }
-            }
-        }
-        K::Name(_) | K::Lit(_) | K::Hole | K::Wild => {}
     }
 }
 
@@ -1717,22 +1649,6 @@ impl Lower<'_, '_, '_> {
         Ok((Atom::Name(v, at), ty))
     }
 
-    /// A branch block that computes `e` and jumps to `k` with it.
-    fn arm(&mut self, k: &str, e: &j::Expr, want: Option<&Ty>) -> R<(y::Block, Ty)> {
-        let mut ty = Ty::Err;
-        let b = self.block_with(|l| {
-            let (a, t) = l.atom(e, want)?;
-            if let Some(w) = want {
-                l.expect(&t, w, e.span);
-            }
-            l.moved_into(&a, &t, e.span);
-            ty = t;
-            l.jump(k, a, e.span);
-            Ok(())
-        })?;
-        Ok((b, ty))
-    }
-
     fn jump(&mut self, k: &str, a: Atom, at: Span) {
         self.emit(
             StmtKind::Jump {
@@ -1768,6 +1684,9 @@ impl Lower<'_, '_, '_> {
                     return;
                 };
                 let j::ArgKind::Expr(a) = &a.kind else { return };
+                if !matches!(m.as_str(), "append" | "extend") || !self.open.contains_key(&n) {
+                    return;
+                }
                 let Some(t) = self.probe(a) else { return };
                 match m.as_str() {
                     "append" => (n, Ty::List(Box::new(t))),
@@ -1785,6 +1704,9 @@ impl Lower<'_, '_, '_> {
                 value,
             } => {
                 let Some(n) = named(d) else { return };
+                if !self.open.contains_key(&n) {
+                    return;
+                }
                 let (Some(kt), Some(vt)) = (self.probe(k), self.probe(value)) else {
                     return;
                 };
@@ -1802,18 +1724,6 @@ impl Lower<'_, '_, '_> {
         if matches!(ty, Ty::List(_) | Ty::Dict(..)) {
             self.open.remove(&name);
             self.hints.borrow_mut().insert(lit, ty);
-        }
-    }
-
-    /// The type `e` lowers to; its code and any errors are discarded with the first pass.
-    fn probe(&mut self, e: &j::Expr) -> Option<Ty> {
-        let (start, diags) = (self.out.len(), self.cx.diags.len());
-        let r = self.atom(e, None);
-        self.out.truncate(start);
-        self.cx.diags.truncate(diags);
-        match r {
-            Ok((_, Ty::Err)) | Err(_) => None,
-            Ok((_, t)) => Some(t),
         }
     }
 }
