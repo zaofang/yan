@@ -35713,14 +35713,14 @@
     "21.1"
    ],
    "rows": [
-    "R1440"
+    "R1443"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "21.1",
     "rows": [
-     "R1440"
+     "R1443"
     ],
     "note": "the spec phase writes `xs` without `var`; the body makes it `var` to change it in place, and the run is green (exit 0)",
     "command": [

@@ -196,5 +196,5 @@ conformance case in the same PR set.
 | [0180](0180-parameters-that-pass-sources-through.md) | Parameters that pass sources through | accepted | R1435 |
 | [0181](0181-tuples-of-one-type-read-as-lists.md) | Tuples of one type read as lists for `in`, `len` and a non-literal index | accepted | R1437 |
 | [0185](0185-w852-tells-the-canonical-nan-from-others.md) | W852 tells the canonical NaN from others | accepted | R1438 |
-| [0183](0183-a-body-may-make-a-frozen-parameter-var.md) | A body may make a frozen parameter `var` | accepted | R1440 |
+| [0183](0183-a-body-may-make-a-frozen-parameter-var.md) | A body may make a frozen parameter `var` | accepted | R1443 |
 | [0187](0187-one-elaboration-per-package.md) | One elaboration per package | accepted | none |

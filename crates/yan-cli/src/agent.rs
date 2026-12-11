@@ -482,7 +482,7 @@ fn frozen_changes(frozen: &yan_hir::Module, code: &str, target: &Path) -> Option
                 if let (Some(nb), Some(ob)) = (&mut n.body, &o.body) {
                     nb.stmts.clone_from(&ob.stmts);
                 }
-                // A body may make a frozen parameter `var` (R1440): hidden tests already pass
+                // A body may make a frozen parameter `var` (R1443): hidden tests already pass
                 // `&` to it or fail on the change, so it can only meet the task as set.
                 for (np, op) in n.params.iter_mut().zip(&o.params) {
                     if let (Param::Value { conv, .. }, Param::Value { conv: None, .. }) = (np, op)
