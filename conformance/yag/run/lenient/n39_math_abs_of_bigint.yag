@@ -5,8 +5,6 @@
 # 3
 # 9223372036854775808
 
-import math
-
 def main() uses io:
     print(math.fabs(bigint(-3)))
     print(math.abs(bigint(0) - bigint(9223372036854775807) - bigint(1)))
