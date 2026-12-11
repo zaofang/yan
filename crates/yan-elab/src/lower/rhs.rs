@@ -125,7 +125,23 @@ impl Lower<'_, '_, '_> {
                         (r, t)
                     }
                 } else if self.pending.contains_key(n) {
-                    return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
+                    // A pending lambda used as a value before any call takes its types from the
+                    // callable type expected here, and is created here (its captures are stable).
+                    let known = match want {
+                        Some(Ty::Option(f)) => Some(&**f),
+                        w => w,
+                    };
+                    let Some(w @ Ty::Fn(_, ps, _)) = known else {
+                        return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
+                    };
+                    if ps.iter().any(has_param) {
+                        return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
+                    }
+                    let w = w.clone();
+                    let (target, value) = self.pending.remove(n).expect("checked");
+                    let (r, t) = self.rhs(&value, Some(&w))?;
+                    self.store(&target, None, r, t, value.span)?;
+                    return self.rhs_inner(e, want);
                 } else if let Some(sig) = self.g.fns.get(n)
                     && sig.tparams.is_empty()
                     && sig.caps.is_empty()
