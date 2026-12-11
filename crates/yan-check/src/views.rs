@@ -2085,10 +2085,22 @@ impl<'g, 'a> Fx<'g, 'a> {
             })
             .collect();
         for s in &stmts {
+            let at = *s as *const Stmt;
+            // A `become` returns its callee's result, which borrows what the arguments at the
+            // callee's `from` positions carry; a view result is refused above, and a borrowed
+            // local is E420.
+            if let StmtKind::Become(c) = &s.kind {
+                let unnamed = (self.call_srcs(c).into_iter())
+                    .flat_map(|y| self.src_at(&srcs, hidden, at, y))
+                    .find_map(|src| self.unlent(&src));
+                if let Some(n) = unnamed.filter(|_| !holds_view(self.g, &self.def.ret)) {
+                    self.err414(s.span, "E414.closure_unnamed_source", &[("n", n)]);
+                }
+                continue;
+            }
             let StmtKind::Ret(Atom::Name(x, _)) = &s.kind else {
                 continue;
             };
-            let at = *s as *const Stmt;
             // A returned closure made here: E406 at the capture that borrows what `from` does
             // not name, as the surface checker reports it.
             if let Some((made, c)) = closures.get(x.as_str()) {
@@ -3250,6 +3262,26 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
         );
         let after = src.replace("BODY", &format!("s = t\n    {made}"));
         assert!(codes(&after).is_empty(), "{:?}", codes(&after));
+    }
+
+    #[test]
+    fn a_become_keeps_the_loans_of_the_call_it_ends_with() {
+        // `wrap` ends with a call whose result borrows `s`, so its own `from` must name `s`.
+        let src = "fn adder(let s: View[i64]) -> Fn(let i64) -> i64 from s {
+    let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
+        let x: i64 = s[i]
+        ret x
+    }
+    ret f
+}
+fn wrap(let s: View[i64]) -> Fn(let i64) -> i64 FROM {
+    become adder(let s)
+}
+";
+        let bad = codes(&src.replace(" FROM", ""));
+        assert_eq!(bad, [("E414".to_string(), 11)], "{bad:?}");
+        let ok = codes(&src.replace("FROM", "from s"));
+        assert!(ok.is_empty(), "{ok:?}");
     }
 
     #[test]
