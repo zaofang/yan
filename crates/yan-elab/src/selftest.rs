@@ -2232,6 +2232,26 @@ fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
 }
 
 #[test]
+fn disjoint_slices_of_one_owned_list_pass_together() {
+    // Yan Core sees one loan of `xs` for the call, as for slices of a `MutView` parameter, so
+    // the split the surface pass proves is accepted by both checkers (4.5, #3167, #3171 item 3).
+    let fns = "def both(a: MutView[int], b: MutView[int]) -> int:\n\
+               \x20   for j in range(len(a)):\n        a[j] = 9\n\
+               \x20   for j in range(len(b)):\n        b[j] = 8\n    return len(a) * 10 + len(b)\n\n";
+    let ok = format!(
+        "{fns}pub def main() uses io:\n    xs = [1, 2, 3, 4, 5]\n    k = 2\n\
+         \x20   n = both(a=&xs[0:1], b=&xs[1:2])\n    m = both(a=&xs[:k], b=&xs[k:])\n\
+         \x20   io.print(f\"{{n}} {{m}} {{xs}}\")\n"
+    );
+    assert_eq!(run(&ok), "11 23 [9, 9, 8, 8, 8]\n");
+    // Slices that may meet, or the whole list beside a slice, are still E402.
+    for args in ["a=&xs[0:2], b=&xs[1:3]", "a=&xs, b=&xs[0:1]"] {
+        let bad = format!("{fns}def f() -> int:\n    xs = [1, 2, 3]\n    return both({args})\n");
+        assert_eq!(view_codes(&bad), ["E402"], "{bad}");
+    }
+}
+
+#[test]
 fn an_optional_slice_bound_proves_no_split() {
     // `m[:k]` and `m[k:]` with `k: int | None` both cover all of `m` when `k` is `None`, so
     // equal names prove a split only for a bound that is an integer (4.3, 4.5).

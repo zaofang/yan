@@ -682,8 +682,7 @@ impl Machine<'_> {
                 let (i, n) = (a[1].int(), b.len() as i128);
                 let at = yan_rt::bytes::index_of(i as i64, b.len())
                     .ok_or_else(|| Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)))?;
-                let c = i64::from(b[at]);
-                self.scratch_words(&[c])
+                Val::I(i128::from(b[at]))
             }
             RtFn::BytesAt => Val::I(i128::from(yan_rt::bytes::at(
                 self.bytes_ref(a[0])?,
