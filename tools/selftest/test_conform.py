@@ -25,6 +25,7 @@ class Fake:
     name: str = "fake"
     diags: list[dict[str, object]] = field(default_factory=list)
     output: tuple[str, int] = ("", 0)
+    stderr: str = ""
     seen_flags: list[list[str]] = field(default_factory=list)
     ub_output: tuple[str, int] = ("", 0)
     opt_output: tuple[str, int] = ("", 0)
@@ -40,13 +41,13 @@ class Fake:
         self.seen_flags.append(flags)
         return self.diags
 
-    def run(self, path: Path, flags: list[str]) -> tuple[str, int]:
+    def run(self, path: Path, flags: list[str]) -> tuple[str, str, int]:
         self.seen_flags.append(flags)
-        return self.output
+        return self.output[0], self.stderr, self.output[1]
 
     def run_signalled(
         self, path: Path, flags: list[str], signals: list[tuple[str, str]]
-    ) -> tuple[str, int]:
+    ) -> tuple[str, str, int]:
         return self.run(path, flags)
 
     def run_ub(self, path: Path, flags: list[str]) -> tuple[str, int]:
@@ -142,7 +143,7 @@ def test_signal_headers_are_sent_at_their_lines(tmp_path: Path) -> None:
         "py", [sys.executable, "-c", "import runpy,sys; runpy.run_path(sys.argv[-1])"]
     )
     out = ex.run_signalled(script, [], [("TERM", "ready")])
-    assert out == (f"ready\ngot {int(signal.SIGTERM)}\n", 7)
+    assert out == (f"ready\ngot {int(signal.SIGTERM)}\n", "", 7)
 
 
 def test_defaults_by_surface() -> None:
@@ -174,6 +175,29 @@ def test_run_case_compares_stdout_and_exit() -> None:
     case = Case("run", Path("r.yag"), stdout="hi\n", exit=101)
     assert judge(case, Fake(output=("hi\n", 101))).status == "pass"
     assert judge(case, Fake(output=("hi\n", 0))).status == "fail"
+
+
+def test_run_case_compares_the_panic_line() -> None:
+    trace = "  at main m.yag:3:5\n"
+    by_message = parse_case(
+        "run", Path("r.yag"), "# exit: 101\n# panic: bounds: index 5 is out of range\nx\n"
+    )
+    by_kind = parse_case("run", Path("r.yag"), "# exit: 101\n# panic: bounds\nx\n")
+    assert (by_message.panic, by_kind.panic) == ("bounds: index 5 is out of range", "bounds")
+    line = "panic(bounds): index 5 is out of range\n"
+    for case in (by_message, by_kind):
+        assert judge(case, Fake(output=("", 101), stderr=line + trace)).status == "pass"
+        assert judge(case, Fake(output=("", 101), stderr="panic(contract): no\n")).status == "fail"
+        assert judge(case, Fake(output=("", 101), stderr="")).status == "fail"
+    other = Fake(output=("", 101), stderr="panic(bounds): index 6 is out of range\n")
+    assert judge(by_message, other).status == "fail"
+    assert judge(by_kind, other).status == "pass"
+    assert judge(by_kind, Fake(output=("", 101), stderr="panic(boundsx): a\n")).status == "fail"
+
+
+def test_a_panic_header_needs_a_kind() -> None:
+    with pytest.raises(ValueError, match="`panic` is"):
+        parse_case("run", Path("r.yag"), "# panic: not a kind\n")
 
 
 def test_flags_reach_the_executor() -> None:
