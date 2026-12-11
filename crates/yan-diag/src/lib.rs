@@ -647,7 +647,7 @@ mod selftest {
                 .starts_with("internal errors")
         );
         assert!(explanation("I002").expect("I002").0.contains("panic"));
-        assert!(explanation("N99").is_none());
+        assert!(explanation(&format!("N{}", 99)).is_none());
         assert!(explanation("E0001").is_none());
         let r: Vec<_> = rows("| N1 | `T \\| None` | x |").collect();
         assert_eq!(r, [vec!["N1", "`T | None`", "x", ""]]);
