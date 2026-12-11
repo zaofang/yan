@@ -43,20 +43,23 @@ pub struct Package {
     pub tools: Vec<String>,
     /// `[lint] missing-sub-item-docs` of the `yan.toml` at or above the root (R848).
     pub sub_item_lint: bool,
-    /// The package files the confined reader refused beneath a served root (RFC 0173 D1, R1414):
-    /// this package's `package.yag`, and for a workspace root its `yan.lock`. Each is E027 on its
-    /// file, and the modules of the package, or of the whole workspace for a root, stop with it.
+    /// The package files the graph could not use: this package's `package.yag`, and for a
+    /// workspace root its `yan.lock`. Each is reported on its file, and the modules of the
+    /// package, or of the whole workspace for a root, stop with it.
     pub refused: Vec<Refused>,
 }
 
-/// A package file the confined reader refused, with the reader's message.
+/// A package file the graph could not use, with the diagnostic it is reported under: E027 when
+/// the confined reader refused it beneath a served root (RFC 0173 D1, R1414), or the store's E020
+/// or E022 when an archive that `yan.lock` pins fails verification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
     pub file: PathBuf,
+    pub code: String,
     pub message: String,
 }
 
-/// E027 on each file `pkg` could not read beneath the served root (RFC 0173 D1, R1414).
+/// The diagnostic of each file `pkg` could not use.
 pub fn refusal_diagnostics(pkg: &Package) -> Vec<Diagnostic> {
     let top = Span {
         line: 1,
@@ -68,11 +71,11 @@ pub fn refusal_diagnostics(pkg: &Package) -> Vec<Diagnostic> {
         .iter()
         .map(|r| {
             Diagnostic::error(
-                "E027",
+                &r.code,
                 &r.file.display().to_string(),
                 top,
                 "",
-                yan_diag::message("E027", &[("error", &r.message)]),
+                r.message.clone(),
             )
         })
         .collect()
@@ -145,7 +148,7 @@ pub fn dependency_roots<'a>(
         .collect()
 }
 
-/// E027 (RFC 0173 D1), E023 and E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
+/// The refusals (E027, RFC 0173 D1, or a pinned archive's E020 or E022), E023 and E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
 /// package rather than per module. The closure runs over every package in the graph, so a member added
 /// without `yan lock` or a hand-edited lock is still checked.
 #[salsa::tracked(returns(ref))]
