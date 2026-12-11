@@ -371,6 +371,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             j::ExprKind::Index(d, k) if self.ty_of_local(d).as_ref().and_then(map_kv).is_some() => {
+                let r = self.value_first(target, r, &t, at);
                 let dt = self.ty_of_local(d).expect("matched");
                 let (kt, vt) = map_kv(&dt).expect("matched");
                 // A map held in a field or element is updated on a copy that is stored back,
@@ -437,6 +438,7 @@ impl Lower<'_, '_, '_> {
                 if self.view_write(target) {
                     return Ok(());
                 }
+                let r = self.value_first(target, r, &t, at);
                 self.dict_places.clear();
                 let (p, pt) = match &target.kind {
                     j::ExprKind::Attr(b, f, fsp) => {
@@ -510,6 +512,20 @@ impl Lower<'_, '_, '_> {
     }
 
     /// `d[k] op= v` inserts the value type's default first when `k` is missing (R438).
+    /// An assignment's value runs before its target's index expressions (RFC 0191 D2): when
+    /// the target calls anything, the value goes into a temporary first.
+    fn value_first(&mut self, target: &j::Expr, r: Rhs, t: &Ty, at: Span) -> Rhs {
+        let mut calls = false;
+        super::subexprs::walk(target, &mut |x| {
+            calls |= matches!(x.kind, j::ExprKind::Call(..));
+        });
+        match r {
+            Rhs::Atom(_) => r,
+            r if calls => Rhs::Atom(self.tmp(t, r, at)),
+            r => r,
+        }
+    }
+
     pub(super) fn insert_default(
         &mut self,
         d: &j::Expr,

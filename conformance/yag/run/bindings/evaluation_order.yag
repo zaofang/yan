@@ -1,0 +1,37 @@
+# spec: 14.1, 4.3
+# rows: R1449
+# note: arguments run in source order, keyword ones as written; operands, display elements and f-string parts left to right; an assignment's value before its target's index; an `&` access begins at the call (RFC 0191 D2, #3360)
+# stdout:
+# 21 7 ['b', 'a', 'x', 'y']
+# 2 (5, 6) 78 ['k1', 'v1', 'k2', 'v2', 't1', 't2', 'f1', 'f2']
+# [0, 0, 1, 0] ['val', 'idx']
+# [1, 2, 2]
+
+def tick(var log: list[str], s: str) -> int:
+    log.append(s)
+    return len(log)
+
+def pair(a: int, b: int) -> int:
+    return a * 10 + b
+
+def push(var xs: list[int], n: int) -> int:
+    xs.append(n)
+    return len(xs)
+
+pub def main() uses io:
+    var log: list[str] = []
+    n = pair(b=tick(&log, "b"), a=tick(&log, "a"))
+    m = tick(&log, "x") + tick(&log, "y")
+    io.print(f"{n} {m} {log}")
+    var l1: list[str] = []
+    d = {tick(&l1, "k1"): tick(&l1, "v1"), tick(&l1, "k2"): tick(&l1, "v2")}
+    t = (tick(&l1, "t1"), tick(&l1, "t2"))
+    s = f"{tick(&l1, 'f1')}{tick(&l1, 'f2')}"
+    io.print(f"{len(d)} {t} {s} {l1}")
+    var xs: list[int] = [0, 0, 0, 0]
+    var l2: list[str] = []
+    xs[tick(&l2, "idx")] = tick(&l2, "val")
+    io.print(f"{xs} {l2}")
+    var v: list[int] = [1, 2]
+    _ = push(&v, len(v))
+    io.print(v)

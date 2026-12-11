@@ -769,6 +769,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1445 | `int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202) | 11.1, 14.1 |
 | R1446 | the reference loop's phase 2 may add `var` to a parameter of a frozen def line and change nothing else on it; the body prompt says so (RFC 0183 D1, D2; #3203) | 21.1 |
 | R1447 | while the module has errors, a W806 on an `if` branch that the example rerun could not judge is not reported; a confirmed one and the lookup rule (R1096) are reported as before; once the module compiles the rerun decides (RFC 0184 D1, #3204) | 21.1 |
+| R1449 | evaluation runs left to right in Python's order: a call's receiver, then its written arguments in source order (keyword ones as written), then defaults, a lambda argument made last; operands, display parts (a dict entry's key before its value) and f-string parts left to right; an assignment's value before its target's index and key expressions, an augmented assignment's place once before its value (R457); an `&` argument's exclusive access begins just before the call (RFC 0191 D2; #3360) | 14.1, 4.3 |
 
 <!-- /rows -->
 
