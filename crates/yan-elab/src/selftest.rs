@@ -2835,3 +2835,20 @@ fn a_lambda_takes_its_types_from_its_arguments_or_where_it_is_passed() {
     let unknown = "def f() -> int:\n    g = lambda x: x\n    h = g\n    return 1\n";
     assert!(lower(unknown).1.iter().any(|d| d.code == "E017"));
 }
+
+#[test]
+fn an_operation_a_std_capability_lacks_is_an_unknown_name_with_the_nearest_as_a_fix() {
+    // `io.println` is no unsupported feature but a name `io` lacks: E203, with `io.print` as
+    // the fix (R298, R651), never E017 (#3204).
+    let src =
+        "def shout(xs: list[str]) -> None uses io:\n    for s in xs:\n        io.println(s)\n";
+    let (_, d) = lower(src);
+    let e: Vec<&str> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(e, ["E203"], "{d:?}");
+    assert!(d[0].message.contains("println"), "{d:?}");
+    assert_eq!(
+        apply_fixes(src, &d),
+        src.replace("io.println", "io.print"),
+        "{d:?}"
+    );
+}

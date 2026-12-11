@@ -302,6 +302,7 @@ impl Lower<'_, '_, '_> {
         &mut self,
         cap: &str,
         op: &str,
+        op_at: Span,
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
@@ -340,7 +341,7 @@ impl Lower<'_, '_, '_> {
         if module == "fs" && op == "read_text" && !self.cx.strict {
             self.lenient("N57", at, &yan_diag::message("N57", &[]));
             self.mark_call(at, yan_surface::Mark::Lenient("N57".into()));
-            return self.cap_call(cap, "read", args, at);
+            return self.cap_call(cap, "read", op_at, args, at);
         }
         let path = format!("std.{module}.{op}");
         if path == "std.rand.choice" || path == "std.rand.shuffle" {
@@ -381,10 +382,25 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Call(c), Ty::Unit, None));
         }
-        let Some(p) = crate::stdlib::decl(&path)
-            .filter(|d| d.cap)
-            .and_then(|d| d.plain())
-        else {
+        let Some(d) = crate::stdlib::decl(&path) else {
+            // An operation the capability does not have is an unknown name, with the nearest
+            // operations as fixes (R298, R651): `io.println` is `io.print`.
+            let ops: Vec<&str> = crate::stdlib::members(module)
+                .into_iter()
+                .filter(|n| {
+                    crate::stdlib::decl(&format!("std.{module}.{n}")).is_some_and(|d| d.cap)
+                })
+                .collect();
+            self.err_near(
+                "E203",
+                op_at,
+                yan_diag::message("E203.operation", &[("t", &t), ("op", op)]),
+                op,
+                ops,
+            );
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        };
+        let Some(p) = Some(d).filter(|d| d.cap).and_then(|d| d.plain()) else {
             return unsupported(yan_diag::message(
                 "E017.capability_operation",
                 &[("cap", cap), ("op", op)],
@@ -757,7 +773,7 @@ impl Lower<'_, '_, '_> {
                 self.err("E202", at, yan_diag::message("E202.cli_parse_takes", &[]));
                 return Ok(err);
             }
-            let (r, t, _) = self.cap_call("env", "args", &[], at)?;
+            let (r, t, _) = self.cap_call("env", "args", at, &[], at)?;
             self.tmp(&t, r, at)
         } else {
             let Some(xs) = self.positional(args, 1, "parse_args", at)? else {

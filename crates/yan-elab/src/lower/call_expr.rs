@@ -599,7 +599,7 @@ impl Lower<'_, '_, '_> {
                     && !self.value_bound(c)
                     && (self.sig.caps.contains(c) || self.handlers.contains(c) || c == "io")
                 {
-                    return self.cap_call(c, m, args, at);
+                    return self.cap_call(c, m, *name_at, args, at);
                 }
                 if let j::ExprKind::Name(t) = &b.kind
                     && !self.value_bound(t)
