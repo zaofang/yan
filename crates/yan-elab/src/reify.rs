@@ -442,7 +442,7 @@ pub(crate) fn eval(
     };
     let mut links = crate::package::Linked {
         homes: cx.links.homes.clone(),
-        ffi: cx.links.ffi.clone(),
+        options: cx.links.options.clone(),
         ..Default::default()
     };
     let owner = match &it.kind {

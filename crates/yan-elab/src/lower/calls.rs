@@ -429,7 +429,7 @@ impl Lower<'_, '_, '_> {
             &kept[..]
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
-        let vals = self.args(&sig.params, recv, args, std, at);
+        let vals = self.args(&sig.params, recv, args, std, &sig.from, at);
         // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
         if !std {
             self.note_call_store(sig, recv, args);
@@ -635,7 +635,7 @@ impl Lower<'_, '_, '_> {
             self.name_all_fields(name, at);
         }
         let before = self.cx.marks.len();
-        let Some(vals) = self.args(ps, None, args, false, at)? else {
+        let Some(vals) = self.args(ps, None, args, false, &[], at)? else {
             return Ok(Rhs::Atom(Atom::Lit(Literal::Unit, at)));
         };
         // A constructor has no argument nodes: the marks of its own arguments go on its fields,
@@ -767,8 +767,9 @@ impl Lower<'_, '_, '_> {
     }
 
     /// A returned closure that a `from` function made keeps the views it captured, so it
-    /// borrows that call's `from` arguments (4.6): each must be a parameter the `from` clause
-    /// names, not a local (E414).
+    /// borrows that call's `from` arguments (4.6), and an iterator borrows what its `from`
+    /// adapters hold (R1335): each must be a parameter the `from` clause names, not a local
+    /// (E414).
     fn closure_escape(&mut self, e: &j::Expr) {
         let Some(sources) = self.sources(e) else {
             return;
@@ -792,11 +793,11 @@ impl Lower<'_, '_, '_> {
             .find(|s| self.is_param(s) && !self.is_from(s))
             .map(|s| super::borrows::plain(s).to_owned());
         if let Some(n) = unnamed {
-            self.err(
-                "E414",
-                e.span,
-                yan_diag::message("E414.closure_unnamed_source", &[("n", &n)]),
-            );
+            let key = match self.sig.ret {
+                Ty::Coll("iter", _) => "E414.iter_unnamed_source",
+                _ => "E414.closure_unnamed_source",
+            };
+            self.err("E414", e.span, yan_diag::message(key, &[("n", &n)]));
         }
     }
 
@@ -861,10 +862,11 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// Whether a value of type `t` is or holds a closure.
+/// Whether a value of type `t` is or holds a closure: an iterator holds what its adapters take
+/// (R1335).
 pub(super) fn holds_fn(t: &Ty) -> bool {
     match t {
-        Ty::Fn(..) => true,
+        Ty::Fn(..) | Ty::Coll("iter", _) => true,
         Ty::Option(x) | Ty::List(x) | Ty::Set(x) => holds_fn(x),
         Ty::Dict(a, b) | Ty::Result(a, b) => holds_fn(a) || holds_fn(b),
         Ty::Tuple(ts) => ts.iter().any(holds_fn),

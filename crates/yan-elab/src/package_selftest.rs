@@ -20,7 +20,7 @@ fn run(main: &str) -> Result<String, String> {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "report", "shapes"].map(String::from).to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -85,7 +85,15 @@ fn elab_with_ffi(main: &str) -> Result<(y::Module, Vec<Diagnostic>), Unsupported
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "ffi.c"].map(String::from).to_vec(),
-        ffi: vec!["ffi.c".into()],
+        options: vec![(
+            "ffi.c".into(),
+            ModuleOptions {
+                yn: true,
+                strict: true,
+                ffi: true,
+                library: false,
+            },
+        )],
         deps: Vec::new(),
         load: &load,
     };
@@ -169,7 +177,7 @@ fn link_traits(main: &str) -> j::Module {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "traits"].map(String::from).to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -258,7 +266,7 @@ fn imported_protocol_endpoints_keep_the_protocols_home() {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main".into(), "peer".into()].to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -294,7 +302,7 @@ fn imported_template_errors_reach_the_call_site() {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main".into(), "origin".into()].to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -351,7 +359,7 @@ fn explicit_codecs_do_not_grant_access_to_private_record_fields() {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main".into(), "data".into()].to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -395,7 +403,7 @@ fn a_synthetic_converter_keeps_the_implementation_modules_home() {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main".into(), "origin".into()].to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };

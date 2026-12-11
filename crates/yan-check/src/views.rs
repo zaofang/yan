@@ -45,9 +45,12 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_view(t))
 }
 
-/// A closure, or a type containing one, including fields of a declared record or sum.
+/// A closure or a lazy iterator, or a type containing one, including fields of a declared
+/// record or sum. A lazy iterator holds the closures and views it was built from (4.5, R1335).
 fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
-    holds_decl(g, t, |_, t| matches!(t, Type::Fn(_)))
+    holds_decl(g, t, |_, t| {
+        matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+    })
 }
 
 /// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
@@ -115,6 +118,9 @@ fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
         match t {
             _ if g.ctors.is_view(t) => false,
             Type::Fn(_) | Type::Dyn(_) => false,
+            // A lazy iterator holds what it is built from, as a closure does; no view of its
+            // own storage exists (R1335).
+            _ if yan_core::failing::is_iter(t) => false,
             Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen, done)),
             Type::Refined { ty, .. } => visit(g, ty, seen, done),
             Type::Named(n) => {
@@ -1237,11 +1243,12 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether `y` is followed to its sources rather than borrowed as storage: a view or a value
-    /// that holds one, or a closure. A container of closures owns storage a view of it borrows.
+    /// that holds one, a closure, or a lazy iterator (R1335). A container of closures owns
+    /// storage a view of it borrows.
     fn is_view_var(&self, y: &str) -> bool {
-        self.ty
-            .get(y)
-            .is_some_and(|t| holds_view(self.g, t) || matches!(t, Type::Fn(_)))
+        self.ty.get(y).is_some_and(|t| {
+            holds_view(self.g, t) || matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+        })
     }
 
     /// Whether `y` can carry a view's sources (see [`carries_view`]).
@@ -2046,7 +2053,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         let hidden = &sight.hidden;
         // A call's result borrows its `from` arguments, which it takes by `let`: it holds the
         // views they hold or views of their storage, never their storage itself. So a parameter
-        // one of them holds is viewed, unless it is a closure, passed on as itself (#3299). For a
+        // one of them holds is viewed, unless it is a closure or a lazy iterator, passed on as itself
+        // (#3299, R1335). For a
         // parameter that holds a view the two are lent alike, so only owned storage tells them
         // apart: an argument that owns storage is borrowed as itself too, beside what it
         // carries, a parameter as viewed and a local, or a binder that hides a parameter of its
@@ -2245,10 +2253,12 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.def.params.iter().any(|q| param_name(q) == p)
     }
 
-    /// Whether `p` is a closure parameter.
+    /// Whether `p` is a closure or lazy iterator parameter, which is passed on as itself.
     fn is_fn_param(&self, p: &str) -> bool {
-        (self.def.params.iter())
-            .any(|q| matches!(q, Param::Value { name, ty: Type::Fn(_), .. } if name == p))
+        (self.def.params.iter()).any(|q| {
+            matches!(q, Param::Value { name, ty, .. } if name == p
+                && (matches!(ty, Type::Fn(_)) || yan_core::failing::is_iter(ty)))
+        })
     }
 
     /// What reading `x` at statement `at` borrows: what [`Fx::src_of`] says, and, for a

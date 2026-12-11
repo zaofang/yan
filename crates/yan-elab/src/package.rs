@@ -23,9 +23,10 @@ pub struct PackageEnv<'a> {
     /// The package's own modules and, for each dependency, its modules under the local name:
     /// `http` for the dependency's `lib`, `http.client` for its `client` (RFC 0084 D4).
     pub modules: Vec<String>,
-    /// The package's own `ffi` modules among `modules` (12): their items are ffi code wherever
-    /// they are copied, so a copy is elaborated as its own module would elaborate it.
-    pub ffi: Vec<String>,
+    /// The own options of each of `modules`: a copy is elaborated with its own module's, as its
+    /// own module elaborates it (RFC 0187 D2), so an `ffi` module's items are ffi code wherever
+    /// they are copied (12).
+    pub options: Vec<(String, ModuleOptions)>,
     /// The dependencies, so a name written inside one of their modules resolves against its own.
     pub deps: Vec<DepScope>,
     pub load: &'a dyn Fn(&str) -> Option<j::Module>,
@@ -166,8 +167,23 @@ pub(crate) struct Linked {
     pub body_home: Option<(String, Home)>,
     /// The reflected modules whose items wait for the attribute pass (RFC 0105 D4).
     pub reflected: Vec<Reflected>,
-    /// The package's own `ffi` modules, from [`PackageEnv::ffi`].
-    pub ffi: Vec<String>,
+    /// Each module's own options, from [`PackageEnv::options`].
+    pub options: HashMap<String, ModuleOptions>,
+}
+
+/// The options a module has as its own, from its file and package: the rest of
+/// [`crate::Options`] is the command's. A copied item is elaborated with its own module's
+/// (RFC 0187 D2), so it lowers the same from every root.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModuleOptions {
+    /// Written in Yan (14.4, 15.3).
+    pub yn: bool,
+    /// The lenient reader is off.
+    pub strict: bool,
+    /// Under the package's `ffi/` directory (12).
+    pub ffi: bool,
+    /// In a library package (W834).
+    pub library: bool,
 }
 
 /// Give source declarations a home even in a standalone module.
@@ -196,19 +212,21 @@ impl Linked {
             )
     }
 
-    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12), or of a
-    /// std item written in Yan (`stdsrc`), which is ffi code too: the
-    /// module it is written in, not the one it is copied into, decides whether it may hold
-    /// `unsafe`, C types and extern declarations (E901, E902).
-    pub(crate) fn copied_from_ffi(&self, it: &j::Item) -> bool {
+    /// The options to elaborate `it` with, where `own` are the linked module's: a copy has its
+    /// own module's (RFC 0187 D2), and a std item written in Yan (`stdsrc`) is ffi code, which
+    /// may hold `unsafe`, C types and extern declarations (E901, E902).
+    pub(crate) fn item_options(&self, it: &j::Item, own: ModuleOptions) -> ModuleOptions {
         let name = match &it.kind {
             j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
             k => Some(k.name()),
         };
-        name.and_then(|n| self.homes.get(n)).is_some_and(|d| {
-            d.home.package == "std"
-                || (d.home.package.is_empty() && self.ffi.contains(&d.home.module))
-        })
+        match name.and_then(|n| self.homes.get(n)) {
+            Some(d) if d.home.package == "std" => ModuleOptions { ffi: true, ..own },
+            Some(d) if !d.home.module.is_empty() => {
+                self.options.get(&d.home.module).copied().unwrap_or(own)
+            }
+            _ => own,
+        }
     }
 }
 
@@ -336,7 +354,7 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     let env = PackageEnv {
         this: String::new(),
         modules: modules.to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &|_| None,
     };
@@ -398,7 +416,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         homes: l.homes,
         body_home: None,
         reflected: l.reflected,
-        ffi: env.ffi.clone(),
+        options: env.options.iter().cloned().collect(),
     })
 }
 
