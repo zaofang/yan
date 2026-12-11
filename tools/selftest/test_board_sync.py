@@ -173,3 +173,57 @@ def test_setup_refuses_a_same_named_field_of_another_type() -> None:
 def test_project_query_reads_every_field_kind() -> None:
     # An iteration field matches neither concrete fragment; only the common interface names it.
     assert "... on ProjectV2FieldCommon { id name dataType }" in bs.PROJECT_Q
+
+
+class FlakyGitHub(bs.GitHub):
+    """Answers each POST from a script of responses."""
+
+    def __init__(self, answers: list[Any]) -> None:
+        super().__init__("t")
+        self.answers = answers
+        self.calls = 0
+
+    def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        self.calls += 1
+        return self.answers.pop(0)
+
+
+GENERIC = {"errors": [{"message": "Something went wrong while executing your query."}]}
+
+
+def test_graphql_retries_githubs_generic_failure(monkeypatch: Any) -> None:
+    monkeypatch.setattr("tools.board_sync.time.sleep", lambda s: None)
+    gh = FlakyGitHub([GENERIC, GENERIC, {"data": {"ok": 1}}])
+    assert gh.graphql("q") == {"ok": 1} and gh.calls == 3
+
+
+def test_graphql_does_not_retry_a_bad_query(monkeypatch: Any) -> None:
+    monkeypatch.setattr("tools.board_sync.time.sleep", lambda s: None)
+    gh = FlakyGitHub([{"errors": [{"type": "INVALID", "message": "Field 'x' doesn't exist"}]}])
+    try:
+        gh.graphql("q")
+    except SystemExit as err:
+        assert "doesn't exist" in str(err)
+    else:
+        raise AssertionError("a bad query passed")
+    assert gh.calls == 1
+
+
+def test_items_read_only_the_synced_fields() -> None:
+    node = {
+        "id": "PVTI_1",
+        "content": {"number": 5, "state": "OPEN", "repository": {"nameWithOwner": "o/r"}},
+        "f0": {"name": "Ready"},
+        "f1": {},
+        "f2": None,
+        "d0": {"date": "2026-12-11"},
+        "d1": None,
+    }
+    page = {"node": {"items": {"pageInfo": {"hasNextPage": False}, "nodes": [node]}}}
+    board = object.__new__(bs.Board)
+    board.gh = FlakyGitHub([{"data": page}])
+    board.id = "P"
+    assert board.items("o/r") == {
+        5: ("PVTI_1", {"state": "OPEN", "Status": "Ready", "Start date": "2026-12-11"})
+    }
+    assert "fieldValues(" not in bs.ITEMS_Q
