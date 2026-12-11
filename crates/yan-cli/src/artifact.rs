@@ -15,10 +15,13 @@ fn relative<'a>(root: &Path, file: &'a Path) -> io::Result<&'a Path> {
     })
 }
 
+/// Append to the artifact, or replace it whole so an interrupted write leaves the old file.
 fn save(root: &Path, file: &Path, bytes: &[u8], append: bool) -> Result<(), String> {
     relative(root, file)
-        .and_then(|path| beneath::open_artifact(root, path, append))
-        .and_then(|mut f| f.write_all(bytes))
+        .and_then(|path| match append {
+            true => beneath::open_artifact(root, path, true).and_then(|mut f| f.write_all(bytes)),
+            false => beneath::replace_artifact(root, path, |f| f.write_all(bytes)),
+        })
         .map_err(|e| format!("{}: {e}", file.display()))
 }
 

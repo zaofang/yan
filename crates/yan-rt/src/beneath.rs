@@ -310,6 +310,75 @@ mod unix {
         result
     }
 
+    /// Replace the artifact at `path` with what `write` writes. The bytes go to a staging entry in
+    /// the same held directory and take the name only once complete and synced, so an interrupted
+    /// write never leaves a partial file under the name. What is at `path` already must be a
+    /// regular file without other links, as [`open_artifact`] requires.
+    pub fn replace_artifact(
+        root: &Path,
+        path: &Path,
+        write: impl FnOnce(&mut File) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let (parent, name) = artifact_parent(root, path, true)?;
+        // SAFETY: as in `open_at`; `st` is written by `fstatat` before it is read.
+        let existing = unsafe {
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::fstatat(
+                parent.as_raw_fd(),
+                name.as_ptr(),
+                &mut st,
+                libc::AT_SYMLINK_NOFOLLOW,
+            ) == 0
+            {
+                Some(st)
+            } else {
+                let e = io::Error::last_os_error();
+                if e.kind() != io::ErrorKind::NotFound {
+                    return Err(e);
+                }
+                None
+            }
+        };
+        if existing.is_some_and(|st| st.st_mode & libc::S_IFMT != libc::S_IFREG || st.st_nlink != 1)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular artifact file without other links",
+            ));
+        }
+        let nonce = getrandom::u64().map_err(io::Error::other)?;
+        let temp = CString::new(format!(".yan-{nonce:016x}.tmp")).unwrap();
+        let mut file = File::from(open_at(
+            &parent,
+            &temp,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW,
+        )?);
+        let result = write(&mut file)
+            .and_then(|()| file.sync_all())
+            .and_then(|()| {
+                // SAFETY: both names are NUL-terminated and parent stays open. The rename
+                // replaces the directory entry itself and follows no link.
+                if unsafe {
+                    libc::renameat(
+                        parent.as_raw_fd(),
+                        temp.as_ptr(),
+                        parent.as_raw_fd(),
+                        name.as_ptr(),
+                    )
+                } == 0
+                {
+                    Ok(())
+                } else {
+                    Err(io::Error::last_os_error())
+                }
+            });
+        if result.is_err() {
+            // SAFETY: unlink only the staging entry in the held directory.
+            unsafe { libc::unlinkat(parent.as_raw_fd(), temp.as_ptr(), 0) };
+        }
+        result
+    }
+
     pub fn create_file(root: &Path, path: &Path, create_parents: bool) -> io::Result<File> {
         let (parent, name) = artifact_parent(root, path, create_parents)?;
         open_at(
@@ -545,7 +614,16 @@ pub use unix::read_artifact;
 pub use unix::read_artifact_within;
 
 #[cfg(unix)]
-pub use unix::{create_file, open_output, publish_new};
+pub use unix::{create_file, open_output, publish_new, replace_artifact};
+
+#[cfg(not(unix))]
+pub fn replace_artifact(
+    _: &Path,
+    _: &Path,
+    _: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
 
 #[cfg(not(unix))]
 pub fn publish_new(
@@ -649,6 +727,45 @@ pub fn remove_artifact(_: &std::path::Path, _: &std::path::Path) -> std::io::Res
 mod tests {
     use super::{list_confined, read_confined};
     use std::os::unix::fs::symlink;
+
+    /// A write that fails partway leaves the old artifact whole and no staging file behind; a
+    /// link or a hard-linked file under the name is refused and left as it was.
+    #[test]
+    fn replacing_an_artifact_is_all_or_nothing_and_refuses_links() {
+        use std::io::Write;
+        let base = std::env::temp_dir().join(format!("yan-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("pkg");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let rel = std::path::Path::new("out/a.zip");
+        super::replace_artifact(&root, rel, |f| f.write_all(b"old")).unwrap();
+        let failed = super::replace_artifact(&root, rel, |f| {
+            f.write_all(b"partial")?;
+            Err(std::io::Error::other("interrupted"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read(root.join(rel)).unwrap(), b"old");
+        let names: Vec<_> = std::fs::read_dir(root.join("out"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["a.zip"]);
+        super::replace_artifact(&root, rel, |f| f.write_all(b"new")).unwrap();
+        assert_eq!(std::fs::read(root.join(rel)).unwrap(), b"new");
+
+        let outside = base.join("outside");
+        std::fs::write(&outside, "O").unwrap();
+        symlink(&outside, root.join("out/link")).unwrap();
+        std::fs::hard_link(&outside, root.join("out/hard")).unwrap();
+        for name in ["out/link", "out/hard"] {
+            let r =
+                super::replace_artifact(&root, std::path::Path::new(name), |f| f.write_all(b"X"));
+            assert!(r.is_err(), "{name}");
+        }
+        assert_eq!(std::fs::read(&outside).unwrap(), b"O");
+        assert!(root.join("out/link").is_symlink());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn refuses_symlinks_out_of_the_grant() {
