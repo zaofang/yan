@@ -551,10 +551,16 @@ impl Lower<'_, '_, '_> {
     /// What the borrows hold at the top of the loop at `at`: those before it, joined with what
     /// an earlier lowering found its back edge carries (#3407).
     pub(super) fn loop_entry(&mut self, at: Span) -> HashMap<String, Vec<String>> {
-        if let Some(seed) = self.back_edges.borrow().0.get(&at) {
+        let edges = Rc::clone(&self.back_edges);
+        if let Some(seed) = edges.borrow().0.get(&self.expansion(at)) {
             join_loans(&mut self.borrows, seed);
         }
         self.borrows.clone()
+    }
+
+    /// The loop at `at` in the stage-0 expansion and derive being lowered.
+    fn expansion(&self, at: Span) -> (Span, String) {
+        (at, format!("{:?} {:?}", self.stage, self.cx.site))
     }
 
     /// Records what the end of the body of the loop at `at` and its `continue`s carry back to the
@@ -571,8 +577,9 @@ impl Lower<'_, '_, '_> {
         if next == *entry {
             return;
         }
+        let key = self.expansion(at);
         let mut edges = self.back_edges.borrow_mut();
-        let seed = edges.0.entry(at).or_default();
+        let seed = edges.0.entry(key).or_default();
         let old = seed.clone();
         join_loans(seed, &back);
         if *seed != old {

@@ -151,7 +151,7 @@ impl Lower<'_, '_, '_> {
                 l.stmts(&c.body.stmts)
             })?;
             arms.push((pat, b));
-            if reaches_end(&c.body.stmts) {
+            if reaches_end(&c.body.stmts, &self.stage) {
                 match &mut joined {
                     Some(j) => super::borrows::join_loans(j, &self.borrows),
                     None => joined = Some(self.borrows.clone()),
@@ -213,7 +213,7 @@ impl Lower<'_, '_, '_> {
                         if !ends(&c.body.stmts) {
                             l.out.push(leave(c.span));
                         }
-                        if reaches_end(&c.body.stmts) {
+                        if reaches_end(&c.body.stmts, &l.stage) {
                             match &mut joined {
                                 Some(j) => super::borrows::join_loans(j, &l.borrows),
                                 None => joined = Some(l.borrows.clone()),

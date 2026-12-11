@@ -750,24 +750,31 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
 }
 
 /// Whether control can reach the statement after `stmts`: no statement of it returns, fails or
-/// jumps out with `break` or `continue` on every path (#3361).
-fn reaches_end(stmts: &[j::Stmt]) -> bool {
-    stmts.iter().all(continues)
+/// jumps out with `break` or `continue` on every path (#3361). A `#if` takes the branch its
+/// condition selects under the stage-0 names `stage`.
+fn reaches_end(stmts: &[j::Stmt], stage: &[(String, Sv)]) -> bool {
+    stmts.iter().all(|s| continues(s, stage))
 }
 
 /// Whether control can reach the statement after `s`.
-fn continues(s: &j::Stmt) -> bool {
+fn continues(s: &j::Stmt, stage: &[(String, Sv)]) -> bool {
     use j::StmtKind as K;
+    let ends = |b: &[j::Stmt]| reaches_end(b, stage);
     match &s.kind {
         K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_) => false,
         K::If {
             arms,
             els: Some(els),
-        } => arms.iter().any(|(_, b)| reaches_end(&b.stmts)) || reaches_end(&els.stmts),
-        K::Match { cases, .. } => cases.iter().any(|c| reaches_end(&c.body.stmts)),
-        K::Select(arms) => arms.iter().any(|a| reaches_end(&a.body.stmts)),
-        K::With { body, .. } => reaches_end(&body.stmts),
-        K::Unsafe(b) => reaches_end(b),
+        } => arms.iter().any(|(_, b)| ends(&b.stmts)) || ends(&els.stmts),
+        K::Match { cases, .. } => cases.iter().any(|c| ends(&c.body.stmts)),
+        K::Select(arms) => arms.iter().any(|a| ends(&a.body.stmts)),
+        K::With { body, .. } => ends(&body.stmts),
+        K::Unsafe(b) => ends(b),
+        K::StageIf { cond, then, els } => match fold(cond, stage) {
+            Some(Sv::Bool(true)) => ends(then),
+            Some(Sv::Bool(false)) => els.as_deref().is_none_or(ends),
+            _ => true,
+        },
         _ => falls_through(std::slice::from_ref(s)),
     }
 }
@@ -809,8 +816,10 @@ pub(crate) fn function(
 
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
 type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
-/// What each loop, by span, lends back to the top of its body, and how many times that grew.
-type BackEdges = Rc<RefCell<(HashMap<Span, HashMap<String, Vec<String>>>, usize)>>;
+/// What each loop lends back to the top of its body, and how many times that grew. A loop is
+/// its span with the stage-0 values and derive it is lowered under: a `#for` or a `derived`
+/// block lowers one source loop once per expansion.
+type BackEdges = Rc<RefCell<(HashMap<(Span, String), HashMap<String, Vec<String>>>, usize)>>;
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
 /// those types, so `xs = []` then `xs.append(1)` needs no annotation. When the end of a loop body

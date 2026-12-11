@@ -128,3 +128,17 @@ fn a_view_bound_in_the_body_is_bound_again_before_its_next_use() {
     let src = "pub def main() uses io:\n    xs = [1, 2, 3]\n    for i in range(2):\n        xs.append(i)\n        w: View[int] = xs\n        io.print(f\"{len(w)}\")\n";
     assert!(codes(src).is_empty());
 }
+
+#[test]
+fn each_stage_expansion_of_a_loop_keeps_its_own_back_edge() {
+    // Only the `k == 0` copy of the loop lends `ys` to `w` (#3407).
+    let src = "main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var w: View[int] = xs\n  #for k in [0, 1]\n    w = xs\n    for i in range(2)\n      #if k == 0\n        w = ys\n      else\n        w = xs\n    #if k == 1\n      ys.clear()\n    io.print(\"\\(w.len())\")\n";
+    assert!(yn_codes(src).is_empty());
+}
+
+#[test]
+fn a_staged_break_ends_the_loop_body() {
+    // The selected `#if` branch always breaks, so no second iteration sees `v` view `ys`.
+    let src = "main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  while True\n    w = v\n    #if True\n      v = ys\n      break\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
+    assert!(yn_codes(src).is_empty());
+}
