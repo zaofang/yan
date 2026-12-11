@@ -868,6 +868,11 @@ impl Lower<'_, '_, '_> {
             K::Cond { then, cond, els } => {
                 let c = self.cond(cond)?;
                 let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
+                let joined = match want {
+                    Some(_) => None,
+                    None => self.cond_join(then, els, &yes, &no, cond.span),
+                };
+                let want = want.or(joined.as_ref());
                 let (v, t) = self.join(at, |l, k| {
                     let (tb, tt) = l.arm(k, then, want, yes, cond.span)?;
                     let (eb, _) = l.arm(k, els, Some(want.unwrap_or(&tt)), no, cond.span)?;
@@ -1023,6 +1028,39 @@ impl Lower<'_, '_, '_> {
             }
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
+    }
+
+    /// The type a conditional expression with no expected type takes when the narrowing its
+    /// condition proves for the first arm would reject the other arm: the first arm's type
+    /// without that narrowing, so `p if p is not None else None` stays `int | None` while
+    /// `s[i] if i is not None else '?'` keeps its narrowed `str` (#3168). `None` when the first
+    /// arm's own type stands.
+    fn cond_join(
+        &mut self,
+        then: &j::Expr,
+        els: &j::Expr,
+        yes: &[(String, Ty)],
+        no: &[(String, Ty)],
+        at: Span,
+    ) -> Option<Ty> {
+        if yes.is_empty() {
+            return None;
+        }
+        let narrowed = self.probe_narrowed(then, yes, at)?;
+        let plain = self.probe(then)?;
+        if narrowed == plain {
+            return None;
+        }
+        // `None` takes the type it is expected to have, so it fits any optional.
+        let other = match &els.kind {
+            j::ExprKind::Lit(j::Lit::None) => None,
+            _ => Some(self.probe_narrowed(els, no, at)?),
+        };
+        let holds = |t: &Ty| match &other {
+            None => matches!(t, Ty::Option(_)),
+            Some(o) => o.fits(t),
+        };
+        (!holds(&narrowed) && holds(&plain)).then_some(plain)
     }
 
     /// A branch block that computes `e` and jumps to `k` with it, with the names its condition

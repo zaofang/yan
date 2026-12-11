@@ -3026,7 +3026,12 @@ def e(s: str) -> int:
     assert_eq!(d.len(), 20, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201", "{d:?}");
-        assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.contains("byte_offset()") && n.contains("index_at_char(")),
+            "{d:?}"
+        );
     }
 }
 
@@ -3303,12 +3308,41 @@ pub def main() uses io:
     assert_eq!(run(src), "92\n");
 }
 
+#[test]
+fn a_lent_narrowed_optional_is_copied_back_when_the_call_fails() {
+    let src = "\
+def change(var x: int, bad: bool) -> int fail str:
+    x = x + 1
+    if bad:
+        fail \"no\"
+    return 9
+
+def h(bad: bool) -> int:
+    p: int | None = 1
+    n = 0
+    if p is not None:
+        r: Result[int, str] = change(&p, bad)
+        match r:
+            case Ok(value=v):
+                n = v
+            case Err(error=e):
+                n = 5
+    return n * 10 + (p else 0)
+
+pub def main() uses io:
+    print(h(False))
+    print(h(True))
+";
+    assert_eq!(run(src), "92\n52\n");
+}
+
 /// `src` lowered without errors, notes and warnings allowed, and run on the interpreter.
 fn run_lenient(src: &str) -> String {
     let (m, d) = lower(src);
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
     let mut out = Vec::new();
-    yan_interp::run(&m, &mut out).expect("runs");
+    let status = yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(status, 0, "exit status");
     String::from_utf8(out).expect("utf-8")
 }
 
@@ -3754,9 +3788,13 @@ fn a_probe_drops_the_copy_back_it_queues() {
 def g(var x: int, y: int) -> int:
     return x + y
 
+def k(var a: int, w: StrView) -> StrView:
+    return w
+
 def f(v: StrView) -> StrView:
     xs = [1]
-    return v[:g(&xs[0]):1]
+    ys = [2]
+    return k(&ys[0], v[:g(&xs[0], 0):1])
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| d.code != "E017"), "{d:?}");
@@ -3782,19 +3820,32 @@ def f(s: str) -> bool:
         _ = clear(&p)
     q = s.find(\"l\")
     return q is not None and clear_at(&q)
+
+def g(s: str) -> bool:
+    r = s.find(\"l\")
+    return r >= 0 and clear_at(&r)
 ";
     let d = lower(src).1;
     let want = yan_diag::message(
         "E201.inout_widens",
         &[("want", "int | None"), ("got", "int")],
     );
+    let sentinel = yan_diag::message(
+        "E201.inout_widens",
+        &[("want", "StrIndex | None"), ("got", "StrIndex")],
+    );
     let lines: Vec<u32> = d
         .iter()
         .filter(|d| d.code == "E201")
         .map(|d| d.span.line)
         .collect();
-    assert_eq!(lines, [11, 14, 16], "{d:?}");
+    assert_eq!(lines, [11, 14, 16, 20], "{d:?}");
     assert!(d.iter().any(|d| d.message.contains(&want)), "{d:?}");
+    assert!(
+        d.iter()
+            .any(|d| d.span.line == 20 && d.message.contains(&sentinel)),
+        "{d:?}"
+    );
 }
 
 #[test]
@@ -4291,4 +4342,63 @@ fn an_operation_a_std_capability_lacks_is_an_unknown_name_with_the_nearest_as_a_
         src.replace("io.println", "io.print"),
         "{d:?}"
     );
+}
+
+#[test]
+fn a_narrowed_conditional_keeps_the_optional_type_its_other_arm_needs() {
+    let src = "\
+def f(p: int | None) -> int | None:
+    q = p if p is not None else None
+    return q
+
+def g(p: int | None, r: int | None) -> int:
+    q = p if p is not None else r
+    return q else -1
+
+def h(s: str) -> str:
+    i = s.find(\"l\")
+    return s[i] if i is not None else \"?\"
+
+pub def main() uses io:
+    print(f(3))
+    print(f(None))
+    print(g(None, 5))
+    print(g(None, None))
+    print(h(\"hello\"))
+    print(h(\"abc\"))
+";
+    assert_eq!(run_lenient(src), "3\nNone\n5\n-1\nl\n?\n");
+}
+
+#[test]
+fn a_case_guard_lending_its_own_binding_leaves_the_outer_narrowing() {
+    let src = "\
+def bump(var k: int) -> bool:
+    k += 1
+    return True
+
+def f(n: int | None, x: int | None, go: bool) -> int:
+    if n is not None:
+        while go:
+            match x:
+                case Some(n) if bump(&n):
+                    pass
+                case _:
+                    pass
+            go = False
+        return n
+    return 0
+
+pub def main() uses io:
+    print(f(4, None, False))
+    print(f(4, 7, True))
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    // The checker reports the guard's `&n` (E403): a case's binding is not mutable.
+    assert!(e.is_empty(), "{e:?}");
 }

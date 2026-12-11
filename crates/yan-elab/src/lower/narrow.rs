@@ -350,7 +350,23 @@ impl Scan {
         let mut shadow = shadow.clone();
         let mut reach = carried.clone();
         for s in stmts {
-            rebound_in(stmt_exprs(s), &shadow, &mut reach);
+            if let K::Match { scrutinee, cases } = &s.kind {
+                // A case's guard sees its pattern's names, bound before it (R962).
+                rebound_in([scrutinee], &shadow, &mut reach);
+                for c in cases {
+                    if let Some(g) = &c.guard {
+                        let mut sh = shadow.clone();
+                        sh.extend(
+                            pat_names(&c.pat)
+                                .into_iter()
+                                .filter(|n| !self.variants.contains(n)),
+                        );
+                        rebound_in([g], &sh, &mut reach);
+                    }
+                }
+            } else {
+                rebound_in(stmt_exprs(s), &shadow, &mut reach);
+            }
             // A `while`'s condition is lowered inside its loop, so an inline `continue` there
             // is that loop's own.
             let own = !matches!(&s.kind, K::While { .. });
