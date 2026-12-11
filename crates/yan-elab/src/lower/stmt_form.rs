@@ -266,14 +266,14 @@ impl Lower<'_, '_, '_> {
                         .loops
                         .iter()
                         .rev()
-                        .find(|(_, name)| name.as_ref() == Some(n))
-                        .map(|(l, _)| l.clone()),
-                    _ => self.loops.last().map(|(l, _)| l.clone()),
+                        .find(|(_, name, _)| name.as_ref() == Some(n))
+                        .map(|(l, _, d)| (l.clone(), *d)),
+                    _ => self.loops.last().map(|(l, _, d)| (l.clone(), *d)),
                 };
-                let Some(label) = label else {
+                let Some((label, depth)) = label else {
                     return unsupported(yan_diag::message("E017.break_outside_loop", &[]));
                 };
-                let now = self.borrows.clone();
+                let now = self.loans_at(depth);
                 super::borrows::join_loans(self.jumped.entry(label.clone()).or_default(), &now);
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
@@ -295,7 +295,8 @@ impl Lower<'_, '_, '_> {
                 ..
             } => {
                 let label = self.label();
-                self.loops.push((label.clone(), name.clone()));
+                self.loops
+                    .push((label.clone(), name.clone(), self.scopes.len()));
                 let before = self.borrows.clone();
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;

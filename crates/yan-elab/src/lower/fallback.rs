@@ -57,7 +57,7 @@ impl Lower<'_, '_, '_> {
             // hides a captured `var` parameter of the same name, which a call may write.
             let captured = l.inout_captured.clone();
             l.inout_captured.retain(|n| !names.contains(n));
-            let units = l.lambda_loans(body, names);
+            let units = l.lambda_loans(body);
             let lowered = l.atom(body, ret.as_ref());
             l.report_loans(units);
             l.inout_captured = captured;
