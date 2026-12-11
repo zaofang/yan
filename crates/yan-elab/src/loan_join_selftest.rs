@@ -78,3 +78,29 @@ fn a_branch_that_breaks_lends_only_to_the_loop_exit() {
     let src = "pub def main() uses io:\n    xs = [1, 2, 3]\n    hs: list[View[int]] = []\n    k = 0\n    while k < 3:\n        if k > 1:\n            w: View[int] = xs\n            hs.append(w)\n            break\n        else:\n            hs = []\n        xs.clear()\n        k = k + 1\n    for g in hs:\n        io.print(f\"{len(g)}\")\n";
     assert!(codes(src).is_empty());
 }
+
+#[test]
+fn statements_after_a_return_do_not_reach_the_join() {
+    let src = "def f(var xs: list[int]) -> int:\n    c = len(xs) > 2\n    v: View[int] = xs\n    hs: list[View[int]] = []\n    if c:\n        hs.append(v)\n        return 1\n        pass\n    else:\n        hs = []\n    xs.clear()\n    return len(hs)\n\n\
+               pub def main() uses io:\n    ys = [1, 2, 3]\n    io.print(f\"{f(&ys)}\")\n";
+    assert!(!codes(src).contains(&"E402".to_string()));
+}
+
+/// The view-check codes of a Yan module.
+fn yn_codes(src: &str) -> Vec<String> {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    d.into_iter()
+        .map(|d| d.code)
+        .filter(|c| c == "E402")
+        .collect()
+}
+
+#[test]
+fn a_labelled_break_out_of_a_nested_loop_reaches_the_join() {
+    let src = "main() uses io =\n  var xs = [1, 2, 3]\n  let ys = [4]\n  let c = xs.len() > 2\n  let v: View[int] = xs\n  var hs: List[View[int]] = []\n  if c\n    hs.append(v)\n    outer: while True\n      for k in ys\n        break outer\n  else\n    hs = []\n  xs.clear()\n  for g in hs\n    io.print(\"\\(g.len())\")\n";
+    assert_eq!(yn_codes(src), ["E402"]);
+}

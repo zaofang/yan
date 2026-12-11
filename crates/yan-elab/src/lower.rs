@@ -731,38 +731,50 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
         Some(K::Select(arms)) => arms.iter().any(|a| falls_through(&a.body.stmts)),
         Some(K::With { body, .. }) => falls_through(&body.stmts),
         Some(K::Unsafe(b)) => falls_through(b),
-        Some(K::While { cond, body, .. }) => {
-            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true))) || breaks(body)
+        Some(K::While {
+            label, cond, body, ..
+        }) => {
+            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true)))
+                || breaks(body, label.as_deref(), true)
         }
         _ => true,
     }
 }
 
-/// Whether control can reach the statement after `stmts`: it neither returns, fails nor jumps
-/// out with `break` or `continue` on every path (#3361).
+/// Whether control can reach the statement after `stmts`: no statement of it returns, fails or
+/// jumps out with `break` or `continue` on every path (#3361).
 fn reaches_end(stmts: &[j::Stmt]) -> bool {
+    stmts.iter().all(continues)
+}
+
+/// Whether control can reach the statement after `s`.
+fn continues(s: &j::Stmt) -> bool {
     use j::StmtKind as K;
-    match stmts.last().map(|s| &s.kind) {
-        Some(K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_)) => false,
-        Some(K::If {
+    match &s.kind {
+        K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_) => false,
+        K::If {
             arms,
             els: Some(els),
-        }) => arms.iter().any(|(_, b)| reaches_end(&b.stmts)) || reaches_end(&els.stmts),
-        Some(K::Match { cases, .. }) => cases.iter().any(|c| reaches_end(&c.body.stmts)),
-        Some(K::Select(arms)) => arms.iter().any(|a| reaches_end(&a.body.stmts)),
-        Some(K::With { body, .. }) => reaches_end(&body.stmts),
-        Some(K::Unsafe(b)) => reaches_end(b),
-        _ => falls_through(stmts),
+        } => arms.iter().any(|(_, b)| reaches_end(&b.stmts)) || reaches_end(&els.stmts),
+        K::Match { cases, .. } => cases.iter().any(|c| reaches_end(&c.body.stmts)),
+        K::Select(arms) => arms.iter().any(|a| reaches_end(&a.body.stmts)),
+        K::With { body, .. } => reaches_end(&body.stmts),
+        K::Unsafe(b) => reaches_end(b),
+        _ => falls_through(std::slice::from_ref(s)),
     }
 }
 
-/// Whether a loop body has a `break` that leaves this loop.
-fn breaks(stmts: &[j::Stmt]) -> bool {
+/// Whether a loop body has a `break` that leaves the loop labelled `label`: a bare one at this
+/// loop's level (`here`) or a labelled one at any depth (#3361).
+fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
     use j::StmtKind as K;
     stmts.iter().any(|s| match &s.kind {
-        K::Break | K::BreakTo(_) => true,
-        K::While { .. } | K::For { .. } => false,
-        _ => sub_blocks(s).into_iter().any(breaks),
+        K::Break => here,
+        K::BreakTo(n) => label == Some(n.as_str()),
+        K::While { .. } | K::For { .. } => {
+            sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+        }
+        _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
     })
 }
 
