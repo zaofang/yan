@@ -5573,6 +5573,46 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_closure_stored_through_var_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_closure_through_closure_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 15,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e402_conditional_part_aliases_part.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5856,6 +5896,44 @@
      "code": "E402",
      "line": 9,
      "col": 10
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_stored_through_var_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_through_type_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 13,
+     "col": 5
     }
    ]
   },
@@ -6561,6 +6639,26 @@
     {
      "code": "E414",
      "line": 18,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_closure_through_closure_parameter_borrows_local.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 12,
      "col": 12
     }
    ]
@@ -14168,6 +14266,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/closure_through_closure_parameter.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 2 9\n4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/discard_reads_place.yag",
    "kind": "run",
    "milestone": "M1",
@@ -21482,6 +21596,26 @@
     {
      "code": "E201",
      "line": 11,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_closure_through_closure_parameter.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 13,
      "col": 3
     }
    ]

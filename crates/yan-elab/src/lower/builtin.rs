@@ -226,7 +226,7 @@ impl Lower<'_, '_, '_> {
             }
             // The free form of `io.print` and `io.eprint` (R655), which prints as written (R420).
             "print" | "eprint" => {
-                let (r, t, _) = self.cap_call("io", n, args, at)?;
+                let (r, t, _) = self.cap_call("io", n, at, args, at)?;
                 self.mark_call(at, yan_surface::Mark::Function);
                 Ok((r, t))
             }

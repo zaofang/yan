@@ -2627,6 +2627,9 @@ mod copy_closure_fail_selftest;
 #[cfg(test)]
 mod float_keys_selftest;
 
+#[cfg(test)]
+mod pass_through_selftest;
+
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {
     let line = src.lines().nth(span.line as usize - 1)?;

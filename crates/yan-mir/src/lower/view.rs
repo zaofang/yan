@@ -200,10 +200,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let len = v[2].clone();
                 let lo = self.slice_bound(&opt, &lo, Operand::Int(0), &len);
                 let hi = self.slice_bound(&opt, &hi, len.clone(), &len);
-                let n = self.scalar_op(ScalarOp::SubChecked, I64, vec![hi, lo.clone()]);
+                // Both ends are in `0..=len` and `start + len` fits, so neither overflows.
+                let n = self.scalar_op(ScalarOp::Sub, I64, vec![hi, lo.clone()]);
                 let empty = self.scalar_op(ScalarOp::Lt, I64, vec![n.clone(), Operand::Int(0)]);
                 let n = self.pick(empty, Operand::Int(0), n);
-                let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), lo]);
+                let start = self.scalar_op(ScalarOp::Add, I64, vec![v[1].clone(), lo]);
                 let mut out = vec![v[0].clone(), start, n];
                 out.extend(v.get(3).cloned());
                 out
@@ -256,7 +257,9 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// A slice bound `b` (an `int | None` of shape `opt`) clamped to `0..=len` as a list slice
-    /// clamps it (R286): `None` is `default`, a negative bound counts from the end.
+    /// clamps it (R286): `None` is `default`, a negative bound counts from the end. Only the
+    /// side the bound's sign picks is computed, with no overflow check: `x + len` runs only for
+    /// `x < 0 <= len` (#3178 item 4).
     pub(super) fn slice_bound(
         &mut self,
         opt: &Shape,
@@ -266,17 +269,23 @@ impl<'a, 'm> Fn<'a, 'm> {
     ) -> Operand {
         let (tag, at, _) = opt.variant("Some").expect("an option");
         let x = b[at].clone();
+        let r = self.local(I64);
         let neg = self.scalar_op(ScalarOp::Lt, I64, vec![x.clone(), Operand::Int(0)]);
-        // `min(x, 0) + len`: equal to `x + len` where it is picked, and no overflow for a large `x`.
-        let back = self.pick(neg.clone(), x.clone(), Operand::Int(0));
-        let from_end = self.scalar_op(ScalarOp::AddChecked, I64, vec![back, len.clone()]);
+        let (back, ahead) = self.branch(neg);
+        let join = self.block_new();
+        self.cur = back;
+        let from_end = self.scalar_op(ScalarOp::Add, I64, vec![x.clone(), len.clone()]);
         let below = self.scalar_op(ScalarOp::Lt, I64, vec![from_end.clone(), Operand::Int(0)]);
-        let from_end = self.pick(below, Operand::Int(0), from_end);
+        let v = self.pick(below, Operand::Int(0), from_end);
+        self.emit(Inst::Copy { dst: r, src: v });
+        self.goto(join);
+        self.cur = ahead;
         let over = self.scalar_op(ScalarOp::Gt, I64, vec![x.clone(), len.clone()]);
-        let from_start = self.pick(over, len.clone(), x);
-        let clamped = self.pick(neg, from_end, from_start);
+        let v = self.pick(over, len.clone(), x);
+        self.emit(Inst::Copy { dst: r, src: v });
+        self.goto(join);
         let some = self.scalar_op(ScalarOp::Eq, I64, vec![b[0].clone(), Operand::Int(tag)]);
-        self.pick(some, clamped, default)
+        self.pick(some, Operand::Local(r), default)
     }
 }
 
@@ -322,5 +331,19 @@ mod tests {
             .and_then(|l| l.split_whitespace().next())
             .expect("the element is a list slot");
         assert!(fill.contains(&format!("store {slot}[0], ")), "{fill}");
+    }
+
+    /// A view slice clamps its bounds with no overflow check: every sum it forms is in range
+    /// (#3178 item 4).
+    #[test]
+    fn a_view_slice_checks_no_overflow() {
+        let src = "module t\nfn cut(let xs: View[i64], let a: i64, let b: i64) -> View[i64] from xs {\n    let _t1: Option[i64] = Some { value: a }\n    let _t2: Option[i64] = Some { value: b }\n    let _t3: View[i64] = std.slices.slice_clamped[i64](let xs, let _t1, let _t2)\n    ret _t3\n}\npub fn main() -> Unit {\n    var _t1: List[i64] = std.list.new[i64]()\n    let _t2: View[i64] = std.list.view[i64](let _t1)\n    let _t3: View[i64] = cut(let _t2, let 0, let 2)\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let text = crate::lower(&m.unwrap()).expect("lowers").to_string();
+        let cut = text.split("\"cut\"").nth(1).expect(&text);
+        let cut = cut.split("\nfn ").next().unwrap_or(cut);
+        assert!(cut.contains("i64.add "), "{cut}");
+        assert!(!cut.contains("_checked"), "{cut}");
     }
 }

@@ -115,6 +115,37 @@ impl Lower<'_, '_, '_> {
         from
     }
 
+    /// Adds to `from`, taken before `value` lowered, what it borrows now: lowering a call's
+    /// arguments can store into a `var` argument the call also reads (`f(g(&hs, x), hs)`) or bind
+    /// a pending lambda that it calls (`id = lambda f: f`), so a nested form keeps what the same
+    /// steps written one per line would (R1435).
+    pub(super) fn after_call(
+        &self,
+        from: &mut Option<Vec<String>>,
+        value: &j::Expr,
+        ty: Option<&j::Type>,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        add_all(from, self.borrowed_by(value, ty));
+    }
+
+    /// [`Self::after_call`] for each name of a tuple target ([`Self::unpacked`]).
+    pub(super) fn after_call_unpacked(
+        &self,
+        parts: &mut [Unpacked],
+        target: &j::Expr,
+        value: &j::Expr,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        for ((_, from), (_, now)) in parts.iter_mut().zip(self.unpacked(target, value)) {
+            add_all(from, now);
+        }
+    }
+
     /// Adds to `from` what `value` lends at `t`, when `t` holds a view.
     pub(super) fn lend_into(&self, from: &mut Option<Vec<String>>, value: &j::Expr, t: &Ty) {
         if !self.g.views.holds_ty(t) {
@@ -218,6 +249,12 @@ impl Lower<'_, '_, '_> {
             }
             j::ExprKind::Call(f, args) => match &f.kind {
                 j::ExprKind::Attr(recv, m, _) => {
+                    // The user method the call lowers to: one of the receiver's type, or a
+                    // function of this module, as `method_sig` resolves it, at any receiver.
+                    if let Some(sig) = self.user_method_sig(recv, m) {
+                        let out = self.passed_through(&sig, Some(recv), args, None);
+                        return (!out.is_empty()).then_some(out);
+                    }
                     let j::ExprKind::Name(y) = &recv.kind else {
                         return None;
                     };
@@ -241,9 +278,58 @@ impl Lower<'_, '_, '_> {
                         .flatten()
                         .collect()
                 }
-                j::ExprKind::Name(callee) => {
-                    let lent = self.lent_params(callee)?;
+                // A lambda bound without a type is typed at its first call, from its arguments,
+                // so an argument whose parameter its body reads may pass into its result (R1435).
+                j::ExprKind::Name(callee)
+                    if !self.value_bound(callee) && self.pending.contains_key(callee) =>
+                {
+                    let j::ExprKind::Lambda(ps, body) = &self.pending[callee].1.kind else {
+                        return None;
+                    };
+                    let mut out = None;
+                    for (a, p) in args.iter().zip(ps) {
+                        if let j::ArgKind::Expr(x) = &a.kind
+                            && reads(body, p)
+                        {
+                            add_all(&mut out, self.sources(x));
+                        }
+                    }
+                    out.unwrap_or_default()
+                }
+                // A callable local is called before any function of this module, and its type
+                // has no type parameters: a closure argument passes into a result that can hold it.
+                j::ExprKind::Name(callee)
+                    if matches!(self.locals.get(callee), Some(Local { ty: Ty::Fn(..), .. })) =>
+                {
+                    let Ty::Fn(_, ps, ret) = &self.locals[callee].ty else {
+                        return None;
+                    };
                     let mut out = Vec::new();
+                    if self.g.views.carries(ret) {
+                        for (a, p) in args.iter().zip(ps) {
+                            if let j::ArgKind::Expr(x) = &a.kind
+                                && bare_fn(p)
+                            {
+                                for s in self.sources(x).unwrap_or_default() {
+                                    if !out.contains(&s) {
+                                        out.push(s);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    out
+                }
+                j::ExprKind::Name(callee) => {
+                    let mut out = match self.g.fns.get(callee) {
+                        Some(sig) if !self.g.std_fns.contains(callee) => {
+                            self.passed_through(sig, None, args, None)
+                        }
+                        _ => Vec::new(),
+                    };
+                    let Some(lent) = self.lent_params(callee) else {
+                        return (!out.is_empty()).then_some(out);
+                    };
                     for (k, a) in args.iter().enumerate() {
                         let p = a.name.clone().or_else(|| lent.positional.get(k).cloned());
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
@@ -384,6 +470,63 @@ impl Lower<'_, '_, '_> {
             positional: s.params.iter().map(|p| p.name.clone()).collect(),
             lent: s.from.clone(),
         })
+    }
+
+    /// What a call of a user function or method with signature `sig` passes on of what its
+    /// arguments borrow, to its result or, with `into`, to its `var` parameter of that name: the
+    /// sources of each argument at a parameter whose type does not show what it holds and that
+    /// can reach that value ([`passes_into`]). The callee is checked by its types alone, so what such an argument
+    /// carries through it is kept by the caller, without a `from` clause (4.5, 4.6, #3299).
+    pub(super) fn passed_through(
+        &self,
+        sig: &Sig,
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        into: Option<&str>,
+    ) -> Vec<String> {
+        let to = match into {
+            Some(q) => match sig.params.iter().find(|p| p.name == q) {
+                Some(p) => &p.ty,
+                None => return Vec::new(),
+            },
+            None => &sig.ret,
+        };
+        let mut out = Vec::new();
+        for (p, x) in call_pairs(sig, recv, args) {
+            if into == Some(p.name.as_str()) || !passes_into(&self.g.views, sig, &p.ty, to) {
+                continue;
+            }
+            for s in self.sources(x).unwrap_or_default() {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// A call of a user function or method with signature `sig` stores into each of its `var`
+    /// arguments what its other arguments pass through to that parameter
+    /// ([`Self::passed_through`]), as a std method that stores its argument does
+    /// ([`Self::note_store`], R1415).
+    pub(super) fn note_call_store(&mut self, sig: &Sig, recv: Option<&j::Expr>, args: &[j::Arg]) {
+        let targets: Vec<(String, String, Span)> = call_pairs(sig, recv, args)
+            .into_iter()
+            .filter(|(p, _)| p.conv == Conv::Inout)
+            .filter_map(|(p, x)| {
+                let n = super::root(x)?;
+                Some((p.name.clone(), n.to_owned(), x.span))
+            })
+            .collect();
+        for (q, n, at) in targets {
+            let from = self.passed_through(sig, recv, args, Some(&q));
+            if from.is_empty() {
+                continue;
+            }
+            self.keeps_temporary(&n, &from);
+            self.leaves_through(&n, &from, at);
+            self.holds_sources(&n, from);
+        }
     }
 
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
@@ -1312,6 +1455,16 @@ impl Lower<'_, '_, '_> {
         (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
     }
 
+    /// The signature of the user method or function that `b.m(..)` calls ([`Self::method_sig`]),
+    /// but not a std function of the prelude, which keeps its own signature (R1435).
+    fn user_method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        let own = self
+            .ty_of_local(b)
+            .is_some_and(|t| self.trait_method(&t, m).is_some());
+        self.method_sig(b, m)
+            .filter(|_| own || !self.g.std_fns.contains(m))
+    }
+
     /// How a call uses each of `args`, given the callee's parameters (or a constructor's
     /// fields, when `ctor`) in order.
     fn uses(&self, params: Vec<(&str, &Ty)>, ctor: bool, args: &[j::Arg]) -> Vec<Use> {
@@ -1444,6 +1597,109 @@ impl Lower<'_, '_, '_> {
 
 /// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
 /// type `ty` is expected.
+/// Each parameter of `sig` with the argument a call passes it: `recv` at the first parameter,
+/// then the positional arguments in order and the named ones by name.
+fn call_pairs<'s, 'e>(
+    sig: &'s Sig,
+    recv: Option<&'e j::Expr>,
+    args: &'e [j::Arg],
+) -> Vec<(&'s crate::P, &'e j::Expr)> {
+    let mut out = Vec::new();
+    let mut rest = sig.params.iter();
+    if let Some(r) = recv
+        && let Some(p) = rest.next()
+    {
+        out.push((p, r));
+    }
+    let positional: Vec<&crate::P> = rest.collect();
+    let mut k = 0;
+    for a in args {
+        let (j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = &a.kind else {
+            continue;
+        };
+        let p = match &a.name {
+            Some(n) => sig.params.iter().find(|p| &p.name == n),
+            None => {
+                k += 1;
+                positional.get(k - 1).copied()
+            }
+        };
+        if let Some(p) = p {
+            out.push((p, x));
+        }
+    }
+    out
+}
+
+/// Whether type `t` holds a closure other than through a declared record or sum's field: the
+/// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
+/// Whether `e` calls anything, so lowering it can change what it borrows.
+fn has_call(e: &j::Expr) -> bool {
+    let mut found = false;
+    walk(e, &mut |x| found |= matches!(x.kind, j::ExprKind::Call(..)));
+    found
+}
+
+/// Whether `body` reads the name `n`.
+fn reads(body: &j::Expr, n: &str) -> bool {
+    let mut found = false;
+    walk(body, &mut |x| {
+        found |= matches!(&x.kind, j::ExprKind::Name(y) if y == n);
+    });
+    found
+}
+
+/// Adds each of `more` to `from`, once.
+fn add_all(from: &mut Option<Vec<String>>, more: Option<Vec<String>>) {
+    for s in more.unwrap_or_default() {
+        let f = from.get_or_insert_with(Vec::new);
+        if !f.contains(&s) {
+            f.push(s);
+        }
+    }
+}
+
+fn bare_fn(t: &Ty) -> bool {
+    match t {
+        Ty::Fn(..) => true,
+        Ty::List(e) | Ty::Set(e) | Ty::Option(e) => bare_fn(e),
+        Ty::Dict(a, b) | Ty::Result(a, b) => bare_fn(a) || bare_fn(b),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(bare_fn),
+        _ => false,
+    }
+}
+
+/// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
+/// closure that returns one. The types a closure takes are not what it holds.
+fn yields(t: &Ty, p: &str) -> bool {
+    match t {
+        Ty::Param(n) => n == p,
+        Ty::Fn(_, _, r) => yields(r, p),
+        Ty::List(e) | Ty::View(e) | Ty::MutView(e) | Ty::Set(e) | Ty::Option(e) => yields(e, p),
+        Ty::Dict(a, b) | Ty::Result(a, b) => yields(a, p) || yields(b, p),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
+            ts.iter().any(|t| yields(t, p))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a parameter of type `p` of `sig` can pass what its argument borrows into a value of
+/// type `to` while its own type does not show it (#3299). A closure's type does not say what it
+/// captured, and a type parameter's does not say what it stands for, so the callee is checked
+/// without either. A closure reaches a value that holds a closure or a view (it may be the
+/// value, or return one); a value of a type parameter reaches a value that holds a closure
+/// (which may capture it) or whose type mentions the parameter.
+fn passes_into(h: &crate::views::Holders, sig: &Sig, p: &Ty, to: &Ty) -> bool {
+    let generic = sig.tparams.iter().any(|(n, _)| p.mentions(n));
+    bare_fn(p) && h.carries(to)
+        || generic && h.carries_fn(to)
+        || sig
+            .tparams
+            .iter()
+            .any(|(n, _)| yields(p, n) && to.mentions(n))
+}
+
 fn held_at<'t>(f: &j::Expr, ty: &'t Ty) -> Option<&'t Ty> {
     let j::ExprKind::Name(n) = &f.kind else {
         return None;

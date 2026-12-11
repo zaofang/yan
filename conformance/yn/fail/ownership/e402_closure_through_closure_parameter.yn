@@ -1,0 +1,14 @@
+-- spec: 4.5, 4.6
+-- rows: R1435
+-- note: a closure parameter passes on the sources of the closure it is given, so the call's result borrows the caller's list until its last use
+-- expect: E402 at 13:3
+
+identity(f: (int) -> int) -> ((int) -> int) = f
+
+adder(s: View[int]) -> ((int) -> int) from s = (i) -> s[i] + 1
+
+main() uses io =
+  var xs = [1, 2, 3]
+  let h = identity(adder(xs))
+  xs.clear()
+  io.print("\(h(1))")
