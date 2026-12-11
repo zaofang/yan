@@ -26,7 +26,9 @@ pub(crate) fn fail(code: &str, message: String) -> Box<Diagnostic> {
 }
 
 /// Check `yan.lock` of the package at `root` against its manifest requirements. A missing lock
-/// is an error only under `locked`; a lock is read, never written.
+/// is an error only under `locked`; one that is there but cannot be read as text, such as one
+/// that is not UTF-8, does not parse (E020), never taken for missing. A lock is read, never
+/// written.
 pub fn check(
     root: &Path,
     requirements: &[String],
@@ -34,12 +36,16 @@ pub fn check(
     offline: bool,
 ) -> Result<(), Box<Diagnostic>> {
     let path = root.join("yan.lock");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return if locked && !requirements.is_empty() {
-            Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
-        } else {
-            Ok(())
-        };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return if locked && !requirements.is_empty() {
+                Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
+            } else {
+                Ok(())
+            };
+        }
+        Err(e) => return Err(malformed(&e.to_string())),
     };
     let table: toml::Table = text
         .parse()

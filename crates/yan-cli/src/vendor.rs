@@ -124,8 +124,13 @@ fn prune(
 /// `yan vendor`: `vendor/archives/<sha256>.zip` and `vendor/bundles/<sha256>.json` for everything
 /// `yan.lock` references, each digest verified while copying; deterministic and idempotent.
 pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
-    let text = std::fs::read_to_string(root.join("yan.lock"))
-        .map_err(|_| fail("E020", yan_diag::message("E020.lock_missing_run", &[])))?;
+    let text = std::fs::read_to_string(root.join("yan.lock")).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            fail("E020", yan_diag::message("E020.lock_missing_run", &[]))
+        } else {
+            crate::lock::malformed(&e.to_string())
+        }
+    })?;
     let table: toml::Table = text
         .parse()
         .map_err(|e: toml::de::Error| crate::lock::malformed(&e.to_string()))?;
