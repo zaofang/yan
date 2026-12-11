@@ -1204,11 +1204,11 @@ pub fn remap(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagn
                 Kind::Pre => "common.ex_pre",
                 Kind::Fence => "common.doc_fence",
             };
-            // An `ex` error stays at the expression's start, where conformance pins it; only its
-            // labels and fixes move to the written tokens.
+            // An `ex` error sits on its written token, as a body error does (#3252); a
+            // precondition line has no column map, so its errors stay at its start.
             d.span = match x.kind {
-                Kind::Fence => x.place(d.span).unwrap_or(x.span),
-                Kind::Holds | Kind::Pre => x.span,
+                Kind::Fence | Kind::Holds => x.place(d.span).unwrap_or(x.span),
+                Kind::Pre => x.span,
             };
             if matches!(x.kind, Kind::Holds) {
                 d.quote = written_quote(&d.quote, &x.written);
