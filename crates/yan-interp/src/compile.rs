@@ -1344,9 +1344,10 @@ impl<'g, 'm> FnC<'g, 'm> {
     }
 
     /// A `par` branch: its bindings stay to the end of the enclosing block (R427), so the names
-    /// it rebinds are restored there.
-    fn par_branch(&mut self, b: &Block) {
-        self.block_in(b, true);
+    /// it rebinds are restored there, unless a branch of the `par` can jump out of it, when they
+    /// end with the branch, as the checker has it (`yan_check::par_exports`, #3148).
+    fn par_branch(&mut self, b: &Block, export: bool) {
+        self.block_in(b, export);
     }
 
     /// Compiles `b` and returns the names it rebound with the register and type each had at its
@@ -1420,11 +1421,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.scopes.pop();
             return Vec::new();
         }
-        deferred.extend(
-            shadows.iter().filter_map(|(n, ..)| {
-                Some((n.clone(), *self.regs.get(n)?, self.tys.get(n).cloned()))
-            }),
-        );
+        // A join point's body runs after the block's own statements, so its bindings come last
+        // and win.
+        let mut ends: Vec<_> = (shadows.iter())
+            .filter_map(|(n, ..)| Some((n.clone(), *self.regs.get(n)?, self.tys.get(n).cloned())))
+            .collect();
+        ends.append(&mut deferred);
         for (n, reg, ty) in shadows.into_iter().rev() {
             match reg {
                 Some(r) => self.regs.insert(n.clone(), r),
@@ -1435,7 +1437,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
         }
         self.scopes.pop();
-        deferred
+        ends
     }
 
     fn stmt(&mut self, s: &Stmt) {
@@ -1450,9 +1452,25 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Pat::Bind(n) => {
                     // A `let`'s whole name binds even where a unit variant or an outer binding
                     // shares it (`bindings::Site::Let`, R962); that one is read again after the
-                    // block.
-                    if self.g.nullary.contains(n) || !self.bound.insert(n.clone()) {
-                        let r = self.temp();
+                    // block. The initializer still reads the binding it replaces.
+                    let fresh = (self.g.nullary.contains(n) || !self.bound.insert(n.clone()))
+                        .then(|| self.temp());
+                    let dst = match fresh {
+                        Some(r) => r,
+                        None => self.reg_of(n),
+                    };
+                    match rhs {
+                        Rhs::Widen { place, .. } => self.widen(place, ty, dst),
+                        _ if let Some(v) = typed_literal(rhs, ty) => {
+                            let src = self.konst(v);
+                            self.emit(Op::Move { dst, src });
+                        }
+                        Rhs::Ctor(Ctor::Tuple(xs)) if let Type::Tuple(ts) = ty => {
+                            self.tuple(xs, ts, dst)
+                        }
+                        _ => self.rhs(rhs, dst),
+                    }
+                    if let Some(r) = fresh {
                         self.code.names.push((n.clone(), r));
                         let reg = self.regs.insert(n.clone(), r);
                         let ty = self.tys.get(n).cloned();
@@ -1471,18 +1489,6 @@ impl<'g, 'm> FnC<'g, 'm> {
                         Some(sides) => self.cmps.insert(n.clone(), sides),
                         None => self.cmps.remove(n),
                     };
-                    let dst = self.reg_of(n);
-                    match rhs {
-                        Rhs::Widen { place, .. } => self.widen(place, ty, dst),
-                        _ if let Some(v) = typed_literal(rhs, ty) => {
-                            let src = self.konst(v);
-                            self.emit(Op::Move { dst, src });
-                        }
-                        Rhs::Ctor(Ctor::Tuple(xs)) if let Type::Tuple(ts) = ty => {
-                            self.tuple(xs, ts, dst)
-                        }
-                        _ => self.rhs(rhs, dst),
-                    }
                 }
                 _ => {
                     self.bind_tys(pat, ty, yan_core::bindings::Site::Let);
@@ -1765,8 +1771,9 @@ impl<'g, 'm> FnC<'g, 'm> {
         if concurrent && blocks.len() > 1 {
             return self.par_tasks(blocks);
         }
+        let export = yan_check::par_exports(blocks);
         let Some(reg) = self.regs.get("rand").copied() else {
-            return blocks.iter().for_each(|b| self.par_branch(b));
+            return blocks.iter().for_each(|b| self.par_branch(b, export));
         };
         let saved = self.temp();
         let c = self.temp();
@@ -1783,7 +1790,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 c,
                 k: k as u32,
             });
-            self.par_branch(b);
+            self.par_branch(b, export);
         }
         self.scopes.pop();
         self.emit(Op::Restore {
@@ -1796,6 +1803,7 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// branch gets a register per branch, so interleaved branches do not share it. With `rand` in
     /// scope, task `k` runs under the split handler of R685 in a register of its own.
     fn par_tasks(&mut self, blocks: &[Block]) {
+        let export = yan_check::par_exports(blocks);
         let rand = self.regs.get("rand").copied();
         let bound: Vec<Vec<Name>> = blocks
             .iter()
@@ -1831,7 +1839,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let fresh = self.temp();
                     self.regs.insert(n.clone(), fresh);
                     self.code.names.push((n.clone(), fresh));
-                    saved.push((n.clone(), old));
+                    saved.push((n.clone(), old, Some(fresh)));
                 }
             }
             if let (Some(parent), Some(c)) = (rand, take) {
@@ -1843,15 +1851,24 @@ impl<'g, 'm> FnC<'g, 'm> {
                     k: k as u32,
                 });
                 self.regs.insert("rand".into(), branch);
-                saved.push(("rand".into(), parent));
+                saved.push(("rand".into(), parent, None));
             }
             let mut own = Vec::new();
             binds(b, &self.g.nullary, false, &mut own);
             self.task_binds.push(own);
-            self.par_branch(b);
+            let mark = self.shadows.last().map_or(0, Vec::len);
+            self.par_branch(b, export);
+            // A rebinding that shadowed the task's own register restores the outer one.
+            if let Some(scope) = self.shadows.last_mut() {
+                for (n, reg, _) in &mut scope[mark..] {
+                    if let Some((_, old, _)) = saved.iter().find(|(m, _, f)| m == n && *f == *reg) {
+                        *reg = Some(*old);
+                    }
+                }
+            }
             self.task_binds.pop();
             self.emit(Op::TaskEnd);
-            for (n, old) in saved {
+            for (n, old, _) in saved {
                 self.regs.insert(n, old);
             }
         }
