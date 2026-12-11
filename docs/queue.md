@@ -54,14 +54,15 @@ The queue files kept outside the repository until 2026-12-11 are history; this p
 ## Next item
 
 Prints the first five Ready issues in queue order: P0s, then by milestone, priority (no label
-counts as P2) and number.
+counts as P2) and number. Issues that block main CI have no label of their own, so check main's
+CI first: if it is red, fixing it comes before anything listed.
 
 ```
 gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:zaofang/yan is:issue is:open \
 -label:status:in-progress" \
   --jq '.items[] | select(all(.labels[].name; startswith("blocked:") | not))
-    | ([.labels[].name | select(startswith("priority:P")) | ltrimstr("priority:P")
-      | tonumber? | select(. <= 3)] | min // 2) as $p
-    | "\(if $p == 0 then 0 else 1 end)\t\(.milestone.number // 999)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
+    | ([.labels[].name | select(IN("priority:P0", "priority:P1", "priority:P2", "priority:P3"))
+      | ltrimstr("priority:P") | tonumber] | min // 2) as $p
+    | "\(if $p == 0 then 0 else 1 end)\t\(if .milestone.state == "open" then .milestone.number else 999 end)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
   sort -n -k1,1 -k2,2 -k3,3 -k4,4 | head -5 | cut -f5-
 ```
