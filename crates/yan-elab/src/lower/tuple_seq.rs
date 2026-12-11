@@ -28,7 +28,21 @@ impl Lower<'_, '_, '_> {
                 root_span: sp,
                 projs: vec![Proj::Field(format!("_{k}"), sp)],
             };
-            let a = self.tmp(et, Rhs::Copy(place), at);
+            // A handle that is shared, not copied (E416), takes a second handle with `share`.
+            let a = match et {
+                Ty::Coll("Rc" | "Arc" | "Sender" | "Receiver", targs) => {
+                    let h = self.tmp(et, Rhs::Proj(place), at);
+                    let path = format!("std.{}.share", et.module().expect("a handle module"));
+                    let share = call(
+                        &path,
+                        targs.iter().map(Ty::targ).collect(),
+                        vec![let_arg(h)],
+                        at,
+                    );
+                    self.tmp(et, Rhs::Call(share), at)
+                }
+                _ => self.tmp(et, Rhs::Copy(place), at),
+            };
             let push = call(
                 "std.list.append",
                 vec![et.targ()],

@@ -1,0 +1,22 @@
+# spec: 14.1
+# rows: R1436
+# note: `t[-k]` on a tuple of one type reads `t` once, and `xs[i].len()` still checks `xs[i]` against the bounds (#3202)
+# stdout:
+# made
+# 2
+# 2
+# exit: 101
+
+def make_pair() -> tuple[int, int] uses io:
+    io.print("made")
+    return (1, 2)
+
+def arity(xs: list[tuple[int, int]], i: int) -> int:
+    return xs[i].len()
+
+def main() uses io:
+    x = make_pair()[-1]
+    io.print(f"{x}")
+    ps = [(1, 2)]
+    io.print(f"{arity(ps, 0)}")
+    io.print(f"{arity(ps, 1)}")

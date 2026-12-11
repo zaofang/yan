@@ -477,6 +477,10 @@ impl Lower<'_, '_, '_> {
             && args.is_empty()
             && tuple_seq::one_type(&t).is_some()
         {
+            // A projected receiver (`xs[i].len()`) is still read, so its bounds check runs.
+            if !p.projs.is_empty() {
+                self.tmp(&t, Rhs::Proj(p.clone()), b.span);
+            }
             let n = Literal::Int(ts.len().to_string());
             return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int, None));
         }

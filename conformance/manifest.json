@@ -18197,6 +18197,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/tuples/tuple_read_once.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1436"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "made\n2\n2\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/tuples/unpack_named_tuple.yag",
    "kind": "run",
    "milestone": "M1",

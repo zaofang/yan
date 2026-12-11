@@ -553,6 +553,31 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
+                    // A literal `-k` on a tuple of one type is the field `n - k`, read once
+                    // (R1436); past the first element it is out of range like any literal.
+                    None if tuple_seq::one_type(&t).is_some()
+                        && matches!(&k.kind, j::ExprKind::Lit(j::Lit::Int(s)) if s.starts_with('-')) =>
+                    {
+                        let Ty::Tuple(ts) = &t else {
+                            unreachable!("a tuple")
+                        };
+                        let j::ExprKind::Lit(j::Lit::Int(s)) = &k.kind else {
+                            unreachable!("a literal")
+                        };
+                        let from_end = s[1..]
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|m| ts.len().checked_sub(m));
+                        let lit = j::Expr {
+                            kind: j::ExprKind::Lit(j::Lit::Int(
+                                from_end.map_or_else(|| s.clone(), |f| f.to_string()),
+                            )),
+                            span: k.span,
+                            paren: false,
+                        };
+                        let (p, t) = self.index_place(e, b, &lit, (p, t))?;
+                        (Rhs::Proj(p), t)
+                    }
                     // A tuple of one type indexed by anything but a literal `k >= 0` reads the
                     // list of its elements (R1436); a literal index stays a field.
                     None if tuple_seq::one_type(&t).is_some()
