@@ -14288,6 +14288,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/byte_mut_views_write_through.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1411"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[7, 7, 7]\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/closure_captures_closure.yag",
    "kind": "run",
    "milestone": "M1",
