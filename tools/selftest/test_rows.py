@@ -153,7 +153,7 @@ def test_refused_manifest_leaves_row_mapping_retryable(tmp_path, monkeypatch) ->
 
 
 def test_renumbering_skips_a_binary_file_in_a_new_case(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    from tools import rows
+    from tools import conform, rows
 
     spec = tmp_path / "spec"
     spec.mkdir()
@@ -171,8 +171,8 @@ def test_renumbering_skips_a_binary_file_in_a_new_case(tmp_path, monkeypatch) ->
     ).items():
         monkeypatch.setattr(rows, key, value)
     monkeypatch.setattr(rows, "new_case_files", lambda _: [archive, case])
-    monkeypatch.setattr(rows.conform, "discover", lambda root: [])
-    monkeypatch.setattr(rows.conform, "manifest", lambda found, root: {})
+    monkeypatch.setattr(conform, "discover", lambda root: [])
+    monkeypatch.setattr(conform, "manifest", lambda found, root: {})
     rows.apply_renumbering({"R12": "R13"}, "main")
     assert registry.read_text() == case.read_text() == "R13"
     assert archive.read_bytes() == b"PK\x03\x04\xff\xfe R12"
