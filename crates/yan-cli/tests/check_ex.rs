@@ -147,16 +147,17 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
         );
         assert_eq!(spans(&d[0]), [(2, 12)], "{cmd}: {out}");
         // A comment or a clause after the expression is not part of its spelling (#3264).
-        for (i, ex) in [
-            "1 + doubel(2) == 5  # five",
-            "1 + doubel(2) == 5#five",
-            "1 + doubel(2) panics overflow",
-            "1 + doubel(m) == 5 with m = 2",
+        // A `with` clause binds a handler for a capability the function uses.
+        for (i, (ex, uses)) in [
+            ("1 + doubel(2) == 5  # five", ""),
+            ("1 + doubel(2) == 5#five", ""),
+            ("1 + doubel(2) panics overflow", ""),
+            ("1 + doubel(2) == 5 with rand = seeded(1)", " uses rand"),
         ]
         .iter()
         .enumerate()
         {
-            let src = format!("def double(n: int) -> int:\n    ex {ex}\n    return n * 2\n");
+            let src = format!("def double(n: int) -> int{uses}:\n    ex {ex}\n    return n * 2\n");
             let (_, out) = run(&format!("tail-{i}-{cmd}"), "m.yag", &src, &args);
             let d = json_diags(&out, "E200");
             assert_eq!(d.len(), 1, "{cmd} {ex}: {out}");
@@ -183,7 +184,9 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
     );
     let d = json_diags(&out, "E200");
     assert_eq!(d.len(), 1, "{out}");
-    assert_eq!(spans(&d[0]), [(2, 10)], "{out}");
+    // A `.yn` call's near-name fix covers the whole call and would drop its argument, so
+    // verification drops it (#3414).
+    assert!(spans(&d[0]).is_empty(), "{out}");
 }
 
 /// An `ex` error in a module that stops at elaboration keeps a fix only once it is verified
