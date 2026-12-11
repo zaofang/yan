@@ -5503,6 +5503,35 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e201_lent_wider.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1448"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 20,
+     "col": 19
+    },
+    {
+     "code": "E201",
+     "line": 29,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e201_view_slice_step.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15016,6 +15045,21 @@
    "flags": [],
    "expect": [],
    "stdout": "['bb', 'a', 'ccc'] ['bb', 'a', 'ccc']\n['a', 'bb', 'ccc']\nkept\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/lend_narrowed_optional.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1448"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "None\nTrue\nTrue\n4\n",
    "exit": 0
   },
   {

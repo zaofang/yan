@@ -479,6 +479,25 @@ impl Ty {
         }
     }
 
+    /// Whether `self` names a type parameter, which a call's arguments still bind.
+    pub fn open(&self) -> bool {
+        match self {
+            Ty::Param(_) => true,
+            Ty::List(t) | Ty::View(t) | Ty::MutView(t) | Ty::Set(t) | Ty::Option(t) => t.open(),
+            Ty::Dict(a, b) | Ty::Result(a, b) => a.open() || b.open(),
+            Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(Ty::open),
+            Ty::Fn(_, ps, r) => r.open() || ps.iter().any(Ty::open),
+            Ty::Array(axes, t) => {
+                t.open()
+                    || axes.iter().any(|a| match a {
+                        Axis::Size(n) => !n.starts_with(|c: char| c.is_ascii_digit()),
+                        Axis::Label(l) => l.open(),
+                    })
+            }
+            _ => false,
+        }
+    }
+
     pub fn mentions(&self, p: &str) -> bool {
         match self {
             Ty::Param(n) => n == p,

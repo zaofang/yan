@@ -36,6 +36,62 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// `&x` of a name narrowed from an optional, where the parameter takes the optional: the
+    /// optional itself, with its type, and the narrowing ends here, since the callee may store
+    /// `None` (R1448, RFC 0191 D3).
+    pub(super) fn lend_optional(
+        &mut self,
+        e: &j::Expr,
+        pl: &Place,
+        t: &Ty,
+        want: &Ty,
+    ) -> Option<(String, Ty)> {
+        let j::ExprKind::Name(n) = &e.kind else {
+            return None;
+        };
+        if !pl.projs.is_empty() || self.narrowed(n) != Some(pl.root.as_str()) || t == want {
+            return None;
+        }
+        let wide = self.locals.get(n)?.ty.clone();
+        if !wide.fits(want) {
+            return None;
+        }
+        // Only this binding's narrowing ends: a shadowed one is another (R962).
+        let b = self.binding(n);
+        self.narrow.retain(|m| m.0 != *n || m.3 != b);
+        Some((n.clone(), wide))
+    }
+
+    /// An `&` argument has exactly its parameter's type: a narrower place would let the callee
+    /// store a value the place's type does not hold (R1448). Type parameters are bound from it,
+    /// and a view parameter borrows the place instead (R1411).
+    pub(super) fn expect_lent(&mut self, got: &Ty, want: &Ty, at: Span) {
+        let view = matches!(
+            want,
+            Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Foreign("View" | "MutView", _)
+        );
+        // A type parameter stands for what this argument binds it to: `list[T | None]` lent
+        // a `list[int]` is `list[int | None]`, still wider than the place.
+        let mut map = Vec::new();
+        want.unify(got, &mut map);
+        let inst = want.subst(&map);
+        if view || !got.fits(want) || inst.open() || inst.fits(got) {
+            self.expect(got, want, at);
+            return;
+        }
+        self.err(
+            "E201",
+            at,
+            yan_diag::message(
+                "E201.lent_exact",
+                &[
+                    ("got", &self.ty_text(got).to_string()),
+                    ("want", &self.ty_text(&inst).to_string()),
+                ],
+            ),
+        );
+    }
+
     /// Whether `c` takes a lent temporary, which its statement stores back.
     pub(super) fn lends(&self, c: &y::Call) -> bool {
         c.args.iter().any(|a| {
