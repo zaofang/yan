@@ -49,6 +49,7 @@ mod profile;
 mod reflect;
 mod refs;
 mod reify;
+mod rollback;
 mod s0caps;
 mod s0impls;
 mod s0mono;
@@ -358,6 +359,9 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The names of `instances` in the order they were made, so that a discarded lowering can
+    /// take back its own.
+    pub instance_order: RefCell<Vec<String>>,
     /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
     pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
@@ -2630,6 +2634,8 @@ mod float_keys_selftest;
 mod loan_join_selftest;
 #[cfg(test)]
 mod pass_through_selftest;
+#[cfg(test)]
+mod view_copy_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

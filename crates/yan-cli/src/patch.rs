@@ -146,6 +146,7 @@ pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String
 /// is always one its own log entry can revert.
 pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
     use std::io::Write;
+    let _guard = oplog_guard(dir)?;
     let mut log = yan_rt::beneath::open_artifact(dir, Path::new(OPLOG), true)
         .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))?;
     write_agent_module(dir, &a.target, &a.after)?;
@@ -487,8 +488,22 @@ fn whole() -> Span {
 
 const OPLOG: &str = ".yan/oplog.jsonl";
 
+/// Holds the oplog of `dir` against other writers until dropped. A change and its log record are
+/// written under one hold, and `yan undo` reads and rewrites the log under one, so a record is
+/// never appended to a log that an undo is replacing. Never take it twice in one process: the
+/// second hold waits for the first.
+pub fn oplog_guard(dir: &Path) -> Result<std::fs::File, String> {
+    let path = Path::new(".yan/oplog.lock");
+    let file = yan_rt::beneath::open_artifact(dir, path, true)
+        .map_err(|e| format!("{}: {e}", dir.join(path).display()))?;
+    file.lock()
+        .map_err(|e| format!("{}: {e}", dir.join(path).display()))?;
+    Ok(file)
+}
+
 /// Logs the change of `file` from `before` to `after`, either `None` where the file is absent,
-/// as one operation that `yan undo` reverts (18.3 rule 7).
+/// as one operation that `yan undo` reverts (18.3 rule 7). The caller holds [`oplog_guard`] from
+/// the change through this record.
 pub fn log_change(
     dir: &Path,
     file: &Path,
@@ -663,33 +678,55 @@ fn beneath_parent(cwd: &Path, root: &Path, recorded: &Path) -> Option<PathBuf> {
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
 /// nothing, when a file no longer holds what the operation wrote.
 pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
+    let _guard = oplog_guard(dir)?;
     let mut ops = log(dir)?;
     if n == 0 || n > ops.len() {
         return Err(format!("cannot undo {n}: the log holds {}", ops.len()));
     }
     let undone = ops.split_off(ops.len() - n);
     let absolute = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let mut state: Vec<(PathBuf, Option<String>)> = Vec::new();
+    // Each file with the text it holds now and the text the undo gives it.
+    let mut state: Vec<(PathBuf, Option<String>, Option<String>)> = Vec::new();
     for op in undone.iter().rev() {
         let path = dir.join(undo_path(dir, &absolute, Path::new(&op.file))?);
-        let now = match state.iter().find(|(p, _)| *p == path) {
-            Some((_, t)) => t.clone(),
+        let now = match state.iter().find(|(p, ..)| *p == path) {
+            Some((_, _, t)) => t.clone(),
             None => crate::artifact::read_text(dir, &path)?,
         };
         if now.as_deref() != op.is() {
             return Err(format!("{}: changed since the operation", op.file));
         }
-        state.retain(|(p, _)| *p != path);
-        state.push((path, op.was().map(str::to_owned)));
+        let held = match state.iter().position(|(p, ..)| *p == path) {
+            Some(k) => state.remove(k).1,
+            None => now,
+        };
+        state.push((path, held, op.was().map(str::to_owned)));
     }
-    for (path, text) in &state {
-        match text {
-            Some(text) => crate::artifact::write(dir, path, text)?,
-            None => crate::artifact::remove(dir, path, true)?,
+    let set = |path: &Path, text: &Option<String>| match text {
+        Some(text) => crate::artifact::write(dir, path, text),
+        None => crate::artifact::remove(dir, path, true),
+    };
+    // A file or the log that cannot be written puts back the files already reverted, so a
+    // refused undo leaves the files and the log as they were and can be run again.
+    let put_back = |reverted: &[(PathBuf, Option<String>, Option<String>)], e: String| {
+        let failed: Vec<String> = reverted
+            .iter()
+            .filter_map(|(path, held, _)| set(path, held).err())
+            .collect();
+        match failed.is_empty() {
+            true => e,
+            false => format!("{e}; and could not put back: {}", failed.join("; ")),
+        }
+    };
+    for (k, (path, _, to)) in state.iter().enumerate() {
+        if let Err(e) = set(path, to) {
+            return Err(put_back(&state[..k], e));
         }
     }
     let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
-    crate::artifact::write(dir, &dir.join(OPLOG), &kept)?;
+    if let Err(e) = crate::artifact::write(dir, &dir.join(OPLOG), &kept) {
+        return Err(put_back(&state, e));
+    }
     Ok(undone)
 }
 
@@ -798,6 +835,53 @@ mod tests {
         log_change(&root, &dest, Some("before"), None).unwrap();
         undo(&root, 1).unwrap();
         assert_eq!(fs::read_to_string(dest).unwrap(), "before");
+    }
+
+    /// An undo whose log cannot be rewritten puts the files back as they were, so it can be run
+    /// again once the log can be written.
+    #[cfg(unix)]
+    #[test]
+    fn undo_that_cannot_rewrite_the_log_leaves_the_files() {
+        use std::fs;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::write(root.join("a"), "a1").unwrap();
+        log_change(root, &root.join("a"), Some("a0"), Some("a1")).unwrap();
+        fs::write(root.join("b"), "b1").unwrap();
+        log_change(root, &root.join("b"), None, Some("b1")).unwrap();
+        let history = fs::read_to_string(root.join(OPLOG)).unwrap();
+        // A second link to the log makes its replacement refused.
+        fs::hard_link(root.join(OPLOG), root.join("second")).unwrap();
+        assert!(undo(root, 2).is_err());
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a1");
+        assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "b1");
+        assert_eq!(fs::read_to_string(root.join(OPLOG)).unwrap(), history);
+        fs::remove_file(root.join("second")).unwrap();
+        undo(root, 2).unwrap();
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a0");
+        assert!(!root.join("b").exists());
+        assert!(log(root).unwrap().is_empty());
+    }
+
+    /// An undo waits while a change and its record are being written, so the record lands in
+    /// the log the undo then reads.
+    #[cfg(unix)]
+    #[test]
+    fn undo_waits_for_a_held_oplog() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
+        std::fs::write(root.join("a"), "a1").unwrap();
+        let guard = oplog_guard(&root).unwrap();
+        let waiting = {
+            let root = root.clone();
+            std::thread::spawn(move || undo(&root, 1).map(|ops| ops.len()))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!waiting.is_finished());
+        log_change(&root, &root.join("a"), Some("a0"), Some("a1")).unwrap();
+        drop(guard);
+        assert_eq!(waiting.join().unwrap(), Ok(1));
+        assert_eq!(std::fs::read_to_string(root.join("a")).unwrap(), "a0");
     }
 
     #[cfg(unix)]

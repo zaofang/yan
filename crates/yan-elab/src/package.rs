@@ -5,6 +5,7 @@
 //! MIR, the interpreter and native see one module. Variant names stay bare: they are wire tags.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use yan_diag::Span;
 use yan_hir as j;
@@ -370,6 +371,9 @@ fn ty_name(t: &j::Type) -> String {
     }
 }
 
+/// A module's own value names and type names, shared by every item copied from it.
+type OwnNames = (Rc<HashSet<String>>, Rc<HashSet<String>>);
+
 struct Linker<'a> {
     env: &'a PackageEnv<'a>,
     /// The module paths a name may start with, as written, to the module they stand for.
@@ -386,8 +390,10 @@ struct Linker<'a> {
     impls_done: HashSet<(String, usize)>,
     /// The module whose item is being rewritten; its bare names are its own.
     at: Option<String>,
-    own: HashSet<String>,
-    own_types: HashSet<String>,
+    own: Rc<HashSet<String>>,
+    own_types: Rc<HashSet<String>>,
+    /// The own value and type names of each loaded module, computed once per module.
+    owns: HashMap<String, OwnNames>,
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
     own_reexports: Vec<j::Reexport>,
@@ -423,8 +429,9 @@ impl<'a> Linker<'a> {
             pulled_from: Default::default(),
             impls_done: HashSet::new(),
             at: None,
-            own: HashSet::new(),
-            own_types: HashSet::new(),
+            own: Rc::default(),
+            own_types: Rc::default(),
+            owns: HashMap::new(),
             own_items: Vec::new(),
             own_reexports: Vec::new(),
             reflected: Vec::new(),
@@ -460,6 +467,21 @@ impl<'a> Linker<'a> {
             self.mods.insert(name.to_owned(), m);
         }
         self.mods[name].as_ref()
+    }
+
+    /// The own value and type names of `module`, a module an item is copied from. Computed once
+    /// per module, not once per copied item, so linking is linear in what it copies.
+    fn own_names_of(&mut self, module: &str) -> OwnNames {
+        if let Some(o) = self.owns.get(module) {
+            return o.clone();
+        }
+        let m = self
+            .module(module)
+            .expect("a module an item is copied from is loaded");
+        let (own, own_types) = modinfo::own_names(&m.items);
+        let o = (Rc::new(own), Rc::new(own_types));
+        self.owns.insert(module.to_owned(), o.clone());
+        o
     }
 
     fn fail(&mut self, what: String) {
@@ -807,10 +829,7 @@ impl<'a> Linker<'a> {
     /// Rewrite `it`, an item of `module`, to the names it has in the linked module.
     fn rewrite_in(&mut self, module: &str, it: &mut j::Item) {
         self.pulled_from.insert(module.to_owned());
-        let m = self
-            .module(module)
-            .expect("a module an item is copied from is loaded");
-        let (own, own_types) = modinfo::own_names(&m.items);
+        let (own, own_types) = self.own_names_of(module);
         self.at = Some(module.to_owned());
         self.own = own;
         self.own_types = own_types;
@@ -876,10 +895,7 @@ impl<'a> Linker<'a> {
         match path {
             [] => None,
             [n] => {
-                let m = self
-                    .module(module)
-                    .expect("a module an item is copied from is loaded");
-                let (own, own_types) = modinfo::own_names(&m.items);
+                let (own, own_types) = self.own_names_of(module);
                 (own.contains(n) || own_types.contains(n)).then(|| format!("{module}.{n}"))
             }
             _ => {

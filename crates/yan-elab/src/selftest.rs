@@ -2391,14 +2391,21 @@ fn a_hidden_binding_still_lends_while_its_block_runs() {
     let src = "def f(xs: View[int]) -> View[int] from xs:\n    a = xs\n\
                \x20   for xs in [[3]]:\n        return a\n    return a\n";
     assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
-    // A local that hid the parameter first is still a local once a loop hides it in turn.
+    // A local that hides the parameter is a local, inside a loop that hides it in turn and after.
     for (head, ind) in [("", "    "), ("    if c:\n", "        ")] {
         let src = format!(
             "def f(xs: View[int], c: bool) -> View[int] from xs:\n{head}\
              {ind}xs: list[int] = [1, 2]\n{ind}a: View[int] = xs\n\
-             {ind}for xs in [[3]]:\n{ind}    return a\n{ind}return a\n    return []\n"
+             {ind}for xs in [[3]]:\n{ind}    return a\n{ind}return a\n"
         );
-        assert_eq!(view_codes(&src), ["E414", "E414"], "{src}");
+        let lines: Vec<u32> = lower(&src)
+            .1
+            .into_iter()
+            .filter(|d| d.code == "E414")
+            .map(|d| d.span.line)
+            .collect();
+        let at = if head.is_empty() { 5 } else { 6 };
+        assert_eq!(lines, [at, at + 1], "{src}");
     }
 }
 

@@ -275,6 +275,12 @@ impl Lower<'_, '_, '_> {
                 };
                 let now = self.loans_at(depth);
                 super::borrows::join_loans(self.jumped.entry(label.clone()).or_default(), &now);
+                if matches!(s.kind, K::Continue | K::ContinueTo(_)) {
+                    super::borrows::join_loans(
+                        self.continued.entry(label.clone()).or_default(),
+                        &now,
+                    );
+                }
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
                 } else {
@@ -298,7 +304,7 @@ impl Lower<'_, '_, '_> {
                 let label = self.label();
                 self.loops
                     .push((label.clone(), name.clone(), self.scopes.len()));
-                let before = self.borrows.clone();
+                let before = self.loop_entry(at);
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;
                     let stop = y::Block {
@@ -321,7 +327,9 @@ impl Lower<'_, '_, '_> {
                     for (x, inner) in l.narrowings(cond, true) {
                         l.narrow_to(&x, inner, cond.span);
                     }
-                    l.stmts(body)
+                    l.stmts(body)?;
+                    l.body_ends = super::reaches_end(body, &l.stage);
+                    Ok(())
                 });
                 self.loops.pop();
                 self.loop_exit(&label, &before);
@@ -344,7 +352,9 @@ impl Lower<'_, '_, '_> {
                 ..
             } => self.for_(label.as_deref(), target, iter, at, |l| {
                 l.unnarrow_loop(None, target, body);
-                l.stmts(body)
+                l.stmts(body)?;
+                l.body_ends = super::reaches_end(body, &l.stage);
+                Ok(())
             })?,
             K::Match { scrutinee, cases } => self.match_(scrutinee, cases, at)?,
             K::Par {
@@ -774,7 +784,7 @@ impl Lower<'_, '_, '_> {
             l.stmts(&body.stmts)
         })?;
         let after_then = mem::replace(&mut self.borrows, before);
-        let then_loans = reaches_end(&body.stmts).then_some(after_then);
+        let then_loans = reaches_end(&body.stmts, &self.stage).then_some(after_then);
         let narrow_else = |l: &mut Self| {
             for (x, inner) in no.clone() {
                 l.narrow_to(&x, inner, cond.span);
@@ -793,7 +803,7 @@ impl Lower<'_, '_, '_> {
                         narrow_else(l);
                         l.stmts(&e.stmts)
                     })?;
-                    (Some(b), !reaches_end(&e.stmts))
+                    (Some(b), !reaches_end(&e.stmts, &self.stage))
                 }
                 None => (None, false),
             }

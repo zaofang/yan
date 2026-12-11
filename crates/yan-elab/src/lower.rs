@@ -26,6 +26,7 @@ mod assign;
 pub(crate) mod bits;
 mod blocks;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
+use reach::reaches_end;
 mod borrows;
 mod builtin;
 mod call_expr;
@@ -56,6 +57,7 @@ mod probe;
 mod propagate;
 mod ptr;
 mod pyfid;
+mod reach;
 pub(crate) mod reentrant;
 mod replay;
 mod rhs;
@@ -206,6 +208,16 @@ struct Lower<'a, 'c, 's> {
     /// What [`Self::borrows`] holds at each `break` or `continue` of the loop with that label,
     /// joined: the loop's exit sees each (#3361).
     jumped: HashMap<String, HashMap<String, Vec<String>>>,
+    /// What [`Self::borrows`] holds at each `continue` of the loop with that label, joined: the
+    /// top of the next iteration sees each (#3407).
+    continued: HashMap<String, HashMap<String, Vec<String>>>,
+    /// Whether the loop body just lowered reaches its end, set by the body's lowering (#3407).
+    body_ends: bool,
+    /// Loans carried around each loop's back edge, shared by every lowering of the function.
+    back_edges: BackEdges,
+    /// How many times this lowering has reached each loop, and the key of each open loop.
+    loops_seen: HashMap<Span, usize>,
+    loop_keys: Vec<(Span, usize)>,
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
@@ -676,29 +688,6 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
     }
 }
 
-/// Whether control can reach the statement after `stmts`: no statement of it returns, fails or
-/// jumps out with `break` or `continue` on every path (#3361).
-fn reaches_end(stmts: &[j::Stmt]) -> bool {
-    stmts.iter().all(continues)
-}
-
-/// Whether control can reach the statement after `s`.
-fn continues(s: &j::Stmt) -> bool {
-    use j::StmtKind as K;
-    match &s.kind {
-        K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_) => false,
-        K::If {
-            arms,
-            els: Some(els),
-        } => arms.iter().any(|(_, b)| reaches_end(&b.stmts)) || reaches_end(&els.stmts),
-        K::Match { cases, .. } => cases.iter().any(|c| reaches_end(&c.body.stmts)),
-        K::Select(arms) => arms.iter().any(|a| reaches_end(&a.body.stmts)),
-        K::With { body, .. } => reaches_end(&body.stmts),
-        K::Unsafe(b) => reaches_end(b),
-        _ => falls_through(std::slice::from_ref(s)),
-    }
-}
-
 /// Whether a loop body has a `break` that leaves the loop labelled `label`: a bare one at this
 /// loop's level (`here`) or a labelled one at any depth (#3361).
 fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
@@ -736,9 +725,14 @@ pub(crate) fn function(
 
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
 type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
+/// What each loop lends back to the top of its body, and how many times that grew. A loop is
+/// its span and how many times the lowering reached that span before it.
+type BackEdges = Rc<RefCell<(HashMap<(Span, usize), HashMap<String, Vec<String>>>, usize)>>;
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
-/// those types, so `xs = []` then `xs.append(1)` needs no annotation.
+/// those types, so `xs = []` then `xs.append(1)` needs no annotation. When the end of a loop body
+/// lends more than the loop's entry holds, lowers again with that loan at the top of the body,
+/// until no loop's loans grow (#3407).
 fn function_body(
     g: &Globals,
     f: &j::FuncDef,
@@ -747,19 +741,24 @@ fn function_body(
     stage: Vec<(String, Sv)>,
     cx: &mut Cx,
 ) -> R<y::FnDef> {
-    let first = cx.diags.len();
     let hints = Rc::default();
     let hoists: Hoists = Rc::default();
-    let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, (&hints, &hoists));
-    let mut seen = (0, 0);
+    let back: BackEdges = Rc::default();
+    let shared = (&hints, &hoists, &back);
+    // A retry replaces the pass before it, so it starts from the module state before that pass:
+    // the same stage-0 allowance and expansion counters (#3450), and its own template instances
+    // and their diagnostics.
+    let before = crate::rollback::Pass::take(g, cx);
+    let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
+    let mut seen = (0, 0, 0);
     loop {
-        let now = (hints.borrow().len(), hoists.borrow().len());
-        if now == seen || now == (0, 0) {
+        let now = (hints.borrow().len(), hoists.borrow().len(), back.borrow().1);
+        if now == seen || now == (0, 0, 0) {
             return r;
         }
         seen = now;
-        cx.diags.truncate(first);
-        r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, (&hints, &hoists));
+        before.restore(g, cx);
+        r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     }
 }
 
@@ -770,7 +769,7 @@ fn function_body_with(
     is_pub: bool,
     stage: Vec<(String, Sv)>,
     cx: &mut Cx,
-    (hints, hoists): (&Hints, &Hoists),
+    (hints, hoists, back): (&Hints, &Hoists, &BackEdges),
 ) -> R<y::FnDef> {
     let Some(body) = &f.body else {
         return unsupported(yan_diag::message("E017.functions_without_bodies", &[]));
@@ -850,6 +849,11 @@ fn function_body_with(
         jumped: HashMap::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
+        back_edges: Rc::clone(back),
+        loops_seen: HashMap::new(),
+        loop_keys: Vec::new(),
+        continued: HashMap::new(),
+        body_ends: true,
         open: HashMap::new(),
     };
     indexed_names(&body.stmts, &mut l.indexed);
