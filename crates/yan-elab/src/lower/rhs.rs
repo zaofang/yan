@@ -1030,15 +1030,32 @@ impl Lower<'_, '_, '_> {
     /// arms are lowered again only when the first try reports an error, so a conditional nested
     /// in an arm is not lowered once per probe of its parent.
     fn cond_join(&mut self, c: Atom, arms: &Arms) -> R<(Atom, Ty)> {
+        // A probe, or the lowering that reports a failed join's errors, repeats the choice the
+        // conditional made when tried; replaying, it lowers once with that choice.
+        if self.cx.cond_replay {
+            let want = self.cx.cond_tries.get(&arms.at).cloned().flatten();
+            return self.cond_arms(c, arms, want.as_ref());
+        }
         if let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, None)) {
+            self.cx.cond_tries.insert(arms.at, None);
             return Ok(r);
         }
-        if let Some(plain) = self.probe(arms.then)
+        if let Some(plain) = self.replaying(|l| l.probe(arms.then))
             && let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, Some(&plain)))
         {
+            self.cx.cond_tries.insert(arms.at, Some(plain));
             return Ok(r);
         }
-        self.cond_arms(c, arms, None)
+        self.cx.cond_tries.insert(arms.at, None);
+        self.replaying(|l| l.cond_arms(c, arms, None))
+    }
+
+    /// `f` with each conditional join in it replaying the choice it made when tried.
+    fn replaying<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let was = std::mem::replace(&mut self.cx.cond_replay, true);
+        let r = f(self);
+        self.cx.cond_replay = was;
+        r
     }
 
     /// The conditional `arms` on the condition `c`, each arm expected to have type `want` or,

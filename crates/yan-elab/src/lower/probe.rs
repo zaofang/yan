@@ -69,6 +69,17 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// Whether `f` lowers with no error; its lowering is undone either way.
+    pub(super) fn passes(&mut self, f: impl FnOnce(&mut Self) -> R<()>) -> bool {
+        let saved = self.save();
+        let ok = f(self).is_ok()
+            && !self.cx.diags[saved.diags..]
+                .iter()
+                .any(|d| d.code.starts_with('E'));
+        self.restore(saved);
+        ok
+    }
+
     fn save(&self) -> Saved {
         Saved {
             out: self.out.len(),

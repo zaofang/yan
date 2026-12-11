@@ -463,6 +463,11 @@ pub(crate) struct Cx<'s> {
     pub previews: Vec<String>,
     pub(crate) unroll: yan_core::budget::Work,
     pub(crate) unroll_depth: usize,
+    /// The expected type each conditional joined at its span was lowered with once tried,
+    /// `None` for its narrowed type, and whether a lowering replays those choices instead of
+    /// trying again, which keeps a nested conditional's retries linear.
+    pub(crate) cond_tries: HashMap<Span, Option<Ty>>,
+    pub(crate) cond_replay: bool,
     pub diags: Vec<Diagnostic>,
     /// Spelling marks waiting for their node's path (RFC 0034 D1).
     pub marks: Vec<marks::Pending>,
@@ -984,6 +989,8 @@ pub fn elaborate_pkg(
         untrusted: opts.untrusted,
         unroll: stage0::unroll_budget(),
         unroll_depth: 0,
+        cond_tries: HashMap::new(),
+        cond_replay: false,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),

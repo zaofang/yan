@@ -270,24 +270,19 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Rhs, Ty)> {
         // A view has no step (R1412), whatever its ends: that is said first, and neither the
-        // step nor an end is lowered. The ends' types, probed, still say whether it is N50.
+        // step nor an end is lowered. Whether it is N50 is whether the ends, lowered as an
+        // integer slice's and undone, are its integer bounds, never a search position.
         if let Some(step) = &bounds[2] {
             let msg = yan_diag::message("E201.slice_view_step", &[]);
             self.err("E201", step.span, msg);
-            // An explicit `None` end is an absent one.
-            let tys: Vec<_> = bounds[..2]
-                .iter()
-                .flatten()
-                .filter(|e| !matches!(e.kind, j::ExprKind::Lit(j::Lit::None)))
-                .map(|e| self.probe(e))
-                .collect();
-            // N50 only for ends that are integer slice bounds, never a search position.
-            let int = |t: &Option<Ty>| match t {
-                Some(Ty::Option(i)) => is_integer(i),
-                Some(t) => is_integer(t),
-                None => false,
-            };
-            if !self.cx.strict && tys.iter().all(int) {
+            let opt = Ty::Option(Box::new(Ty::Int));
+            let int = self.passes(|l| {
+                for (_, t, sp) in l.str_ends(&bounds[..2])?.into_iter().flatten() {
+                    l.expect(&t, &opt, sp);
+                }
+                Ok(())
+            });
+            if !self.cx.strict && int {
                 self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
                 self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
             }
@@ -489,21 +484,24 @@ impl Lower<'_, '_, '_> {
         Ok(Some((Rhs::Call(c), Ty::Bool)))
     }
 
-    /// `str_index_int_note` for `a op b`, where a `*` with a `str` or list counts by the other side.
+    /// `str_index_int_note` for `a op b`, where a `*` with a `str` or list counts by the other side
+    /// and two indexes are both converted.
     pub(super) fn repeat_note(&mut self, op: &str, a: &Ty, b: &Ty) {
+        let idx = |t: &Ty| *t == str_index() || found(t);
         match (a, b) {
             (Ty::Str | Ty::List(_), t) | (t, Ty::Str | Ty::List(_)) if op == "*" => {
                 self.str_index_int_note(t, &Ty::Int)
             }
             // Both operands of a shift or a bit operator are integers.
             (t, u) if matches!(op, "<<" | ">>" | "&" | "|" | "^") => {
-                let idx = |t: &Ty| *t == str_index() || found(t);
                 let int =
                     |t: &Ty| idx(t) || is_integer(t) || matches!(t, Ty::Option(i) if is_integer(i));
                 if (idx(t) || idx(u)) && int(t) && int(u) {
                     self.str_index_note();
                 }
             }
+            // Two indexes are each converted.
+            (t, u) if idx(t) && idx(u) => self.str_index_note(),
             _ => self.str_index_int_note(a, b),
         }
     }

@@ -29,6 +29,8 @@ pub fn method(name: &str) -> Option<Method> {
         "chars" => Shim("chars"),
         "iter" => Shim("iter_of"),
         "index" => Shim("index_of"),
+        "find" => Shim("find_of"),
+        "rfind" => Shim("rfind_of"),
         "slice_exact" => Shim("slice_exact"),
         "bisect_left" => Shim("bisect_left"),
         "bisect_right" => Shim("bisect_right"),

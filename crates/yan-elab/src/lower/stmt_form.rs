@@ -300,7 +300,7 @@ impl Lower<'_, '_, '_> {
                 body,
                 ..
             } => {
-                self.unnarrow_loop(Some(cond), &[], body);
+                self.unnarrow_loop(name.as_deref(), Some(cond), &[], body);
                 let label = self.label();
                 self.loops
                     .push((label.clone(), name.clone(), self.scopes.len()));
@@ -351,7 +351,7 @@ impl Lower<'_, '_, '_> {
                 body,
                 ..
             } => self.for_(label.as_deref(), target, iter, at, |l| {
-                l.unnarrow_loop(None, target, body);
+                l.unnarrow_loop(label.as_deref(), None, target, body);
                 l.stmts(body)?;
                 l.body_ends = super::reaches_end(body, &l.stage);
                 Ok(())

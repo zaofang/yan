@@ -84,6 +84,33 @@ def chars(s: str) -> list[str]:
     return list(s)
 
 
+@dataclass(frozen=True, order=True, repr=False)
+class StrIndex:
+    """Prints as its UTF-8 byte offset, as Yan's does; slices a `str` by its char offset."""
+
+    char: int
+    byte: int
+
+    def __index__(self) -> int:
+        return self.char
+
+    def __repr__(self) -> str:
+        return str(self.byte)
+
+
+def _str_index(s: str, i: int) -> StrIndex | None:
+    return None if i < 0 else StrIndex(i, len(s[:i].encode()))
+
+
+# `find` names a `str` search and, on an iterator or a list, that type's own method.
+def find_of(s, part):
+    return _str_index(s, s.find(part)) if isinstance(s, str) else s.find(part)
+
+
+def rfind_of(s, part):
+    return _str_index(s, s.rfind(part)) if isinstance(s, str) else s.rfind(part)
+
+
 def index_of[T](xs: list[T], x: T) -> int:
     try:
         return xs.index(x)

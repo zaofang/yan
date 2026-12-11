@@ -981,6 +981,7 @@ mod tests {
             "std/bisect_key",
             "std/list_insert_clamp",
             "std/text_count_char_predicates",
+            "std/python_names_find_capitalize_bit_length",
             "std/text_and_list_additions",
             "std/math_constants",
             "std/math_domain",

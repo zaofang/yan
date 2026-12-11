@@ -4532,3 +4532,147 @@ pub def main() uses io:
     // The checker reports the guard's `&n` (E403): a case's binding is not mutable.
     assert!(e.is_empty(), "{e:?}");
 }
+
+fn yn_errors(src: &str) -> Vec<String> {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    d.into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+fn e_codes(src: &str) -> Vec<String> {
+    lower(src)
+        .1
+        .into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+#[test]
+fn an_inner_loops_backedge_carries_no_write_to_the_outer_loop() {
+    let src = "\
+def f(p0: int | None, go: bool) -> int:
+    p = p0
+    if p is not None:
+        while go:
+            _ = p + 1
+            while True:
+                p = None
+                continue
+    return 0
+";
+    assert!(e_codes(src).is_empty(), "{:?}", e_codes(src));
+    // The inner loop can leave after the write, so the next outer iteration sees it.
+    let src = "\
+def f(p0: int | None, go: bool) -> int:
+    p = p0
+    if p is not None:
+        while go:
+            _ = p + 1
+            while True:
+                p = None
+                break
+    return 0
+";
+    assert_eq!(e_codes(src), ["E201"]);
+}
+
+#[test]
+fn a_labelled_break_leaving_the_loop_carries_no_write() {
+    let leave = "\
+f(o: int?, c: bool) -> int =
+  var p = o
+  if p is not None
+    outer: while c
+      let q = p + 1
+      while c
+        p = None
+        break outer
+  return 0
+";
+    assert!(yn_errors(leave).is_empty(), "{:?}", yn_errors(leave));
+    let again = leave.replace("break outer", "continue outer");
+    assert_eq!(yn_errors(&again), ["E201"]);
+}
+
+#[test]
+fn a_par_block_that_always_breaks_carries_no_write() {
+    let src = "\
+def f(o: int | None, c: bool) -> int:
+    p = o
+    if p is not None:
+        while c:
+            _ = p + 1
+            p = None
+            par:
+                break
+    return 0
+";
+    assert!(e_codes(src).is_empty(), "{:?}", e_codes(src));
+}
+
+#[test]
+fn an_erroneous_nested_conditional_is_lowered_in_linear_time() {
+    let n = 15;
+    let mut e = "\"x\"".to_owned();
+    for i in 0..n {
+        e = format!("({e} if p{i} is not None else 1)");
+    }
+    let params: Vec<_> = (0..n).map(|i| format!("p{i}: int | None")).collect();
+    let src = format!("def f({}) -> int:\n    return {e}\n", params.join(", "));
+    let d = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            let d = lower(&src).1;
+            assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+            d
+        })
+        .expect("spawns")
+        .join()
+        .expect("lowers");
+    assert!(d.iter().any(|d| d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_rejected_view_bound_is_classed_in_the_slice_context() {
+    // A conditional bound takes `int | None` from the slice, so N50 as for a plain one.
+    for b in ["(None if c else 1)", "(None if c else None)"] {
+        let src = format!("def f(v: StrView, c: bool) -> StrView:\n    return v[:{b}:1]\n");
+        let d = lower(&src).1;
+        let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["E201", "N50"], "{b}: {d:?}");
+    }
+    // An `int32` bound is no slice end, so no N50.
+    let src = "\
+def f(v: StrView, k: int32) -> StrView:
+    return v[:k:1]
+";
+    let d = lower(src).1;
+    assert!(d.iter().any(|d| d.code == "E201"), "{d:?}");
+    assert!(!d.iter().any(|d| d.code == "N50"), "{d:?}");
+}
+
+#[test]
+fn two_indexes_in_arithmetic_get_the_index_note() {
+    let src = "\
+def f(s: str) -> int:
+    i = s.find(\":\")
+    if i is not None:
+        return i + i
+    return 0
+";
+    let d = lower(src).1;
+    let note = yan_diag::message("E201.str_index_int", &[]);
+    assert!(
+        d.iter()
+            .any(|d| d.code == "E201" && d.notes.contains(&note)),
+        "{d:?}"
+    );
+}
