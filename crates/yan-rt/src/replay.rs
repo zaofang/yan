@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use crate::abi::{List, leak, str_block, str_list};
+use crate::abi::{List, leak, leak_list, str_block, str_list};
 use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
@@ -464,7 +464,7 @@ pub fn record_file() -> Vec<u8> {
 }
 
 fn strs(xs: &[String]) -> i64 {
-    let l = leak(List {
+    let l = leak_list(List {
         words: 1,
         data: xs.iter().map(|x| str_block(x) as u64).collect(),
         limit: -1,
@@ -486,9 +486,9 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         1 => strs(&crate::tracewire::build().roots),
         2 => str_block(&crate::tracewire::build().edition) as i64,
         3 => strs(rec.bound.bindings()),
-        4 => leak(List {
+        4 => leak_list(List {
             words: 1,
-            data: rec.bound.seeds(),
+            data: rec.bound.seeds().into(),
             limit: -1,
         }) as i64,
         _ => {
@@ -503,9 +503,9 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
                     leak(e.result.clone()) as u64,
                 ]);
             }
-            leak(List {
+            leak_list(List {
                 words: ENTRY_WORDS,
-                data,
+                data: data.into(),
                 limit: -1,
             }) as i64
         }
@@ -955,16 +955,28 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
         },
         (8, Val::Variant(DICT, f)) => match &f[..] {
             [Val::List(kv)] => {
+                let pairs: Vec<(&str, &str)> = kv
+                    .iter()
+                    .map(|e| {
+                        let Val::Tuple(p) = e else { bad() };
+                        let [k, v] = &p[..] else { bad() };
+                        (
+                            str_field(k).unwrap_or_else(bad),
+                            str_field(v).unwrap_or_else(bad),
+                        )
+                    })
+                    .collect();
+                // The map refuses a duplicate key as a program panic, so a trace that holds one
+                // is refused here, as a replay error, before any block is built.
+                let mut keys = std::collections::HashSet::new();
+                if !pairs.iter().all(|(k, _)| keys.insert(*k)) {
+                    unsupported("replay of a `dict` with a duplicate key");
+                }
                 let m = Map::new("s", 1, 1);
-                for e in kv {
-                    let Val::Tuple(p) = e else { bad() };
-                    let [k, v] = &p[..] else { bad() };
-                    let key = [str_block(str_field(k).unwrap_or_else(bad)) as u64];
+                for (k, v) in pairs {
+                    let key = [str_block(k) as u64];
                     // SAFETY: `m` is fresh; the value slot is valid until the next push.
-                    unsafe {
-                        *yan_rt_map_push(m, key.as_ptr()) =
-                            str_block(str_field(v).unwrap_or_else(bad)) as u64
-                    };
+                    unsafe { *yan_rt_map_push(m, key.as_ptr()) = str_block(v) as u64 };
                 }
                 m as i64
             }
@@ -1243,6 +1255,30 @@ mod tests {
         assert_eq!(recs.made[1].bound.seeds(), [3]);
     }
 
+    #[test]
+    fn a_replayed_dict_with_a_duplicate_key_is_a_replay_error() {
+        const CHILD: &str = "YAN_TEST_REPLAY_DUPLICATE_DICT";
+        const NAME: &str = "replay::tests::a_replayed_dict_with_a_duplicate_key_is_a_replay_error";
+        if std::env::var_os(CHILD).is_some() {
+            let pair = |k, v| Val::Tuple(vec![Slot::Str(k).to_dyn(), Slot::Str(v).to_dyn()]);
+            let dict = Val::Variant(DICT, vec![Val::List(vec![pair("a", "1"), pair("a", "2")])]);
+            HOOK.with(|h| h.borrow_mut().out = Some(dict));
+            yan_rt_hook_out(8);
+            panic!("a duplicate key must stop replay");
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains("replay of a `dict` with a duplicate key"),
+            "{stderr}"
+        );
+    }
+
     /// A `replay` handler stands in for every branch of a `par`, and is no seeded handler, so
     /// a header never names it `Seeded` (#2495).
     #[test]
@@ -1303,12 +1339,12 @@ mod tests {
         HOOK.with(|k| k.borrow_mut().out = Some(Val::Variant(LIST, vec![p])));
         let mut l = List {
             words: 2,
-            data: vec![10, 11, 20, 21, 30, 31],
+            data: vec![10, 11, 20, 21, 30, 31].into(),
             limit: -1,
         };
         // SAFETY: `l` is a `List`.
         unsafe { yan_rt_hook_permute(&mut l) };
-        assert_eq!(l.data, [20, 21, 30, 31, 10, 11]);
+        assert_eq!(*l.data, [20, 21, 30, 31, 10, 11]);
     }
 
     #[test]

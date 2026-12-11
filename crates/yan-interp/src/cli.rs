@@ -29,18 +29,21 @@ fn value(v: V) -> Value {
         V::List(xs) => Value::List(xs.into_iter().map(value).collect()),
         V::Opt(x) => opt(x.map(|x| value(*x))),
         V::Variant(name) => Value::Data {
-            name,
+            name: name.into(),
             fields: Vec::new(),
         },
         V::Rec(name, fields) => Value::Data {
-            name,
-            fields: fields.into_iter().map(|(n, v)| (n, value(v))).collect(),
+            name: name.into(),
+            fields: fields
+                .into_iter()
+                .map(|(n, v)| (n.into(), value(v)))
+                .collect(),
         },
     }
 }
 
 /// `message`.
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     match &fields[0].1 {
         Value::Str(m) => m.to_string(),
         _ => String::new(),

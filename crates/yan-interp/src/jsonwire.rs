@@ -29,7 +29,7 @@ struct Cx<'a> {
 fn data(name: &str, fields: Vec<(String, Value)>) -> Value {
     Data {
         name: name.into(),
-        fields: fields.into_iter().collect(),
+        fields: fields.into_iter().map(|(n, v)| (n.into(), v)).collect(),
     }
 }
 

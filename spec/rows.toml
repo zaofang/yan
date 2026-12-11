@@ -3520,7 +3520,7 @@ sections = "7.7, 9.6"
 
 [[entry]]
 rows = "R1389"
-topic = "W852's exact evaluator tells `+NaN` from `-NaN` under R1386 and R1387, so a rewrite rule whose sides differ in a NaN's sign (negation outermost on one side: `-(a * b)` to `-a * b`, `-(a / b)`, `-(a + b)`, cancellation to `-b`; a bare operand against arithmetic: `a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) applies only where the `pre` facts rule a NaN out (RFC 0170 D6, decision #2899, #2892 item 13)"
+topic = "W852's exact evaluator tells `+NaN` from `-NaN` under R1386 and R1387, so a rewrite rule whose sides differ in a NaN's sign (negation outermost on one side: `-(a * b)` to `-a * b`, `-(a / b)`, `-(a + b)`, cancellation to `-b`; a bare operand against arithmetic: `a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) applies only where the facts rule out a NaN of the other sign: any NaN for a negation outermost on one side, and for a bare operand against arithmetic a NaN other than the canonical +NaN (R1438) (RFC 0170 D6, decision #2899, #2892 item 13; narrowed by RFC 0185)"
 sections = "11.1"
 
 [[entry]]
@@ -3642,3 +3642,113 @@ sections = "4.5"
 rows = "R1413"
 topic = "a `bytes` where a `View[u8]` is expected, and `b[a:b]` of one where one is, view the `bytes` itself and copy no byte in native code; the view reads as any `View[u8]` (R1410), so a `View[u8]` parameter takes `bytes` and `List[u8]` alike; `&b` where a `MutView[u8]` is expected is E201 (decision #3014, #2446)"
 sections = "4.5"
+
+[[entry]]
+rows = "R1414"
+topic = "beneath a served root a `package.yag` or `yan.lock` the confined reader refuses is E027 on that file; the package stays in the graph and its modules stop, a refused lock or root manifest stops the whole workspace (RFC 0173 D1, #3243)"
+sections = "19.1"
+
+[[entry]]
+rows = "R1415"
+topic = "a record or sum (Yan Agent class) with a `View`, `MutView` or `StrView` field, directly or through a tuple, `Option`, `List` or another such type, is second-class with no marker, a generic type at the arguments that make it hold a view; its sources are the union of the views it is built from, taken at construction, grown by each later store into the value and kept by field reads, `match` bindings and copies; not tracked per field (a value from views of `a` and `b` keeps both borrowed, E402); returned only `from` its sources, one from a view of a local is E414 (RFC 0174 D1 to D4, D6; #2445)"
+sections = "4.5"
+
+[[entry]]
+rows = "R1416"
+topic = "a function returns a closure that captures views when everything each captured view borrows (directly, through a slice or through a record that holds it) is a parameter its `from` clause names; the closure is second-class, carries its views' sources, as does a list, tuple, `Option` or record holding it, and keeps the caller's `from` arguments borrowed until its last use (E402); a returned closure capturing a view of another parameter or a local is E406, and a returned value holding a closure that borrows a local or a parameter its `from` does not name is E414 (RFC 0174 D5, #2445)"
+sections = "4.5, 4.6"
+
+[[entry]]
+rows = "R1417"
+topic = "only the built-in arena reference `Ref[T]` (4.7) is copy by its name: a record or sum a module declares named `Ref` hides it and is an ordinary type, so binding or passing it moves it (a later use is E401 in Yan Core; in Yan the move a later use follows is E413) and its owned fields are dropped as any record's; in Yan Core a record or sum declared as `View`, `MutView` or `StrView` is likewise an ordinary type, not a view (decision #3242, RFC 0173 D3, #3244)"
+sections = "4.2, 4.7"
+
+[[entry]]
+rows = "R1418"
+topic = "`yan lock` refuses a `yan.lock` that does not parse (E020, naming `--recover`); `yan lock --recover` rebuilds it from the records that parse one by one and prints on stderr each publisher record the new lock does not carry and each unreadable record; a newer `format` stays E019 and a lock that parses is written as by `yan lock` (RFC 0173 D5, #3246)"
+sections = "19.1"
+
+[[entry]]
+rows = "R1419"
+topic = "a closure's environment carries a copy thunk beside its drop thunk over the captures it owns, so a copy of a closure (`copy f`, a `let` capture of a closure by a closure, an `old_` snapshot of a closure parameter) has the same code and its own deep copy of those captures on every backend, each copy dropped once; native code no longer refuses it (RFC 0173 D4, #3245)"
+sections = "5.1"
+
+[[entry]]
+rows = "R1420"
+topic = "a store copy of a pinned archive that is present but unreadable or refused by the store reader (symbolic link, not a regular file, over the size limit) is E020 naming that store and ends the search; no later store, network fetch or fresh `git archive` of an override is tried in its place (RFC 0173 D6, #3247)"
+sections = "19.3"
+
+[[entry]]
+rows = "R1421"
+topic = "`StrIndex` (std.text) is an opaque byte offset into a `str`: `Copy`, `Eq`, `Ord`, `Hash` and `Show` (the decimal offset), with no arithmetic and no constructor from `int`; not tied to one `str`: the check that uses it refuses an offset out of range or inside a char, never rounding, but cannot tell an index from another `str` that lands on a char boundary (RFC 0175 D1, #3168)"
+sections = "3.3"
+
+[[entry]]
+rows = "R1422"
+topic = "on `str`, `start()` and `end()` are offsets 0 and `byte_len()`; `after(i)` and `before(i)` step one char and panic `bounds` past either end or off a char boundary; `index_at_byte(n)` (O(1)) and `index_at_char(k)` (O(k)) return `StrIndex \\| None`, `None` off a boundary or out of range; `i.byte_offset()` is the offset as `int` (RFC 0175 D2, #3168)"
+sections = "3.3, 17.3"
+
+[[entry]]
+rows = "R1423"
+topic = "`slice_bytes(a, b) -> StrView` views bytes `a` to `b` of a `str` and panics `bounds` unless `0 <= a <= b <= byte_len()` and both are char boundaries; `is_char_boundary(n)` is O(1), true at 0 and `byte_len()`, false outside them (RFC 0175 D5, #3168)"
+sections = "3.3, 17.3"
+
+[[entry]]
+rows = "R1424"
+topic = "a function with no parameters has no clause form: a first body line with a top-level `->` is E100, with an auto fix that parenthesizes a one-line body as the lambda it returns when the declared result is a function type (RFC 0177 D1, D2; #3255)"
+sections = "15.3"
+
+[[entry]]
+rows = "R1425"
+topic = "`s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168)"
+sections = "3.3"
+
+[[entry]]
+rows = "R1426"
+topic = "`s[i]` of a `str` with a `StrIndex` is the `char` starting at `i`; panics `bounds` at `end()` or inside a char; legal under `--strict` and in Yan (RFC 0175 D4, #3168)"
+sections = "3.3"
+
+[[entry]]
+rows = "R1427"
+topic = "`char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1431"
+topic = "W806 on an `if` branch is dropped when, with the condition replaced by `False`, the function's `ex` lines hold or stop at a safety check of the body (panic kinds `overflow`, `div_zero`, `bounds`, `shape`, `value`, `conversion`, `contract`): a validity guard; a body `assert` does not count (RFC 0178 D1, #3204)"
+sections = "21.1"
+
+[[entry]]
+rows = "R1432"
+topic = "an `ex` line that does not hold with the branch in place is no evidence for W806 on that branch: the warning is confirmed only by an example that holds with the branch and fails without it (RFC 0178 D2, #3204)"
+sections = "21.1"
+
+[[entry]]
+rows = "R1433"
+topic = "a container passed `inout`, or the list under a `MutView` parameter, escapes the call: a value stored there that borrows a local or another parameter is E414 (the caller cannot see the link; return views of a parameter `from` it); a channel's payload is checked as sent, E415 (RFC 0179 D1, #3163)"
+sections = "4.5"
+
+[[entry]]
+rows = "R1434"
+topic = "I108: the I103 check (R1117) keeps one entry set per reachable block over only the locals that some reachable block reads before writing and that do not count as written from the entry; it charges reachable blocks times that domain against a fixed, overflow-checked budget of 2^26 before allocating the sets, and a function over the budget is reported with I108 and not checked for I103 (RFC 0176 D5, #3284)"
+sections = "22.4, 25.12"
+
+[[entry]]
+rows = "R1435"
+topic = "an argument at a bare closure parameter or a type-parameter parameter lends the sources it already carries to the call's result and to each `var` argument that can hold them, decided at the caller from the signature (parametricity); std callees keep their own signatures (RFC 0180 D1, D2, #3299)"
+sections = "4.5, 4.6"
+
+[[entry]]
+rows = "R1436"
+topic = "each store root is resolved once: a root that is itself a symbolic link to a directory is followed, every link below it is still refused by the store reader, and a root that links to nothing is E020 naming that link (#3371, #3372)"
+sections = "19.3"
+
+[[entry]]
+rows = "R1437"
+topic = "a tuple whose elements share one type is the list of its elements as the right operand of `in` and `not in`, in `len(t)` and `t.len()` (its arity) and when indexed by anything but an integer literal `k >= 0`, read as a list index reads (kind `bounds` outside it, a negative literal from the end by N16); a literal `k >= 0` stays the element `_k`, and an element is assigned only through such a literal; a tuple of mixed types stays E201 (RFC 0181 D1, D2, #3202)"
+sections = "14.1"
+
+[[entry]]
+rows = "R1438"
+topic = "W852's facts tell the canonical +NaN from other NaNs: an arithmetic result's NaN is always the canonical +NaN (R1387), while an input, a literal NaN with another sign or payload, or a negation may be any NaN; the rules whose sides differ only at a NaN other than the canonical one (`a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) apply where the facts rule such a NaN out and the rule's other conditions (no `-0.0`, a finite operand, a non-negative `sqrt` operand) hold, so `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`; the rules with a negation outermost on one side still need no NaN at all (RFC 0185 D1, #2900 item 6)"
+sections = "11.1"

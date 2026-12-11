@@ -12,6 +12,7 @@ use yan_core::ast::{
 };
 use yan_db::closure::Node;
 use yan_db::{Database, Loaded};
+use yan_diag::Severity;
 
 use crate::{closure, test};
 
@@ -420,7 +421,7 @@ fn unconfined_packages(root: &Path) -> Vec<Finding> {
 }
 
 /// Findings for every module of the package at `root`, in module order. Modules that do not
-/// elaborate are reported as `unchecked`.
+/// elaborate are reported as `unchecked`, naming the first error that stopped them.
 pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
     let mut out = unconfined_packages(root);
     out.extend(foreign_libraries(root));
@@ -430,17 +431,28 @@ pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
         let f = db.open(&file)?;
         let m = match yan_db::load(&db, f) {
             Ok(Loaded::Ready(m, _, _)) => m.clone(),
-            _ => {
+            other => {
+                let stop = match &other {
+                    Ok(Loaded::Stopped(d)) => d.iter().find(|d| d.severity == Severity::Error),
+                    _ => None,
+                };
+                let detail = match stop {
+                    Some(d) => format!(
+                        "module does not elaborate ({} at {}: {}); its claims are not listed",
+                        d.code, d.file, d.message
+                    ),
+                    None => "module does not elaborate; its claims are not listed".into(),
+                };
                 out.push(Finding {
                     kind: "unchecked",
                     item: name,
-                    detail: "module does not elaborate; its claims are not listed".into(),
+                    detail,
                 });
                 continue;
             }
         };
         let keys: Vec<String> = yan_core::hash::hash_module(&m)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| hash_error(&file, e))?
             .into_iter()
             .map(|h| h.key)
             .collect();
@@ -454,9 +466,63 @@ pub fn audit(root: &Path) -> Result<Vec<Finding>, String> {
     Ok(out)
 }
 
+fn hash_error(file: &Path, err: yan_core::hash::NestingLimit) -> String {
+    format!("{}: {err}", file.display())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hash_failure_names_the_source_file() {
+        let span = yan_diag::Span {
+            line: 7,
+            col: 3,
+            ..Default::default()
+        };
+        let error = hash_error(
+            Path::new("src/worker.yn"),
+            yan_core::hash::NestingLimit(span),
+        );
+        assert_eq!(
+            error,
+            "src/worker.yn: Core item is too deeply nested to hash at 7:3"
+        );
+    }
+
+    /// A module stopped by a refused archive names the store's diagnostic and where it is.
+    #[test]
+    fn an_unchecked_module_names_what_stopped_it() {
+        crate::graph::install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        std::fs::write(
+            root.join("package.yag"),
+            "package: Package = Package(name=\"@t/root\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\", capabilities=[])\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("m.yag"), "def f() -> int:\n    return 1\n").unwrap();
+        let digest = crate::store::sha256(b"the archive the lock pins");
+        let archives = root.join(".yan/store/archives");
+        std::fs::create_dir_all(&archives).unwrap();
+        std::fs::write(archives.join(format!("{digest}.zip")), b"other bytes").unwrap();
+        std::fs::write(
+            root.join("yan.lock"),
+            format!(
+                "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.0.0\"\ndigest = \"sha256:{digest}\"\n"
+            ),
+        )
+        .unwrap();
+        let got: Vec<String> = audit(root).unwrap().iter().map(Finding::line).collect();
+        let lock = root.join("yan.lock").display().to_string();
+        assert!(
+            got.iter().any(|l| l.starts_with("unchecked")
+                && l.contains("(E020 at ")
+                && l.contains(&lock)),
+            "{got:?}"
+        );
+    }
 
     fn findings(src: &str) -> Vec<String> {
         let (m, d) = yan_core::parse("m.yir", src);

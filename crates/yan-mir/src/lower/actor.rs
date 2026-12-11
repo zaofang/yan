@@ -19,15 +19,21 @@ const FAILURES: &[(i128, &str)] = &[
     (9, "SchemaMismatch"),
 ];
 
-/// A thunk yan-rt hands back to run, made once per shape; each takes three pointers.
+/// A thunk made once per shape; each takes three pointers. yan-rt hands `Restart` and `Message`
+/// back for compiled code to run, and calls `Drop` itself.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Thunk {
     /// `(start code, start env, actor)`: restart an actor of this state.
     Restart,
-    /// `(code, env, args)`: run a message taking these arguments; with a null `code`, drop them.
+    /// `(code, env, args)`: run a message taking these arguments.
     Message,
     /// `(_, _, block)`: drop the value of this shape held in `block`, which the caller frees.
+    /// yan-rt calls it through its C-ABI entry ([`Operand::CFunc`]).
     Drop,
+    /// `(_, _, block)`: `block` holds a word-for-word copy of a closure environment whose owned
+    /// captures have this shape; give each its own copy (`closure_copy.rs`). yan-rt calls it
+    /// through its C-ABI entry ([`Operand::CFunc`]).
+    Copy,
 }
 
 /// `Stopped(reason)` (R977).
@@ -355,9 +361,22 @@ impl<'a, 'm> Fn<'a, 'm> {
         let msg = Shape::Fn(vec![a.clone()], Box::new(Shape::Scalar(Ty::Unit)));
         let m = self.atom(m, &msg)?;
         let thunk = Operand::Func(self.thunk_id(Thunk::Message, &a));
+        // yan-rt drops the arguments of a message it disposes of through this thunk (#3298).
+        let drop = if Self::has_heap(&a) {
+            Operand::CFunc(self.thunk_id(Thunk::Drop, &a))
+        } else {
+            Operand::Int(0)
+        };
         let st = self.blocking(
             RtFn::ActorSend,
-            vec![h.clone(), thunk, m[0].clone(), m[1].clone(), buf.clone()],
+            vec![
+                h.clone(),
+                thunk,
+                m[0].clone(),
+                m[1].clone(),
+                buf.clone(),
+                drop,
+            ],
         );
         let join = self.block_new();
         let (sent, failed) = self.branch_eq(st.clone(), 0);
@@ -557,15 +576,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             // Call the message closure with the arguments `s` it owns.
             Thunk::Message => {
-                // A null code drops an undelivered message's arguments; yan-rt frees the blocks.
-                let dropping =
-                    self.scalar_op(ScalarOp::Eq, I64, vec![p[0].clone(), Operand::Int(0)]);
-                let (drop, run) = self.branch(dropping);
-                self.cur = drop;
-                let owned = self.read(&At::Mem(p[2].clone(), 0), s);
-                self.glue(s, &owned);
-                self.finish(Term::Return(vec![Operand::Unit]));
-                self.cur = run;
                 let mut args = vec![p[1].clone()];
                 let owned = self.read(&At::Mem(p[2].clone(), 0), s);
                 args.extend(owned.clone());
@@ -589,6 +599,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let owned = self.read(&At::Mem(p[2].clone(), 0), s);
                 self.glue(s, &owned);
             }
+            Thunk::Copy => self.copy_owned_captures(s, &p[2]),
         }
         self.finish(Term::Return(vec![Operand::Unit]));
         Func {
@@ -597,6 +608,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Thunk::Restart => "actor.restart",
                 Thunk::Message => "actor.message",
                 Thunk::Drop => "drop",
+                Thunk::Copy => "copy",
             }
             .into(),
             params: 3,

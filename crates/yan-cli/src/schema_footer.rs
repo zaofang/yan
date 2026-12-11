@@ -8,9 +8,13 @@ const COLUMNS: usize = 4096;
 const COLUMN_NAME_BYTES: usize = 1 << 20;
 
 pub(crate) fn read(file: &mut File) -> Result<Vec<u8>, String> {
+    // One captured length places both the trailer and the footer, even if the file grows.
     let len = file.metadata().map_err(|e| e.to_string())?.len();
+    if len < 12 {
+        return Err("expected a Parquet footer".into());
+    }
     let mut trailer = [0; 8];
-    file.seek(SeekFrom::End(-8))
+    file.seek(SeekFrom::Start(len - 8))
         .and_then(|_| file.read_exact(&mut trailer))
         .map_err(|e| e.to_string())?;
     if &trailer[4..] != b"PAR1" {
@@ -31,6 +35,7 @@ pub(crate) fn read(file: &mut File) -> Result<Vec<u8>, String> {
 type Result<T, E = &'static str> = std::result::Result<T, E>;
 const INVALID: &str = "malformed compact Thrift in Parquet schema";
 const I32: u8 = 5;
+const I64: u8 = 6;
 const BINARY: u8 = 8;
 const LIST: u8 = 9;
 const STRUCT: u8 = 12;
@@ -154,62 +159,108 @@ impl Compact<'_> {
 fn check(footer: &[u8]) -> Result<()> {
     let mut input = Compact(footer);
     let mut last = 0;
+    // FileMetaData's required fields: version, schema, num_rows and row_groups (possibly empty).
+    let mut required = [false; 4];
     while let Some((id, ty)) = input.field(&mut last)? {
-        // FileMetaData.schema is the list of SchemaElements, in preorder.
-        if id == 2 {
-            if ty != LIST {
-                return Err(INVALID);
+        match (id, ty) {
+            (1, I32) | (3, I64) | (4, LIST) => {
+                required[id as usize - 1] = true;
+                input.skip(ty, 16, false)?;
             }
-            let (n, element) = input.list()?;
-            if element != STRUCT || n == 0 || n > COLUMNS + 1 {
-                return Err("invalid or oversized Parquet column count");
+            (2, LIST) => {
+                schema(&mut input)?;
+                required[1] = true;
             }
-            let mut name_bytes = 0;
-            let mut root_children = 0;
-            for i in 0..n {
-                let mut last = 0;
-                let mut children = 0;
-                while let Some((id, ty)) = input.field(&mut last)? {
-                    match (id, ty) {
-                        (4, BINARY) => {
-                            let len = input.len()?;
-                            input.take(len)?;
-                            name_bytes += len;
-                            if name_bytes > COLUMN_NAME_BYTES {
-                                return Err("Parquet column names exceed the byte limit");
-                            }
-                        }
-                        // SchemaElement.num_children and repetition_type.
-                        (5, I32) => {
-                            children = input.signed()?;
-                            if i > 0 && children != 0 {
-                                return Err(
-                                    "Parquet column is nested; only flat schemas are generated",
-                                );
-                            }
-                        }
-                        (3, I32) => {
-                            if input.signed()? == 2 && i > 0 {
-                                return Err(
-                                    "Parquet column is repeated; only flat schemas are generated",
-                                );
-                            }
-                        }
-                        (3..=5, _) => return Err(INVALID),
-                        _ => input.skip(ty, 16, false)?,
+            (1..=4, _) => return Err(INVALID),
+            _ => input.skip(ty, 16, false)?,
+        }
+    }
+    match required {
+        [_, false, _, _] => Err("Parquet footer has no schema"),
+        [true, true, true, true] => Ok(()),
+        _ => Err("Parquet footer is missing required metadata"),
+    }
+}
+
+/// FileMetaData.schema: the list of SchemaElements, in preorder.
+fn schema(input: &mut Compact) -> Result<()> {
+    let (n, element) = input.list()?;
+    if element != STRUCT || n == 0 || n > COLUMNS + 1 {
+        return Err("invalid or oversized Parquet column count");
+    }
+    let mut name_bytes = 0;
+    let mut root_children = 0;
+    for i in 0..n {
+        let mut last = 0;
+        let mut children = 0;
+        while let Some((id, ty)) = input.field(&mut last)? {
+            match (id, ty) {
+                (4, BINARY) => {
+                    let len = input.len()?;
+                    input.take(len)?;
+                    name_bytes += len;
+                    if name_bytes > COLUMN_NAME_BYTES {
+                        return Err("Parquet column names exceed the byte limit");
                     }
                 }
-                if i == 0 {
-                    root_children = children;
+                // SchemaElement.num_children and repetition_type.
+                (5, I32) => {
+                    children = input.signed()?;
+                    if i > 0 && children != 0 {
+                        return Err("Parquet column is nested; only flat schemas are generated");
+                    }
                 }
+                (3, I32) => {
+                    if input.signed()? == 2 && i > 0 {
+                        return Err("Parquet column is repeated; only flat schemas are generated");
+                    }
+                }
+                (3..=5, _) => return Err(INVALID),
+                _ => input.skip(ty, 16, false)?,
             }
-            return if root_children == (n - 1) as i64 {
-                Ok(())
-            } else {
-                Err("Parquet schema is not a flat column list")
-            };
         }
-        input.skip(ty, 16, false)?;
+        if i == 0 {
+            root_children = children;
+        }
     }
-    Err("Parquet footer has no schema")
+    if root_children == (n - 1) as i64 {
+        Ok(())
+    } else {
+        Err("Parquet schema is not a flat column list")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A FileMetaData footer: version, a flat schema `root { INT32 a }`, num_rows, and then
+    /// `rest` before the stop byte.
+    fn footer(rest: &[u8]) -> Vec<u8> {
+        let mut f = vec![0x15, 0x02, 0x19, 0x2C];
+        f.extend([0x48, 4]);
+        f.extend(b"root");
+        f.extend([
+            0x15, 0x02, 0x00, 0x15, 0x02, 0x38, 1, b'a', 0x00, 0x16, 0x00,
+        ]);
+        f.extend(rest);
+        f.push(0x00);
+        f
+    }
+
+    #[test]
+    fn footers_must_carry_the_required_metadata() {
+        // An empty row_groups list is accepted; an absent one is not.
+        assert_eq!(check(&footer(&[0x19, 0x0C])), Ok(()));
+        assert!(check(&footer(&[])).is_err());
+    }
+
+    #[test]
+    fn a_file_too_short_for_a_footer_is_refused_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("short.parquet");
+        std::fs::write(&path, b"PAR1").unwrap();
+        let err = read(&mut File::open(&path).unwrap()).unwrap_err();
+        assert_eq!(err, "expected a Parquet footer");
+    }
 }

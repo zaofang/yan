@@ -770,6 +770,53 @@ pub(crate) fn write_examples(
 
 /// The sweep seeds of a test are a function of its hash and an index, the same on every
 /// machine (RFC 0070 D3).
+type PropertyResult = (Result<bool, Stop>, Vec<(String, u64)>, Option<String>);
+
+fn finish_property(
+    root: &Path,
+    file: &Path,
+    p: yan_interp::Prop,
+) -> Result<PropertyResult, String> {
+    if matches!(p.result, Err(Stop::Limit(_))) {
+        return Ok((p.result, p.fired, None));
+    }
+    if !matches!(p.result, Err(Stop::Unsupported(_))) {
+        let failed = !p.choices.is_empty() || p.gave_up;
+        let keep = if failed { &p.choices } else { &p.best };
+        let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
+        write_examples(root, file, keep)?;
+    }
+    if p.gave_up {
+        Ok((Ok(false), p.fired, None))
+    } else {
+        let witness = (!p.args.is_empty()).then(|| p.args.join(", "));
+        Ok((p.result, p.fired, witness))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn property_limits_preserve_saved_examples_and_budget_verdict() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = examples_file(temp.path(), "test");
+    write_examples(temp.path(), &file, Some(&[1])).unwrap();
+    for gave_up in [false, true] {
+        let p = yan_interp::Prop {
+            result: Err(Stop::Limit("steps")),
+            fired: vec![],
+            args: vec![],
+            choices: vec![],
+            cases: 0,
+            gave_up,
+            best: vec![],
+        };
+        let (result, _, witness) = finish_property(temp.path(), &file, p).unwrap();
+        assert!(matches!(result, Err(Stop::Limit("steps"))));
+        assert!(witness.is_none());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1\n");
+    }
+}
+
 fn derive_seed(test_hash: &str, index: u32) -> i128 {
     let mut h = blake3::Hasher::new();
     h.update(b"yan sim seed 1\0");
@@ -988,9 +1035,11 @@ fn ub_record(
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
-            return Ok((None, examples::remap(vec![d], exs)));
+            return Ok((None, examples::remap(shown, vec![d], exs)));
         }
-        Err(crate::ubtest::Refused::Diag(d)) => return Ok((None, examples::remap(vec![*d], exs))),
+        Err(crate::ubtest::Refused::Diag(d)) => {
+            return Ok((None, examples::remap(shown, vec![*d], exs)));
+        }
         Err(crate::ubtest::Refused::Fault(why)) => return Err(format!("{id}: {why}")),
     };
     let verdict = match ran.ub {
@@ -1027,7 +1076,7 @@ fn ub_record(
         snapshots: Vec::new(),
         repro: Some(format!("yan test --ub --only {id}")),
     };
-    Ok((Some(record), examples::remap(leaks, exs)))
+    Ok((Some(record), examples::remap(shown, leaks, exs)))
 }
 
 /// The tests of the package at `root` whose current code has a verdict in the cache, with that
@@ -1189,6 +1238,7 @@ fn run_all(
             d
         };
         let f = db.file(&file, &text);
+        let path = file.display().to_string();
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
                 diags.push(d);
@@ -1198,7 +1248,7 @@ fn run_all(
         let mut holes = Vec::new();
         let m = match yan_db::load(&db, f) {
             Ok(Loaded::Ready(m, _, _)) => {
-                let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
+                let d = examples::remap(&path, yan_ide::diagnostics(&db, f)?, &exs);
                 for h in d.iter().filter(|d| d.code == "H701") {
                     let at = format!("{shown}:{}", h.span.line);
                     holes.push((h.item.clone(), h.span.line, at));
@@ -1216,7 +1266,7 @@ fn run_all(
                 m.clone()
             }
             Ok(Loaded::Stopped(d)) => {
-                for d in examples::remap(d.clone(), &exs) {
+                for d in examples::remap(&path, d.clone(), &exs) {
                     let d = named(d);
                     if d.severity == Severity::Error && !diags.contains(&d) {
                         diags.push(d);
@@ -1441,20 +1491,9 @@ fn run_all(
                                     n,
                                     &read_examples(root, &file, &mut seed_bytes)?,
                                 );
-                                if !matches!(p.result, Err(Stop::Unsupported(_))) {
-                                    let failed = !p.choices.is_empty() || p.gave_up;
-                                    let keep = if failed { &p.choices } else { &p.best };
-                                    let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
-                                    write_examples(root, &file, keep)?;
-                                }
-                                if p.gave_up {
-                                    counterexample = None;
-                                    (Ok(false), p.fired, Vec::new())
-                                } else {
-                                    counterexample =
-                                        (!p.args.is_empty()).then(|| p.args.join(", "));
-                                    (p.result, p.fired, Vec::new())
-                                }
+                                let (result, fired, witness) = finish_property(root, &file, p)?;
+                                counterexample = witness;
+                                (result, fired, Vec::new())
                             }
                             None => {
                                 let t = yan_interp::test_sim(
@@ -1779,7 +1818,6 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[cfg(unix)]
     #[test]
     fn test_discovery_skips_nested_and_top_level_aliases() {
         let dir = tempfile::tempdir().unwrap();
@@ -1815,6 +1853,7 @@ mod tests {
         assert!(super::read_examples(root, &seed, &mut left).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn fixtures_refuse_symlinks_at_each_level() {
         use std::fs;

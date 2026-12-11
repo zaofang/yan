@@ -19,7 +19,15 @@ use crate::Error;
 /// The failing function values in scope, to their `fail` type.
 type Failing = HashMap<Name, Type>;
 
-pub fn instantiate(m: &Module) -> Result<Module, Error> {
+pub fn instantiate(file: &str, m: &Module) -> Result<Module, Error> {
+    instantiate_with_budget(file, m, yan_core::budget::Work::new(1_000_000))
+}
+
+fn instantiate_with_budget(
+    file: &str,
+    m: &Module,
+    work: yan_core::budget::Work,
+) -> Result<Module, Error> {
     let by_key = m
         .items
         .iter()
@@ -31,10 +39,13 @@ pub fn instantiate(m: &Module) -> Result<Module, Error> {
         })
         .collect();
     let mut p = Pass {
+        file,
         m,
         by_key,
         made: HashSet::new(),
         todo: Vec::new(),
+        budget: crate::budget::Instances::new(),
+        work,
     };
     let mut items = Vec::with_capacity(m.items.len());
     for it in &m.items {
@@ -84,11 +95,14 @@ fn unsupported<T>(what: impl Into<String>) -> Result<T, Error> {
 }
 
 struct Pass<'a> {
+    file: &'a str,
     m: &'a Module,
     by_key: HashMap<String, usize>,
     made: HashSet<String>,
     /// Instances not walked yet, with their failing parameters.
     todo: Vec<(Item, Failing)>,
+    budget: crate::budget::Instances,
+    work: yan_core::budget::Work,
 }
 
 impl Pass<'_> {
@@ -113,12 +127,30 @@ impl Pass<'_> {
             return unsupported(format!("a failing closure passed to `{name}`"));
         };
         let it = &self.m.items[ix];
-        let (f, mut args) = match &it.kind {
-            ItemKind::Fn(f) => (f, Vec::new()),
-            ItemKind::Inst(i) => (&i.def, i.args.clone()),
+        let (f, args) = match &it.kind {
+            ItemKind::Fn(f) => (f, &[][..]),
+            ItemKind::Inst(i) => (&i.def, &i.args[..]),
             _ => unreachable!("`by_key` holds fns and instances"),
         };
-        let mut def = f.clone();
+        let limit = || {
+            crate::budget_error(
+                self.file,
+                it.span,
+                &format!(
+                    "closure failure specialization of `{name}` exceeding its instance, node or work budget"
+                ),
+            )
+        };
+        let nodes = crate::budget::fn_nodes(f)
+            .saturating_add(crate::budget::arg_nodes(args))
+            .saturating_add(
+                crate::budget::type_nodes(e).saturating_mul(at.len().saturating_add(1)),
+            );
+        if !self.work.charge(nodes) {
+            return Err(limit());
+        }
+        let mut args = args.to_vec();
+        let mut params = f.params.clone();
         let mut failing = Failing::new();
         for &i in at {
             let Some(Param::Value {
@@ -126,15 +158,15 @@ impl Pass<'_> {
                 name: p,
                 ty: Type::Fn(ft),
                 ..
-            }) = def.params.get_mut(i)
+            }) = params.get_mut(i)
             else {
                 return unsupported(format!("a failing closure passed to `{name}` by `sink`"));
             };
             ft.fail = Some(Box::new(e.clone()));
             failing.insert(p.clone(), e.clone());
         }
-        let fail = call_fail_type(def.fail.as_ref(), e);
-        if let (Some(own), Some(t)) = (admit, &def.fail)
+        let fail = call_fail_type(f.fail.as_ref(), e);
+        if let (Some(own), Some(t)) = (admit, &f.fail)
             && !admits(own, &fail)
         {
             return unsupported(format!(
@@ -143,15 +175,24 @@ impl Pass<'_> {
                 type_text(t)
             ));
         }
-        def.fail = Some(fail);
-        args.extend(def.params.iter().filter_map(|p| match p {
+        args.extend(params.iter().filter_map(|p| match p {
             Param::Value {
                 ty: ty @ Type::Fn(_),
                 ..
             } => Some(TArg::Type(ty.clone())),
             _ => None,
         }));
-        if self.made.insert(key(&def.path, &args)) {
+        let key = key(&f.path, &args);
+        if !self.made.contains(&key) {
+            if !self.budget.admit(nodes) {
+                return Err(limit());
+            }
+            self.made.insert(key);
+            let def = FnDef {
+                params,
+                fail: Some(fail),
+                ..f.clone()
+            };
             let item = Item {
                 attrs: it.attrs.clone(),
                 kind: ItemKind::Inst(Inst {
@@ -449,7 +490,7 @@ mod tests {
     fn opt(body: &str) -> Result<String, Error> {
         let (m, d) = yan_core::parse("t.yir", &format!("{HEAD}{body}"));
         assert!(d.is_empty(), "{d:?}");
-        instantiate(&m.expect("parses")).map(|m| yan_core::print(&m))
+        instantiate("t.yir", &m.expect("parses")).map(|m| yan_core::print(&m))
     }
 
     fn what(body: &str) -> String {
@@ -460,6 +501,21 @@ mod tests {
     }
 
     const FAILING: &str = "fn [](let v: i64) -> i64 {\n let r: i64 = check(let v)?\n ret r\n }";
+
+    #[test]
+    fn failure_specialization_checks_work_before_cloning() {
+        let source = format!(
+            "{HEAD}fn go(let x: i64) -> i64 fail Bad {{\n let f: Fn(let i64) -> i64 = {FAILING}\n let r: i64 = twice(let f, let x)\n ret r\n}}\n"
+        );
+        let (m, d) = yan_core::parse("t.yir", &source);
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Error::Diag(d)) =
+            instantiate_with_budget("t.yir", &m.unwrap(), yan_core::budget::Work::new(0))
+        else {
+            panic!("expected a specialization budget diagnostic");
+        };
+        assert!(d.message.contains("instance, node or work budget"));
+    }
 
     #[test]
     fn instantiates_each_function_the_closure_reaches() {
@@ -664,7 +720,7 @@ mod tests {
              ret v\n }\n let r: i64 = twice(let f, let x)\n ret r\n}\n";
         let (m, _) = yan_core::parse("t.yir", &format!("{HEAD}{body}"));
         let m = m.expect("parses");
-        assert_eq!(instantiate(&m).expect("runs"), m);
+        assert_eq!(instantiate("t.yir", &m).expect("runs"), m);
     }
 
     #[test]

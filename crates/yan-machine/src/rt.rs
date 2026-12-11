@@ -263,8 +263,8 @@ impl Machine<'_> {
             .collect()
     }
 
-    /// Runs what actors dropped: a message's thunk drops its arguments, then its two blocks and
-    /// start closures' captures are freed.
+    /// Runs what actors dropped: a message's drop thunk drops its arguments, then its two blocks
+    /// and start closures' captures are freed.
     pub(crate) fn dispose(&mut self) -> Result<(), Stop> {
         use yan_rt::actor::Disposal;
         loop {
@@ -275,15 +275,14 @@ impl Machine<'_> {
             for d in queued {
                 match d {
                     Disposal::Env(env) => self.free_env(env)?,
-                    Disposal::Message([thunk, _, env, args]) => {
-                        let id = yan_mir::FuncId::try_from(i128::from(thunk) - crate::FUNC_TAG)
-                            .map_err(|_| {
-                                Stop::Fault(format!("thunk {thunk:#x} is not a function"))
-                            })?;
-                        self.call(
-                            id,
-                            vec![Val::I(0), Val::I(i128::from(env)), Val::I(i128::from(args))],
-                        )?;
+                    Disposal::Message([_, _, env, args, drop]) => {
+                        if drop != 0 {
+                            let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
+                                .map_err(|_| {
+                                    Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
+                                })?;
+                            self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(args))])?;
+                        }
                         self.free_env(env)?;
                         if args != 0 {
                             self.free_block(args)?;
@@ -298,12 +297,40 @@ impl Machine<'_> {
         if env == 0 {
             return Ok(());
         }
-        if let Some(drop) = self.closure_drops.remove(&env) {
+        if let Some((drop, _)) = self.closure_thunks.remove(&env)
+            && drop != 0
+        {
             let id = yan_mir::FuncId::try_from(drop - crate::FUNC_TAG)
                 .map_err(|_| Stop::Fault(format!("drop thunk {drop:#x} is not a function")))?;
             self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(env))])?;
         }
         self.free_block(env)
+    }
+
+    /// A copy of the closure environment `env` (RFC 0173 D4): its bytes, its thunks, and then
+    /// its copy thunk run on the new block. Null copies to null.
+    fn copy_env(&mut self, env: u64) -> Result<u64, Stop> {
+        if env == 0 {
+            return Ok(0);
+        }
+        let bytes = self
+            .mem
+            .len(env)
+            .and_then(|n| self.mem.read(env, n))
+            .ok_or_else(|| self.freed_block("a closure environment copy", env))?;
+        let new = self.mem.alloc(bytes.len());
+        self.mem
+            .write(new, &bytes)
+            .ok_or_else(|| Stop::Fault(format!("{new:#x} is not a fresh allocation")))?;
+        if let Some(&(drop, copy)) = self.closure_thunks.get(&env) {
+            self.closure_thunks.insert(new, (drop, copy));
+            if copy != 0 {
+                let id = yan_mir::FuncId::try_from(copy - crate::FUNC_TAG)
+                    .map_err(|_| Stop::Fault(format!("copy thunk {copy:#x} is not a function")))?;
+                self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(new))])?;
+            }
+        }
+        Ok(new)
     }
 
     /// Freeing a block twice is `ub(8)` under `--ub`.
@@ -355,19 +382,60 @@ impl Machine<'_> {
     }
 
     fn str_of(&self, addr: u64) -> Result<String, Stop> {
-        let n = self
-            .mem
+        let n = self.str_len(addr)?;
+        let raw = self.str_bytes(addr, 0, n)?;
+        String::from_utf8(raw).map_err(|_| Stop::Fault(format!("Str block {addr:#x} is not UTF-8")))
+    }
+
+    fn str_len(&self, addr: u64) -> Result<usize, Stop> {
+        self.mem
             .len(addr)
-            .ok_or_else(|| Stop::Fault(format!("Str block {addr:#x} is not allocated")))?;
+            .ok_or_else(|| Stop::Fault(format!("Str block {addr:#x} is not allocated")))
+    }
+
+    /// Bytes `at..at + n` of the Str block at `addr`, which the caller keeps inside it.
+    fn str_bytes(&self, addr: u64, at: usize, n: usize) -> Result<Vec<u8>, Stop> {
         let bytes = self
             .mem
-            .read(addr, n)
+            .read(addr + at as u64, n)
             .ok_or_else(|| self.freed_block("Str read", addr))?;
-        let raw: Vec<u8> = bytes
+        Ok(bytes
             .into_iter()
             .map(|b| if let Byte::Init(x) = b { x } else { 0 })
-            .collect();
-        String::from_utf8(raw).map_err(|_| Stop::Fault(format!("Str block {addr:#x} is not UTF-8")))
+            .collect())
+    }
+
+    /// `index_at_byte(n)`: `n` when it is a char boundary of the Str at `addr`, else `None`. It
+    /// reads the one byte at `n`, not the whole Str (#3302).
+    fn str_index_at_byte(&self, addr: u64, n: i64) -> Result<Option<i64>, Stop> {
+        let len = self.str_len(addr)?;
+        let Some(i) = usize::try_from(n).ok().filter(|&i| i <= len) else {
+            return Ok(None);
+        };
+        let boundary = i == len || !is_continuation(self.str_bytes(addr, i, 1)?[0]);
+        Ok(boundary.then_some(n))
+    }
+
+    /// `index_at_char(k)`: the byte offset of char `k` of the Str at `addr`, its length when `k`
+    /// is its char count, else `None`. A char is at most four bytes, so char `k` starts within
+    /// the first `4 * k + 1` bytes: it reads and checks as UTF-8 only those, not the whole Str
+    /// (#3302). Valid UTF-8 that long holds `k + 1` chars, so a miss in a cut read is a fault.
+    fn str_index_at_char(&self, addr: u64, k: i64) -> Result<Option<i64>, Stop> {
+        let len = self.str_len(addr)?;
+        let Ok(k) = usize::try_from(k) else {
+            return Ok(None);
+        };
+        let head = self.str_bytes(addr, 0, len.min(k.saturating_mul(4).saturating_add(1)))?;
+        let at = head
+            .iter()
+            .enumerate()
+            .filter(|&(_, &b)| !is_continuation(b))
+            .map(|(i, _)| i)
+            .chain((head.len() == len).then_some(len))
+            .nth(k);
+        std::str::from_utf8(&head[..at.unwrap_or(head.len())])
+            .map_err(|_| Stop::Fault(format!("Str block {addr:#x} is not UTF-8")))?;
+        Ok(at.map(|b| b as i64))
     }
 
     fn list(&mut self, v: Val) -> Result<&mut List, Stop> {
@@ -399,8 +467,17 @@ impl Machine<'_> {
         Ok(self.bytes.get_mut(&addr).expect("checked above"))
     }
 
-    fn element(&mut self, l: Val, i: i128) -> Result<Val, Stop> {
+    /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `words` slots
+    /// wide. Native code indexes by that operand alone (#3345), so a width that is not the
+    /// list's is a lowering fault here.
+    fn element(&mut self, l: Val, i: i128, words: i128) -> Result<Val, Stop> {
         let list = self.list(l)?;
+        if words != list.words as i128 {
+            let have = list.words;
+            return Err(Stop::Fault(format!(
+                "list_at of {words} words on a list of {have}"
+            )));
+        }
         if !(0..list.len as i128).contains(&i) {
             let n = list.len as i128;
             return Err(Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)));
@@ -556,6 +633,15 @@ impl Machine<'_> {
     }
 
     pub(crate) fn rt(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
+        // The arity `yan-mir` gives each runtime function, which the validator checks (I104).
+        if a.len() != f.arity() {
+            return Err(Stop::Fault(format!(
+                "rt.{} takes {} arguments, got {}",
+                f.mnemonic(),
+                f.arity(),
+                a.len()
+            )));
+        }
         let r = self.rt_call(f, a);
         self.deliver_stopped();
         r
@@ -676,8 +762,7 @@ impl Machine<'_> {
                 let (i, n) = (a[1].int(), b.len() as i128);
                 let at = yan_rt::bytes::index_of(i as i64, b.len())
                     .ok_or_else(|| Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)))?;
-                let c = i64::from(b[at]);
-                self.scratch_words(&[c])
+                Val::I(i128::from(b[at]))
             }
             RtFn::BytesAt => Val::I(i128::from(yan_rt::bytes::at(
                 self.bytes_ref(a[0])?,
@@ -912,6 +997,35 @@ impl Machine<'_> {
             RtFn::StrViewCopy => {
                 let v = self.str_view(a)?;
                 Val::I(i128::from(self.new_str(&v)))
+            }
+            RtFn::StrIndexAtByte | RtFn::StrIndexAtChar => {
+                let n = a[1].int() as i64;
+                let r = if f == RtFn::StrIndexAtByte {
+                    self.str_index_at_byte(a[0].addr(), n)?
+                } else {
+                    self.str_index_at_char(a[0].addr(), n)?
+                };
+                Val::I(i128::from(r.unwrap_or(-1)))
+            }
+            RtFn::StrCharAtIndex => {
+                use yan_rt::strindex::{Op, char_at, refusal};
+                let s = self.str_of(a[0].addr())?;
+                let n = a[1].int() as i64;
+                let c = char_at(&s, n)
+                    .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
+                Val::I(i128::from(u32::from(c)))
+            }
+            RtFn::StrAfter | RtFn::StrBefore | RtFn::StrBytes => {
+                use yan_rt::strindex::{Op, after, before, bytes, refusal};
+                let s = self.str_of(a[0].addr())?;
+                let n = a[1].int() as i64;
+                let r = match f {
+                    RtFn::StrAfter => after(&s, n).ok_or((n, Op::After)),
+                    RtFn::StrBefore => before(&s, n).ok_or((n, Op::Before)),
+                    _ => bytes(&s, n, a[2].int() as i64),
+                };
+                let r = r.map_err(|(i, op)| Stop::panic_with("bounds", refusal(&s, i, op)))?;
+                Val::I(i128::from(r))
             }
             RtFn::ReadLine => match yan_rt::abi::read_line() {
                 Ok(Some(l)) => Val::I(i128::from(self.new_str(&l))),
@@ -1426,9 +1540,10 @@ impl Machine<'_> {
             RtFn::Alloc => Val::I(i128::from(self.mem.alloc(8 * (a[0].int() as usize + 1)))),
             RtFn::ClosureAlloc => {
                 let env = self.mem.alloc(8 * (a[0].int() as usize + 1));
-                self.closure_drops.insert(env, a[1].int());
+                self.closure_thunks.insert(env, (a[1].int(), a[2].int()));
                 Val::I(i128::from(env))
             }
+            RtFn::ClosureCopy => Val::I(i128::from(self.copy_env(a[0].addr())?)),
             RtFn::EnvFree => {
                 self.free_env(a[0].addr())?;
                 Val::U
@@ -1437,7 +1552,7 @@ impl Machine<'_> {
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),
             RtFn::ListData => Val::I(i128::from(self.list(a[0])?.data)),
-            RtFn::ListAt => self.element(a[0], a[1].int())?,
+            RtFn::ListAt => self.element(a[0], a[1].int(), a[2].int())?,
             RtFn::ListFree => {
                 let h = a[0].addr();
                 if let Some(l) = self.lists.remove(&h) {
@@ -2075,6 +2190,7 @@ impl Machine<'_> {
                     a[3].addr(),
                     a[4].addr(),
                     a[5].addr(),
+                    a[6].addr(),
                 );
                 if status == 0 {
                     self.race.borrow_mut().actor_send(a[0].addr(), a[4].addr());
@@ -2436,6 +2552,11 @@ fn channel_layout(words: Val, id: Val) -> Result<yan_rt::chan::Layout, Stop> {
         id: id.addr(),
         words,
     })
+}
+
+/// A byte inside a UTF-8 char, not at its start.
+fn is_continuation(b: u8) -> bool {
+    b & 0xC0 == 0x80
 }
 
 fn invalid_rand(e: yan_rt::rand::InvalidHandler) -> Stop {

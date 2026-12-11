@@ -1,7 +1,7 @@
 //! `xs[a:b:c]` for native code (N50): Python's clamped slice. Each bound arrives as an
 //! `Option[int]`'s tag (0 is `Some`) and value.
 
-use crate::abi::{List, leak};
+use crate::abi::{List, leak_list};
 use crate::list::slice_indices;
 
 fn bound(tag: i64, v: i64) -> Option<i128> {
@@ -41,7 +41,7 @@ pub fn str_slice(
 /// `s` is a `Str` block.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn yan_rt_str_slice(
+pub unsafe extern "C-unwind" fn yan_rt_str_slice(
     s: *const String,
     at: i64,
     av: i64,
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn yan_rt_str_slice(
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn yan_rt_list_slice(
+pub unsafe extern "C-unwind" fn yan_rt_list_slice(
     l: *const List,
     at: i64,
     av: i64,
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn yan_rt_list_slice(
         .into_iter()
         .flat_map(|k| l.data[k * w..(k + 1) * w].iter().copied())
         .collect();
-    leak(List {
+    leak_list(List {
         words: w,
         data,
         limit: -1,

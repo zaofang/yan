@@ -124,7 +124,8 @@ pub struct Machine<'p> {
     exposed: HashMap<u64, i128>,
     /// `arena` handle blocks to the slot blocks they own, each with its drop thunk or 0.
     arenas: HashMap<u64, Vec<(u64, i128)>>,
-    closure_drops: HashMap<u64, i128>,
+    /// Closure environment blocks to their drop and copy thunks (`closure_alloc`), each or 0.
+    closure_thunks: HashMap<u64, (i128, i128)>,
     scratch: Option<u64>,
     civil_out: Vec<i64>,
     /// `fake_fs` file systems by handler minus one; handler 0 is the real one.
@@ -195,7 +196,7 @@ impl<'p> Machine<'p> {
             bytes: HashMap::new(),
             exposed: HashMap::new(),
             arenas: HashMap::new(),
-            closure_drops: HashMap::new(),
+            closure_thunks: HashMap::new(),
             scratch: None,
             civil_out: Vec::new(),
             fs_reason: String::new(),
@@ -457,7 +458,7 @@ impl Machine<'_> {
             Operand::Bool(b) => Val::B(*b),
             Operand::Unit => Val::U,
             Operand::Str(i) => Val::I(i128::from(self.str_lit(*i))),
-            Operand::Func(id) => Val::I(FUNC_TAG + i128::from(*id)),
+            Operand::Func(id) | Operand::CFunc(id) => Val::I(FUNC_TAG + i128::from(*id)),
         })
     }
 

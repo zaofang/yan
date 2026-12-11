@@ -40,6 +40,19 @@ pub enum Event {
     Drop { binding: Binding },
 }
 
+impl Event {
+    /// The binding the event is about.
+    pub fn binding(&self) -> Binding {
+        match *self {
+            Event::Def { binding, .. }
+            | Event::Use { binding, .. }
+            | Event::Move { binding, .. }
+            | Event::MoveField { binding, .. }
+            | Event::Drop { binding } => binding,
+        }
+    }
+}
+
 /// The position before event `event` of `node`; `event == len` is the end of the node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Point {
@@ -205,11 +218,27 @@ impl Cfg {
             }
         }
 
+        let moving = self
+            .events
+            .iter()
+            .map(|events| {
+                let mut a: Vec<(Binding, usize)> = events
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| !matches!(e, Event::Use { .. } | Event::Drop { .. }))
+                    .map(|(i, e)| (e.binding(), i))
+                    .collect();
+                a.sort_unstable();
+                a
+            })
+            .collect();
+
         Solution {
             cfg: self,
             moved_in,
             own_in,
             live_out,
+            moving,
         }
     }
 }
@@ -311,23 +340,26 @@ pub struct Solution<'a> {
     moved_in: Vec<Moved>,
     own_in: Vec<Option<Owned>>,
     live_out: Vec<BTreeSet<Binding>>,
+    /// Per node, the binding and index of each event that `step_moved` acts on, sorted, so a
+    /// binding's such events are a run in order.
+    moving: Vec<Vec<(Binding, usize)>>,
 }
 
 impl Solution<'_> {
     /// Whether `b` (or, for `Some(f)`, its field) may have been moved at `p`. A whole-value
     /// move also counts for a field.
     pub fn maybe_moved(&self, b: Binding, field: Option<Field>, p: Point) -> bool {
-        self.moved_at(p)
+        self.moved_at(b, p)
             .iter()
-            .any(|&(x, f, _)| x == b && (f.is_none() || f == field))
+            .any(|&(_, f, _)| f.is_none() || f == field)
     }
 
     /// The sites of the whole-value moves of `b` that may reach `p`, in order.
     pub fn moves(&self, b: Binding, p: Point) -> Vec<Site> {
         let s: BTreeSet<Site> = self
-            .moved_at(p)
+            .moved_at(b, p)
             .iter()
-            .filter(|&&(x, f, _)| x == b && f.is_none())
+            .filter(|&&(_, f, _)| f.is_none())
             .map(|&(.., site)| site)
             .collect();
         s.into_iter().collect()
@@ -335,26 +367,36 @@ impl Solution<'_> {
 
     /// The fields of `b` that may have been taken out at `p`, with the sites that took them.
     pub fn field_moves(&self, b: Binding, p: Point) -> Vec<(Field, Site)> {
-        self.moved_at(p)
+        self.moved_at(b, p)
             .iter()
-            .filter_map(|&(x, f, site)| (x == b).then_some(f).flatten().map(|f| (f, site)))
+            .filter_map(|&(_, f, site)| f.map(|f| (f, site)))
             .collect()
     }
 
     /// Fields of `b` that may have been taken out at `p`.
     pub fn moved_fields(&self, b: Binding, p: Point) -> Vec<Field> {
         let s: BTreeSet<Field> = self
-            .moved_at(p)
+            .moved_at(b, p)
             .iter()
-            .filter_map(|&(x, f, _)| if x == b { f } else { None })
+            .filter_map(|&(_, f, _)| f)
             .collect();
         s.into_iter().collect()
     }
 
-    fn moved_at(&self, p: Point) -> Moved {
-        let mut s = self.moved_in[p.node.0].clone();
-        for e in &self.cfg.events[p.node.0][..p.event] {
-            step_moved(&mut s, e);
+    /// The moves of `b` that may reach `p`. Only a definition or move of `b` changes them, so
+    /// only those events of the node are replayed, not every event before `p` (#3430).
+    fn moved_at(&self, b: Binding, p: Point) -> Moved {
+        let mut s: Moved = self.moved_in[p.node.0]
+            .range((b, None, Site(0))..)
+            .take_while(|&&(x, ..)| x == b)
+            .copied()
+            .collect();
+        let events = &self.cfg.events[p.node.0];
+        let moving = &self.moving[p.node.0];
+        let from = moving.partition_point(|&x| x < (b, 0));
+        let to = moving.partition_point(|&x| x < (b, p.event));
+        for &(_, i) in &moving[from..to] {
+            step_moved(&mut s, &events[i]);
         }
         s
     }
@@ -556,6 +598,23 @@ mod tests {
         let o = s.owned_at(at(n[3], 0)).unwrap();
         assert_eq!(o.holes, BTreeSet::from([(X, Field(0))]));
         assert!(o.may.contains(&X) && !o.must.contains(&X));
+    }
+
+    #[test]
+    fn a_move_counts_only_for_its_own_binding() {
+        let mut g = Cfg::new();
+        let a = g.node();
+        g.push(a, def(X));
+        g.push(a, def(Y));
+        g.push(a, mv(Y, 1));
+        g.push(a, mv(X, 2));
+        g.push(a, def(Y));
+        let s = g.solve();
+        assert!(!s.maybe_moved(X, None, at(a, 3)));
+        assert_eq!(s.moves(X, at(a, 4)), vec![Site(2)]);
+        assert_eq!(s.moves(Y, at(a, 4)), vec![Site(1)]);
+        assert!(!s.maybe_moved(Y, None, at(a, 5)));
+        assert_eq!(s.moves(X, at(a, 5)), vec![Site(2)]);
     }
 
     #[test]

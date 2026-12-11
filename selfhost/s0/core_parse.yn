@@ -1180,6 +1180,10 @@ tuple_atoms(var p: P) -> List[Atom] fail PErr =
 after_targs(p: P, punct: str) -> bool uses none =
   if not is_punct(p, "[")
     return is_punct(p, punct)
+  -- These literal indices cannot start a type or a natural argument.
+  let first = kind_at(p, 1)
+  if first == "str" or first == "char" or first == "float" or next_is_punct(p, "(")
+    return False
   let end = p.square_end[p.pos]
   end >= 0 and kind_at(p, end - p.pos) == "punct" and text_at(p, end - p.pos) == punct
 

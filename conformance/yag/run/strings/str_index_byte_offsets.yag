@@ -1,0 +1,33 @@
+# spec: 3.3, 17.3
+# rows: R1421, R1422
+# note: a StrIndex is a byte offset that steps by whole chars, compares, hashes and prints as its offset; index_at_byte and index_at_char give None off a char boundary or out of range (RFC 0175 D1, D2)
+# stdout:
+# 0 1 3 7 3
+# True True 7 6
+# b [0, 3, 7]
+# None 0 1 None 3 None None 6 7 None
+# None 0 1 3 6 7 None
+
+def show(i: StrIndex | None) -> str:
+    if i is None:
+        return "None"
+    return str(i)
+
+pub def main() uses io:
+    s = "aé€x"
+    a = s.start()
+    b = s.after(a)
+    c = s.after(b)
+    e = s.end()
+    io.print(f"{a} {b} {c} {e} {str(c)}")
+    io.print(f"{a < b} {b == s.before(c)} {e.byte_offset()} {s.before(e)}")
+    seen = {b: "b", c: "c"}
+    io.print(f"{seen[s.after(a)]} {sorted([e, a, c])}")
+    bytes_at = []
+    for n in range(-1, 9):
+        bytes_at.append(show(s.index_at_byte(n)))
+    io.print(" ".join(bytes_at))
+    chars_at = []
+    for k in range(-1, 6):
+        chars_at.append(show(s.index_at_char(k)))
+    io.print(" ".join(chars_at))

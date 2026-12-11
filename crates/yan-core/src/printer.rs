@@ -676,8 +676,38 @@ impl Printer {
         self.line(&format!("{head}{{"));
         self.body(then);
         self.line("} else {");
-        self.body(e);
-        self.line("}");
+        let outer = self.indent;
+        self.indent += 1;
+        let mut block = e;
+        while let Some((
+            Stmt {
+                kind:
+                    StmtKind::If {
+                        cond,
+                        then,
+                        els: Some(next),
+                    },
+                ..
+            },
+            prefix,
+        )) = block.stmts.split_last()
+        {
+            for stmt in prefix {
+                self.stmt(stmt);
+            }
+            self.line(&format!("if {} {{", atom(cond)));
+            self.body(then);
+            self.line("} else {");
+            self.indent += 1;
+            block = next;
+        }
+        for stmt in &block.stmts {
+            self.stmt(stmt);
+        }
+        while self.indent > outer {
+            self.indent -= 1;
+            self.line("}");
+        }
     }
 
     fn stmt(&mut self, s: &Stmt) {

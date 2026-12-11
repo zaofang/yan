@@ -225,7 +225,7 @@ fn ns(hi: u64, lo: u64) -> i64 {
     n.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
 }
 
-/// A fault plan only accepts nonnegative durations, including explicit cut times.
+/// Active fault schedules only accept nonnegative durations, including explicit cut times.
 pub fn validate_fault_durations(
     delay: i128,
     partition: i128,
@@ -234,7 +234,7 @@ pub fn validate_fault_durations(
 ) -> Result<(), &'static str> {
     if delay < 0
         || partition < 0
-        || heal < 0
+        || (partition > 0 && heal < 0)
         || cuts.into_iter().any(|(at, heal)| at < 0 || heal < 0)
     {
         Err("simulation fault durations must be nonnegative")
@@ -402,7 +402,7 @@ pub extern "C" fn yan_rt_cluster_nodes() -> *mut List {
     let ids: Vec<u64> = node_names().iter().map(|n| str_block(n) as u64).collect();
     crate::abi::leak(List {
         words: 1,
-        data: ids,
+        data: ids.into(),
         limit: -1,
     })
 }
@@ -521,7 +521,7 @@ pub fn group_members(g: u64) -> Vec<u64> {
 pub extern "C" fn yan_rt_group_members(g: u64) -> *mut List {
     crate::abi::leak(List {
         words: 1,
-        data: group_members(g),
+        data: group_members(g).into(),
         limit: -1,
     })
 }
@@ -622,6 +622,13 @@ pub unsafe extern "C" fn yan_rt_sim_check(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_seeded_partitions_do_not_validate_the_unused_heal() {
+        assert!(validate_fault_durations(0, 0, -1, []).is_ok());
+        assert!(validate_fault_durations(0, 1, -1, []).is_err());
+        assert!(validate_fault_durations(0, 0, -1, [(0, -1)]).is_err());
+    }
 
     #[test]
     fn fault_durations_cannot_reverse_the_schedule() {

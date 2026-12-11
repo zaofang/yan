@@ -10,6 +10,7 @@ mod bigint;
 mod call;
 mod chars;
 mod civil;
+mod closure_copy;
 mod cluster;
 mod collections;
 mod compare;
@@ -47,11 +48,12 @@ mod regex;
 mod replay;
 mod scope;
 mod sets;
-mod shape;
+pub(super) mod shape;
 mod show;
 mod site;
 mod sorted;
 mod stmt;
+mod strindex;
 mod strview;
 mod switch;
 mod sync;
@@ -141,29 +143,6 @@ impl Sig {
             .flat_map(|(_, s)| s.tys())
             .collect()
     }
-}
-
-/// The default-target layout of `ty` against the records and sums in `items`, or what it uses that
-/// native code cannot lay out yet.
-pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::Type) -> R<Layout> {
-    let mut types = Types {
-        recs: HashMap::new(),
-        sums: HashMap::new(),
-        externs: HashMap::new(),
-        ctors: Default::default(),
-    };
-    for it in items {
-        match it {
-            y::ItemKind::Record(r) => {
-                types.recs.insert(r.path.last().expect("named"), r);
-            }
-            y::ItemKind::Sum(s) => {
-                types.sums.insert(s.path.last().expect("named"), s);
-            }
-            _ => {}
-        }
-    }
-    types.shape(ty).map(|s| layout::layout(&s))
 }
 
 /// The MIR of `m`, or what it uses that native code cannot run yet.
@@ -569,35 +548,6 @@ type Leaf = (BlockId, Vec<(String, Vec<Operand>, Shape)>);
 
 static WILD: y::Pat = y::Pat::Wild;
 
-/// Split or-patterns into rows and turn bindings into wildcards.
-fn normalize<'p>(rows: Vec<Row<'p>>, cols: &[Occ]) -> Vec<Row<'p>> {
-    fn expand<'p>(mut row: Row<'p>, cols: &[Occ], out: &mut Vec<Row<'p>>) {
-        for (i, c) in cols.iter().enumerate() {
-            match row.pats[i] {
-                y::Pat::Or(ps) => {
-                    for p in ps {
-                        let mut r = row.clone();
-                        r.pats[i] = p;
-                        expand(r, cols, out);
-                    }
-                    return;
-                }
-                y::Pat::Bind(n) if c.shape.variant(n).is_none() => {
-                    row.binds.push((n, c.clone()));
-                    row.pats[i] = &WILD;
-                }
-                _ => {}
-            }
-        }
-        out.push(row);
-    }
-    let mut out = Vec::new();
-    for r in rows {
-        expand(r, cols, &mut out);
-    }
-    out
-}
-
 /// The variant a pattern names; a bare name is a fieldless variant when the sum has one.
 fn ctor_name<'p>(p: &'p y::Pat, s: &Shape) -> Option<&'p str> {
     match p {
@@ -849,7 +799,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 .map(|(n, _)| n.to_owned())
                 .collect();
         }
-        self.flags = yan_check::drop_flags(&f.params, body);
+        self.flags = yan_check::drop_flags(&self.types.ctors, &f.params, body);
         let mut out = self.body(&f.path.join("."), &names, &f.contracts, body, Vec::new())?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
@@ -865,7 +815,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             names.push(name);
         }
-        self.flags = yan_check::drop_flags(&c.params, &c.body);
+        self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
         self.body("closure", &names, &[], &c.body, caps)
     }
 
@@ -1170,7 +1120,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _,
             ) => Ty::Bool,
             (ScalarOp::AddChecked | ScalarOp::SubChecked | ScalarOp::MulChecked, _) => I64,
-            (ScalarOp::Add, _) => Ty::F64,
+            (ScalarOp::Add | ScalarOp::Sub, t) => t,
             (ScalarOp::FloorDiv | ScalarOp::Shr | ScalarOp::CtSelect, _) => I64,
             _ => unreachable!("only used for these"),
         };

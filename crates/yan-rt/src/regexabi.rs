@@ -31,7 +31,7 @@ fn anchored(pattern: *const String, a: i64) -> Regex {
 /// # Safety
 /// `name` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_regex_no_group(name: *const String) -> ! {
+pub unsafe extern "C-unwind" fn yan_rt_regex_no_group(name: *const String) -> ! {
     crate::abi::panic_with("bounds", &crate::panic_text::no_group(text(name)))
 }
 

@@ -26,7 +26,7 @@ import hard_py
 import hard_yn
 import model as models
 import tasks as taskset
-from python_worker import run_python
+from python_worker import OutputOverflow, run_python
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCHEMA = 1
@@ -112,8 +112,17 @@ def fence_python_grammar(path: str) -> str:
 def py_tool(args: list[str], cwd: str, timeout: int = CHECK_TIMEOUT) -> subprocess.CompletedProcess:
     try:
         return run_python(sys.executable, args, cwd, timeout)
+    except OutputOverflow as e:
+        return subprocess.CompletedProcess(args, 1, "", str(e))
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(args, 124, "", f"timeout after {timeout}s")
+
+
+def require_checkers() -> None:
+    with tempfile.TemporaryDirectory() as empty:
+        probe = run_python(sys.executable, ["-I", "-c", "import mypy.__main__, pytest"], empty, 30)
+    if probe.returncode:
+        raise RuntimeError(f"Python benchmark requires sandboxed mypy and pytest: {probe.stderr}")
 
 
 def py_check(src: str, spec_phase: bool) -> dict:
@@ -134,9 +143,12 @@ def py_check(src: str, spec_phase: bool) -> dict:
 
 def py_hidden(src: str, task: taskset.Task) -> dict:
     if task.py_tests:
-        return hard_py.run_hidden(
-            src, task.py_tests, task.forbid, task.category == "determinism", task.expect
-        )
+        try:
+            return hard_py.run_hidden(
+                src, task.py_tests, task.forbid, task.category == "determinism", task.expect
+            )
+        except OutputOverflow as e:
+            return {"passed": 0, "total": task.n_tests, "ok": False, "error": str(e)}
     with tempfile.TemporaryDirectory() as d:
         pathlib.Path(d, "test_hidden.py").write_text(src + taskset.python_tests(task))
         p = py_tool(["-m", "pytest", "-q", "--tb=no", "-rf", "test_hidden.py"], d, 300)
@@ -147,6 +159,7 @@ def py_hidden(src: str, task: taskset.Task) -> dict:
     passed = min(passed, total - len(failed))
     result = {"passed": passed, "total": total, "ok": passed == total and not failed}
     if p.returncode and not ran and not failed:
+        result["ok"] = False
         result["error"] = (p.stdout or p.stderr).strip()[:300] or f"pytest exited {p.returncode}"
     return result
 
@@ -465,6 +478,9 @@ def main() -> None:
             f = pathlib.Path(a.out, tag, f"{t.id.replace('/', '_')}.{arm}.json")
             if not f.exists():
                 jobs.append((t, arm, f))
+
+    if any(arm == "py" for _, arm, _ in jobs):
+        require_checkers()
 
     def go(job):
         t, arm, f = job

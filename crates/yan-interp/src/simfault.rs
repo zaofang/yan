@@ -2,7 +2,7 @@
 //! node pair from the seed, plus the listed cuts.
 
 use super::{Interp, Key, R, Value};
-use crate::time::{mono_now, wait_until};
+use crate::time::mono_now;
 
 /// A call through `Remote` that crossed from `from` to `to`, until its reply arrives.
 pub(crate) struct Pending {
@@ -39,16 +39,29 @@ fn int(v: &Value) -> i128 {
     }
 }
 
-pub(crate) fn validate(f: &Value) -> Result<(), &'static str> {
+/// Whether the durations of the faults `f` are valid, charging a step for each cut as it is
+/// checked, so a long cut list stops at the step limit or deadline during validation.
+pub(crate) fn validate(it: &mut Interp, f: &Value) -> R<Result<(), &'static str>> {
     let Value::List(cuts) = field(f, 4) else {
         unreachable!("a list")
     };
-    yan_rt::cluster::validate_fault_durations(
+    let mut stop = None;
+    let checked = yan_rt::cluster::validate_fault_durations(
         int(field(f, 1)),
         int(field(f, 2)),
         int(field(f, 3)),
-        cuts.iter().map(|c| (int(field(c, 0)), int(field(c, 1)))),
-    )
+        cuts.iter().map_while(|c| match it.budget_step() {
+            Ok(()) => Some((int(field(c, 0)), int(field(c, 1)))),
+            Err(e) => {
+                stop = Some(e);
+                None
+            }
+        }),
+    );
+    match stop {
+        Some(e) => Err(e),
+        None => Ok(checked),
+    }
 }
 
 impl Faults {
@@ -73,10 +86,7 @@ impl Faults {
             heal: int(field(f, 3)),
             cuts: Vec::new(),
         };
-        // `validate` checked the durations when the sim was built.
-        for _ in cuts {
-            it.budget_step()?;
-        }
+        // `validate` checked the durations, and charged a step per cut, when the sim was built.
         let mut left = it.remaining_heap();
         crate::value_storage::slice(cuts, &mut left)?;
         faults.cuts = cuts.clone();
@@ -182,15 +192,18 @@ fn send(it: &mut Interp, from: usize, to: usize) -> R<Option<Value>> {
     let now = mono_now(it);
     let (delay, lost) = message(&f, from, to, k, now - f.epoch, &mut || it.budget_step())?;
     if delay > 0 {
-        let due = now + delay;
-        if it.deadline.is_some_and(|d| due > d) {
-            let d = it.deadline.expect("checked");
-            return wait_until(it, d).map(Some);
-        }
-        if let Some(c) = it.clocks.last_mut() {
-            *c += delay;
+        let due = now.saturating_add(delay);
+        if it.clocks.is_empty() {
+            crate::time::advance_to(it, due)?;
         } else {
-            crate::time::sleep_host(it, delay)?;
+            let until = crate::time::cut(it).map_or(due, |d| d.min(due));
+            if until < due {
+                return crate::time::wait_until(it, until).map(Some);
+            }
+            *it.clocks.last_mut().expect("virtual clock") = due;
+        }
+        if crate::time::cut(it).is_some_and(|cut| cut < due) {
+            return Ok(Some(crate::time::timeout(it)));
         }
     }
     Ok(lost.then(|| crate::sync::failure("Unreachable")))
@@ -209,6 +222,7 @@ pub(crate) fn sweep(it: &mut Interp) -> R<()> {
     let t = mono_now(it) - f.epoch;
     let mut down = Vec::new();
     for (id, c, owner) in std::mem::take(&mut it.monitors) {
+        it.budget_step()?;
         let home = it.actors[id].home;
         if owner != home && f.cut(owner, home, t, &mut || it.budget_step())? {
             down.push((id, c, owner));
@@ -344,5 +358,84 @@ fn seeded_partition_schedule_charges_each_window() {
     assert!(matches!(
         f.cut(0, 1, 100, stop),
         Err(crate::Stop::Limit("steps"))
+    ));
+}
+
+#[cfg(test)]
+#[test]
+fn a_monitor_visit_is_charged_before_looking_up_its_actor() {
+    let mut out = std::io::sink();
+    let mut it = Interp::new(&mut out);
+    it.sim = Some(std::rc::Rc::new(Faults {
+        seed: 0,
+        epoch: 0,
+        nodes: 1,
+        drop: 0.0,
+        delay: 0,
+        partition: 0,
+        heal: 0,
+        cuts: vec![],
+    }));
+    it.monitors.push((0, 0, 0));
+    it.limits = Some((
+        crate::Limits {
+            steps: 0,
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    assert!(matches!(sweep(&mut it), Err(crate::Stop::Limit("steps"))));
+}
+
+#[cfg(test)]
+#[test]
+fn cut_validation_is_charged_as_it_runs() {
+    let cut = |at: i128| Value::Data {
+        name: "Cut".into(),
+        fields: vec![
+            ("at".into(), Value::Duration(at)),
+            ("heal".into(), Value::Duration(1)),
+        ],
+    };
+    let faults = |cuts: Vec<Value>| Value::Data {
+        name: "Faults".into(),
+        fields: vec![
+            ("drop".into(), Value::Float(0.0)),
+            ("delay".into(), Value::Duration(0)),
+            ("partition".into(), Value::Duration(0)),
+            ("heal".into(), Value::Duration(0)),
+            ("cuts".into(), Value::List(cuts)),
+        ],
+    };
+    let limited = |steps: u64| {
+        let mut it = Interp::new(Box::leak(Box::new(std::io::sink())));
+        it.limits = Some((
+            crate::Limits {
+                steps,
+                ..crate::Limits::default()
+            },
+            0,
+            0,
+            yan_rt::heap::live(),
+        ));
+        it
+    };
+    // The invalid cut is past the step allowance: validation stops at the limit first.
+    let late = faults(vec![cut(0), cut(0), cut(-1)]);
+    let mut it = limited(2);
+    assert!(matches!(
+        validate(&mut it, &late),
+        Err(crate::Stop::Limit("steps"))
+    ));
+    // Each cut checked is charged once, the invalid one included.
+    let mut it = limited(3);
+    assert!(matches!(validate(&mut it, &late), Ok(Err(_))));
+    assert!(matches!(it.budget_step(), Err(crate::Stop::Limit("steps"))));
+    let mut it = limited(3);
+    assert!(matches!(
+        validate(&mut it, &faults(vec![cut(0), cut(0)])),
+        Ok(Ok(()))
     ));
 }

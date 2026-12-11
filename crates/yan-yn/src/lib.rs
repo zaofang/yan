@@ -361,6 +361,16 @@ mod selftest {
             reprint(src),
             "f() -> (int) -> int =\n  let t = 1\n  (x -> x + t)\n"
         );
+        // A function with no parameters has no clause form: a first line with `->` is E100,
+        // fixed by parenthesizing the lambda when the function returns a function (#3255).
+        let (_, diags) = super::parse("t.yn", "f() -> ((int) -> int) =\n  (i) -> i + 1\n");
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "E100");
+        assert_eq!(diags[0].fixes.len(), 1);
+        assert_eq!(diags[0].fixes[0]["edits"][0]["text"], "((i) -> i + 1)");
+        let (_, diags) = super::parse("t.yn", "f() -> int =\n  x -> 1\n");
+        assert_eq!(diags.len(), 1);
+        assert!(diags[0].fixes.is_empty());
         // The else after a let belongs to the let.
         let src =
             "f(d: Map[str, int]) -> int =\n  let Some(v) = d.get(\"a\") else\n    return 0\n  v\n";

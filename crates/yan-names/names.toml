@@ -53,6 +53,7 @@ types = [
   { yir = "PlainDateTime", yag = "PlainDateTime", yn = "PlainDateTime", arity = 0 },
   { yir = "Period",        yag = "Period",        yn = "Period",        arity = 0 },
   { yir = "TimeZone",      yag = "TimeZone",      yn = "TimeZone",      arity = 0 },
+  { yir = "StrIndex",      yag = "StrIndex",      yn = "StrIndex",      arity = 0 },
   { yir = "dec128",        yag = "decimal",       yn = "dec128",        arity = 0 },
   { yir = "i8",            yag = "int8",          yn = "i8",            arity = 0 },
   { yir = "i16",           yag = "int16",         yn = "i16",           arity = 0 },

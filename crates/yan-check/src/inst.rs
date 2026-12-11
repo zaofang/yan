@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use yan_core::ast::{Arg, Atom, Call, FnDef, Name, Named, TArg, TParam, Type};
 use yan_core::auto_traits::auto_traits;
+use yan_core::budget::Work;
 use yan_core::{subst, type_text};
 use yan_diag::{Diagnostic, Span};
 
@@ -92,20 +93,93 @@ fn names_any<'a>(t: &Type, mut ps: impl Iterator<Item = &'a TParam>) -> bool {
     ps.any(|p| subst::names(t, &p.name))
 }
 
-/// The depth and node count of `t`.
-fn measure(t: &Type) -> (usize, usize) {
-    let all = |ts: &mut dyn Iterator<Item = &Type>| {
-        ts.map(measure)
-            .fold((0, 1), |(d, n), (d2, n2)| (d.max(d2 + 1), n + n2))
-    };
+/// What a substitution puts in for a name, by the name's text.
+pub(crate) trait Bindings {
+    fn bound(&self, name: &str) -> Option<&TArg>;
+}
+
+impl Bindings for HashMap<&str, &TArg> {
+    fn bound(&self, name: &str) -> Option<&TArg> {
+        self.get(name).copied()
+    }
+}
+
+impl Bindings for subst::Env {
+    fn bound(&self, name: &str) -> Option<&TArg> {
+        self.get(name)
+    }
+}
+
+/// Whether `t` with the types of `env` put in fits the instantiation bound (R772): at most
+/// `DEPTH` levels and `SIZE` nodes. Measured without constructing it.
+pub(crate) fn fits_bound(t: &Type, env: &impl Bindings) -> bool {
+    fits(t, Some(env), 0, &mut Work::new(SIZE))
+}
+
+/// Count a substituted type without constructing it. Replacement arguments are already
+/// in the caller's scope, so the callee's substitution does not recurse into them.
+fn fits<E: Bindings>(t: &Type, env: Option<&E>, depth: usize, nodes: &mut Work) -> bool {
+    if let (Some(env), Type::Named(n)) = (env, t)
+        && n.args.is_empty()
+        && let Some(TArg::Type(t)) = match n.path.as_slice() {
+            [name] => env.bound(name),
+            // An associated type, such as `Self.A` (R1216).
+            path => env.bound(&path.join(".")),
+        }
+    {
+        return fits::<E>(t, None, depth, nodes);
+    }
+    if depth > DEPTH || !nodes.charge(1) {
+        return false;
+    }
+    let mut child = |t: &Type| fits(t, env, depth + 1, nodes);
     match t {
-        Type::Named(n) | Type::Dyn(n) => all(&mut n.args.iter().filter_map(|a| match a {
-            TArg::Type(t) => Some(t),
-            TArg::Nat(_) => None,
-        })),
-        Type::Tuple(ts) | Type::Union(ts) => all(&mut ts.iter()),
-        Type::Fn(f) => all(&mut f.params.iter().map(|(_, t)| t).chain([&*f.ret])),
-        Type::Refined { ty, .. } => measure(ty),
+        Type::Named(n) | Type::Dyn(n) => n.args.iter().all(|a| match a {
+            TArg::Type(t) => child(t),
+            TArg::Nat(_) => true,
+        }),
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter().all(child),
+        Type::Fn(f) => {
+            f.params.iter().all(|(_, t)| child(t))
+                && child(&f.ret)
+                && f.fail.as_deref().is_none_or(child)
+        }
+        Type::Refined { ty, .. } => child(ty),
+    }
+}
+
+/// The shared work allowance for all generic fact passes.
+pub(crate) struct Analysis {
+    work: Work,
+    stopped: Option<(Span, String)>,
+}
+
+impl Analysis {
+    pub(crate) fn new() -> Self {
+        Self {
+            work: Work::new(1_000_000),
+            stopped: None,
+        }
+    }
+
+    fn charge(&mut self, c: &GenericCall, units: usize) -> bool {
+        if self.stopped.is_some() {
+            return false;
+        }
+        if !self.work.charge(units) {
+            self.stopped = Some((c.span, c.item.clone()));
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn diagnostic(self, file: &str, src: &str) -> Option<Diagnostic> {
+        let (span, item) = self.stopped?;
+        let msg = yan_diag::message(
+            "E017.unsupported",
+            &[("what", "generic analysis exceeding its total work budget")],
+        );
+        Some(error(file, src, &item, "E017", span, msg))
     }
 }
 
@@ -121,24 +195,27 @@ enum At {
 /// Fact type `t` of `c`'s callee at `c`, or None when the callee is not a body of the module.
 fn at(g: &Globals, c: &GenericCall, t: &Type) -> Option<At> {
     let (_, f, outer) = g.body(&c.callee)?;
-    let mut env = subst::Env::new();
+    let mut env = HashMap::new();
     for (p, a) in tparams(f, outer).zip(&c.targs) {
         match a {
             Some(a) => {
-                env.insert(p.name.clone(), a.clone());
+                env.insert(p.name.as_str(), a);
             }
             None if subst::names(t, &p.name) => return Some(At::Unfixed(p.name.clone())),
             None => {}
         }
     }
+    if !fits_bound(t, &env) {
+        return Some(At::Deep);
+    }
+    let env = env
+        .into_iter()
+        .filter(|(p, _)| subst::names(t, p))
+        .map(|(p, a)| (p.to_owned(), a.clone()))
+        .collect();
     let mut t = t.clone();
     subst::ty(&mut t, &env, &mut |_| {});
-    let (depth, size) = measure(&t);
-    Some(if depth > DEPTH || size > SIZE {
-        At::Deep
-    } else {
-        At::Type(t)
-    })
+    Some(At::Type(t))
 }
 
 /// The calls through a bound of each body, `dispatches`, resolved at the calls that instantiate
@@ -152,6 +229,7 @@ pub(crate) fn resolved(
     g: &Globals,
     mut dispatches: Dispatches,
     mut calls: Vec<GenericCall>,
+    analysis: &mut Analysis,
 ) -> (Vec<GenericCall>, Dispatches, Deep) {
     let id = |c: &GenericCall| {
         let targs: Vec<String> = (c.targs.iter())
@@ -174,6 +252,18 @@ pub(crate) fn resolved(
             let Some((_, caller, outer)) = g.body(&c.caller) else {
                 continue;
             };
+            if !analysis.charge(c, 1) {
+                return (calls, dispatches, deep);
+            }
+            let Some(ds) = dispatches.get(&c.callee) else {
+                continue;
+            };
+            let work = ds
+                .values()
+                .fold(1_usize, |n, d| n.saturating_add(1 + d.targs.len()));
+            if !analysis.charge(c, work) {
+                return (calls, dispatches, deep);
+            }
             let found: Vec<Dispatch> = (dispatches.get(&c.callee).into_iter().flatten())
                 .map(|(_, d)| d.clone())
                 .collect();
@@ -191,7 +281,11 @@ pub(crate) fn resolved(
                     .map(|a| match a {
                         TArg::Type(t) => match at(g, c, t)? {
                             At::Type(t) => Some(TArg::Type(t)),
-                            _ => None,
+                            At::Deep => {
+                                deep.insert((c.callee.clone(), c.span, c.item.clone()));
+                                None
+                            }
+                            At::Unfixed(_) => None,
                         },
                         n => Some(n.clone()),
                     })
@@ -240,6 +334,7 @@ pub(crate) fn forwarded<W: Clone + Ord>(
     mut facts: Facts<W>,
     calls: &[GenericCall],
     decided: impl Fn(&Type, &W) -> bool,
+    analysis: &mut Analysis,
 ) -> Facts<W> {
     loop {
         let mut grew = false;
@@ -247,6 +342,9 @@ pub(crate) fn forwarded<W: Clone + Ord>(
             let Some((_, caller, outer)) = g.body(&c.caller) else {
                 continue;
             };
+            if !analysis.charge(c, 1 + facts.get(&c.callee).map_or(0, BTreeMap::len)) {
+                return facts;
+            }
             let found: Vec<(Type, W)> = (facts.get(&c.callee).into_iter().flatten())
                 .filter_map(|((_, w), t)| match at(g, c, t)? {
                     At::Type(t) if !decided(&t, w) && names_any(&t, tparams(caller, outer)) => {
@@ -302,16 +400,27 @@ pub(crate) type Deep = BTreeSet<(String, Span, String)>;
 /// (R772): the call cannot say whether the fact is an error.
 pub(crate) fn undecided(
     g: &Globals,
-    file: &str,
-    src: &str,
+    source: (&str, &str),
     calls: &[GenericCall],
     facts: &[(&String, &Type)],
     mut deep: Deep,
     diags: &mut Vec<Diagnostic>,
+    analysis: &mut Analysis,
 ) {
+    let (file, src) = source;
     let mut unfixed = BTreeSet::new();
+    let mut by_callee: HashMap<&str, Vec<&Type>> = HashMap::new();
+    for (callee, t) in facts {
+        by_callee.entry(callee).or_default().push(t);
+    }
     for c in calls {
-        for (_, t) in facts.iter().filter(|(k, _)| **k == c.callee) {
+        let facts = by_callee
+            .get(c.callee.as_str())
+            .map_or(&[][..], Vec::as_slice);
+        if !analysis.charge(c, facts.len().max(1)) {
+            return;
+        }
+        for t in facts {
             match at(g, c, t) {
                 Some(At::Unfixed(p)) => {
                     unfixed.insert((c.span, c.item.clone(), c.callee.clone(), p));
@@ -353,8 +462,12 @@ pub(crate) fn generic_sends(
     sent: &Facts<()>,
     calls: &[GenericCall],
     diags: &mut Vec<Diagnostic>,
+    analysis: &mut Analysis,
 ) {
     for c in calls {
+        if !analysis.charge(c, 1 + sent.get(&c.callee).map_or(0, BTreeMap::len)) {
+            return;
+        }
         for t in (sent.get(&c.callee).into_iter().flatten()).map(|(_, t)| t) {
             if let Some(At::Type(t)) = at(g, c, t)
                 && not_send(g, &t)
@@ -506,6 +619,20 @@ pub(crate) fn bound_facts(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn function_failure_types_count_towards_limits() {
+        use super::*;
+        let f = Type::Fn(yan_core::ast::FnType {
+            par: false,
+            uses: None,
+            params: Vec::new(),
+            ret: Box::new(param("Unit")),
+            fail: Some(Box::new(Type::Tuple(vec![param("E"); SIZE]))),
+        });
+        assert!(!fits::<subst::Env>(&f, None, 0, &mut Work::new(SIZE)));
+        assert!(fits::<subst::Env>(&f, None, 0, &mut Work::new(SIZE + 3)));
+    }
+
     fn codes(body: &str, code: &str) -> Vec<u32> {
         let src =
             format!("module t\nrecord Cancelled {{}}\nrecord Box[T: Type] {{ v: T }}\n{body}");

@@ -1,0 +1,6 @@
+spec = "19.3"
+rows = "R1420"
+note = "under --locked, a store copy of a pinned archive that the reader refuses (here a directory, not a regular file) is E020 and stops the search: the valid copy in vendor/ is not used in its place"
+command = ["check", "--locked", "src/main.yag"]
+code = "E020"
+at = "yan.lock:0:0"

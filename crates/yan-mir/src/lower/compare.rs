@@ -30,6 +30,10 @@ impl Fn<'_, '_> {
 
     /// `a == b`, both of shape `s`, borrowed.
     pub(super) fn eq_value(&mut self, s: &Shape, a: &[Operand], b: &[Operand]) -> R<Operand> {
+        // An integer or `bool` is one word, compared in place.
+        if let Shape::Scalar(t @ (Ty::Int(_) | Ty::Bool)) = s {
+            return Ok(self.scalar_op(ScalarOp::Eq, *t, vec![a[0].clone(), b[0].clone()]));
+        }
         if Self::key_schema(s, &mut String::new()).is_ok() {
             return self.key_eq(s, a.to_vec(), b.to_vec(), "std.cmp.eq");
         }
@@ -130,6 +134,26 @@ impl Fn<'_, '_> {
         // A float by `total_cmp` (7.7, RFC 0169 D4), one runtime call with no key buffer.
         if matches!(s, Shape::Scalar(Ty::F64)) {
             return Ok(self.rt(RtFn::FloatCmp, I64, vec![a[0].clone(), b[0].clone()]));
+        }
+        // An integer in place, by its sign and width: -1, 0 or 1.
+        if let Shape::Scalar(t @ Ty::Int(_)) = s {
+            let (x, y) = (a[0].clone(), b[0].clone());
+            let o = self.local(I64);
+            self.emit(Inst::Copy {
+                dst: o,
+                src: Operand::Int(0),
+            });
+            for (op, v) in [(ScalarOp::Lt, -1), (ScalarOp::Gt, 1)] {
+                let hit = self.scalar_op(op, *t, vec![x.clone(), y.clone()]);
+                self.when(hit, |me| {
+                    me.emit(Inst::Copy {
+                        dst: o,
+                        src: Operand::Int(v),
+                    });
+                    Ok(())
+                })?;
+            }
+            return Ok(Operand::Local(o));
         }
         let mut schema = String::new();
         if Self::key_schema(s, &mut schema).is_ok() {
@@ -340,7 +364,23 @@ impl Fn<'_, '_> {
 
     /// Element `i` of the list block `l`, which keeps it.
     fn borrowed_element(&mut self, src: &[Operand], i: Operand, e: &Shape) -> Vec<Operand> {
-        let at = self.run_at(src, i);
-        self.read(&At::Mem(at, 0), e)
+        let at = self.run_at(src, i, e);
+        self.read(&at, e)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `std.cmp` on an integer or `bool` compares the word in place, with no key buffer (#3308).
+    #[test]
+    fn integer_and_bool_compares_take_no_key_buffer() {
+        let src = "module t\npub fn main(cap io: Io) -> Unit {\n    let _a: i64 = 3\n    let _b: i64 = 4\n    let _c: bool = std.cmp.eq[i64](let _a, let _b)\n    let _d: bool = std.cmp.lt[i64](let _a, let _b)\n    let _x: u8 = 200\n    let _y: u8 = 100\n    let _e: bool = std.cmp.ge[u8](let _x, let _y)\n    let _f: bool = std.cmp.ne[bool](let _c, let _d)\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let text = crate::lower(&m.unwrap()).expect("lowers").to_string();
+        assert!(
+            !text.contains("key_eq") && !text.contains("key_cmp"),
+            "{text}"
+        );
     }
 }

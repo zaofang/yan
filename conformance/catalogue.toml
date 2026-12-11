@@ -29,6 +29,7 @@ E023 = { section = "12", status = "active", meaning = "package with an ffi modul
 E024 = { section = "19.1", status = "active", meaning = "layout error in a package: two files with one module path, a file or directory name that is not a value name or is a Windows device name, or a reserved top-level module name (R1064)" }
 E025 = { section = "20.3", status = "active", meaning = "the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141)" }
 E026 = { section = "8.4", status = "active", meaning = "`yan publish` or `--level release`: a `pub` item with no doc summary after inheritance (R1322)" }
+E027 = { section = "19.1", status = "active", meaning = "under a served root, the confined reader refuses a `package.yag` or `yan.lock`; reported on that file, and the package or workspace stops (R1414)" }
 E100 = { section = "13.2, 15.2", status = "active", meaning = "unexpected token; the expected set is listed" }
 E101 = { section = "13.2, 15.2", status = "active", meaning = "operator mix that requires parentheses" }
 E102 = { section = "13.1, 15.1", status = "active", meaning = "unclosed bracket, string or block" }
@@ -311,6 +312,7 @@ I104 = { section = "25.12", status = "active", meaning = "a MIR call, tail call 
 I105 = { section = "25.12", status = "active", meaning = "a MIR argument, result or returned value of a type the callee or function does not have (R1119)" }
 I106 = { section = "25.12", status = "active", meaning = "a MIR `Par`, `Suspend`, `TaskEnd` or `Unwind` terminator in the backend form (R1120)" }
 I107 = { section = "25.12", status = "active", meaning = "a MIR `AddrOf` of a local no pinned group holds, or a local in two pinned groups (R1121)" }
+I108 = { section = "25.12", status = "active", meaning = "a MIR function whose definedness check needs more than its budget of reachable blocks times locals read before written (R1434)" }
 
 [sections]
 "3.1" = "Kinds"

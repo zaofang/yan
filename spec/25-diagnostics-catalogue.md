@@ -44,6 +44,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E023 | package with an `ffi` module or extern block not named in the root's `allow_ffi`, at compile or at dependency resolution (R1018, R1019) *new* | 12, 19.1, 19.2 |
 | E024 | layout error in a package: two files with one module path, a file or directory name that is not a value name or is a Windows device name, a reserved top-level module name, or a dependency local name that is reserved, equals an own top-level module or repeats another dependency's (R1064, R1074) *new* | 19.1 |
 | E026 | `yan publish` or `--level release`: a `pub` item with no doc summary after inheritance, a summary of `...` counting as none (R1322) *new* | 8.4, 19.4 |
+| E027 | under a served root, the confined reader refuses a `package.yag` or `yan.lock`, such as a symbolic link; reported on that file, the package or workspace stays in the graph and its modules stop (R1414) *new* | 19.1, 21.4 |
 | E025 | the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141) *new* | 18, 20.3 |
 | E018 | `package.yag` or `.yan/config.yag` has a field not in its table, or lacks `name`, `version`, `edition` or `yan` where required *new* | 19.1 |
 | E019 | `yan.lock` has a `format` newer than this toolchain reads *new* | 19.1 |
@@ -388,5 +389,6 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | I105 | a MIR argument, result or returned value of a type the callee or function does not have (R1119) |
 | I106 | a MIR `Par`, `Suspend`, `TaskEnd` or `Unwind` terminator in the backend form (R1120) |
 | I107 | a MIR `AddrOf` of a local no pinned group holds, or a local in two pinned groups (R1121) |
+| I108 | a MIR function whose definedness check needs more than its budget of reachable blocks times locals read before written (R1434) |
 
 Panic kinds, reported as `panic(kind): message` with exit status 101 (134 for `shutdown`), are the closed list of 8.3 (R1338). Undefined-behavior reports from `--ub` name the item number of 6.7.

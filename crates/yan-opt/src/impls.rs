@@ -166,9 +166,16 @@ impl<'a> Table<'a> {
         Ok(found)
     }
 
-    /// Gives each name `p` binds its type when the matched value has type `t`.
-    pub(crate) fn bind(&self, p: &Pat, t: &Type, locals: &mut HashMap<Name, Type>) {
-        yan_core::bindings::bind(self.m, p, t, &mut |n, t| {
+    /// Gives each name `p` binds its type when the matched value has type `t` and `p` stands at
+    /// `site`.
+    pub(crate) fn bind(
+        &self,
+        p: &Pat,
+        t: &Type,
+        site: yan_core::bindings::Site,
+        locals: &mut HashMap<Name, Type>,
+    ) {
+        yan_core::bindings::bind(self.m, p, t, site, &mut |n, t| {
             locals.insert(n.clone(), t.clone());
         });
     }

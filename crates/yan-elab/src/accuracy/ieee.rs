@@ -20,12 +20,15 @@ use egg::{Analysis, ConditionalApplier, DidMerge, EGraph, Id, Pattern, Rewrite, 
 use super::Fp;
 
 /// What the exact value of an expression can be: a NaN, +inf, -inf, -0.0, or a real number in
-/// a closed interval (where 0 is +0.0). An infinite end of the interval means the real values are
+/// a closed interval (where 0 is +0.0). `xnan` says a NaN other than the canonical +NaN is
+/// possible: arithmetic returns only the canonical NaN (11.1), while `neg` and an input can give
+/// any NaN, so `xnan` implies `nan`. An infinite end of the interval means the real values are
 /// unbounded on that side, not that infinity is a value; `pinf` and `ninf` say that.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Fact {
     pub real: Option<(f64, f64)>,
     pub nan: bool,
+    pub xnan: bool,
     pub pinf: bool,
     pub ninf: bool,
     pub nzero: bool,
@@ -88,6 +91,7 @@ impl Fact {
         Fact {
             real: Some((f64::NEG_INFINITY, f64::INFINITY)),
             nan: true,
+            xnan: true,
             pinf: true,
             ninf: true,
             nzero: true,
@@ -99,12 +103,17 @@ impl Fact {
         let none = Fact {
             real: None,
             nan: false,
+            xnan: false,
             pinf: false,
             ninf: false,
             nzero: false,
         };
         if v.is_nan() {
-            Fact { nan: true, ..none }
+            Fact {
+                nan: true,
+                xnan: v.to_bits() != yan_rt::nan::F64.to_bits(),
+                ..none
+            }
         } else if v == f64::INFINITY {
             Fact { pinf: true, ..none }
         } else if v == f64::NEG_INFINITY {
@@ -129,6 +138,7 @@ impl Fact {
         Fact {
             real: (lo <= hi).then_some((lo, hi)),
             nan: !(lower_set || upper_set),
+            xnan: !(lower_set || upper_set),
             pinf: !upper_set,
             ninf: !lower_set,
             nzero: lo <= 0.0 && hi >= 0.0,
@@ -204,6 +214,7 @@ impl Fact {
         Fact {
             real,
             nan: self.nan && o.nan,
+            xnan: self.xnan && o.xnan,
             pinf: self.pinf && o.pinf,
             ninf: self.ninf && o.ninf,
             nzero: self.nzero && o.nzero,
@@ -218,6 +229,8 @@ impl Fact {
         Fact {
             real,
             nan: self.nan,
+            // Negating the canonical NaN gives -NaN.
+            xnan: self.nan,
             pinf: self.ninf,
             ninf: self.pinf,
             nzero: self.has_zero(),
@@ -240,6 +253,7 @@ impl Fact {
         Fact {
             real: hull(parts),
             nan: a.nan || o.nan || (a.pinf && o.ninf) || (a.ninf && o.pinf),
+            xnan: false,
             pinf: (a.pinf && (o.finite_any() || o.pinf)) || (o.pinf && (a.finite_any() || a.pinf)),
             ninf: (a.ninf && (o.finite_any() || o.ninf)) || (o.ninf && (a.finite_any() || a.ninf)),
             // An exact sum of zero is +0.0 under roundTiesToEven unless both terms are -0.0.
@@ -275,6 +289,7 @@ impl Fact {
         Fact {
             real: hull(parts),
             nan: a.nan || o.nan || (a.inf_any() && o.zero_any()) || (o.inf_any() && a.zero_any()),
+            xnan: false,
             pinf: (a.pinf && pos(o))
                 || (a.ninf && neg(o))
                 || (o.pinf && pos(a))
@@ -324,6 +339,7 @@ impl Fact {
         Fact {
             real: hull(parts),
             nan: a.nan || o.nan || (a.zero_any() && o.zero_any()) || (a.inf_any() && o.inf_any()),
+            xnan: false,
             pinf: inf,
             ninf: inf,
             nzero: (a.nzero && (o.above()))
@@ -340,6 +356,7 @@ impl Fact {
         Fact {
             real,
             nan: self.nan || self.ninf || self.real.is_some_and(|(lo, _)| lo < 0.0),
+            xnan: false,
             pinf: self.pinf,
             ninf: false,
             nzero: self.nzero,
@@ -472,14 +489,14 @@ pub(super) fn table() -> Vec<Rule> {
             "(- (+ ?a ?b) ?a)",
             "?b",
             false,
-            Some(|f| f("a").finite() && !f("b").nzero && !f("b").nan),
+            Some(|f| f("a").finite() && !f("b").nzero && !f("b").xnan),
         ),
         rule(
             "cancel-right",
             "(- (+ ?a ?b) ?b)",
             "?a",
             false,
-            Some(|f| f("b").finite() && !f("a").nzero && !f("a").nan),
+            Some(|f| f("b").finite() && !f("a").nzero && !f("a").xnan),
         ),
         // (a - 0.0) - a is +0.0, -(0.0) is -0.0; (a - NaN) - a is +NaN, -NaN is -NaN.
         rule(
@@ -504,7 +521,7 @@ pub(super) fn table() -> Vec<Rule> {
             false,
             Some(|f| {
                 let a = f("a");
-                !a.nan && !a.ninf && !a.nzero && a.real.is_none_or(|(lo, _)| lo >= 0.0)
+                !a.xnan && !a.ninf && !a.nzero && a.real.is_none_or(|(lo, _)| lo >= 0.0)
             }),
         ),
         // sqrt(0) - sqrt(0) is 0, the conjugate 0 / 0.
@@ -581,14 +598,14 @@ pub(super) fn table() -> Vec<Rule> {
             &format!("(* ?a {one})"),
             "?a",
             false,
-            Some(|f| !f("a").nan),
+            Some(|f| !f("a").xnan),
         ));
         rs.push(rule(
             &format!("div-one-{one}"),
             &format!("(/ ?a {one})"),
             "?a",
             false,
-            Some(|f| !f("a").nan),
+            Some(|f| !f("a").xnan),
         ));
         // -0.0 + 0.0 is +0.0, -NaN + 0.0 is +NaN.
         rs.push(rule(
@@ -596,7 +613,7 @@ pub(super) fn table() -> Vec<Rule> {
             &format!("(+ ?a {zero})"),
             "?a",
             false,
-            Some(|f| !f("a").nzero && !f("a").nan),
+            Some(|f| !f("a").nzero && !f("a").xnan),
         ));
     }
     rs
@@ -801,7 +818,8 @@ mod tests {
     /// The fact allows the value.
     fn allows(f: &Fact, v: &Ev) -> bool {
         match v {
-            Ev::Nan(_) => f.nan,
+            Ev::Nan(false) => f.nan,
+            Ev::Nan(true) => f.xnan,
             Ev::Inf(false) => f.pinf,
             Ev::Inf(true) => f.ninf,
             Ev::Zero(true) => f.nzero,
@@ -983,6 +1001,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Arithmetic returns only the canonical NaN and `neg` may not (#2900 item 6), so
+    /// `(a * b) * 1.0` is `a * b` for any inputs while `-a * 1.0` stays as written.
+    #[test]
+    fn only_a_non_canonical_nan_blocks_the_bare_operand_rules() {
+        let top = Fact::top();
+        let p = top.mul(&top);
+        assert!(p.nan && !p.xnan);
+        assert!(p.neg().xnan && p.sqrt().nan && !p.sqrt().xnan);
+        assert!(!Fact::point(yan_rt::nan::F64).xnan && Fact::point(-yan_rt::nan::F64).xnan);
+        let params = vec![("a".to_owned(), top), ("b".to_owned(), top)];
+        let mut eg: EGraph<Fp, Facts> = EGraph::new(Facts { params });
+        let mut add = |s: &str| eg.add_expr(&s.parse::<RecExpr<Fp>>().unwrap());
+        let (prod, one, neg, neg_one) = (
+            add("(* a b)"),
+            add("(* (* a b) 1.0)"),
+            add("(neg a)"),
+            add("(* (neg a) 1.0)"),
+        );
+        let runner = egg::Runner::<Fp, Facts, ()>::new(Facts { params: vec![] })
+            .with_egraph(eg)
+            .with_iter_limit(3)
+            .run(&rewrites());
+        let eg = &runner.egraph;
+        assert_eq!(eg.find(prod), eg.find(one));
+        assert_ne!(eg.find(neg), eg.find(neg_one));
     }
 
     #[test]
