@@ -4013,6 +4013,15 @@ impl Gen<'_, '_> {
                 Ty::Int(t),
             ) => self.bits(op, t, a[0]),
             (AddChecked | SubChecked | MulChecked, Ty::Int(t)) => self.checked(op, t, a[0], a[1]),
+            // Modular, as yan-machine's: for a sum yan-mir has shown cannot overflow.
+            (Add | Sub | Mul, Ty::Int(t)) => {
+                let r = match op {
+                    Add => self.b.ins().iadd(a[0], a[1]),
+                    Sub => self.b.ins().isub(a[0], a[1]),
+                    _ => self.b.ins().imul(a[0], a[1]),
+                };
+                self.wrap(t, r)
+            }
             (FloorDiv | Mod, Ty::Int(t)) => self.floor(op, t, a[0], a[1]),
             _ => unreachable!("yan-mir decoded {op:?} on {ty:?}"),
         })
