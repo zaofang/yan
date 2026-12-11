@@ -177,6 +177,9 @@ impl Lower<'_, '_, '_> {
     /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
     pub(super) fn sources(&self, e: &j::Expr) -> Option<Vec<String>> {
         let out = match &e.kind {
+            // A copy of a read-only view local is another view of the same place: it borrows what
+            // the local borrows, not the local, so rebinding the local frees nothing (#3357).
+            j::ExprKind::Name(y) if self.is_view_copy(y) => return self.borrows.get(y).cloned(),
             j::ExprKind::Name(y) => {
                 let borrowing =
                     self.borrows.contains_key(y) || self.views.contains(y) || self.is_ref_local(y);
@@ -586,9 +589,54 @@ impl Lower<'_, '_, '_> {
     /// times or leave at a `break`, so a binding borrows what it borrows before it, at the end
     /// of its body, or at any jump out of it (#3361).
     pub(super) fn loop_exit(&mut self, label: &str, before: &HashMap<String, Vec<String>>) {
+        self.back_edge(label, before);
         join_loans(&mut self.borrows, before);
         if let Some(jumped) = self.jumped.remove(label) {
             join_loans(&mut self.borrows, &jumped);
+        }
+    }
+
+    /// What the borrows hold at the top of the loop at `at`: those before it, joined with what
+    /// an earlier lowering found its back edge carries (#3407). A loop is its span and how many
+    /// times this lowering reached it before: a `#for` lowers one source loop once per element,
+    /// in the same order on every lowering.
+    pub(super) fn loop_entry(&mut self, at: Span) -> HashMap<String, Vec<String>> {
+        let seen = self.loops_seen.entry(at).or_default();
+        let key = (at, *seen);
+        *seen += 1;
+        let edges = Rc::clone(&self.back_edges);
+        if let Some(seed) = edges.borrow().0.get(&key) {
+            join_loans(&mut self.borrows, seed);
+        }
+        self.loop_keys.push(key);
+        self.borrows.clone()
+    }
+
+    /// Records what the end of the body of the innermost open loop and its `continue`s carry back
+    /// to the top, when that is more than `entry` holds: the next lowering starts the body with
+    /// it. Only bindings the loop's scope holds count; one the body binds is bound again before
+    /// use.
+    fn back_edge(&mut self, label: &str, entry: &HashMap<String, Vec<String>>) {
+        let key = self
+            .loop_keys
+            .pop()
+            .expect("a loop_entry for each loop_exit");
+        let mut back = self.continued.remove(label).unwrap_or_default();
+        if std::mem::replace(&mut self.body_ends, true) {
+            join_loans(&mut back, &self.borrows);
+        }
+        back.retain(|n, _| self.locals.contains_key(n));
+        let mut next = entry.clone();
+        join_loans(&mut next, &back);
+        if next == *entry {
+            return;
+        }
+        let mut edges = self.back_edges.borrow_mut();
+        let seed = edges.0.entry(key).or_default();
+        let old = seed.clone();
+        join_loans(seed, &back);
+        if *seed != old {
+            edges.1 += 1;
         }
     }
 
@@ -926,6 +974,15 @@ impl Lower<'_, '_, '_> {
         out
     }
 
+    /// `n` is a local of a read-only view type (`View[T]`, `StrView`) whose sources are known.
+    fn is_view_copy(&self, n: &str) -> bool {
+        self.borrows.contains_key(n)
+            && self
+                .locals
+                .get(n)
+                .is_some_and(|l| matches!(l.ty, Ty::View(_) | Ty::StrView))
+    }
+
     fn is_ref_local(&self, n: &str) -> bool {
         self.holder_ty(n)
             .is_some_and(|t| matches!(t, Ty::Coll("Ref", _)))
@@ -934,11 +991,9 @@ impl Lower<'_, '_, '_> {
     /// Everything `n` borrows is a parameter the `from` clause names, so a returned closure may
     /// capture it (4.6).
     pub(super) fn lent_from(&self, n: &str) -> bool {
-        self.chain(n).iter().all(|x| {
-            is_part_mark(x)
-                || self.borrows.contains_key(x)
-                || self.sig.from.iter().any(|f| f == plain(x))
-        })
+        self.chain(n)
+            .iter()
+            .all(|x| is_part_mark(x) || self.borrows.contains_key(x) || self.is_from(x))
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.
@@ -1182,9 +1237,25 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// Whether `s` is a parameter, the hidden one included.
-    fn is_param(&self, s: &str) -> bool {
-        self.sig.params.iter().any(|q| q.name == plain(s))
+    /// Whether `s` is a parameter, a hidden one included: the name, marked once for each binding
+    /// in scope that hides it, is the parameter only when no other binding of the name is in
+    /// scope, so a local that hides the parameter is a local.
+    pub(super) fn is_param(&self, s: &str) -> bool {
+        let n = plain(s);
+        let k = s.len() - n.len();
+        self.sig.params.iter().any(|q| q.name == n)
+            && self
+                .scopes
+                .iter()
+                .flatten()
+                .filter(|(b, p)| b == n && p.is_some())
+                .count()
+                == k
+    }
+
+    /// Whether `s` is a parameter the `from` clause names.
+    pub(super) fn is_from(&self, s: &str) -> bool {
+        self.is_param(s) && self.sig.from.iter().any(|f| f == plain(s))
     }
 
     /// The loans as they stand once the blocks opened deeper than `depth` end, as a jump out of
