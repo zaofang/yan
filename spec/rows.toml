@@ -3670,7 +3670,7 @@ sections = "19.3"
 
 [[entry]]
 rows = "R1421"
-topic = "`StrIndex` (std.text) is an opaque byte offset into a `str`: `Copy`, `Eq`, `Ord`, `Hash` and `Show` (the decimal offset), with no arithmetic and no constructor from `int`; not tied to one `str`, a misplaced one is caught by the check that uses it, never rounded (RFC 0175 D1, #3168)"
+topic = "`StrIndex` (std.text) is an opaque byte offset into a `str`: `Copy`, `Eq`, `Ord`, `Hash` and `Show` (the decimal offset), with no arithmetic and no constructor from `int`; not tied to one `str`: the check that uses it refuses an offset out of range or inside a char, never rounding, but cannot tell an index from another `str` that lands on a char boundary (RFC 0175 D1, #3168)"
 sections = "3.3"
 
 [[entry]]
