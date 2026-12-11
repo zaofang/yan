@@ -1747,19 +1747,15 @@ impl<'g, 'a> Fx<'g, 'a> {
                         .collect();
                     scope = nested(scope, &names, typed, body, false, out);
                 }
+                // The checker runs the branches in turn on its one scope, and a `par` that
+                // exports nothing gives back the scope it found.
                 StmtKind::Par { blocks, .. } => {
-                    let ends: Vec<_> = (blocks.iter())
-                        .map(|blk| self.scrutinee_types(blk, scope.clone(), out))
-                        .collect();
-                    if par_exports(blocks) {
-                        for (blk, end) in blocks.iter().zip(ends) {
-                            for n in blk.stmts.iter().flat_map(|t| self.top_binds(t)) {
-                                match end.get(n) {
-                                    Some(ty) => _ = scope.insert(n, ty.clone()),
-                                    None => _ = scope.remove(n),
-                                }
-                            }
-                        }
+                    let outer = (!par_exports(blocks)).then(|| scope.clone());
+                    for blk in blocks {
+                        scope = self.scrutinee_types(blk, scope, out);
+                    }
+                    if let Some(outer) = outer {
+                        scope = outer;
                     }
                 }
                 _ => {}
@@ -2075,13 +2071,16 @@ impl<'g, 'a> Fx<'g, 'a> {
                 break;
             }
         }
-        let closures: HashMap<&'a str, &'a Closure> = (stmts.iter())
+        // Each closure bound once, with the statement that makes it: its captures are read there.
+        let closures: HashMap<&'a str, (*const Stmt, &'a Closure)> = (stmts.iter())
             .filter_map(|s| match &s.kind {
                 StmtKind::Let {
                     pat: Pat::Bind(n),
                     rhs: Rhs::Closure(c),
                     ..
-                } if writes.get(n.as_str()) == Some(&1) => Some((n.as_str(), &**c)),
+                } if writes.get(n.as_str()) == Some(&1) => {
+                    Some((n.as_str(), (*s as *const Stmt, &**c)))
+                }
                 _ => None,
             })
             .collect();
@@ -2092,13 +2091,13 @@ impl<'g, 'a> Fx<'g, 'a> {
             let at = *s as *const Stmt;
             // A returned closure made here: E406 at the capture that borrows what `from` does
             // not name, as the surface checker reports it.
-            if let Some(c) = closures.get(x.as_str()) {
+            if let Some((made, c)) = closures.get(x.as_str()) {
                 let bad = c.captures.iter().find(|(_, n, _)| {
                     self.ty
                         .get(n.as_str())
                         .is_some_and(|t| carries_view(self.g, t))
                         && self
-                            .src_at(&srcs, hidden, at, n)
+                            .src_at(&srcs, hidden, *made, n)
                             .iter()
                             .any(|src| match src {
                                 Src::Local(_) => true,
@@ -3218,10 +3217,39 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
             ("match 0 {\n        _ => {", "}\n    }"),
             ("if true {", "}"),
             ("if false {\n    } else {", "}"),
+            (
+                "par {\n        {\n            unsafe {",
+                "}\n        }\n    }",
+            ),
         ] {
             let got = codes(&src.replace("OPEN", open).replace("CLOSE", close));
             assert!(got.iter().any(|(c, _)| c == "E414"), "{open}: {got:?}");
         }
+    }
+
+    #[test]
+    fn a_returned_closure_is_checked_where_it_captures() {
+        // `f` captures `s` while `s` still views what it was given, so the capture is E406 even
+        // though `s` views `t` by the return; a closure made after `s = t` captures `t`.
+        let src = "fn f(inout s: View[i64], let t: View[i64]) -> Fn(let i64) -> i64 from t {
+    BODY
+    ret f
+}
+";
+        let made = "let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
+        let x: i64 = s[i]
+        ret x
+    }";
+        let before = src.replace("BODY", &format!("{made}\n    s = t"));
+        assert_eq!(
+            codes(&before)
+                .iter()
+                .map(|(c, _)| c.as_str())
+                .collect::<Vec<_>>(),
+            ["E406"]
+        );
+        let after = src.replace("BODY", &format!("s = t\n    {made}"));
+        assert!(codes(&after).is_empty(), "{:?}", codes(&after));
     }
 
     #[test]
