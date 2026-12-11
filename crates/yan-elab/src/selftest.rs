@@ -2395,6 +2395,26 @@ fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
         "{:?}",
         view_codes(&moved)
     );
+    // #3171: a part of a part lies in both, so it is apart from the other part of each, and
+    // still overlaps the part it was split from and anything that may be its sibling.
+    let nested = format!(
+        "{fns}    c, d = halves(&a, 1)\n    n = both(&c, &d)\n    m = both(&c, &b)\n\
+         \x20   e, f = (c[:1], c[1:])\n    k = both(&e, &f)\n    j = both(&f, &d)\n\
+         \x20   print(f\"{{n}} {{m}} {{k}} {{j}}\")\n"
+    );
+    assert!(view_codes(&nested).is_empty(), "{:?}", view_codes(&nested));
+    for body in [
+        "    c, d = halves(&a, 1)\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    e = c if flag else d\n    n = both(&e, &d)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    n = both(&c, &xs)\n    print(f\"{n}\")\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert!(
+            view_codes(&src).contains(&"E402".to_owned()),
+            "{body}: {:?}",
+            view_codes(&src)
+        );
+    }
 }
 
 #[test]
