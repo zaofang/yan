@@ -1,0 +1,46 @@
+-- spec: 4.2, 4.5, 5.3
+-- rows: R1417
+-- note: a record the module declares as `View` is an ordinary owned record, so a tuple pattern binds two owned names; the first, moved on one path, gets a drop flag of its own, and the second is returned, on every backend (RFC 0173 D3, #3244)
+-- stdout:
+-- a
+-- b
+
+module conf.declared_view_tuple_flags
+
+record Guard { n: i64 }
+
+impl Drop for Guard {
+    fn drop(inout self: Guard) -> Unit {
+        ret ()
+    }
+}
+
+record View[T: Type] { value: T }
+
+fn take(sink g: Guard) -> Unit {
+    ret ()
+}
+
+fn pick(let c: bool, sink g: Guard, sink v: View[Str]) -> View[Str] {
+    let (a, b): Tuple(Guard, View[Str]) = (g, v)
+    if c {
+        let u: Unit = take(sink a)
+    }
+    ret b
+}
+
+fn show(cap io: Io, let c: bool, let t: Str) -> Unit {
+    let g: Guard = Guard { n: 1 }
+    let s: Str = std.text.concat(let t, let "")
+    let v: View[Str] = View { value: s }
+    let w: View[Str] = pick(let c, sink g, sink v)
+    let x: Str = copy w.value
+    std.io.print(cap io, let x)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    show(cap io, let true, let "a")
+    show(cap io, let false, let "b")
+    ret ()
+}

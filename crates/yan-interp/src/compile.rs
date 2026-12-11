@@ -484,6 +484,8 @@ struct Globals<'m> {
     decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
     /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
     generics: Map<usize, Rc<crate::fails::Generic>>,
+    /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`).
+    ctors: yan_check::own::Ctors,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -547,6 +549,7 @@ pub(crate) fn compile_for(
         traits: yan_core::trait_call::Traits::of(m),
         decls: None,
         generics: Map::default(),
+        ctors: yan_check::own::ctors(&m.items),
     };
     for (ix, item) in m.items.iter().enumerate() {
         let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
@@ -873,6 +876,8 @@ impl<'g, 'm> FnC<'g, 'm> {
         body: Option<&Block>,
         extra: &[Name],
     ) -> Self {
+        let empty = Block { stmts: Vec::new() };
+        let flags = yan_check::drop_flags(&g.ctors, params, body.unwrap_or(&empty));
         let mut c = FnC {
             g,
             code: Code::default(),
@@ -884,7 +889,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             at: Span::default(),
             cmps: Map::default(),
             ensures: Vec::new(),
-            flags: yan_check::drop_flags(params, body.unwrap_or(&Block { stmts: Vec::new() })),
+            flags,
             item: None,
             task_binds: Vec::new(),
             senders: Vec::new(),

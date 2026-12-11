@@ -447,10 +447,13 @@ impl Lower<'_, '_, '_> {
         self.atom(&call, None)
     }
 
-    /// A lambda, or a builtin named as a value (`key=len`): its type comes from the parameter.
+    /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type
+    /// comes from the parameter.
     pub(super) fn fn_value(&self, e: &j::Expr) -> bool {
         match &e.kind {
             j::ExprKind::Lambda(..) => true,
+            // A lambda bound by `let` and not called yet takes its types where it is passed.
+            j::ExprKind::Name(n) if self.pending.contains_key(n) && !self.value_bound(n) => true,
             j::ExprKind::Name(n) => {
                 BUILTINS.contains(&n.as_str())
                     && !self.locals.contains_key(n)

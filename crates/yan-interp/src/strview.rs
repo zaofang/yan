@@ -119,6 +119,16 @@ pub(crate) const BINDS: &[(Id, Bind)] = &[
         }),
     ),
     (
+        STD_TEXT_CHAR_AT_INDEX,
+        Bind::Plain(|a| {
+            let (s, n) = str_int(a)?;
+            match strindex::char_at(s, n) {
+                Some(c) => Ok(Value::Char(c)),
+                None => refused(s, n, strindex::Op::At),
+            }
+        }),
+    ),
+    (
         STD_TEXT_IS_CHAR_BOUNDARY,
         Bind::Plain(|a| {
             let (s, n) = str_int(a)?;

@@ -125,7 +125,23 @@ impl Lower<'_, '_, '_> {
                         (r, t)
                     }
                 } else if self.pending.contains_key(n) {
-                    return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
+                    // A pending lambda used as a value before any call takes its types from the
+                    // callable type expected here, and is created here (its captures are stable).
+                    let known = match want {
+                        Some(Ty::Option(f)) => Some(&**f),
+                        w => w,
+                    };
+                    let Some(w @ Ty::Fn(_, ps, _)) = known else {
+                        return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
+                    };
+                    if ps.iter().any(has_param) {
+                        return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
+                    }
+                    let w = w.clone();
+                    let (target, value) = self.pending.remove(n).expect("checked");
+                    let (r, t) = self.rhs(&value, Some(&w))?;
+                    self.store(&target, None, r, t, value.span)?;
+                    return self.rhs_inner(e, want);
                 } else if let Some(sig) = self.g.fns.get(n)
                     && sig.tparams.is_empty()
                     && sig.caps.is_empty()
@@ -357,6 +373,51 @@ impl Lower<'_, '_, '_> {
                 }
                 (Rhs::Atom(Atom::Name(l, at)), lt)
             }
+            K::Set(xs) => {
+                // `{a, b}` adds its elements to a new set left to right (13.2), as a set
+                // comprehension does.
+                let mut et = match unoption(want) {
+                    Some(Ty::Set(t)) => Some((**t).clone()),
+                    _ => None,
+                };
+                let mut atoms = Vec::new();
+                for x in xs {
+                    let (a, t) = self.atom(x, et.as_ref())?;
+                    match &et {
+                        Some(w) => self.expect(&t, w, x.span),
+                        None => et = Some(t.clone()),
+                    }
+                    self.moved_into(&a, &t, x.span);
+                    atoms.push(a);
+                }
+                let Some(et) = et else {
+                    self.err(
+                        "E241",
+                        at,
+                        yan_diag::message("E241.annotate_type_empty_2", &[]),
+                    );
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
+                };
+                let st = Ty::Set(Box::new(et.clone()));
+                self.float_keys(&st, at);
+                let s = self.fresh("t");
+                let new = call("std.set.new", vec![et.targ()], vec![], at);
+                self.bind(&s, true, &st, Rhs::Call(new), at, at);
+                for a in atoms {
+                    let sp = a.span();
+                    let add = call(
+                        "std.set.add",
+                        vec![et.targ()],
+                        vec![
+                            Arg::Value(Conv::Inout, Atom::Name(s.clone(), at), at),
+                            Arg::Value(Conv::Sink, a, sp),
+                        ],
+                        sp,
+                    );
+                    self.emit(StmtKind::Rhs(Rhs::Call(add)), sp);
+                }
+                (Rhs::Atom(Atom::Name(s, at)), st)
+            }
             K::Dict(kvs) => {
                 let (mut kt, mut vt) = match unoption(want) {
                     Some(Ty::Dict(k, v)) => (Some((**k).clone()), Some((**v).clone())),
@@ -492,7 +553,11 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
-                    None if matches!(t, Ty::Str | Ty::StrView) && !self.cx.strict => {
+                    None if t == Ty::Str => {
+                        let s = self.tmp(&t, Rhs::Proj(p), b.span);
+                        return self.str_char(s, b, k, at);
+                    }
+                    None if t == Ty::StrView && !self.cx.strict => {
                         let item = self.item.clone();
                         self.cx
                             .note("N12", at, &item, yan_diag::message("N12", &[]));
@@ -762,6 +827,9 @@ impl Lower<'_, '_, '_> {
             K::Comp { .. } => self.comprehension(e, want)?,
             K::Slice(b, bounds, _) => {
                 let (xs, t) = self.atom(b, None)?;
+                if t == Ty::Str {
+                    return self.str_slice(xs, b, bounds, want, at);
+                }
                 if let Some(r) = self.slice_as_view(&xs, &t, bounds, want, at)? {
                     return Ok(r);
                 }
@@ -784,20 +852,6 @@ impl Lower<'_, '_, '_> {
                         return self.str_view_slice(xs, bounds, at);
                     }
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
-                    Ty::Str if self.cx.strict => {
-                        let s = self.cx.text(b.span);
-                        self.err(
-                            "E504",
-                            at,
-                            yan_diag::message("E504.slice_str_use", &[("s", s)]),
-                        );
-                        return Ok((Rhs::Atom(xs), Ty::Err));
-                    }
-                    Ty::Str => {
-                        self.lenient("N50", at, &yan_diag::message("N50", &[]));
-                        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-                        Ty::Str
-                    }
                     t => {
                         self.err(
                             "E201",
@@ -820,11 +874,7 @@ impl Lower<'_, '_, '_> {
                     };
                     args.push(let_arg(a));
                 }
-                let c = if t == Ty::Str {
-                    call("std.text.slice_clamped", vec![], args, at)
-                } else {
-                    call("std.list.slice_clamped", vec![et.targ()], args, at)
-                };
+                let c = call("std.list.slice_clamped", vec![et.targ()], args, at);
                 (Rhs::Call(c), t)
             }
             K::Lambda(ps, body) => self.lambda(ps, body, want)?,
@@ -920,7 +970,6 @@ impl Lower<'_, '_, '_> {
                     _ => return unsupported(yan_diag::message("E017.try_call", &[])),
                 }
             }
-            K::Set(_) => return unsupported(yan_diag::message("E017.set_literals", &[])),
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
     }

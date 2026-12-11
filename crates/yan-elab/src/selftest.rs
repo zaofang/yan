@@ -172,8 +172,7 @@ fn question_mark_needs_a_function_that_can_fail() {
 
 #[test]
 fn unsupported_construct_is_e017_and_the_next_item_is_checked() {
-    let src =
-        "def a() -> int:\n    s = {1, 2}\n    return 1\n\ndef b() -> int:\n    return missing\n";
+    let src = "def a() -> int:\n    s = _\n    return 1\n\ndef b() -> int:\n    return missing\n";
     let (_, d) = lower(src);
     let got: Vec<_> = d
         .iter()
@@ -1812,6 +1811,15 @@ fn run_yn(src: &str) -> String {
 }
 
 #[test]
+fn a_declared_ref_record_returned_through_a_local_holds_no_view() {
+    // RFC 0173 D3: a module's own `Ref` hides the arena reference, so it is no view to escape.
+    let src = "type Ref[T] = { value: T }\n\n\
+               hold(x: str) -> Ref[str] =\n  b = Ref(value: x)\n  c = b\n  c\n\n\
+               main() uses io =\n  io.print(hold(\"a\").value)\n";
+    assert_eq!(run_yn(src), "a\n");
+}
+
+#[test]
 fn a_let_in_a_sibling_branch_leaves_a_var_mutable() {
     // #1744: mutability is the declaration's, not the name's.
     let src = "f(n: int) -> str =\n  if n == 0\n    var s = \"\"\n    s = s + \"a\"\n    return s\n\
@@ -2079,6 +2087,24 @@ fn yn_view_codes(src: &str) -> Vec<String> {
     let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
     let codes = d.into_iter().map(|d| d.code);
     codes.filter(|c| c == "E402" || c == "E414").collect()
+}
+
+#[test]
+fn a_generic_wrapper_of_the_arena_ref_lends_the_arena() {
+    // RFC 0173 D3 review: only a module's own `Ref` hides the arena reference. Without one, a
+    // generic record with a `Ref[T]` field holds a view at every argument and its value lends
+    // the arena, so assigning the arena while it is live is E402 and returning it is E414
+    // (4.5, 4.7, R1415).
+    let wrap = "type Wrap[T] = { r: Ref[T] }\n\n";
+    let assign = format!(
+        "{wrap}main() uses io =\n  var arena = Arena()\n  let r = arena.alloc(1)\n  \
+         let w = Wrap(r: r)\n  arena = Arena()\n  io.print(\"\\(w.r.get())\")\n"
+    );
+    assert_eq!(yn_view_codes(&assign), ["E402"], "{assign}");
+    let escape = format!(
+        "{wrap}f() -> Wrap[int] =\n  let arena = Arena()\n  let r = arena.alloc(1)\n  Wrap(r: r)\n"
+    );
+    assert_eq!(yn_view_codes(&escape), ["E414"], "{escape}");
 }
 
 #[test]
@@ -2601,4 +2627,107 @@ fn a_call_argument_diagnostic_spans_the_whole_argument() {
     assert_eq!(e402.len(), 1, "{d:?}");
     let s = e402[0].span;
     assert_eq!((s.line, s.col, s.end_line, s.end_col), (6, 27, 6, 35));
+}
+
+#[test]
+fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
+    // Each iteration of `[tail(&xs) for ...]` keeps a `MutView` of `xs` in the list, so the
+    // elements overlap (4.5, #3164); an element that keeps no view, or only reads, does not.
+    let fns = "def tail(xs: MutView[int]) -> MutView[int] from xs:\n    return xs[1:]\n\n\
+               def peek(xs: View[int]) -> View[int] from xs:\n    return xs[1:]\n\n";
+    let src = format!(
+        "{fns}def f(var xs: List[int]) -> int:\n\
+         \x20   vs = [tail(&xs) for _ in range(2)]\n    return len(vs)\n"
+    );
+    assert_eq!(view_codes(&src), ["E402"], "{src}");
+    for elem in ["len(tail(&xs))", "peek(xs)"] {
+        let src = format!(
+            "{fns}def f(var xs: List[int]) -> int:\n\
+             \x20   vs = [{elem} for _ in range(2)]\n    return len(vs)\n"
+        );
+        assert!(view_codes(&src).is_empty(), "{src}");
+    }
+}
+
+#[test]
+fn a_std_module_call_takes_no_parameter_uses_from_a_same_named_function() {
+    // `list.len(xs)` calls std, not this module's `len`, so `xs` is only read there and does
+    // not overlap the view lent to `tail` (#3314); the module's own `len` still lends it.
+    let src = |call: &str| {
+        format!(
+            "def len(c: int, v: View[int]) -> int:\n    return c\n\n\
+             def tail(xs: MutView[int]) -> MutView[int] from xs:\n    return xs[1:]\n\n\
+             def f(var xs: List[int]) -> int:\n    t = (tail(&xs), {call})\n    return t[1]\n"
+        )
+    };
+    assert!(view_codes(&src("list.len(xs)")).is_empty());
+    assert_eq!(view_codes(&src("len(0, xs)")), ["E402"]);
+}
+
+#[test]
+fn the_statement_check_follows_a_method_that_lends_a_view() {
+    // `c.part(&xs)` lends `xs` for writing as `part(c, &xs)` does, so two of them in one
+    // statement overlap (4.5, #3165); a method that only views, or a second source, does not.
+    let cls = "class Cut:\n    n: int\n\n\
+               \x20   def part(self, xs: MutView[int]) -> MutView[int] from xs:\n\
+               \x20       return xs[self.n:]\n\n\
+               \x20   def look(self, xs: View[int]) -> View[int] from xs:\n\
+               \x20       return xs[self.n:]\n\n";
+    let f = |stmt: &str| {
+        format!(
+            "{cls}def f(c: Cut, var xs: List[int], var ys: List[int]) -> int:\n\
+             \x20   t = {stmt}\n    return len(t[0])\n"
+        )
+    };
+    let src = f("(c.part(&xs), c.part(&xs))");
+    let made = lower(&src).1;
+    let e402: Vec<_> = made.iter().filter(|d| d.code == "E402").collect();
+    assert_eq!(e402.len(), 1, "{src}");
+    assert!(
+        e402[0].message.contains("same statement"),
+        "{}",
+        e402[0].message
+    );
+    for stmt in ["(c.look(xs), c.look(xs))", "(c.part(&xs), c.part(&ys))"] {
+        let src = f(stmt);
+        assert!(view_codes(&src).is_empty(), "{src}");
+    }
+}
+
+#[test]
+fn a_set_literal_builds_a_set_of_its_elements() {
+    // `{a, b}` is a set (13.2): duplicates fold, `in` tests membership, and the element type
+    // comes from the expected type when there is one; a float element is E221 (7.7).
+    let src = concat!(
+        "def odd(m: int) -> bool:\n    return m in {1, 3, 5, 7, 8, 10, 12}\n\n",
+        "def names() -> set[str]:\n    return {\"b\", \"a\", \"b\"}\n\n",
+        "pub def main() uses io:\n    s = {3, 1, 3, 2}\n",
+        "    io.print(f\"{len(s)} {odd(7)} {odd(2)} {2 in s} {len(names())}\")\n",
+    );
+    let (m, d) = lower(src);
+    assert!(d.is_empty(), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).unwrap(), "3 True False True 2\n");
+    let floats = "def f() -> int:\n    s = {1.5, 2.5}\n    return len(s)\n";
+    assert!(lower(floats).1.iter().any(|d| d.code == "E221"));
+}
+
+#[test]
+fn a_lambda_takes_its_types_from_its_arguments_or_where_it_is_passed() {
+    // `(lambda x: ...)(n)` is typed by its arguments, and a lambda bound by `let` and passed
+    // before any call by the parameter it is passed to (#3204). A lambda that captures a
+    // reassigned local, or one passed where no callable type is known, stays E017.
+    let src = concat!(
+        "def cubes(xs: list[int]) -> list[int]:\n    return [(lambda x: x * x * x)(n) for n in xs]\n\n",
+        "def keep(xs: list[int], m: int) -> list[int]:\n    ok = lambda x: x % m == 0\n    return [y for y in filter(ok, xs)]\n\n",
+        "def twice(xs: list[int]) -> list[int]:\n    dbl = lambda x: x * 2\n    return [y for y in map(dbl, xs)]\n\n",
+        "pub def main() uses io:\n    k = 10\n    io.print(f\"{sum(cubes([1, 2]))} {sum(keep([3, 4, 6], 3))} {sum(twice([5]))} {(lambda a, b: a + b + k)(1, 2)}\")\n",
+    );
+    let (_, d) = lower(src);
+    assert!(d.iter().all(|d| d.code.starts_with('N')), "{d:?}");
+    let moved = "def f() -> int:\n    k = 1\n    k = 2\n    return (lambda x: x + k)(1)\n";
+    assert!(lower(moved).1.iter().any(|d| d.code == "E017"));
+    let unknown = "def f() -> int:\n    g = lambda x: x\n    h = g\n    return 1\n";
+    assert!(lower(unknown).1.iter().any(|d| d.code == "E017"));
 }
