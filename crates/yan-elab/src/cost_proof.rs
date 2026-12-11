@@ -575,15 +575,31 @@ pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
 /// The names `stmts` assign or pass `inout`. A `let` of a name binds a new one to the end of its
 /// block, so a write after it there is not to the outer name.
 pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    written_in(stmts, &HashSet::new(), out);
+    written_in(stmts, &HashSet::new(), None, out);
 }
 
-fn written_in(stmts: &[y::Stmt], outer: &HashSet<String>, out: &mut HashSet<String>) {
+/// `written`, but only the writes on a path that can reach the end of `stmts`: a block every path
+/// of which returns, fails or breaks out of `stmts` writes nothing past it.
+pub(crate) fn written_reaching(stmts: &[y::Stmt], out: &mut HashSet<String>) {
+    written_in(stmts, &HashSet::new(), Some(&HashSet::new()), out);
+}
+
+/// Adds the writes of `stmts` to `out` and returns whether control can leave `stmts` other than by
+/// an exit. With `loops`, the labels of the loops entered inside the walk, a block that cannot
+/// leave adds nothing; without, every write counts.
+fn written_in(
+    stmts: &[y::Stmt],
+    outer: &HashSet<String>,
+    loops: Option<&HashSet<String>>,
+    out: &mut HashSet<String>,
+) -> bool {
     let mut shadow = outer.clone();
+    let mut here = HashSet::new();
+    let mut leaves = true;
     for s in stmts {
         let mut write = |n: &String| {
             if !shadow.contains(n) {
-                out.insert(n.clone());
+                here.insert(n.clone());
             }
         };
         match &s.kind {
@@ -607,10 +623,44 @@ fn written_in(stmts: &[y::Stmt], outer: &HashSet<String>, out: &mut HashSet<Stri
         {
             shadow.insert(n.clone());
         }
+        let Some(loops) = loops else {
+            for b in blocks(s) {
+                written_in(&b.stmts, &shadow, None, &mut here);
+            }
+            continue;
+        };
+        let exits = match &s.kind {
+            StmtKind::Ret(_) | StmtKind::Fail(_) | StmtKind::Become(_) | StmtKind::Unreachable => {
+                true
+            }
+            StmtKind::Break { label, .. } | StmtKind::Continue { label } => !loops.contains(label),
+            _ => false,
+        };
+        let mut inner = loops.clone();
+        if let StmtKind::Loop { label, .. } = &s.kind {
+            inner.insert(label.clone());
+        }
+        let mut through = !matches!(
+            &s.kind,
+            StmtKind::If { els: Some(_), .. }
+                | StmtKind::ComptimeIf { els: Some(_), .. }
+                | StmtKind::Match { .. }
+                | StmtKind::With { .. }
+                | StmtKind::Deadline { .. }
+                | StmtKind::Unsafe(_)
+        );
         for b in blocks(s) {
-            written_in(&b.stmts, &shadow, out);
+            through |= written_in(&b.stmts, &shadow, Some(&inner), &mut here);
+        }
+        if exits || !through {
+            leaves = false;
+            break;
         }
     }
+    if leaves || loops.is_none() {
+        out.extend(here);
+    }
+    leaves
 }
 
 fn visit(stmts: &[y::Stmt], f: &mut impl FnMut(&y::Stmt)) {

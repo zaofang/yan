@@ -2670,9 +2670,12 @@ def m(s: str, b: bigint) -> bigint:
 
 def n(s: str) -> float:
     return 2.0 ** s.find(\":\")
+
+def q(s: str, n: int32) -> bool:
+    return s.find(\":\") == n
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 6, "{d:?}");
+    assert_eq!(d.len(), 7, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
@@ -2692,6 +2695,10 @@ def absent[T]() -> T | None:
 
 def f(s: str) -> str:
     return s[:(opt(2) else None)] + s[:absent()] + s[:(s.find(\"l\") else s.end())]
+
+def h(s: str) -> str:
+    _ = s[(opt(1) else 0)]
+    return s[:(opt(0) else opt(2))]
 
 def g(s: str) -> str:
     v = s.view()
@@ -2715,7 +2722,7 @@ def f(s: str, c: bool) -> str:
 }
 
 #[test]
-fn a_let_in_the_branch_that_falls_through_keeps_the_narrowing_after_the_if() {
+fn only_a_write_that_reaches_the_end_of_the_branch_ends_the_narrowing_after_the_if() {
     let src = "\
 def f(p: int | None) -> int:
     if p is None:
@@ -2735,13 +2742,38 @@ def g(p: int | None, c: bool) -> int:
             p = 6
         p = None
     return p
+
+def h(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            return 0
+        while c:
+            p = None
+            if c:
+                return 1
+            else:
+                return 2
+    return p
+
+def k(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while c:
+            p = None
+            break
+    return p
 ";
     let d = lower(src).1;
-    let e: Vec<_> = d.iter().filter(|d| d.code.starts_with('E')).collect();
-    assert!(
-        e.len() == 1 && e[0].code == "E201" && e[0].span.line == 18,
-        "{d:?}"
-    );
+    let e: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E201", 18), ("E201", 42)], "{d:?}");
 }
 
 #[test]

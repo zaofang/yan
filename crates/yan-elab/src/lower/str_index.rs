@@ -9,30 +9,25 @@ fn str_index() -> Ty {
 }
 
 impl Lower<'_, '_, '_> {
-    /// Whether the slice end `e` is lowered against `int | None`, read without lowering it: any
-    /// end but a fallback whose value may be a `StrIndex`, so `s.find(x) else s.end()` keeps its
-    /// type while `opt() else None` and a generic call take theirs from the slice.
-    fn end_hint(e: &j::Expr) -> bool {
+    /// Whether `e` is a fallback of a `StrIndex | None`, as `s.find(x) else s.end()`: a value
+    /// to keep as it is. Any other index or end takes its type from the slice, so a generic call
+    /// or a fallback of an `int | None` is typed as one.
+    fn exact_fallback(&mut self, e: &j::Expr) -> bool {
         match &e.kind {
-            j::ExprKind::Fallback(_, fb) => match &**fb {
-                j::Fallback::Value(h) | j::Fallback::Bind(_, h) => {
-                    matches!(h.kind, j::ExprKind::Lit(j::Lit::None))
-                }
-                _ => false,
-            },
-            _ => true,
+            j::ExprKind::Fallback(x, _) => self.probe(x).is_some_and(|t| found(&t)),
+            _ => false,
         }
     }
 
-    /// The index `e` of a `str`: a conditional arm by arm (`str_key_cond`); a fallback, whose
-    /// value may be a `StrIndex`, on its own; anything else against `int`, so a generic call
-    /// takes `int` from it.
+    /// The index `e` of a `str`: a conditional arm by arm (`str_key_cond`); a fallback of a
+    /// `StrIndex | None` on its own; anything else against `int`, so a generic call takes `int`
+    /// from it.
     fn str_key(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
-        match &e.kind {
-            j::ExprKind::Cond { then, cond, els } => self.str_key_cond(cond, then, els, e.span),
-            j::ExprKind::Fallback(..) => self.atom(e, None),
-            _ => self.atom(e, Some(&Ty::Int)),
+        if let j::ExprKind::Cond { then, cond, els } = &e.kind {
+            return self.str_key_cond(cond, then, els, e.span);
         }
+        let hint = (!self.exact_fallback(e)).then_some(&Ty::Int);
+        self.atom(e, hint)
     }
 
     /// `a if c else b` as a `str` index: its first arm typed as `str_key` types it, so two
@@ -81,7 +76,8 @@ impl Lower<'_, '_, '_> {
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
             return self.str_end_cond(cond, then, els, e.span);
         }
-        let (a, t) = self.atom(e, Self::end_hint(e).then_some(&opt))?;
+        let hint = (!self.exact_fallback(e)).then_some(&opt);
+        let (a, t) = self.atom(e, hint)?;
         if t == str_index() {
             return Ok((a, t));
         }
@@ -378,10 +374,13 @@ impl Lower<'_, '_, '_> {
     }
 
     /// RFC 0175 D7: an E201 just reported between a `StrIndex` (or `StrIndex | None`) and an
-    /// `int` names the two ways from one to the other.
+    /// integer (or an integer `| None`) names the two ways from one to the other.
     pub(super) fn str_index_int_note(&mut self, a: &Ty, b: &Ty) {
         let idx = |t: &Ty| matches!(t, Ty::Coll("StrIndex", _)) || found(t);
-        let int = |t: &Ty| matches!(t, Ty::Int) || matches!(t, Ty::Option(i) if **i == Ty::Int);
+        let int = |t: &Ty| match t {
+            Ty::Option(i) => is_integer(i),
+            t => is_integer(t),
+        };
         if !((idx(a) && int(b)) || (int(a) && idx(b))) {
             return;
         }
