@@ -1084,6 +1084,7 @@ const RT: &[RtFn] = &[
     RtFn::BigBits,
     RtFn::BigStr,
     RtFn::BigToF64,
+    RtFn::BigToI64,
     RtFn::BigTruncF64,
     RtFn::BytesIndex,
     RtFn::BytesAt,
@@ -2064,6 +2065,12 @@ fn rt_fn(
             bigint::yan_rt_big_to_f64 as *const u8,
             &[I64],
             Some(F64),
+        ),
+        RtFn::BigToI64 => (
+            "yan_rt_big_to_i64",
+            bigint::yan_rt_big_to_i64 as *const u8,
+            &[I64],
+            Some(I64),
         ),
         RtFn::BigTruncF64 => (
             "yan_rt_big_trunc_f64",

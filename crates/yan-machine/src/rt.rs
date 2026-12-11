@@ -1158,6 +1158,11 @@ impl Machine<'_> {
                 Val::I(i128::from(self.new_str(&s)))
             }
             RtFn::BigToF64 => Val::F(yan_rt::bigint::to_f64(self.bytes_ref(a[0])?)),
+            RtFn::BigToI64 => Val::I(
+                yan_rt::bigint::to_i64(self.bytes_ref(a[0])?)
+                    .map_err(Stop::panic)?
+                    .into(),
+            ),
             RtFn::BigTruncF64 => {
                 let r = yan_rt::bigint::trunc_f64(a[0].float()).map_err(Stop::panic)?;
                 self.new_bytes(r)

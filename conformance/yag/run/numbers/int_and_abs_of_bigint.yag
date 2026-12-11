@@ -1,0 +1,16 @@
+# spec: 11.1, 14.1
+# rows: R1439
+# note: int(x) of a bigint is the value when it fits int, and abs(x) of a bigint is exact, past int's range too (#3202)
+# stdout:
+# 35
+# -9223372036854775808
+# 4
+# 9223372036854775808
+
+def main() uses io:
+    b = bigint(5) * bigint(7)
+    print(int(b))
+    lo = bigint(0) - bigint(9223372036854775807) - bigint(1)
+    print(int(lo))
+    print(abs(bigint(-4)))
+    print(abs(lo))

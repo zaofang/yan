@@ -13941,6 +13941,22 @@
    "exit": 101
   },
   {
+   "path": "yag/run/numbers/int_and_abs_of_bigint.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1439"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "35\n-9223372036854775808\n4\n9223372036854775808\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/int_division_by_zero_ieee.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13969,6 +13985,22 @@
    "expect": [],
    "stdout": "3.5 0.3333333333333333 2.0\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/int_of_bigint_outside_int_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1439"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9223372036854775807\n",
+   "exit": 101
   },
   {
    "path": "yag/run/numbers/int_truncates.yag",

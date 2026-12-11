@@ -3767,3 +3767,8 @@ sections = "7.6, 17"
 rows = "R1440"
 topic = "`Recorder` is opaque: its one field is private to `std.test`, so a program neither reads it (E290) nor builds one (R1160), and `trace(r)` is the only reader (RFC 0176 D3, #3282)"
 sections = "17"
+
+[[entry]]
+rows = "R1439"
+topic = "`int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202)"
+sections = "11.1, 14.1"

@@ -354,6 +354,12 @@ impl<'a> Fold<'a> {
             let (a, b) = (self.atom(vals[0])?, self.atom(vals[1])?);
             return Ok(e(ExprKind::Binary("**", Box::new(a), Box::new(b))));
         }
+        // `abs(x)` of a `bigint` lowers to `bigint_abs`, which has no call form in Yan Agent
+        // either (R1439).
+        if let ("bigint_abs", [x]) = (p.as_str(), vals.as_slice()) {
+            let x = self.atom(x)?;
+            return Ok(call(name("abs"), vec![arg(x)]));
+        }
         if p == "std.text.concat" {
             return self.concat(c);
         }

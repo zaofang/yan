@@ -186,6 +186,13 @@ pub def int_pow(x: int, n: int) -> int:
     return result
 
 @since("1.0")
+pub def bigint_abs(x: bigint) -> bigint:
+    """`abs(x)` on a `bigint`: its exact magnitude (R1439)."""
+    if x < bigint(0):
+        return bigint(0) - x
+    return x
+
+@since("1.0")
 pub def bigint_pow(x: bigint, n: int) -> bigint:
     """`x ** n` on a `bigint` and an `int` (3.4)."""
     pre n >= 0
