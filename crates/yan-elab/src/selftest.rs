@@ -2260,11 +2260,12 @@ fn a_slice_bound_changed_between_two_slices_of_one_statement_proves_no_split() {
 }
 
 #[test]
-fn an_annotated_local_is_not_the_var_parameter_it_hides() {
-    // The local `out` holds the view and ends with the call; the parameter is untouched (4.5).
+fn an_annotated_assignment_to_a_var_parameter_stores_into_it() {
+    // `out` is the parameter, so it would keep a view of the local `xs` past the call (4.5,
+    // R214, #3437).
     let src = "def f(var out: list[View[int]]) -> None:\n    xs = [1]\n\
                \x20   out: list[View[int]] = [xs]\n";
-    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+    assert_eq!(view_codes(src), ["E414"]);
 }
 
 #[test]
@@ -2312,8 +2313,9 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
 
 #[test]
 fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
-    // The inner `out` borrows `xs`, the outer one `ys`: after the block only `ys` is lent
-    // again, and a write to the loop's own `ys` leaves the outer view `a` alone (#3171 item 8).
+    // The annotated `out` in the block assigns the outer one (R214, #3437), so after the block
+    // `out` may view `xs` or `ys` and a write to either is E402, while a write to the loop's own
+    // `ys` leaves the outer view `a` alone (#3171 item 8).
     let src = |write: &str| {
         format!(
             "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
@@ -2324,11 +2326,7 @@ fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
              \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
         )
     };
-    assert!(
-        view_codes(&src("xs")).is_empty(),
-        "{:?}",
-        view_codes(&src("xs"))
-    );
+    assert_eq!(view_codes(&src("xs")), ["E402"]);
     assert_eq!(view_codes(&src("ys")), ["E402"]);
     // So past a `break` out of the block, and a guarded case's body (#3361).
     let rebind = "out: list[View[int]] = [xs]";
@@ -2346,12 +2344,7 @@ fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
                  \x20   {write}.append(4)\n    return len(out)\n"
             )
         };
-        assert!(
-            view_codes(&src("xs")).is_empty(),
-            "{}: {:?}",
-            src("xs"),
-            view_codes(&src("xs"))
-        );
+        assert_eq!(view_codes(&src("xs")), ["E402"], "{}", src("xs"));
         assert_eq!(view_codes(&src("ys")), ["E402"], "{}", src("ys"));
     }
 }
@@ -2367,7 +2360,7 @@ fn a_hidden_binding_still_lends_while_its_block_runs() {
     let src = "def f(xs: View[int]) -> View[int] from xs:\n    a = xs\n\
                \x20   for xs in [[3]]:\n        return a\n    return a\n";
     assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
-    // A local that hides the parameter is a local, inside a loop that hides it in turn and after.
+    // An annotation cannot hide the parameter: it assigns it, and another type is E201 (R214).
     for (head, ind) in [("", "    "), ("    if c:\n", "        ")] {
         let src = format!(
             "def f(xs: View[int], c: bool) -> View[int] from xs:\n{head}\
@@ -2377,22 +2370,41 @@ fn a_hidden_binding_still_lends_while_its_block_runs() {
         let lines: Vec<u32> = lower(&src)
             .1
             .into_iter()
-            .filter(|d| d.code == "E414")
+            .filter(|d| d.code == "E201")
             .map(|d| d.span.line)
             .collect();
-        let at = if head.is_empty() { 5 } else { 6 };
-        assert_eq!(lines, [at, at + 1], "{src}");
+        // The branch's form also misses a final `return`, a second E201 on the `if`.
+        let at = if head.is_empty() { 2 } else { 3 };
+        assert!(lines.contains(&at), "{src}: {lines:?}");
     }
 }
 
 #[test]
-fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
-    // The new `out` is read, not the narrowed old one (4.6).
+fn an_annotated_assignment_to_a_bound_local_assigns_it() {
+    // As in Python: the annotation names the binding's type, and the branch's assignment is
+    // seen after it (14.1, R214, #3437).
+    let src = "def best(xs: list[int]) -> int:\n    b = 0\n    for x in xs:\n\
+               \x20       if x > b:\n            b: int = x\n    return b\n\n\
+               pub def main() uses io:\n    y = 1\n    if True:\n        y: int = 7\n\
+               \x20   io.print(f\"{best([3, 9, 4])} {y}\")\n";
+    assert_eq!(run(src), "9 7\n");
+    // Another type needs a new name.
     let src = "def f(p: int | None) -> int:\n    out = p\n    if out is not None:\n\
-               \x20       out: int = 5\n        return out\n    return 0\n\n\
-               pub def main() uses io:\n    io.print(str(f(1)))\n";
-    assert_eq!(run(src), "5\n");
-    // So do a `for` target and a lambda parameter of the same name, within their scope.
+               \x20       out: int = 5\n        return out\n    return 0\n";
+    let codes: Vec<String> = lower(src).1.into_iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["E201"]);
+    // The annotation prints back, so the module round-trips (16.5 law 1).
+    let src = "def f() -> int:\n    y = 1\n    y: int = 7\n    return y\n";
+    let (text, unused) = raised_marked(src);
+    assert_eq!(text, src);
+    assert!(unused.is_empty(), "{unused:?}");
+    // A store to a loop target that hides an `inout` parameter does not leave through it.
+    let src = "def f(var out: list[View[int]]) -> int:\n    xs = [1]\n\
+               \x20   items: list[list[View[int]]] = [[]]\n    for out in items:\n\
+               \x20       out: list[View[int]] = [xs]\n        return len(out)\n    return 0\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+    // A `for` target and a lambda parameter of the same name are new bindings, within their
+    // scope (R962).
     for body in [
         "        for out in [5]:\n            return out\n        return 9\n",
         "        g = lambda out: out + 4\n        return g(1) + out\n",
@@ -2407,15 +2419,6 @@ fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
             "{src}"
         );
     }
-    // The outer narrowing holds again when the scope of the new binding ends.
-    let src = "def f(p: int | None, c: bool) -> int:\n    out = p\n    if out is not None:\n\
-               \x20       if c:\n            out: int = 5\n        return out\n    return 0\n\n\
-               pub def main() uses io:\n    io.print(str(f(1, True)))\n";
-    assert_eq!(run(src), "1\n");
-    // Nor does the new binding lend at the old narrowed view type.
-    let src = "def f(p: View[int] | None) -> None:\n    out = p\n    if out is not None:\n\
-               \x20       xs = [1]\n        out: list[list[int]] = [xs]\n";
-    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
 }
 
 #[test]
@@ -2539,8 +2542,8 @@ fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
     let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
               def own(var out: dict[int, list[int]]) -> None:\n    xs = [1]\n    out = {0: xs}\n\n\
               def again(p: View[int]) -> tuple[list[list[int]], View[int]] from p:\n\
-              \x20   xs = [1]\n    out: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\
-              \x20   return (out, p)\n";
+              \x20   xs = [1]\n    ps: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\
+              \x20   return (out, ps[0])\n";
     assert!(view_codes(ok).is_empty(), "{:?}", view_codes(ok));
 }
 

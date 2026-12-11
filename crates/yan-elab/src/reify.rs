@@ -528,14 +528,8 @@ pub(crate) fn eval(
     };
     let (code, msg) = match ran {
         Ok(v) => return Ok(Some((v, links.homes))),
-        Err(yan_interp::Stop::Panic(p))
-            if p.kind == "compile_error" || p.kind == yan_interp::REIFY_PARAMS =>
-        {
-            let code = if p.kind == "compile_error" {
-                "E270"
-            } else {
-                "E292"
-            };
+        Err(yan_interp::Stop::Panic(p)) if reported(&p.kind).is_some() => {
+            let code = reported(&p.kind).expect("matched");
             cx.err(code, at, &name, p.message.clone());
             let notes = cx.diags.last_mut().map(|d| &mut d.notes).expect("pushed");
             notes.push(yan_diag::message(
@@ -591,6 +585,19 @@ pub(crate) fn eval(
     };
     cx.err(code, at, &name, msg);
     Ok(None)
+}
+
+/// The code a stage-0 panic of this kind is reported as at the application, with the stage
+/// backtrace: `compile_error` (E270), and a reifier call that breaks the parameter rule (E292,
+/// RFC 0107 D4) or declares a name 13.1 does not allow (E112, E110, RFC 0176 D4).
+fn reported(kind: &str) -> Option<&'static str> {
+    match kind {
+        "compile_error" => Some("E270"),
+        k if k == yan_interp::REIFY_PARAMS => Some("E292"),
+        k if k == yan_interp::REIFY_TYPE_NAME => Some("E112"),
+        k if k == yan_interp::REIFY_FIELD_NAME => Some("E110"),
+        _ => None,
+    }
 }
 
 /// Run `path(args)` at stage 0 and give the type it reifies, or none after reporting why there

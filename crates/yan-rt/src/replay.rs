@@ -1,7 +1,7 @@
-//! Record and replay state of native code (7.6, R305). `record()` starts a recorder that
-//! logs every hooked capability operation; `replay(trace)` makes a table of entries that
-//! stands in for a handler, whose id is `REPLAY_BASE` plus the table index. Results are `Dyn`
-//! slots (`tracewire`), so a trace replays on either backend.
+//! Record and replay state of native code (7.6, R305). `record(caps)` starts a recorder that
+//! logs the hooked operations of the capabilities it names (RFC 0176 D3); `replay(trace)` makes
+//! a table of entries that stands in for a handler, whose id is `REPLAY_BASE` plus the table
+//! index. Results are `Dyn` slots (`tracewire`), so a trace replays on either backend.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -221,6 +221,9 @@ struct Entry {
 
 #[derive(Default)]
 struct Rec {
+    /// The capabilities whose operations it logs, as `record(caps)` names them; `None` for the
+    /// recorder of `yan run --record`, which logs every operation.
+    caps: Option<Vec<String>>,
     entries: Vec<Entry>,
     next: HashMap<String, i128>,
     /// The handlers the operations ran under and their seeds, as the header names them.
@@ -240,13 +243,13 @@ struct Divergence {
     got: String,
 }
 
-/// The recorders that are on. Nested recorders each log every operation from their start
-/// (#2497): the trace file of `yan run --record` stays complete, and the trace of an in-program
-/// `record()` holds what ran since it began.
+/// The recorders that are on. Nested recorders each log from their start (#2497): the trace
+/// file of `yan run --record` stays complete, and the trace of an in-program `record(caps)`
+/// holds the operations of its capabilities since it began.
 struct Recs {
     /// The recorder of `yan run --record`, which writes the trace file.
     run: Option<Rec>,
-    /// The recorders the program made with `record()`, by `Recorder.id`.
+    /// The recorders the program made with `record(caps)`, by `Recorder.id`.
     made: Vec<Rec>,
 }
 
@@ -387,6 +390,13 @@ struct Op<'a> {
 impl Recs {
     fn log(&mut self, o: &Op) {
         for rec in self.all() {
+            if rec
+                .caps
+                .as_ref()
+                .is_some_and(|cs| !cs.iter().any(|c| c == o.capability))
+            {
+                continue;
+            }
             rec.bound.note(&o.binding, o.seed);
             let index = rec.next.entry(o.task.clone()).or_default();
             let entry = Entry {
@@ -411,11 +421,28 @@ fn toolchain() -> String {
     )
 }
 
-/// `record()`: a fresh recorder, beside any that are on; its `Recorder.id`.
+/// `record(caps)`: a fresh recorder of the capabilities `caps` names, beside any that are on;
+/// its `Recorder.id`.
+///
+/// # Safety
+/// `caps` is a `List` of `Str` blocks.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rec_start() -> i64 {
+pub unsafe extern "C" fn yan_rt_rec_start(caps: *const List) -> i64 {
+    // SAFETY: the caller's contract.
+    let caps = unsafe { caps.as_ref() }
+        .map(|l| {
+            l.data
+                .iter()
+                // SAFETY: each word of `caps` is a live `Str` block.
+                .map(|w| unsafe { &*(*w as *const String) }.clone())
+                .collect()
+        })
+        .unwrap_or_else(|| unsupported("`record` of a value that is not a list of capabilities"));
     let made = &mut state().recs.made;
-    made.push(Rec::default());
+    made.push(Rec {
+        caps: Some(caps),
+        ..Rec::default()
+    });
     made.len() as i64 - 1
 }
 
@@ -1171,7 +1198,7 @@ mod tests {
     }
 
     /// Nested recorders each log every operation from their start (#2497): the run's recorder
-    /// keeps what came before a program's `record()`, and each program recorder indexes from 0.
+    /// keeps what came before a program's `record(caps)`, and each program recorder indexes from 0.
     #[test]
     fn malformed_outcome_releases_state_before_recording_shutdown() {
         const CHILD: &str = "YAN_TEST_REPLAY_SHUTDOWN_PATH";
@@ -1253,6 +1280,36 @@ mod tests {
         assert_eq!(indices, [("", 0), ("0", 0)]);
         assert_eq!(recs.made[1].bound.bindings(), ["rand=Seeded"]);
         assert_eq!(recs.made[1].bound.seeds(), [3]);
+    }
+
+    /// A recorder logs only the operations of the capabilities `record(caps)` names, and its
+    /// header names only their bindings; the run's recorder still logs every one (RFC 0176 D3).
+    #[test]
+    fn a_recorder_logs_only_the_capabilities_it_names() {
+        let mut recs = Recs {
+            run: Some(Rec::default()),
+            made: vec![Rec {
+                caps: Some(vec!["metrics".into()]),
+                ..Rec::default()
+            }],
+        };
+        recs.log(&draw(""));
+        recs.log(&Op {
+            capability: "metrics",
+            op: "counter",
+            binding: "metrics=DiscardMetrics".into(),
+            seed: None,
+            ..draw("")
+        });
+        let run = recs.run.as_ref().expect("the run's recorder");
+        assert_eq!((run.entries.len(), recs.made[0].entries.len()), (2, 1));
+        let rec = &recs.made[0];
+        assert_eq!(
+            (rec.entries[0].capability.as_str(), rec.entries[0].index),
+            ("metrics", 0)
+        );
+        assert_eq!(rec.bound.bindings(), ["metrics=DiscardMetrics"]);
+        assert!(rec.bound.seeds().is_empty());
     }
 
     #[test]

@@ -1,0 +1,22 @@
+-- spec: 17.3, 13.1
+-- rows: R1438
+-- note: a reified field name follows the 13.1 value-name rule; x-2 is no name, so E110 at the application
+-- expect: E110 at 19:1
+
+mirror(t: Type) -> Type =
+  match meta.info(t)
+    Record(info:) ->
+      let fields = info.fields.map(
+          f -> FieldInfo(name: f.name + "-2", ty: f.ty, vis: Pub(), annotations: []),
+      )
+      meta.record_type(
+          RecordInfo(name: "Mirror", params: [], fields: fields, annotations: [], layout: None),
+      )
+    _ -> t
+
+type Point = { x: int, y: float }
+
+type Twin = mirror(Point)
+
+main() uses io =
+  io.print("unreached")
