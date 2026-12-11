@@ -3055,6 +3055,15 @@ def f(v: StrView) -> StrView:
         .map(|d| d.code.as_str())
         .collect();
     assert_eq!(errs, ["E201"], "{d:?}");
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[(lambda x: x)::1]
+";
+    let d = lower(src).1;
+    assert!(
+        d.iter().any(|d| d.code == "E201" && d.span.col == 29),
+        "{d:?}"
+    );
 }
 
 #[test]

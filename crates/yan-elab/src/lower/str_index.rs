@@ -225,21 +225,24 @@ impl Lower<'_, '_, '_> {
         bounds: &[Option<Box<j::Expr>>; 3],
         at: Span,
     ) -> R<(Rhs, Ty)> {
+        // A view has no step (R1412), whatever its ends: that is said before any end is
+        // lowered, and the step never is.
+        if let Some(step) = &bounds[2] {
+            let msg = yan_diag::message("E201.slice_view_step", &[]);
+            self.err("E201", step.span, msg);
+            let ends = self.str_ends(&bounds[..2])?;
+            let exact = ends.iter().flatten().any(|(_, t, _)| *t == str_index());
+            if !exact && !self.cx.strict {
+                self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
+                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+            }
+            return Ok((Rhs::Atom(v), Ty::Err));
+        }
         let ends = self.str_ends(&bounds[..2])?;
         if self.optional_end(&ends) {
             return Ok((Rhs::Atom(v), Ty::Err));
         }
         let exact = ends.iter().flatten().any(|(_, t, _)| *t == str_index());
-        // A view has no step (R1412), whatever its ends; the step is not lowered.
-        if let Some(step) = &bounds[2] {
-            if !exact && !self.cx.strict {
-                self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
-                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-            }
-            let msg = yan_diag::message("E201.slice_view_step", &[]);
-            self.err("E201", step.span, msg);
-            return Ok((Rhs::Atom(v), Ty::Err));
-        }
         if exact {
             return self.exact_slice(v, true, ends, None, true, at);
         }
