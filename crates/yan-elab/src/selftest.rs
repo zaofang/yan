@@ -3824,6 +3824,10 @@ def f(s: str) -> bool:
 def g(s: str) -> bool:
     r = s.find(\"l\")
     return r >= 0 and clear_at(&r)
+
+def h(s: str) -> str:
+    r = s.find(\"l\")
+    return s[r if r >= 0 and clear_at(&r) else s.start()]
 ";
     let d = lower(src).1;
     let want = yan_diag::message(
@@ -3839,13 +3843,15 @@ def g(s: str) -> bool:
         .filter(|d| d.code == "E201")
         .map(|d| d.span.line)
         .collect();
-    assert_eq!(lines, [11, 14, 16, 20], "{d:?}");
+    assert_eq!(lines, [11, 14, 16, 20, 24], "{d:?}");
     assert!(d.iter().any(|d| d.message.contains(&want)), "{d:?}");
-    assert!(
-        d.iter()
-            .any(|d| d.span.line == 20 && d.message.contains(&sentinel)),
-        "{d:?}"
-    );
+    for line in [20, 24] {
+        assert!(
+            d.iter()
+                .any(|d| d.span.line == line && d.message.contains(&sentinel)),
+            "{d:?}"
+        );
+    }
 }
 
 #[test]
