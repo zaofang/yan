@@ -1,0 +1,39 @@
+# spec: 4.1
+# rows: R765
+# note: f(&xs[0])? and f(&p)? with p narrowed: the callee's last write reaches the place when its failure propagates
+# stdout:
+# 2
+# 2
+# 11
+# 11
+
+def bump(var x: int) -> int fail str:
+    x = x + 1
+    fail "no"
+
+def add(var x: int) -> int fail str:
+    x = x + 10
+    return x
+
+def first(var xs: list[int]) -> int fail str:
+    return bump(&xs[0])?
+
+def some(var p: int | None) -> int fail str:
+    if p is not None:
+        return bump(&p)?
+    return 0
+
+def both(var xs: list[int]) -> int fail str:
+    return add(&xs[0])?
+
+pub def main() uses io:
+    xs = [1]
+    _ = first(&xs) else 0
+    io.print(str(xs[0]))
+    p: int | None = 1
+    _ = some(&p) else 0
+    io.print(str(p else 0))
+    ys = [1]
+    n = both(&ys) else 0
+    io.print(str(n))
+    io.print(str(ys[0]))

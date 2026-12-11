@@ -2976,6 +2976,29 @@ def v(p: int | None, c: bool) -> int:
             if True:
                 return 1
     return p
+
+def x(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            if c:
+                p = None
+            else:
+                break
+            return 1
+    return p
+
+def y(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        par:
+            par:
+                p: int = 5
+        p = 6
+        _ = p
+    return p
 ";
     let d = lower(src).1;
     let e: Vec<_> = d

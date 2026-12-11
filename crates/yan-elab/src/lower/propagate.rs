@@ -108,6 +108,18 @@ impl Lower<'_, '_, '_> {
             }
         };
         let via = self.infer_skipping(true, |l| l.fail_conversion(&err_ty, at));
+        self.propagate_result(v, ok_ty, err_ty, via, at)
+    }
+
+    /// `v?` for the `Result` `v`: its `Ok` value, or its `Err` failed through `via`.
+    pub(super) fn propagate_result(
+        &mut self,
+        v: Atom,
+        ok_ty: Ty,
+        err_ty: Ty,
+        via: Option<Vec<String>>,
+        at: Span,
+    ) -> R<(Rhs, Ty)> {
         let (out, ty) = self.join(at, |l, k| {
             let ok = l.fresh("o");
             let ok_block = l.block_with(|l| {

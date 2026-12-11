@@ -722,12 +722,16 @@ fn written_in(
             pat.into_iter().for_each(|p| pat_binds(p, &mut arm));
             through |= written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut nested, &jps);
         }
+        // A jump out of `s` follows only the writes before `s`, and, out of a loop, those of
+        // the iterations that went back to its head.
+        let mut before = here.clone();
         if let Some(l) = label {
-            let back = nested.remove(&(l.clone(), false)).unwrap_or_default();
+            before.extend(nested.remove(&(l.clone(), false)).unwrap_or_default());
+            before.extend(body);
             let out = nested.remove(&(l.clone(), true));
             through = out.is_some();
             if let Some(out) = out {
-                here.extend(out.into_iter().chain(back).chain(body));
+                here.extend(out.into_iter().chain(before.iter().cloned()));
             }
         } else {
             here.extend(body);
@@ -735,7 +739,7 @@ fn written_in(
         for (k, ws) in nested {
             let to = jumps.entry(k).or_default();
             to.extend(ws);
-            to.extend(here.iter().cloned());
+            to.extend(before.iter().cloned());
         }
         par_exports(s, &mut shadow);
         if !through {
@@ -791,13 +795,15 @@ fn pat_binds(p: &y::Pat, out: &mut HashSet<String>) {
     }
 }
 
-/// A `par` keeps the bindings its branches make to the end of the enclosing block.
+/// A `par` keeps the bindings its branches make, a nested `par`'s included, to the end of the
+/// enclosing block.
 fn par_exports(s: &y::Stmt, shadow: &mut HashSet<String>) {
     if let StmtKind::Par { blocks, .. } = &s.kind {
         for s in blocks.iter().flat_map(|b| &b.stmts) {
             if let StmtKind::Let { pat, .. } = &s.kind {
                 pat_binds(pat, shadow);
             }
+            par_exports(s, shadow);
         }
     }
 }

@@ -630,6 +630,12 @@ impl Lower<'_, '_, '_> {
                         if via.is_none() && c.path.first().is_some_and(|m| m == "std") {
                             self.std_failure_injects(&e, at);
                         }
+                        // A lent temporary is stored back on the failing edge too (R765).
+                        if self.lends(&c) {
+                            let got = Ty::Result(Box::new(t.clone()), Box::new(e.clone()));
+                            let r = self.tmp(&got, Rhs::Try(c), at);
+                            return self.propagate_result(r, t, e, via, at);
+                        }
                         (
                             Rhs::Propagate {
                                 call: c,

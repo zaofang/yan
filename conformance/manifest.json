@@ -12677,6 +12677,21 @@
    "exit": 101
   },
   {
+   "path": "yag/run/failure/inout_lent_fail_propagates.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R765"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n2\n11\n11\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/main_fails.yag",
    "kind": "run",
    "milestone": "M1",
