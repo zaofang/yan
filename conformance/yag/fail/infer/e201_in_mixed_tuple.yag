@@ -1,0 +1,7 @@
+# spec: 14.1
+# rows: R1436
+# note: `in` on a tuple whose elements differ in type stays E201; only a tuple of one type is a list of its elements (#3202)
+# expect: E201 at 7:17
+
+def f(x: int) -> bool:
+    return x in (1, "a")

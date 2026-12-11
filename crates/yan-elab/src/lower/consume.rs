@@ -225,14 +225,17 @@ impl Lower<'_, '_, '_> {
         }
         if matches!(op, "in" | "not in") {
             let a_lit = matches!(a.kind, j::ExprKind::Lit(j::Lit::Str { .. }));
-            // A one-character literal on the left takes the element type, so the container goes first.
+            // A one-character literal on the left takes the element type, so the container goes
+            // first. A tuple of one type is the list of its elements (R1436).
             let (x, xt, c, ct) = if a_lit {
                 let (c, ct) = self.atom(b, None)?;
+                let (c, ct) = self.tuple_as_list(c, ct, at);
                 let (x, xt) = self.atom(a, view_or_in_elem(&ct).as_ref())?;
                 (x, xt, c, ct)
             } else {
                 let (x, xt) = self.atom(a, None)?;
                 let (c, ct) = self.atom(b, None)?;
+                let (c, ct) = self.tuple_as_list(c, ct, at);
                 (x, xt, c, ct)
             };
             // `x in m` of a `MutView` reads the `View` of its run, and a `StrView` on either

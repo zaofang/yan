@@ -553,6 +553,24 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
+                    // A tuple of one type indexed by anything but a literal `k >= 0` reads the
+                    // list of its elements (R1436); a literal index stays a field.
+                    None if tuple_seq::one_type(&t).is_some()
+                        && !matches!(&k.kind, j::ExprKind::Lit(j::Lit::Int(s)) if !s.starts_with('-')) =>
+                    {
+                        let tup = self.tmp(&t, Rhs::Proj(p), b.span);
+                        let (l, lt) = self.tuple_as_list(tup, t, b.span);
+                        let Atom::Name(root, root_span) = l else {
+                            unreachable!("a list is bound")
+                        };
+                        let lp = Place {
+                            root,
+                            root_span,
+                            projs: Vec::new(),
+                        };
+                        let (p, t) = self.index_place(e, b, k, (lp, lt))?;
+                        (Rhs::Proj(p), t)
+                    }
                     None if t == Ty::Str => {
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
                         return self.str_char(s, b, k, at);
