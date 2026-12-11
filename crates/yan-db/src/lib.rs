@@ -394,8 +394,21 @@ impl Database {
             let before = self.stamps(&w);
             let changed = self.built.get(&w).is_some_and(|was| *was != before);
             if refused || changed {
-                taken.extend(self.rebuild_workspace(&w, &served));
+                let took = self.rebuild_workspace(&w, &served);
                 self.built.insert(w, before);
+                // A workspace taken in hands its watched files to the one that took it, so a
+                // manifest of it that is absent now is found again when it returns.
+                for (t, outer) in &took {
+                    let files = self.built.get(t).cloned().unwrap_or_default();
+                    let into = self.built.entry(outer.clone()).or_default();
+                    for (f, stamp) in files {
+                        if !into.iter().any(|(g, _)| *g == f) {
+                            into.push((f, stamp));
+                        }
+                    }
+                    into.sort_by(|a, b| a.0.cmp(&b.0));
+                }
+                taken.extend(took.into_iter().map(|(t, _)| t));
             } else {
                 self.built.entry(w).or_insert(before);
             }
@@ -408,13 +421,14 @@ impl Database {
     /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
     /// from its root, which brings its members and what its lock pins, and then from each package
     /// known there that the root did not bring, so one the root no longer lists is found again as
-    /// nested where its directory still holds a `package.yag`. A refused package the builder no
+    /// nested where its directory still holds a `package.yag`, and from each watched directory
+    /// whose `package.yag` is back. A build that could find nothing new is skipped. A refused package the builder no
     /// longer finds is kept with those of its refusals the confined reader still makes: only a
     /// read the reader accepts ends a refusal (R1414). A workspace inside a root the build found,
     /// whose manifest has come back, is no longer a workspace of its own (#3433): it is taken in,
     /// its packages are found again the same way, from the outer root, and the workspaces taken in
-    /// are returned.
-    fn rebuild_workspace(&mut self, top: &Path, served: &Path) -> Vec<PathBuf> {
+    /// are returned, each with the workspace that took it.
+    fn rebuild_workspace(&mut self, top: &Path, served: &Path) -> Vec<(PathBuf, PathBuf)> {
         let old = PackageGraph::get(self).packages(self).clone();
         let (was, mut packages): (Vec<Package>, Vec<Package>) =
             old.into_iter().partition(|p| p.workspace == top);
@@ -425,10 +439,21 @@ impl Database {
         let mut taken: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut queue: Vec<Package> = was.clone();
         let mut next = 0;
+        // A package the workspace watches whose manifest has come back, such as one of a
+        // workspace taken in while the manifest was gone, is found again from its directory.
+        let watched: Vec<PathBuf> = self
+            .built
+            .get(top)
+            .into_iter()
+            .flatten()
+            .filter(|(f, _)| f.file_name().is_some_and(|n| n == "package.yag"))
+            .filter_map(|(f, _)| f.parent().map(Path::to_owned))
+            .collect();
+        let mut next_watched = 0;
         let mut found = graph::build(&top.join("package.yag"), Some(served));
         loop {
             for p in found {
-                if now.iter().any(|q| q.root == p.root) {
+                if now.iter().chain(&held).any(|q| q.root == p.root) {
                     continue;
                 }
                 if packages.iter().any(|q| q.root == p.root) {
@@ -449,13 +474,27 @@ impl Database {
                     }
                 }
             }
-            let Some(i) = (next..queue.len()).find(|&i| {
-                queue[i].role != Role::Locked && !now.iter().any(|q| q.root == queue[i].root)
-            }) else {
-                break;
+            let known = |d: &Path| now.iter().chain(&held).any(|p| p.root == d);
+            let from = match (next..queue.len()).find(|&i| {
+                queue[i].role != Role::Locked
+                    && !now.iter().any(|q| q.root == queue[i].root)
+                    && !found_already(top, &queue[i].root, known)
+            }) {
+                Some(i) => {
+                    next = i + 1;
+                    queue[i].root.clone()
+                }
+                None => {
+                    let Some(k) = (next_watched..watched.len())
+                        .find(|&k| !found_already(top, &watched[k], known))
+                    else {
+                        break;
+                    };
+                    next_watched = k + 1;
+                    watched[k].clone()
+                }
             };
-            next = i + 1;
-            found = graph::build(&queue[i].root.join("package.yag"), Some(served));
+            found = graph::build(&from.join("package.yag"), Some(served));
         }
         let taken_in = |w: &Path| taken.iter().find(|(t, _)| t == w).map(|(_, o)| o.clone());
         for p in held {
@@ -484,11 +523,10 @@ impl Database {
                 });
             }
         }
-        let taken: Vec<PathBuf> = taken.into_iter().map(|(t, _)| t).collect();
         if taken.is_empty() && now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
             return taken;
         }
-        packages.retain(|q| !taken.contains(&q.workspace));
+        packages.retain(|q| !taken.iter().any(|(t, _)| *t == q.workspace));
         let fresh = package_modules(&now)
             .into_iter()
             .filter(|f| !self.files.contains_key(f))
@@ -535,6 +573,21 @@ impl Database {
             None => std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display())),
         }
     }
+}
+
+/// Whether a build from `root` would find no package that is not `known` already. Past what the
+/// build from `top` found, it adds only the packages of the directories from `root` up to `top`
+/// (the nested packages), so it is needed only while one of them that is not known may hold a
+/// `package.yag`. An entry there of any kind, a link or one that cannot be read included, counts
+/// as one, as the builder would find it.
+fn found_already(top: &Path, root: &Path, known: impl Fn(&Path) -> bool) -> bool {
+    root.ancestors()
+        .take_while(|d| *d != top && d.starts_with(top))
+        .all(|d| {
+            known(d)
+                || std::fs::symlink_metadata(d.join("package.yag"))
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        })
 }
 
 /// Whether the confined reader beneath `served` still refuses `file`: a file that is gone, or that
@@ -1221,6 +1274,30 @@ mod tests {
 
     const SRC: &str =
         "def f(x: int) -> int:\n    return x + 1\n\n\ndef g() -> int:\n    return f(1)\n";
+
+    /// A package whose directories up to the workspace are all known, or hold no `package.yag`,
+    /// is not built from again; one with an unknown manifest, or a link, in between is.
+    #[cfg(unix)]
+    #[test]
+    fn a_member_is_built_from_only_while_a_manifest_above_it_is_unknown() {
+        let temp = tempfile::tempdir().unwrap();
+        let top = temp.path().join("w");
+        let member = top.join("a/m1");
+        std::fs::create_dir_all(&member).unwrap();
+        let known = [top.join("a"), member.clone()];
+        let is_known = |d: &Path| known.iter().any(|k| k == d);
+        assert!(found_already(&top, &member, is_known));
+        assert!(found_already(&top, &top, |_| false));
+        let deep = top.join("a/x/m2");
+        std::fs::create_dir_all(&deep).unwrap();
+        let with_deep = |d: &Path| d == deep || is_known(d);
+        assert!(found_already(&top, &deep, with_deep));
+        std::fs::write(top.join("a/x/package.yag"), "").unwrap();
+        assert!(!found_already(&top, &deep, with_deep));
+        std::fs::remove_file(top.join("a/x/package.yag")).unwrap();
+        std::os::unix::fs::symlink(temp.path().join("gone"), top.join("a/x/package.yag")).unwrap();
+        assert!(!found_already(&top, &deep, with_deep));
+    }
 
     #[cfg(unix)]
     #[test]
