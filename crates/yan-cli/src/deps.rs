@@ -387,11 +387,25 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         .first()
         .map(|n| (n.version.clone(), n.yan.clone().unwrap_or_default()));
     let cands = fits.into_iter().chain(above);
+    // An agent's add is refused before resolution fetches any archive into the store (R947); the
+    // final graph is checked again when the lock is prepared.
+    let previous = if caller == Caller::Agent {
+        lock::read_records(root)?
+    } else {
+        Vec::new()
+    };
     // Newest first; a version whose closure breaks a ceiling is skipped for the next older one (R1033).
     let mut refused: Option<Box<Diagnostic>> = None;
     for info in cands {
         if let Some(advisory) = &info.malicious {
             return Err(lock::malicious(&index, name, &info, advisory).into());
+        }
+        if caller == Caller::Agent && !agent_may_add(root, &previous, name, &info) {
+            return Err(fail(
+                "E004",
+                yan_diag::message("E004", &[("name", name), ("version", &info.version)]),
+            )
+            .into());
         }
         let req = format!("{name} {}", info.version);
         if m.requirements.iter().any(|r| {
@@ -435,6 +449,18 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         refused.get_or_insert(e);
     }
     Err(refused.map_or_else(|| Failure::Msg("no version fits".into()), Failure::from))
+}
+
+/// Whether an agent may add `name` at `info`'s version before anything is fetched: the lock
+/// already records its identity, or an approval bundle matches the index's record of it (R947).
+fn agent_may_add(root: &Path, previous: &[toml::Value], name: &str, info: &registry::Info) -> bool {
+    let key = identity(name, &info.version);
+    previous.iter().any(|p| {
+        p.get("name")
+            .and_then(toml::Value::as_str)
+            .zip(p.get("version").and_then(toml::Value::as_str))
+            .is_some_and(|(n, v)| identity(n, v) == key)
+    }) || !crate::vendor::approvals_of(root, name, info).is_empty()
 }
 
 /// `yan remove @org/name`: drop the requirement from `dependencies` and rewrite the lock.
@@ -1563,6 +1589,17 @@ digest = "sha256:abc"
         assert!(!dir.join("yan.lock").exists());
         add(&dir, "@a/b", now, Caller::Human).ok().unwrap();
         assert!(lock::is_locked(&dir, "@a/b"));
+    }
+
+    #[test]
+    fn an_agent_add_is_refused_before_any_archive_reaches_the_store() {
+        let dir = world("agent-store");
+        let Err(Failure::Diag(d)) = add(&dir, "@a/c", registry::now(), Caller::Agent) else {
+            panic!("expected a diagnostic");
+        };
+        assert_eq!(d.code, "E004");
+        assert!(!dir.join(".yan/store").exists());
+        assert!(!dir.join("yan.lock").exists());
     }
 
     #[test]
