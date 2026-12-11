@@ -1725,7 +1725,21 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let src = |y: &str| self.src_at(&srcs, &hidden, *at, y);
                 let new: BTreeSet<_> = match r {
                     Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) => {
-                        self.call_srcs(c).into_iter().flat_map(src).collect()
+                        // A call that returns a view from an argument holding none views that
+                        // argument's storage; one holding views passes them on.
+                        let views = self.ty.get(x).is_some_and(|t| holds_view(self.g, t));
+                        (self.call_srcs(c).into_iter())
+                            .flat_map(|y| {
+                                let storage =
+                                    views && !self.ty.get(y).is_some_and(|t| holds_view(self.g, t));
+                                src(y).into_iter().map(move |s| match s {
+                                    Src::Param(p) if storage && !self.is_fn_param(p) => {
+                                        Src::Viewed(p)
+                                    }
+                                    s => s,
+                                })
+                            })
+                            .collect()
                     }
                     Some(Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)) if !p.projs.is_empty() => {
                         Self::projected_input(&p.root, &p.projs, &[], &ctors)
@@ -1739,17 +1753,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                         .flat_map(|y| src(y))
                         .collect(),
                     _ => inputs.iter().flat_map(|y| src(y)).collect(),
-                };
-                // A view bound from a parameter views its storage, whatever carries it later.
-                let new: BTreeSet<_> = if self.ty.get(x).is_some_and(|t| holds_view(self.g, t)) {
-                    (new.into_iter())
-                        .map(|src| match src {
-                            Src::Param(p) if !self.is_fn_param(p) => Src::Viewed(p),
-                            other => other,
-                        })
-                        .collect()
-                } else {
-                    new
                 };
                 let old = srcs.get_mut(x).expect("all carriers initialized");
                 let n = old.len();
@@ -2571,6 +2574,18 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
         assert_eq!(codes(&viewed("")), [("E406".to_owned(), 9)]);
         let fine = viewed(" from xs");
         assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
+        // An owned member of an aggregate that also holds a view is not a borrow of storage:
+        // taking it back out and returning it needs no `from` naming it.
+        let pair = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> List[Fn(let i64) -> i64] from s {
+    let pair: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
+    match pair {
+        (out, t) => {
+            ret out
+        }
+    }
+}
+";
+        assert!(codes(pair).is_empty(), "{:?}", codes(pair));
     }
 
     #[test]
