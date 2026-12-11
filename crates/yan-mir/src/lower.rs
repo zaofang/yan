@@ -52,6 +52,7 @@ mod show;
 mod site;
 mod sorted;
 mod stmt;
+mod strindex;
 mod strview;
 mod switch;
 mod sync;

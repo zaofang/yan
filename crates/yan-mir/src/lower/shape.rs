@@ -537,6 +537,10 @@ impl Types<'_> {
                         return Ok(Shape::Guard(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("char", []) => return Ok(Shape::Char),
+                    // RFC 0175: a byte offset.
+                    ("StrIndex", []) if !self.declares(name) => {
+                        return Ok(Shape::Scalar(I64));
+                    }
                     ("StrView", []) if !self.declares(name) => return Ok(Shape::StrView),
                     ("Secret", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
                         return Ok(Shape::Rec(

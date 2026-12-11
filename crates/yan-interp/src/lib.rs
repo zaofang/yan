@@ -1786,6 +1786,14 @@ mod selftest {
         (status, String::from_utf8(out).unwrap())
     }
 
+    /// A `let` whose whole pattern is a unit variant's name binds a local, as the checker and
+    /// native code read it (#3239); the variant is the name's meaning again after the block.
+    #[test]
+    fn a_let_named_like_a_unit_variant_binds_a_local() {
+        let src = "\nsum S { A, B }\n\nfn tag(let s: S) -> i64 {\n    match s {\n        A => { ret 1 }\n        B => { ret 2 }\n    }\n}\n\nfn main() -> Unit {\n    let s: S = B\n    let before: i64 = tag(let A)\n    assert eq_i64(let before, let 1)\n    if true {\n        let A: S = s\n        let x: i64 = tag(let A)\n        assert eq_i64(let x, let 2)\n    }\n    let after: i64 = tag(let A)\n    assert eq_i64(let after, let 1)\n    ret ()\n}\n";
+        assert_eq!(run_src(src), (0, String::new()));
+    }
+
     /// `f32` is binary32 (#2892 item 2): a literal at a typed `let` rounds once from its decimal
     /// value, each operation rounds to binary32 (`0.1 + 0.2` is binary32 `0.3`, `16777217`
     /// rounds to `16777216`), `show` prints binary32's shortest digits, and an `f32` operation

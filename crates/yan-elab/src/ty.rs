@@ -66,7 +66,7 @@ pub enum Ty {
 }
 
 /// Each std.collections type, by its Yan Agent name; its Yan Core name is in the projection table.
-pub const COLLECTIONS: [&str; 42] = [
+pub const COLLECTIONS: [&str; 43] = [
     "deque",
     "iter",
     "heap",
@@ -109,6 +109,7 @@ pub const COLLECTIONS: [&str; 42] = [
     "Entity",
     "Group",
     "Locale",
+    "StrIndex",
 ];
 
 /// The union of `members` in canonical order without duplicates; one member is itself.
@@ -276,6 +277,8 @@ impl Ty {
             Ty::View(_) | Ty::MutView(_) | Ty::StrView => true,
             Ty::Tuple(ts) => ts.iter().all(Ty::is_copy),
             Ty::Coll("Quantity", ts) => ts[0].is_copy(),
+            // A byte offset (RFC 0175 D1).
+            Ty::Coll("StrIndex", _) => true,
             _ => false,
         }
     }
@@ -376,7 +379,7 @@ impl Ty {
     /// The std module that declares this type's methods (R475).
     pub fn module(&self) -> Option<&'static str> {
         match self {
-            Ty::Str | Ty::Char => Some("text"),
+            Ty::Str | Ty::Char | Ty::Coll("StrIndex", _) => Some("text"),
             Ty::List(_) => Some("list"),
             Ty::View(_) => Some("slices"),
             Ty::MutView(_) => Some("mut_slices"),
