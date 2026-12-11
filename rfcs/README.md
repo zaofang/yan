@@ -202,3 +202,4 @@ conformance case in the same PR set.
 | [0187](0187-one-elaboration-per-package.md) | One elaboration per package | accepted | none |
 | [0189](0189-iter-bound-and-used-as-a-list.md) | An iter bound to a name and used as a list is collected | draft | none |
 | [0190](0190-int-where-a-bigint-is-expected.md) | An int where a bigint is expected reads as bigint(x) in Yan Agent | draft | none |
+| [0191](0191-places-and-loans.md) | Places and loans | accepted | none (rows land with #3360, #3374, #3561, #3562) |
