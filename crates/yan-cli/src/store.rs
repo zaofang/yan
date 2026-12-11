@@ -17,7 +17,7 @@ pub(crate) const ARCHIVE_BYTES: u64 = 64 << 20;
 const MEMBER_BYTES: u64 = 64 << 20;
 const EXPANDED_BYTES: u64 = 256 << 20;
 
-/// The store directories in lookup order.
+/// The store directories in lookup order, each resolved once by [`resolved`].
 pub fn roots(root: &Path, configured: Option<&str>) -> Vec<PathBuf> {
     let user = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
@@ -30,7 +30,18 @@ pub fn roots(root: &Path, configured: Option<&str>) -> Vec<PathBuf> {
     ]
     .into_iter()
     .flatten()
+    .map(resolved)
     .collect()
+}
+
+/// A store root that is itself a symbolic link is followed once, here; every link below it is
+/// still refused by the store reader (R1436). A dangling root link is kept as written, so a
+/// lookup through it is E020 naming the link.
+fn resolved(path: PathBuf) -> PathBuf {
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(&path).unwrap_or(path),
+        _ => path,
+    }
 }
 
 /// The store directories of the workspace at `root` in lookup order, the configured `store`
@@ -66,14 +77,16 @@ pub fn find(
             Ok(bytes) => bytes,
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => {
+                let error = if std::fs::symlink_metadata(r).is_ok_and(|m| m.is_symlink()) {
+                    "the store is a symbolic link to a missing directory".to_owned()
+                } else {
+                    format!("{}: {e}", path.display())
+                };
                 return Err(fail(
                     "E020",
                     yan_diag::message(
                         "E020.store_io",
-                        &[
-                            ("store", &r.display().to_string()),
-                            ("error", &format!("{}: {e}", path.display())),
-                        ],
+                        &[("store", &r.display().to_string()), ("error", &error)],
                     ),
                 ));
             }
@@ -400,6 +413,31 @@ pub(crate) mod tests {
             .set_len(ARCHIVE_BYTES + 1)
             .unwrap();
         assert_eq!(find(&[store], &digest).unwrap_err().code, "E020");
+    }
+
+    /// A store root that is a symbolic link is followed; a dangling one is E020 naming the link
+    /// (R1436).
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_store_root_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = zip_of(&[("a", b"x")]);
+        let digest = put(&dir.path().join("elsewhere"), &bytes);
+        std::fs::create_dir(dir.path().join(".yan")).unwrap();
+        let link = dir.path().join(".yan/store");
+        std::os::unix::fs::symlink("../elsewhere", &link).unwrap();
+        let roots = roots(dir.path(), None);
+        let src = source(&roots, &digest).unwrap().unwrap();
+        assert_eq!(std::fs::read(src.join("a")).unwrap(), b"x");
+        std::fs::remove_dir_all(dir.path().join("elsewhere")).unwrap();
+        let err = find(&super::roots(dir.path(), None), &digest).unwrap_err();
+        assert_eq!(err.code, "E020");
+        assert!(
+            err.message.contains(&link.display().to_string()),
+            "{}",
+            err.message
+        );
+        assert!(err.message.contains("symbolic link"), "{}", err.message);
     }
 
     #[test]

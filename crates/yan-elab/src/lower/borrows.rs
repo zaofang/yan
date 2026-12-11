@@ -1595,8 +1595,6 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
-/// type `ty` is expected.
 /// Each parameter of `sig` with the argument a call passes it: `recv` at the first parameter,
 /// then the positional arguments in order and the named ones by name.
 fn call_pairs<'s, 'e>(
@@ -1631,10 +1629,8 @@ fn call_pairs<'s, 'e>(
     out
 }
 
-/// Whether type `t` holds a closure other than through a declared record or sum's field: the
-/// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
 /// Whether `e` calls anything, so lowering it can change what it borrows.
-fn has_call(e: &j::Expr) -> bool {
+pub(super) fn has_call(e: &j::Expr) -> bool {
     let mut found = false;
     walk(e, &mut |x| found |= matches!(x.kind, j::ExprKind::Call(..)));
     found
@@ -1659,6 +1655,8 @@ fn add_all(from: &mut Option<Vec<String>>, more: Option<Vec<String>>) {
     }
 }
 
+/// Whether type `t` holds a closure other than through a declared record or sum's field: the
+/// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
 fn bare_fn(t: &Ty) -> bool {
     match t {
         Ty::Fn(..) => true,
@@ -1700,6 +1698,8 @@ fn passes_into(h: &crate::views::Holders, sig: &Sig, p: &Ty, to: &Ty) -> bool {
             .any(|(n, _)| yields(p, n) && to.mentions(n))
 }
 
+/// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
+/// type `ty` is expected.
 fn held_at<'t>(f: &j::Expr, ty: &'t Ty) -> Option<&'t Ty> {
     let j::ExprKind::Name(n) = &f.kind else {
         return None;
