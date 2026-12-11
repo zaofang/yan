@@ -9,16 +9,18 @@ fn str_index() -> Ty {
 }
 
 impl Lower<'_, '_, '_> {
-    /// Whether the slice end `e` is typed as `int | None`, read without lowering it: the
-    /// literal, or an optional local that is not a `find` result.
-    fn may_be_none(&self, e: &j::Expr) -> bool {
+    /// Whether the slice end `e` is lowered against `int | None`, read without lowering it: any
+    /// end but a fallback whose value may be a `StrIndex`, so `s.find(x) else s.end()` keeps its
+    /// type while `opt() else None` and a generic call take theirs from the slice.
+    fn end_hint(e: &j::Expr) -> bool {
         match &e.kind {
-            j::ExprKind::Lit(j::Lit::None) => true,
-            j::ExprKind::Name(n) => self
-                .locals
-                .get(n)
-                .is_some_and(|l| matches!(l.ty, Ty::Option(_)) && !found(&l.ty)),
-            _ => false,
+            j::ExprKind::Fallback(_, fb) => match &**fb {
+                j::Fallback::Value(h) | j::Fallback::Bind(_, h) => {
+                    matches!(h.kind, j::ExprKind::Lit(j::Lit::None))
+                }
+                _ => false,
+            },
+            _ => true,
         }
     }
 
@@ -28,7 +30,7 @@ impl Lower<'_, '_, '_> {
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
             return self.str_end_cond(cond, then, els, e.span);
         }
-        let (a, t) = self.atom(e, self.may_be_none(e).then_some(&opt))?;
+        let (a, t) = self.atom(e, Self::end_hint(e).then_some(&opt))?;
         if t == str_index() {
             return Ok((a, t));
         }
@@ -55,6 +57,9 @@ impl Lower<'_, '_, '_> {
             let tb = l.block_with(|l| {
                 let (a, t) = l.str_end(then)?;
                 exact = t == str_index();
+                if !exact {
+                    l.expect(&t, &opt, then.span);
+                }
                 l.jump(k, a, then.span);
                 Ok(())
             })?;

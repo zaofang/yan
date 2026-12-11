@@ -50,6 +50,7 @@ mod loops;
 mod matching;
 mod method;
 mod narrow;
+mod probe;
 mod propagate;
 mod ptr;
 mod pyfid;
@@ -72,6 +73,7 @@ const MUTATING: [&str; 11] = [
     "update",
 ];
 
+#[derive(Clone)]
 struct Local {
     ty: Ty,
     /// The binding, among all the item makes: a narrowing holds for the binding it tested.
@@ -1764,26 +1766,6 @@ impl Lower<'_, '_, '_> {
         if matches!(ty, Ty::List(_) | Ty::Dict(..)) {
             self.open.remove(&name);
             self.hints.borrow_mut().insert(lit, ty);
-        }
-    }
-
-    /// The type `e` lowers to; its code, the join points it opens and any errors are discarded,
-    /// so lowering `e` again runs it once.
-    fn probe(&mut self, e: &j::Expr) -> Option<Ty> {
-        let (start, diags) = (self.out.len(), self.cx.diags.len());
-        let joins = self.joins.last().map_or(0, Vec::len);
-        let r = self.atom(e, None);
-        // A conditional opens a join point, which takes the code before it.
-        if let Some(js) = self.joins.last_mut()
-            && js.len() > joins
-        {
-            self.out = js.drain(joins..).next().expect("a new join point").before;
-        }
-        self.out.truncate(start);
-        self.cx.diags.truncate(diags);
-        match r {
-            Ok((_, Ty::Err)) | Err(_) => None,
-            Ok((_, t)) => Some(t),
         }
     }
 }
