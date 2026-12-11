@@ -1,6 +1,27 @@
 use super::*;
 
 impl Lower<'_, '_, '_> {
+    /// `e` with each index that calls anything lowered once, left to right, into a temporary,
+    /// so a target that is both read and written evaluates its indexes once (R457, #3489).
+    fn pinned_place(&mut self, e: &j::Expr) -> R<j::Expr> {
+        let kind = match &e.kind {
+            j::ExprKind::Index(b, k) => {
+                let b = self.pinned_place(b)?;
+                let k = if super::borrows::has_call(k) {
+                    self.reusable(k)?
+                } else {
+                    (**k).clone()
+                };
+                j::ExprKind::Index(Box::new(b), Box::new(k))
+            }
+            j::ExprKind::Attr(b, n, at) => {
+                j::ExprKind::Attr(Box::new(self.pinned_place(b)?), n.clone(), *at)
+            }
+            _ => return Ok(e.clone()),
+        };
+        Ok(j::Expr { kind, ..e.clone() })
+    }
+
     /// Lowers `s`; the views its expressions make are found before it lowers, against the
     /// borrows that stand before it, and checked after, beside what its calls report (E402).
     pub(super) fn stmt_inner(&mut self, s: &j::Stmt) -> R<()> {
@@ -180,6 +201,8 @@ impl Lower<'_, '_, '_> {
                 if !["+", "-", "*", "/", "//", "%"].contains(&op) {
                     return unsupported(yan_diag::message("E017.message_2", &[("op", op)]));
                 }
+                // The target is read and written, so its place is chosen once (R457, #3489).
+                let target = &self.pinned_place(target)?;
                 let bin = j::Expr {
                     kind: j::ExprKind::Binary(
                         op,
