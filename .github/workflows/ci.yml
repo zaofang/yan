@@ -21,6 +21,9 @@ concurrency:
 # Every job runs on GitHub-hosted runners: the repo is public, so fork PRs must never reach a machine we own
 # (#423, #461). Do not add a self-hosted label.
 jobs:
+  # Docs-only changes skip formal, rust and native on pull requests and in the merge queue (#3515). A skipped job
+  # still reports, and GitHub counts a skipped required check as passing. Push, schedule and dispatch run everything,
+  # and so does any run where `changes` itself fails.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -33,18 +36,32 @@ jobs:
           fetch-depth: 0
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        # A PR touching only spec/, rfcs/, docs/ or top-level Markdown skips the cargo jobs.
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          # A merge group's head holds the entries queued ahead of it, so base...head is the whole group.
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+        # Docs: docs/, rfcs/, spec prose and top-level Markdown, except the generated THIRD_PARTY.md. A doc that
+        # crates/ or formal/ name outside a comment (spec/25 through include_str!) is code.
         run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo code=true >> "$GITHUB_OUTPUT"
-          elif git diff --name-only --no-renames "$BASE...$HEAD" \
-              | grep -qvE '^(spec/|rfcs/|docs/|[^/]+\.md$)'; then
-            echo code=true >> "$GITHUB_OUTPUT"
-          else
-            echo code=false >> "$GITHUB_OUTPUT"
-          fi
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            merge_group) range="$MQ_BASE...$MQ_HEAD" ;;
+            *) echo code=true >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          files="$(git diff --name-only --no-renames "$range")"
+          code=false
+          while IFS= read -r f; do
+            if ! grep -qE '^(docs/|rfcs/|spec/[^/]+\.md$|[^/]+\.md$)' <<< "$f" || [ "$f" = THIRD_PARTY.md ]; then
+              code=true; break
+            fi
+            refs="$(git grep -nF -e "$f" -- crates formal || true)"
+            if [ -n "$refs" ] && grep -qvE '^[^:]+:[0-9]+:[[:space:]]*(//|--|#)' <<< "$refs"; then
+              echo "$f is read by code:"; echo "$refs"
+              code=true; break
+            fi
+          done <<< "$files"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
   guard:
     if: github.event_name == 'pull_request'
@@ -164,7 +181,7 @@ jobs:
   # The Lean model of the core (RFC 0022): it builds, and it agrees with the interpreter.
   formal:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -209,7 +226,7 @@ jobs:
   # and the nightly run the whole job; the steps marked `if: github.event_name != 'pull_request'` run there only.
   rust:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -310,7 +327,7 @@ jobs:
   # runs in the merge queue, on main and nightly.
   native:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
