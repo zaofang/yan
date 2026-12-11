@@ -203,8 +203,8 @@ impl Db {
         self.codes[c as usize]
             .names
             .iter()
-            .find(|(_, x)| *x == r)
-            .map(|(n, _)| n.as_str())
+            .find(|b| b.reg == r)
+            .map(|b| b.name.as_str())
             .filter(|n| !is_temp(n))
     }
 }

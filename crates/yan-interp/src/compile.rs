@@ -400,6 +400,17 @@ pub(crate) struct CloC {
     pub values: usize,
 }
 
+/// A name bound to a register from the op at `live.start` up to the one at `live.end`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Bound {
+    pub name: Name,
+    pub reg: Reg,
+    pub live: std::ops::Range<u32>,
+}
+
+/// The end of a binding still live where the code ends.
+pub(crate) const OPEN: u32 = u32::MAX;
+
 #[derive(Debug, Default)]
 pub(crate) struct Code {
     /// Its index in `Program::codes`, which names its edges for coverage (R303).
@@ -428,9 +439,11 @@ pub(crate) struct Code {
     pub contracts: Vec<ContractC>,
     /// The branch entry pcs and the join pc of each `par concurrent`.
     pub pars: Vec<(Vec<u32>, u32)>,
-    /// Each name the code binds and its register, in binding order; a name a `par` task
-    /// rebinds has one entry per register (the debugger's variables, R306).
-    pub names: Vec<(Name, Reg)>,
+    /// Each name the code binds, in binding order, with the register it reads over a range of
+    /// pcs: a `let` that rebinds a name, or a `par` task that rebinds it, adds an entry for the
+    /// new register, and the outer register gets one again where the block ends (the debugger's
+    /// variables, R306, R962).
+    pub names: Vec<Bound>,
     /// For each parameter, whether a `let` argument may be lent to it (`crate::lend::params`).
     pub lends: Vec<bool>,
 }
@@ -929,8 +942,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             // A repeated parameter name keeps its first slot.
             if !c.regs.contains_key(param_name(p)) {
                 c.bound.insert(param_name(p).clone());
-                c.regs.insert(param_name(p).clone(), r);
-                c.code.names.push((param_name(p).clone(), r));
+                c.rebind(param_name(p), Some(r));
             }
         }
         for t in hidden {
@@ -1127,8 +1139,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         // cleanup that follows the check.
         let out = self.temp();
         let name = "out".to_owned();
-        self.code.names.push((name.clone(), out));
-        let shadowed = self.regs.insert(name.clone(), out);
+        let shadowed = self.rebind(&name, Some(out));
         self.emit(Op::Move { dst: out, src: o });
         for (e, clause) in self.ensures.clone() {
             let t = self.temp();
@@ -1147,8 +1158,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.emit(Op::Check { src: t, info });
         }
         match shadowed {
-            Some(r) => self.regs.insert(name, r),
-            None => self.regs.remove(&name),
+            Some(r) => self.rebind(&name, Some(r)),
+            None => self.rebind(&name, None),
         };
     }
 
@@ -1188,9 +1199,35 @@ impl<'g, 'm> FnC<'g, 'm> {
             return *r;
         }
         let r = self.temp();
-        self.regs.insert(n.clone(), r);
-        self.code.names.push((n.clone(), r));
+        self.rebind(n, Some(r));
         r
+    }
+
+    /// Bind `n` to register `r`, or to no register (a unit variant again), from the next op on,
+    /// and end the range of the register it had, so the debugger reads at each op the register
+    /// that op reads (R962). Returns the register it had.
+    fn rebind(&mut self, n: &Name, r: Option<Reg>) -> Option<Reg> {
+        let at = self.code.ops.len() as u32;
+        if let Some(b) = self
+            .code
+            .names
+            .iter_mut()
+            .rev()
+            .find(|b| b.name == *n && b.live.end == OPEN)
+        {
+            b.live.end = at;
+        }
+        match r {
+            Some(r) => {
+                self.code.names.push(Bound {
+                    name: n.clone(),
+                    reg: r,
+                    live: at..OPEN,
+                });
+                self.regs.insert(n.clone(), r)
+            }
+            None => self.regs.remove(n),
+        }
     }
 
     fn temp(&mut self) -> Reg {
@@ -1440,10 +1477,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             return;
         }
         for (n, reg, ty) in shadows.into_iter().rev() {
-            match reg {
-                Some(r) => self.regs.insert(n.clone(), r),
-                None => self.regs.remove(&n),
-            };
+            self.rebind(&n, reg);
             if let Some(t) = ty {
                 self.tys.insert(n, t);
             }
@@ -1482,8 +1516,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                         _ => self.rhs(rhs, dst),
                     }
                     if let Some(r) = fresh {
-                        self.code.names.push((n.clone(), r));
-                        let reg = self.regs.insert(n.clone(), r);
+                        let reg = self.rebind(n, Some(r));
                         let ty = self.tys.get(n).cloned();
                         if let Some(scope) = self.shadows.last_mut() {
                             scope.push((n.clone(), reg, ty));
@@ -1854,8 +1887,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     .any(|(j, o)| j != k && o.contains(n));
                 if shared && let Some(old) = self.regs.get(n).copied() {
                     let fresh = self.temp();
-                    self.regs.insert(n.clone(), fresh);
-                    self.code.names.push((n.clone(), fresh));
+                    self.rebind(n, Some(fresh));
                     saved.push((n.clone(), old, Some(fresh)));
                 }
             }
@@ -1885,8 +1917,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             self.task_binds.pop();
             self.emit(Op::TaskEnd);
-            for (n, old, _) in saved {
-                self.regs.insert(n, old);
+            for (n, old, fresh) in saved {
+                match fresh {
+                    Some(_) => self.rebind(&n, Some(old)),
+                    None => self.regs.insert(n, old),
+                };
             }
         }
         let join = self.code.ops.len() as u32;
