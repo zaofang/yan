@@ -200,28 +200,12 @@ impl Lower<'_, '_, '_> {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
-                    let (pl, t) = self.place(e)?;
-                    self.expect(&t, &p.ty, sp);
-                    // The callee writes a whole `p.ty` back, so the place must hold one: a
-                    // later write keeps a binding's type (R214), and `Some` is not added to a
-                    // place (#3168).
-                    if matches!(p.ty, Ty::Option(_))
-                        && !matches!(t, Ty::Option(_) | Ty::Err | Ty::Never)
-                        && t.fits(&p.ty)
-                    {
-                        let (want, got) = (
-                            self.ty_text(&p.ty).to_string(),
-                            self.ty_text(&t).to_string(),
-                        );
-                        self.err(
-                            "E201",
-                            sp,
-                            yan_diag::message(
-                                "E201.inout_widens",
-                                &[("want", &want), ("got", &got)],
-                            ),
-                        );
+                    let (mut pl, mut t) = self.place(e)?;
+                    if let Some((root, wide)) = self.lend_optional(e, &pl, &t, &p.ty) {
+                        pl.root = root;
+                        t = wide;
                     }
+                    self.expect_lent(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     // E402: `&q` and `&q.a` overlap, since one place is a prefix of the other.
                     let fields: Vec<&str> = pl
