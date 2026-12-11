@@ -499,6 +499,9 @@ impl Lower<'_, '_, '_> {
         }
         let xs = xs.expect("one positional argument");
         let (a, t) = self.atom(xs, None)?;
+        if t == Ty::Err {
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        }
         let Atom::Name(v, _) = a else {
             return unsupported(yan_diag::message("E017.literal_2", &[("n", n)]));
         };
@@ -508,7 +511,6 @@ impl Lower<'_, '_, '_> {
             paren: false,
         };
         let it = match t {
-            Ty::Err => return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None)),
             Ty::Coll("iter", _) => recv,
             _ => ex(j::ExprKind::Call(
                 Box::new(ex(j::ExprKind::Attr(Box::new(recv), "iter".into(), at))),
