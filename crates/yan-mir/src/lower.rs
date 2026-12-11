@@ -238,6 +238,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
         todo: Vec::new(),
         thunks: HashMap::new(),
         walks: HashMap::new(),
+        chan_layouts: HashMap::new(),
         costing,
         consts,
         traits: yan_core::trait_call::Traits::of(m),
@@ -308,6 +309,7 @@ struct Mono<'m> {
     thunks: HashMap<(actor::Thunk, Shape), FuncId>,
     /// The walks made, by walk and type (`knot.rs`).
     walks: HashMap<(knot::Walk, Shape), FuncId>,
+    chan_layouts: HashMap<String, usize>,
     /// Some function has a `cost` bound, so every function counts steps and allocations.
     costing: bool,
     consts: Vec<&'m y::Const>,

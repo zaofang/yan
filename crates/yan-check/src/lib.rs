@@ -3480,4 +3480,63 @@ fn caller(cap io: Rand) -> Unit {
         let src = "fn f(let d: Str, let n: i64) -> i64 {\n    let p: Tuple(Str, i64) = (d, n)\n    let q: Tuple(Str, i64) = (d, n)\n    ret n\n}\n";
         assert_eq!(codes(src), []);
     }
+
+    #[test]
+    fn a_returned_iterator_names_the_views_it_holds() {
+        // `filter` keeps its iterator and its closure (R1335), and both hold `xs`.
+        let src = "fn f(let xs: View[i64]) -> Iter[i64]FROM {
+            let it: Iter[i64] = std.slices.iter[i64](let xs)
+            let p: Fn(let i64) -> bool = fn [let xs](let i: i64) -> bool {
+                let a: i64 = xs[0]
+                let b: bool = lt_i64(let a, let i)
+                ret b
+            }
+            let out: Iter[i64] = std.iter.ops.filter[i64](sink it, let p)
+            ret out
+        }";
+        let got = codes(&src.replace("FROM", ""));
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 10)]
+        );
+        assert_eq!(codes(&src.replace("FROM", " from xs")), []);
+    }
+
+    #[test]
+    fn a_lazy_iterator_keeps_the_views_its_closure_captured() {
+        let src = "fn f(let ys: List[i64]) -> i64 {
+            var xs: List[i64] = std.list.new[i64]()
+            std.list.append[i64](inout xs, sink 1)
+            let v: View[i64] = std.list.view[i64](let xs)
+            let it: Iter[i64] = std.list.iter[i64](let ys)
+            let p: Fn(let i64) -> bool = fn [let v](let i: i64) -> bool {
+                let a: i64 = v[0]
+                let b: bool = lt_i64(let a, let i)
+                ret b
+            }
+            let kept: Iter[i64] = std.iter.ops.filter[i64](sink it, let p)
+            std.list.append[i64](inout xs, sink 2)
+            let n: i64 = std.iter.ops.count[i64](let kept)
+            ret n
+        }";
+        let got = codes(src);
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E402", 13)]
+        );
+    }
+
+    #[test]
+    fn reinitializing_a_consumed_iterator_frees_nothing_its_adapter_holds() {
+        let src = "fn f(let xs: View[i64]) -> i64 {
+            var it: Iter[i64] = std.slices.iter[i64](let xs)
+            let next: Iter[i64] = std.iter.ops.take[i64](sink it, sink 1)
+            it = std.slices.iter[i64](let xs)
+            let a: i64 = std.iter.ops.count[i64](let next)
+            let b: i64 = std.iter.ops.count[i64](let it)
+            let c: i64 = add_checked_i64(let a, let b)
+            ret c
+        }";
+        assert_eq!(codes(src), []);
+    }
 }

@@ -116,14 +116,10 @@ pub(crate) struct Ceiling {
     net: bool,
 }
 
+// A boolean ceiling cannot express net.only grants. Request a restricted
+// network ceiling so the sandbox refuses rather than granting all network access.
 fn net(h: &Value) -> bool {
-    match h {
-        Value::Cap(n) => n == "net",
-        Value::Data { name, fields } if name == "OnlyNet" => {
-            fields.first().is_some_and(|(_, h)| net(h))
-        }
-        _ => false,
-    }
+    matches!(h, Value::Cap(n) if n == "net")
 }
 
 fn filesystem<'a>(handles: impl Iterator<Item = &'a Value>) -> Grants {

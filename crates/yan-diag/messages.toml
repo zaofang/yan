@@ -766,6 +766,7 @@
 "E414.stored_parameter_through_parameter" = "this value borrows from the parameter `{q}` and is stored where the caller reads it through `{p}`, which the caller cannot see; return it `from {q}` instead"
 "E414.stored_through_parameter" = "this value borrows from the local `{root}`, which ends with the function, and is stored where the caller reads it through `{p}`"
 "E414.closure_unnamed_source" = "the returned closure borrows `{n}`; name it in the function's `from` clause"
+"E414.iter_unnamed_source" = "the returned iterator borrows `{n}`; name it in the function's `from` clause"
 "E414.returns_unnamed_source" = "the returned view `{v}` borrows `{n}`, which the `from` clause does not name"
 "E414.view_without_from" = "`{f}` returns a view, so it needs a `from` clause naming the parameters the view borrows"
 "E415.closure_captures_value" = "this closure captures a value that is not Send, so it cannot cross to another task"
