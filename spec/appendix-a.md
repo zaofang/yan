@@ -750,6 +750,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1427 | `char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168) | 17.3 |
 | R1431 | W806 on an `if` branch is dropped when, with the condition replaced by `False`, the function's `ex` lines hold or stop at a safety check of the body (panic kinds `overflow`, `div_zero`, `bounds`, `shape`, `value`, `conversion`, `contract`): a validity guard; a body `assert` does not count (RFC 0178 D1, #3204) | 21.1 |
 | R1432 | an `ex` line that does not hold with the branch in place is no evidence for W806 on that branch: the warning is confirmed only by an example that holds with the branch and fails without it (RFC 0178 D2, #3204) | 21.1 |
+| R1433 | a container passed `inout`, or the list under a `MutView` parameter, escapes the call: a value stored there that borrows a local or another parameter is E414 (the caller cannot see the link; return views of a parameter `from` it); a channel's payload is checked as sent, E415 (RFC 0179 D1, #3163) | 4.5 |
 | R1434 | I108: the I103 check (R1117) keeps one entry set per reachable block over only the locals that some reachable block reads before writing and that do not count as written from the entry; it charges reachable blocks times that domain against a fixed, overflow-checked budget of 2^26 before allocating the sets, and a function over the budget is reported with I108 and not checked for I103 (RFC 0176 D5, #3284) | 22.4, 25.12 |
 
 <!-- /rows -->

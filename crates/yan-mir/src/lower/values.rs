@@ -1,4 +1,5 @@
 use super::actor::Thunk;
+use super::view::U8;
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
@@ -78,11 +79,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                     if matches!(shape, Shape::Bytes | Shape::ByteArray) {
                         let b = self.read(&at, &shape).remove(0);
                         let i = self.scalar1(i)?;
-                        at = At::Mem(self.rt(RtFn::BytesIndex, Ty::Ptr, vec![b, i]), 0);
-                        shape = Shape::Scalar(Ty::Int(IntTy {
-                            bits: 8,
-                            signed: false,
-                        }));
+                        at = self.byte_at(b, i);
+                        shape = Shape::Scalar(U8);
                         continue;
                     }
                     // A sorted set is its one list of items.

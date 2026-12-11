@@ -508,6 +508,31 @@ impl Lower<'_, '_, '_> {
                     &[("p", n), ("root", &root)],
                 ),
             );
+            return;
+        }
+        // Another parameter's source is the caller's, and the caller cannot see that `n` now
+        // keeps it borrowed (#3163). Only a place that can hold a view keeps one, and a
+        // channel's payload is checked as one that is sent (E415).
+        let holds = self.sig.params.iter().any(|p| {
+            p.name == n
+                && match &p.ty {
+                    Ty::MutView(t) => self.g.views.holds_ty(t),
+                    Ty::Coll("Sender", _) => false,
+                    t => self.g.views.holds_ty(t),
+                }
+        });
+        let param = from
+            .iter()
+            .find(|s| holds && *s != n && self.sig.params.iter().any(|q| q.name == **s));
+        if let Some(q) = param {
+            self.err(
+                "E414",
+                at,
+                yan_diag::message(
+                    "E414.stored_parameter_through_parameter",
+                    &[("p", n), ("q", q)],
+                ),
+            );
         }
     }
 
