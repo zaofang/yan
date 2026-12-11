@@ -1443,15 +1443,8 @@ pub(in crate::lower) fn inout_captures(
     out: &mut HashSet<String>,
 ) {
     for s in stmts {
-        let mut blocks = crate::lower::sub_blocks(s);
         for e in crate::lower::stmt_exprs(s) {
             walk(e, &mut |x| {
-                // `walk` leaves a block-form fallback's statements to the caller.
-                if let j::ExprKind::Fallback(_, fb) = &x.kind
-                    && let j::Fallback::Block(_, b) = &**fb
-                {
-                    blocks.push(b);
-                }
                 if let j::ExprKind::Lambda(ps, body) = &x.kind {
                     walk(body, &mut |y| {
                         if let j::ExprKind::Name(n) = &y.kind
@@ -1464,7 +1457,7 @@ pub(in crate::lower) fn inout_captures(
                 }
             });
         }
-        for b in blocks {
+        for b in crate::lower::sub_blocks(s) {
             inout_captures(b, inout, out);
         }
     }
