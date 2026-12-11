@@ -3,6 +3,8 @@
 //! [`place`] moves each one, once the item is built, to the first node in walk order with that
 //! span and kind. The span is only this join key inside one elaboration; it is never stored.
 
+use std::collections::{HashMap, HashSet};
+
 use yan_core::ast::{Arg, Atom, Ctor, Item, ItemKind};
 use yan_core::path::{Node, walk};
 use yan_diag::Span;
@@ -42,115 +44,164 @@ pub struct Pending {
     pub mark: Mark,
 }
 
-/// The pending marks of `item`'s elaboration written into `table` under `key`. Returns the
-/// marks no node claimed.
-pub fn place(
-    key: &str,
-    item: &Item,
-    pending: &[Pending],
-    lits: &[(Span, String)],
-    origins: &[(Span, Inserted)],
-    table: &mut TriviaTable,
-) -> Vec<Pending> {
-    let mut claimed = vec![false; pending.len()];
-    let mut lit_claimed = vec![false; lits.len()];
-    let mut origin_claimed = vec![false; origins.len()];
-    let mut call = None;
-    let mut callee = String::new();
-    let mut assign = false;
-    // The span and path of the `match` statement whose patterns the walk is in.
-    let mut matched: Option<(Span, usize)> = None;
-    walk(item, &mut |path, node| {
-        let mut cands = Vec::new();
-        match node {
-            Node::Stmt(s) if matches!(s.kind, yan_core::ast::StmtKind::Assert(_)) => {
-                cands.push((Kind::Assert, s.span))
-            }
-            Node::Stmt(s) => {
-                assign = matches!(s.kind, yan_core::ast::StmtKind::Assign { .. });
-                if matches!(s.kind, yan_core::ast::StmtKind::Match { .. }) {
-                    matched = Some((s.span, path.len()));
+/// The pending marks, literals and origins of one elaboration, each found by its span. A node looks
+/// up only the entries that share its span, so placing a module's marks is linear in its size, not
+/// in its size times its marks (#2422).
+pub struct Placer<'a> {
+    pending: &'a [Pending],
+    lits: &'a [(Span, String)],
+    origins: &'a [(Span, Inserted)],
+    marks_at: HashMap<Span, Vec<usize>>,
+    lits_at: HashMap<Span, Vec<usize>>,
+    origins_at: HashMap<Span, Vec<usize>>,
+}
+
+/// The indexes of `spans` by span, each list in index order.
+fn by_span(spans: impl Iterator<Item = Span>) -> HashMap<Span, Vec<usize>> {
+    let mut at: HashMap<Span, Vec<usize>> = HashMap::new();
+    for (i, s) in spans.enumerate() {
+        at.entry(s).or_default().push(i);
+    }
+    at
+}
+
+impl<'a> Placer<'a> {
+    pub fn new(
+        pending: &'a [Pending],
+        lits: &'a [(Span, String)],
+        origins: &'a [(Span, Inserted)],
+    ) -> Self {
+        Placer {
+            pending,
+            lits,
+            origins,
+            marks_at: by_span(pending.iter().map(|p| p.span)),
+            lits_at: by_span(lits.iter().map(|l| l.0)),
+            origins_at: by_span(origins.iter().map(|o| o.0)),
+        }
+    }
+
+    /// Write the pending marks of `item`'s elaboration into `table` under `key`. `copied` holds
+    /// the spans of the copies `copy_out` inserted into `item`, origins after the module's own.
+    pub fn place(&self, key: &str, item: &Item, copied: &[Span], table: &mut TriviaTable) {
+        let Placer {
+            pending,
+            lits,
+            origins,
+            ..
+        } = *self;
+        let none = Vec::new();
+        let marks_at = |s: &Span| self.marks_at.get(s).unwrap_or(&none);
+        let lits_at = |s: &Span| self.lits_at.get(s).unwrap_or(&none);
+        let origins_at = |s: &Span| self.origins_at.get(s).unwrap_or(&none);
+        let mut claimed: HashSet<usize> = HashSet::new();
+        let mut lit_claimed: HashSet<usize> = HashSet::new();
+        let mut origin_claimed: HashSet<usize> = HashSet::new();
+        let mut copy_claimed = vec![false; copied.len()];
+        let mut call = None;
+        let mut callee = String::new();
+        let mut assign = false;
+        // The span and path of the `match` statement whose patterns the walk is in.
+        let mut matched: Option<(Span, usize)> = None;
+        walk(item, &mut |path, node| {
+            let mut cands = Vec::new();
+            match node {
+                Node::Stmt(s) if matches!(s.kind, yan_core::ast::StmtKind::Assert(_)) => {
+                    cands.push((Kind::Assert, s.span))
                 }
-                // A copy `copy_out` inserted joins the statement whose right side it is.
-                if let yan_core::ast::StmtKind::Let { rhs, .. }
-                | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
-                    && matches!(rhs, yan_core::ast::Rhs::Copy(_))
-                    && let Some(i) = (0..origins.len())
-                        .find(|&i| !origin_claimed[i] && origins[i] == (s.span, Inserted::Copy))
-                {
-                    origin_claimed[i] = true;
-                    table.add(key, path.to_vec(), Trivia::Origin(Inserted::Copy));
+                Node::Stmt(s) => {
+                    assign = matches!(s.kind, yan_core::ast::StmtKind::Assign { .. });
+                    if matches!(s.kind, yan_core::ast::StmtKind::Match { .. }) {
+                        matched = Some((s.span, path.len()));
+                    }
+                    // A copy `copy_out` inserted joins the statement whose right side it is.
+                    if let yan_core::ast::StmtKind::Let { rhs, .. }
+                    | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
+                        && matches!(rhs, yan_core::ast::Rhs::Copy(_))
+                    {
+                        let own = origins_at(&s.span).iter().copied().find(|&i| {
+                            !origin_claimed.contains(&i) && origins[i].1 == Inserted::Copy
+                        });
+                        let found = match own {
+                            Some(i) => origin_claimed.insert(i),
+                            None => (0..copied.len())
+                                .find(|&j| !copy_claimed[j] && copied[j] == s.span)
+                                .map(|j| copy_claimed[j] = true)
+                                .is_some(),
+                        };
+                        if found {
+                            table.add(key, path.to_vec(), Trivia::Origin(Inserted::Copy));
+                        }
+                    }
+                    cands.push((Kind::Stmt, s.span))
                 }
-                cands.push((Kind::Stmt, s.span))
-            }
-            // A method's parameter, at `[3, f, 0, k]`, is joined by the method's name.
-            Node::Param(_) => cands.push(match (&item.kind, path) {
-                (ItemKind::Impl(yan_core::ast::Impl { fns, .. }), [3, f, 0, k])
-                | (ItemKind::Trait(yan_core::ast::Trait { sigs: fns, .. }), [3, f, 0, k]) => {
-                    (Kind::Param(*k as usize), fns[*f as usize].name_span)
+                // A method's parameter, at `[3, f, 0, k]`, is joined by the method's name.
+                Node::Param(_) => cands.push(match (&item.kind, path) {
+                    (ItemKind::Impl(yan_core::ast::Impl { fns, .. }), [3, f, 0, k])
+                    | (ItemKind::Trait(yan_core::ast::Trait { sigs: fns, .. }), [3, f, 0, k]) => {
+                        (Kind::Param(*k as usize), fns[*f as usize].name_span)
+                    }
+                    _ => (Kind::Param(path[1] as usize), item.span),
+                }),
+                Node::Field(Ctor::Named { fields, .. }, k) => {
+                    let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = &fields[k].1;
+                    cands.push((Kind::Field(k), *sp));
+                    cands.push((Kind::Value, *sp));
+                    if matches!(fields[k].1, Atom::Name(..)) {
+                        cands.push((Kind::Out, *sp));
+                    }
                 }
-                _ => (Kind::Param(path[1] as usize), item.span),
-            }),
-            Node::Field(Ctor::Named { fields, .. }, k) => {
-                let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = &fields[k].1;
-                cands.push((Kind::Field(k), *sp));
-                cands.push((Kind::Value, *sp));
-                if matches!(fields[k].1, Atom::Name(..)) {
-                    cands.push((Kind::Out, *sp));
+                Node::Literal(_, span) => {
+                    if let Some(&i) = lits_at(&span).iter().find(|i| !lit_claimed.contains(*i)) {
+                        lit_claimed.insert(i);
+                        table.add(key, path.to_vec(), Trivia::Literal(lits[i].1.clone()));
+                    }
+                    cands.push((Kind::Lit, span));
                 }
-            }
-            Node::Literal(_, span) => {
-                if let Some(i) = (0..lits.len()).find(|&i| !lit_claimed[i] && lits[i].0 == span) {
-                    lit_claimed[i] = true;
-                    table.add(key, path.to_vec(), Trivia::Literal(lits[i].1.clone()));
+                Node::Field(..) => return,
+                // A match's patterns are walked right after the statement, before its arms.
+                Node::Pat(_) => match matched {
+                    Some((span, depth)) if path.len() > depth => {
+                        cands.push((Kind::Pat(path[depth..].to_vec()), span))
+                    }
+                    _ => return,
+                },
+                Node::Item(i) => cands.push((Kind::Item, i.span)),
+                Node::Call(c) => {
+                    call = Some(c.span);
+                    callee = c.path.join(".");
+                    // A conversion joins only a conversion call: the call that computes its operand
+                    // can share its span, as `count(b)` does in `io.print(count(b))`.
+                    if let Some(&i) = origins_at(&c.span).iter().find(|&&i| {
+                        !origin_claimed.contains(&i)
+                            && origins[i].1 != Inserted::Copy
+                            && (origins[i].1 != Inserted::Conversion || is_conversion(&c.path))
+                    }) {
+                        origin_claimed.insert(i);
+                        table.add(key, path.to_vec(), Trivia::Origin(origins[i].1));
+                    }
+                    cands.push((Kind::Call, c.span))
                 }
-                cands.push((Kind::Lit, span));
-            }
-            Node::Field(..) => return,
-            // A match's patterns are walked right after the statement, before its arms.
-            Node::Pat(_) => match matched {
-                Some((span, depth)) if path.len() > depth => {
-                    cands.push((Kind::Pat(path[depth..].to_vec()), span))
+                Node::Arg(a) => {
+                    let (Arg::Value(_, _, s) | Arg::Cap(_, s)) = a;
+                    cands.push((Kind::Arg, *s));
+                    if let Arg::Value(_, x, _) = a {
+                        cands.push((Kind::Value, x.span()));
+                    }
+                    if let Arg::Value(_, Atom::Name(_, sp), _) = a {
+                        cands.push((Kind::Out, *sp));
+                    }
                 }
                 _ => return,
-            },
-            Node::Item(i) => cands.push((Kind::Item, i.span)),
-            Node::Call(c) => {
-                call = Some(c.span);
-                callee = c.path.join(".");
-                // A conversion joins only a conversion call: the call that computes its operand
-                // can share its span, as `count(b)` does in `io.print(count(b))`.
-                if let Some(i) = (0..origins.len()).find(|&i| {
-                    !origin_claimed[i]
-                        && origins[i].0 == c.span
-                        && origins[i].1 != Inserted::Copy
-                        && (origins[i].1 != Inserted::Conversion || is_conversion(&c.path))
-                }) {
-                    origin_claimed[i] = true;
-                    table.add(key, path.to_vec(), Trivia::Origin(origins[i].1));
-                }
-                cands.push((Kind::Call, c.span))
-            }
-            Node::Arg(a) => {
-                let (Arg::Value(_, _, s) | Arg::Cap(_, s)) = a;
-                cands.push((Kind::Arg, *s));
-                if let Arg::Value(_, x, _) = a {
-                    cands.push((Kind::Value, x.span()));
-                }
-                if let Arg::Value(_, Atom::Name(_, sp), _) = a {
-                    cands.push((Kind::Out, *sp));
-                }
-            }
-            _ => return,
-        };
-        // A call lowered twice leaves two nodes with one span and the same marks: each node
-        // takes one copy of a mark, so the later copy reaches the later node.
-        let mut here: Vec<&Mark> = Vec::new();
-        for (kind, span) in cands {
-            for (i, p) in pending.iter().enumerate() {
-                if !claimed[i]
+            };
+            // A call lowered twice leaves two nodes with one span and the same marks: each node
+            // takes one copy of a mark, so the later copy reaches the later node.
+            let mut here: Vec<&Mark> = Vec::new();
+            for (kind, span) in cands {
+                for &i in marks_at(&span) {
+                    let p = &pending[i];
+                    if !claimed.contains(&i)
                     && p.kind == kind
-                    && p.span == span
                     && (kind != Kind::Arg || p.call == call)
                     && !here.contains(&&p.mark)
                     && (!matches!(p.mark, Mark::Operator | Mark::Prelude)
@@ -188,20 +239,15 @@ pub fn place(
                         || matches!(p.mark, Mark::FlagsKeyword | Mark::FlagsPositional))
                         || kind != Kind::Call
                         || (callee.starts_with("std.regex.") && callee != "std.regex.compile"))
-                {
-                    claimed[i] = true;
-                    here.push(&p.mark);
-                    table.add(key, path.to_vec(), Trivia::Mark(p.mark.clone()));
+                    {
+                        claimed.insert(i);
+                        here.push(&p.mark);
+                        table.add(key, path.to_vec(), Trivia::Mark(p.mark.clone()));
+                    }
                 }
             }
-        }
-    });
-    pending
-        .iter()
-        .zip(claimed)
-        .filter(|(_, c)| !c)
-        .map(|(p, _)| p.clone())
-        .collect()
+        });
+    }
 }
 
 /// A callee that elaboration inserts as a conversion: `float(n)` and `bigint(n)` of an `int`, the
@@ -260,15 +306,14 @@ mod selftest {
             },
         ];
         let mut t = TriviaTable::default();
-        let left = place("h", item, &pending, &[], &[], &mut t);
+        Placer::new(&pending, &[], &[]).place("h", item, &[], &mut t);
         let at = t.at("h", &[2, 0, 0]);
         // Both call marks share a span and kind, so both land on the first such node.
         assert_eq!(at.len(), 2);
-        assert!(left.len() <= 1);
     }
 
     #[test]
-    fn unclaimed_marks_are_returned() {
+    fn a_mark_no_node_claims_is_not_written() {
         let m = yan_core::parse("m.yir", SRC).0.expect("parses");
         let pending = [Pending {
             span: Span::default(),
@@ -277,7 +322,7 @@ mod selftest {
             mark: Mark::Keyword,
         }];
         let mut t = TriviaTable::default();
-        assert_eq!(place("h", &m.items[0], &pending, &[], &[], &mut t).len(), 1);
+        Placer::new(&pending, &[], &[]).place("h", &m.items[0], &[], &mut t);
         assert_eq!(t.entries().count(), 0);
     }
 }
