@@ -180,16 +180,14 @@ impl Lower<'_, '_, '_> {
             // `f(x)?`, `f(x) else return None` and `a if c else b` (#2524).
             j::ExprKind::Try(x) => return self.sources(x),
             j::ExprKind::Fallback(x, fb) => {
-                let mut out = self.sources(x).unwrap_or_default();
+                let mut arms = vec![self.arm_sources(x)];
                 if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
-                    out.extend(self.sources(v).unwrap_or_default());
+                    arms.push(self.arm_sources(v));
                 }
-                out
+                self.join_arms(arms, e.span)
             }
             j::ExprKind::Cond { then, els, .. } => {
-                let mut out = self.sources(then).unwrap_or_default();
-                out.extend(self.sources(els).unwrap_or_default());
-                out
+                self.join_arms(vec![self.arm_sources(then), self.arm_sources(els)], e.span)
             }
             // A slice is a view of its base place, so it borrows what the place does (#2524).
             j::ExprKind::Slice(b, ..) => self.lent_by(b),
@@ -411,9 +409,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             (j::ExprKind::Cond { then, els, .. }, _) => {
-                let mut out = self.lent_at(then, ty);
-                out.extend(self.lent_at(els, ty));
-                out
+                self.join_arms(vec![self.lent_at(then, ty), self.lent_at(els, ty)], e.span)
             }
             (j::ExprKind::Lit(j::Lit::None), _) => Vec::new(),
             (_, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => self.viewed(e),
@@ -527,6 +523,56 @@ impl Lower<'_, '_, '_> {
             self.leaves_through(&n, &from, at);
             self.holds_sources(&n, from);
         }
+    }
+
+    /// What one arm of a conditional value borrows: its sources, or a parameter it names, which
+    /// is a place of its own and so reaches outside any part made from it.
+    fn arm_sources(&self, x: &j::Expr) -> Vec<String> {
+        self.sources(x)
+            .or_else(|| match &x.kind {
+                j::ExprKind::Name(y) if self.sig.params.iter().any(|q| q.name == *y) => {
+                    Some(vec![y.clone()])
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// The sources of a value that is one of `arms`. An arm that borrows without the part marks
+    /// of another (`a if f else m`, `a` a part of `m`) may reach outside that part, so the union
+    /// gets a mark of its own, which makes it reach more than one part and prove nothing apart
+    /// (`part_lent`, `within_one_part`); an arm that borrows nothing changes nothing, and arms that borrow alike borrow it once
+    /// (#3408).
+    fn join_arms(&self, arms: Vec<Vec<String>>, at: Span) -> Vec<String> {
+        let marks = |a: &[String]| -> Vec<String> {
+            let mut m: Vec<String> = a
+                .iter()
+                .flat_map(|s| self.chain(s))
+                .filter(|s| is_part_mark(s))
+                .collect();
+            m.sort();
+            m.dedup();
+            m
+        };
+        let marked: Vec<Vec<String>> = arms.iter().map(|a| marks(a)).collect();
+        let differ = marked.iter().any(|m| !m.is_empty())
+            && arms.iter().zip(&marked).any(|(a, m)| {
+                !a.is_empty()
+                    && arms
+                        .iter()
+                        .zip(&marked)
+                        .any(|(b, n)| !b.is_empty() && m != n)
+            });
+        let mut out: Vec<String> = Vec::new();
+        for s in arms.into_iter().flatten() {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        if differ {
+            out.push(part_source(at, usize::MAX));
+        }
+        out
     }
 
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
@@ -875,7 +921,7 @@ impl Lower<'_, '_, '_> {
     pub(super) fn lent_from(&self, n: &str) -> bool {
         self.chain(n)
             .iter()
-            .all(|x| self.borrows.contains_key(x) || self.sig.from.contains(x))
+            .all(|x| is_part_mark(x) || self.borrows.contains_key(x) || self.sig.from.contains(x))
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.
