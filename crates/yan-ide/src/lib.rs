@@ -157,7 +157,8 @@ fn verify_fixes(
             };
             // The re-check reads only what the session may: beneath its served root.
             let scratch = scratch.get_or_insert_with(|| {
-                let fresh = Database::new(strict, release);
+                // The editor's stage-zero budget holds for the re-check too.
+                let fresh = Database::new(strict, release).with_analysis(settings.analysis(db));
                 match settings.served_root(db) {
                     Some(root) => fresh.confined(root),
                     None => fresh,

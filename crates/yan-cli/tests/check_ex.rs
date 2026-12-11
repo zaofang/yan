@@ -175,6 +175,35 @@ fn a_stopped_modules_ex_fixes_are_verified() {
     assert_eq!(d[0]["fixes"], serde_json::json!([]), "{out}");
 }
 
+/// An `ex` pass over its fix budget still leaves the written diagnostics in the report.
+#[test]
+fn an_ex_pass_over_its_budget_keeps_the_report() {
+    let mut src = String::from("def g(n: int) -> int | None:\n");
+    for k in 0..65 {
+        src += &format!("    ex g({k}) + 1 == 2\n");
+    }
+    src += "    return n\n\ndef h() -> int:\n    return \"a\"\n";
+    let dir = std::env::temp_dir().join(format!("yan-check-ex-{}-budget", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("m.yag"), &src).unwrap();
+    let out = Command::new(common::yan())
+        .args(["check", "--format", "json", "m.yag"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    assert_eq!(out.status.code(), Some(2), "{stdout}{stderr}");
+    assert_eq!(json_diags(&stdout, "E201").len(), 1, "{stdout}");
+    assert!(
+        stderr.contains("`ex` lines not checked") && stderr.contains("budget"),
+        "{stderr}"
+    );
+}
+
 /// A written function named as an appended one would be does not clash with it.
 #[test]
 fn a_written_ex_of_name_does_not_clash() {
