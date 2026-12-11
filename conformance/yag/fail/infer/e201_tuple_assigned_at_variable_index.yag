@@ -1,0 +1,9 @@
+# spec: 14.1
+# rows: R1437
+# note: a tuple of one type is read through a variable index, never written through one (#3202)
+# expect: E201 at 8:7
+
+def f(i: int) -> int:
+    t = (1, 2, 3)
+    t[i] = 0
+    return t[0]

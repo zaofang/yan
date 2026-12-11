@@ -26,7 +26,9 @@ pub(crate) fn fail(code: &str, message: String) -> Box<Diagnostic> {
 }
 
 /// Check `yan.lock` of the package at `root` against its manifest requirements. A missing lock
-/// is an error only under `locked`; a lock is read, never written.
+/// is an error only under `locked`; one that is there but cannot be read as text, such as one
+/// that is not UTF-8, does not parse (E020), never taken for missing. A lock is read, never
+/// written.
 pub fn check(
     root: &Path,
     requirements: &[String],
@@ -34,12 +36,16 @@ pub fn check(
     offline: bool,
 ) -> Result<(), Box<Diagnostic>> {
     let path = root.join("yan.lock");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return if locked && !requirements.is_empty() {
-            Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
-        } else {
-            Ok(())
-        };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return if locked && !requirements.is_empty() {
+                Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
+            } else {
+                Ok(())
+            };
+        }
+        Err(e) => return Err(malformed(&e.to_string())),
     };
     let table: toml::Table = text
         .parse()
@@ -244,21 +250,7 @@ fn verify_info(
                 ));
             }
             let store = &roots[0];
-            let io = |e: std::io::Error| {
-                fail(
-                    "E020",
-                    yan_diag::message(
-                        "E020.store_io",
-                        &[
-                            ("store", &store.display().to_string()),
-                            ("error", &e.to_string()),
-                        ],
-                    ),
-                )
-            };
-            std::fs::create_dir_all(store.join("archives")).map_err(io)?;
-            std::fs::write(store.join("archives").join(format!("{digest}.zip")), &bytes)
-                .map_err(io)?;
+            crate::store::keep(store, digest, &bytes)?;
             crate::store::unpack(store, digest, &bytes)?
         }
     };
@@ -915,7 +907,6 @@ pub(crate) fn fetch_git(
         return Ok(dir);
     }
     let store = &roots[0];
-    let kept = store.join("archives").join(format!("{digest}.zip"));
     let git = |dir: &Path, args: &[&str]| {
         let out = std::process::Command::new("git")
             .args(args)
@@ -943,7 +934,6 @@ pub(crate) fn fetch_git(
             ))
         }
     };
-    let tmp = store.join(format!("git-{digest}"));
     let io = |e: std::io::Error| {
         fail(
             "E017",
@@ -953,12 +943,20 @@ pub(crate) fn fetch_git(
             ),
         )
     };
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).map_err(io)?;
-    git(&tmp, &["init", "--quiet"])?;
-    git(&tmp, &["fetch", "--quiet", "--depth", "1", url, commit])?;
-    let bytes = git(&tmp, &["archive", "--format=zip", commit])?;
-    std::fs::remove_dir_all(&tmp).map_err(io)?;
+    // Each fetch has a scratch repository of its own, removed when it ends: workspaces sharing a
+    // store may fetch the same commit at once.
+    std::fs::create_dir_all(store).map_err(io)?;
+    let tmp = tempfile::Builder::new()
+        .prefix(&format!("git-{digest}-"))
+        .tempdir_in(store)
+        .map_err(io)?;
+    git(tmp.path(), &["init", "--quiet"])?;
+    git(
+        tmp.path(),
+        &["fetch", "--quiet", "--depth", "1", url, commit],
+    )?;
+    let bytes = git(tmp.path(), &["archive", "--format=zip", commit])?;
+    tmp.close().map_err(io)?;
     // Bounded like a registry archive, so the kept copy can be read back.
     if bytes.len() as u64 > crate::store::ARCHIVE_BYTES {
         return Err(io(std::io::Error::new(
@@ -975,9 +973,7 @@ pub(crate) fn fetch_git(
             ),
         ));
     }
-    std::fs::create_dir_all(store.join("archives"))
-        .and_then(|()| std::fs::write(&kept, &bytes))
-        .map_err(io)?;
+    crate::store::keep(store, digest, &bytes)?;
     crate::store::unpack(store, digest, &bytes)
 }
 
@@ -1480,7 +1476,31 @@ mod tests {
         let url = dir.path().join("no-such-repo").display().to_string();
         let err = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest).unwrap_err();
         assert_eq!(err.code, "E020", "{}", err.message);
-        assert!(!store.join(format!("git-{digest}")).exists());
+        assert!(!store.exists() || scratch(&store).is_empty());
+    }
+
+    fn scratch(store: &Path) -> Vec<std::ffi::OsString> {
+        std::fs::read_dir(store)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().starts_with("git-"))
+            .collect()
+    }
+
+    /// A fetch works in a scratch repository of its own and removes it, also when the fetch
+    /// fails, so a fetch in another workspace sharing the store is not disturbed.
+    #[test]
+    fn a_failed_fetch_leaves_no_scratch_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join(".yan/store");
+        let digest = "1".repeat(64);
+        let shared = store.join(format!("git-{digest}"));
+        std::fs::create_dir_all(&shared).unwrap();
+        let url = dir.path().join("no-such-repo").display().to_string();
+        let err = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest).unwrap_err();
+        assert_eq!(err.code, "E017", "{}", err.message);
+        assert!(shared.is_dir(), "another fetch's directory is left alone");
+        assert_eq!(scratch(&store), [shared.file_name().unwrap().to_owned()]);
     }
 
     /// A kept override archive is looked up in every store of the workspace in order, like a

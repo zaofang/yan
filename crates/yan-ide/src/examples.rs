@@ -232,16 +232,24 @@ impl Taken {
 
 /// The column map of an appended `ex` line whose expression, printed as `text`, starts at column
 /// `col` of body line `line` of the function whose header is line `first`, when the written line
-/// spells the expression the same way; otherwise none, and its diagnostics go to the expression's
-/// start without their fixes and labels (R210).
+/// spells the expression the same way, up to a `comment` or a `panics` or `with` clause;
+/// otherwise none, and its diagnostics go to the expression's start without their fixes and
+/// labels (R210).
 fn copy_of(
     text: &str,
     written: &str,
+    comment: &str,
     span: Span,
     first: u32,
     (line, col): (u32, u32),
 ) -> Option<Segment> {
-    (written.trim_end() == text).then(|| Segment {
+    let rest = written.strip_prefix(text)?.trim();
+    let word = |w: &str| {
+        rest.strip_prefix(w)
+            .is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+    };
+    let ends = rest.is_empty() || rest.starts_with(comment) || word("panics") || word("with");
+    ends.then(|| Segment {
         at: first + 1 + line,
         len: 1,
         line: span.line,
@@ -292,7 +300,7 @@ pub fn augment(file: &str, src: &str, pre: bool) -> (String, Vec<Example>) {
             span: e.span,
             copied: at
                 .into_iter()
-                .filter_map(|a| copy_of(&text, &written, e.span, first, a))
+                .filter_map(|a| copy_of(&text, &written, "#", e.span, first, a))
                 .collect(),
             text,
             written,
@@ -389,7 +397,7 @@ fn augment_yn(file: &str, src: &str) -> (String, Vec<Example>) {
             out.push_str(&item);
             let written = written(&lines, c.expr.span);
             let at = (0, lead.len() as u32 + 1);
-            let copied = copy_of(&e, &written, c.expr.span, first, at)
+            let copied = copy_of(&e, &written, "--", c.expr.span, first, at)
                 .into_iter()
                 .collect();
             found.push(Example {

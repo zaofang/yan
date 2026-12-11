@@ -91,6 +91,8 @@ mod std_parity;
 mod std_selftest;
 mod stdin;
 mod strview;
+mod sym;
+pub(crate) use sym::Sym;
 mod supervise;
 mod sync;
 mod time;
@@ -167,8 +169,8 @@ pub(crate) enum Value {
     BigInt(BigInt),
     /// A record or a sum variant.
     Data {
-        name: Name,
-        fields: Vec<(Name, Value)>,
+        name: Sym,
+        fields: Vec<(Sym, Value)>,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -1662,8 +1664,8 @@ pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Op
 
 pub(crate) fn data(name: &str, field: &str, v: Value) -> Value {
     Value::Data {
-        name: name.to_owned(),
-        fields: vec![(field.to_owned(), v)],
+        name: name.into(),
+        fields: vec![(field.into(), v)],
     }
 }
 

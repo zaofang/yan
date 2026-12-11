@@ -4,7 +4,10 @@ An executor is any command that implements:
     CMD check --format json [FLAGS] FILE  -> JSON array of diagnostic records (spec 18.2)
     CMD run [FLAGS] FILE                  -> the program's stdout and exit status
                                              a `signal: INT|TERM after LINE` header sends
-                                             that signal once the program has printed LINE
+                                             that signal once the program has printed LINE;
+                                             a `panic: KIND` header needs stderr's first line
+                                             to be `panic(KIND): ...` (8.3), and
+                                             `panic: KIND: MESSAGE` that whole line
     CMD run --ub [FLAGS] FILE             -> exit status; a UB report names "ub(N)" on stderr;
                                              a `warn: Wnnn` case also needs `warning[Wnnn]` there;
                                              `seeds: all N` runs seeds 1 to N with
@@ -91,6 +94,7 @@ HEADERS = frozenset(
         "warn",
         "seeds",
         "signal",
+        "panic",
     }
 )
 
@@ -119,6 +123,7 @@ class Case:
     warn: str | None = None
     seeds: tuple[str, int] | None = None
     signals: list[tuple[str, str]] = field(default_factory=list)
+    panic: str | None = None
     meta: dict[str, object] = field(default_factory=dict)
 
 
@@ -140,11 +145,11 @@ class Executor(Protocol):
 
     def check(self, path: Path, flags: list[str]) -> list[dict[str, object]]: ...
 
-    def run(self, path: Path, flags: list[str]) -> tuple[str, int]: ...
+    def run(self, path: Path, flags: list[str]) -> tuple[str, str, int]: ...
 
     def run_signalled(
         self, path: Path, flags: list[str], signals: list[tuple[str, str]]
-    ) -> tuple[str, int]: ...
+    ) -> tuple[str, str, int]: ...
 
     def run_ub(self, path: Path, flags: list[str]) -> tuple[str, int]: ...
 
@@ -187,7 +192,7 @@ class CommandExecutor:
         records: list[dict[str, object]] = json.loads(out.stdout or "[]")
         return records
 
-    def run(self, path: Path, flags: list[str]) -> tuple[str, int]:
+    def run(self, path: Path, flags: list[str]) -> tuple[str, str, int]:
         out = subprocess.run(
             [*self.argv, "run", *flags, str(path)],
             stdin=subprocess.DEVNULL,
@@ -196,11 +201,11 @@ class CommandExecutor:
         )
         if out.returncode == TOOL_FAILURE and out.stderr.startswith("yan:"):
             raise ToolFailure(out.stderr.strip())
-        return out.stdout, out.returncode
+        return out.stdout, out.stderr, out.returncode
 
     def run_signalled(
         self, path: Path, flags: list[str], signals: list[tuple[str, str]]
-    ) -> tuple[str, int]:
+    ) -> tuple[str, str, int]:
         """As `run`, sending each signal when the program prints its line (in header order)."""
         pending = list(signals)
         lines: list[str] = []
@@ -219,7 +224,7 @@ class CommandExecutor:
             stderr = proc.stderr.read()
         if proc.returncode == TOOL_FAILURE and stderr.startswith("yan:"):
             raise ToolFailure(stderr.strip())
-        return "".join(lines), proc.returncode
+        return "".join(lines), stderr, proc.returncode
 
     def run_ub(self, path: Path, flags: list[str]) -> tuple[str, int]:
         out = subprocess.run(
@@ -423,6 +428,11 @@ def parse_case(kind: str, path: Path, text: str) -> Case:
                 if mode not in ("all", "any") or not n.strip().isdigit() or int(n) < 1:
                     raise ValueError(f"{path}: `seeds` is `all N` or `any N`, got {value!r}")
                 case.seeds = (mode, int(n))
+            case "panic":
+                kind = value.strip().partition(":")[0]
+                if not kind.isidentifier():
+                    raise ValueError(f"{path}: `panic` is `KIND` or `KIND: MESSAGE`, got {value!r}")
+                case.panic = value.strip()
             case "signal":
                 name, sep, at = value.strip().partition(" after ")
                 if name not in ("INT", "TERM") or not sep:
@@ -430,6 +440,16 @@ def parse_case(kind: str, path: Path, text: str) -> Case:
                 case.signals.append((name, at))
     case.stdout = None if stdout is None else "".join(s + "\n" for s in stdout)
     return case
+
+
+def _panics_as(expected: str, stderr: str) -> bool:
+    """Whether stderr opens with the panic line `expected` names: `KIND` matches any message of
+    that kind, `KIND: MESSAGE` the whole line (8.3). The backtrace after it is not compared."""
+    kind, sep, message = expected.partition(":")
+    first = stderr.partition("\n")[0]
+    if sep:
+        return first == f"panic({kind}): {message.strip()}"
+    return first.startswith(f"panic({kind}): ")
 
 
 def _files(base: Path) -> list[Path]:
@@ -513,11 +533,14 @@ def _judge(case: Case, ex: Executor) -> Result:
                 return Result(name, ex.name, "fail", f"expected {sorted(case.expect)}, got {got}")
         case "run":
             if case.signals:
-                stdout, code = ex.run_signalled(case.path, case.flags, case.signals)
+                stdout, stderr, code = ex.run_signalled(case.path, case.flags, case.signals)
             else:
-                stdout, code = ex.run(case.path, case.flags)
+                stdout, stderr, code = ex.run(case.path, case.flags)
             if stdout != (case.stdout or "") or code != case.exit:
                 return Result(name, ex.name, "fail", f"exit {code}, stdout {stdout!r}")
+            if case.panic is not None and not _panics_as(case.panic, stderr):
+                first = stderr.partition("\n")[0]
+                return Result(name, ex.name, "fail", f"expected panic {case.panic}, got {first!r}")
         case "ub":
             runs = (
                 [[]]
@@ -1057,6 +1080,7 @@ def manifest(cases: list[Case], root: Path) -> dict[str, object]:
                 **({"warn": c.warn} if c.warn else {}),
                 **({"seeds": list(c.seeds)} if c.seeds else {}),
                 **({"signals": [list(s) for s in c.signals]} if c.signals else {}),
+                **({"panic": c.panic} if c.panic is not None else {}),
                 **({"expect_toml": c.meta} if c.meta else {}),
             }
             for c in cases

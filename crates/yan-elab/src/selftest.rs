@@ -304,7 +304,26 @@ fn str_advice_names_the_receiver() {
     };
     let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
     assert_eq!(
-        d[0].message, "`str` has no indexing; use `name.chars()`",
+        d[0].message,
+        "`str` has no integer indexing; use `name.char_at(i)`, which walks the string (O(n)), or index by a `StrIndex`",
+        "{d:?}"
+    );
+}
+
+/// A strict slice of a `str` by `int` names what can be sliced, not `chars()`, a single-pass
+/// iterator (#3404).
+#[test]
+fn str_slice_advice_names_what_can_be_sliced() {
+    let src = "def mid(name: str) -> str:\n    return name[1:3]\n";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    assert_eq!(
+        d[0].message,
+        "a `str` has no slice by `int`; slice by `StrIndex` ends, or slice the list `name.chars().collect()`",
         "{d:?}"
     );
 }
@@ -2113,6 +2132,36 @@ fn overlapping_views_in_one_statement_are_e402() {
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }
 
+#[test]
+fn a_part_captured_by_a_returned_closure_is_lent_from_its_source() {
+    // #3408 item 1: a closure that captures one part of a `from m` parameter returns a view
+    // lent from `m`, so no E406 (4.5, R1404).
+    let src = "def make(m: View[int], k: int) -> Callable[[], int] from m:\n\
+               \x20   a, b = (m[:k], m[k:])\n    return lambda: len(a)\n";
+    let codes: Vec<String> = lower(src).1.into_iter().map(|d| d.code).collect();
+    assert!(!codes.iter().any(|c| c == "E406"), "{codes:?}");
+}
+
+#[test]
+fn a_union_of_a_part_and_its_whole_source_proves_no_part() {
+    // #3408 item 2: `a if flag else m` may be all of `m`, so it overlaps the other half,
+    // directly or through a second split (4.3, 4.5).
+    let fns = "def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:\n\
+               \x20   return (m[:k], m[k:])\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f(m: MutView[int], flag: bool) -> int:\n    a, b = halves(&m, 2)\n";
+    for body in [
+        "    c = a if flag else m\n    d, e = halves(&c, 1)\n    return both(&e, &b)\n",
+        "    c = a if flag else m\n    return both(&c, &b)\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+    // Both arms the same part still proves it.
+    let ok = format!("{fns}    c = a if flag else a\n    return both(&c, &b)\n");
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
 /// The view-check codes of a Yan module.
 fn yn_view_codes(src: &str) -> Vec<String> {
     let (ast, d) = yan_yn::parse("t.yn", src);
@@ -2231,6 +2280,98 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
     for p in ["xs", "q"] {
         assert!(view_codes(&src(p)).is_empty(), "{:?}", view_codes(&src(p)));
     }
+    // So in a lambda nested in its body, and the outer loan holds again after it (#3171 item 6).
+    let src = |after: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+             def invoke(f: Callable[[], int]) -> int:\n    return f()\n\n\
+             def f(ys: MutView[int]) -> int:\n    xs = [1, 2, 3]\n    a = tail(&xs)\n\
+             \x20   cb: Callable[[MutView[int]], int] = lambda xs: invoke(lambda: both(a, xs))\n\
+             \x20   return cb(ys){after}\n"
+        )
+    };
+    assert!(
+        view_codes(&src("")).is_empty(),
+        "{:?}",
+        view_codes(&src(""))
+    );
+    assert_eq!(view_codes(&src(" + both(a, &xs)")), ["E402"]);
+}
+
+#[test]
+fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
+    // The inner `out` borrows `xs`, the outer one `ys`: after the block only `ys` is lent
+    // again, and a write to the loop's own `ys` leaves the outer view `a` alone (#3171 item 8).
+    let src = |write: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    a = tail(&ys)\n\
+             \x20   out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
+             \x20       out: list[View[int]] = [xs]\n        for ys in [[4]]:\n\
+             \x20           ys.append(5)\n        n = len(out)\n\
+             \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
+        )
+    };
+    assert!(
+        view_codes(&src("xs")).is_empty(),
+        "{:?}",
+        view_codes(&src("xs"))
+    );
+    assert_eq!(view_codes(&src("ys")), ["E402"]);
+    // So past a `break` out of the block, and a guarded case's body (#3361).
+    let rebind = "out: list[View[int]] = [xs]";
+    for block in [
+        format!("    while c:\n        {rebind}\n        if len(out) > 0:\n            break\n"),
+        format!(
+            "    match c:\n        case True if c:\n            {rebind}\n\
+             \x20       case _:\n            pass\n"
+        ),
+    ] {
+        let src = |write: &str| {
+            format!(
+                "def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n\
+                 \x20   out: list[View[int]] = [ys]\n{block}\
+                 \x20   {write}.append(4)\n    return len(out)\n"
+            )
+        };
+        assert!(
+            view_codes(&src("xs")).is_empty(),
+            "{}: {:?}",
+            src("xs"),
+            view_codes(&src("xs"))
+        );
+        assert_eq!(view_codes(&src("ys")), ["E402"], "{}", src("ys"));
+    }
+}
+
+#[test]
+fn a_hidden_binding_still_lends_while_its_block_runs() {
+    // A write to what the hidden `out` borrows is E402 while `out` is read after the loop.
+    let src = "def f() -> int:\n    ys = [1, 2]\n    out: list[View[int]] = [ys]\n\
+               \x20   items: list[list[View[int]]] = [[]]\n    for out in items:\n\
+               \x20       ys.append(3)\n    return len(out[0])\n";
+    assert_eq!(view_codes(src), ["E402"]);
+    // A view of a hidden parameter still lends from the parameter, not a local (4.6).
+    let src = "def f(xs: View[int]) -> View[int] from xs:\n    a = xs\n\
+               \x20   for xs in [[3]]:\n        return a\n    return a\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+    // A local that hides the parameter is a local, inside a loop that hides it in turn and after.
+    for (head, ind) in [("", "    "), ("    if c:\n", "        ")] {
+        let src = format!(
+            "def f(xs: View[int], c: bool) -> View[int] from xs:\n{head}\
+             {ind}xs: list[int] = [1, 2]\n{ind}a: View[int] = xs\n\
+             {ind}for xs in [[3]]:\n{ind}    return a\n{ind}return a\n"
+        );
+        let lines: Vec<u32> = lower(&src)
+            .1
+            .into_iter()
+            .filter(|d| d.code == "E414")
+            .map(|d| d.span.line)
+            .collect();
+        let at = if head.is_empty() { 5 } else { 6 };
+        assert_eq!(lines, [at, at + 1], "{src}");
+    }
 }
 
 #[test]
@@ -2299,6 +2440,28 @@ fn an_optional_slice_bound_proves_no_split() {
     let ok =
         format!("{both}def f(m: MutView[int], k: int) -> int:\n    return both(&m[:k], &m[k:])\n");
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // An operand of `and` or `or` that proves the bound present guards the other (#3171 item
+    // 5); the bound is still unproven where the guard does not hold, or when the statement
+    // changes it.
+    let guarded = |body: &str| {
+        format!("{both}def f(m: MutView[int], k: int | None) -> bool:\n    return {body}\n")
+    };
+    for body in [
+        "k is not None and both(&m[:k], &m[k:]) > 0",
+        "k is None or both(&m[:k], &m[k:]) > 0",
+    ] {
+        assert!(
+            view_codes(&guarded(body)).is_empty(),
+            "{body}: {:?}",
+            view_codes(&guarded(body))
+        );
+    }
+    for body in [
+        "k is None and both(&m[:k], &m[k:]) > 0",
+        "k is not None or both(&m[:k], &m[k:]) > 0",
+    ] {
+        assert_eq!(view_codes(&guarded(body)), ["E402"], "{body}");
+    }
     // A lambda's bound has its parameter's type, which only its own scope knows.
     let lam = |k: &str| {
         format!(
@@ -2858,4 +3021,34 @@ fn an_operation_a_std_capability_lacks_is_an_unknown_name_with_the_nearest_as_a_
         src.replace("io.println", "io.print"),
         "{d:?}"
     );
+}
+
+#[test]
+fn a_misspelt_capability_operation_is_reported_once() {
+    // #3408: `log`'s level shorthands are fixes for a misspelling, and a call reported as
+    // unknown is not also E017 under `?` or `.context`.
+    let src = "def main() uses io, log:\n    log.debig(\"hi\")\n";
+    let (_, d) = lower(src);
+    let e: Vec<&str> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(e, ["E203"], "{d:?}");
+    assert_eq!(apply_fixes(src, &d), src.replace("debig", "debug"), "{d:?}");
+    for call in ["fs.reed(\"p\")?", "fs.reed(\"p\").context(\"read\")?"] {
+        let src = format!(
+            "def main() -> None fail Error uses fs, io:\n    s = {call}\n    io.print(s)\n"
+        );
+        let (_, d) = lower(&src);
+        let e: Vec<&str> = d.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(e, ["E203"], "{call}: {d:?}");
+    }
+}
+
+#[test]
+fn only_a_list_method_with_a_receiver_is_offered_for_an_iter() {
+    // #3408: `std.list.new` takes no receiver, so `cs.new()` gets the plain E203.
+    let src = "def f(s: str) -> int:\n    cs = s.chars()\n    cs.new()\n    return 0\n";
+    let (_, d) = lower(src);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(!d[0].message.contains("collect"), "{d:?}");
+    let src = "def f(s: str) -> int:\n    cs = s.chars()\n    cs.sort()\n    return 0\n";
+    assert!(lower(src).1[0].message.contains("collect"));
 }

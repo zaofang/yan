@@ -14,7 +14,7 @@ use super::native::opt;
 use super::time::{
     DAY, NS, Reader, civil_from_days, days_from_civil, dur, error, frac, in_instant, year,
 };
-use super::{Name, R, Value, panic};
+use super::{R, Value, panic};
 use Value::*;
 
 /// A zone and the ID it shows; equal by ID (R600).
@@ -431,7 +431,7 @@ macro_rules! fallible {
     };
 }
 
-fn named(v: &Value) -> &Name {
+fn named(v: &Value) -> &str {
     let Data { name, .. } = v else {
         unreachable!("a variant")
     };

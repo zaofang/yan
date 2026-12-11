@@ -553,6 +553,49 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
+                    // A literal `-k` on a tuple of one type is the field `n - k`, read once
+                    // (R1437); past the first element it is out of range like any literal.
+                    None if tuple_seq::one_type(&t).is_some()
+                        && matches!(&k.kind, j::ExprKind::Lit(j::Lit::Int(s)) if s.starts_with('-')) =>
+                    {
+                        let Ty::Tuple(ts) = &t else {
+                            unreachable!("a tuple")
+                        };
+                        let j::ExprKind::Lit(j::Lit::Int(s)) = &k.kind else {
+                            unreachable!("a literal")
+                        };
+                        let from_end = s[1..]
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|m| ts.len().checked_sub(m));
+                        let lit = j::Expr {
+                            kind: j::ExprKind::Lit(j::Lit::Int(
+                                from_end.map_or_else(|| s.clone(), |f| f.to_string()),
+                            )),
+                            span: k.span,
+                            paren: false,
+                        };
+                        let (p, t) = self.index_place(e, b, &lit, (p, t))?;
+                        (Rhs::Proj(p), t)
+                    }
+                    // A tuple of one type indexed by anything but a literal `k >= 0` reads the
+                    // list of its elements (R1437); a literal index stays a field.
+                    None if tuple_seq::one_type(&t).is_some()
+                        && !matches!(&k.kind, j::ExprKind::Lit(j::Lit::Int(s)) if !s.starts_with('-')) =>
+                    {
+                        let tup = self.tmp(&t, Rhs::Proj(p), b.span);
+                        let (l, lt) = self.tuple_as_list(tup, t, b.span);
+                        let Atom::Name(root, root_span) = l else {
+                            unreachable!("a list is bound")
+                        };
+                        let lp = Place {
+                            root,
+                            root_span,
+                            projs: Vec::new(),
+                        };
+                        let (p, t) = self.index_place(e, b, k, (lp, lt))?;
+                        (Rhs::Proj(p), t)
+                    }
                     None if t == Ty::Str => {
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
                         return self.str_char(s, b, k, at);
@@ -652,6 +695,7 @@ impl Lower<'_, '_, '_> {
                     }
                     // The call was reported; what it fails with is unknown.
                     (Some(Ty::Err), r) => (r, t),
+                    (None, r) if t == Ty::Err => (r, t),
                     // Inference has not found the callee's failure yet (15.3): it raises nothing.
                     (None, r) if self.inferring() => (r, t),
                     _ => return unsupported(yan_diag::message("E017.optional_call_fail", &[])),
