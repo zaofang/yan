@@ -1011,7 +1011,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.rt(
                 RtFn::ClosureAlloc,
                 Ty::Ptr,
-                vec![size, Operand::Func(thunk)],
+                vec![size, Operand::CFunc(thunk)],
             )
         } else {
             self.rt(RtFn::Alloc, Ty::Ptr, vec![size])

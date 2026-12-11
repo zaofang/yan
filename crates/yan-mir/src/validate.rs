@@ -249,7 +249,7 @@ impl Checker<'_> {
             Operand::F64(_) => Some(Ty::F64),
             Operand::Bool(_) => Some(Ty::Bool),
             Operand::Unit => Some(Ty::Unit),
-            Operand::Str(_) | Operand::Func(_) => Some(Ty::Ptr),
+            Operand::Str(_) | Operand::Func(_) | Operand::CFunc(_) => Some(Ty::Ptr),
         }
     }
 
@@ -261,8 +261,8 @@ impl Checker<'_> {
             Operand::Str(s) if *s as usize >= self.p.strings.len() => {
                 self.report(Rule::Id, Some(b), i, format!("string {s} does not exist"));
             }
-            Operand::Func(g) if *g as usize >= self.p.funcs.len() => {
-                self.report(Rule::Id, Some(b), i, format!("fn{g} does not exist"));
+            Operand::Func(g) | Operand::CFunc(g) if *g as usize >= self.p.funcs.len() => {
+                self.report(Rule::Id, Some(b), i, format!("{o} does not exist"));
             }
             _ => {}
         }
@@ -550,7 +550,7 @@ fn switch_on(t: &Term) -> Option<Local> {
     }
 }
 
-fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_> {
+pub(crate) fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_> {
     match t {
         Term::Branch { cond, .. } => Box::new(std::iter::once(cond)),
         Term::Return(v) | Term::TailCall { args: v, .. } => Box::new(v.iter()),
@@ -560,7 +560,7 @@ fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_> {
     }
 }
 
-fn operands(i: &Inst) -> Vec<&Operand> {
+pub(crate) fn operands(i: &Inst) -> Vec<&Operand> {
     match i {
         Inst::Copy { src, .. } => vec![src],
         Inst::Scalar { args, .. } | Inst::Call { args, .. } | Inst::Rt { args, .. } => {

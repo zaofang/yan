@@ -263,8 +263,8 @@ impl Machine<'_> {
             .collect()
     }
 
-    /// Runs what actors dropped: a message's thunk drops its arguments, then its two blocks and
-    /// start closures' captures are freed.
+    /// Runs what actors dropped: a message's drop thunk drops its arguments, then its two blocks
+    /// and start closures' captures are freed.
     pub(crate) fn dispose(&mut self) -> Result<(), Stop> {
         use yan_rt::actor::Disposal;
         loop {
@@ -275,15 +275,14 @@ impl Machine<'_> {
             for d in queued {
                 match d {
                     Disposal::Env(env) => self.free_env(env)?,
-                    Disposal::Message([thunk, _, env, args]) => {
-                        let id = yan_mir::FuncId::try_from(i128::from(thunk) - crate::FUNC_TAG)
-                            .map_err(|_| {
-                                Stop::Fault(format!("thunk {thunk:#x} is not a function"))
-                            })?;
-                        self.call(
-                            id,
-                            vec![Val::I(0), Val::I(i128::from(env)), Val::I(i128::from(args))],
-                        )?;
+                    Disposal::Message([_, _, env, args, drop]) => {
+                        if drop != 0 {
+                            let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
+                                .map_err(|_| {
+                                    Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
+                                })?;
+                            self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(args))])?;
+                        }
                         self.free_env(env)?;
                         if args != 0 {
                             self.free_block(args)?;
@@ -2069,6 +2068,7 @@ impl Machine<'_> {
                     a[3].addr(),
                     a[4].addr(),
                     a[5].addr(),
+                    a[6].addr(),
                 );
                 if status == 0 {
                     self.race.borrow_mut().actor_send(a[0].addr(), a[4].addr());

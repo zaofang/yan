@@ -451,7 +451,7 @@ impl Machine<'_> {
             Operand::Bool(b) => Val::B(*b),
             Operand::Unit => Val::U,
             Operand::Str(i) => Val::I(i128::from(self.str_lit(*i))),
-            Operand::Func(id) => Val::I(FUNC_TAG + i128::from(*id)),
+            Operand::Func(id) | Operand::CFunc(id) => Val::I(FUNC_TAG + i128::from(*id)),
         })
     }
 
