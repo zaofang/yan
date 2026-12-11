@@ -1725,19 +1725,16 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let src = |y: &str| self.src_at(&srcs, &hidden, *at, y);
                 let new: BTreeSet<_> = match r {
                     Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) => {
-                        // A call that returns a view from an argument holding none views that
-                        // argument's storage; one holding views passes them on.
-                        let views = self.ty.get(x).is_some_and(|t| holds_view(self.g, t));
+                        // A call's result borrows its `from` arguments, which it takes by `let`:
+                        // it holds the views they hold or views of their storage, never their
+                        // storage itself. So a parameter one of them holds is viewed, unless it
+                        // is a closure, passed on as itself (#3299). For a parameter that holds a
+                        // view the two are lent alike, so only owned storage tells them apart.
                         (self.call_srcs(c).into_iter())
-                            .flat_map(|y| {
-                                let storage =
-                                    views && !self.ty.get(y).is_some_and(|t| holds_view(self.g, t));
-                                src(y).into_iter().map(move |s| match s {
-                                    Src::Param(p) if storage && !self.is_fn_param(p) => {
-                                        Src::Viewed(p)
-                                    }
-                                    s => s,
-                                })
+                            .flat_map(&src)
+                            .map(|s| match s {
+                                Src::Param(p) if !self.is_fn_param(p) => Src::Viewed(p),
+                                s => s,
                             })
                             .collect()
                     }
@@ -2586,6 +2583,43 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
 }
 ";
         assert!(codes(pair).is_empty(), "{:?}", codes(pair));
+        // A call's result views the owned storage its `from` arguments hold, however it is
+        // bound and whatever views they hold beside it: a returned closure that captures it
+        // needs `from` naming that storage's parameter (E406).
+        let destructured = "fn borrow(let xs: List[i64]) -> Tuple(View[i64], i64) from xs {
+    let a: View[i64] = std.list.view[i64](let xs)
+    let pair: Tuple(View[i64], i64) = (a, 0)
+    ret pair
+}
+
+fn adder(let xs: List[i64]) -> Fn(let i64) -> i64 {
+    let (w, _): Tuple(View[i64], i64) = borrow(let xs)
+    let v: View[i64] = w
+    let f: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+        let a: i64 = v[i]
+        ret a
+    }
+    ret f
+}
+";
+        assert_eq!(codes(destructured), [("E406".to_owned(), 12)]);
+        let mixed = "fn first(let p: Tuple(List[Fn(let i64) -> i64], StrView)) -> View[Fn(let i64) -> i64] from p {
+    let fs: List[Fn(let i64) -> i64] = p._0
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+    ret v
+}
+
+fn escape(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Fn(let i64) -> i64 from s {
+    let pair: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
+    let v: View[Fn(let i64) -> i64] = first(let pair)
+    let f: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+        let n: i64 = std.view.len[Fn(let i64) -> i64](let v)
+        ret n
+    }
+    ret f
+}
+";
+        assert_eq!(codes(mixed), [("E406".to_owned(), 12)]);
     }
 
     #[test]
