@@ -1,0 +1,11 @@
+-- spec: 17, 3.5
+-- rows: R1440
+-- note: a Recorder is opaque: reading its field or building one outside std.test is E290 (RFC 0176 D3)
+-- expect: E290 at 9:17
+-- expect: E290 at 10:12
+
+main() uses io =
+  r = record([io])
+  io.print("\(r.id)")
+  forged = Recorder(id: 0)
+  io.print("\(trace(forged).entries.len())")
