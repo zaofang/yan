@@ -1,0 +1,16 @@
+# spec: 4.5, 4.6
+# rows: RNEW
+# note: a closure passed beside a `var` list that can hold it lends its sources to that list
+# expect: E402 at 14:5
+
+def register(var hs: list[Callable[[int], int]], f: Callable[[int], int]):
+    hs.append(f)
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    v: View[int] = xs
+    hs: list[Callable[[int], int]] = []
+    register(&hs, lambda i: v[i] + 1)
+    xs.clear()
+    for g in hs:
+        io.print(f"{g(1)}")

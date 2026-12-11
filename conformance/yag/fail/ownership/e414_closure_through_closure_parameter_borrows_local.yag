@@ -1,0 +1,15 @@
+# spec: 4.5, 4.6
+# rows: RNEW
+# note: a closure that captures a view of a local, passed through a closure parameter, is still a value that borrows the local when it is returned
+# expect: E414 at 12:12
+
+def identity(f: Callable[[int], int]) -> Callable[[int], int]:
+    return f
+
+def leak() -> Callable[[int], int]:
+    xs = [1, 2, 3]
+    v: View[int] = xs
+    return identity(lambda i: v[i] + 1)
+
+pub def main() uses io:
+    io.print(f"{leak()(1)}")

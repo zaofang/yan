@@ -169,3 +169,4 @@ decision lands. Accepted rows are registered in [`spec/rows.toml`](../../spec/ro
 | 2026-11-30 | [Study: extern views across the C boundary](https://claude.ai/artifact/E8zbFpb3pAzXaZfodWLd2g) | #2191, #2150 item 2; RFC 0148: R1280 to R1282, E922 |
 | 2026-12-02 | [Study: string escapes in Yan Agent and Yan](https://claude.ai/artifact/2t5cLXr73yboEwhqHFFAUd) | #2278; RFC 0162: R1329 to R1331, E100 |
 | 2026-12-10 | [Design: follow-ups from the security review](../../rfcs/0176-security-review-design-decisions.md) | Security review fixes #3185 to #3211; RFC 0176: D1 to D5 decided under standing acceptance 2026-12-10, decision #3279; implementation #3280 to #3284; rows land with the implementing PRs |
+| 2026-12-11 | [Design: parameters that pass sources through](../../rfcs/0180-parameters-that-pass-sources-through.md) | #3299; corpus scan and probes in the RFC; RFC 0180: D1, D2 decided under standing acceptance 2026-12-11; RNEW |

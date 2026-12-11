@@ -224,6 +224,9 @@ impl Lower<'_, '_, '_> {
                 self.emit(StmtKind::Fail(a), at);
             }
             K::Become(e) => {
+                // A `become` returns its callee's result, so it is checked as that value
+                // returned (#3343).
+                self.view_escape(e);
                 self.in_become = true;
                 let r = self.rhs(e, None);
                 self.in_become = false;

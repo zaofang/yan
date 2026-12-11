@@ -206,7 +206,15 @@ impl Lower<'_, '_, '_> {
                     let j::ExprKind::Name(y) = &recv.kind else {
                         return None;
                     };
-                    let module = self.ty_of_local(recv).as_ref().and_then(Ty::module)?;
+                    let module = self.ty_of_local(recv).as_ref().and_then(Ty::module);
+                    // A method of this module that the receiver's type does not have in std.
+                    let std = module
+                        .is_some_and(|md| crate::stdlib::decl(&format!("std.{md}.{m}")).is_some());
+                    if !std && self.g.fns.contains_key(m.as_str()) {
+                        let out = self.passed_through(m, Some(recv), args, None);
+                        return (!out.is_empty()).then_some(out);
+                    }
+                    let module = module?;
                     let d = crate::stdlib::decl(&format!("std.{module}.{m}"))?;
                     let from_self = d
                         .def
@@ -227,8 +235,10 @@ impl Lower<'_, '_, '_> {
                         .collect()
                 }
                 j::ExprKind::Name(callee) => {
-                    let lent = self.lent_params(callee)?;
-                    let mut out = Vec::new();
+                    let mut out = self.passed_through(callee, None, args, None);
+                    let Some(lent) = self.lent_params(callee) else {
+                        return (!out.is_empty()).then_some(out);
+                    };
                     for (k, a) in args.iter().enumerate() {
                         let p = a.name.clone().or_else(|| lent.positional.get(k).cloned());
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
@@ -369,6 +379,76 @@ impl Lower<'_, '_, '_> {
             positional: s.params.iter().map(|p| p.name.clone()).collect(),
             lent: s.from.clone(),
         })
+    }
+
+    /// What a call of the user function `callee` passes on of what its arguments borrow, to its
+    /// result or, with `into`, to its `var` parameter of that name: the sources of each argument
+    /// at a parameter whose type does not show what it holds and that can reach that value
+    /// ([`passes_into`]). The callee is checked by its types alone, so what such an argument
+    /// carries through it is kept by the caller, without a `from` clause (4.5, 4.6, #3299).
+    pub(super) fn passed_through(
+        &self,
+        callee: &str,
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        into: Option<&str>,
+    ) -> Vec<String> {
+        let Some(sig) = self.g.fns.get(callee) else {
+            return Vec::new();
+        };
+        if callee.starts_with("std.") || self.g.std_fns.contains(callee) {
+            return Vec::new();
+        }
+        let to = match into {
+            Some(q) => match sig.params.iter().find(|p| p.name == q) {
+                Some(p) => &p.ty,
+                None => return Vec::new(),
+            },
+            None => &sig.ret,
+        };
+        let mut out = Vec::new();
+        for (p, x) in call_pairs(sig, recv, args) {
+            if into == Some(p.name.as_str()) || !passes_into(&self.g.views, sig, &p.ty, to) {
+                continue;
+            }
+            for s in self.sources(x).unwrap_or_default() {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// A call of the user function `callee` stores into each of its `var` arguments what its
+    /// other arguments pass through to that parameter ([`Self::passed_through`]), as a std method
+    /// that stores its argument does ([`Self::note_store`], R1415).
+    pub(super) fn note_call_store(
+        &mut self,
+        callee: &str,
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+    ) {
+        let Some(sig) = self.g.fns.get(callee) else {
+            return;
+        };
+        let targets: Vec<(String, String, Span)> = call_pairs(sig, recv, args)
+            .into_iter()
+            .filter(|(p, _)| p.conv == Conv::Inout)
+            .filter_map(|(p, x)| {
+                let n = super::root(x)?;
+                Some((p.name.clone(), n.to_owned(), x.span))
+            })
+            .collect();
+        for (q, n, at) in targets {
+            let from = self.passed_through(callee, recv, args, Some(&q));
+            if from.is_empty() {
+                continue;
+            }
+            self.keeps_temporary(&n, &from);
+            self.leaves_through(&n, &from, at);
+            self.holds_sources(&n, from);
+        }
     }
 
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
@@ -1351,6 +1431,83 @@ impl Lower<'_, '_, '_> {
 
 /// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
 /// type `ty` is expected.
+/// Each parameter of `sig` with the argument a call passes it: `recv` at the first parameter,
+/// then the positional arguments in order and the named ones by name.
+fn call_pairs<'s, 'e>(
+    sig: &'s Sig,
+    recv: Option<&'e j::Expr>,
+    args: &'e [j::Arg],
+) -> Vec<(&'s crate::P, &'e j::Expr)> {
+    let mut out = Vec::new();
+    let mut rest = sig.params.iter();
+    if let Some(r) = recv
+        && let Some(p) = rest.next()
+    {
+        out.push((p, r));
+    }
+    let positional: Vec<&crate::P> = rest.collect();
+    let mut k = 0;
+    for a in args {
+        let (j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = &a.kind else {
+            continue;
+        };
+        let p = match &a.name {
+            Some(n) => sig.params.iter().find(|p| &p.name == n),
+            None => {
+                k += 1;
+                positional.get(k - 1).copied()
+            }
+        };
+        if let Some(p) = p {
+            out.push((p, x));
+        }
+    }
+    out
+}
+
+/// Whether type `t` holds a closure other than through a declared record or sum's field: the
+/// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
+fn bare_fn(t: &Ty) -> bool {
+    match t {
+        Ty::Fn(..) => true,
+        Ty::List(e) | Ty::Set(e) | Ty::Option(e) => bare_fn(e),
+        Ty::Dict(a, b) | Ty::Result(a, b) => bare_fn(a) || bare_fn(b),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(bare_fn),
+        _ => false,
+    }
+}
+
+/// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
+/// closure that returns one. The types a closure takes are not what it holds.
+fn yields(t: &Ty, p: &str) -> bool {
+    match t {
+        Ty::Param(n) => n == p,
+        Ty::Fn(_, _, r) => yields(r, p),
+        Ty::List(e) | Ty::View(e) | Ty::MutView(e) | Ty::Set(e) | Ty::Option(e) => yields(e, p),
+        Ty::Dict(a, b) | Ty::Result(a, b) => yields(a, p) || yields(b, p),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
+            ts.iter().any(|t| yields(t, p))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a parameter of type `p` of `sig` can pass what its argument borrows into a value of
+/// type `to` while its own type does not show it (#3299). A closure's type does not say what it
+/// captured, and a type parameter's does not say what it stands for, so the callee is checked
+/// without either. A closure reaches a value that holds a closure or a view (it may be the
+/// value, or return one); a value of a type parameter reaches a value that holds a closure
+/// (which may capture it) or whose type mentions the parameter.
+fn passes_into(h: &crate::views::Holders, sig: &Sig, p: &Ty, to: &Ty) -> bool {
+    let generic = sig.tparams.iter().any(|(n, _)| p.mentions(n));
+    bare_fn(p) && h.carries(to)
+        || generic && h.carries_fn(to)
+        || sig
+            .tparams
+            .iter()
+            .any(|(n, _)| yields(p, n) && to.mentions(n))
+}
+
 fn held_at<'t>(f: &j::Expr, ty: &'t Ty) -> Option<&'t Ty> {
     let j::ExprKind::Name(n) = &f.kind else {
         return None;

@@ -1,0 +1,30 @@
+# spec: 4.5, 4.6
+# rows: RNEW
+# note: a result that borrows through a closure or type parameter frees its sources at its last use; a closure that captures no view, and a key function that is only called, lend nothing
+# stdout:
+# 3 2 9
+# 4
+
+def identity(f: Callable[[int], int]) -> Callable[[int], int]:
+    return f
+
+def ident[T](x: T) -> T:
+    return x
+
+def adder(s: View[int]) -> Callable[[int], int] from s:
+    return lambda i: s[i] + 1
+
+def sort_by(xs: list[int], key: Callable[[int], int]) -> list[int]:
+    return sorted(xs, key=key)
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    k = 5
+    v: View[int] = xs
+    h = identity(adder(xs))
+    w = ident(v)
+    g = identity(lambda i: i + k)
+    ys = sort_by(xs, lambda i: 0 - v[i - 1])
+    io.print(f"{h(1)} {len(w) - 1} {g(4)}")
+    xs.append(len(ys))
+    io.print(f"{len(xs)}")

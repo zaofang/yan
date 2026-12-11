@@ -1,0 +1,14 @@
+# spec: 4.5
+# rows: RNEW
+# note: a parameter whose type is a type parameter passes on the sources of its argument, so the result of `ident(v)` is a view of `xs`
+# expect: E402 at 13:5
+
+def ident[T](x: T) -> T:
+    return x
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    v: View[int] = xs
+    w = ident(v)
+    xs.clear()
+    io.print(f"{len(w)}")

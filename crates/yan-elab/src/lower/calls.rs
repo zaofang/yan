@@ -381,6 +381,9 @@ impl Lower<'_, '_, '_> {
             &kept[..]
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
+        if !std {
+            self.note_call_store(path, recv, args);
+        }
         let vals = self.args(&sig.params, recv, args, std, at);
         let got = mem::replace(&mut self.arg_tys, outer);
         let Some(vals) = vals? else {
