@@ -679,6 +679,146 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(roles(&db), [a(yan_db::Role::Member), p]);
     }
 
+    /// Each package's name, role and workspace, by name.
+    fn by_name(db: &yan_db::Database) -> Vec<(String, yan_db::Role, PathBuf)> {
+        let mut r: Vec<_> = yan_db::PackageGraph::get(db)
+            .packages(db)
+            .iter()
+            .map(|p| {
+                (
+                    p.name.clone().unwrap_or_default(),
+                    p.role,
+                    p.workspace.clone(),
+                )
+            })
+            .collect();
+        r.sort_by(|a, b| a.0.cmp(&b.0));
+        r
+    }
+
+    /// A served workspace at `project` with member `a`, `extra` added to its manifest; the
+    /// database has its entry open.
+    fn served_workspace(
+        temp: &tempfile::TempDir,
+        extra: &str,
+    ) -> (yan_db::Database, PathBuf, PathBuf, &'static str, String) {
+        install();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        let ws = manifest("@t/p", &format!(", members=[\"a\"]{extra}"));
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        (db, root, entry, main, ws)
+    }
+
+    /// A pin the returning workspace's lock shares with the member it takes back stays in the
+    /// graph, now the returning workspace's (#3441).
+    #[cfg(unix)]
+    #[test]
+    fn a_returning_workspace_keeps_the_pin_it_shares_with_its_member() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("dep/src")).unwrap();
+        std::fs::write(root.join("dep/package.yag"), manifest("@t/dep", "")).unwrap();
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        std::fs::write(root.join("yan.lock"), "[[package]]\npath = 'dep'\n").unwrap();
+        std::fs::write(root.join("a/yan.lock"), "[[package]]\npath = '../dep'\n").unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        let dep = |w: &Path| ("@t/dep".to_owned(), yan_db::Role::Locked, w.to_owned());
+        assert!(by_name(&db).contains(&dep(&root)), "{:?}", by_name(&db));
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        assert!(
+            by_name(&db).contains(&dep(&root.join("a"))),
+            "{:?}",
+            by_name(&db)
+        );
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        db.file(&entry, main);
+        assert_eq!(
+            by_name(&db),
+            [
+                ("@t/a".to_owned(), yan_db::Role::Member, root.clone()),
+                dep(&root),
+                ("@t/p".to_owned(), yan_db::Role::Root, root.clone()),
+            ]
+        );
+    }
+
+    /// A package the member that stood as its own workspace lists, which the returning
+    /// workspace does not, is found again nested in it (#3441).
+    #[cfg(unix)]
+    #[test]
+    fn a_returning_workspace_finds_again_what_its_member_listed() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        std::fs::write(
+            root.join("a/package.yag"),
+            manifest("@t/a", ", members=[\"b\"]"),
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join("a/b/src")).unwrap();
+        std::fs::write(root.join("a/b/package.yag"), manifest("@t/b", "")).unwrap();
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        let inner = root.join("a");
+        assert_eq!(
+            by_name(&db),
+            [
+                ("@t/a".to_owned(), yan_db::Role::Root, inner.clone()),
+                ("@t/b".to_owned(), yan_db::Role::Member, inner),
+            ]
+        );
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        db.file(&entry, main);
+        assert_eq!(
+            by_name(&db),
+            [
+                ("@t/a".to_owned(), yan_db::Role::Member, root.clone()),
+                ("@t/b".to_owned(), yan_db::Role::Nested, root.clone()),
+                ("@t/p".to_owned(), yan_db::Role::Root, root.clone()),
+            ]
+        );
+    }
+
+    /// A workspace inside the returning one that it does not list is taken in too: a directory
+    /// inside a workspace is not a workspace root (#3441).
+    #[cfg(unix)]
+    #[test]
+    fn a_returning_workspace_takes_in_a_workspace_it_does_not_list() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        std::fs::create_dir_all(root.join("c/src")).unwrap();
+        std::fs::write(root.join("c/package.yag"), manifest("@t/c", "")).unwrap();
+        let other = root.join("c/src/m.yag");
+        let m = "pub def g() -> int:\n    return 2\n";
+        std::fs::write(&other, m).unwrap();
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.open(&other).unwrap();
+        db.file(&entry, main);
+        assert!(
+            by_name(&db).contains(&("@t/c".to_owned(), yan_db::Role::Root, root.join("c"))),
+            "{:?}",
+            by_name(&db)
+        );
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        db.file(&entry, main);
+        assert_eq!(
+            by_name(&db),
+            [
+                ("@t/a".to_owned(), yan_db::Role::Member, root.clone()),
+                ("@t/c".to_owned(), yan_db::Role::Nested, root.clone()),
+                ("@t/p".to_owned(), yan_db::Role::Root, root.clone()),
+            ]
+        );
+    }
+
     /// A `package.yag` that becomes a link whose target is gone keeps its package, as E027 on the
     /// manifest with its modules stopped (R1414).
     #[cfg(unix)]
