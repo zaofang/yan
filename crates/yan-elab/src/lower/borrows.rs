@@ -1152,21 +1152,36 @@ impl Lower<'_, '_, '_> {
         out
     }
 
-    /// The views a lambda's body makes or reads, found with its parameters declared.
-    /// The views of a lambda's body, where its parameters `params` are declared: each is a
-    /// binding of its own, so what a capture's view lends from an outer binding it hides is
-    /// another source, and nothing the outer binding held is the parameter's.
-    pub(super) fn lambda_loans(&mut self, body: &j::Expr, params: &[String]) -> Vec<Unit> {
-        let outer = self.borrows.clone();
-        self.borrows.retain(|n, _| !params.contains(n));
+    /// The views a lambda's body makes or reads, with its parameters declared.
+    pub(super) fn lambda_loans(&self, body: &j::Expr) -> Vec<Unit> {
+        self.units(vec![(body, Use::Read)])
+    }
+
+    /// A new binding of `n` hides the one in scope until its block ends: what the hidden
+    /// binding borrows is set aside, and a view of the hidden binding no longer lends from the
+    /// name, whose writes now reach the new binding (#3171 items 6 and 8). Returns what
+    /// [`Self::unhide`] restores.
+    pub(super) fn hide(&mut self, n: &str) -> Option<Vec<String>> {
         for s in self.borrows.values_mut().flatten() {
-            if params.contains(s) {
+            if s == n {
                 s.insert(0, SHADOWED);
             }
         }
-        let units = self.units(vec![(body, Use::Read)]);
-        self.borrows = outer;
-        units
+        self.borrows.remove(n)
+    }
+
+    /// The loans as they stand once the blocks opened deeper than `depth` end, as a jump out of
+    /// them sees: each binding they made is gone, and what it hid is back (#3171 item 8).
+    pub(super) fn loans_at(&self, depth: usize) -> HashMap<String, Vec<String>> {
+        let mut out = self.borrows.clone();
+        for (n, prev) in self.scopes[depth..]
+            .iter()
+            .rev()
+            .flat_map(|s| s.iter().rev())
+        {
+            unhide(&mut out, n, prev.as_ref().map(|(_, h)| h.clone()));
+        }
+        out
     }
 
     fn units(&self, roots: Vec<(&j::Expr, Use)>) -> Vec<Unit> {
@@ -1742,6 +1757,28 @@ pub(super) fn join_loans(
             }
         }
     }
+}
+
+/// The binding of `n` that a block's binding hid is in scope again in `loans`, with what it
+/// borrowed; `hidden` is `None` when the block's binding hid none, and its record ends with it.
+pub(super) fn unhide(
+    loans: &mut HashMap<String, Vec<String>>,
+    n: &str,
+    hidden: Option<Option<Vec<String>>>,
+) {
+    let Some(hidden) = hidden else {
+        loans.remove(n);
+        return;
+    };
+    for s in loans.values_mut().flatten() {
+        if s.strip_prefix(SHADOWED) == Some(n) {
+            *s = n.to_owned();
+        }
+    }
+    match hidden {
+        Some(v) => loans.insert(n.to_owned(), v),
+        None => loans.remove(n),
+    };
 }
 
 /// Adds each of `more` to `from`, once.

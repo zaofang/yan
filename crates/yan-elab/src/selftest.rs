@@ -2261,6 +2261,69 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
     for p in ["xs", "q"] {
         assert!(view_codes(&src(p)).is_empty(), "{:?}", view_codes(&src(p)));
     }
+    // So in a lambda nested in its body, and the outer loan holds again after it (#3171 item 6).
+    let src = |after: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+             def invoke(f: Callable[[], int]) -> int:\n    return f()\n\n\
+             def f(ys: MutView[int]) -> int:\n    xs = [1, 2, 3]\n    a = tail(&xs)\n\
+             \x20   cb: Callable[[MutView[int]], int] = lambda xs: invoke(lambda: both(a, xs))\n\
+             \x20   return cb(ys){after}\n"
+        )
+    };
+    assert!(
+        view_codes(&src("")).is_empty(),
+        "{:?}",
+        view_codes(&src(""))
+    );
+    assert_eq!(view_codes(&src(" + both(a, &xs)")), ["E402"]);
+}
+
+#[test]
+fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
+    // The inner `out` borrows `xs`, the outer one `ys`: after the block only `ys` is lent
+    // again, and a write to the loop's own `ys` leaves the outer view `a` alone (#3171 item 8).
+    let src = |write: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    a = tail(&ys)\n\
+             \x20   out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
+             \x20       out: list[View[int]] = [xs]\n        for ys in [[4]]:\n\
+             \x20           ys.append(5)\n        n = len(out)\n\
+             \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
+        )
+    };
+    assert!(
+        view_codes(&src("xs")).is_empty(),
+        "{:?}",
+        view_codes(&src("xs"))
+    );
+    assert_eq!(view_codes(&src("ys")), ["E402"]);
+    // So past a `break` out of the block, and a guarded case's body (#3361).
+    let rebind = "out: list[View[int]] = [xs]";
+    for block in [
+        format!("    while c:\n        {rebind}\n        if len(out) > 0:\n            break\n"),
+        format!(
+            "    match c:\n        case True if c:\n            {rebind}\n\
+             \x20       case _:\n            pass\n"
+        ),
+    ] {
+        let src = |write: &str| {
+            format!(
+                "def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n\
+                 \x20   out: list[View[int]] = [ys]\n{block}\
+                 \x20   {write}.append(4)\n    return len(out)\n"
+            )
+        };
+        assert!(
+            view_codes(&src("xs")).is_empty(),
+            "{}: {:?}",
+            src("xs"),
+            view_codes(&src("xs"))
+        );
+        assert_eq!(view_codes(&src("ys")), ["E402"], "{}", src("ys"));
+    }
 }
 
 #[test]
