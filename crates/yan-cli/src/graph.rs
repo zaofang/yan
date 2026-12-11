@@ -911,6 +911,72 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         );
     }
 
+    /// As above, with `c` taken in before any check stamped its files: the files of its packages
+    /// still go to the workspace that took it.
+    #[test]
+    fn a_workspace_taken_in_before_its_first_check_is_found_when_it_returns() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        std::fs::create_dir_all(root.join("c/src")).unwrap();
+        let c_yag = root.join("c/package.yag");
+        std::fs::write(&c_yag, manifest("@t/c", "")).unwrap();
+        let other = root.join("c/src/m.yag");
+        std::fs::write(&other, "pub def g() -> int:\n    return 2\n").unwrap();
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        db.open(&other).unwrap();
+        std::fs::remove_file(&c_yag).unwrap();
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        db.file(&entry, main);
+        db.file(&entry, main);
+        assert!(
+            !by_name(&db).iter().any(|p| p.0 == "@t/c"),
+            "{:?}",
+            by_name(&db)
+        );
+        std::fs::write(&c_yag, manifest("@t/c", "")).unwrap();
+        db.file(&entry, main);
+        assert!(
+            by_name(&db).contains(&("@t/c".to_owned(), yan_db::Role::Nested, root.clone())),
+            "{:?}",
+            by_name(&db)
+        );
+    }
+
+    /// A member listed outside its workspace root, as `../dep`, is built again as a workspace of
+    /// its own when the root's manifest goes, not dropped.
+    #[test]
+    fn a_member_outside_its_root_stays_when_the_root_manifest_goes() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("app/src")).unwrap();
+        std::fs::create_dir_all(root.join("dep/src")).unwrap();
+        let app_yag = root.join("app/package.yag");
+        std::fs::write(&app_yag, manifest("@t/app", ", members=[\"../dep\"]")).unwrap();
+        std::fs::write(root.join("dep/package.yag"), manifest("@t/dep", "")).unwrap();
+        let entry = root.join("app/src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        let dep = |role, w: PathBuf| ("@t/dep".to_owned(), role, w);
+        assert!(
+            by_name(&db).contains(&dep(yan_db::Role::Member, root.join("app"))),
+            "{:?}",
+            by_name(&db)
+        );
+        std::fs::remove_file(&app_yag).unwrap();
+        db.file(&entry, main);
+        assert!(
+            by_name(&db).contains(&dep(yan_db::Role::Root, root.join("dep"))),
+            "{:?}",
+            by_name(&db)
+        );
+    }
+
     /// A `package.yag` that becomes a link whose target is gone keeps its package, as E027 on the
     /// manifest with its modules stopped (R1414).
     #[cfg(unix)]

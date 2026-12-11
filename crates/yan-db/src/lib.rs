@@ -394,12 +394,27 @@ impl Database {
             let before = self.stamps(&w);
             let changed = self.built.get(&w).is_some_and(|was| *was != before);
             if refused || changed {
+                let graph = PackageGraph::get(self).packages(self).clone();
                 let took = self.rebuild_workspace(&w, &served);
                 self.built.insert(w, before);
                 // A workspace taken in hands its watched files to the one that took it, so a
-                // manifest of it that is absent now is found again when it returns.
+                // manifest of it that is absent now is found again when it returns. Its package
+                // files not stamped yet go with no stamp, so the next check builds once more.
                 for (t, outer) in &took {
-                    let files = self.built.get(t).cloned().unwrap_or_default();
+                    let files: Vec<(PathBuf, Stamp)> = self
+                        .built
+                        .get(t)
+                        .cloned()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .chain(
+                            graph
+                                .iter()
+                                .filter(|p| p.workspace == *t)
+                                .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
+                                .map(|f| (f, None)),
+                        )
+                        .collect();
                     let into = self.built.entry(outer.clone()).or_default();
                     for (f, stamp) in files {
                         if !into.iter().any(|(g, _)| *g == f) {
@@ -579,11 +594,11 @@ impl Database {
 /// build from `top` found, it adds only the packages of the directories from `root` up to `top`
 /// (the nested packages), so it is needed only while one of them that is not known may hold a
 /// `package.yag`. An entry there of any kind, a link or one that cannot be read included, counts
-/// as one, as the builder would find it.
+/// as one, as the builder would find it. A root outside `top`, such as a member listed as
+/// `../dep`, is not below it, so a build from there is always needed.
 fn found_already(top: &Path, root: &Path, known: impl Fn(&Path) -> bool) -> bool {
-    root.ancestors()
-        .take_while(|d| *d != top && d.starts_with(top))
-        .all(|d| {
+    root.starts_with(top)
+        && root.ancestors().take_while(|d| *d != top).all(|d| {
             known(d)
                 || std::fs::symlink_metadata(d.join("package.yag"))
                     .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
