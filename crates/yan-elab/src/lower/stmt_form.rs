@@ -108,12 +108,13 @@ impl Lower<'_, '_, '_> {
                     });
                 }
                 let mut borrowed = self.assigned_by(target, value, ty.as_ref());
-                let parts = self.unpacked(target, value);
+                let mut parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
                 self.after_call(&mut borrowed, value, ty.as_ref());
+                self.after_call_unpacked(&mut parts, target, value);
                 // `assign` resolved the annotation: the new binding lends at its own type.
                 if ty.is_some()
                     && let Some(t) = self.ty_of_local(target)

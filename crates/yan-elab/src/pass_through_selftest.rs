@@ -132,3 +132,30 @@ fn a_nested_store_reaches_the_enclosing_result() {
     assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
     assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
 }
+
+#[test]
+fn a_nested_store_reaches_a_list_or_tuple_around_the_result() {
+    let decls = "def register(var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> int:\n    hs.append(f)\n    return 0\n\n\
+                 def choose(n: int, hs: list[Callable[[int], int]]) -> tuple[list[Callable[[int], int]], int]:\n    return (hs.copy(), n)\n\n";
+    for (bind, show) in [
+        ("h = [choose(register(&hs, adder(xs)), hs)]", "len(h)"),
+        ("h, n = choose(register(&hs, adder(xs)), hs)", "len(h) + n"),
+    ] {
+        let src = format!(
+            "{decls}pub def main() uses io:\n    xs = [1, 2, 3]\n    hs: list[Callable[[int], int]] = []\n    {bind}\n    CHANGE\n    io.print(f\"{{{show}}}\")\n"
+        );
+        assert_eq!(
+            codes(&src.replace("CHANGE", "xs.clear()")),
+            ["E402"],
+            "{bind}"
+        );
+        assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty(), "{bind}");
+    }
+}
+
+#[test]
+fn a_pending_lambda_lends_before_it_is_typed() {
+    // The escape check runs before the call types `id`; Yan Core refuses the `become` (E273).
+    let src = "def wrap(s: View[int]) -> Callable[[int], int]:\n    id = lambda f: f\n    become id(adder(s))\n";
+    assert_eq!(codes(src), ["E414", "E273"]);
+}

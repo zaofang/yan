@@ -100,7 +100,7 @@ impl Lower<'_, '_, '_> {
         from
     }
 
-    /// Adds to `from`, taken before the call `value` lowered, what it borrows now: lowering its
+    /// Adds to `from`, taken before `value` lowered, what it borrows now: lowering a call's
     /// arguments can store into a `var` argument the call also reads (`f(g(&hs, x), hs)`) or bind
     /// a pending lambda that it calls (`id = lambda f: f`), so a nested form keeps what the same
     /// steps written one per line would (R1434).
@@ -110,14 +110,24 @@ impl Lower<'_, '_, '_> {
         value: &j::Expr,
         ty: Option<&j::Type>,
     ) {
-        if !matches!(value.kind, j::ExprKind::Call(..)) {
+        if !has_call(value) {
             return;
         }
-        for s in self.borrowed_by(value, ty).unwrap_or_default() {
-            let f = from.get_or_insert_with(Vec::new);
-            if !f.contains(&s) {
-                f.push(s);
-            }
+        add_all(from, self.borrowed_by(value, ty));
+    }
+
+    /// [`Self::after_call`] for each name of a tuple target ([`Self::unpacked`]).
+    pub(super) fn after_call_unpacked(
+        &self,
+        parts: &mut [Unpacked],
+        target: &j::Expr,
+        value: &j::Expr,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        for ((_, from), (_, now)) in parts.iter_mut().zip(self.unpacked(target, value)) {
+            add_all(from, now);
         }
     }
 
@@ -252,6 +262,19 @@ impl Lower<'_, '_, '_> {
                         })
                         .flatten()
                         .collect()
+                }
+                // A lambda bound without a type is typed at its first call, from its arguments,
+                // so any argument may pass into its result (R1434).
+                j::ExprKind::Name(callee)
+                    if !self.value_bound(callee) && self.pending.contains_key(callee) =>
+                {
+                    let mut out = None;
+                    for a in args {
+                        if let j::ArgKind::Expr(x) = &a.kind {
+                            add_all(&mut out, self.sources(x));
+                        }
+                    }
+                    out.unwrap_or_default()
                 }
                 // A callable local is called before any function of this module, and its type
                 // has no type parameters: a closure argument passes into a result that can hold it.
@@ -1512,6 +1535,23 @@ fn call_pairs<'s, 'e>(
 
 /// Whether type `t` holds a closure other than through a declared record or sum's field: the
 /// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
+/// Whether `e` calls anything, so lowering it can change what it borrows.
+fn has_call(e: &j::Expr) -> bool {
+    let mut found = false;
+    walk(e, &mut |x| found |= matches!(x.kind, j::ExprKind::Call(..)));
+    found
+}
+
+/// Adds each of `more` to `from`, once.
+fn add_all(from: &mut Option<Vec<String>>, more: Option<Vec<String>>) {
+    for s in more.unwrap_or_default() {
+        let f = from.get_or_insert_with(Vec::new);
+        if !f.contains(&s) {
+            f.push(s);
+        }
+    }
+}
+
 fn bare_fn(t: &Ty) -> bool {
     match t {
         Ty::Fn(..) => true,
