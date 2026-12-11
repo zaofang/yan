@@ -479,6 +479,7 @@
 "E201.iter_single_pass" = "an `iter` is single-pass and cannot be indexed; `.collect()` it to a list first"
 "E201.literal_does_shape" = "this literal does not have the shape of `{ty_text}`"
 "E201.live_takes_capability" = "`live:` takes capability handles such as `[metrics]`, not text"
+"E201.record_takes_capability" = "`record` takes a list of the capability handles it records, each one this function holds, such as `record([metrics])`"
 "E201.message" = "`in` on a `{t}`"
 "E201.message_2" = "`~` on a `{t}`"
 "E201.monitor_watches_remote" = "`monitor` watches a `Remote` actor handle"

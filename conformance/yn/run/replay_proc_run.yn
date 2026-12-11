@@ -11,7 +11,7 @@ out(code: int, text: str) -> Output =
 
 main() uses io, proc =
   with proc = fake_proc({"git": out(0, "git 2"), "false": out(3, "")})
-    r = record()
+    r = record([proc])
     a = proc.run(Command("git", ["--version"])) else e -> out(98, "x")
     b = proc.run(Command("false")) else e -> out(98, "x")
     c = proc.run(Command("ls")) else e -> out(99, e.message)
