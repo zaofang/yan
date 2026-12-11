@@ -4777,19 +4777,20 @@ fn compile_time_operands(f: RtFn) -> usize {
     }
 }
 
-/// The signature table agrees with the arity `yan-mir` gives every runtime function, which the
-/// validator checks calls against (I104), so the two cannot drift (#3292 item 21).
+/// The signature table agrees with the arity and results `yan-mir` gives every runtime function,
+/// which the validator checks calls against (I104), so the two cannot drift (#3292 items 21, 28).
 #[cfg(test)]
 #[test]
 fn every_runtime_function_is_declared_with_its_mir_arity() {
     assert_eq!(RT.len(), RtFn::MNEMONICS.len());
     for &(name, f) in RtFn::MNEMONICS {
         assert!(RT.contains(&f), "rt.{name} is not in RT");
-        let (_, _, params, _) = rt_fn(f);
+        let (_, _, params, ret) = rt_fn(f);
         assert_eq!(
             params.len() + compile_time_operands(f),
             f.arity(),
             "rt.{name}"
         );
+        assert_eq!(usize::from(ret.is_some()), f.results(), "rt.{name} results");
     }
 }
