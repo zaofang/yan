@@ -142,3 +142,15 @@ fn a_staged_break_ends_the_loop_body() {
     let src = "main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  while True\n    w = v\n    #if True\n      v = ys\n      break\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
     assert!(yn_codes(src).is_empty());
 }
+
+#[test]
+fn a_retry_starts_from_the_stage0_allowance_of_the_pass_it_replaces() {
+    // One pass unrolls 12000 of the 20000 allowed; the loop's back edge forces a second (#3450).
+    let src = "main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  #for k in range(0, 12000)\n    let y = k\n  for i in range(2)\n    w = v\n    v = ys\n  io.print(\"\\(w.len())\")\n";
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    assert!(!d.iter().any(|d| d.code == "E261"), "{d:?}");
+}

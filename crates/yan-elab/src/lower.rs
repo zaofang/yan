@@ -843,6 +843,8 @@ fn function_body(
     let hoists: Hoists = Rc::default();
     let back: BackEdges = Rc::default();
     let shared = (&hints, &hoists, &back);
+    // A retry replaces the pass before it, so it starts from the same stage-0 allowance (#3450).
+    let unroll = cx.unroll.clone();
     let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     let mut seen = (0, 0, 0);
     loop {
@@ -852,6 +854,7 @@ fn function_body(
         }
         seen = now;
         cx.diags.truncate(first);
+        cx.unroll = unroll.clone();
         r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     }
 }
