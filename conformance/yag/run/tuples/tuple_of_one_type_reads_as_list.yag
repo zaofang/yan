@@ -1,0 +1,29 @@
+# spec: 14.1
+# rows: R1437
+# note: a tuple whose elements share one type is the list of its elements for `in`, `len` and an index that is not a literal k >= 0 (#3202)
+# stdout:
+# True
+# False
+# 3
+# 3
+# 1 3 5
+# 5
+# True
+# 5
+
+def pick(t: tuple[int, int, int], i: int) -> int:
+    return t[i]
+
+def main() uses io:
+    t = (1, 3, 5)
+    print(3 in t)
+    print(4 in t)
+    print(len(t))
+    print(t.len())
+    parts: list[str] = []
+    for i in range(len(t)):
+        parts.append(str(t[i]))
+    print(" ".join(parts))
+    print(t[-1])
+    print("b" in ("a", "b"))
+    print(pick(t, 2))

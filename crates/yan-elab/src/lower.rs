@@ -65,6 +65,7 @@ mod std_calls;
 mod stmt_form;
 mod str_index;
 pub(crate) mod subscript;
+mod tuple_seq;
 mod view;
 mod widen;
 

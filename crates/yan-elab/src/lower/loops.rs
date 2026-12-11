@@ -224,35 +224,10 @@ impl Lower<'_, '_, '_> {
                     let it = self.tmp(&Ty::Coll("iter", vec![e.clone()]), Rhs::Call(get), at);
                     return self.for_iter(label, name, target, it, e, iter.span, at, body);
                 }
-                // A tuple of one type iterates as a list of its elements.
-                Ty::Tuple(ts) if !ts.is_empty() && ts.iter().all(|x| *x == ts[0]) => {
+                // A tuple of one type iterates as a list of its elements (R810).
+                Ty::Tuple(ts) if tuple_seq::one_type(&t).is_some() => {
                     let et = ts[0].clone();
-                    let Atom::Name(root, sp) = xs else {
-                        unreachable!("tuples are bound")
-                    };
-                    let lt = Ty::List(Box::new(et.clone()));
-                    let l = self.fresh("t");
-                    let new = call("std.list.new", vec![et.targ()], vec![], at);
-                    self.bind(&l, true, &lt, Rhs::Call(new), at, at);
-                    for k in 0..ts.len() {
-                        let place = Place {
-                            root: root.clone(),
-                            root_span: sp,
-                            projs: vec![Proj::Field(format!("_{k}"), sp)],
-                        };
-                        let a = self.tmp(&et, Rhs::Copy(place), at);
-                        let push = call(
-                            "std.list.append",
-                            vec![et.targ()],
-                            vec![
-                                Arg::Value(Conv::Inout, Atom::Name(l.clone(), at), at),
-                                Arg::Value(Conv::Sink, a, at),
-                            ],
-                            at,
-                        );
-                        self.emit(StmtKind::Rhs(Rhs::Call(push)), at);
-                    }
-                    xs = Atom::Name(l, at);
+                    xs = self.tuple_list(xs, ts.len(), &et, at);
                     et
                 }
                 Ty::Tuple(_) => {
