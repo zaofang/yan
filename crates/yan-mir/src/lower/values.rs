@@ -104,9 +104,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                         let v = self.read(&at, &shape);
                         let i = self.scalar1(i)?;
                         at = if write {
-                            self.view_slot(&v, i)
+                            self.view_slot(&v, i, &e)
                         } else {
-                            self.view_elem(&v, i)
+                            self.view_elem(&v, i, &e)
                         };
                         shape = e;
                         continue;
@@ -116,7 +116,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     };
                     let list = self.read(&at, &shape).remove(0);
                     let i = self.scalar1(i)?;
-                    at = At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![list, i]), 0);
+                    at = At::Mem(self.list_at(list, i, &e), 0);
                     shape = *e;
                 }
             }
@@ -248,7 +248,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let done = self.scalar_op(ScalarOp::Ge, I64, vec![Operand::Local(i), n]);
                     let (exit, body) = self.branch(done);
                     self.cur = body;
-                    let at = self.rt(RtFn::ListAt, Ty::Ptr, vec![list, Operand::Local(i)]);
+                    let at = self.list_at(list, Operand::Local(i), e);
                     let ev = self.read(&At::Mem(at, 0), e);
                     self.glue(e, &ev);
                     let next = self.scalar_op(

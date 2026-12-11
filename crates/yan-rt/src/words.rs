@@ -62,7 +62,11 @@ impl Words {
     #[cold]
     #[inline(never)]
     fn grow(&mut self, n: usize) {
-        self.vec().reserve(n);
+        // SAFETY: the parts came from a `Vec<u64>`. `reserve` frees nothing when it fails, so
+        // the parts stay valid until they are replaced.
+        let mut v = ManuallyDrop::new(unsafe { Vec::from_raw_parts(self.ptr, self.len, self.cap) });
+        v.reserve(n);
+        (self.ptr, self.len, self.cap) = (v.as_mut_ptr(), v.len(), v.capacity());
     }
 
     pub fn into_vec(self) -> Vec<u64> {

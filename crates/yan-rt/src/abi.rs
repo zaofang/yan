@@ -270,8 +270,9 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
 
-/// A list of `words`-slot elements. Native code reads `data`'s pointer and length and `words` in
-/// place at [`LIST_PTR`], [`LIST_LEN`] and [`LIST_WORDS`] (decision #3178 item 2).
+/// A list of `words`-slot elements. Native code reads `data`'s pointer and length in place at
+/// [`LIST_PTR`] and [`LIST_LEN`] (decision #3178 item 2); it knows `words` from the element type
+/// (#3345).
 #[repr(C)]
 pub struct List {
     pub(crate) data: crate::words::Words,
@@ -282,7 +283,6 @@ pub struct List {
 
 pub const LIST_PTR: usize = std::mem::offset_of!(List, data) + crate::words::PTR;
 pub const LIST_LEN: usize = std::mem::offset_of!(List, data) + crate::words::LEN;
-pub const LIST_WORDS: usize = std::mem::offset_of!(List, words);
 
 pub(crate) fn leak<T>(x: T) -> *mut T {
     let p = Box::into_raw(Box::new(x));
@@ -1201,7 +1201,8 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
     let l = unsafe { &mut *l };
     let at = l.data.len();
     l.data.extend_zeroed(l.words);
-    l.data[at..].as_mut_ptr()
+    // SAFETY: `extend_zeroed` made `words` slots from `at`.
+    unsafe { l.data.as_mut_ptr().add(at) }
 }
 
 /// # Safety
@@ -1244,8 +1245,9 @@ fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
 }
 
 /// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
-/// native code comes here, except the one-slot case in range with no arm running, which
-/// Cranelift inlines from the header (`yan-cg-cranelift` `listat`, #3178 item 2).
+/// native code comes here, except an element in range with no arm running, which Cranelift
+/// inlines from the header and the element's width (`yan-cg-cranelift` `listat`, #3178 item 2,
+/// #3345).
 ///
 /// # Safety
 /// `l` is a `List` block.

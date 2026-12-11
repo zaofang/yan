@@ -427,8 +427,17 @@ impl Machine<'_> {
         Ok(self.bytes.get_mut(&addr).expect("checked above"))
     }
 
-    fn element(&mut self, l: Val, i: i128) -> Result<Val, Stop> {
+    /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `words` slots
+    /// wide. Native code indexes by that operand alone (#3345), so a width that is not the
+    /// list's is a lowering fault here.
+    fn element(&mut self, l: Val, i: i128, words: i128) -> Result<Val, Stop> {
         let list = self.list(l)?;
+        if words != list.words as i128 {
+            let have = list.words;
+            return Err(Stop::Fault(format!(
+                "list_at of {words} words on a list of {have}"
+            )));
+        }
         if !(0..list.len as i128).contains(&i) {
             let n = list.len as i128;
             return Err(Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)));
@@ -1473,7 +1482,7 @@ impl Machine<'_> {
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),
             RtFn::ListData => Val::I(i128::from(self.list(a[0])?.data)),
-            RtFn::ListAt => self.element(a[0], a[1].int())?,
+            RtFn::ListAt => self.element(a[0], a[1].int(), a[2].int())?,
             RtFn::ListFree => {
                 let h = a[0].addr();
                 if let Some(l) = self.lists.remove(&h) {

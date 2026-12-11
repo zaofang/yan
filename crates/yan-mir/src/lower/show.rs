@@ -279,7 +279,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.concat2(Operand::Local(out), comma);
                 self.emit(Inst::Copy { dst: out, src: r });
                 self.goto(skip);
-                let at = self.rt(RtFn::ListAt, Ty::Ptr, vec![list, Operand::Local(i)]);
+                let at = self.list_at(list, Operand::Local(i), e);
                 let ev = self.read(&At::Mem(at, 0), e);
                 let es = self.show(&ev, e, true)?;
                 let r = self.concat2(Operand::Local(out), es);
@@ -432,7 +432,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);

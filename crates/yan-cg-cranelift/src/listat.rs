@@ -1,55 +1,59 @@
-//! `rt.list_at` inline (decision #3178 item 2): for a list of one slot per element, the
-//! element's address from the list block's declared header ([`yan_rt::abi::LIST_PTR`],
-//! [`yan_rt::abi::LIST_LEN`], [`yan_rt::abi::LIST_WORDS`]). `yan_rt_list_at` is still called
-//! for wider elements, for an index out of range, where it panics, and when an arm may be
+//! `rt.list_at` inline (decision #3178 item 2): the element's address from the list block's
+//! declared header ([`yan_rt::abi::LIST_PTR`], [`yan_rt::abi::LIST_LEN`]) and the element's
+//! slot count, which MIR passes as a constant (#3345). `yan_rt_list_at` is still called for an
+//! index out of range, where it panics, for elements of no slots, and when an arm may be
 //! running, where it tracks the list.
 
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{InstBuilder, MemFlagsData, Value, types};
 use yan_mir::RtFn;
-use yan_rt::abi::{LIST_LEN, LIST_PTR, LIST_WORDS};
+use yan_rt::abi::{LIST_LEN, LIST_PTR};
 
 use crate::{Gen, RT};
 
 impl Gen<'_, '_> {
-    /// The address of element `i` of the list block `l`: `yan_rt_list_at(l, i)`.
-    pub(crate) fn list_at(&mut self, l: Value, i: Value) -> Value {
+    /// The address of element `i` of the list block `l`, whose elements are `words` slots:
+    /// `yan_rt_list_at(l, i)`.
+    pub(crate) fn list_at(&mut self, l: Value, i: Value, words: i64) -> Value {
         let flags = MemFlagsData::trusted();
-        let (one, check, fast, slow) = (
-            self.b.create_block(),
+        let (check, fast, slow) = (
             self.b.create_block(),
             self.b.create_block(),
             self.b.create_block(),
         );
+        self.b.set_cold_block(slow);
         let done = self.b.create_block();
         let at = self.b.append_block_param(done, types::I64);
         match self.rt.arms {
             // A plain byte load: on every host it is the relaxed atomic load `arms_ran` makes.
-            Some(arms) => {
+            Some(arms) if words > 0 => {
                 let arms = self.b.ins().symbol_value(self.rt.ptr, arms);
                 let ran = self.b.ins().load(types::I8, flags, arms, 0);
-                self.b.ins().brif(ran, slow, &[], one, &[]);
+                self.b.ins().brif(ran, slow, &[], check, &[]);
             }
-            None => {
-                self.b.ins().jump(one, &[]);
+            _ if words > 0 => {
+                self.b.ins().jump(check, &[]);
+            }
+            _ => {
+                self.b.ins().jump(slow, &[]);
             }
         }
 
-        // `element_word` for one slot per element: `i < len`, unsigned, so a negative `i`
-        // fails as a huge one. Wider elements take the call.
-        self.b.switch_to_block(one);
-        let w = self.b.ins().load(types::I64, flags, l, LIST_WORDS as i32);
-        let w1 = self.b.ins().icmp_imm_u(IntCC::Equal, w, 1);
-        self.b.ins().brif(w1, check, &[], slow, &[]);
-
+        // `element_word`: `i < len / words`, unsigned, so a negative `i` fails as a huge one.
+        // Cranelift divides by the constant with a multiply.
         self.b.switch_to_block(check);
         let len = self.b.ins().load(types::I64, flags, l, LIST_LEN as i32);
-        let below = self.b.ins().icmp(IntCC::UnsignedLessThan, i, len);
+        let n = if words == 1 {
+            len
+        } else {
+            self.b.ins().udiv_imm_u(len, words)
+        };
+        let below = self.b.ins().icmp(IntCC::UnsignedLessThan, i, n);
         self.b.ins().brif(below, fast, &[], slow, &[]);
 
         self.b.switch_to_block(fast);
         let data = self.b.ins().load(types::I64, flags, l, LIST_PTR as i32);
-        let off = self.b.ins().ishl_imm_u(i, 3);
+        let off = self.b.ins().imul_imm_u(i, words * 8);
         let p = self.b.ins().iadd(data, off);
         self.b.ins().jump(done, &[p.into()]);
 
