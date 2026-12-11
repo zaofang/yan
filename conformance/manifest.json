@@ -22208,6 +22208,86 @@
    ]
   },
   {
+   "path": "yn/fail/stage0/e110_reified_field_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1438"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E110",
+     "line": 19,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e112_reified_newtype_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1438"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e112_reified_type_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1438"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 22,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e112_reified_variant_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1438"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 17,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/stage0/e200_stage0_calls_unseen_method.yn",
    "kind": "fail",
    "milestone": "M3",
