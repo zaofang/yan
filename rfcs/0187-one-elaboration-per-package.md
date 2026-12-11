@@ -143,9 +143,9 @@ diagnostics, and it is checked by a test that elaborates each module of multi-mo
 the root and compares every item it shares with the package unit.
 
 Today's code does not guarantee this: a pulled item is elaborated with the root file's `Options`, so
-a `.yn` item pulled into a `.yag` root is lowered under the `.yag` rules, its diagnostics dropped
-because its own module reports them, and the linker and a few passes skip copied items. Every difference the test finds is a bug under this rule, fixed before
-D3 switches `yan check` over.
+a `.yag` item pulled into a `.yn` root is lowered under the `.yn` rules (#3466), its diagnostics
+dropped because its own module reports them, and the linker and a few passes skip copied items.
+Every difference the test finds is a bug under this rule, fixed before D3 switches `yan check` over.
 
 - Decision: accepted under the standing acceptance rule, 2026-12-11.
 - Row: none.
@@ -159,11 +159,12 @@ D3 switches `yan check` over.
 - `yan run`, `yan build`, `yan test` and `yan profile` elaborate the closure of their root, as
   today, through the same unit code, so the backends see the same items.
 
-The unit is a set of modules of one package that share their `Options` (surface, strictness, ffi,
-library). Elaboration runs with one set of options, so a package whose modules differ in them has
-one unit per kind; each unit copies what it reaches in the others, as a root does today, and
-reports only its own modules' items, so every item is still elaborated in its own module's context
-(D2) and the cost stays linear in the package (one pass per kind, usually one or two). A unit's
+The unit is the package's modules (or, for `yan check FILE...` and the run commands, a closure).
+Each item is elaborated with its own module's `Options` (surface, strictness, ffi, library): yan-db
+gives the unit each module's options, and lowering sets them per item. One set of options per unit
+would not do: a unit per kind still copies across kinds, and a `.yn` root lowers a copied `.yag`
+`int(s)` under `strict` today, a false E201 that stops a valid package (#3466). With options per
+item, one unit covers the package whatever its kinds, and its cost stays one pass. A unit's
 elaboration is one salsa query keyed by its modules, so the files of a unit share it.
 
 - Decision: accepted under the standing acceptance rule, 2026-12-11.
@@ -193,9 +194,11 @@ recorded in the PR that switches `yan check` over and in the bench baseline (#35
 Each step is its own issue and PR, under `ms:M2a`, and each keeps every gate green.
 
 1. #3458: the D2 test. Elaborate each module of multi-module fixtures as the root and compare the
-   items it shares with every other root. Differences found become numbered items in a gap issue.
-2. #3459: fix the differences the test finds (the first: a package check printed a sibling's error
-   once per root that reaches it), and let a unit report a copied item of its own kind as its own:
+   items it shares with every other root; once the unit exists (step 3), compare each root with the
+   unit too. Differences found become numbered items in a gap issue.
+2. #3459, #3465, #3466: fix the differences the test finds (a package check printed a sibling's
+   error once per root that reaches it; a copy lost its module's free subscript; a copy took the
+   root's options), and let a unit report a copied item as its own:
    keep its diagnostics and run the passes that today skip copies (the linker's checks, reify,
    attribute functions, derived checks). Each fix lands with its fixture.
 3. #3460: the unit query in yan-db (D3) and the stop rule (D4), with `yan check` on it. The S3
