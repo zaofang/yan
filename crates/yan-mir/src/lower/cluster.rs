@@ -292,17 +292,25 @@ impl<'m> Fn<'_, 'm> {
                     return unsupported("`cluster.monitor` without its result");
                 };
                 let h = self.scalar1(h)?;
-                let ch = self.rt(
+                let Shape::Chan(e, false, ty) = &d.shape else {
+                    return unsupported("`cluster.monitor` without a Receiver layout");
+                };
+                let rx = self.rt(
                     RtFn::ChanNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(1), Operand::Int(2)],
+                    I64,
+                    vec![
+                        Operand::Int(1),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(ty),
+                    ],
                 );
+                let tx = self.chan_sender(rx.clone());
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::ClusterMonitor,
-                    args: vec![h, ch.clone()],
+                    args: vec![h, tx, self.chan_layout(ty)],
                 });
-                self.copy_to(&d.locals, vec![ch]);
+                self.copy_to(&d.locals, vec![rx]);
             }
             (id::STD_CLUSTER_GROUP, [.., (_, name)]) => {
                 let Some(d) = dst else {
