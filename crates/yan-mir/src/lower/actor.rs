@@ -28,6 +28,9 @@ pub(super) enum Thunk {
     Message,
     /// `(_, _, block)`: drop the value of this shape held in `block`, which the caller frees.
     Drop,
+    /// `(_, _, block)`: `block` holds a word-for-word copy of a closure environment whose owned
+    /// captures have this shape; give each its own copy (`closure_copy.rs`).
+    Copy,
 }
 
 /// `Stopped(reason)` (R977).
@@ -589,6 +592,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let owned = self.read(&At::Mem(p[2].clone(), 0), s);
                 self.glue(s, &owned);
             }
+            Thunk::Copy => self.copy_owned_captures(s, &p[2]),
         }
         self.finish(Term::Return(vec![Operand::Unit]));
         Func {
@@ -597,6 +601,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Thunk::Restart => "actor.restart",
                 Thunk::Message => "actor.message",
                 Thunk::Drop => "drop",
+                Thunk::Copy => "copy",
             }
             .into(),
             params: 3,

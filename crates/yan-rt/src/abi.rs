@@ -1330,19 +1330,49 @@ pub extern "C" fn yan_rt_exit(code: i64) -> ! {
 /// `words` zeroed words: a closure's captures. A header word before them holds the count.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_alloc(words: u64) -> *mut u64 {
-    yan_rt_closure_alloc(words, 0)
+    yan_rt_closure_alloc(words, 0, 0)
 }
 
-/// Allocate an environment whose heap captures are destroyed by `drop` (a compiled drop thunk).
+/// Words before an environment's first capture: its copy thunk, its drop thunk and its count.
+const ENV_HEAD: usize = 3;
+
+/// Allocate an environment whose heap captures are destroyed by `drop` and copied by `copy`
+/// (compiled thunks over the environment, 0 for none). Before the captures the block holds
+/// `copy`, `drop` and `words`, so the word before the first capture is always the count.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64) -> *mut u64 {
-    let mut b = vec![0u64; words as usize + 2];
-    b[0] = drop;
-    b[1] = words;
-    // SAFETY: the block has both header words.
-    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(2) };
+pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64, copy: u64) -> *mut u64 {
+    let mut b = vec![0u64; words as usize + ENV_HEAD];
+    b[0] = copy;
+    b[1] = drop;
+    b[2] = words;
+    // SAFETY: the block has the header words.
+    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(ENV_HEAD) };
     crate::heap::block_taken(p as usize, release_env);
     p
+}
+
+/// A copy of the environment `p` that owns its own captures (RFC 0173 D4): the same thunks
+/// and count, the words copied, then the copy thunk run on the new block so each owned capture
+/// is replaced by its own copy. Null (a closure without captures) copies to null.
+///
+/// # Safety
+/// `p` is null or a live block from [`yan_rt_closure_alloc`] or [`yan_rt_alloc`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_closure_copy(p: *const u64) -> *mut u64 {
+    if p.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: both allocation entry points write the header before `p`; `words` words follow.
+    unsafe {
+        let (copy, drop, words) = (*p.sub(3), *p.sub(2), *p.sub(1));
+        let q = yan_rt_closure_alloc(words, drop, copy);
+        std::ptr::copy_nonoverlapping(p, q, words as usize);
+        if copy != 0 {
+            let copy: extern "C" fn(u64, u64, u64) = std::mem::transmute(copy as usize);
+            copy(0, 0, q as u64);
+        }
+        q
+    }
 }
 
 /// Free a block from [`yan_rt_alloc`]; null (a closure without captures) is ignored.
@@ -1371,10 +1401,10 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
 /// # Safety
 /// `p` is from `yan_rt_alloc` and nothing uses it afterwards.
 unsafe fn release_env(p: usize) {
-    // SAFETY: the header is one word before.
+    // SAFETY: the header is `ENV_HEAD` words before.
     unsafe {
-        let head = (p as *mut u64).sub(2);
-        let n = *head.add(1) as usize + 2;
+        let head = (p as *mut u64).sub(ENV_HEAD);
+        let n = *head.add(ENV_HEAD - 1) as usize + ENV_HEAD;
         drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(head, n)));
     }
 }

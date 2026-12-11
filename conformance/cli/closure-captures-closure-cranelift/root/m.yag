@@ -1,0 +1,11 @@
+pub def main() uses io:
+    one: Callable[[], int] = lambda: 1
+    two: Callable[[], int] = lambda: one() + 1
+    io.print(f"{two()} {one()}")
+    xs = [1, 2, 3]
+    name = "total"
+    f: Callable[[], int] = lambda: len(xs)
+    g: Callable[[], int] = lambda: f() + 10
+    k: Callable[[], int] = lambda: f() + 100
+    h: Callable[[], int] = lambda: g() + k() + name.char_count()
+    io.print(f"{name} {h()} {g()} {k()} {f()} {xs}")
