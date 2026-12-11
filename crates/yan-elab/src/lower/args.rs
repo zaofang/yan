@@ -803,12 +803,17 @@ impl Lower<'_, '_, '_> {
     /// else bound to a temporary first. A call that lowers to a literal is bound too, so it is
     /// not run again.
     pub(super) fn reusable(&mut self, e: &j::Expr) -> R<j::Expr> {
+        self.reusable_as(e, None)
+    }
+
+    /// `reusable` with `e` lowered at `want`.
+    pub(super) fn reusable_as(&mut self, e: &j::Expr, want: Option<&Ty>) -> R<j::Expr> {
         if matches!(&e.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_))
             || matches!(&e.kind, j::ExprKind::Unary("-", x) if matches!(x.kind, j::ExprKind::Lit(_)))
         {
             return Ok(e.clone());
         }
-        let (a, t) = self.atom(e, None)?;
+        let (a, t) = self.atom(e, want)?;
         let a = match a {
             Atom::Lit(..) if !super::borrows::has_call(e) => return Ok(e.clone()),
             Atom::Lit(..) => {
