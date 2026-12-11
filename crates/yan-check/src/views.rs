@@ -49,6 +49,42 @@ fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |t| matches!(t, Type::Fn(_)))
 }
 
+/// A type whose values own storage a view can point into: one holding, outside any view or
+/// closure, a value of a type that is neither a copy type nor declared here, such as a `List` or
+/// a `Str`. A view only points at what another value owns, and a closure's captures are out of
+/// reach of a view, so neither counts; a declared type owns what its fields own.
+fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
+    use yan_core::facts::Body;
+    fn visit(g: &Globals<'_>, t: &Type, seen: &mut HashSet<Name>) -> bool {
+        match t {
+            _ if own::is_view(t) => false,
+            Type::Fn(_) | Type::Dyn(_) => false,
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen)),
+            Type::Refined { ty, .. } => visit(g, ty, seen),
+            Type::Named(n) => {
+                let name = n.path.join(".");
+                let Some(d) = g.decl(&name) else {
+                    return !own::is_copy(t);
+                };
+                if !seen.insert(name.clone()) {
+                    return false;
+                }
+                let owns = match d.at(&n.args) {
+                    Body::Record(fs) => fs.iter().any(|(_, t)| visit(g, t, seen)),
+                    Body::Sum(vs) => {
+                        (vs.iter().flat_map(|(_, fs)| fs)).any(|(_, t)| visit(g, t, seen))
+                    }
+                    Body::Newtype(t) => visit(g, &t, seen),
+                    Body::Capability { .. } => false,
+                };
+                seen.remove(&name);
+                owns
+            }
+        }
+    }
+    visit(g, t, &mut HashSet::new())
+}
+
 /// A type `leaf` holds, or a type containing one, including fields of a declared record or sum.
 fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Type) -> bool) -> bool {
     use yan_core::facts::Body;
@@ -1729,13 +1765,21 @@ impl<'g, 'a> Fx<'g, 'a> {
                         // it holds the views they hold or views of their storage, never their
                         // storage itself. So a parameter one of them holds is viewed, unless it
                         // is a closure, passed on as itself (#3299). For a parameter that holds a
-                        // view the two are lent alike, so only owned storage tells them apart.
+                        // view the two are lent alike, so only owned storage tells them apart. A
+                        // local carrier that owns storage is borrowed as itself too, beside what
+                        // it carries; any other local has no sources of its own and is already.
+                        let own = (self.call_srcs(c).into_iter())
+                            .filter(|y| srcs.contains_key(y) && !self.is_param(y))
+                            .filter_map(|y| self.ty.get_key_value(y))
+                            .filter(|(_, t)| owns_storage(self.g, t))
+                            .map(|(n, _)| Src::Local(n));
                         (self.call_srcs(c).into_iter())
                             .flat_map(&src)
                             .map(|s| match s {
                                 Src::Param(p) if !self.is_fn_param(p) => Src::Viewed(p),
                                 s => s,
                             })
+                            .chain(own)
                             .collect()
                     }
                     Some(Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)) if !p.projs.is_empty() => {
@@ -1847,6 +1891,11 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// Whether the `from` clause names parameter `p`.
     fn names_from(&self, p: &str) -> bool {
         self.def.from.iter().any(|f| f == p)
+    }
+
+    /// Whether `p` names a parameter.
+    fn is_param(&self, p: &str) -> bool {
+        self.def.params.iter().any(|q| param_name(q) == p)
     }
 
     /// Whether `p` is a closure parameter.
@@ -2619,7 +2668,34 @@ fn escape(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Fn(let i64) -> i
     ret f
 }
 ";
-        assert_eq!(codes(mixed), [("E406".to_owned(), 12)]);
+        // `first` views its own copy of the field, a local (E414, as for a `List[i64]`).
+        assert_eq!(
+            codes(mixed),
+            [("E414".to_owned(), 6), ("E406".to_owned(), 12)]
+        );
+        // A local list of closures has storage of its own beside what its closures carry: a
+        // view of it borrows that local (E414), and so does a returned closure that captures
+        // the view (E406).
+        let local = "fn bad(let s: StrView) -> View[Fn(let i64) -> i64] from s {
+    let fs: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+    ret v
+}
+
+fn worse(let s: StrView) -> Fn(let i64) -> i64 from s {
+    let fs: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+    let f: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+        let n: i64 = std.view.len[Fn(let i64) -> i64](let v)
+        ret n
+    }
+    ret f
+}
+";
+        assert_eq!(
+            codes(local),
+            [("E414".to_owned(), 6), ("E406".to_owned(), 12)]
+        );
     }
 
     #[test]
