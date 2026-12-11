@@ -126,12 +126,9 @@ fn prune(
 pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
     let text = std::fs::read_to_string(root.join("yan.lock"))
         .map_err(|_| fail("E020", yan_diag::message("E020.lock_missing_run", &[])))?;
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
-        fail(
-            "E020",
-            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
-        )
-    })?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| crate::lock::malformed(&e.to_string()))?;
     let records = table
         .get("package")
         .and_then(toml::Value::as_array)

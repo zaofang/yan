@@ -189,3 +189,5 @@ conformance case in the same PR set.
 | [0173](0173-review-follow-up-decisions.md) | Follow-ups from the review of the hardening fixes | accepted | rows land with the implementing PRs |
 | [0174](0174-records-sums-and-closures-that-hold-views.md) | Records, sums and closures that hold views | accepted | R1415, R1416 |
 | [0175](0175-str-index.md) | `StrIndex` and exact string slicing by byte offset | accepted | rows land with the implementing PRs |
+| [0176](0176-security-review-design-decisions.md) | Design follow-ups from the security review | accepted | rows land with the implementing PRs |
+| [0177](0177-clause-form-needs-a-parameter.md) | Clause form needs a parameter | accepted | R1424 |

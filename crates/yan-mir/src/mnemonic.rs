@@ -315,6 +315,11 @@ mnemonics!(RtFn {
     StrViewCount = "str_view_count",
     StrViewByte = "str_view_byte",
     StrViewCopy = "str_view_copy",
+    StrIndexAtByte = "str_index_at_byte",
+    StrIndexAtChar = "str_index_at_char",
+    StrAfter = "str_after",
+    StrBefore = "str_before",
+    StrBytes = "str_bytes",
     ListSlice = "list_slice",
     Select = "select",
     DqLimit = "dq_limit",
@@ -510,7 +515,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 331, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 336, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
