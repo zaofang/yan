@@ -615,6 +615,8 @@ pub enum RtFn {
     BigStr,
     /// `(bigint) -> float`: rounded once, ties to even (RFC 0172 D1).
     BigToF64,
+    /// `(bigint) -> int`: the value when it fits `int`; panics `overflow` otherwise (R1445).
+    BigToI64,
     /// `(float) -> bigint`: truncated toward zero; panics `overflow` on NaN and the infinities.
     BigTruncF64,
     /// `(op, hi, lo, hi, lo) -> *[hi, lo, ok]` on `Duration` and `Instant` words, valid until the
@@ -1128,6 +1130,7 @@ impl RtFn {
                 | BigBits
                 | BigStr
                 | BigToF64
+                | BigToI64
                 | BigTruncF64
                 | BytesIndex
                 | BytesAt

@@ -3797,3 +3797,8 @@ sections = "17.3"
 rows = "R1444"
 topic = "the line and prose renderings print a control character, U+2028 or U+2029 in a diagnostic's text, file name, excerpt, labels, notes and fixes as its escape; the underline is placed and sized on the escaped text, a fix adding several lines prints one `+` line each; JSON, SARIF and LSP keep the raw text (#3198)"
 sections = "18.2"
+
+[[entry]]
+rows = "R1445"
+topic = "`int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202)"
+sections = "11.1, 14.1"

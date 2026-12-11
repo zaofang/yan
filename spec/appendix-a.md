@@ -766,6 +766,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1442 | a schema written at a call of `json.parse`, `csv.parse` or `cli.parse_args` names every field of each record it reaches, through fields, variants and collections; a field not visible at the call is E290 there; a record deriving `Wire`, and a CLI schema equal to its record's derived one, names none (#3205) | 3.5 |
 | R1443 | a log field key, including one a span carries, and the `name` of a `metrics` record are one token: ASCII letters, digits and `_.:-` stay, every other UTF-8 byte is `%HH` in upper-case hex, the empty name is a lone `%`; every backend writes the same bytes (#3198) | 17.3 |
 | R1444 | the line and prose renderings print a control character, U+2028 or U+2029 in a diagnostic's text, file name, excerpt, labels, notes and fixes as its escape; the underline is placed and sized on the escaped text, a fix adding several lines prints one `+` line each; JSON, SARIF and LSP keep the raw text (#3198) | 18.2 |
+| R1445 | `int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202) | 11.1, 14.1 |
 
 <!-- /rows -->
 
