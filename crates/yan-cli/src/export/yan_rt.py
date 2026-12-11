@@ -5,7 +5,7 @@ import struct as _struct
 import sys
 from bisect import bisect_left, bisect_right, insort  # noqa: F401  (named by std_map.rs)
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import chain as _chain
 from itertools import count as _count
 from itertools import dropwhile as _dropwhile
@@ -88,14 +88,52 @@ def chars(s: str) -> list[str]:
 class StrIndex:
     """Prints as its UTF-8 byte offset, as Yan's does; slices a `str` by its char offset."""
 
-    char: int
+    # One offset determines the other, so the byte offset alone compares and hashes.
+    char: int = field(compare=False)
     byte: int
 
     def __index__(self) -> int:
         return self.char
 
+    def byte_offset(self) -> int:
+        return self.byte
+
     def __repr__(self) -> str:
         return str(self.byte)
+
+
+def _boundary(e: bytes, n: int) -> bool:
+    return n == len(e) or (0 <= n < len(e) and e[n] & 0xC0 != 0x80)
+
+
+# `start` and `end` name a `str`'s ends and, on another type, that type's own method.
+def start(s):
+    return StrIndex(0, 0) if isinstance(s, str) else s.start()
+
+
+def end(s):
+    return StrIndex(len(s), len(s.encode())) if isinstance(s, str) else s.end()
+
+
+def char_at_index(s: str, i: StrIndex) -> str:
+    e = s.encode()
+    if i.byte == len(e) or not _boundary(e, i.byte):
+        raise IndexError(f"byte {i.byte} is not the start of a char of a {len(e)}-byte str")
+    return e[i.byte :].decode()[0]
+
+
+# Exact, as Yan's: a bound past the end or inside a char raises instead of clamping.
+def slice_bytes(s: str, a: int, b: int) -> str:
+    e = s.encode()
+    if not (a <= b and _boundary(e, a) and _boundary(e, b)):
+        raise IndexError(
+            f"slice {a}..{b} is reversed or not on char boundaries of a {len(e)}-byte str"
+        )
+    return e[a:b].decode()
+
+
+# A `StrView` exports as a `str`, so `copy` of one is the `str` itself.
+text = SimpleNamespace(of_view=str)
 
 
 def _str_index(s: str, i: int) -> StrIndex | None:

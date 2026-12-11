@@ -466,16 +466,23 @@ impl Lower<'_, '_, '_> {
         let Some(present) = sentinel(op, b) else {
             return Ok(None);
         };
-        let how = if present { "is not None" } else { "is None" };
         let lit = if matches!(op, "==" | "!=") { "-1" } else { "0" };
-        let msg = yan_diag::message("N62", &[("op", op), ("lit", lit), ("how", how)]);
-        self.lenient("N62", at, &msg);
         if narrowed {
+            // `is not None` does not apply to a `StrIndex`; the test has one answer.
+            let value = if present { "True" } else { "False" };
+            let msg = yan_diag::message(
+                "N62.narrowed",
+                &[("op", op), ("lit", lit), ("value", value)],
+            );
+            self.lenient("N62", at, &msg);
             return Ok(Some((
                 Rhs::Atom(Atom::Lit(Literal::Bool(present), at)),
                 Ty::Bool,
             )));
         }
+        let how = if present { "is not None" } else { "is None" };
+        let msg = yan_diag::message("N62", &[("op", op), ("lit", lit), ("how", how)]);
+        self.lenient("N62", at, &msg);
         let (p, _) = self.is_some(x.clone(), at)?;
         if present {
             return Ok(Some((Rhs::Atom(p), Ty::Bool)));

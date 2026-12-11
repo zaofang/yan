@@ -418,6 +418,7 @@ impl Scan {
         let mut shadow = shadow.clone();
         let mut reach = carried.clone();
         for s in stmts {
+            let mut arm_reach = Vec::new();
             if let K::Match { scrutinee, cases } = &s.kind {
                 // A case's guard sees its pattern's names, bound before it (R962).
                 rebound_in([scrutinee], &shadow, &mut reach);
@@ -431,6 +432,13 @@ impl Scan {
                         );
                         rebound_in([g], &sh, &mut reach);
                     }
+                }
+            } else if let K::If { arms, .. } = &s.kind {
+                // An arm runs after its own condition and the ones before it, not the later ones.
+                for (c, _) in arms {
+                    rebound_in([c], &shadow, &mut reach);
+                    jumps_in([c], frames, &reach, out);
+                    arm_reach.push(reach.clone());
                 }
             } else {
                 rebound_in(stmt_exprs(s), &shadow, &mut reach);
@@ -489,11 +497,21 @@ impl Scan {
                         }
                     );
                     let mut after = (!whole).then(HashSet::new);
-                    for b in blocks::sub_blocks(s) {
+                    let mut subs: Vec<(&[j::Stmt], &HashSet<String>)> = Vec::new();
+                    if let K::If { arms, els } = &s.kind {
+                        for ((c, b), r) in arms.iter().zip(&arm_reach) {
+                            subs.push((&b.stmts, r));
+                            subs.extend(blocks::fallback_blocks(c).into_iter().map(|f| (f, r)));
+                        }
+                        subs.extend(els.iter().map(|b| (b.stmts.as_slice(), &reach)));
+                    } else {
+                        subs.extend(blocks::sub_blocks(s).into_iter().map(|b| (b, &reach)));
+                    }
+                    for (b, carried) in subs {
                         let bound = self.binds(s, b);
                         let mut sh = shadow.clone();
                         sh.extend(bound);
-                        let (end, r) = self.rebound(b, &sh, frames, &reach, out);
+                        let (end, r) = self.rebound(b, &sh, frames, carried, out);
                         if exports {
                             shadow = end;
                         }
@@ -504,7 +522,7 @@ impl Scan {
                     after
                 }
             };
-            if !matches!(&s.kind, K::While { .. }) {
+            if !matches!(&s.kind, K::While { .. } | K::If { .. }) {
                 jumps_in(stmt_exprs(s), frames, &reach, out);
             }
             let Some(after) = after else {
@@ -551,6 +569,13 @@ impl Scan {
         entry: &HashSet<String>,
         out: &mut HashSet<String>,
     ) -> Option<HashSet<String>> {
+        let lit = |v: bool| {
+            cond.is_some_and(|c| matches!(c.kind, j::ExprKind::Lit(j::Lit::Bool(b)) if b == v))
+        };
+        // `while False` never runs its body.
+        if lit(false) {
+            return Some(entry.clone());
+        }
         let mut sh = shadow.clone();
         sh.extend(target.iter().cloned());
         let mut pass = |carried: &HashSet<String>, frames: &mut Vec<Frame<'s>>| {
@@ -573,8 +598,7 @@ impl Scan {
         if !head.is_subset(entry) {
             (brk, head) = pass(&head.clone(), frames);
         }
-        let forever = cond.is_some_and(|c| matches!(c.kind, j::ExprKind::Lit(j::Lit::Bool(true))));
-        match (brk, forever) {
+        match (brk, lit(true)) {
             (b, false) => {
                 let mut b = b.unwrap_or_default();
                 b.extend(head);

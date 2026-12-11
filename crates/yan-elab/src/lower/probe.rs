@@ -11,7 +11,7 @@ pub(super) struct Saved {
     bound: usize,
     calls: usize,
     arg_tys: usize,
-    narrow: usize,
+    narrow: Vec<(String, String, usize, Option<u32>)>,
     pending: HashMap<String, (j::Expr, j::Expr)>,
     locals: HashMap<String, Local>,
     scopes: Vec<Vec<(String, Option<Local>)>>,
@@ -88,7 +88,8 @@ impl Lower<'_, '_, '_> {
             bound: self.bound.len(),
             calls: self.fn_calls.len(),
             arg_tys: self.arg_tys.len(),
-            narrow: self.narrow.len(),
+            // Entries are removed as well as pushed, so a length cannot restore it.
+            narrow: self.narrow.clone(),
             pending: self.pending.clone(),
             locals: self.locals.clone(),
             scopes: self.scopes.clone(),
@@ -117,7 +118,7 @@ impl Lower<'_, '_, '_> {
         self.bound.truncate(s.bound);
         self.fn_calls.truncate(s.calls);
         self.arg_tys.truncate(s.arg_tys);
-        self.narrow.truncate(s.narrow);
+        self.narrow = s.narrow;
         self.pending = s.pending;
         self.locals = s.locals;
         self.scopes = s.scopes;

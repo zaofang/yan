@@ -3162,6 +3162,9 @@ def h(s: str) -> bool:
         [("N62", 3), ("N62", 3), ("N62", 6), ("E201", 10)],
         "{d:?}"
     );
+    // The second test is on `i` narrowed by the first, where `is not None` does not apply.
+    assert!(d[0].message.contains("reads as `is not None`"), "{d:?}");
+    assert!(d[1].message.contains("is always `True`"), "{d:?}");
 }
 
 #[test]
@@ -3208,18 +3211,60 @@ fn a_name_a_loop_binds_anew_keeps_the_outer_narrowing() {
             .map(|d| (d.code.clone(), d.span.line))
             .collect()
     };
+    // No `break` ends the outer loop, so a write taken for the outer `i` would reach its
+    // next iteration.
     let src = "\
-def f(s: str, c: bool) -> str:
+def f(s: str) -> str:
     i = s.find(\":\")
     if i >= 0:
-        while c:
+        for _ in range(2):
             for i in range(1):
                 i = i + 1
-            break
         return s[i:]
     return \"\"
 ";
     assert_eq!(errs(src), [], "{:?}", lower(src).1);
+}
+
+#[test]
+fn an_elif_condition_write_does_not_reach_an_earlier_arm() {
+    // Only the first arm reaches the next iteration, before the `elif` condition rebinds `n`.
+    let src = "\
+def bump(var k: int) -> bool:
+    k = k + 1
+    return True
+
+def f(p: int | None, c: bool) -> int:
+    var n = p
+    if n is not None:
+        for _ in range(2):
+            r = n + 1
+            if c:
+                continue
+            elif bump(&n):
+                return r
+            else:
+                return r
+    return 0
+";
+    assert_eq!(e_codes(src), Vec::<String>::new());
+}
+
+#[test]
+fn a_while_false_body_rebinds_nothing() {
+    let src = "\
+def f(s: str) -> str:
+    var i = s.find(\":\")
+    if i is not None:
+        var r = \"\"
+        for _ in range(2):
+            r = s[i:]
+            while False:
+                i = s.find(\"a\")
+        return r
+    return \"\"
+";
+    assert_eq!(e_codes(src), Vec::<String>::new());
 }
 
 #[test]
@@ -4333,6 +4378,23 @@ pub def main() uses io:
 }
 
 #[test]
+fn a_nested_conditional_is_chosen_again_under_its_parent_probe() {
+    // The inner conditional is `int` under the outer narrowing of `p` and `int | None` without
+    // it, as the outer one's probe of its first arm lowers it.
+    let src = "\
+def f(p: int | None, q: int | None) -> int | None:
+    r = (q if q is not None else p) if p is not None else None
+    return r
+
+pub def main() uses io:
+    print(f(1, None))
+    print(f(None, 2))
+    print(f(1, 2))
+";
+    assert_eq!(run(src), "1\nNone\n2\n");
+}
+
+#[test]
 fn nested_narrowing_conditionals_are_lowered_in_linear_time() {
     let n = 15;
     let mut e = "1".to_owned();
@@ -4342,8 +4404,9 @@ fn nested_narrowing_conditionals_are_lowered_in_linear_time() {
         opt = format!("(p{i} if p{i} is not None else {opt})");
     }
     let params: Vec<_> = (0..n).map(|i| format!("p{i}: int | None")).collect();
+    // An unannotated assignment, so each conditional is joined with no expected type.
     let src = format!(
-        "def f({p}) -> int:\n    return {e}\n\ndef g({p}) -> int | None:\n    return {opt}\n",
+        "def f({p}) -> int:\n    r = {e}\n    return r\n\ndef g({p}) -> int | None:\n    r = {opt}\n    return r\n",
         p = params.join(", ")
     );
     // Deep nesting needs more stack than a test thread has in a debug build.
@@ -4502,6 +4565,34 @@ def f(o: int | None, c: bool) -> int:
 }
 
 #[test]
+fn a_nested_conditional_reading_a_narrowed_name_is_lowered_in_linear_time() {
+    // Each level narrows its own name; the innermost arm reads `p0`, so a key on every
+    // narrowing around it would split per level.
+    let n = 15;
+    let mut e = "p0 if p0 is not None else \"bad\"".to_owned();
+    for i in 1..=n {
+        e = format!("({e}) if p{i} is not None else 0");
+    }
+    let params: Vec<_> = (0..=n).map(|i| format!("p{i}: int | None")).collect();
+    let src = format!(
+        "def f({}) -> int:\n    x = {e}\n    return 0\n",
+        params.join(", ")
+    );
+    let d = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            let d = lower(&src).1;
+            assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+            d
+        })
+        .expect("spawns")
+        .join()
+        .expect("lowers");
+    assert!(d.iter().any(|d| d.code == "E201"), "{d:?}");
+}
+
+#[test]
 fn an_erroneous_nested_conditional_is_lowered_in_linear_time() {
     let n = 15;
     let mut e = "\"x\"".to_owned();
@@ -4509,7 +4600,10 @@ fn an_erroneous_nested_conditional_is_lowered_in_linear_time() {
         e = format!("({e} if p{i} is not None else 1)");
     }
     let params: Vec<_> = (0..n).map(|i| format!("p{i}: int | None")).collect();
-    let src = format!("def f({}) -> int:\n    return {e}\n", params.join(", "));
+    let src = format!(
+        "def f({}) -> int:\n    r = {e}\n    return 0\n",
+        params.join(", ")
+    );
     let d = std::thread::Builder::new()
         .stack_size(256 << 20)
         .spawn(move || {

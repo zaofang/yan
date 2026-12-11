@@ -1032,21 +1032,48 @@ impl Lower<'_, '_, '_> {
     fn cond_join(&mut self, c: Atom, arms: &Arms) -> R<(Atom, Ty)> {
         // A probe, or the lowering that reports a failed join's errors, repeats the choice the
         // conditional made when tried; replaying, it lowers once with that choice.
-        if self.cx.cond_replay {
-            let want = self.cx.cond_tries.get(&arms.at).cloned().flatten();
+        // A choice holds only under the narrowing it was made under: a parent's probe lowers
+        // the conditional without the narrowing its own arm gives. Only the names its arms
+        // read can change it, so a parent's narrowing of another name does not split the key
+        // and nested conditionals stay linear.
+        let mut read = HashSet::new();
+        for e in [arms.then, arms.els] {
+            walk(e, &mut |x| {
+                if let j::ExprKind::Name(n) = &x.kind {
+                    read.insert(n.as_str());
+                }
+            });
+        }
+        let key = (
+            arms.at,
+            self.narrow
+                .iter()
+                .filter(|n| read.contains(n.0.as_str()))
+                .map(|n| (n.0.clone(), n.3))
+                .collect(),
+        );
+        // Unseen under this narrowing, it is tried, its own conditionals still replaying.
+        if self.cx.cond_replay
+            && let Some(want) = self.cx.cond_tries.get(&key).cloned()
+        {
             return self.cond_arms(c, arms, want.as_ref());
         }
+        self.cond_try(c, arms, key)
+    }
+
+    /// `cond_join` trying each choice, which it records under `key`.
+    fn cond_try(&mut self, c: Atom, arms: &Arms, key: crate::CondKey) -> R<(Atom, Ty)> {
         if let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, None)) {
-            self.cx.cond_tries.insert(arms.at, None);
+            self.cx.cond_tries.insert(key, None);
             return Ok(r);
         }
         if let Some(plain) = self.replaying(|l| l.probe(arms.then))
             && let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, Some(&plain)))
         {
-            self.cx.cond_tries.insert(arms.at, Some(plain));
+            self.cx.cond_tries.insert(key, Some(plain));
             return Ok(r);
         }
-        self.cx.cond_tries.insert(arms.at, None);
+        self.cx.cond_tries.insert(key, None);
         self.replaying(|l| l.cond_arms(c, arms, None))
     }
 

@@ -1041,6 +1041,15 @@ mod tests {
         check_path("conversion_spelling", &path, false);
     }
 
+    /// `s[i]` and `s[i:j]` by `StrIndex` ends, through the exact `char_at_index` and
+    /// `slice_bytes` shims (#3168).
+    #[test]
+    fn str_index_shims() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/difftest/str_index_export.yag");
+        check_path("str_index_export", &path, false);
+    }
+
     /// Sampled `conformance/yag/run` cases covering the std mapping: text, list, math, iter.
     #[test]
     fn sampled_run_cases() {

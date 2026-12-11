@@ -110,6 +110,9 @@ pub struct Options {
     pub library: bool,
 }
 
+/// A conditional's span and the narrowed names around it, with their versions.
+pub(crate) type CondKey = (Span, Vec<(String, Option<u32>)>);
+
 /// A construct the elaborator does not lower yet, at the innermost statement or expression
 /// that was being lowered when it was found (E017, R649), or, with `code`, a construct no
 /// toolchain accepts, which stops the item the same way.
@@ -463,10 +466,11 @@ pub(crate) struct Cx<'s> {
     pub previews: Vec<String>,
     pub(crate) unroll: yan_core::budget::Work,
     pub(crate) unroll_depth: usize,
-    /// The expected type each conditional joined at its span was lowered with once tried,
-    /// `None` for its narrowed type, and whether a lowering replays those choices instead of
-    /// trying again, which keeps a nested conditional's retries linear.
-    pub(crate) cond_tries: HashMap<Span, Option<Ty>>,
+    /// The expected type each conditional joined at its span, under the narrowed names
+    /// around it, was lowered with once tried, `None` for its narrowed type, and whether a
+    /// lowering replays those choices instead of trying again, which keeps a nested
+    /// conditional's retries linear.
+    pub(crate) cond_tries: HashMap<CondKey, Option<Ty>>,
     pub(crate) cond_replay: bool,
     pub diags: Vec<Diagnostic>,
     /// Spelling marks waiting for their node's path (RFC 0034 D1).
