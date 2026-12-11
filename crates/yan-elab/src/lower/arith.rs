@@ -303,6 +303,7 @@ impl Lower<'_, '_, '_> {
                         self.ty_text(&nt)
                     );
                     self.err("E201", at, msg);
+                    self.str_index_int_note(&tx, &nt);
                     Ok((Rhs::Atom(x), Ty::Err))
                 }
             };
@@ -324,6 +325,7 @@ impl Lower<'_, '_, '_> {
                     b.span,
                     yan_diag::message("E201.shift_amount_integer", &[("nt", &nt.to_string())]),
                 );
+                self.str_index_int_note(&tx, &nt);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
             let f = if op == "<<" { "shl" } else { "shr" };

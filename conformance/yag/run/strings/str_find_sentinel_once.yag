@@ -1,0 +1,24 @@
+# spec: 14.4
+# rows: R1429
+# note: the operand of a sentinel test is evaluated once, whether or not it is a find's StrIndex | None (N62)
+# stdout:
+# tick
+# True
+# look
+# True
+# look
+# False
+
+def tick() -> int uses io:
+    io.print("tick")
+    return 5
+
+def look(s: str, part: str) -> str uses io:
+    io.print("look")
+    return s
+
+pub def main() uses io:
+    c = True
+    io.print((tick() if c else 0) >= 0)
+    io.print((look("héllo", "l").find("l") if c else None) >= 0)
+    io.print((look("héllo", "q").find("q") if c else None) != -1)
