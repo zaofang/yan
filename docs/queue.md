@@ -34,28 +34,34 @@ view draws them. Re-estimate when a date is more than a week off.
 
 ## Rules for queue sessions
 
-1. Take the Ready issue with the highest priority. Ties go to the earliest open milestone (lowest
-   milestone number), then to the lowest issue number. Never invent an order.
+1. Milestone work first (Antonio, 2026-12-11). Take the Ready issue in the earliest open milestone
+   (lowest milestone number), highest priority first within it, then the lowest issue number.
+   P0s and issues that block main CI come first, whatever their milestone. Issues outside the
+   current milestone, such as audits, fuzz findings, gaps and research radar, wait until it is
+   empty; then take the next milestone's issues. Finish your own open PRs before claiming new
+   work. Never invent an order.
 2. Claim it: add `status:in-progress` before the first commit.
 3. Stuck: add one `blocked:*` label, remove `status:in-progress`, comment one line with the
    reason, and take the next item. Remove the `blocked:*` label when the block clears.
 4. File every new issue with a priority label (P2 unless the work says otherwise).
 5. Priorities change only on Antonio's word, his own or relayed with his message. Record it in a
    comment on the issue with the date.
+6. Don't start audit sweeps, gap hunts or research-radar filing to fill idle time. File new
+   issues only for real bugs of medium severity or higher found while working.
 
 The queue files kept outside the repository until 2026-12-11 are history; this page replaces them.
 
 ## Next item
 
+Prints the first five Ready issues in queue order: P0s, then by milestone, priority (no label
+counts as P2) and number.
+
 ```
-for p in P0 P1 P2 P3; do
-  f="label:priority:$p"
-  # No priority label counts as P2, so the P2 pass takes those too.
-  [ "$p" = P2 ] && f="-label:priority:P0 -label:priority:P1 -label:priority:P3"
-  gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:zaofang/yan is:issue is:open $f \
+gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:zaofang/yan is:issue is:open \
 -label:status:in-progress -label:blocked:needs-mac -label:blocked:freeze -label:blocked:github \
 -label:blocked:full-pack -label:blocked:antonio -label:blocked:other" \
-    --jq '.items[] | "\(.milestone.number // 999)\t\(.number)\t\(.milestone.title)\t\(.title)"' |
-    sort -n -k1,1 -k2,2 | head -5 | cut -f2-
-done
+  --jq '.items[] | ([.labels[].name | select(startswith("priority:P")) | ltrimstr("priority:P")
+      | tonumber? | select(. <= 3)] | min // 2) as $p
+    | "\(if $p == 0 then 0 else 1 end)\t\(.milestone.number // 999)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
+  sort -n -k1,1 -k2,2 -k3,3 -k4,4 | head -5 | cut -f5-
 ```

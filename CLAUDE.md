@@ -23,7 +23,8 @@ Issues are the source of truth for every step and to-do (lead, 2026-11-06; entry
    choice, its evidence and the date, and closes it. A reserved decision is `owner:antonio kind:decision`;
    record his answer and date in a comment, then close.
 6. Queue order: labels (`priority:P0`-`P3`, `status:in-progress`, `blocked:*`) set it and the `yan` project
-   board shows it. Take the highest-priority Ready issue; rules in [docs/queue.md](docs/queue.md).
+   board shows it. Milestone work first: take the Ready issue in the earliest open milestone; rules
+   in [docs/queue.md](docs/queue.md).
 
 ## Standing acceptance
 
