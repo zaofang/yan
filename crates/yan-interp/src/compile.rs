@@ -448,6 +448,10 @@ pub(crate) struct Code {
     pub names: Vec<Bound>,
     /// For each parameter, whether a `let` argument may be lent to it (`crate::lend::params`).
     pub lends: Vec<bool>,
+    /// What a failure leaving by `fail` is compared with, as at a `?` (`crate::fails::check`):
+    /// a `fail` of a failure another call raised, such as the failing edge of a lent call
+    /// (R765), may carry one the fail type does not admit. `None` when nothing is compared.
+    pub own: Option<crate::fails::Own>,
 }
 
 /// A checked `requires` clause: its item's identity hash, its position among the item's
@@ -1674,6 +1678,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Ret(a) => self.ret(a),
             StmtKind::Fail(a) => match self.atom(a) {
                 Ok(o) => {
+                    if self.code.own.is_none()
+                        && let own @ (crate::fails::Own::Names(..) | crate::fails::Own::Params(..)) =
+                            self.own_fail()
+                    {
+                        self.code.own = Some(own);
+                    }
                     let shielded = self.in_shield();
                     self.emit(if shielded {
                         Op::FailShield(o)

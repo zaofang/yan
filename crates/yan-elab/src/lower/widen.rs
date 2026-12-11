@@ -30,6 +30,7 @@ impl Lower<'_, '_, '_> {
                 let (s, d) = (self.ty_text(&t), self.ty_text(&to));
                 let msg = yan_diag::message("E201.widen_not_newtype", &[("s", &s), ("d", &d)]);
                 self.err("E201", at, msg);
+                self.str_index_int_note(&t, &to);
                 return Ok(err);
             }
             Err(Some(n)) => {
@@ -100,8 +101,9 @@ impl Lower<'_, '_, '_> {
     }
 
     /// On an E201 just reported at `at`, a fix that wraps the value in `widen(...)` where `got`
-    /// widens to `want` (RFC 0134 D3).
+    /// widens to `want` (RFC 0134 D3), and the `StrIndex` note of RFC 0175 D7.
     pub(super) fn widen_fix(&mut self, got: &Ty, want: &Ty, at: Span) {
+        self.str_index_int_note(got, want);
         if self.widens(got, want).is_err() {
             return;
         }

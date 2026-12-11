@@ -1,0 +1,32 @@
+# spec: 14.4
+# rows: R1429
+# note: a find result narrowed by a sentinel test or `is not None` and passed `&` to a `var` parameter keeps the callee's write after the call and after the branch
+# stdout:
+# bc
+# 3
+# 
+# False
+# 
+# 0
+
+def to_end(s: str, var x: StrIndex) -> int:
+    x = s.end()
+    return x.byte_offset()
+
+pub def main() uses io:
+    s = "abc"
+    i = s.find("b")
+    if i >= 0:
+        io.print(s[i:])
+        io.print(to_end(s, &i))
+        io.print(s[i:])
+    else:
+        return
+    io.print(i is None)
+    if i is not None:
+        io.print(s[i:])
+    j = s.find("c")
+    if j is not None:
+        _ = to_end(s, &j)
+    if j is not None:
+        io.print(s[j:].char_count())

@@ -4,7 +4,25 @@ impl Lower<'_, '_, '_> {
     /// Match arguments to parameters (14.1 Calls) and lower them in parameter order.
     /// `None` when an arity error was reported. `std` says the callee is a std function, and
     /// `held` names the parameters its result holds (its `from` clause).
+    /// A call that is not made stores nothing back, so its arguments' copy-backs are dropped.
     pub(super) fn args(
+        &mut self,
+        ps: &[crate::P],
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        std: bool,
+        held: &[String],
+        at: Span,
+    ) -> R<Option<Vec<Arg>>> {
+        let lent = self.writeback.len();
+        let r = self.match_args(ps, recv, args, std, held, at);
+        if !matches!(r, Ok(Some(_))) {
+            self.writeback.truncate(lent);
+        }
+        r
+    }
+
+    fn match_args(
         &mut self,
         ps: &[crate::P],
         recv: Option<&j::Expr>,
@@ -184,6 +202,26 @@ impl Lower<'_, '_, '_> {
                     }
                     let (pl, t) = self.place(e)?;
                     self.expect(&t, &p.ty, sp);
+                    // The callee writes a whole `p.ty` back, so the place must hold one: a
+                    // later write keeps a binding's type (R214), and `Some` is not added to a
+                    // place (#3168).
+                    if matches!(p.ty, Ty::Option(_))
+                        && !matches!(t, Ty::Option(_) | Ty::Err | Ty::Never)
+                        && t.fits(&p.ty)
+                    {
+                        let (want, got) = (
+                            self.ty_text(&p.ty).to_string(),
+                            self.ty_text(&t).to_string(),
+                        );
+                        self.err(
+                            "E201",
+                            sp,
+                            yan_diag::message(
+                                "E201.inout_widens",
+                                &[("want", &want), ("got", &got)],
+                            ),
+                        );
+                    }
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     // E402: `&q` and `&q.a` overlap, since one place is a prefix of the other.
                     let fields: Vec<&str> = pl
@@ -209,6 +247,7 @@ impl Lower<'_, '_, '_> {
                     }
                     inouts.push((pl.root.clone(), key, whole));
                     if pl.projs.is_empty() {
+                        self.write_narrowed_back(e, &pl.root, &t, sp);
                         *out = Some(Arg::Value(
                             Conv::Inout,
                             Atom::Name(pl.root, pl.root_span),

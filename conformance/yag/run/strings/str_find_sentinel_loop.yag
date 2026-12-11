@@ -1,0 +1,49 @@
+# spec: 14.4
+# rows: R1429
+# note: a loop that may rebind a name ends its narrowing before its condition and body, so a later iteration tests the name again; a loop that does not rebind it keeps the narrowing
+# stdout:
+# 7
+# 1
+# 1
+# :b:b
+
+def f(s: str) -> int:
+    i = s.find(":")
+    if i >= 0:
+        while i >= 0:
+            i = s.find("missing")
+    return 7
+
+def g(s: str) -> int:
+    i = s.find(":")
+    n = 0
+    if i is not None:
+        while i is not None:
+            n += 1
+            i = s.find("missing")
+    return n
+
+def h(s: str) -> int:
+    i = s.find(":")
+    n = 0
+    if i is not None:
+        for _ in range(3):
+            if i is not None:
+                n += 1
+            i = s.find("missing")
+    return n
+
+def k(s: str) -> str:
+    i = s.find(":")
+    if i is not None:
+        t = ""
+        for _ in range(2):
+            t = t + s[i:]
+        return t
+    return "none"
+
+pub def main() uses io:
+    io.print(f(":"))
+    io.print(g("a:"))
+    io.print(h(":"))
+    io.print(k("a:b"))
