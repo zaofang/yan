@@ -2113,6 +2113,36 @@ fn overlapping_views_in_one_statement_are_e402() {
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }
 
+#[test]
+fn a_part_captured_by_a_returned_closure_is_lent_from_its_source() {
+    // #3408 item 1: a closure that captures one part of a `from m` parameter returns a view
+    // lent from `m`, so no E406 (4.5, R1404).
+    let src = "def make(m: View[int], k: int) -> Callable[[], int] from m:\n\
+               \x20   a, b = (m[:k], m[k:])\n    return lambda: len(a)\n";
+    let codes: Vec<String> = lower(src).1.into_iter().map(|d| d.code).collect();
+    assert!(!codes.iter().any(|c| c == "E406"), "{codes:?}");
+}
+
+#[test]
+fn a_union_of_a_part_and_its_whole_source_proves_no_part() {
+    // #3408 item 2: `a if flag else m` may be all of `m`, so it overlaps the other half,
+    // directly or through a second split (4.3, 4.5).
+    let fns = "def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:\n\
+               \x20   return (m[:k], m[k:])\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f(m: MutView[int], flag: bool) -> int:\n    a, b = halves(&m, 2)\n";
+    for body in [
+        "    c = a if flag else m\n    d, e = halves(&c, 1)\n    return both(&e, &b)\n",
+        "    c = a if flag else m\n    return both(&c, &b)\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+    // Both arms the same part still proves it.
+    let ok = format!("{fns}    c = a if flag else a\n    return both(&c, &b)\n");
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
 /// The view-check codes of a Yan module.
 fn yn_view_codes(src: &str) -> Vec<String> {
     let (ast, d) = yan_yn::parse("t.yn", src);
