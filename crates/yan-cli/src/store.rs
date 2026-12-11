@@ -1,4 +1,4 @@
-//! The content-addressed archive store (19.4, R944): `archives/<sha256>.zip` and the unpacked
+//! The content-addressed archive store (19.3, R944): `archives/<sha256>.zip` and the unpacked
 //! `src/<sha256>/` under the workspace `.yan/store` (or the configured `store`), `vendor/`, or
 //! the user store, searched in that order.
 
@@ -11,9 +11,10 @@ use yan_diag::Diagnostic;
 
 use crate::lock::fail;
 
-/// The largest archive the store keeps or reads; registry fetches share it, so an archive that
-/// is fetched and cached can be read back (R944).
-pub(crate) const ARCHIVE_BYTES: u64 = 64 << 20;
+/// The largest archive the store keeps or reads: 19.3 limits index archives to 256 MiB, and
+/// registry fetches share this limit, so an archive that is fetched and cached can be read back
+/// (R944).
+pub(crate) const ARCHIVE_BYTES: u64 = 256 << 20;
 const MEMBER_BYTES: u64 = 64 << 20;
 const EXPANDED_BYTES: u64 = 256 << 20;
 
@@ -407,6 +408,14 @@ pub(crate) mod tests {
     use std::io::Write;
 
     use super::*;
+
+    /// The store's archive limit is the one 19.3 gives index archives.
+    #[test]
+    fn the_archive_limit_is_the_spec_limit() {
+        let spec = include_str!("../../../spec/19-packages-registry-and-supply-chain.md");
+        assert!(spec.contains("archives to 256 MiB"));
+        assert_eq!(ARCHIVE_BYTES, 256 << 20);
+    }
 
     pub(crate) fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
