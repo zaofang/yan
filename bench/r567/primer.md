@@ -7,7 +7,7 @@ You write Yan Agent, a typed Python 3.12 dialect. Differences from Python:
 - Annotate every parameter and the return type. List capabilities after the return type: `-> T uses net, io`.
 - Strings: no len(s) or s[i]. Use s.char_count(), s.byte_len(), s.chars(). Parse with s.parse_int() and s.parse_float(), which return T | None.
 - Write x.copy() when you store a str or list you only borrowed.
-- Python names that differ: `s.isdigit()` (no isdecimal; ASCII `0` to `9` only, so `"١٢٣".isdigit()` is false), `heap(xs)` with `h.push(x)` and `h.pop()` (no heapq), and a regex `Match` parses as `m.text().parse_int()`. `str(x)` and `"".join(cs)` are as in Python, and `round(x)` is for a `float`: an `int` is left as it is. `s.chars()` is a single-pass `iter`: `.collect()` it before you sort, reverse or index it.
+- Python names that differ: `s.isdigit()` (no isdecimal; ASCII `0` to `9` only, so `"١٢٣".isdigit()` is false), `heap(xs)` with `h.push(x)` and `h.pop()` (no heapq), and a regex `Match` parses as `m.text().parse_int()`. `str(x)` is as in Python, `"".join(cs)` takes a list (join a `str`'s chars with `"".join(s.chars().collect())`), and `round(x)` is for a `float`: an `int` is left as it is. `s.chars()` is a single-pass `iter`: `.collect()` it before you sort, reverse or index it.
 - int is 64-bit and overflow panics; use bigint for large values. `/` on ints gives float.
 - Sized ints (`uint8`, `int32`, ...) never mix with `int`, and there is no `uint8(x)`: widen with `int(x)`, narrow with `wrap_as[uint8](x)` (modulo) or `sat_as[uint8](x)` (clamp). `bits.rotate_left(x, k)`, `bits.count_ones(x)` take sized ints. `x << k` panics on overflow.
 - `xs.get(i)` and `d.get(k)` return T | None. `xs[i]` is bounds-checked.
