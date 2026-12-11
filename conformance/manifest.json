@@ -16763,7 +16763,7 @@
     "17.3"
    ],
    "rows": [
-    "R1439"
+    "R1443"
    ],
    "flags": [],
    "expect": [],
@@ -37878,14 +37878,14 @@
     "18.2"
    ],
    "rows": [
-    "R1440"
+    "R1444"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "18.2",
     "rows": [
-     "R1440"
+     "R1444"
     ],
     "note": "the prose rendering prints a control character in the source excerpt as its escape, and the underline is measured on the escaped text",
     "command": [

@@ -1,5 +1,5 @@
 # spec: 17.3
-# rows: R1439
+# rows: R1443
 # note: a metric name is one token: ASCII letters, digits and `_.:-` stay, every other UTF-8 byte is %HH in upper-case hex, and the empty name is a lone %
 # stdout:
 # metric=counter name=jobs.done:ok-1 value=1
