@@ -1,7 +1,7 @@
 //! Record and replay state of native code (7.6, R305). `record(caps)` starts a recorder that
-//! logs the hooked operations of the capabilities it names (RFC 0176 D3); `replay(trace)` makes a table of entries that
-//! stands in for a handler, whose id is `REPLAY_BASE` plus the table index. Results are `Dyn`
-//! slots (`tracewire`), so a trace replays on either backend.
+//! logs the hooked operations of the capabilities it names (RFC 0176 D3); `replay(trace)` makes
+//! a table of entries that stands in for a handler, whose id is `REPLAY_BASE` plus the table
+//! index. Results are `Dyn` slots (`tracewire`), so a trace replays on either backend.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -1198,7 +1198,7 @@ mod tests {
     }
 
     /// Nested recorders each log every operation from their start (#2497): the run's recorder
-    /// keeps what came before a program's `record()`, and each program recorder indexes from 0.
+    /// keeps what came before a program's `record(caps)`, and each program recorder indexes from 0.
     #[test]
     fn malformed_outcome_releases_state_before_recording_shutdown() {
         const CHILD: &str = "YAN_TEST_REPLAY_SHUTDOWN_PATH";
