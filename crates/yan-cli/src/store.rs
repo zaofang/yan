@@ -109,6 +109,48 @@ fn e022(message: String) -> Box<Diagnostic> {
     fail("E022", message)
 }
 
+fn store_io(store: &Path, error: &str) -> Box<Diagnostic> {
+    fail(
+        "E020",
+        yan_diag::message(
+            "E020.store_io",
+            &[("store", &store.display().to_string()), ("error", error)],
+        ),
+    )
+}
+
+/// A path below a store root that is a symbolic link is refused (E020, R1436): reading or writing
+/// through it would reach outside the store. Only the root itself is followed.
+fn not_linked(store: &Path, path: &Path) -> Result<(), Box<Diagnostic>> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(store_io(
+            store,
+            &format!("{}: is a symbolic link", path.display()),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Keep `bytes` as `<store>/archives/<digest>.zip`. The archive is written to a temporary file
+/// beside it and renamed into place, so another workspace sharing the store never reads part of
+/// it (R944).
+pub(crate) fn keep(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<Diagnostic>> {
+    let dir = store.join("archives");
+    let io = |e: io::Error| store_io(store, &e.to_string());
+    not_linked(store, &dir)?;
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".tmp-")
+        .tempfile_in(&dir)
+        .map_err(io)?;
+    tmp.write_all(bytes)
+        .and_then(|()| tmp.as_file().sync_all())
+        .map_err(io)?;
+    let path = dir.join(format!("{}.zip", hex(digest)));
+    tmp.persist(&path).map_err(|e| io(e.error))?;
+    Ok(path)
+}
+
 /// Unpack `bytes` into `<store>/src/<digest>`, through a temporary directory and a rename.
 /// Rejects links, absolute and `..` paths and duplicate paths (E022).
 pub fn unpack(store: &Path, digest: &str, bytes: &[u8]) -> Result<PathBuf, Box<Diagnostic>> {
@@ -122,7 +164,10 @@ fn unpack_with_limits(
     member: u64,
     total: u64,
 ) -> Result<PathBuf, Box<Diagnostic>> {
-    let dest = store.join("src").join(hex(digest));
+    let src = store.join("src");
+    let dest = src.join(hex(digest));
+    not_linked(store, &src)?;
+    not_linked(store, &dest)?;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| {
         e022(yan_diag::message(
             "E022.unreadable",
@@ -385,6 +430,52 @@ pub(crate) mod tests {
         std::fs::create_dir_all(store.join("archives")).unwrap();
         std::fs::write(store.join("archives").join(format!("{d}.zip")), bytes).unwrap();
         format!("sha256:{d}")
+    }
+
+    /// A kept archive is renamed into place whole, leaving no temporary file beside it (R944).
+    #[test]
+    fn keep_publishes_the_whole_archive() {
+        let root = tempfile::tempdir().unwrap();
+        let bytes = zip_of(&[("a", b"b")]);
+        let digest = sha256(&bytes);
+        let path = keep(root.path(), &digest, &bytes).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let names: Vec<_> = std::fs::read_dir(root.path().join("archives"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, [std::ffi::OsString::from(format!("{digest}.zip"))]);
+    }
+
+    /// A store's `archives` or `src` directory that is a link is refused (E020, R1436), so neither
+    /// a kept archive nor an unpacked tree is written outside the store.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_store_directory_is_not_written_through() {
+        let root = tempfile::tempdir().unwrap();
+        let store = root.path().join("store");
+        let outside = root.path().join("outside");
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let bytes = zip_of(&[("a", b"b")]);
+        let digest = sha256(&bytes);
+        std::os::unix::fs::symlink(&outside, store.join("archives")).unwrap();
+        assert_eq!(keep(&store, &digest, &bytes).unwrap_err().code, "E020");
+        std::os::unix::fs::symlink(&outside, store.join("src")).unwrap();
+        assert_eq!(unpack(&store, &digest, &bytes).unwrap_err().code, "E020");
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+        // An unpacked tree that is itself a link is refused too, even when it matches.
+        let other = root.path().join("other");
+        std::fs::create_dir_all(other.join("src")).unwrap();
+        std::fs::remove_file(store.join("src")).unwrap();
+        std::fs::create_dir_all(store.join("src")).unwrap();
+        unpack(&other, &digest, &bytes).unwrap();
+        std::os::unix::fs::symlink(
+            other.join("src").join(&digest),
+            store.join("src").join(&digest),
+        )
+        .unwrap();
+        assert_eq!(unpack(&store, &digest, &bytes).unwrap_err().code, "E020");
     }
 
     #[cfg(unix)]

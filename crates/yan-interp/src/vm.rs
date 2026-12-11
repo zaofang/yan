@@ -1093,6 +1093,10 @@ impl<'o> Vm<'o> {
                     let v = self.read(code, base, &code.places[place as usize])?;
                     self.stack[base + dst as usize] = v;
                 }
+                Op::Take { dst, place } => {
+                    let v = self.take(code, base, &code.places[place as usize])?;
+                    self.stack[base + dst as usize] = v;
+                }
                 Op::Write { place, src } => {
                     let v = mem::take(&mut self.stack[base + src as usize]);
                     self.write(code, base, &code.places[place as usize], v)?;
@@ -2043,6 +2047,36 @@ impl<'o> Vm<'o> {
         Ok(dup(v))
     }
 
+    /// The value at `p`, moved out of it where the place is a field or a list or deque element
+    /// all the way down, and read as `read` does anywhere else (#2449).
+    fn take(&mut self, code: &Code, base: usize, p: &PlaceC) -> R<Value> {
+        let mut v = &self.stack[base + p.root as usize];
+        for proj in &p.projs {
+            let slot = match (proj, v) {
+                (Proj_::Field(f), Value::Data { fields, .. }) => {
+                    fields.iter().find(|(n, _)| **n == **f).map(|(_, s)| s)
+                }
+                (Proj_::Index(i), Value::List(xs)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| xs.get(i)),
+                    _ => None,
+                },
+                (Proj_::Index(i), Value::Deque(d, _)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| d.get(i)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match slot {
+                Some(s) => v = s,
+                None => return self.read(code, base, p),
+            }
+        }
+        let mut root = mem::take(&mut self.stack[base + p.root as usize]);
+        let v = walk_mut(&mut root, &p.projs, |o| self.val(code, base, *o)).map(mem::take);
+        self.stack[base + p.root as usize] = root;
+        v
+    }
+
     #[inline(always)]
     fn write(&mut self, code: &Code, base: usize, p: &PlaceC, v: Value) -> R<()> {
         for proj in &p.projs {
@@ -2097,7 +2131,7 @@ impl<'o> Vm<'o> {
                         None => out_of_range(*i, len),
                     }
                 }
-                Ok(s) => walk_mut(s, &projs[init.len()..], at).map(|slot| *slot = v.clone()),
+                Ok(s) => walk_mut(s, &projs[init.len()..], at).map(|slot| *slot = v),
             },
             _ => walk_mut(&mut root, projs, at).map(|slot| *slot = v),
         };
