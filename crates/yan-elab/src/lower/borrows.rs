@@ -1180,20 +1180,20 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// Whether `s` is a parameter, a hidden one included: a marked name is the parameter only
-    /// when every binding of the name in scope hides it, not a local that hid it first.
+    /// Whether `s` is a parameter, a hidden one included: the name, marked once for each binding
+    /// in scope that hides it, is the parameter only when no other binding of the name is in
+    /// scope, so a local that hides the parameter is a local.
     pub(super) fn is_param(&self, s: &str) -> bool {
         let n = plain(s);
         let k = s.len() - n.len();
         self.sig.params.iter().any(|q| q.name == n)
-            && (k == 0
-                || self
-                    .scopes
-                    .iter()
-                    .flatten()
-                    .filter(|(b, p)| b == n && p.is_some())
-                    .count()
-                    == k)
+            && self
+                .scopes
+                .iter()
+                .flatten()
+                .filter(|(b, p)| b == n && p.is_some())
+                .count()
+                == k
     }
 
     /// Whether `s` is a parameter the `from` clause names.
