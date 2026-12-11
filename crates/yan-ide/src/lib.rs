@@ -850,6 +850,19 @@ mod tests {
         assert_eq!(d[0].message, "spelling not used by raise: Out at h [0]");
     }
 
+    /// An `ex` error sits on the written token that causes it, as a body error does (#3252).
+    #[test]
+    fn an_ex_error_is_at_its_written_token() {
+        let src = "def f(xs: list[int]) -> int:\n    ex f(&[1, 2]) == 2\n    return len(xs)\n";
+        let mut db = Database::new(false, false);
+        let d = examples::ex_errors(&mut db, Path::new("m.yag"), src).unwrap();
+        let at: Vec<_> = d
+            .iter()
+            .map(|d| (d.code.as_str(), d.span.line, d.span.col))
+            .collect();
+        assert_eq!(at, [("E405", 2, 10)], "{d:?}");
+    }
+
     #[test]
     fn only_verified_fixes_are_reported() {
         let src = "def f(name: str, count: int) -> int:\n    _ = name\n    return cont + 1\n\n\

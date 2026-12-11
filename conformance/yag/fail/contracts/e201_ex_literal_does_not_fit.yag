@@ -1,7 +1,7 @@
 # spec: 14.1, 14.2
 # rows: R210
 # note: an `ex` line is part of the header, so `yan check` types it as `yan test` does: an integer literal that does not fit `int` there is E201 (#3183)
-# expect: E201 at 8:8
+# expect: E201 at 8:27
 
 def fact(n: int) -> bigint:
     ex fact(0) == bigint(1)
