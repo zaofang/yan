@@ -35,7 +35,8 @@ fn read_served(served: &Path, file: &Path) -> Result<Option<String>, Refused> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(Refused {
             file: file.to_owned(),
-            message: e.to_string(),
+            code: "E027".into(),
+            message: yan_diag::message("E027", &[("error", &e.to_string())]),
         }),
     }
 }
@@ -173,26 +174,28 @@ pub(crate) fn locked_source(
     r: &toml::Value,
 ) -> Result<Option<PathBuf>, Box<yan_diag::Diagnostic>> {
     let store = crate::registry::checked_store(top)?;
-    Ok(pinned_source(
-        top,
-        r,
-        Some(&crate::store::roots(top, store.as_deref())),
-    ))
+    pinned_source(top, r, Some(&crate::store::roots(top, store.as_deref())))
 }
 
 /// An override's directory, or the unpacked archive for the digest. Without store roots (a
 /// served root) only workspace and in-root path dependencies resolve: registry lookup and
-/// unpacking are ordinary CLI operations, not MCP grants.
-fn pinned_source(top: &Path, r: &toml::Value, roots: Option<&[PathBuf]>) -> Option<PathBuf> {
+/// unpacking are ordinary CLI operations, not MCP grants. A stored archive that fails
+/// verification is the store's diagnostic (E020 or E022), not a missing source.
+fn pinned_source(
+    top: &Path,
+    r: &toml::Value,
+    roots: Option<&[PathBuf]>,
+) -> Result<Option<PathBuf>, Box<yan_diag::Diagnostic>> {
     match r
         .get("path")
         .and_then(toml::Value::as_str)
         .filter(|p| !p.starts_with("git+"))
     {
-        Some(p) => Some(top.join(p)),
-        None => crate::store::source(roots?, r.get("digest")?.as_str()?)
-            .ok()
-            .flatten(),
+        Some(p) => Ok(Some(top.join(p))),
+        None => match (roots, r.get("digest").and_then(toml::Value::as_str)) {
+            (Some(roots), Some(digest)) => crate::store::source(roots, digest),
+            _ => Ok(None),
+        },
     }
 }
 
@@ -201,43 +204,62 @@ fn locked_package(
     r: &toml::Value,
     roots: Option<&[PathBuf]>,
     served: Option<&Path>,
-) -> Option<Package> {
-    let mut p = package(pinned_source(top, r, roots)?, top, Role::Locked, served)?;
+) -> Result<Option<Package>, Box<yan_diag::Diagnostic>> {
+    let Some(dir) = pinned_source(top, r, roots)? else {
+        return Ok(None);
+    };
+    let Some(mut p) = package(dir, top, Role::Locked, served) else {
+        return Ok(None);
+    };
     // The graph uses the identity recorded in the lock: an archive that calls itself something
     // else must not drop out of the closure its dependents are checked against.
     let field = |k: &str| r.get(k).and_then(toml::Value::as_str).map(str::to_owned);
     p.name = field("name").or(p.name);
     p.manifest.version = field("version").or(p.manifest.version);
-    Some(p)
+    Ok(Some(p))
 }
 
 pub(crate) fn member_package(top: &Path, member: &str) -> Option<Package> {
     package(top.join(member), top, Role::Member, None)
 }
 
-/// The packages `yan.lock` pins whose source is on disk. Beneath a served root a `yan.lock` the
-/// confined reader refuses is that refusal (RFC 0173 D1, R1414).
-fn locked(top: &Path, served: Option<&Path>) -> Result<Vec<Package>, Refused> {
+/// The packages `yan.lock` pins whose source is on disk, and the lock's refusals: beneath a
+/// served root a `yan.lock` the confined reader refuses (RFC 0173 D1, R1414), and a pinned
+/// archive whose stored copy fails verification.
+fn locked(top: &Path, served: Option<&Path>) -> (Vec<Package>, Vec<Refused>) {
     let roots = served.is_none().then(|| crate::store::workspace_roots(top));
+    let lock = top.join("yan.lock");
     let records = match served {
-        Some(root) => {
-            read_served(root, &top.join("yan.lock"))?.map_or_else(Vec::new, |s| parse_records(&s))
-        }
+        Some(root) => match read_served(root, &lock) {
+            Ok(text) => text.map_or_else(Vec::new, |s| parse_records(&s)),
+            Err(r) => return (Vec::new(), vec![r]),
+        },
         None => records(top),
     };
-    Ok(records
+    let mut refused = Vec::new();
+    let pinned = records
         .iter()
-        .filter_map(|r| locked_package(top, r, roots.as_deref(), served))
-        .collect())
+        .filter_map(|r| match locked_package(top, r, roots.as_deref(), served) {
+            Ok(p) => p,
+            Err(d) => {
+                refused.push(Refused {
+                    file: lock.clone(),
+                    code: d.code,
+                    message: d.message,
+                });
+                None
+            }
+        })
+        .collect();
+    (pinned, refused)
 }
 
-/// Add what the lock pins to `out`, whose first package is the workspace root; a refused lock
-/// is kept on that root, whose workspace then stops with E027.
+/// Add what the lock pins to `out`, whose first package is the workspace root; the lock's
+/// refusals are kept on that root, whose workspace then stops with them.
 fn add_locked(out: &mut Vec<Package>, top: &Path, served: Option<&Path>) {
-    match locked(top, served) {
-        Ok(pinned) => out.extend(pinned),
-        Err(r) => out[0].refused.push(r),
-    }
+    let (pinned, refused) = locked(top, served);
+    out.extend(pinned);
+    out[0].refused.extend(refused);
 }
 
 /// The root of the workspace at `top`, its members and what its lock pins: the graph a locked build
@@ -591,5 +613,38 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         let d = tmp("lone");
         assert!(around(&d.join("s.yn")).is_empty());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A pinned archive whose stored copy fails verification is the store's E020 on `yan.lock`,
+    /// kept on the workspace root so its modules stop, not a package dropped without a word.
+    #[test]
+    fn a_pinned_archive_that_fails_verification_is_e020_on_the_lock() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        std::fs::write(
+            root.join("package.yag"),
+            manifest("@t/root", ", capabilities=[]"),
+        )
+        .unwrap();
+        let digest = crate::store::sha256(b"the archive the lock pins");
+        let archives = root.join(".yan/store/archives");
+        std::fs::create_dir_all(&archives).unwrap();
+        std::fs::write(archives.join(format!("{digest}.zip")), b"other bytes").unwrap();
+        std::fs::write(
+            root.join("yan.lock"),
+            format!(
+                "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.0.0\"\ndigest = \"sha256:{digest}\"\n"
+            ),
+        )
+        .unwrap();
+        let g = packages(root);
+        assert_eq!(g.len(), 1);
+        let codes: Vec<(String, PathBuf)> = yan_db::refusal_diagnostics(&g[0])
+            .into_iter()
+            .map(|d| (d.code, PathBuf::from(d.file)))
+            .collect();
+        assert_eq!(codes, vec![("E020".to_owned(), root.join("yan.lock"))]);
+        let record = &crate::lock::records(root)[0];
+        assert_eq!(locked_source(root, record).unwrap_err().code, "E020");
     }
 }
