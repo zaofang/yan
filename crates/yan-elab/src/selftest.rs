@@ -2753,6 +2753,11 @@ def h(y: float) -> float:
 
 def k[T: Num](z: T) -> T:
     return +z
+
+def m(c: bool, o: int | None) -> int | None:
+    x: int | None = +(1 if c else 2)
+    _ = x
+    return +o
 ";
     let d = lower(src).1;
     let e: Vec<_> = d
@@ -2760,7 +2765,32 @@ def k[T: Num](z: T) -> T:
         .filter(|d| d.code.starts_with('E'))
         .map(|d| (d.code.as_str(), d.span.line))
         .collect();
-    assert_eq!(e, [("E201", 5)], "{d:?}");
+    assert_eq!(e, [("E201", 5), ("E201", 16)], "{d:?}");
+}
+
+#[test]
+fn a_question_mark_lowered_to_a_match_checks_the_failure_injects() {
+    let src = "def f(var x: int) -> int fail str:
+    x = 1
+    fail \"no\"
+
+def g() -> int fail int:
+    xs = [0]
+    return f(&xs[0])?
+
+def h(r: Result[int, str]) -> int fail int:
+    return r?
+
+def k(r: Result[int, str]) -> int fail int | str:
+    return r?
+";
+    let d = lower(src).1;
+    let e: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E310", 7), ("E310", 10)], "{d:?}");
 }
 
 #[test]
@@ -3017,6 +3047,16 @@ def q2(p: int | None, c: bool) -> int:
         par:
             p: int = 5 if c else 6
         p = 7
+        _ = p
+    return p
+
+def q3(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        par:
+            p: int = 5
+            p = 6
         _ = p
     return p
 ";

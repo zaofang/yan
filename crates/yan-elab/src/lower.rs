@@ -1708,6 +1708,9 @@ impl Lower<'_, '_, '_> {
                     return;
                 };
                 let j::ArgKind::Expr(a) = &a.kind else { return };
+                if !matches!(m.as_str(), "append" | "extend") || !self.open.contains_key(&n) {
+                    return;
+                }
                 let Some(t) = self.probe(a) else { return };
                 match m.as_str() {
                     "append" => (n, Ty::List(Box::new(t))),
@@ -1725,6 +1728,9 @@ impl Lower<'_, '_, '_> {
                 value,
             } => {
                 let Some(n) = named(d) else { return };
+                if !self.open.contains_key(&n) {
+                    return;
+                }
                 let (Some(kt), Some(vt)) = (self.probe(k), self.probe(value)) else {
                     return;
                 };

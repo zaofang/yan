@@ -87,6 +87,35 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// E310: `e`, propagated with no conversion, is neither this function's failure nor all
+    /// members of it. The Yan Core checker reports this for a `Propagate`; a `?` lowered to a
+    /// match on a `Result` (a value, or a call that lends) is checked here.
+    pub(super) fn fail_injects(&mut self, e: &Ty, at: Span) {
+        let Some(own) = self.sig.fail.clone() else {
+            return;
+        };
+        let member = |m: &Ty| match &own {
+            Ty::Union(ms) => ms.contains(m),
+            t => t == m,
+        };
+        let covered = *e == own
+            || match e {
+                Ty::Union(ms) => ms.iter().all(member),
+                Ty::Err => true,
+                m => member(m),
+            };
+        if !covered {
+            self.err(
+                "E310",
+                at,
+                yan_diag::message(
+                    "E310.from_conversion_from",
+                    &[("cf", &e.to_string()), ("own", &own.to_string())],
+                ),
+            );
+        }
+    }
+
     /// `v?` for a `Result[T, E]` value `v`: `match v { Ok(x) => x, Err(e) => fail e }`, with the
     /// same conversion of `e` as a call's `?`.
     pub(super) fn propagate_value(&mut self, x: &j::Expr, at: Span) -> R<(Rhs, Ty)> {
@@ -108,6 +137,9 @@ impl Lower<'_, '_, '_> {
             }
         };
         let via = self.infer_skipping(true, |l| l.fail_conversion(&err_ty, at));
+        if via.is_none() {
+            self.fail_injects(&err_ty, at);
+        }
         self.propagate_result(v, ok_ty, err_ty, via, at)
     }
 

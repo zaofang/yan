@@ -648,10 +648,16 @@ fn written_in(
             pat_binds(pat, &mut shadow);
         }
         let Some(loops) = loops else {
+            // A `par` branch sees the bindings of the branches before it, as lowering does.
+            let par = matches!(s.kind, StmtKind::Par { .. });
+            let mut seen = shadow.clone();
             for (b, pat) in arms(s, false) {
-                let mut inner = shadow.clone();
+                let mut inner = seen.clone();
                 pat.into_iter().for_each(|p| pat_binds(p, &mut inner));
                 written_in(&b.stmts, &inner, None, &mut here, jumps, &jps);
+                if par {
+                    branch_binds(&b.stmts, &mut seen);
+                }
             }
             par_exports(s, &mut shadow);
             continue;
@@ -719,10 +725,14 @@ fn written_in(
         let all = matches!(s.kind, StmtKind::Par { .. });
         let mut nested = HashMap::new();
         let mut body = HashSet::new();
+        let mut seen = shadow.clone();
         for (b, pat) in arms(s, true) {
-            let mut arm = shadow.clone();
+            let mut arm = seen.clone();
             pat.into_iter().for_each(|p| pat_binds(p, &mut arm));
             let falls = written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut nested, &jps);
+            if all {
+                branch_binds(&b.stmts, &mut seen);
+            }
             through = if all {
                 through && falls
             } else {

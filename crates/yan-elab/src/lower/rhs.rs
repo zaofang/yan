@@ -632,6 +632,9 @@ impl Lower<'_, '_, '_> {
                         }
                         // A lent temporary is stored back on the failing edge too (R765).
                         if self.lends(&c) {
+                            if via.is_none() && c.path.first().is_none_or(|m| m != "std") {
+                                self.fail_injects(&e, at);
+                            }
                             let got = Ty::Result(Box::new(t.clone()), Box::new(e.clone()));
                             let r = self.tmp(&got, Rhs::Try(c), at);
                             return self.propagate_result(r, t, e, via, at);
@@ -676,7 +679,12 @@ impl Lower<'_, '_, '_> {
                     Ty::Float,
                 ),
                 ("+", _) => {
-                    let (r, t) = self.rhs(x, want)?;
+                    // As for a binary operator, an expected `T | None` is a hint for `T`.
+                    let hint = want.map(|w| match w {
+                        Ty::Option(i) => &**i,
+                        w => w,
+                    });
+                    let (r, t) = self.rhs(x, hint)?;
                     if self.implements(&t, "Num") || matches!(t, Ty::Coll("Duration", _)) {
                         (r, t)
                     } else {
