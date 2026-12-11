@@ -55,7 +55,9 @@ jobs:
             if ! grep -qE '^(docs/|rfcs/|spec/[^/]+\.md$|[^/]+\.md$)' <<< "$f" || [ "$f" = THIRD_PARTY.md ]; then
               code=true; break
             fi
-            refs="$(git grep -nF -e "$f" -- crates formal || true)"
+            # git grep exits 1 for no match; any other failure fails this job, so the heavy jobs run.
+            rc=0; refs="$(git grep -nF -e "$f" -- crates formal)" || rc=$?
+            [ "$rc" -le 1 ] || exit "$rc"
             if [ -n "$refs" ] && grep -qvE '^[^:]+:[0-9]+:[[:space:]]*(//|--|#)' <<< "$refs"; then
               echo "$f is read by code:"; echo "$refs"
               code=true; break
