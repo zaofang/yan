@@ -388,9 +388,8 @@ fn jumps_in<'e>(
 impl Scan {
     /// The names `stmts` rebind that may reach the scanned loop's next iteration, but for those
     /// in `shadow`, which a block around them binds anew: an assignment's target, an `&` or
-    /// `become` argument. An annotated assignment binds its names anew from there to the end of
-    /// its block, a `for` its target in its body and a `case` its pattern's names in its arm
-    /// (R962), so a write to one of them is to that binding, not to the name outside the loop. A
+    /// `become` argument. A `for` binds its target anew in its body and a `case` its pattern's
+    /// names in its arm (R962), so a write to one of them is to that binding, not to the name outside the loop. A
     /// `par` block's bindings last past it. `carried` are the writes on the path to `stmts`.
     /// `frames` are the loops `stmts` are in, the scanned one first: a write followed by a
     /// `return`, or a `break` of the scanned loop, never reaches its next iteration; one followed
@@ -513,13 +512,7 @@ impl Scan {
             };
             reach.extend(after);
             match &s.kind {
-                K::Assign {
-                    target,
-                    ty: Some(_),
-                    ..
-                } => names(target, &mut |n| {
-                    shadow.insert(n.to_owned());
-                }),
+                // An annotated assignment to a bound name assigns it (R214), so it is a write.
                 K::Assign { target, .. } | K::AugAssign { target, .. } => names(target, &mut |n| {
                     if !shadow.contains(n) {
                         reach.insert(n.to_owned());

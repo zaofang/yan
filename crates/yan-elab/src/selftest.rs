@@ -3218,33 +3218,8 @@ def f(s: str, c: bool) -> str:
             break
         return s[i:]
     return \"\"
-
-def g(p: int | None, c: bool) -> int:
-    if p is not None:
-        while c:
-            p: int = 5
-            p = p + 1
-            break
-        for _ in range(2):
-            if c:
-                p: int = 6
-                p = p + 1
-        return p
-    return 0
 ";
     assert_eq!(errs(src), [], "{:?}", lower(src).1);
-    // The shadow ends with its block: the write after it is to the outer name.
-    let src = "\
-def g(p: int | None, c: bool) -> int:
-    if p is not None:
-        while c:
-            if c:
-                p: int = 5
-            p = None
-        return p
-    return 0
-";
-    assert_eq!(errs(src), [("E201".to_owned(), 7)], "{src}");
 }
 
 #[test]
@@ -3578,51 +3553,6 @@ pub def main() uses io:
     print(f\"{r} {xs[0]}\")
 ";
     assert_eq!(run_lenient(src), "-1 2\n");
-}
-
-#[test]
-fn a_write_in_a_loop_ends_only_the_narrowing_of_the_binding_it_names() {
-    let errs = |src: &str| -> Vec<(String, u32)> {
-        lower(src)
-            .1
-            .iter()
-            .filter(|d| d.code.starts_with('E'))
-            .map(|d| (d.code.clone(), d.span.line))
-            .collect()
-    };
-    // The `&p` lends the inner `p`; the outer binding keeps its proof.
-    let src = "\
-def bump(var x: int):
-    x += 1
-
-def f(o: int | None, c: bool) -> int:
-    p = o
-    if p is not None:
-        if c:
-            p: int = 5
-            while c:
-                bump(&p)
-                break
-        return p
-    return 0
-";
-    assert_eq!(errs(src), [], "{:?}", lower(src).1);
-    // A `par` block's binding lasts past it, so the `&p` after it lends that binding.
-    let src = "\
-def bump(var x: int):
-    x += 1
-
-def f(o: int | None) -> int:
-    p = o
-    if p is not None:
-        for _ in range(1):
-            par:
-                p: int = 5
-            bump(&p)
-        return p
-    return 0
-";
-    assert_eq!(errs(src), [], "{:?}", lower(src).1);
 }
 
 #[test]
@@ -3964,21 +3894,12 @@ def f(v: StrView) -> str:
 #[test]
 fn only_a_write_that_reaches_the_end_of_the_branch_ends_the_narrowing_after_the_if() {
     let src = "\
-def f(p: int | None) -> int:
-    if p is None:
-        return 0
-    else:
-        p: int = 5
-        p = 6
-        _ = p
-    return p
-
 def g(p: int | None, c: bool) -> int:
     if p is None:
         return 0
     else:
         if c:
-            p: int = 5
+            p = 5
             p = 6
         p = None
     return p
@@ -4048,16 +3969,6 @@ def t(opt: int | None, repeat: bool) -> int:
                 continue
     return p
 
-def u(p: int | None) -> int:
-    if p is None:
-        return 0
-    else:
-        par:
-            p: int = 5
-        p = 6
-        _ = p
-    return p
-
 def w(p: int | None, q: int | None) -> int:
     if p is None:
         return 0
@@ -4103,17 +4014,6 @@ def x(p: int | None, c: bool) -> int:
             return 1
     return p
 
-def y(p: int | None) -> int:
-    if p is None:
-        return 0
-    else:
-        par:
-            par:
-                p: int = 5
-        p = 6
-        _ = p
-    return p
-
 def z(p: int | None, c: bool) -> int fail str:
     if p is None:
         return 0
@@ -4122,26 +4022,6 @@ def z(p: int | None, c: bool) -> int fail str:
             p = None
             par:
                 fail \"no\"
-    return p
-
-def q2(p: int | None, c: bool) -> int:
-    if p is None:
-        return 0
-    else:
-        par:
-            p: int = 5 if c else 6
-        p = 7
-        _ = p
-    return p
-
-def q3(p: int | None) -> int:
-    if p is None:
-        return 0
-    else:
-        par:
-            p: int = 5
-            p = 6
-        _ = p
     return p
 
 def q4(p: int | None) -> int:
@@ -4166,20 +4046,21 @@ def q5(p: int | None, c: bool) -> int:
     return p
 ";
     let d = lower(src).1;
+    // An annotated assignment to `p` assigns it (R214), so no block hides it here.
     let e: Vec<_> = d
         .iter()
         .filter(|d| d.code.starts_with('E'))
-        .map(|d| (d.code.as_str(), d.span.line))
+        .map(|d| (d.code.as_str(), d.item.as_str()))
         .collect();
     assert_eq!(
         e,
         [
-            ("E201", 18),
-            ("E201", 42),
-            ("E201", 53),
-            ("E201", 72),
-            ("E201", 116),
-            ("E201", 189)
+            ("E201", "g"),
+            ("E201", "k"),
+            ("E201", "m"),
+            ("E201", "o"),
+            ("E201", "r"),
+            ("E201", "q4")
         ],
         "{d:?}"
     );
