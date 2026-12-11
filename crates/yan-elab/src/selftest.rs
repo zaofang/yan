@@ -3202,6 +3202,15 @@ def f(v: StrView) -> StrView:
         d.iter().any(|d| d.code == "E201" && d.span.col == 29),
         "{d:?}"
     );
+    assert!(!d.iter().any(|d| d.code == "E017"), "{d:?}");
+    // `int` ends are still clamped, so still N50.
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[1:3:1]
+";
+    let d = lower(src).1;
+    let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["E201", "N50"], "{d:?}");
 }
 
 #[test]
