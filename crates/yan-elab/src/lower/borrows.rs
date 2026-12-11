@@ -934,11 +934,9 @@ impl Lower<'_, '_, '_> {
     /// Everything `n` borrows is a parameter the `from` clause names, so a returned closure may
     /// capture it (4.6).
     pub(super) fn lent_from(&self, n: &str) -> bool {
-        self.chain(n).iter().all(|x| {
-            is_part_mark(x)
-                || self.borrows.contains_key(x)
-                || self.sig.from.iter().any(|f| f == plain(x))
-        })
+        self.chain(n)
+            .iter()
+            .all(|x| is_part_mark(x) || self.borrows.contains_key(x) || self.is_from(x))
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.
@@ -1182,9 +1180,25 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// Whether `s` is a parameter, the hidden one included.
-    fn is_param(&self, s: &str) -> bool {
-        self.sig.params.iter().any(|q| q.name == plain(s))
+    /// Whether `s` is a parameter, a hidden one included: a marked name is the parameter only
+    /// when every binding of the name in scope hides it, not a local that hid it first.
+    pub(super) fn is_param(&self, s: &str) -> bool {
+        let n = plain(s);
+        let k = s.len() - n.len();
+        self.sig.params.iter().any(|q| q.name == n)
+            && (k == 0
+                || self
+                    .scopes
+                    .iter()
+                    .flatten()
+                    .filter(|(b, p)| b == n && p.is_some())
+                    .count()
+                    == k)
+    }
+
+    /// Whether `s` is a parameter the `from` clause names.
+    pub(super) fn is_from(&self, s: &str) -> bool {
+        self.is_param(s) && self.sig.from.iter().any(|f| f == plain(s))
     }
 
     /// The loans as they stand once the blocks opened deeper than `depth` end, as a jump out of
