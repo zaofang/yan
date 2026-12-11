@@ -26,7 +26,9 @@ pub(crate) fn fail(code: &str, message: String) -> Box<Diagnostic> {
 }
 
 /// Check `yan.lock` of the package at `root` against its manifest requirements. A missing lock
-/// is an error only under `locked`; a lock is read, never written.
+/// is an error only under `locked`; one that is there but cannot be read as text, such as one
+/// that is not UTF-8, does not parse (E020), never taken for missing. A lock is read, never
+/// written.
 pub fn check(
     root: &Path,
     requirements: &[String],
@@ -34,12 +36,16 @@ pub fn check(
     offline: bool,
 ) -> Result<(), Box<Diagnostic>> {
     let path = root.join("yan.lock");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return if locked && !requirements.is_empty() {
-            Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
-        } else {
-            Ok(())
-        };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return if locked && !requirements.is_empty() {
+                Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
+            } else {
+                Ok(())
+            };
+        }
+        Err(e) => return Err(malformed(&e.to_string())),
     };
     let table: toml::Table = text
         .parse()
@@ -115,8 +121,7 @@ pub fn check(
             }
         }
     }
-    let store = crate::registry::configured_store(root);
-    let roots = crate::store::roots(root, store.as_deref());
+    let roots = crate::store::workspace_roots(root);
     for p in &records {
         let Some(digest) = p.get("digest").and_then(toml::Value::as_str) else {
             unpinned_record_is_local(p, manifest_at(root).as_ref())?;
@@ -214,8 +219,7 @@ fn verify_info(
     name: &str,
     info: &Info,
 ) -> Result<(), Box<Diagnostic>> {
-    let configured = crate::registry::configured_store(top);
-    let roots = crate::store::roots(top, configured.as_deref());
+    let roots = crate::store::workspace_roots(top);
     let digest = info.digest.trim_start_matches("sha256:");
     let dir = match crate::store::source(&roots, digest)? {
         Some(dir) => dir,
@@ -246,21 +250,7 @@ fn verify_info(
                 ));
             }
             let store = &roots[0];
-            let io = |e: std::io::Error| {
-                fail(
-                    "E020",
-                    yan_diag::message(
-                        "E020.store_io",
-                        &[
-                            ("store", &store.display().to_string()),
-                            ("error", &e.to_string()),
-                        ],
-                    ),
-                )
-            };
-            std::fs::create_dir_all(store.join("archives")).map_err(io)?;
-            std::fs::write(store.join("archives").join(format!("{digest}.zip")), &bytes)
-                .map_err(io)?;
+            crate::store::keep(store, digest, &bytes)?;
             crate::store::unpack(store, digest, &bytes)?
         }
     };
@@ -836,7 +826,7 @@ fn load_overrides(
         let (recorded, dir, digest) = match path.strip_prefix("git+") {
             Some(spec) => {
                 let (url, commit, digest) = git_spec(key, spec)?;
-                let dir = fetch_git(&root.join(".yan/store"), key, url, commit, digest)?;
+                let dir = fetch_git(root, key, url, commit, digest)?;
                 (
                     format!("git+{url}@{commit}"),
                     dir,
@@ -898,77 +888,82 @@ pub(crate) fn git_spec<'a>(
     Ok((url, commit, digest))
 }
 
-/// The unpacked tree of `commit` of `url` under `store`, whose zip archive (`git archive`) must
-/// hash to `digest` (E020). The archive is kept in the store, so a rebuild needs no network.
+/// The unpacked tree of `commit` of `url`, whose zip archive (`git archive`) must hash to
+/// `digest` (E020). The archive is looked up in the stores of the workspace at `root` in their
+/// order, like a registry archive, and a fetched one is kept in the first, so a rebuild needs no
+/// network (R944, R950).
 pub(crate) fn fetch_git(
-    store: &Path,
+    root: &Path,
     key: &str,
     url: &str,
     commit: &str,
     digest: &str,
 ) -> Result<PathBuf, Box<Diagnostic>> {
-    let kept = store.join("archives").join(format!("{digest}.zip"));
-    // The kept copy is read like any store entry: a copy that is present but refused or
-    // unreadable is E020, never replaced by a fresh fetch (RFC 0173 D6, R1420).
-    let bytes = match crate::store::find(std::slice::from_ref(&store.to_owned()), digest)? {
-        Some((_, b)) => b,
-        None => {
-            let git = |dir: &Path, args: &[&str]| {
-                let out = std::process::Command::new("git")
-                    .args(args)
-                    .current_dir(dir)
-                    .output()
-                    .map_err(|e| {
-                        fail(
-                            "E017",
-                            yan_diag::message(
-                                "E017.git_run",
-                                &[("key", key), ("error", &e.to_string())],
-                            ),
-                        )
-                    })?;
-                if out.status.success() {
-                    Ok(out.stdout)
-                } else {
-                    Err(fail(
-                        "E017",
-                        yan_diag::message(
-                            "E017.git_failed",
-                            &[
-                                ("key", key),
-                                ("command", args[0]),
-                                ("stderr", String::from_utf8_lossy(&out.stderr).trim()),
-                            ],
-                        ),
-                    ))
-                }
-            };
-            let tmp = store.join(format!("git-{digest}"));
-            let io = |e: std::io::Error| {
+    let roots = crate::store::workspace_roots(root);
+    // A kept copy is read like any store entry and re-verified against the digest: a copy that is
+    // present but refused or unreadable is E020, never replaced by a fresh fetch (RFC 0173 D6,
+    // R1420).
+    if let Some(dir) = crate::store::source(&roots, digest)? {
+        return Ok(dir);
+    }
+    let store = &roots[0];
+    let git = |dir: &Path, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .map_err(|e| {
                 fail(
                     "E017",
-                    yan_diag::message(
-                        "E017.override_io",
-                        &[("key", key), ("error", &e.to_string())],
-                    ),
+                    yan_diag::message("E017.git_run", &[("key", key), ("error", &e.to_string())]),
                 )
-            };
-            let _ = std::fs::remove_dir_all(&tmp);
-            std::fs::create_dir_all(&tmp).map_err(io)?;
-            git(&tmp, &["init", "--quiet"])?;
-            git(&tmp, &["fetch", "--quiet", "--depth", "1", url, commit])?;
-            let bytes = git(&tmp, &["archive", "--format=zip", commit])?;
-            std::fs::remove_dir_all(&tmp).map_err(io)?;
-            // Bounded like a registry archive, so the kept copy can be read back.
-            if bytes.len() as u64 > crate::store::ARCHIVE_BYTES {
-                return Err(io(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("archive exceeds {} bytes", crate::store::ARCHIVE_BYTES),
-                )));
-            }
-            bytes
+            })?;
+        if out.status.success() {
+            Ok(out.stdout)
+        } else {
+            Err(fail(
+                "E017",
+                yan_diag::message(
+                    "E017.git_failed",
+                    &[
+                        ("key", key),
+                        ("command", args[0]),
+                        ("stderr", String::from_utf8_lossy(&out.stderr).trim()),
+                    ],
+                ),
+            ))
         }
     };
+    let io = |e: std::io::Error| {
+        fail(
+            "E017",
+            yan_diag::message(
+                "E017.override_io",
+                &[("key", key), ("error", &e.to_string())],
+            ),
+        )
+    };
+    // Each fetch has a scratch repository of its own, removed when it ends: workspaces sharing a
+    // store may fetch the same commit at once.
+    std::fs::create_dir_all(store).map_err(io)?;
+    let tmp = tempfile::Builder::new()
+        .prefix(&format!("git-{digest}-"))
+        .tempdir_in(store)
+        .map_err(io)?;
+    git(tmp.path(), &["init", "--quiet"])?;
+    git(
+        tmp.path(),
+        &["fetch", "--quiet", "--depth", "1", url, commit],
+    )?;
+    let bytes = git(tmp.path(), &["archive", "--format=zip", commit])?;
+    tmp.close().map_err(io)?;
+    // Bounded like a registry archive, so the kept copy can be read back.
+    if bytes.len() as u64 > crate::store::ARCHIVE_BYTES {
+        return Err(io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("archive exceeds {} bytes", crate::store::ARCHIVE_BYTES),
+        )));
+    }
     if crate::store::sha256(&bytes) != digest {
         return Err(fail(
             "E020",
@@ -978,17 +973,7 @@ pub(crate) fn fetch_git(
             ),
         ));
     }
-    std::fs::create_dir_all(store.join("archives"))
-        .and_then(|()| std::fs::write(&kept, &bytes))
-        .map_err(|e| {
-            fail(
-                "E017",
-                yan_diag::message(
-                    "E017.override_io",
-                    &[("key", key), ("error", &e.to_string())],
-                ),
-            )
-        })?;
+    crate::store::keep(store, digest, &bytes)?;
     crate::store::unpack(store, digest, &bytes)
 }
 
@@ -1247,17 +1232,23 @@ pub(crate) fn project_write_guard(root: &Path) -> Result<std::fs::File, Box<Diag
 /// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed. A
 /// lock that does not parse is refused, so its publisher records are never dropped unseen.
 pub fn write(root: &Path) -> Result<bool, Box<Diagnostic>> {
-    write_lock(root, false).map(|(changed, _)| changed)
+    write_lock(root, None)
 }
 
 /// `yan lock --recover`: as `yan lock`, but a lock that does not parse is rebuilt from the records
-/// that still parse one by one (R896). Returns whether the file changed and, when the lock did not
-/// parse, the lines to print: a summary, then each record the new lock no longer carries.
-pub fn recover(root: &Path) -> Result<(bool, Option<Vec<String>>), Box<Diagnostic>> {
-    write_lock(root, true)
+/// that still parse one by one (R896). Returns whether the file changed. When the lock did not
+/// parse, a summary and then each record the new lock no longer carries go to `report`, one per
+/// line, before the new lock replaces the old one: they are the only record of what it drops, so
+/// an interruption must not lose them with the old lock (R1418). A report that cannot be written
+/// leaves the old lock in place.
+pub fn recover(root: &Path, report: &mut dyn std::io::Write) -> Result<bool, Box<Diagnostic>> {
+    write_lock(root, Some(report))
 }
 
-fn write_lock(root: &Path, recover: bool) -> Result<(bool, Option<Vec<String>>), Box<Diagnostic>> {
+fn write_lock(
+    root: &Path,
+    recover: Option<&mut dyn std::io::Write>,
+) -> Result<bool, Box<Diagnostic>> {
     let _guard = project_write_guard(root)?;
     let top =
         manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
@@ -1267,7 +1258,7 @@ fn write_lock(root: &Path, recover: bool) -> Result<(bool, Option<Vec<String>>),
         Some(bytes) => match refuse_newer_format(&bytes).and_then(|()| bytes_records(&bytes)) {
             Ok(records) => (records, None),
             Err(d) if d.code == "E019" => return Err(d),
-            Err(_) if recover => {
+            Err(_) if recover.is_some() => {
                 let salvaged = Salvage::of(&bytes);
                 let records = salvaged.records.iter().map(|(_, r)| r.clone()).collect();
                 (records, Some(salvaged))
@@ -1278,7 +1269,25 @@ fn write_lock(root: &Path, recover: bool) -> Result<(bool, Option<Vec<String>>),
     let prepared = prepare_from(root, &top, &registries, previous)?;
     let report = salvaged.map(|s| s.report(&prepared.packages));
     let text = prepared.finish(Gate::None)?;
-    Ok((install_lock(root, stage_lock(root, &text)?)?, report))
+    let staged = stage_lock(root, &text)?;
+    if let (Some(lines), Some(out)) = (report, recover) {
+        print_report(out, &lines)?;
+    }
+    install_lock(root, staged)
+}
+
+/// Write `lines` to `out` and flush them, so they are out before the lock they describe is
+/// installed; the lock is not written when they cannot be.
+fn print_report(out: &mut dyn std::io::Write, lines: &[String]) -> Result<(), Box<Diagnostic>> {
+    lines
+        .iter()
+        .try_for_each(|l| writeln!(out, "{l}"))
+        .and_then(|()| out.flush())
+        .map_err(|e| {
+            lock_write_error(std::io::Error::other(format!(
+                "the report of what the rebuilt lock drops could not be printed ({e})"
+            )))
+        })
 }
 
 /// The strings of `field` across every earlier record of `name` at `version`, in file order and
@@ -1465,9 +1474,55 @@ mod tests {
         let digest = "1".repeat(64);
         std::fs::create_dir_all(store.join("archives").join(format!("{digest}.zip"))).unwrap();
         let url = dir.path().join("no-such-repo").display().to_string();
-        let err = fetch_git(&store, "k", &url, &"2".repeat(40), &digest).unwrap_err();
+        let err = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest).unwrap_err();
         assert_eq!(err.code, "E020", "{}", err.message);
-        assert!(!store.join(format!("git-{digest}")).exists());
+        assert!(!store.exists() || scratch(&store).is_empty());
+    }
+
+    fn scratch(store: &Path) -> Vec<std::ffi::OsString> {
+        std::fs::read_dir(store)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().starts_with("git-"))
+            .collect()
+    }
+
+    /// A fetch works in a scratch repository of its own and removes it, also when the fetch
+    /// fails, so a fetch in another workspace sharing the store is not disturbed.
+    #[test]
+    fn a_failed_fetch_leaves_no_scratch_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join(".yan/store");
+        let digest = "1".repeat(64);
+        let shared = store.join(format!("git-{digest}"));
+        std::fs::create_dir_all(&shared).unwrap();
+        let url = dir.path().join("no-such-repo").display().to_string();
+        let err = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest).unwrap_err();
+        assert_eq!(err.code, "E017", "{}", err.message);
+        assert!(shared.is_dir(), "another fetch's directory is left alone");
+        assert_eq!(scratch(&store), [shared.file_name().unwrap().to_owned()]);
+    }
+
+    /// A kept override archive is looked up in every store of the workspace in order, like a
+    /// registry archive: a copy in `vendor/` is used without a fetch (R944; #3292 item 23).
+    #[test]
+    fn a_kept_override_archive_in_a_later_store_is_used_without_a_fetch() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = crate::store::tests::zip_of(&[("package.yag", b"x")]);
+        let digest = crate::store::sha256(&bytes);
+        let vendor = dir.path().join("vendor");
+        std::fs::create_dir_all(vendor.join("archives")).unwrap();
+        std::fs::write(
+            vendor.join("archives").join(format!("{digest}.zip")),
+            &bytes,
+        )
+        .unwrap();
+        let url = dir.path().join("no-such-repo").display().to_string();
+        let got = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest)
+            .unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
+        assert_eq!(got, vendor.join("src").join(&digest));
+        assert_eq!(std::fs::read(got.join("package.yag")).unwrap(), b"x");
+        assert!(!dir.path().join(".yan/store").exists());
     }
 
     #[test]
@@ -1610,14 +1665,22 @@ mod tests {
         );
     }
 
+    /// `recover` with its report collected as lines.
+    fn recovered(dir: &Path) -> Result<(bool, Vec<String>), Box<Diagnostic>> {
+        let mut out = Vec::new();
+        let changed = recover(dir, &mut out)?;
+        let text = String::from_utf8(out).unwrap();
+        Ok((changed, text.lines().map(str::to_owned).collect()))
+    }
+
     #[test]
     fn recover_rebuilds_a_malformed_lock_and_lists_what_it_drops() {
         let dir = workspace("rc", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
         std::fs::write(dir.join("yan.lock"), BROKEN).unwrap();
-        let (changed, report) = recover(&dir).unwrap();
+        let (changed, report) = recovered(&dir).unwrap();
         assert!(changed);
         assert_eq!(
-            report.unwrap(),
+            report,
             [
                 "yan.lock does not parse; rebuilt it from the manifest and the 2 records that could be read",
                 "yan.lock:8: dropped @r/old 2.0.0, publisher \"o\"",
@@ -1629,7 +1692,66 @@ mod tests {
             "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nsource = \"b\"\n"
         );
         // On a lock that parses, `--recover` is `yan lock`.
-        assert_eq!(recover(&dir).unwrap(), (false, None));
+        assert_eq!(recovered(&dir).unwrap(), (false, Vec::new()));
+    }
+
+    /// A writer that records what it is given and, on each flush, what `yan.lock` then holds.
+    struct Watch<'a> {
+        lock: &'a Path,
+        text: Vec<u8>,
+        lock_at_flush: Vec<String>,
+        fail: bool,
+    }
+
+    impl std::io::Write for Watch<'_> {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            if self.fail {
+                return Err(std::io::Error::other("closed"));
+            }
+            self.text.extend_from_slice(b);
+            Ok(b.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.lock_at_flush
+                .push(std::fs::read_to_string(self.lock).unwrap());
+            Ok(())
+        }
+    }
+
+    /// The report of what `--recover` drops is written and flushed while the old lock is still
+    /// in place, so an interruption before the new lock is installed cannot lose both (R1418).
+    #[test]
+    fn recover_reports_what_it_drops_before_replacing_the_lock() {
+        let dir = workspace("ro", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
+        let lock = dir.join("yan.lock");
+        std::fs::write(&lock, BROKEN).unwrap();
+        let mut out = Watch {
+            lock: &lock,
+            text: Vec::new(),
+            lock_at_flush: Vec::new(),
+            fail: false,
+        };
+        assert!(recover(&dir, &mut out).unwrap());
+        assert_eq!(out.lock_at_flush, [BROKEN]);
+        assert_eq!(String::from_utf8(out.text).unwrap().lines().count(), 3);
+        assert_ne!(std::fs::read_to_string(&lock).unwrap(), BROKEN);
+    }
+
+    /// A report that cannot be written is E020 and leaves the old lock as it was.
+    #[test]
+    fn recover_keeps_the_lock_when_its_report_cannot_be_written() {
+        let dir = workspace("rw", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
+        let lock = dir.join("yan.lock");
+        std::fs::write(&lock, BROKEN).unwrap();
+        let mut out = Watch {
+            lock: &lock,
+            text: Vec::new(),
+            lock_at_flush: Vec::new(),
+            fail: true,
+        };
+        assert_eq!(recover(&dir, &mut out).unwrap_err().code, "E020");
+        assert_eq!(std::fs::read_to_string(&lock).unwrap(), BROKEN);
     }
 
     #[test]
@@ -1637,10 +1759,10 @@ mod tests {
         let dir = workspace("rn", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
         std::fs::write(dir.join("yan.lock"), [0xff, b'\n', b'=']).unwrap();
         assert_eq!(write(&dir).unwrap_err().code, "E020");
-        let (changed, report) = recover(&dir).unwrap();
+        let (changed, report) = recovered(&dir).unwrap();
         assert!(changed);
         assert_eq!(
-            report.unwrap(),
+            report,
             [
                 "yan.lock does not parse and no record in it could be read; rebuilt it from the manifest"
             ]
@@ -1652,7 +1774,7 @@ mod tests {
         let dir = workspace("r9", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
         let newer = "format = 9\n\n[[package]]\nname = \"@a/b\n";
         std::fs::write(dir.join("yan.lock"), newer).unwrap();
-        assert_eq!(recover(&dir).unwrap_err().code, "E019");
+        assert_eq!(recovered(&dir).unwrap_err().code, "E019");
         assert_eq!(
             std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
             newer
@@ -1675,7 +1797,7 @@ mod tests {
             );
             std::fs::write(dir.join("yan.lock"), newer).unwrap();
             assert_eq!(write(&dir).unwrap_err().code, "E019", "{tag}");
-            assert_eq!(recover(&dir).unwrap_err().code, "E019", "{tag}");
+            assert_eq!(recovered(&dir).unwrap_err().code, "E019", "{tag}");
             assert_eq!(
                 std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
                 newer

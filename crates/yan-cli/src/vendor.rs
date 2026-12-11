@@ -124,8 +124,13 @@ fn prune(
 /// `yan vendor`: `vendor/archives/<sha256>.zip` and `vendor/bundles/<sha256>.json` for everything
 /// `yan.lock` references, each digest verified while copying; deterministic and idempotent.
 pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
-    let text = std::fs::read_to_string(root.join("yan.lock"))
-        .map_err(|_| fail("E020", yan_diag::message("E020.lock_missing_run", &[])))?;
+    let text = std::fs::read_to_string(root.join("yan.lock")).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            fail("E020", yan_diag::message("E020.lock_missing_run", &[]))
+        } else {
+            crate::lock::malformed(&e.to_string())
+        }
+    })?;
     let table: toml::Table = text
         .parse()
         .map_err(|e: toml::de::Error| crate::lock::malformed(&e.to_string()))?;
@@ -134,8 +139,7 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
         .and_then(toml::Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let configured = crate::registry::configured_store(root);
-    let roots = store::roots(root, configured.as_deref());
+    let roots = store::workspace_roots(root);
     let registries = Registries::load(root)?;
     let (mut out, mut archives, mut bundles) = (Vec::new(), HashSet::new(), HashSet::new());
     for p in &records {

@@ -342,7 +342,8 @@ pub enum RtFn {
     MetricsCounter,
     /// `(handler, kind (gauge 1, histogram 2), Str, float) -> status`
     MetricsFloat,
-    /// `() -> recorder`: starts the recorder of `record()` (R305).
+    /// `(caps) -> recorder`: starts the recorder of `record(caps)`, which logs the operations of
+    /// the capabilities `caps` (a `List` of `Str` blocks) names (R305, RFC 0176 D3).
     RecStart,
     /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 root item hashes,
     /// 2 edition, 3 bindings, 4 seeds, 5 entries.

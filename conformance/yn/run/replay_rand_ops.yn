@@ -6,7 +6,7 @@
 
 main() uses io, rand =
   with rand = seeded(7)
-    r = record()
+    r = record([rand])
     a = rand.below(100)
     b = rand.range(5, 10)
     c = rand.bool()

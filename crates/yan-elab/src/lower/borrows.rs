@@ -28,9 +28,16 @@ fn part_source(at: Span, k: usize) -> String {
     format!("{PART}{}:{}:{k}", at.line, at.col)
 }
 
-/// The mark that starts an outer binding a lambda parameter of the same name hides: a capture's
-/// view of it is of another value than the parameter (4.6).
+/// The mark that starts a binding a block's binding of the same name hides, once for each
+/// binding of the name between them: a view of it is of another value than the name's, and its
+/// own record stays under the marked name, so a write to what it borrows still sees it while
+/// the block runs (4.5, 4.6, #3171 items 6 and 8).
 const SHADOWED: char = '\u{3}';
+
+/// The name that the marked binding `s` has in the source.
+pub(super) fn plain(s: &str) -> &str {
+    s.trim_start_matches(SHADOWED)
+}
 
 /// The mark that starts a part of an outer unpacked tuple value that a nested unpacking was
 /// made within (`a, b = halves(&xs, 4)` then `c, d = halves(&a, 1)`): `c` lies in part 0 of
@@ -115,6 +122,37 @@ impl Lower<'_, '_, '_> {
         from
     }
 
+    /// Adds to `from`, taken before `value` lowered, what it borrows now: lowering a call's
+    /// arguments can store into a `var` argument the call also reads (`f(g(&hs, x), hs)`) or bind
+    /// a pending lambda that it calls (`id = lambda f: f`), so a nested form keeps what the same
+    /// steps written one per line would (R1435).
+    pub(super) fn after_call(
+        &self,
+        from: &mut Option<Vec<String>>,
+        value: &j::Expr,
+        ty: Option<&j::Type>,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        add_all(from, self.borrowed_by(value, ty));
+    }
+
+    /// [`Self::after_call`] for each name of a tuple target ([`Self::unpacked`]).
+    pub(super) fn after_call_unpacked(
+        &self,
+        parts: &mut [Unpacked],
+        target: &j::Expr,
+        value: &j::Expr,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        for ((_, from), (_, now)) in parts.iter_mut().zip(self.unpacked(target, value)) {
+            add_all(from, now);
+        }
+    }
+
     /// Adds to `from` what `value` lends at `t`, when `t` holds a view.
     pub(super) fn lend_into(&self, from: &mut Option<Vec<String>>, value: &j::Expr, t: &Ty) {
         if !self.g.views.holds_ty(t) {
@@ -139,6 +177,9 @@ impl Lower<'_, '_, '_> {
     /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
     pub(super) fn sources(&self, e: &j::Expr) -> Option<Vec<String>> {
         let out = match &e.kind {
+            // A copy of a read-only view local is another view of the same place: it borrows what
+            // the local borrows, not the local, so rebinding the local frees nothing (#3357).
+            j::ExprKind::Name(y) if self.is_view_copy(y) => return self.borrows.get(y).cloned(),
             j::ExprKind::Name(y) => {
                 let borrowing =
                     self.borrows.contains_key(y) || self.views.contains(y) || self.is_ref_local(y);
@@ -149,16 +190,14 @@ impl Lower<'_, '_, '_> {
             // `f(x)?`, `f(x) else return None` and `a if c else b` (#2524).
             j::ExprKind::Try(x) => return self.sources(x),
             j::ExprKind::Fallback(x, fb) => {
-                let mut out = self.sources(x).unwrap_or_default();
+                let mut arms = vec![self.arm_sources(x)];
                 if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
-                    out.extend(self.sources(v).unwrap_or_default());
+                    arms.push(self.arm_sources(v));
                 }
-                out
+                self.join_arms(arms, e.span)
             }
             j::ExprKind::Cond { then, els, .. } => {
-                let mut out = self.sources(then).unwrap_or_default();
-                out.extend(self.sources(els).unwrap_or_default());
-                out
+                self.join_arms(vec![self.arm_sources(then), self.arm_sources(els)], e.span)
             }
             // A slice is a view of its base place, so it borrows what the place does (#2524).
             j::ExprKind::Slice(b, ..) => self.lent_by(b),
@@ -218,6 +257,12 @@ impl Lower<'_, '_, '_> {
             }
             j::ExprKind::Call(f, args) => match &f.kind {
                 j::ExprKind::Attr(recv, m, _) => {
+                    // The user method the call lowers to: one of the receiver's type, or a
+                    // function of this module, as `method_sig` resolves it, at any receiver.
+                    if let Some(sig) = self.user_method_sig(recv, m) {
+                        let out = self.passed_through(&sig, Some(recv), args, None);
+                        return (!out.is_empty()).then_some(out);
+                    }
                     let j::ExprKind::Name(y) = &recv.kind else {
                         return None;
                     };
@@ -241,9 +286,58 @@ impl Lower<'_, '_, '_> {
                         .flatten()
                         .collect()
                 }
-                j::ExprKind::Name(callee) => {
-                    let lent = self.lent_params(callee)?;
+                // A lambda bound without a type is typed at its first call, from its arguments,
+                // so an argument whose parameter its body reads may pass into its result (R1435).
+                j::ExprKind::Name(callee)
+                    if !self.value_bound(callee) && self.pending.contains_key(callee) =>
+                {
+                    let j::ExprKind::Lambda(ps, body) = &self.pending[callee].1.kind else {
+                        return None;
+                    };
+                    let mut out = None;
+                    for (a, p) in args.iter().zip(ps) {
+                        if let j::ArgKind::Expr(x) = &a.kind
+                            && reads(body, p)
+                        {
+                            add_all(&mut out, self.sources(x));
+                        }
+                    }
+                    out.unwrap_or_default()
+                }
+                // A callable local is called before any function of this module, and its type
+                // has no type parameters: a closure argument passes into a result that can hold it.
+                j::ExprKind::Name(callee)
+                    if matches!(self.locals.get(callee), Some(Local { ty: Ty::Fn(..), .. })) =>
+                {
+                    let Ty::Fn(_, ps, ret) = &self.locals[callee].ty else {
+                        return None;
+                    };
                     let mut out = Vec::new();
+                    if self.g.views.carries(ret) {
+                        for (a, p) in args.iter().zip(ps) {
+                            if let j::ArgKind::Expr(x) = &a.kind
+                                && bare_fn(p)
+                            {
+                                for s in self.sources(x).unwrap_or_default() {
+                                    if !out.contains(&s) {
+                                        out.push(s);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    out
+                }
+                j::ExprKind::Name(callee) => {
+                    let mut out = match self.g.fns.get(callee) {
+                        Some(sig) if !self.g.std_fns.contains(callee) => {
+                            self.passed_through(sig, None, args, None)
+                        }
+                        _ => Vec::new(),
+                    };
+                    let Some(lent) = self.lent_params(callee) else {
+                        return (!out.is_empty()).then_some(out);
+                    };
                     for (k, a) in args.iter().enumerate() {
                         let p = a.name.clone().or_else(|| lent.positional.get(k).cloned());
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
@@ -325,9 +419,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             (j::ExprKind::Cond { then, els, .. }, _) => {
-                let mut out = self.lent_at(then, ty);
-                out.extend(self.lent_at(els, ty));
-                out
+                self.join_arms(vec![self.lent_at(then, ty), self.lent_at(els, ty)], e.span)
             }
             (j::ExprKind::Lit(j::Lit::None), _) => Vec::new(),
             (_, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => self.viewed(e),
@@ -384,6 +476,168 @@ impl Lower<'_, '_, '_> {
             positional: s.params.iter().map(|p| p.name.clone()).collect(),
             lent: s.from.clone(),
         })
+    }
+
+    /// What a call of a user function or method with signature `sig` passes on of what its
+    /// arguments borrow, to its result or, with `into`, to its `var` parameter of that name: the
+    /// sources of each argument at a parameter whose type does not show what it holds and that
+    /// can reach that value ([`passes_into`]). The callee is checked by its types alone, so what such an argument
+    /// carries through it is kept by the caller, without a `from` clause (4.5, 4.6, #3299).
+    pub(super) fn passed_through(
+        &self,
+        sig: &Sig,
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        into: Option<&str>,
+    ) -> Vec<String> {
+        let to = match into {
+            Some(q) => match sig.params.iter().find(|p| p.name == q) {
+                Some(p) => &p.ty,
+                None => return Vec::new(),
+            },
+            None => &sig.ret,
+        };
+        let mut out = Vec::new();
+        for (p, x) in call_pairs(sig, recv, args) {
+            if into == Some(p.name.as_str()) || !passes_into(&self.g.views, sig, &p.ty, to) {
+                continue;
+            }
+            for s in self.sources(x).unwrap_or_default() {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// A call of a user function or method with signature `sig` stores into each of its `var`
+    /// arguments what its other arguments pass through to that parameter
+    /// ([`Self::passed_through`]), as a std method that stores its argument does
+    /// ([`Self::note_store`], R1415).
+    pub(super) fn note_call_store(&mut self, sig: &Sig, recv: Option<&j::Expr>, args: &[j::Arg]) {
+        let targets: Vec<(String, String, Span)> = call_pairs(sig, recv, args)
+            .into_iter()
+            .filter(|(p, _)| p.conv == Conv::Inout)
+            .filter_map(|(p, x)| {
+                let n = super::root(x)?;
+                Some((p.name.clone(), n.to_owned(), x.span))
+            })
+            .collect();
+        for (q, n, at) in targets {
+            let from = self.passed_through(sig, recv, args, Some(&q));
+            if from.is_empty() {
+                continue;
+            }
+            self.keeps_temporary(&n, &from);
+            self.leaves_through(&n, &from, at);
+            self.holds_sources(&n, from);
+        }
+    }
+
+    /// What one arm of a conditional value borrows: its sources, or a parameter it names, which
+    /// is a place of its own and so reaches outside any part made from it.
+    fn arm_sources(&self, x: &j::Expr) -> Vec<String> {
+        self.sources(x)
+            .or_else(|| match &x.kind {
+                j::ExprKind::Name(y) if self.sig.params.iter().any(|q| q.name == *y) => {
+                    Some(vec![y.clone()])
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// The sources of a value that is one of `arms`. An arm that borrows without the part marks
+    /// of another (`a if f else m`, `a` a part of `m`) may reach outside that part, so the union
+    /// gets a mark of its own, which makes it reach more than one part and prove nothing apart
+    /// (`part_lent`, `within_one_part`); an arm that borrows nothing changes nothing, and arms that borrow alike borrow it once
+    /// (#3408).
+    fn join_arms(&self, arms: Vec<Vec<String>>, at: Span) -> Vec<String> {
+        let marks = |a: &[String]| -> Vec<String> {
+            let mut m: Vec<String> = a
+                .iter()
+                .flat_map(|s| self.chain(s))
+                .filter(|s| is_part_mark(s))
+                .collect();
+            m.sort();
+            m.dedup();
+            m
+        };
+        let marked: Vec<Vec<String>> = arms.iter().map(|a| marks(a)).collect();
+        let differ = marked.iter().any(|m| !m.is_empty())
+            && arms.iter().zip(&marked).any(|(a, m)| {
+                !a.is_empty()
+                    && arms
+                        .iter()
+                        .zip(&marked)
+                        .any(|(b, n)| !b.is_empty() && m != n)
+            });
+        let mut out: Vec<String> = Vec::new();
+        for s in arms.into_iter().flatten() {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        if differ {
+            out.push(part_source(at, usize::MAX));
+        }
+        out
+    }
+
+    /// The loans after the loop labelled `label`, which held `before` on entry: it may run no
+    /// times or leave at a `break`, so a binding borrows what it borrows before it, at the end
+    /// of its body, or at any jump out of it (#3361).
+    pub(super) fn loop_exit(&mut self, label: &str, before: &HashMap<String, Vec<String>>) {
+        self.back_edge(label, before);
+        join_loans(&mut self.borrows, before);
+        if let Some(jumped) = self.jumped.remove(label) {
+            join_loans(&mut self.borrows, &jumped);
+        }
+    }
+
+    /// What the borrows hold at the top of the loop at `at`: those before it, joined with what
+    /// an earlier lowering found its back edge carries (#3407). A loop is its span and how many
+    /// times this lowering reached it before: a `#for` lowers one source loop once per element,
+    /// in the same order on every lowering.
+    pub(super) fn loop_entry(&mut self, at: Span) -> HashMap<String, Vec<String>> {
+        let seen = self.loops_seen.entry(at).or_default();
+        let key = (at, *seen);
+        *seen += 1;
+        let edges = Rc::clone(&self.back_edges);
+        if let Some(seed) = edges.borrow().0.get(&key) {
+            join_loans(&mut self.borrows, seed);
+        }
+        self.loop_keys.push(key);
+        self.borrows.clone()
+    }
+
+    /// Records what the end of the body of the innermost open loop and its `continue`s carry back
+    /// to the top, when that is more than `entry` holds: the next lowering starts the body with
+    /// it. Only bindings the loop's scope holds count; one the body binds is bound again before
+    /// use.
+    fn back_edge(&mut self, label: &str, entry: &HashMap<String, Vec<String>>) {
+        let key = self
+            .loop_keys
+            .pop()
+            .expect("a loop_entry for each loop_exit");
+        let mut back = self.continued.remove(label).unwrap_or_default();
+        if std::mem::replace(&mut self.body_ends, true) {
+            join_loans(&mut back, &self.borrows);
+        }
+        back.retain(|n, _| self.locals.contains_key(n));
+        let mut next = entry.clone();
+        join_loans(&mut next, &back);
+        if next == *entry {
+            return;
+        }
+        let mut edges = self.back_edges.borrow_mut();
+        let seed = edges.0.entry(key).or_default();
+        let old = seed.clone();
+        join_loans(seed, &back);
+        if *seed != old {
+            edges.1 += 1;
+        }
     }
 
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
@@ -555,11 +809,12 @@ impl Lower<'_, '_, '_> {
     /// ends with the function first (4.5: a view MUST NOT be stored in a container that
     /// escapes, #2454).
     pub(super) fn leaves_through(&mut self, n: &str, from: &[String], at: Span) {
-        let lent = self
-            .sig
-            .params
-            .iter()
-            .any(|p| p.name == n && (p.conv == Conv::Inout || matches!(p.ty, Ty::MutView(_))));
+        // A local that hides the parameter, as a loop target does, is not the parameter.
+        let lent =
+            self.is_param(n)
+                && self.sig.params.iter().any(|p| {
+                    p.name == n && (p.conv == Conv::Inout || matches!(p.ty, Ty::MutView(_)))
+                });
         if !lent {
             return;
         }
@@ -590,16 +845,14 @@ impl Lower<'_, '_, '_> {
                     t => self.g.views.holds_ty(t),
                 }
         });
-        let param = from
-            .iter()
-            .find(|s| holds && *s != n && self.sig.params.iter().any(|q| q.name == **s));
+        let param = from.iter().find(|s| holds && *s != n && self.is_param(s));
         if let Some(q) = param {
             self.err(
                 "E414",
                 at,
                 yan_diag::message(
                     "E414.stored_parameter_through_parameter",
-                    &[("p", n), ("q", q)],
+                    &[("p", n), ("q", plain(q))],
                 ),
             );
         }
@@ -645,10 +898,7 @@ impl Lower<'_, '_, '_> {
             .filter(|(v, from)| {
                 *v != n
                     && from.iter().any(|s| s == n)
-                    && self
-                        .locals
-                        .get(*v)
-                        .is_some_and(|l| self.g.views.carries(&l.ty))
+                    && self.holder_ty(v).is_some_and(|t| self.g.views.carries(t))
             })
             .map(|(v, _)| v.clone())
             .collect();
@@ -660,7 +910,11 @@ impl Lower<'_, '_, '_> {
                     Access::Write => "E402.source_written",
                     Access::Move => "E402.source_moved",
                 };
-                self.err("E402", at, yan_diag::message(key, &[("n", n), ("v", &v)]));
+                self.err(
+                    "E402",
+                    at,
+                    yan_diag::message(key, &[("n", n), ("v", plain(&v))]),
+                );
                 self.cx
                     .label(later, &yan_diag::message("E402.label_view_used_here", &[]));
                 return;
@@ -721,10 +975,18 @@ impl Lower<'_, '_, '_> {
         out
     }
 
+    /// `n` is a local of a read-only view type (`View[T]`, `StrView`) whose sources are known.
+    fn is_view_copy(&self, n: &str) -> bool {
+        self.borrows.contains_key(n)
+            && self
+                .locals
+                .get(n)
+                .is_some_and(|l| matches!(l.ty, Ty::View(_) | Ty::StrView))
+    }
+
     fn is_ref_local(&self, n: &str) -> bool {
-        self.locals
-            .get(n)
-            .is_some_and(|l| matches!(l.ty, Ty::Coll("Ref", _)))
+        self.holder_ty(n)
+            .is_some_and(|t| matches!(t, Ty::Coll("Ref", _)))
     }
 
     /// Everything `n` borrows is a parameter the `from` clause names, so a returned closure may
@@ -732,19 +994,15 @@ impl Lower<'_, '_, '_> {
     pub(super) fn lent_from(&self, n: &str) -> bool {
         self.chain(n)
             .iter()
-            .all(|x| self.borrows.contains_key(x) || self.sig.from.contains(x))
+            .all(|x| is_part_mark(x) || self.borrows.contains_key(x) || self.is_from(x))
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.
     pub(super) fn root_of(&self, sources: &[String]) -> Option<String> {
         sources
             .iter()
-            .find(|n| {
-                !self.borrows.contains_key(*n)
-                    && !self.sig.params.iter().any(|q| q.name == **n)
-                    && !is_part_mark(n)
-            })
-            .cloned()
+            .find(|n| !self.borrows.contains_key(*n) && !self.is_param(n) && !is_part_mark(n))
+            .map(|n| plain(n).to_owned())
     }
 
     /// E402: `r.set(v)` writes the target while a view from `r.get()` (through any alias of `r`)
@@ -756,7 +1014,7 @@ impl Lower<'_, '_, '_> {
         let refs = |x: &str| -> Vec<String> {
             self.chain(x)
                 .into_iter()
-                .filter(|n| self.is_ref_local(n) || self.sig.params.iter().any(|q| q.name == *n))
+                .filter(|n| self.is_ref_local(n) || self.is_param(n))
                 .collect()
         };
         let mine = refs(r);
@@ -775,7 +1033,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E402",
                 at,
-                yan_diag::message("E402.set_writes_target", &[("r", r), ("v", &v)]),
+                yan_diag::message("E402.set_writes_target", &[("r", r), ("v", plain(&v))]),
             );
             self.cx
                 .label(later, &yan_diag::message("E402.label_view_used_here", &[]));
@@ -787,7 +1045,7 @@ impl Lower<'_, '_, '_> {
         let inside = |s: Span| self::within(s, within);
         let mut seen = HashSet::new();
         let mut at = from;
-        while let Some(u) = self.next_use(v, at) {
+        while let Some(u) = self.next_use(plain(v), at) {
             if !inside(u) {
                 return Some(u);
             }
@@ -834,6 +1092,9 @@ pub(super) struct Cut {
     /// a literal does, and a name does once [`Cut::settle`] finds nothing in the statement that
     /// can change it. Until then a name proves no split.
     fixed: (bool, bool),
+    /// The optional `int` bounds that the operand guarding the slice proves present (`k is not
+    /// None and f(&m[:k], &m[k:])`), so they hold a position there (#3171).
+    present: Vec<String>,
 }
 
 impl Cut {
@@ -848,7 +1109,9 @@ impl Cut {
         int_bound: impl Fn(&str) -> bool,
     ) -> Cut {
         let fixed = |b: &Option<String>| match b {
-            Some(n) if !is_literal(n) => !written.contains(n) && int_bound(n),
+            Some(n) if !is_literal(n) => {
+                !written.contains(n) && (int_bound(n) || self.present.contains(n))
+            }
             _ => true,
         };
         self.fixed = (fixed(&self.lo), fixed(&self.hi));
@@ -948,21 +1211,66 @@ impl Lower<'_, '_, '_> {
         out
     }
 
-    /// The views a lambda's body makes or reads, found with its parameters declared.
-    /// The views of a lambda's body, where its parameters `params` are declared: each is a
-    /// binding of its own, so what a capture's view lends from an outer binding it hides is
-    /// another source, and nothing the outer binding held is the parameter's.
-    pub(super) fn lambda_loans(&mut self, body: &j::Expr, params: &[String]) -> Vec<Unit> {
-        let outer = self.borrows.clone();
-        self.borrows.retain(|n, _| !params.contains(n));
-        for s in self.borrows.values_mut().flatten() {
-            if params.contains(s) {
-                s.insert(0, SHADOWED);
-            }
+    /// The views a lambda's body makes or reads, with its parameters declared.
+    pub(super) fn lambda_loans(&self, body: &j::Expr) -> Vec<Unit> {
+        self.units(vec![(body, Use::Read)])
+    }
+
+    /// The binding that the marked name `s` stands for, if a block's binding hides it.
+    fn hidden_local(&self, s: &str) -> Option<&Local> {
+        let k = s.len() - plain(s).len();
+        if k == 0 {
+            return None;
         }
-        let units = self.units(vec![(body, Use::Read)]);
-        self.borrows = outer;
-        units
+        self.scopes
+            .iter()
+            .rev()
+            .flat_map(|b| b.iter().rev())
+            .filter_map(|(n, p)| p.as_ref().filter(|_| n == plain(s)))
+            .nth(k - 1)
+    }
+
+    /// The type of the binding `n`, a hidden one by its marked name included.
+    fn holder_ty(&self, n: &str) -> Option<&Ty> {
+        match self.hidden_local(n) {
+            Some(l) => Some(&l.ty),
+            None => self.locals.get(n).map(|l| &l.ty),
+        }
+    }
+
+    /// Whether `s` is a parameter, a hidden one included: the name, marked once for each binding
+    /// in scope that hides it, is the parameter only when no other binding of the name is in
+    /// scope, so a local that hides the parameter is a local.
+    pub(super) fn is_param(&self, s: &str) -> bool {
+        let n = plain(s);
+        let k = s.len() - n.len();
+        self.sig.params.iter().any(|q| q.name == n)
+            && self
+                .scopes
+                .iter()
+                .flatten()
+                .filter(|(b, p)| b == n && p.is_some())
+                .count()
+                == k
+    }
+
+    /// Whether `s` is a parameter the `from` clause names.
+    pub(super) fn is_from(&self, s: &str) -> bool {
+        self.is_param(s) && self.sig.from.iter().any(|f| f == plain(s))
+    }
+
+    /// The loans as they stand once the blocks opened deeper than `depth` end, as a jump out of
+    /// them sees: each binding they made is gone, and what it hid is back (#3171 item 8).
+    pub(super) fn loans_at(&self, depth: usize) -> HashMap<String, Vec<String>> {
+        let mut out = self.borrows.clone();
+        for (n, prev) in self.scopes[depth..]
+            .iter()
+            .rev()
+            .flat_map(|s| s.iter().rev())
+        {
+            unhide(&mut out, n, prev.is_some());
+        }
+        out
     }
 
     fn units(&self, roots: Vec<(&j::Expr, Use)>) -> Vec<Unit> {
@@ -1224,6 +1532,22 @@ impl Lower<'_, '_, '_> {
             E::Unary(_, x) | E::Not(x) | E::Cast(x, _) | E::Reify(x) => {
                 self.loans(x, Use::Read, arms, out, units)
             }
+            // The right operand of `and` runs only when the left holds, and of `or` only when it
+            // does not, so the optionals the left proves present are positions there (#3171).
+            E::Binary(op @ ("and" | "or"), a, b) => {
+                self.loans(a, Use::Read, arms, out, units);
+                let from = out.len();
+                self.loans(b, Use::Read, arms, out, units);
+                let present: Vec<String> = self
+                    .narrowings(a, *op == "and")
+                    .into_iter()
+                    .filter(|(_, t)| matches!(t, Ty::Int | Ty::BigInt | Ty::Fixed(_)))
+                    .map(|(n, _)| n)
+                    .collect();
+                for c in out[from..].iter_mut().filter_map(|l| l.cut.as_mut()) {
+                    c.present.extend(present.iter().cloned());
+                }
+            }
             E::Binary(_, a, b) | E::Compare(_, a, b) => {
                 self.loans(a, Use::Read, arms, out, units);
                 self.loans(b, Use::Read, arms, out, units);
@@ -1310,6 +1634,16 @@ impl Lower<'_, '_, '_> {
             .and_then(Ty::module)
             .is_some_and(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
         (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
+    }
+
+    /// The signature of the user method or function that `b.m(..)` calls ([`Self::method_sig`]),
+    /// but not a std function of the prelude, which keeps its own signature (R1435).
+    fn user_method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        let own = self
+            .ty_of_local(b)
+            .is_some_and(|t| self.trait_method(&t, m).is_some());
+        self.method_sig(b, m)
+            .filter(|_| own || !self.g.std_fns.contains(m))
     }
 
     /// How a call uses each of `args`, given the callee's parameters (or a constructor's
@@ -1442,6 +1776,170 @@ impl Lower<'_, '_, '_> {
     }
 }
 
+/// Each parameter of `sig` with the argument a call passes it: `recv` at the first parameter,
+/// then the positional arguments in order and the named ones by name.
+fn call_pairs<'s, 'e>(
+    sig: &'s Sig,
+    recv: Option<&'e j::Expr>,
+    args: &'e [j::Arg],
+) -> Vec<(&'s crate::P, &'e j::Expr)> {
+    let mut out = Vec::new();
+    let mut rest = sig.params.iter();
+    if let Some(r) = recv
+        && let Some(p) = rest.next()
+    {
+        out.push((p, r));
+    }
+    let positional: Vec<&crate::P> = rest.collect();
+    let mut k = 0;
+    for a in args {
+        let (j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = &a.kind else {
+            continue;
+        };
+        let p = match &a.name {
+            Some(n) => sig.params.iter().find(|p| &p.name == n),
+            None => {
+                k += 1;
+                positional.get(k - 1).copied()
+            }
+        };
+        if let Some(p) = p {
+            out.push((p, x));
+        }
+    }
+    out
+}
+
+/// Whether `e` calls anything, so lowering it can change what it borrows.
+pub(super) fn has_call(e: &j::Expr) -> bool {
+    let mut found = false;
+    walk(e, &mut |x| found |= matches!(x.kind, j::ExprKind::Call(..)));
+    found
+}
+
+/// Whether `body` reads the name `n`.
+fn reads(body: &j::Expr, n: &str) -> bool {
+    let mut found = false;
+    walk(body, &mut |x| {
+        found |= matches!(&x.kind, j::ExprKind::Name(y) if y == n);
+    });
+    found
+}
+
+/// `into` joined with `more`, the loans of another path that reaches the same point (#3361): a
+/// binding borrows each source it borrows on either path. A part mark is a certificate that the
+/// binding views only that part, so it stays only when every path that holds the binding holds
+/// the mark; a binding with no loans on a path views nothing there and certifies nothing.
+pub(super) fn join_loans(
+    into: &mut HashMap<String, Vec<String>>,
+    more: &HashMap<String, Vec<String>>,
+) {
+    for (n, from) in more {
+        let Some(to) = into.get_mut(n) else {
+            into.insert(n.clone(), from.clone());
+            continue;
+        };
+        to.retain(|s| !is_part_mark(s) || from.contains(s));
+        for s in from {
+            if !is_part_mark(s) && !to.contains(s) {
+                to.push(s.clone());
+            }
+        }
+    }
+}
+
+/// Every binding of `n` and what it borrows, with the record of each, steps one hiding deeper:
+/// a new binding of `n` hides the one in scope until its block ends, and a view of the hidden
+/// binding no longer lends from the name, whose writes now reach the new binding (#3171 items 6
+/// and 8). [`unhide`] undoes it.
+pub(super) fn hide(loans: &mut HashMap<String, Vec<String>>, n: &str) {
+    shift(loans, n, |s| s.insert(0, SHADOWED));
+}
+
+/// The binding of `n` that a block's binding hid is in scope again in `loans`, with what it
+/// borrowed; the block's binding's record ends with it. `hid` is whether it hid one.
+pub(super) fn unhide(loans: &mut HashMap<String, Vec<String>>, n: &str, hid: bool) {
+    loans.remove(n);
+    if hid {
+        shift(loans, n, |s| {
+            if s.starts_with(SHADOWED) {
+                s.remove(0);
+            }
+        });
+    }
+}
+
+/// Applies `f` to each name of a binding of `n` in `loans`, as a holder and as a source.
+fn shift(loans: &mut HashMap<String, Vec<String>>, n: &str, f: impl Fn(&mut String)) {
+    for s in loans.values_mut().flatten() {
+        if plain(s) == n {
+            f(s);
+        }
+    }
+    let keys: Vec<String> = loans.keys().filter(|k| plain(k) == n).cloned().collect();
+    let moved: Vec<(String, Vec<String>)> = keys
+        .into_iter()
+        .filter_map(|k| loans.remove_entry(&k))
+        .collect();
+    for (mut k, v) in moved {
+        f(&mut k);
+        loans.insert(k, v);
+    }
+}
+
+/// Adds each of `more` to `from`, once.
+fn add_all(from: &mut Option<Vec<String>>, more: Option<Vec<String>>) {
+    for s in more.unwrap_or_default() {
+        let f = from.get_or_insert_with(Vec::new);
+        if !f.contains(&s) {
+            f.push(s);
+        }
+    }
+}
+
+/// Whether type `t` holds a closure other than through a declared record or sum's field: the
+/// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
+fn bare_fn(t: &Ty) -> bool {
+    match t {
+        Ty::Fn(..) => true,
+        Ty::List(e) | Ty::Set(e) | Ty::Option(e) => bare_fn(e),
+        Ty::Dict(a, b) | Ty::Result(a, b) => bare_fn(a) || bare_fn(b),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(bare_fn),
+        _ => false,
+    }
+}
+
+/// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
+/// closure that returns one. The types a closure takes are not what it holds.
+fn yields(t: &Ty, p: &str) -> bool {
+    match t {
+        Ty::Param(n) => n == p,
+        Ty::Fn(_, _, r) => yields(r, p),
+        Ty::List(e) | Ty::View(e) | Ty::MutView(e) | Ty::Set(e) | Ty::Option(e) => yields(e, p),
+        Ty::Dict(a, b) | Ty::Result(a, b) => yields(a, p) || yields(b, p),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
+            ts.iter().any(|t| yields(t, p))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a parameter of type `p` of `sig` can pass what its argument borrows into a value of
+/// type `to` while its own type does not show it (#3299). A closure's type does not say what it
+/// captured, and a type parameter's does not say what it stands for, so the callee is checked
+/// without either. A closure reaches a value that holds a closure or a view (it may be the
+/// value, or return one); a value of a type parameter reaches a value that holds a closure
+/// (which may capture it) or whose type mentions the parameter.
+fn passes_into(h: &crate::views::Holders, sig: &Sig, p: &Ty, to: &Ty) -> bool {
+    let generic = sig.tparams.iter().any(|(n, _)| p.mentions(n));
+    bare_fn(p) && h.carries(to)
+        || generic && h.carries_fn(to)
+        || sig
+            .tparams
+            .iter()
+            .any(|(n, _)| yields(p, n) && to.mentions(n))
+}
+
 /// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
 /// type `ty` is expected.
 fn held_at<'t>(f: &j::Expr, ty: &'t Ty) -> Option<&'t Ty> {
@@ -1488,6 +1986,7 @@ pub(super) fn cut(e: &j::Expr) -> Option<Cut> {
         fixed: (lit(&lo), lit(&hi)),
         lo,
         hi,
+        present: Vec::new(),
     })
 }
 

@@ -57,7 +57,10 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
-pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
+pub use meta::{
+    Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
+    PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
+};
 mod metrics;
 mod mutview;
 mod native;
@@ -88,6 +91,8 @@ mod std_parity;
 mod std_selftest;
 mod stdin;
 mod strview;
+mod sym;
+pub(crate) use sym::Sym;
 mod supervise;
 mod sync;
 mod time;
@@ -164,8 +169,8 @@ pub(crate) enum Value {
     BigInt(BigInt),
     /// A record or a sum variant.
     Data {
-        name: Name,
-        fields: Vec<(Name, Value)>,
+        name: Sym,
+        fields: Vec<(Sym, Value)>,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -728,7 +733,7 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The last simulation schedule and its binding clock (RFC 0063 D3).
     sim: Option<Rc<simfault::Faults>>,
-    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    /// The recorders that are on: `yan run --record`'s and each `record(caps)` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
@@ -1659,8 +1664,8 @@ pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Op
 
 pub(crate) fn data(name: &str, field: &str, v: Value) -> Value {
     Value::Data {
-        name: name.to_owned(),
-        fields: vec![(field.to_owned(), v)],
+        name: name.into(),
+        fields: vec![(field.into(), v)],
     }
 }
 

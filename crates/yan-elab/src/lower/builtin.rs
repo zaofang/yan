@@ -30,6 +30,11 @@ impl Lower<'_, '_, '_> {
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
+                    // The length of a tuple of one type is its arity (R1437).
+                    ("len", Ty::Tuple(ts)) if tuple_seq::one_type(&t).is_some() => {
+                        let n = Literal::Int(ts.len().to_string());
+                        return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int));
+                    }
                     ("len", Ty::View(e)) => ("std.slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::MutView(e)) => ("std.mut_slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
@@ -226,7 +231,7 @@ impl Lower<'_, '_, '_> {
             }
             // The free form of `io.print` and `io.eprint` (R655), which prints as written (R420).
             "print" | "eprint" => {
-                let (r, t, _) = self.cap_call("io", n, args, at)?;
+                let (r, t, _) = self.cap_call("io", n, at, args, at)?;
                 self.mark_call(at, yan_surface::Mark::Function);
                 Ok((r, t))
             }
@@ -472,15 +477,22 @@ impl Lower<'_, '_, '_> {
                 }
                 self.civil_literal(n, args, at);
                 let named;
-                let args = if path == "std.test.replay" {
-                    let texts;
-                    (named, texts) = super::replay::live_handles_as_names(args);
-                    for at in texts {
-                        self.err(
-                            "E201",
-                            at,
-                            yan_diag::message("E201.live_takes_capability", &[]),
-                        );
+                let args = if let Some((which, key)) = match path.as_str() {
+                    "std.test.replay" => {
+                        Some((super::replay::Handles::Live, "E201.live_takes_capability"))
+                    }
+                    "std.test.record" => Some((
+                        super::replay::Handles::Record,
+                        "E201.record_takes_capability",
+                    )),
+                    _ => None,
+                } {
+                    let bad;
+                    (named, bad) = super::replay::handles_as_names(args, which, |n| {
+                        self.capability_named(n, which)
+                    });
+                    for at in bad {
+                        self.err("E201", at, yan_diag::message(key, &[]));
                     }
                     &named[..]
                 } else {

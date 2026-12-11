@@ -1270,6 +1270,23 @@ digest = "sha256:abc"
         );
     }
 
+    /// A lock that is there but not UTF-8 does not parse (E020) for the lock check and for
+    /// `yan vendor`, rather than being taken for missing, with or without `--locked`.
+    #[test]
+    fn a_lock_that_is_not_utf8_is_e020_not_missing() {
+        let dir = world("lock-utf8");
+        std::fs::write(dir.join("yan.lock"), [0xff, 0xfe]).unwrap();
+        for locked in [false, true] {
+            let e = lock::check(&dir, &[], locked, false).unwrap_err();
+            assert_eq!(e.code, "E020");
+            assert!(e.message.contains("does not parse"), "{}", e.message);
+        }
+        match crate::vendor::vendor(&dir) {
+            Err(Failure::Diag(d)) => assert!(d.message.contains("does not parse"), "{}", d.message),
+            _ => panic!("vendor read a lock that is not UTF-8"),
+        }
+    }
+
     #[test]
     fn offline_locked_needs_each_archive_in_the_store_or_vendor() {
         let dir = world("offline");
@@ -1495,7 +1512,7 @@ digest = "sha256:abc"
             .stdout;
         let digest = crate::store::sha256(&bytes);
         let at = repo.display().to_string();
-        let got = lock::fetch_git(&dir.join(".yan/store"), "k", &at, &commit, &digest).unwrap();
+        let got = lock::fetch_git(&dir, "k", &at, &commit, &digest).unwrap();
         assert!(got.join("package.yag").is_file());
         let wrong = "0".repeat(64);
         let err = lock::fetch_git(&dir.join("other"), "k", &at, &commit, &wrong).unwrap_err();

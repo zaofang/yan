@@ -176,6 +176,7 @@ impl Lower<'_, '_, '_> {
             .instances
             .borrow_mut()
             .insert(name.clone(), sig.clone());
+        self.g.instance_order.borrow_mut().push(name.clone());
         let start = self.cx.diags.len();
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx);
         self.g.nat_binding.replace(prev);
@@ -382,6 +383,10 @@ impl Lower<'_, '_, '_> {
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
         let vals = self.args(&sig.params, recv, args, std, at);
+        // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
+        if !std {
+            self.note_call_store(sig, recv, args);
+        }
         let got = mem::replace(&mut self.arg_tys, outer);
         let Some(vals) = vals? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
@@ -645,27 +650,8 @@ impl Lower<'_, '_, '_> {
     /// parameter the `from` clause names, else E406; a returned value that holds a view must
     /// borrow from parameters only, not a local (E414, 4.5).
     pub(super) fn view_escape(&mut self, e: &j::Expr) {
-        if let j::ExprKind::Lambda(ps, body) = &e.kind {
-            let mut hit = None;
-            walk(body, &mut |x| {
-                if let j::ExprKind::Name(n) = &x.kind
-                    && hit.is_none()
-                    && ((self.views.contains(n)
-                        || self.borrows.contains_key(n)
-                        || self
-                            .ty_of_local(x)
-                            .is_some_and(|t| self.g.views.holds_ty(&t)))
-                        && !self.lent_from(n)
-                        || self.mutable.contains(n) && self.locals.contains_key(n)
-                        || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
-                    && !ps.contains(n)
-                {
-                    hit = Some((n.clone(), x.span));
-                }
-            });
-            if let Some((n, sp)) = hit {
-                self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
-            }
+        if let j::ExprKind::Lambda(..) = &e.kind {
+            self.lambda_escape(e, true);
             return;
         }
         if holds_fn(&self.sig.ret) {
@@ -694,6 +680,45 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// E406 at the first name the escaping lambda `e` captures that it may not: a view, a
+    /// guard or a `var` binding (4.6). A returned lambda may capture a view whose sources are
+    /// all parameters the `from` clause names (`from_ok`, R1416); one passed to a `sink`
+    /// parameter may not (#3333).
+    pub(super) fn lambda_escape(&mut self, e: &j::Expr, from_ok: bool) {
+        let j::ExprKind::Lambda(ps, body) = &e.kind else {
+            return;
+        };
+        let mut hit = None;
+        walk(body, &mut |x| {
+            if let j::ExprKind::Name(n) = &x.kind
+                && hit.is_none()
+                && ((self.views.contains(n)
+                    || self.borrows.contains_key(n)
+                    || self
+                        .ty_of_local(x)
+                        .is_some_and(|t| self.g.views.holds_ty(&t)))
+                    && !(from_ok && self.lent_from(n))
+                    || self.mutable.contains(n) && self.locals.contains_key(n)
+                    || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
+                && !ps.contains(n)
+            {
+                hit = Some((n.clone(), x.span));
+            }
+        });
+        if let Some((n, sp)) = hit {
+            self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
+        }
+    }
+
+    /// [`Self::view_escape`] again once the returned value `e` has run, when the first check
+    /// found nothing: a call inside it can store a borrower where a later part reads it,
+    /// `return pick(put(&hs, adder(s)), hs[0])` (R1415, #3368).
+    pub(super) fn escape_after_call(&mut self, e: &j::Expr, checked: bool) {
+        if !checked && !matches!(e.kind, j::ExprKind::Lambda(..)) && super::borrows::has_call(e) {
+            self.view_escape(e);
+        }
+    }
+
     /// A returned closure that a `from` function made keeps the views it captured, so it
     /// borrows that call's `from` arguments (4.6): each must be a parameter the `from` clause
     /// names, not a local (E414).
@@ -717,8 +742,8 @@ impl Lower<'_, '_, '_> {
         }
         let unnamed = sources
             .iter()
-            .find(|s| self.sig.params.iter().any(|q| q.name == **s) && !self.sig.from.contains(s))
-            .cloned();
+            .find(|s| self.is_param(s) && !self.is_from(s))
+            .map(|s| super::borrows::plain(s).to_owned());
         if let Some(n) = unnamed {
             self.err(
                 "E414",
@@ -790,7 +815,7 @@ impl Lower<'_, '_, '_> {
 }
 
 /// Whether a value of type `t` is or holds a closure.
-fn holds_fn(t: &Ty) -> bool {
+pub(super) fn holds_fn(t: &Ty) -> bool {
     match t {
         Ty::Fn(..) => true,
         Ty::Option(x) | Ty::List(x) | Ty::Set(x) => holds_fn(x),

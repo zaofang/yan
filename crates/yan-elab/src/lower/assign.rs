@@ -14,6 +14,37 @@ impl Lower<'_, '_, '_> {
         }
         let aliased = self.get_mut_alias(target);
         let target = aliased.as_ref().unwrap_or(target);
+        // An annotated assignment to a bound local assigns it, as Python does: the annotation
+        // names the binding's type, and another type needs a new name (14.1, R214; #3437).
+        let ann = match (&target.kind, ann) {
+            (j::ExprKind::Name(n), Some(a)) if self.locals.contains_key(n) => {
+                let bound = self.locals[n].ty.clone();
+                if a != bound && a != Ty::Err && bound != Ty::Err {
+                    self.err(
+                        "E201",
+                        target.span,
+                        yan_diag::message(
+                            "E201.annotated_bound",
+                            &[
+                                ("n", n),
+                                ("t", &self.ty_text(&bound).to_string()),
+                                ("a", &self.ty_text(&a).to_string()),
+                            ],
+                        ),
+                    );
+                    return Ok(());
+                }
+                // The written annotation prints back (16.5 law 1).
+                self.cx.marks.push(crate::marks::Pending {
+                    span: target.span,
+                    kind: crate::marks::Kind::Stmt,
+                    call: None,
+                    mark: yan_surface::Mark::Annotated,
+                });
+                None
+            }
+            (_, a) => a,
+        };
         if value.paren && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1) {
             // A tuple bound to a name or discarded is built by the statement itself; one stored
             // elsewhere (`d[k] = (a, b)`) by a statement with the tuple's span.
