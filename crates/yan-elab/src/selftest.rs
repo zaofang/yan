@@ -2389,6 +2389,27 @@ fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
 }
 
 #[test]
+fn the_parts_of_a_tuple_display_of_disjoint_slices_are_apart() {
+    // #3169: unpacking `(m[:k], m[k:])` keeps the slices apart, as passing them directly does;
+    // the display's own check still rejects overlapping elements, and `m` stays their source.
+    let fns = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n";
+    let ok = format!(
+        "{fns}def split(m: MutView[int], k: int) -> int:\n    a, b = (m[:k], m[k:])\n\
+         \x20   return both(&a, &b)\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    for body in [
+        "    a, b = (m[:k], m[k:])\n    m[0] = 5\n    return both(&a, &b)\n",
+        "    a, b = (m[:k], m[k:])\n    return both(&a, &m)\n",
+        "    a, b = (m[0:2], m[1:3])\n    return both(&a, &b)\n",
+        "    a, b = (m, m)\n    return both(&a, &b)\n",
+    ] {
+        let src = format!("{fns}def f(m: MutView[int], k: int) -> int:\n{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+}
+
+#[test]
 fn yan_reports_the_same_view_holes() {
     // #2454 and #3079 in Yan: the surfaces share one borrow analysis.
     let codes = |src: &str| -> Vec<String> {

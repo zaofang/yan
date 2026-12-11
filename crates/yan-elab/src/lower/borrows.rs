@@ -390,16 +390,26 @@ impl Lower<'_, '_, '_> {
 
     /// What each name of the tuple target `target` borrows once `value` is unpacked into it:
     /// an element of a tuple display lends what that element does, and any other value lends
-    /// all it borrows to every name (#3079). Taken before the statement runs, as `borrowed_by`.
+    /// all it borrows to every name (#3079). Either way each part is marked as that part of
+    /// the value. Taken before the statement runs, as `borrowed_by`.
     pub(super) fn unpacked(&self, target: &j::Expr, value: &j::Expr) -> Vec<Unpacked> {
         let j::ExprKind::Tuple(ts) = &target.kind else {
             return Vec::new();
         };
         let parts: Vec<Option<Vec<String>>> = match &value.kind {
+            // The display's elements are checked as views of one statement (E402 below), so
+            // elements that may overlap with one lent for writing are already rejected, and
+            // the parts are apart as the slices were (#3169).
             j::ExprKind::Tuple(xs) if xs.len() == ts.len() => xs
                 .iter()
                 .zip(ts)
-                .map(|(x, t)| self.assigned_by(t, x, None))
+                .enumerate()
+                .map(|(k, (x, t))| {
+                    self.assigned_by(t, x, None).map(|mut from| {
+                        from.push(part_source(value.span, k));
+                        from
+                    })
+                })
                 .collect(),
             // Each part of one tuple value borrows all it does, and is marked as that part:
             // the value was made by a statement that kept no two overlapping views of it, one
