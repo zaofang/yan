@@ -2016,7 +2016,14 @@ impl Machine<'_> {
             }
             RtFn::WireRoundtrip => {
                 let sc = yan_rt::wireslots::schemas(&self.str_of(a[2].addr())?);
-                let w = self.words(a[1].addr(), yan_rt::wireslots::root_width(&sc))?;
+                let capacity = a[4].int() as usize;
+                if capacity != yan_rt::wireslots::root_width(&sc) {
+                    return Err(Stop::panic_with(
+                        "wire",
+                        "Wire schema does not match the value layout".into(),
+                    ));
+                }
+                let w = self.words(a[1].addr(), capacity)?;
                 let (slots, why) = yan_rt::wireslots::roundtrip_in(&MemBlocks(self), &sc, &w)?;
                 if let Some(why) = why.as_ref().filter(|_| a[3].int() != 0) {
                     let m = yan_rt::panic_text::wire_start(format!("{why:?}"));

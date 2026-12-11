@@ -6,12 +6,14 @@ use std::rc::Rc;
 
 mod actor;
 mod arena;
+mod authority;
 mod bigint;
 mod call;
 mod chars;
 mod civil;
 mod closure_copy;
 mod cluster;
+mod codec_layout;
 mod collections;
 mod compare;
 mod consts;
@@ -196,7 +198,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
-                    by_name.insert(format!("{ty}.{}", f.path.join(".")), defs.len());
+                    authority::register_method(&mut by_name, &ty, im, f, defs.len());
                     item_hashes.push(None);
                     defs.push(f);
                 }
@@ -263,8 +265,8 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 let item = mono.borrow().item_hashes[def].clone();
                 Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?
             }
-            Todo::Closure(c, caps, tys) => {
-                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys)?
+            Todo::Closure(c, caps, tys, grants) => {
+                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys, grants)?
             }
             Todo::Thunk(k, s) => Fn::new(&mono, &types, &mut prog.strings, me).thunk(k, &s),
             Todo::Walk(w, s) => Fn::new(&mono, &types, &mut prog.strings, me).walk(w, &s)?,
@@ -324,7 +326,7 @@ enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
     /// parameter, and the captures' declared types where known.
-    Closure(&'m y::Closure, Vec<Capture>, Tys<'m>),
+    Closure(&'m y::Closure, Vec<Capture>, Tys<'m>, authority::Bindings),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -646,6 +648,7 @@ struct Fn<'a, 'm> {
     /// Declared types of parameters, captures and `let` names, to resolve a generic payload's
     /// copy-ness in a pattern (`own::pat_views`).
     tys: Tys<'m>,
+    caps: authority::Bindings,
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
@@ -716,6 +719,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             projected: HashMap::new(),
             views: HashMap::new(),
             tys: HashMap::new(),
+            caps: Default::default(),
             item: None,
             ensures: contracts::Ensures::default(),
             inout: Vec::new(),
@@ -767,29 +771,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.mono.borrow_mut().instance(self.types, def).map(Some)
     }
 
-    /// A trait method call dispatches on the type of its receiver (R1343), known statically here.
-    fn method_def(&self, c: &y::Call) -> Option<usize> {
-        let m = self.mono.borrow().traits.dispatched(&c.path)?;
-        let names: Vec<String> = match yan_core::trait_call::receiver(&c.args)? {
-            y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
-                Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
-                other => builtin_names(other),
-            },
-            y::Arg::Value(_, y::Atom::Lit(l, _), _) => literal_names(l),
-            _ => return None,
-        };
-        let mono = self.mono.borrow();
-        names
-            .iter()
-            .find_map(|ty| mono.by_name.get(&format!("{ty}.{m}")).copied())
-    }
-
     fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
         self.line = f.name_span.line;
         self.item = item;
         let names: Vec<&str> = params(f)?.into_iter().map(|(n, ..)| n).collect();
         let body = f.body.as_ref().expect("filtered on body");
         self.tys = value_tys(&f.params);
+        self.caps = authority::bindings(&f.params);
         self.rands = f
             .params
             .iter()
@@ -817,7 +805,14 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(out)
     }
 
-    fn closure(mut self, c: &'m y::Closure, caps: Vec<Capture>, tys: Tys<'m>) -> R<Func> {
+    fn closure(
+        mut self,
+        c: &'m y::Closure,
+        caps: Vec<Capture>,
+        tys: Tys<'m>,
+        grants: authority::Bindings,
+    ) -> R<Func> {
+        self.caps = grants;
         self.tys = tys;
         self.tys.extend(value_tys(&c.params));
         let mut names = vec![""];
@@ -1309,49 +1304,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             ops.extend(self.atom(a, shape)?);
         }
         Ok((ops, back))
-    }
-
-    /// The handlers a call passes for the `Rand` capability parameters of `func`: the call's
-    /// capability arguments at the positions of those parameters.
-    fn rand_args(&mut self, func: FuncId, c: &y::Call) -> R<Vec<Operand>> {
-        let def: Option<&'m y::FnDef> = match self.mono.borrow().todo.get(func as usize) {
-            Some(Todo::Def(d)) => Some(self.mono.borrow().defs[*d]),
-            _ => None,
-        };
-        let Some(def) = def else {
-            return Ok(Vec::new());
-        };
-        let given: Vec<&String> = c
-            .args
-            .iter()
-            .filter_map(|a| match a {
-                y::Arg::Cap(n, _) => Some(n),
-                y::Arg::Value(..) => None,
-            })
-            .collect();
-        let mut out = Vec::new();
-        let caps = def
-            .params
-            .iter()
-            .filter(|p| matches!(p, y::Param::Cap { .. }));
-        for (i, p) in caps.enumerate() {
-            if matches!(handler_cap(p), Some((_, "Fs"))) {
-                let given = given.get(i).map(|n| n.as_str());
-                out.extend(self.fs_handler_arg(given, def.path == ["main"])?);
-                continue;
-            }
-            let Some(n) = given.get(i) else { continue };
-            match handler_cap(p) {
-                // These capabilities keep their existing ambient handlers.
-                Some((
-                    _,
-                    "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand" | "Fault",
-                )) if !self.names.contains_key(*n) => out.push(Operand::Int(0)),
-                Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
-                _ => {}
-            }
-        }
-        Ok(out)
     }
 }
 

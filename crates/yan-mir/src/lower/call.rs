@@ -120,6 +120,21 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(id) = registry::id(&name) else {
             return unsupported(format!("call of `{name}`"));
         };
+        if let Some(cap) = registry::entry(id).capability {
+            self.require_caps(
+                c,
+                [y::Named {
+                    path: vec![cap.to_owned()],
+                    args: vec![],
+                }],
+            )?;
+        }
+        if matches!(
+            id,
+            id::STD_JSON_DUMP | id::STD_JSON_PARSE | id::STD_CSV_DUMP | id::STD_CSV_PARSE
+        ) {
+            self.checked_codec(c, id, dst.as_ref())?;
+        }
         if self.site_call(id, c, dst.clone())? {
             return Ok(());
         }

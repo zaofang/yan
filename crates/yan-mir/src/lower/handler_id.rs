@@ -55,7 +55,11 @@ fn main(cap fs: Fs) -> Unit {
             let Err(error) = lower(&m.unwrap()) else {
                 panic!("missing or mismatched Fs handler accepted");
             };
-            assert!(error.contains("active Fs handler"), "{error}");
+            // The declared-capability check (`authority.rs`) or the handler check refuses it.
+            assert!(
+                error.contains("declared `Fs` capability") || error.contains("active Fs handler"),
+                "{error}"
+            );
         }
     }
 }

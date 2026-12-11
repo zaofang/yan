@@ -1885,6 +1885,13 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
+                    Bind::Process => {
+                        let grants = crate::proc::scoped_ceiling(
+                            &self.it.ceiling,
+                            s.fs_grants.iter().map(|r| &self.stack[base + *r as usize]),
+                        );
+                        crate::proc::run_scoped(&self.it, &self.stack[new_base..], &grants)?
+                    }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
@@ -1941,6 +1948,14 @@ impl<'o> Vm<'o> {
                         crate::STAGE0_EXTERN,
                         format!("call of `extern` function `{}`", s.name),
                     );
+                }
+                // A `uses none` function is pure (12.2), so it runs live; a capability's results
+                // are trace results (7.1), which are not recorded yet.
+                if e.capability.is_some() && self.it.replays.first().is_some_and(|r| !r.made) {
+                    return unsupported(format!(
+                        "foreign call of `{}` during trace-file replay",
+                        s.name
+                    ));
                 }
                 let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
                 // A `MutView` argument comes back written (12.5).

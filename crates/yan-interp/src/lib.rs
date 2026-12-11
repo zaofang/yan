@@ -173,6 +173,11 @@ pub(crate) enum Value {
         name: Sym,
         fields: Vec<(Sym, Value)>,
     },
+    Net(net::HandleKind, usize),
+    Seeded {
+        stream: usize,
+        seed: u64,
+    },
     Cap(Name),
     Bytes(Rc<[u8]>),
     ByteArray(Vec<u8>),
@@ -696,7 +701,7 @@ pub(crate) struct Interp<'o> {
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).
-    ceiling: yan_sandbox::Ceiling,
+    ceiling: proc::Ceiling,
     /// The earliest enclosing `deadline` scope, as monotonic nanoseconds (9.4).
     deadline: Option<i128>,
     /// Whether `deadline` is the instant of a `shield`, whose expiry is `ShieldTimeout` (R812).
