@@ -206,7 +206,7 @@ query($id: ID!, $after: String) {
         ... on Issue { number state repository { nameWithOwner } }
         ... on PullRequest { number state repository { nameWithOwner } }
       }
-      fieldValues(first: 20) { nodes {
+      fieldValues(first: 50) { nodes {
         ... on ProjectV2ItemFieldSingleSelectValue {
           name field { ... on ProjectV2SingleSelectField { name } }
         }

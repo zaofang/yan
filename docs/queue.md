@@ -58,9 +58,9 @@ counts as P2) and number.
 
 ```
 gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:zaofang/yan is:issue is:open \
--label:status:in-progress -label:blocked:needs-mac -label:blocked:freeze -label:blocked:github \
--label:blocked:full-pack -label:blocked:antonio -label:blocked:other" \
-  --jq '.items[] | ([.labels[].name | select(startswith("priority:P")) | ltrimstr("priority:P")
+-label:status:in-progress" \
+  --jq '.items[] | select(all(.labels[].name; startswith("blocked:") | not))
+    | ([.labels[].name | select(startswith("priority:P")) | ltrimstr("priority:P")
       | tonumber? | select(. <= 3)] | min // 2) as $p
     | "\(if $p == 0 then 0 else 1 end)\t\(.milestone.number // 999)\t\($p)\t\(.number)\t\(.milestone.title) P\($p) #\(.number) \(.title)"' |
   sort -n -k1,1 -k2,2 -k3,3 -k4,4 | head -5 | cut -f5-
