@@ -2004,6 +2004,8 @@ fn a_holder_of_a_closure_from_a_view_borrows_its_sources() {
                class Aliased:\n    f: F\n\n\
                type Vs = List[View[int]]\n\n\
                class Many:\n    vs: Vs\n\n\
+               class Maybe:\n    vs: List[View[int]] | None\n\n\
+               class One:\n    v: View[int]\n\n\
                def adder(s: View[int]) -> Callable[[int], int] from s:\n    return lambda i: s[i] + 1\n\n\
                def plain() -> Callable[[int], int]:\n    return lambda i: i + 1\n\n";
     let main = "pub def main() uses io:\n    xs = [1, 2, 3]\n";
@@ -2016,6 +2018,7 @@ fn a_holder_of_a_closure_from_a_view_borrows_its_sources() {
         "    h = Holder(f=adder(xs))\n    xs.clear()\n    g = h.f\n    print(f\"{g(1)}\")\n",
         "    h = Aliased(f=adder(xs))\n    xs.clear()\n    g = h.f\n    print(f\"{g(1)}\")\n",
         "    m = Many(vs=[xs])\n    xs.clear()\n    print(f\"{len(m.vs)}\")\n",
+        "    m = Maybe(vs=[xs])\n    xs.clear()\n    print(f\"{m.vs is None}\")\n",
     ] {
         assert_eq!(
             view_codes(&format!("{fns}{main}{body}")),
@@ -2026,9 +2029,13 @@ fn a_holder_of_a_closure_from_a_view_borrows_its_sources() {
     let ok = "    fs: list[Callable[[int], int]] = []\n    fs.append(lambda i: i + 1)\n\
               \x20   xs.clear()\n    h = Holder(f=adder(xs))\n    g = h.f\n    print(f\"{fs[0](1)} {g(0)}\")\n\
               \x20   p = Holder(f=plain())\n    q = p.f\n    print(f\"{q(1)}\")\n\
-              \x20   m = Many(vs=[])\n    print(f\"{len(m.vs)}\")\n";
+              \x20   m = Many(vs=[])\n    print(f\"{len(m.vs)}\")\n\
+              \x20   n = Maybe(vs=[])\n    o = Maybe(vs=None)\n    print(f\"{n.vs is None} {o.vs is None}\")\n";
     let src = format!("{fns}{main}{ok}");
     assert!(view_codes(&src).is_empty(), "{:?}", view_codes(&src));
+    // A view field views an owned call result, a temporary.
+    let tmp = "    o = One(v=xs.concat(xs))\n    print(f\"{len(o.v)}\")\n";
+    assert_eq!(view_codes(&format!("{fns}{main}{tmp}")), ["E414"]);
 }
 
 #[test]
@@ -2610,4 +2617,15 @@ fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
     let mut out = Vec::new();
     yan_interp::run(&m, &mut out).expect("runs");
     assert_eq!(String::from_utf8(out).unwrap(), "pz nz other 1\n");
+}
+
+#[test]
+fn a_call_argument_diagnostic_spans_the_whole_argument() {
+    let src = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f() -> int:\n    xs = [1, 2, 3, 4]\n    return both(&xs[0:2], &xs[1:3])\n";
+    let (_, d) = lower(src);
+    let e402: Vec<_> = d.iter().filter(|d| d.code == "E402").collect();
+    assert_eq!(e402.len(), 1, "{d:?}");
+    let s = e402[0].span;
+    assert_eq!((s.line, s.col, s.end_line, s.end_col), (6, 27, 6, 35));
 }
