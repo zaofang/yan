@@ -30,7 +30,7 @@ impl Lower<'_, '_, '_> {
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
-                    // The length of a tuple of one type is its arity (R1442).
+                    // The length of a tuple of one type is its arity (R1437).
                     ("len", Ty::Tuple(ts)) if tuple_seq::one_type(&t).is_some() => {
                         let n = Literal::Int(ts.len().to_string());
                         return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int));

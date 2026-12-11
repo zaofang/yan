@@ -13266,6 +13266,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n39_math_abs_of_bigint.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1442",
+    "R834"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n9223372036854775808\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/n39_math_names.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14000,7 +14017,8 @@
    "flags": [],
    "expect": [],
    "stdout": "9223372036854775807\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "overflow"
   },
   {
    "path": "yag/run/numbers/int_truncates.yag",
