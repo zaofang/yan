@@ -1089,7 +1089,16 @@ impl<'g, 'a> Fx<'g, 'a> {
         binders(p).iter().map(|n| self.binder(p, n)).collect()
     }
 
+    /// Whether `y` is followed to its sources rather than borrowed as storage: a view or a value
+    /// that holds one, or a closure. A container of closures owns storage a view of it borrows.
     fn is_view_var(&self, y: &str) -> bool {
+        self.ty
+            .get(y)
+            .is_some_and(|t| holds_view(self.g, t) || matches!(t, Type::Fn(_)))
+    }
+
+    /// Whether `y` can carry a view's sources (see [`carries_view`]).
+    fn is_carrier(&self, y: &str) -> bool {
         self.ty.get(y).is_some_and(|t| carries_view(self.g, t))
     }
 
@@ -1669,7 +1678,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         }
                     }
                 }
-                StmtKind::Assign { place, rhs, .. } if self.is_view_var(&place.root) => {
+                StmtKind::Assign { place, rhs, .. } if self.is_carrier(&place.root) => {
                     binds.push((place.root.as_str(), Some(rhs), Self::value_inputs(rhs), at));
                 }
                 StmtKind::Match {
@@ -1723,7 +1732,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     }
                     Some(Rhs::Ctor(_) | Rhs::Closure(_)) => inputs
                         .iter()
-                        .filter(|y| srcs.contains_key(**y) || self.is_view_var(y))
+                        .filter(|y| srcs.contains_key(**y) || self.is_carrier(y))
                         .flat_map(|y| src(y))
                         .collect(),
                     _ => inputs.iter().flat_map(|y| src(y)).collect(),
@@ -1793,14 +1802,13 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether a returned value may borrow parameter `p`: its `from` clause names it, or it is a
-    /// closure parameter (or a value holding one) and no view. Such a parameter is passed on as
-    /// itself, not viewed; what the closure it holds borrows is not followed through it (#3299).
+    /// closure parameter, which is passed on as itself, never viewed. A container of closures is
+    /// storage a view borrows, so it needs `from`. What a closure parameter's argument carries is
+    /// not followed through it (#3299).
     fn lends(&self, p: &str) -> bool {
         self.def.from.iter().any(|f| f == p)
             || self.def.params.iter().any(|q| match q {
-                Param::Value { name, ty, .. } if name == p => {
-                    holds_fn(self.g, ty) && !holds_view(self.g, ty)
-                }
+                Param::Value { name, ty, .. } if name == p => matches!(ty, Type::Fn(_)),
                 _ => false,
             })
     }
@@ -2475,6 +2483,25 @@ fn compose(let f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
 }
 ";
         assert!(codes(pass).is_empty(), "{:?}", codes(pass));
+        // A list of closures is storage: a view of it borrows it, and returning that view needs
+        // `from` naming the list.
+        let list = "fn main() -> i64 {
+    var xs: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let xs)
+    std.list.clear[Fn(let i64) -> i64](inout xs)
+    let n: i64 = std.view.len[Fn(let i64) -> i64](let v)
+    ret n
+}
+
+fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> View[Fn(let i64) -> i64] from ys {
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let xs)
+    ret v
+}
+";
+        assert_eq!(
+            codes(list),
+            [("E402".to_owned(), 6), ("E414".to_owned(), 13)]
+        );
     }
 
     #[test]
