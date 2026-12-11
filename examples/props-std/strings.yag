@@ -110,16 +110,18 @@ def test_partition(s: str, sep: str):
 
 def test_find_agrees_with_contains(s: str, part: str):
     i = s.find(part)
-    assert (i >= 0) == s.contains(part)
-    if i >= 0:
-        assert s[i:i + len(part)] == part
-        if len(part) > 0:
-            assert not s[:i + len(part) - 1].contains(part)
     j = s.rfind(part)
-    assert (j >= 0) == (i >= 0)
-    if j >= 0:
-        assert j >= i
-        assert s[j:j + len(part)] == part
+    assert (i is not None) == s.contains(part)
+    assert (j is not None) == (i is not None)
+    if i is not None and j is not None:
+        a = i.byte_offset()
+        assert s.slice_bytes(a, a + part.byte_len()) == part
+        if len(part) > 0:
+            k = s.slice_bytes(0, a).char_count()
+            assert not s[:k + len(part) - 1].contains(part)
+        b = j.byte_offset()
+        assert b >= a
+        assert s.slice_bytes(b, b + part.byte_len()) == part
 
 def test_prefix_suffix(a: str, b: str):
     s = a + b

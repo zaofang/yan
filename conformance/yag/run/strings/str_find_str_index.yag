@@ -1,0 +1,18 @@
+# spec: 3.3, 17.3
+# rows: R1427
+# note: find and rfind return the StrIndex where the first or last occurrence starts, or None; an empty part is found at start() and end(); index stays the char index (RFC 0175 D7)
+# stdout:
+# 1 7 None None
+# 0 12
+# é€x|€xé€ 3
+# 1 1
+
+pub def main() uses io:
+    s = "aé€xé€"
+    i = s.find("é€")
+    j = s.rfind("é€")
+    io.print(f"{i} {j} {s.find('z')} {s.rfind('z')}")
+    io.print(f"{s.find('')} {s.rfind('')}")
+    if i is not None and j is not None:
+        io.print(f"{s[i:j]}|{s[s.after(i):]} {s[i:j].char_count()}")
+    io.print(f"{s.index('é')} {s.index('é€')}")

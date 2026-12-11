@@ -909,6 +909,14 @@ impl Machine<'_> {
                     .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
                 Val::I(i128::from(u32::from(c)))
             }
+            RtFn::StrViewBytes => {
+                use yan_rt::strindex::{bytes, refusal};
+                let v = self.str_view(a)?;
+                let (i, j) = (a[3].int() as i64, a[4].int() as i64);
+                let r = bytes(&v, i, j)
+                    .map_err(|(i, op)| Stop::panic_with("bounds", refusal(&v, i, op)))?;
+                Val::I(i128::from(r))
+            }
             RtFn::StrAfter | RtFn::StrBefore | RtFn::StrBytes => {
                 use yan_rt::strindex::{Op, after, before, bytes, refusal};
                 let s = self.str_of(a[0].addr())?;

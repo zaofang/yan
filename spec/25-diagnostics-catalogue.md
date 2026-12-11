@@ -18,7 +18,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | W8xx | lints |
 | E9xx | unsafe, FFI, layout, linking and inline assembly |
 | P0xx | patches |
-| N01 to N61 | lenient-reader notes (14.4) |
+| N01 to N62 | lenient-reader notes (14.4) |
 | I001 to I999 | internal errors |
 
 ### 25.2 Packages, registry and stability
@@ -379,7 +379,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | P004 | replaced or deleted item missing |
 | P005 | added item already exists |
 | P006 | patch touches a protected target without a human confirmation token |
-| N01 to N61 | lenient-reader normalizations (14.4) |
+| N01 to N62 | lenient-reader normalizations (14.4) |
 | I001 to I999 | internal errors, including Yan validator failures |
 | I002 | an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244) |
 | I101 | a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115) |

@@ -745,6 +745,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1424 | `s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168) | 3.3 |
 | R1425 | `s[i]` of a `str` with a `StrIndex` is the `char` starting at `i`; panics `bounds` at `end()` or inside a char; legal under `--strict` and in Yan (RFC 0175 D4, #3168) | 3.3 |
 | R1426 | `char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168) | 17.3 |
+| R1427 | `find(part)` and `rfind(part)` on `str` return the `StrIndex` where the first or last occurrence of `part` starts, or `None`; an empty `part` is found at `start()` and at `end()`; `s.index(part)` stays the char index as `int \| None` (RFC 0175 D7, #3168) | 3.3, 14.4, 17.3 |
+| R1428 | N62: Yan Agent's lenient reader reads `x == -1` and `x < 0` on a `StrIndex \| None` (what `find` and `rfind` return) as `x is None`, and `x != -1` and `x >= 0` as `x is not None`, narrowing `x` as those do; any other `int` use of a `StrIndex` is E201 with a note naming `byte_offset()` and `index_at_char(k)`; `--strict` and Yan keep the E201 (RFC 0175 D7, #3168) | 14.4 |
+| R1429 | `v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; legal under `--strict` (RFC 0175 D3 and D4, #3168) | 4.5 |
 
 <!-- /rows -->
 

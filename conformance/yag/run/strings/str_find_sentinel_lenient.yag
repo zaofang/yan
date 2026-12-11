@@ -1,0 +1,26 @@
+# spec: 14.4
+# rows: R1428
+# note: Python's -1 sentinel tests of a find read as tests for None and narrow the index, so the Python idiom slices exactly (RFC 0175 D7, N62)
+# stdout:
+# key|value
+# none
+# 2 found
+# a=b
+
+def split_at(s: str, sep: str) -> str:
+    i = s.find(sep)
+    if i == -1:
+        return "none"
+    return s[:i] + "|" + s[s.after(i):]
+
+pub def main() uses io:
+    io.print(split_at("key:value", ":"))
+    io.print(split_at("plain", ":"))
+    k = "héllo".rfind("é")
+    if k != -1:
+        io.print(f"{k.byte_offset() + 1} found")
+    t = "a=b"
+    if t.find("=") >= 0 and not (t.find("?") < 0):
+        io.print("both")
+    else:
+        io.print(t)

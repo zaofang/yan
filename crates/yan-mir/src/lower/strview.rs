@@ -23,6 +23,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_STR_SLICES_CHAR_COUNT,
             id::STD_STR_SLICES_BYTE_LEN,
             id::STD_STR_SLICES_SLICE_CLAMPED,
+            id::STD_STR_SLICES_SLICE_BYTES,
         ]
         .contains(&id)
         {
@@ -60,6 +61,16 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let start =
                     self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), b0.clone()]);
                 let len = self.scalar_op(ScalarOp::SubChecked, I64, vec![b1, b0]);
+                vec![v[0].clone(), start, len]
+            }
+            // `a` and `b` are checked against the view's bytes, so its start moves by `a`.
+            (id::STD_STR_SLICES_SLICE_BYTES, Shape::StrView) => {
+                let a = self.atom_any(args[1].1)?.0.remove(0);
+                let b = self.atom_any(args[2].1)?.0.remove(0);
+                let mut xs = v.clone();
+                xs.extend([a.clone(), b]);
+                let len = self.rt(RtFn::StrViewBytes, I64, xs);
+                let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), a]);
                 vec![v[0].clone(), start, len]
             }
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),

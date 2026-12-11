@@ -1,0 +1,11 @@
+# spec: 3.3, 14.4
+# rows: R1428
+# note: a find result used as an int is E201 whose note names byte_offset and index_at_char; only the -1 and 0 sentinel tests read as None tests (RFC 0175 D7)
+# expect: E201 at 9:13
+# expect: E201 at 10:16
+
+def f(s: str) -> int:
+    i = s.find(":")
+    if i == 2:
+        return i + 1
+    return 0

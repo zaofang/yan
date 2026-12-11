@@ -281,6 +281,9 @@ impl Lower<'_, '_, '_> {
                 Ty::Bool,
             ));
         }
+        if let Some(r) = self.found_test(op, a, b, at)? {
+            return Ok(r);
+        }
         let Some(name) = cmp_name(op) else {
             return unsupported(yan_diag::message("E017.message_4", &[("op", op)]));
         };
@@ -362,6 +365,7 @@ impl Lower<'_, '_, '_> {
                     ],
                 ),
             );
+            self.str_index_int_note(&tx, &ty);
             return Ok((Rhs::Atom(x), Ty::Bool));
         }
         // `<` on a float is the IEEE 754 5.11 predicate `lt_f64` (RFC 0169 D1); floats are not

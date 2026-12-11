@@ -1,6 +1,6 @@
 //! `s[a:b]` and `s[i]` of a `str` (3.3, R1412, RFC 0175 D3 and D4). `StrIndex` ends slice
 //! exactly by byte offset and are checked at run time; `int` ends count chars and clamp (N50, E504
-//! under `--strict`).
+//! under `--strict`). `find`'s sentinel tests under the lenient reader (RFC 0175 D7, N62).
 
 use super::*;
 
@@ -26,7 +26,7 @@ impl Lower<'_, '_, '_> {
         }
         let view = want == Some(&Ty::StrView);
         if ends.iter().flatten().any(|(_, t, _)| *t == str_index()) {
-            return self.exact_slice(s, ends, step, view, at);
+            return self.exact_slice(s, false, ends, step, view, at);
         }
         if self.cx.strict {
             let text = self.cx.text(b.span);
@@ -57,12 +57,50 @@ impl Lower<'_, '_, '_> {
         ))
     }
 
-    /// `s[i:j]` by `StrIndex` ends: `slice_bytes` of their offsets, an omitted end being the start
-    /// or the end of `s`; a view where a `StrView` is expected and a new `str` elsewhere. A step
-    /// or an end of another type is E201.
+    /// `v[start:stop]` of the `StrView` `v`: by `StrIndex` ends, exact as `s[i:j]`'s (RFC 0175
+    /// D3); by `int` ends, a view of the same `str` counted in chars and clamped as `s[a:b]`'s
+    /// are (N50), E504 under `--strict`.
+    pub(super) fn str_view_slice(
+        &mut self,
+        v: Atom,
+        b: &j::Expr,
+        bounds: &[Option<Box<j::Expr>>; 3],
+        at: Span,
+    ) -> R<(Rhs, Ty)> {
+        let mut ends = self.slice_ends(bounds)?;
+        let step = ends.pop().flatten();
+        if ends.iter().flatten().any(|(_, t, _)| *t == str_index()) {
+            return self.exact_slice(v, true, ends, step, true, at);
+        }
+        if self.cx.strict {
+            let s = self.cx.text(b.span);
+            self.err(
+                "E504",
+                at,
+                yan_diag::message("E504.slice_str_use", &[("s", s)]),
+            );
+            return Ok((Rhs::Atom(v), Ty::Err));
+        }
+        self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
+        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+        if let Some((_, _, sp)) = step {
+            let msg = yan_diag::message("E201.slice_view_step", &[]);
+            self.err("E201", sp, msg);
+            return Ok((Rhs::Atom(v), Ty::Err));
+        }
+        let args = self.int_end_args(v, ends, at);
+        let c = call("std.str_slices.slice_clamped", vec![], args, at);
+        Ok((Rhs::Call(c), Ty::StrView))
+    }
+
+    /// `s[i:j]` by `StrIndex` ends, of a `str` or (`of_view`) a `StrView`: `slice_bytes` of their
+    /// offsets, an omitted end being the start or the end of `s`; a view where a `StrView` is
+    /// expected or `s` is one, and a new `str` elsewhere. A step or an end of another type is
+    /// E201.
     fn exact_slice(
         &mut self,
         s: Atom,
+        of_view: bool,
         ends: Vec<Option<(Atom, Ty, Span)>>,
         step: Option<(Atom, Ty, Span)>,
         view: bool,
@@ -73,6 +111,7 @@ impl Lower<'_, '_, '_> {
             self.err("E201", sp, msg);
             return Ok((Rhs::Atom(s), Ty::Err));
         }
+        let m = if of_view { "str_slices" } else { "text" };
         let mut offsets = Vec::new();
         for (k, end) in ends.into_iter().enumerate() {
             let off = match end {
@@ -94,7 +133,12 @@ impl Lower<'_, '_, '_> {
                 }
                 None if k == 0 => Atom::Lit(Literal::Int("0".into()), at),
                 None => {
-                    let c = call("std.text.byte_len", vec![], vec![let_arg(s.clone())], at);
+                    let c = call(
+                        &format!("std.{m}.byte_len"),
+                        vec![],
+                        vec![let_arg(s.clone())],
+                        at,
+                    );
                     self.tmp(&Ty::Int, Rhs::Call(c), at)
                 }
             };
@@ -102,7 +146,7 @@ impl Lower<'_, '_, '_> {
         }
         let mut args = vec![let_arg(s)];
         args.extend(offsets);
-        let c = call("std.text.slice_bytes", vec![], args, at);
+        let c = call(&format!("std.{m}.slice_bytes"), vec![], args, at);
         if view {
             return Ok((Rhs::Call(c), Ty::StrView));
         }
@@ -141,5 +185,73 @@ impl Lower<'_, '_, '_> {
             at,
         );
         Ok((Rhs::Call(c), Ty::Char))
+    }
+}
+
+/// RFC 0175 D7: Python's sentinel test of a `find`. `x == -1` and `x < 0` read as `x is None`,
+/// `x != -1` and `x >= 0` as `x is not None`; the answer is whether the test asks for a value.
+pub(super) fn sentinel(op: &str, b: &j::Expr) -> Option<bool> {
+    let is = |e: &j::Expr, v: &str| matches!(&e.kind, j::ExprKind::Lit(j::Lit::Int(s)) if s == v);
+    // The parser folds `-1` into one literal; a parenthesised `-(1)` stays a negation.
+    let minus_one = is(b, "-1") || matches!(&b.kind, j::ExprKind::Unary("-", x) if is(x, "1"));
+    match op {
+        "==" if minus_one => Some(false),
+        "!=" if minus_one => Some(true),
+        "<" if is(b, "0") => Some(false),
+        ">=" if is(b, "0") => Some(true),
+        _ => None,
+    }
+}
+
+/// `StrIndex | None`, what `find` and `rfind` return.
+pub(super) fn found(t: &Ty) -> bool {
+    matches!(t, Ty::Option(i) if matches!(**i, Ty::Coll("StrIndex", _)))
+}
+
+impl Lower<'_, '_, '_> {
+    /// `a op b` as a test of presence when it is a sentinel test of a `StrIndex | None` under
+    /// the lenient reader (N62).
+    pub(super) fn found_test(
+        &mut self,
+        op: &str,
+        a: &j::Expr,
+        b: &j::Expr,
+        at: Span,
+    ) -> R<Option<(Rhs, Ty)>> {
+        if self.cx.strict {
+            return Ok(None);
+        }
+        let Some(present) = sentinel(op, b) else {
+            return Ok(None);
+        };
+        if !self.probe(a).is_some_and(|t| found(&t)) {
+            return Ok(None);
+        }
+        let how = if present { "is not None" } else { "is None" };
+        let lit = if matches!(op, "==" | "!=") { "-1" } else { "0" };
+        let msg = yan_diag::message("N62", &[("op", op), ("lit", lit), ("how", how)]);
+        self.lenient("N62", at, &msg);
+        let (x, _) = self.atom(a, None)?;
+        let (p, _) = self.is_some(x, at)?;
+        if present {
+            return Ok(Some((Rhs::Atom(p), Ty::Bool)));
+        }
+        let c = call("not_bool", vec![], vec![let_arg(p)], at);
+        Ok(Some((Rhs::Call(c), Ty::Bool)))
+    }
+
+    /// RFC 0175 D7: an E201 just reported between a `StrIndex` (or `StrIndex | None`) and an
+    /// `int` names the two ways from one to the other.
+    pub(super) fn str_index_int_note(&mut self, a: &Ty, b: &Ty) {
+        let idx = |t: &Ty| matches!(t, Ty::Coll("StrIndex", _)) || found(t);
+        let int = |t: &Ty| matches!(t, Ty::Int) || matches!(t, Ty::Option(i) if **i == Ty::Int);
+        if !((idx(a) && int(b)) || (int(a) && idx(b))) {
+            return;
+        }
+        if let Some(d) = self.cx.diags.pop() {
+            self.cx
+                .diags
+                .push(d.with_note(yan_diag::message("E201.str_index_int", &[])));
+        }
     }
 }

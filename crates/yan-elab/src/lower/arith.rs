@@ -458,6 +458,7 @@ impl Lower<'_, '_, '_> {
                     at,
                     yan_diag::message("E201.which_may_none", &[("op", op), ("t", &t.to_string())]),
                 );
+                self.str_index_int_note(&tx, &ty);
                 if let Some(d) = default {
                     let fixed = format!("({} else {d})", self.cx.text(sp));
                     self.cx.fix(
@@ -482,6 +483,7 @@ impl Lower<'_, '_, '_> {
                         ],
                     ),
                 );
+                self.str_index_int_note(&tx, &ty);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
         };

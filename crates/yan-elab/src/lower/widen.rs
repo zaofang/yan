@@ -100,8 +100,9 @@ impl Lower<'_, '_, '_> {
     }
 
     /// On an E201 just reported at `at`, a fix that wraps the value in `widen(...)` where `got`
-    /// widens to `want` (RFC 0134 D3).
+    /// widens to `want` (RFC 0134 D3), and the `StrIndex` note of RFC 0175 D7.
     pub(super) fn widen_fix(&mut self, got: &Ty, want: &Ty, at: Span) {
+        self.str_index_int_note(got, want);
         if self.widens(got, want).is_err() {
             return;
         }

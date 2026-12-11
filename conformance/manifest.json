@@ -4108,6 +4108,40 @@
    ]
   },
   {
+   "path": "yag/fail/lenient/n62_find_sentinel_notes.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1428"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N62",
+     "line": 10,
+     "col": 8
+    },
+    {
+     "code": "N62",
+     "line": 12,
+     "col": 8
+    },
+    {
+     "code": "N62",
+     "line": 14,
+     "col": 17
+    },
+    {
+     "code": "N62",
+     "line": 14,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e100_bytes_literal.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -9327,6 +9361,27 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_find_sentinel_strict.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1428"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 27
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_newtype_list_is_invariant.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -9441,6 +9496,31 @@
      "code": "E201",
      "line": 8,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_str_index_int_use.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "14.4"
+   ],
+   "rows": [
+    "R1428"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 13
+    },
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 16
     }
    ]
   },
@@ -16727,7 +16807,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "2\n-1\n2\n0\nHello world\n\n8\n0\n3\n1\n64\n",
+   "stdout": "2\nNone\n3\n0\nHello world\n\n8\n0\n3\n1\n64\n",
    "exit": 0
   },
   {
@@ -16743,7 +16823,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "4\n-1\n2\n[hi]\n[hi]\nx\nx\nx\nab   |\n***ab\nab\n-00042\n+007\n00042\n3\n0\n",
+   "stdout": "4\nNone\n3\n[hi]\n[hi]\nx\nx\nx\nab   |\n***ab\nab\n-00042\n+007\n00042\n3\n0\n",
    "exit": 0
   },
   {
@@ -17786,6 +17866,37 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/str_find_sentinel_lenient.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1428"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "key|value\nnone\n2 found\na=b\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_str_index.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "17.3"
+   ],
+   "rows": [
+    "R1427"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 7 None None\n0 12\n\u00e9\u20acx|\u20acx\u00e9\u20ac 3\n1 1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/str_index_byte_offsets.yag",
    "kind": "run",
    "milestone": "M1",
@@ -17866,6 +17977,21 @@
    "exit": 101
   },
   {
+   "path": "yag/run/strings/str_view_slice_by_str_index.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "h\u00e9llo\nh\u00e9llo w\u00f6rld,\n\u00f6 3 w\u00f6rld,|ld,\n\u00e9\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/str_views_count_chars.yag",
    "kind": "run",
    "milestone": "M1",
@@ -17877,7 +18003,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "h\u00e9llo 5 6 rld | \u00f6\nW\u00d6RLD True 3 True True\n['h\u00e9llo', 'w\u00f6rld'] w\u00f6rld! h\u00e9llo\n",
+   "stdout": "h\u00e9llo 5 6 rld | \u00f6\nW\u00d6RLD True 4 True True\n['h\u00e9llo', 'w\u00f6rld'] w\u00f6rld! h\u00e9llo\n",
    "exit": 0
   },
   {

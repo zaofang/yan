@@ -755,6 +755,9 @@ pub enum RtFn {
     StrBytes,
     /// `(Str, i64 n) -> char`: the char that starts at byte `n`; panics `bounds`.
     StrCharAtIndex,
+    /// `(Str, i64 start, i64 len, i64 a, i64 b) -> i64`: `StrBytes` of a `StrView`, `a` and `b`
+    /// counted from its first byte.
+    StrViewBytes,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -1042,6 +1045,7 @@ impl RtFn {
                 | StrBefore
                 | StrBytes
                 | StrCharAtIndex
+                | StrViewBytes
                 | StrViewCopy
                 | ByteLen
                 | IntOf

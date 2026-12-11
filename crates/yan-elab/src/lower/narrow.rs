@@ -1,3 +1,4 @@
+use super::str_index::{found, sentinel};
 use super::*;
 
 impl Lower<'_, '_, '_> {
@@ -148,6 +149,20 @@ impl Lower<'_, '_, '_> {
                     },
                     _ => Vec::new(),
                 }
+            }
+            // `i >= 0` of a `find` is `i is not None` (N62).
+            K::Compare(op, x, b)
+                if !self.cx.strict
+                    && sentinel(op, b) == Some(holds)
+                    && let K::Name(n) = &x.kind
+                    && self.narrowed(n).is_none()
+                    && let Some(Local { ty, .. }) = self.locals.get(n)
+                    && found(ty) =>
+            {
+                let Ty::Option(inner) = ty else {
+                    unreachable!("`found` is an option")
+                };
+                vec![(n.clone(), (**inner).clone())]
             }
             K::Not(x) => self.narrowings(x, !holds),
             K::Binary("and", a, b) if holds => {

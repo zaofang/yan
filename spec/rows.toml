@@ -3692,3 +3692,18 @@ sections = "3.3"
 rows = "R1426"
 topic = "`char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1427"
+topic = "`find(part)` and `rfind(part)` on `str` return the `StrIndex` where the first or last occurrence of `part` starts, or `None`; an empty `part` is found at `start()` and at `end()`; `s.index(part)` stays the char index as `int \\| None` (RFC 0175 D7, #3168)"
+sections = "3.3, 14.4, 17.3"
+
+[[entry]]
+rows = "R1428"
+topic = "N62: Yan Agent's lenient reader reads `x == -1` and `x < 0` on a `StrIndex \\| None` (what `find` and `rfind` return) as `x is None`, and `x != -1` and `x >= 0` as `x is not None`, narrowing `x` as those do; any other `int` use of a `StrIndex` is E201 with a note naming `byte_offset()` and `index_at_char(k)`; `--strict` and Yan keep the E201 (RFC 0175 D7, #3168)"
+sections = "14.4"
+
+[[entry]]
+rows = "R1429"
+topic = "`v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; legal under `--strict` (RFC 0175 D3 and D4, #3168)"
+sections = "4.5"
