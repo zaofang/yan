@@ -3747,3 +3747,8 @@ sections = "19.3"
 rows = "R1437"
 topic = "a tuple whose elements share one type is the list of its elements as the right operand of `in` and `not in`, in `len(t)` and `t.len()` (its arity) and when indexed by anything but an integer literal `k >= 0`, read as a list index reads (kind `bounds` outside it, a negative literal from the end by N16); a literal `k >= 0` stays the element `_k`, and an element is assigned only through such a literal; a tuple of mixed types stays E201 (RFC 0181 D1, D2, #3202)"
 sections = "14.1"
+
+[[entry]]
+rows = "R1441"
+topic = "while the module has errors, a W806 on an `if` branch that the example rerun could not judge is not reported; a confirmed one and the lookup rule (R1096) are reported as before; once the module compiles the rerun decides (RFC 0184 D1, #3204)"
+sections = "21.1"
