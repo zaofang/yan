@@ -1,6 +1,6 @@
 //! A tuple whose elements share one type read as the list of its elements: the iterable of a
 //! `for` (R810), the right operand of `in`, the operand of `len` and a tuple indexed by a value
-//! that is not a literal (R1436).
+//! that is not a literal (R1437).
 
 use super::*;
 

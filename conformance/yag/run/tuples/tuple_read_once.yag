@@ -1,5 +1,5 @@
 # spec: 14.1
-# rows: R1436
+# rows: R1437
 # note: `t[-k]` on a tuple of one type reads `t` once, and `xs[i].len()` still checks `xs[i]` against the bounds (#3202)
 # stdout:
 # made

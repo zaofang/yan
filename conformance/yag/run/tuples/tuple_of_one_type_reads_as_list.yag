@@ -1,5 +1,5 @@
 # spec: 14.1
-# rows: R1436
+# rows: R1437
 # note: a tuple whose elements share one type is the list of its elements for `in`, `len` and an index that is not a literal k >= 0 (#3202)
 # stdout:
 # True

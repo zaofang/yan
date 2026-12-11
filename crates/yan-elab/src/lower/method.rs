@@ -471,7 +471,7 @@ impl Lower<'_, '_, '_> {
             };
             return Ok((Rhs::Call(c), ret, None));
         }
-        // `t.len()` of a tuple of one type is its arity, as `len(t)` is (R1436).
+        // `t.len()` of a tuple of one type is its arity, as `len(t)` is (R1437).
         if let Ty::Tuple(ts) = &t
             && m == "len"
             && args.is_empty()

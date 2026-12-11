@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the R567 live rerun first drafts (main 9a2b141, 2026-12-09, `bench/r567/results/s1-live-2026-12-09`, #3182), rechecked at main f79e150, 2026-12-11 (#3202)
-- Rows: R1436
+- Rows: R1437
 
 ## Summary
 
@@ -44,7 +44,7 @@ counts from the end by N16), and shares the one tuple-to-list lowering that `for
 12). A literal `k >= 0` keeps the static element `_k` and its E201 when it is out of range.
 
 - Decision: (a), under standing acceptance (#2437), 2026-12-11.
-- Row: R1436
+- Row: R1437
 
 ### D2: no write through a non-literal index, and no change for mixed tuples
 
@@ -54,7 +54,7 @@ tuple whose element types differ has no element type for these reads and stays E
 them, as it does in `for` (R810).
 
 - Decision: as proposed, under standing acceptance, 2026-12-11.
-- Row: R1436
+- Row: R1437
 
 ## Non-goals
 

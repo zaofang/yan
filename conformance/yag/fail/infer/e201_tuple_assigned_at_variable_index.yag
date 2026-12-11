@@ -1,5 +1,5 @@
 # spec: 14.1
-# rows: R1436
+# rows: R1437
 # note: a tuple of one type is read through a variable index, never written through one (#3202)
 # expect: E201 at 8:7
 
