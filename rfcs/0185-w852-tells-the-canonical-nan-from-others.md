@@ -9,9 +9,11 @@
 RFC 0170 D6 (R1389) made W852's exact evaluator tell `+NaN` from `-NaN`, and guarded every rewrite
 rule whose two sides can differ in a NaN's sign with "no NaN is possible". That guard is stronger
 than the identities need. Under R1387 every arithmetic operation that returns a NaN returns the
-canonical +NaN, so `a * 1.0`, `a / 1.0`, `a + 0.0`, `(a + b) - b` and `sqrt(a)^2` equal `a`
-whenever `a` is any value but a NaN other than the canonical one. Only a negation (R1386), an input,
-or a foreign bit pattern (R1401) can be such a NaN. On main ccaf0c8, with no `pre`:
+canonical +NaN, so for `a * 1.0`, `a / 1.0`, `a + 0.0`, `(a + b) - b` and `sqrt(a)^2` to equal
+`a`, a NaN `a` need only be the canonical one. This replaces only the NaN part of each guard: the
+other conditions stay (`a` never `-0.0` for `a + 0.0` and cancellation, a finite `b` for
+cancellation, `a` neither negative nor `-0.0` for `sqrt(a)^2`). Only a negation (R1386), an input,
+or a foreign bit pattern (R1401) can be a NaN other than the canonical one. On main ccaf0c8, with no `pre`:
 
 ```
 def scaled(x: float) -> float:
@@ -36,8 +38,9 @@ Options weighed:
    never gives one; `neg` gives one from any NaN, the canonical one included; an input, unless a
    `pre` comparison rules NaN out, and a literal NaN of another sign or payload may be one.
 
-Recommendation and decision: option 3. It is the weakest guard under which each of these rules is
-an identity bit for bit, so it is exact where option 2 is only sign-exact; it costs one boolean per
+Recommendation and decision: option 3, as the NaN condition of each guard; each rule keeps its
+other conditions (signed zero, finiteness, domain). It is the weakest NaN condition under which each
+of these rules is an identity bit for bit, so it is exact where option 2 is only sign-exact; it costs one boolean per
 e-class, combined by meet like the other facts. The rules that keep "no NaN at all" are those whose
 sides differ in sign at the canonical NaN itself: a negation outermost on one side (`-(a * b)`,
 `-(a / b)`, `-(a + b)`) and cancellation to `-b`.

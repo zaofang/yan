@@ -40292,7 +40292,7 @@
      "R1389",
      "R613"
     ],
-    "note": "W852's facts tell the canonical +NaN from other NaNs (RFC 0188): `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`, since a sum's NaN is always the canonical +NaN and `+NaN * 1.0` is that NaN; `x * 1.0` stays, since `x` may be `-nan`, which `* 1.0` makes +NaN",
+    "note": "W852's facts tell the canonical +NaN from other NaNs (RFC 0185): `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`, since a sum's NaN is always the canonical +NaN and `+NaN * 1.0` is that NaN; `x * 1.0` stays, since `x` may be `-nan`, which `* 1.0` makes +NaN",
     "command": [
      "check",
      "--format",

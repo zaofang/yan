@@ -3750,5 +3750,5 @@ sections = "14.1"
 
 [[entry]]
 rows = "R1438"
-topic = "W852's facts tell the canonical +NaN from other NaNs: an arithmetic result's NaN is always the canonical +NaN (R1387), while an input, a literal NaN with another sign or payload, or a negation may be any NaN; the rules whose sides differ only at a NaN other than the canonical one (`a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) apply where the facts rule such a NaN out, so `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`; the rules with a negation outermost on one side still need no NaN at all (RFC 0185 D1, #2900 item 6)"
+topic = "W852's facts tell the canonical +NaN from other NaNs: an arithmetic result's NaN is always the canonical +NaN (R1387), while an input, a literal NaN with another sign or payload, or a negation may be any NaN; the rules whose sides differ only at a NaN other than the canonical one (`a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) apply where the facts rule such a NaN out and the rule's other conditions (no `-0.0`, a finite operand, a non-negative `sqrt` operand) hold, so `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`; the rules with a negation outermost on one side still need no NaN at all (RFC 0185 D1, #2900 item 6)"
 sections = "11.1"
