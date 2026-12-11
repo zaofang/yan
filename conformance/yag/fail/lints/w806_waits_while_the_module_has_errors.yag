@@ -1,5 +1,5 @@
 # spec: 21.1
-# rows: R1441
+# rows: R1444
 # note: the examples of a module with errors cannot be rerun, so the special case in `double` is reported once the module compiles
 # expect: E203 at 15:14
 
