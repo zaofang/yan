@@ -157,7 +157,7 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
-    /// Beneath a served root, each workspace's `package.yag` and `yan.lock` files as they stood
+    /// Each workspace's `package.yag` and `yan.lock` files as they stood
     /// before its graph was last built, so a change to one builds the workspace again. A workspace
     /// stays here when its packages leave the graph, so one whose manifest returns is found again.
     built: HashMap<PathBuf, Vec<(PathBuf, Stamp)>>,
@@ -324,12 +324,10 @@ impl Database {
                 .collect();
             let fresh = package_modules(&packages[before..]);
             self.set_packages(packages, fresh);
-            if Settings::get(self).served_root(self).is_some() {
-                // No stamp from before the build read the files: the next check builds the
-                // workspace again, so an edit made while this build read them is seen (#3433).
-                for w in added {
-                    self.built.entry(w).or_default();
-                }
+            // No stamp from before the build read the files: the next check builds the
+            // workspace again, so an edit made while this build read them is seen (#3433).
+            for w in added {
+                self.built.entry(w).or_default();
             }
         }
     }
@@ -365,11 +363,11 @@ impl Database {
     /// reader refused (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a
     /// package the refusal hid joins the graph, and each workspace one of whose package files has
     /// changed since it was built, so an edit made during a session is seen, a refusal included
-    /// (21.4). Only a served root refuses; a workspace built the same as before is left as it is.
+    /// (21.4). The same holds without a served root, as in an editor session, where a refusal is a
+    /// lock entry whose stored archive fails verification. A workspace built the same as before is
+    /// left as it is.
     fn rebuild_stale(&mut self) {
-        let Some(served) = Settings::get(self).served_root(self).clone() else {
-            return;
-        };
+        let served = Settings::get(self).served_root(self).clone();
         let mut workspaces: Vec<(PathBuf, bool)> = Vec::new();
         let known = PackageGraph::get(self)
             .packages(self)
@@ -395,7 +393,7 @@ impl Database {
             let changed = self.built.get(&w).is_some_and(|was| *was != before);
             if refused || changed {
                 let graph = PackageGraph::get(self).packages(self).clone();
-                let took = self.rebuild_workspace(&w, &served);
+                let took = self.rebuild_workspace(&w, served.as_deref());
                 self.built.insert(w, before);
                 // A workspace taken in hands its watched files to the one that took it, so a
                 // manifest of it that is absent now is found again when it returns. Its package
@@ -437,13 +435,14 @@ impl Database {
     /// from its root, which brings its members and what its lock pins, and then from each package
     /// known there that the root did not bring, so one the root no longer lists is found again as
     /// nested where its directory still holds a `package.yag`, and from each watched directory
-    /// whose `package.yag` is back. A build that could find nothing new is skipped. A refused package the builder no
-    /// longer finds is kept with those of its refusals the confined reader still makes: only a
-    /// read the reader accepts ends a refusal (R1414). A workspace inside a root the build found,
+    /// whose `package.yag` is back. A build that could find nothing new is skipped. Beneath a
+    /// served root, a refused package the builder no longer finds is kept with those of its
+    /// refusals the confined reader still makes: only a read the reader accepts ends a refusal
+    /// (R1414). A workspace inside a root the build found,
     /// whose manifest has come back, is no longer a workspace of its own (#3433): it is taken in,
     /// its packages are found again the same way, from the outer root, and the workspaces taken in
     /// are returned, each with the workspace that took it.
-    fn rebuild_workspace(&mut self, top: &Path, served: &Path) -> Vec<(PathBuf, PathBuf)> {
+    fn rebuild_workspace(&mut self, top: &Path, served: Option<&Path>) -> Vec<(PathBuf, PathBuf)> {
         let old = PackageGraph::get(self).packages(self).clone();
         let (was, mut packages): (Vec<Package>, Vec<Package>) =
             old.into_iter().partition(|p| p.workspace == top);
@@ -465,7 +464,7 @@ impl Database {
             .filter_map(|(f, _)| f.parent().map(Path::to_owned))
             .collect();
         let mut next_watched = 0;
-        let mut found = graph::build(&top.join("package.yag"), Some(served));
+        let mut found = graph::build(&top.join("package.yag"), served);
         loop {
             for p in found {
                 if now.iter().chain(&held).any(|q| q.root == p.root) {
@@ -509,7 +508,7 @@ impl Database {
                     watched[k].clone()
                 }
             };
-            found = graph::build(&from.join("package.yag"), Some(served));
+            found = graph::build(&from.join("package.yag"), served);
         }
         let taken_in = |w: &Path| taken.iter().find(|(t, _)| t == w).map(|(_, o)| o.clone());
         for p in held {
@@ -527,7 +526,7 @@ impl Database {
             let still: Vec<_> = p
                 .refused
                 .iter()
-                .filter(|r| still_refused(served, &r.file))
+                .filter(|r| served.is_some_and(|s| still_refused(s, &r.file)))
                 .cloned()
                 .collect();
             if !still.is_empty() {

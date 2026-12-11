@@ -3759,6 +3759,11 @@ topic = "each store root is resolved once: a root that is itself a symbolic link
 sections = "19.3"
 
 [[entry]]
+rows = "R1441"
+topic = "`record_type`, `sum_type` and `newtype` check each declared name with the 13.1 rule for its kind: a record, sum, newtype or variant name that is not a type name is E112, a field name that is not a value name is E110, at the reifier application; `yan export --python` refuses, as a tool failure, a name that is not a Python 3.12 identifier after keyword escaping, and never escapes one (RFC 0176 D4, #3283)"
+sections = "17.3, 17.8"
+
+[[entry]]
 rows = "R1437"
 topic = "a tuple whose elements share one type is the list of its elements as the right operand of `in` and `not in`, in `len(t)` and `t.len()` (its arity) and when indexed by anything but an integer literal `k >= 0`, read as a list index reads (kind `bounds` outside it, a negative literal from the end by N16); a literal `k >= 0` stays the element `_k`, and an element is assigned only through such a literal; a tuple of mixed types stays E201 (RFC 0181 D1, D2, #3202)"
 sections = "14.1"
@@ -3767,3 +3772,13 @@ sections = "14.1"
 rows = "R1438"
 topic = "W852's facts tell the canonical +NaN from other NaNs: an arithmetic result's NaN is always the canonical +NaN (R1387), while an input, a literal NaN with another sign or payload, or a negation may be any NaN; the rules whose sides differ only at a NaN other than the canonical one (`a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) apply where the facts rule such a NaN out and the rule's other conditions (no `-0.0`, a finite operand, a non-negative `sqrt` operand) hold, so `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`; the rules with a negation outermost on one side still need no NaN at all (RFC 0185 D1, #2900 item 6)"
 sections = "11.1"
+
+[[entry]]
+rows = "R1439"
+topic = "`record(caps)` takes the capability handles it records, as `live` does (R1150): each element is a capability the function holds, from its `uses` or an enclosing `with`, and any other element, or a list not written out, is E201; a recorder logs only the operations of the capabilities it names, under whichever handler of that capability performs them while it records (an attenuation included), on both backends; a whole run is recorded by `yan run --record` (RFC 0176 D3, #3282)"
+sections = "7.6, 17"
+
+[[entry]]
+rows = "R1440"
+topic = "`Recorder` is opaque: its one field is private to `std.test`, so a program neither reads it (E290) nor builds one (R1160), and `trace(r)` is the only reader (RFC 0176 D3, #3282)"
+sections = "17"

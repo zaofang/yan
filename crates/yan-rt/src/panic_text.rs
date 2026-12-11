@@ -17,7 +17,8 @@ use crate::abi::PanicOperand;
 /// `compile_error` and `toolchain` stop stage 0 at compile time and are reported as
 /// diagnostics; so do `reify`, a `record_type` or `sum_type` of stage 0 that names a field or
 /// variant twice (RFC 0051 D3), `reify_params`, a reifier call that breaks the parameter rule
-/// (E292, RFC 0107 D4), and `layout_default`, `no_layout` and `no_field`, a layout
+/// (E292, RFC 0107 D4), `reify_type_name` and `reify_field_name`, a reifier call that declares a
+/// name 13.1 does not allow (E112 and E110, RFC 0176 D4), and `layout_default`, `no_layout` and `no_field`, a layout
 /// query of stage 0 with no answer, which the elaborator reports as E914, E915 and E203
 /// (RFC 0083 D3). `stage0_extern` rejects a foreign call at stage 0 (E268).
 /// `forged` is undefined behaviour (6.7 item 9), reported as such under `--ub`.
@@ -26,6 +27,8 @@ pub const OUTSIDE: &[&str] = &[
     "toolchain",
     "reify",
     "reify_params",
+    "reify_type_name",
+    "reify_field_name",
     "layout_default",
     "no_layout",
     "no_field",
@@ -143,6 +146,8 @@ pub fn generic(kind: &str) -> &'static str {
         "toolchain" => "a toolchain query failed",
         "reify" => "a reified type names a field or variant twice",
         "reify_params" => "a reified type's parameters are not its own",
+        "reify_type_name" => "a reified type or variant name is not a 13.1 type name",
+        "reify_field_name" => "a reified field name is not a 13.1 value name",
         "layout_default" => "a default layout, which only an ffi module or std may observe",
         "no_layout" => "a type with no layout to ask for",
         "no_field" => "a type with no such field",

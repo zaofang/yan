@@ -6,7 +6,7 @@
 -- done
 
 main() uses io =
-  r = record()
+  r = record([io])
   io.print("hello")
   t = trace(r)
   with io = replay(t)

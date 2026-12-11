@@ -136,7 +136,7 @@ rt_fns! {
     LogEvent = "log_event" / 4 -> 0,
     MetricsCounter = "metrics_counter" / 3 -> 1,
     MetricsFloat = "metrics_float" / 4 -> 1,
-    RecStart = "rec_start" / 0 -> 1,
+    RecStart = "rec_start" / 1 -> 1,
     RecPart = "rec_part" / 2 -> 1,
     ReplayNew = "replay_new" / 2 -> 1,
     ReplayDiv = "replay_div" / 1 -> 1,

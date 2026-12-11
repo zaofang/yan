@@ -809,11 +809,12 @@ impl Lower<'_, '_, '_> {
     /// ends with the function first (4.5: a view MUST NOT be stored in a container that
     /// escapes, #2454).
     pub(super) fn leaves_through(&mut self, n: &str, from: &[String], at: Span) {
-        let lent = self
-            .sig
-            .params
-            .iter()
-            .any(|p| p.name == n && (p.conv == Conv::Inout || matches!(p.ty, Ty::MutView(_))));
+        // A local that hides the parameter, as a loop target does, is not the parameter.
+        let lent =
+            self.is_param(n)
+                && self.sig.params.iter().any(|p| {
+                    p.name == n && (p.conv == Conv::Inout || matches!(p.ty, Ty::MutView(_)))
+                });
         if !lent {
             return;
         }

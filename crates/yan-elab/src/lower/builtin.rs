@@ -480,15 +480,22 @@ impl Lower<'_, '_, '_> {
                 }
                 self.civil_literal(n, args, at);
                 let named;
-                let args = if path == "std.test.replay" {
-                    let texts;
-                    (named, texts) = super::replay::live_handles_as_names(args);
-                    for at in texts {
-                        self.err(
-                            "E201",
-                            at,
-                            yan_diag::message("E201.live_takes_capability", &[]),
-                        );
+                let args = if let Some((which, key)) = match path.as_str() {
+                    "std.test.replay" => {
+                        Some((super::replay::Handles::Live, "E201.live_takes_capability"))
+                    }
+                    "std.test.record" => Some((
+                        super::replay::Handles::Record,
+                        "E201.record_takes_capability",
+                    )),
+                    _ => None,
+                } {
+                    let bad;
+                    (named, bad) = super::replay::handles_as_names(args, which, |n| {
+                        self.capability_named(n, which)
+                    });
+                    for at in bad {
+                        self.err("E201", at, yan_diag::message(key, &[]));
                     }
                     &named[..]
                 } else {

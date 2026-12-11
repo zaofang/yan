@@ -9500,6 +9500,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_annotated_rebind_changes_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R214"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_bigint_of_float.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11058,6 +11077,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n-1\nStopped(reason=Crashed(error='negative'))\nUndelivered(reason=Stopped(reason=Crashed(error='negative')), args=(5,)) 5 Stopped(reason=Crashed(error='negative'))\nStopped(reason=Shutdown())\nUndelivered(reason=Stopped(reason=Shutdown()), args=(5,))\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/bindings/annotated_assignment_assigns.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R214"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9 7\n",
    "exit": 0
   },
   {
@@ -14365,6 +14399,21 @@
    "flags": [],
    "expect": [],
    "stdout": "h1\nPt(tag='z1', xs=[1.5, 2.5]) z1 [1.5, 2.5]\n('z1', 1) a1\nPt(tag=None, xs=[1.5, 2.5]) (100, 'z1') h1 a1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/byte_mut_views_write_through.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1411"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[7, 7, 7]\n",
    "exit": 0
   },
   {
@@ -19510,6 +19559,40 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e201_record_not_handle.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1439"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 19,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e201_replay_live_text.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -19525,6 +19608,31 @@
      "code": "E201",
      "line": 7,
      "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e290_recorder_opaque.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17",
+    "3.5"
+   ],
+   "rows": [
+    "R1440"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E290",
+     "line": 9,
+     "col": 17
+    },
+    {
+     "code": "E290",
+     "line": 10,
+     "col": 12
     }
    ]
   },
@@ -22357,6 +22465,86 @@
      "code": "E220",
      "line": 28,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e110_reified_field_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1441"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E110",
+     "line": 19,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e112_reified_newtype_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1441"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 9,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e112_reified_type_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1441"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 22,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/stage0/e112_reified_variant_name.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.3",
+    "13.1"
+   ],
+   "rows": [
+    "R1441"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E112",
+     "line": 17,
+     "col": 1
     }
    ]
   },
@@ -26302,6 +26490,22 @@
    "flags": [],
    "expect": [],
    "stdout": "True\nTrue\nTrue\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/record_handles.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "17"
+   ],
+   "rows": [
+    "R1439"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "live\nA B not granted\n:0:fs:read\n:1:fs:only\n:2:fs:read\n:3:fs:read\nA B not granted\n",
    "exit": 0
   },
   {
@@ -38121,7 +38325,7 @@
     "rows": [
      "R305"
     ],
-    "note": "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the cranelift backend (#2497)",
+    "note": "an in-program record(caps) starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(caps), on the cranelift backend (#2497)",
     "commands": [
      [
       "run",
@@ -38155,7 +38359,7 @@
     "rows": [
      "R305"
     ],
-    "note": "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the interp backend (#2497)",
+    "note": "an in-program record(caps) starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(caps), on the interp backend (#2497)",
     "commands": [
      [
       "run",
