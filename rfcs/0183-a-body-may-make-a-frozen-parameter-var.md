@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the R567 live rerun of #3182 (main 9a2b141, 2026-12-09) and its run records, read in #3203
-- Rows: R1443
+- Rows: R1446
 
 ## Summary
 
