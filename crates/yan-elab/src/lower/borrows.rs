@@ -264,13 +264,18 @@ impl Lower<'_, '_, '_> {
                         .collect()
                 }
                 // A lambda bound without a type is typed at its first call, from its arguments,
-                // so any argument may pass into its result (R1434).
+                // so an argument whose parameter its body reads may pass into its result (R1434).
                 j::ExprKind::Name(callee)
                     if !self.value_bound(callee) && self.pending.contains_key(callee) =>
                 {
+                    let j::ExprKind::Lambda(ps, body) = &self.pending[callee].1.kind else {
+                        return None;
+                    };
                     let mut out = None;
-                    for a in args {
-                        if let j::ArgKind::Expr(x) = &a.kind {
+                    for (a, p) in args.iter().zip(ps) {
+                        if let j::ArgKind::Expr(x) = &a.kind
+                            && reads(body, p)
+                        {
                             add_all(&mut out, self.sources(x));
                         }
                     }
@@ -1539,6 +1544,15 @@ fn call_pairs<'s, 'e>(
 fn has_call(e: &j::Expr) -> bool {
     let mut found = false;
     walk(e, &mut |x| found |= matches!(x.kind, j::ExprKind::Call(..)));
+    found
+}
+
+/// Whether `body` reads the name `n`.
+fn reads(body: &j::Expr, n: &str) -> bool {
+    let mut found = false;
+    walk(body, &mut |x| {
+        found |= matches!(&x.kind, j::ExprKind::Name(y) if y == n);
+    });
     found
 }
 

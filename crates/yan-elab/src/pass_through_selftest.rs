@@ -159,3 +159,9 @@ fn a_pending_lambda_lends_before_it_is_typed() {
     let src = "def wrap(s: View[int]) -> Callable[[int], int]:\n    id = lambda f: f\n    become id(adder(s))\n";
     assert_eq!(codes(src), ["E414", "E273"]);
 }
+
+#[test]
+fn a_pending_lambda_lends_only_what_its_body_reads() {
+    let src = "def wrap(s: View[int]) -> Callable[[int], int]:\n    plain: Callable[[int], int] = lambda i: i\n    discard = lambda x: plain\n    return discard(s)\n";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
