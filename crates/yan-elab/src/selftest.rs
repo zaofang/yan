@@ -172,8 +172,7 @@ fn question_mark_needs_a_function_that_can_fail() {
 
 #[test]
 fn unsupported_construct_is_e017_and_the_next_item_is_checked() {
-    let src =
-        "def a() -> int:\n    s = {1, 2}\n    return 1\n\ndef b() -> int:\n    return missing\n";
+    let src = "def a() -> int:\n    s = _\n    return 1\n\ndef b() -> int:\n    return missing\n";
     let (_, d) = lower(src);
     let got: Vec<_> = d
         .iter()
@@ -202,6 +201,29 @@ fn a_misspelt_use_reports_only_the_unresolved_name() {
         d.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
         ["E200"]
     );
+}
+
+#[test]
+fn an_error_inside_a_generic_call_is_reported_once() {
+    // The element type is an error already reported; the call's result is an error, not `T`.
+    let bad = "ys = [int(m, 2) for m in xs]";
+    for body in [
+        "return max(ys)",
+        "return ys.iter().max_nonempty()",
+        "return ys.iter().min() else 0",
+    ] {
+        let src = format!("def f(xs: list[float]) -> int:\n    {bad}\n    {body}\n");
+        assert_eq!(codes(&src), ["E202"], "{body}");
+    }
+    assert_eq!(codes("def f() -> int:\n    return max(nope)\n"), ["E200"]);
+    // A later argument of a real type still decides the parameter.
+    let src =
+        "def k[T](a: T, b: T) -> T:\n    return a\n\ndef f() -> int:\n    return k(nope, 3.5)\n";
+    let errors: Vec<_> = codes(src)
+        .into_iter()
+        .filter(|c| c.starts_with('E'))
+        .collect();
+    assert_eq!(errors, ["E200", "E201"]);
 }
 
 #[test]
@@ -1980,10 +2002,15 @@ fn a_view_of_a_local_stored_through_an_inout_parameter_is_e414() {
         let src = format!("{tok}{body}");
         assert_eq!(view_codes(&src), ["E414"], "{src}");
     }
+    // A view of another parameter is the caller's, which cannot see that `out` keeps it
+    // (#3163).
+    let src = format!(
+        "{tok}def fill(var out: list[Tok], w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n"
+    );
+    assert_eq!(view_codes(&src), ["E414"], "{src}");
     // A view of the parameter itself, an owned value, and a local container are legal.
     let ok = format!(
-        "{tok}def fill(var out: list[Tok], var w: Tok) -> None:\n    out.append(Tok(text=w.text, kind=2))\n\
-         \x20   w.text = w.text[0:1]\n\n\
+        "{tok}def fill(var w: Tok) -> None:\n    w.text = w.text[0:1]\n\n\
          def local() -> int:\n    xs = [1]\n    toks: list[Tok] = []\n    toks.append(Tok(text=xs, kind=1))\n\
          \x20   return len(toks)\n\n\
          def keep(var out: list[int] | None) -> None:\n    if out is not None:\n        xs = [1]\n\
@@ -2233,6 +2260,26 @@ fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
 }
 
 #[test]
+fn disjoint_slices_of_one_owned_list_pass_together() {
+    // Yan Core sees one loan of `xs` for the call, as for slices of a `MutView` parameter, so
+    // the split the surface pass proves is accepted by both checkers (4.5, #3167, #3171 item 3).
+    let fns = "def both(a: MutView[int], b: MutView[int]) -> int:\n\
+               \x20   for j in range(len(a)):\n        a[j] = 9\n\
+               \x20   for j in range(len(b)):\n        b[j] = 8\n    return len(a) * 10 + len(b)\n\n";
+    let ok = format!(
+        "{fns}pub def main() uses io:\n    xs = [1, 2, 3, 4, 5]\n    k = 2\n\
+         \x20   n = both(a=&xs[0:1], b=&xs[1:2])\n    m = both(a=&xs[:k], b=&xs[k:])\n\
+         \x20   io.print(f\"{{n}} {{m}} {{xs}}\")\n"
+    );
+    assert_eq!(run(&ok), "11 23 [9, 9, 8, 8, 8]\n");
+    // Slices that may meet, or the whole list beside a slice, are still E402.
+    for args in ["a=&xs[0:2], b=&xs[1:3]", "a=&xs, b=&xs[0:1]"] {
+        let bad = format!("{fns}def f() -> int:\n    xs = [1, 2, 3]\n    return both({args})\n");
+        assert_eq!(view_codes(&bad), ["E402"], "{bad}");
+    }
+}
+
+#[test]
 fn an_optional_slice_bound_proves_no_split() {
     // `m[:k]` and `m[k:]` with `k: int | None` both cover all of `m` when `k` is `None`, so
     // equal names prove a split only for a bound that is an integer (4.3, 4.5).
@@ -2299,10 +2346,16 @@ fn a_view_of_a_local_assigned_to_an_inout_list_parameter_is_e414() {
     ] {
         assert_eq!(view_codes(body), ["E414"], "{body}");
     }
-    // An owned element stays owned, and a view of a parameter is not a local's.
+    // A view of another parameter is the caller's, which cannot see that `out` keeps it
+    // (#3163).
+    for body in [
+        "def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n",
+        "def map(var out: dict[int, View[int]], p: View[int]) -> None:\n    out = {0: p}\n",
+    ] {
+        assert_eq!(view_codes(body), ["E414"], "{body}");
+    }
+    // An owned element stays owned.
     let ok = "def fill(var out: list[list[int]]) -> None:\n    xs = [1, 2, 3]\n    out = [xs]\n\n\
-              def keep(var out: list[View[int]], p: View[int]) -> None:\n    out = [p]\n\n\
-              def map(var out: dict[int, View[int]], p: View[int]) -> None:\n    out = {0: p}\n\n\
               def own(var out: dict[int, list[int]]) -> None:\n    xs = [1]\n    out = {0: xs}\n\n\
               def again(p: View[int]) -> tuple[list[list[int]], View[int]] from p:\n\
               \x20   xs = [1]\n    out: list[View[int]] = [p]\n    out: list[list[int]] = [xs]\n\
@@ -2356,6 +2409,56 @@ fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
         "{fns}    n = both(&b, &a)\n    m = both(&a[0:1], &b)\n    print(f\"{{n}} {{m}}\")\n"
     );
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // #3171: a plain alias of one part keeps that part, while its source still holds only it.
+    let alias = format!("{fns}    c = a\n    n = both(&c, &b)\n    print(f\"{{n}}\")\n");
+    assert!(view_codes(&alias).is_empty(), "{:?}", view_codes(&alias));
+    let moved = format!("{fns}    c = a\n    a = b\n    n = both(&c, &b)\n    print(f\"{{n}}\")\n");
+    assert!(
+        view_codes(&moved).contains(&"E402".to_owned()),
+        "{:?}",
+        view_codes(&moved)
+    );
+    // #3171: a part of a part lies in both, so it is apart from the other part of each, and
+    // still overlaps the part it was split from and anything that may be its sibling.
+    let nested = format!(
+        "{fns}    c, d = halves(&a, 1)\n    n = both(&c, &d)\n    m = both(&c, &b)\n\
+         \x20   e, f = (c[:1], c[1:])\n    k = both(&e, &f)\n    j = both(&f, &d)\n\
+         \x20   print(f\"{{n}} {{m}} {{k}} {{j}}\")\n"
+    );
+    assert!(view_codes(&nested).is_empty(), "{:?}", view_codes(&nested));
+    for body in [
+        "    c, d = halves(&a, 1)\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    e = c if flag else d\n    n = both(&e, &d)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    n = both(&c, &xs)\n    print(f\"{n}\")\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert!(
+            view_codes(&src).contains(&"E402".to_owned()),
+            "{body}: {:?}",
+            view_codes(&src)
+        );
+    }
+}
+
+#[test]
+fn the_parts_of_a_tuple_display_of_disjoint_slices_are_apart() {
+    // #3169: unpacking `(m[:k], m[k:])` keeps the slices apart, as passing them directly does;
+    // the display's own check still rejects overlapping elements, and `m` stays their source.
+    let fns = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n";
+    let ok = format!(
+        "{fns}def split(m: MutView[int], k: int) -> int:\n    a, b = (m[:k], m[k:])\n\
+         \x20   return both(&a, &b)\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    for body in [
+        "    a, b = (m[:k], m[k:])\n    m[0] = 5\n    return both(&a, &b)\n",
+        "    a, b = (m[:k], m[k:])\n    return both(&a, &m)\n",
+        "    a, b = (m[0:2], m[1:3])\n    return both(&a, &b)\n",
+        "    a, b = (m, m)\n    return both(&a, &b)\n",
+    ] {
+        let src = format!("{fns}def f(m: MutView[int], k: int) -> int:\n{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
 }
 
 #[test]
@@ -2787,4 +2890,42 @@ fn the_statement_check_follows_a_method_that_lends_a_view() {
         let src = f(stmt);
         assert!(view_codes(&src).is_empty(), "{src}");
     }
+}
+
+#[test]
+fn a_set_literal_builds_a_set_of_its_elements() {
+    // `{a, b}` is a set (13.2): duplicates fold, `in` tests membership, and the element type
+    // comes from the expected type when there is one; a float element is E221 (7.7).
+    let src = concat!(
+        "def odd(m: int) -> bool:\n    return m in {1, 3, 5, 7, 8, 10, 12}\n\n",
+        "def names() -> set[str]:\n    return {\"b\", \"a\", \"b\"}\n\n",
+        "pub def main() uses io:\n    s = {3, 1, 3, 2}\n",
+        "    io.print(f\"{len(s)} {odd(7)} {odd(2)} {2 in s} {len(names())}\")\n",
+    );
+    let (m, d) = lower(src);
+    assert!(d.is_empty(), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).unwrap(), "3 True False True 2\n");
+    let floats = "def f() -> int:\n    s = {1.5, 2.5}\n    return len(s)\n";
+    assert!(lower(floats).1.iter().any(|d| d.code == "E221"));
+}
+
+#[test]
+fn a_lambda_takes_its_types_from_its_arguments_or_where_it_is_passed() {
+    // `(lambda x: ...)(n)` is typed by its arguments, and a lambda bound by `let` and passed
+    // before any call by the parameter it is passed to (#3204). A lambda that captures a
+    // reassigned local, or one passed where no callable type is known, stays E017.
+    let src = concat!(
+        "def cubes(xs: list[int]) -> list[int]:\n    return [(lambda x: x * x * x)(n) for n in xs]\n\n",
+        "def keep(xs: list[int], m: int) -> list[int]:\n    ok = lambda x: x % m == 0\n    return [y for y in filter(ok, xs)]\n\n",
+        "def twice(xs: list[int]) -> list[int]:\n    dbl = lambda x: x * 2\n    return [y for y in map(dbl, xs)]\n\n",
+        "pub def main() uses io:\n    k = 10\n    io.print(f\"{sum(cubes([1, 2]))} {sum(keep([3, 4, 6], 3))} {sum(twice([5]))} {(lambda a, b: a + b + k)(1, 2)}\")\n",
+    );
+    let (_, d) = lower(src);
+    assert!(d.iter().all(|d| d.code.starts_with('N')), "{d:?}");
+    let moved = "def f() -> int:\n    k = 1\n    k = 2\n    return (lambda x: x + k)(1)\n";
+    assert!(lower(moved).1.iter().any(|d| d.code == "E017"));
+    let unknown = "def f() -> int:\n    g = lambda x: x\n    h = g\n    return 1\n";
+    assert!(lower(unknown).1.iter().any(|d| d.code == "E017"));
 }

@@ -121,6 +121,7 @@ impl Lower<'_, '_, '_> {
         written.extend(super::borrows::args_written(args));
         written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
         let mut view_args: Vec<usize> = Vec::new();
+        let mut lent: Vec<(String, Atom)> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -235,7 +236,7 @@ impl Lower<'_, '_, '_> {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
-                    let (a, t, src) = self.mut_view_arg(e, &p.ty, sp)?;
+                    let (a, t, src) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
@@ -447,10 +448,13 @@ impl Lower<'_, '_, '_> {
         self.atom(&call, None)
     }
 
-    /// A lambda, or a builtin named as a value (`key=len`): its type comes from the parameter.
+    /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type
+    /// comes from the parameter.
     pub(super) fn fn_value(&self, e: &j::Expr) -> bool {
         match &e.kind {
             j::ExprKind::Lambda(..) => true,
+            // A lambda bound by `let` and not called yet takes its types where it is passed.
+            j::ExprKind::Name(n) if self.pending.contains_key(n) && !self.value_bound(n) => true,
             j::ExprKind::Name(n) => {
                 BUILTINS.contains(&n.as_str())
                     && !self.locals.contains_key(n)
@@ -495,6 +499,9 @@ impl Lower<'_, '_, '_> {
         }
         let xs = xs.expect("one positional argument");
         let (a, t) = self.atom(xs, None)?;
+        if t == Ty::Err {
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        }
         let Atom::Name(v, _) = a else {
             return unsupported(yan_diag::message("E017.literal_2", &[("n", n)]));
         };
@@ -504,7 +511,6 @@ impl Lower<'_, '_, '_> {
             paren: false,
         };
         let it = match t {
-            Ty::Err => return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None)),
             Ty::Coll("iter", _) => recv,
             _ => ex(j::ExprKind::Call(
                 Box::new(ex(j::ExprKind::Attr(Box::new(recv), "iter".into(), at))),

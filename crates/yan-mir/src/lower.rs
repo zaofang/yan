@@ -10,6 +10,7 @@ mod bigint;
 mod call;
 mod chars;
 mod civil;
+mod closure_copy;
 mod cluster;
 mod collections;
 mod compare;

@@ -402,7 +402,7 @@ pub extern "C" fn yan_rt_cluster_nodes() -> *mut List {
     let ids: Vec<u64> = node_names().iter().map(|n| str_block(n) as u64).collect();
     crate::abi::leak(List {
         words: 1,
-        data: ids,
+        data: ids.into(),
         limit: -1,
     })
 }
@@ -513,7 +513,7 @@ pub fn group_members(g: u64) -> Vec<u64> {
 pub extern "C" fn yan_rt_group_members(g: u64) -> *mut List {
     crate::abi::leak(List {
         words: 1,
-        data: group_members(g),
+        data: group_members(g).into(),
         limit: -1,
     })
 }

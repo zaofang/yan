@@ -1,0 +1,43 @@
+# spec: 4.6, 5.1
+# rows: R1419
+# note: closures returned from functions capture other closures two levels deep, are copied with `copy()` into a list and a record, and are copied again when a closure captures the record; every copy runs and owns its own captures (RFC 0173 D4, #3245)
+# stdout:
+# hi! hi!hi! hi!hi!hi!hi!
+# 3 11 14 28 60 holder 28
+
+class Holder:
+    f: Callable[[int], int]
+    tag: str
+
+def shout(tag: str) -> Callable[[], str]:
+    return lambda: tag + "!"
+
+def twice(f: Callable[[], str]) -> Callable[[], str]:
+    return lambda: f() + f()
+
+def adder(n: int, xs: list[int]) -> Callable[[int], int]:
+    return lambda x: x + n + len(xs)
+
+def compose(f: Callable[[int], int], g: Callable[[int], int]) -> Callable[[int], int]:
+    return lambda x: g(f(x))
+
+def run(h: Holder, x: int) -> int:
+    f = h.f
+    return f(x)
+
+pub def main() uses io:
+    s = shout("hi")
+    t = twice(s.copy())
+    u = twice(t.copy())
+    io.print(f"{s()} {t()} {u()}")
+    a = adder(1, [1, 2])
+    b = adder(10, [5])
+    c = compose(a.copy(), b.copy())
+    d = compose(c.copy(), c.copy())
+    fs = [a.copy(), b.copy(), c.copy(), d.copy()]
+    h = Holder(f=d.copy(), tag="holder")
+    e: Callable[[], str] = lambda: f"{h.tag} {run(h, 0)}"
+    total = 0
+    for f in fs:
+        total = total + f(1)
+    io.print(f"{a(0)} {b(0)} {c(0)} {d(0)} {total} {e()}")

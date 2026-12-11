@@ -210,11 +210,14 @@ impl Lower<'_, '_, '_> {
     /// `&e` where the parameter type `want` is a `MutView[T]` (4.5): the list `xs` becomes
     /// `std.list.mut_view(inout xs)`, a view of every element that writes them in place, and
     /// `&xs[a:b]` that view's slice; a `MutView` passes as itself. Also the source the view
-    /// borrows, for E402. A list's field or element as the source is E017 (#2446 gap).
+    /// borrows, for E402. A list's field or element as the source is E017 (#2446 gap). A list
+    /// already in `lent` is not lent again: each slice of one call's list takes the one view, so
+    /// Yan Core sees one loan of the list, as for slices of a `MutView` parameter.
     pub(super) fn mut_view_arg(
         &mut self,
         e: &j::Expr,
         want: &Ty,
+        lent: &mut Vec<(String, Atom)>,
         sp: Span,
     ) -> R<(Atom, Ty, Option<String>)> {
         let (base, bounds) = match &e.kind {
@@ -229,15 +232,21 @@ impl Lower<'_, '_, '_> {
                 if !pl.projs.is_empty() {
                     return unsupported(yan_diag::message("E017.mut_view_of_place", &[]));
                 }
-                let xs = Atom::Name(pl.root, pl.root_span);
-                let c = call(
-                    "std.list.mut_view",
-                    vec![el.targ()],
-                    vec![Arg::Value(Conv::Inout, xs, sp)],
-                    sp,
-                );
                 let mt = Ty::MutView(el.clone());
-                (self.tmp(&mt, Rhs::Call(c), sp), mt)
+                if let Some((_, a)) = lent.iter().find(|(r, _)| *r == pl.root) {
+                    (a.clone(), mt)
+                } else {
+                    let xs = Atom::Name(pl.root.clone(), pl.root_span);
+                    let c = call(
+                        "std.list.mut_view",
+                        vec![el.targ()],
+                        vec![Arg::Value(Conv::Inout, xs, sp)],
+                        sp,
+                    );
+                    let a = self.tmp(&mt, Rhs::Call(c), sp);
+                    lent.push((pl.root, a.clone()));
+                    (a, mt)
+                }
             }
             _ => {
                 self.expect(&t, want, sp);

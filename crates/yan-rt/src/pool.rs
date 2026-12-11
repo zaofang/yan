@@ -32,13 +32,16 @@ thread_local! {
 
 /// Set before any thread first runs an arm, so a program that never does reads one global
 /// instead of the `ARM` thread-local on every element access (#3262). A thread that runs an arm
-/// sets it itself before `ARM`, so its own reads see it without ordering across threads.
-static ARMS_RAN: AtomicBool = AtomicBool::new(false);
+/// sets it itself before `ARM`, so its own reads see it without ordering across threads. Native
+/// code reads it by name before an inline element access (decision #3178 item 2).
+#[unsafe(no_mangle)]
+#[allow(non_upper_case_globals)]
+pub static yan_rt_arms_ran: AtomicBool = AtomicBool::new(false);
 
 /// Whether any thread has run an arm, so this one might be running one now.
 #[inline]
 pub(crate) fn arms_ran() -> bool {
-    ARMS_RAN.load(Relaxed)
+    yan_rt_arms_ran.load(Relaxed)
 }
 
 /// The arm this thread is running, when it is a pool worker.
@@ -47,7 +50,7 @@ fn arm() -> Option<usize> {
     if arms_ran() { worker_arm() } else { None }
 }
 
-/// Out of line so the runtime's hot entry points keep only the `ARMS_RAN` test inline.
+/// Out of line so the runtime's hot entry points keep only the `yan_rt_arms_ran` test inline.
 #[inline(never)]
 fn worker_arm() -> Option<usize> {
     ARM.with(Cell::get)
@@ -55,7 +58,7 @@ fn worker_arm() -> Option<usize> {
 
 fn set_arm(k: Option<usize>) {
     if k.is_some() {
-        ARMS_RAN.store(true, Relaxed);
+        yan_rt_arms_ran.store(true, Relaxed);
     }
     ARM.with(|a| a.set(k));
 }
@@ -410,8 +413,8 @@ mod tests {
         assert!(!kept.load(SeqCst));
         // SAFETY: the inner list and element survived the reclamation; we own all three blocks.
         unsafe {
-            assert_eq!((*outer).data.as_slice(), &[inner as u64]);
-            assert_eq!((*inner).data.as_slice(), &[element as u64]);
+            assert_eq!((&(*outer).data)[..], [inner as u64]);
+            assert_eq!((&(*inner).data)[..], [element as u64]);
             crate::heap::block_freed(element as usize);
             drop(Box::from_raw(element));
             yan_rt_list_free(inner);

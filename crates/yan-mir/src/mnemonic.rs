@@ -348,6 +348,7 @@ mnemonics!(RtFn {
     WireRoundtrip = "wire_roundtrip",
     Alloc = "alloc",
     ClosureAlloc = "closure_alloc",
+    ClosureCopy = "closure_copy",
     StrFree = "str_free",
     ListFree = "list_free",
     EnvFree = "env_free",
@@ -518,7 +519,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 339, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 340, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

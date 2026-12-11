@@ -22,6 +22,8 @@ yan-rt.workspace = true
 yan-std.workspace = true
 
 [dev-dependencies]
+# The aarch64 backend, so tests check the code shipped for aarch64 targets on any host.
+cranelift-codegen = { version = "0.137", features = ["arm64"] }
 yan-core.workspace = true
 yan-db.workspace = true
 yan-ide.workspace = true

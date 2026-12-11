@@ -32,9 +32,24 @@ fn part_source(at: Span, k: usize) -> String {
 /// view of it is of another value than the parameter (4.6).
 const SHADOWED: char = '\u{3}';
 
+/// The mark that starts a part of an outer unpacked tuple value that a nested unpacking was
+/// made within (`a, b = halves(&xs, 4)` then `c, d = halves(&a, 1)`): `c` lies in part 0 of
+/// the first value as well as in part 0 of the second, so it is apart from `b` (#3171).
+const ANCESTOR: char = '\u{4}';
+
 /// The value and index of the part that the source `s` marks, if it marks one.
 fn part_of(s: &str) -> Option<(&str, &str)> {
     s.strip_prefix(PART)?.rsplit_once(':')
+}
+
+/// The value and index of the outer part that the source `s` marks, if it marks one.
+fn ancestor_of(s: &str) -> Option<(&str, &str)> {
+    s.strip_prefix(ANCESTOR)?.rsplit_once(':')
+}
+
+/// Whether the source `s` marks a part or an outer part, and so names no place.
+fn is_part_mark(s: &str) -> bool {
+    part_of(s).is_some() || ancestor_of(s).is_some()
 }
 
 /// The span of the temporary that the source `s` names, if it names one.
@@ -390,21 +405,32 @@ impl Lower<'_, '_, '_> {
 
     /// What each name of the tuple target `target` borrows once `value` is unpacked into it:
     /// an element of a tuple display lends what that element does, and any other value lends
-    /// all it borrows to every name (#3079). Taken before the statement runs, as `borrowed_by`.
+    /// all it borrows to every name (#3079). Either way each part is marked as that part of
+    /// the value. Taken before the statement runs, as `borrowed_by`.
     pub(super) fn unpacked(&self, target: &j::Expr, value: &j::Expr) -> Vec<Unpacked> {
         let j::ExprKind::Tuple(ts) = &target.kind else {
             return Vec::new();
         };
         let parts: Vec<Option<Vec<String>>> = match &value.kind {
+            // The display's elements are checked as views of one statement (E402 below), so
+            // elements that may overlap with one lent for writing are already rejected, and
+            // the parts are apart as the slices were (#3169).
             j::ExprKind::Tuple(xs) if xs.len() == ts.len() => xs
                 .iter()
                 .zip(ts)
-                .map(|(x, t)| self.assigned_by(t, x, None))
+                .enumerate()
+                .map(|(k, (x, t))| {
+                    self.assigned_by(t, x, None).map(|from| {
+                        let mut from = self.within_one_part(from);
+                        from.push(part_source(value.span, k));
+                        from
+                    })
+                })
                 .collect(),
             // Each part of one tuple value borrows all it does, and is marked as that part:
             // the value was made by a statement that kept no two overlapping views of it, one
             // lent for writing (E402 below), so its parts are apart (`Loan::together`).
-            _ => match self.sources(value) {
+            _ => match self.sources(value).map(|from| self.within_one_part(from)) {
                 None => vec![None; ts.len()],
                 Some(from) => (0..ts.len())
                     .map(|k| {
@@ -419,6 +445,49 @@ impl Lower<'_, '_, '_> {
             .zip(parts)
             .flat_map(|(t, from)| every_part(t, from))
             .collect()
+    }
+
+    /// The sources of a tuple value to unpack, with the one part of an outer unpacked value
+    /// that the value lies in marked as an outer part: everything it borrows is a local that
+    /// holds that part, a source of such a local or a temporary (#3171). A value that may reach
+    /// two parts, or a part and anything else, keeps its marks as they are, so its own parts
+    /// then prove nothing (`part_lent`).
+    fn within_one_part(&self, mut from: Vec<String>) -> Vec<String> {
+        let mut marks = from.iter().filter(|s| part_of(s).is_some());
+        let (Some(mark), None) = (marks.next(), marks.next()) else {
+            return from;
+        };
+        if self.lies_in(&from, |x| x == mark) != Some(true) {
+            return from;
+        }
+        let outer = format!("{ANCESTOR}{}", &mark[PART.len_utf8()..]);
+        for s in &mut from {
+            if part_of(s).is_some() {
+                *s = outer.clone();
+            }
+        }
+        from
+    }
+
+    /// Whether the sources `from` reach only through locals that hold a part `ours` accepts and
+    /// no other part, and through what those locals borrow (or temporaries): `None` when no
+    /// local in `from` holds such a part.
+    fn lies_in(&self, from: &[String], ours: impl Fn(&str) -> bool) -> Option<bool> {
+        let holds = |n: &String| {
+            self.borrows.get(n).is_some_and(|f| {
+                f.iter().any(|x| ours(x)) && f.iter().all(|x| part_of(x).is_none() || ours(x))
+            })
+        };
+        let holders: Vec<&String> = from.iter().filter(|n| holds(n)).collect();
+        if holders.is_empty() {
+            return None;
+        }
+        Some(from.iter().all(|n| {
+            is_part_mark(n)
+                || temporary_at(n).is_some()
+                || holders.contains(&n)
+                || holders.iter().any(|h| self.borrows[*h].contains(n))
+        }))
     }
 
     /// Records what each part of an unpacking target now borrows (`unpacked`).
@@ -508,6 +577,31 @@ impl Lower<'_, '_, '_> {
                     &[("p", n), ("root", &root)],
                 ),
             );
+            return;
+        }
+        // Another parameter's source is the caller's, and the caller cannot see that `n` now
+        // keeps it borrowed (#3163). Only a place that can hold a view keeps one, and a
+        // channel's payload is checked as one that is sent (E415).
+        let holds = self.sig.params.iter().any(|p| {
+            p.name == n
+                && match &p.ty {
+                    Ty::MutView(t) => self.g.views.holds_ty(t),
+                    Ty::Coll("Sender", _) => false,
+                    t => self.g.views.holds_ty(t),
+                }
+        });
+        let param = from
+            .iter()
+            .find(|s| holds && *s != n && self.sig.params.iter().any(|q| q.name == **s));
+        if let Some(q) = param {
+            self.err(
+                "E414",
+                at,
+                yan_diag::message(
+                    "E414.stored_parameter_through_parameter",
+                    &[("p", n), ("q", q)],
+                ),
+            );
         }
     }
 
@@ -520,7 +614,7 @@ impl Lower<'_, '_, '_> {
         }
         let held = self.borrows.entry(n.to_owned()).or_default();
         // A part of an unpacked tuple that more is stored into holds more than its part.
-        held.retain(|s| part_of(s).is_none());
+        held.retain(|s| !is_part_mark(s));
         for s in from {
             if !held.contains(&s) {
                 held.push(s);
@@ -648,7 +742,7 @@ impl Lower<'_, '_, '_> {
             .find(|n| {
                 !self.borrows.contains_key(*n)
                     && !self.sig.params.iter().any(|q| q.name == **n)
-                    && part_of(n).is_none()
+                    && !is_part_mark(n)
             })
             .cloned()
     }
@@ -722,9 +816,9 @@ pub(super) struct Loan {
     arms: Vec<(Span, bool)>,
     /// For a slice without a step, its base place and its bounds (`Cut`).
     cut: Option<Cut>,
-    /// The part of one unpacked tuple value it lies in, when that part is all it can reach
-    /// (`Lower::part_lent`).
-    part: Option<String>,
+    /// The parts of unpacked tuple values it lies in, as value and index, the outer ones first,
+    /// when they are all it can reach (`Lower::part_lent`); empty when none is known.
+    part: Vec<(String, String)>,
     /// A comprehension element's loan as an earlier iteration made it.
     again: bool,
 }
@@ -787,15 +881,15 @@ impl Cut {
 
 impl Loan {
     /// Whether the two can be live together over one run: not in different arms of one
-    /// conditional, not two slices of one place that cannot meet, and not two different parts
-    /// of one unpacked tuple value, each of which is all its loan can reach. A loan that may
-    /// reach more than one part, or a part and anything else, proves nothing (#3079).
+    /// conditional, not two slices of one place that cannot meet, and not in two different
+    /// parts of one unpacked tuple value, each of which is all its loan can reach. A loan that
+    /// may reach more than one part, or a part and anything else, proves nothing (#3079).
     fn together(&self, o: &Loan) -> bool {
-        let parts = self.part.as_deref().and_then(part_of);
         let apart = matches!((&self.cut, &o.cut), (Some(a), Some(b)) if a.apart(b))
-            || parts
-                .zip(o.part.as_deref().and_then(part_of))
-                .is_some_and(|((v, k), (w, l))| v == w && k != l);
+            || self
+                .part
+                .iter()
+                .any(|(v, k)| o.part.iter().any(|(w, l)| v == w && k != l));
         !apart
             && !self
                 .arms
@@ -912,7 +1006,7 @@ impl Lower<'_, '_, '_> {
                     b.from
                         .iter()
                         .find(|s| {
-                            temporary_at(s).is_none() && part_of(s).is_none() && a.from.contains(s)
+                            temporary_at(s).is_none() && !is_part_mark(s) && a.from.contains(s)
                         })
                         .map(|s| (a, s.clone()))
                 });
@@ -1241,21 +1335,45 @@ impl Lower<'_, '_, '_> {
             .collect()
     }
 
-    /// The part of one unpacked tuple value that the place `e` reaches, when the local at its
-    /// root holds that part and nothing else: bound by the unpacking itself (`a, b =
-    /// halves(&xs, k)`), not through a local that holds a part (`c = a if f else b` may be
-    /// either), and not stored into since (`holds_sources` drops the mark).
-    fn part_lent(&self, e: &j::Expr) -> Option<String> {
-        let (n, _) = root_name(e)?;
-        let from = self.borrows.get(&n)?;
+    /// The parts of unpacked tuple values that the place `e` reaches, outer ones first, when the
+    /// local at its root holds one part and nothing else: bound by the unpacking itself (`a, b
+    /// = halves(&xs, k)`), by one nested in a part (`c, d = halves(&a, 1)`, #3171) or an alias
+    /// of a local that still holds only that part (`c = a`), not through a local that holds
+    /// another part (`c = a if f else b` may be either; after `c = a` and `a = b`, `a` is
+    /// another part), and not stored into since (`holds_sources` drops the marks). Empty when
+    /// none is known.
+    fn part_lent(&self, e: &j::Expr) -> Vec<(String, String)> {
+        let Some((n, _)) = root_name(e) else {
+            return Vec::new();
+        };
+        let Some(from) = self.borrows.get(&n) else {
+            return Vec::new();
+        };
         let mut marks = from.iter().filter(|s| part_of(s).is_some());
-        let mark = marks.next()?;
-        let carried = |s: &String| {
+        let (Some(mark), None) = (marks.next(), marks.next()) else {
+            return Vec::new();
+        };
+        let outer: Vec<(&str, &str)> = from.iter().filter_map(|s| ancestor_of(s)).collect();
+        let chain: Vec<(&str, &str)> = outer.iter().copied().chain(part_of(mark)).collect();
+        // Each value is reached in one part only.
+        let one_each = chain
+            .iter()
+            .all(|(v, k)| chain.iter().all(|(w, l)| v != w || k == l));
+        let ours = |x: &str| x == mark || part_of(x).is_some_and(|p| outer.contains(&p));
+        let other = |s: &String| {
             self.borrows
                 .get(s)
-                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some()))
+                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some() && !ours(x)))
         };
-        (marks.next().is_none() && !from.iter().any(carried)).then(|| mark.clone())
+        // A local bound by the unpacking holds no local that holds the part; one that does is
+        // an alias, which may reach only through such locals (`c = x if f else a` may be `x`).
+        if !one_each || from.iter().any(other) || self.lies_in(from, ours) == Some(false) {
+            return Vec::new();
+        }
+        chain
+            .into_iter()
+            .map(|(v, k)| (v.to_owned(), k.to_owned()))
+            .collect()
     }
 
     /// Whether the place `e` is or holds a view, and if so whether a write can go through it:
@@ -1418,15 +1536,8 @@ pub(in crate::lower) fn inout_captures(
     out: &mut HashSet<String>,
 ) {
     for s in stmts {
-        let mut blocks = crate::lower::sub_blocks(s);
         for e in crate::lower::stmt_exprs(s) {
             walk(e, &mut |x| {
-                // `walk` leaves a block-form fallback's statements to the caller.
-                if let j::ExprKind::Fallback(_, fb) = &x.kind
-                    && let j::Fallback::Block(_, b) = &**fb
-                {
-                    blocks.push(b);
-                }
                 if let j::ExprKind::Lambda(ps, body) = &x.kind {
                     walk(body, &mut |y| {
                         if let j::ExprKind::Name(n) = &y.kind
@@ -1439,7 +1550,7 @@ pub(in crate::lower) fn inout_captures(
                 }
             });
         }
-        for b in blocks {
+        for b in crate::lower::sub_blocks(s) {
             inout_captures(b, inout, out);
         }
     }

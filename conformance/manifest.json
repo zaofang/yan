@@ -4692,6 +4692,26 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w806_guard_against_a_failing_check.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "21.1"
+   ],
+   "rows": [
+    "R1431",
+    "R1432"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W806",
+     "line": 25,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/w806_special_cases_ex.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6694,6 +6714,25 @@
      "code": "E414",
      "line": 7,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_parameter_view_stored_through_inout.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 7,
+     "col": 16
     }
    ]
   },
@@ -14158,6 +14197,38 @@
    "flags": [],
    "expect": [],
    "stdout": "h1\nPt(tag='z1', xs=[1.5, 2.5]) z1 [1.5, 2.5]\n('z1', 1) a1\nPt(tag=None, xs=[1.5, 2.5]) (100, 'z1') h1 a1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/closure_captures_closure.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "5.1"
+   ],
+   "rows": [
+    "R1419"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 1\ntotal 121 13 103 3 [1, 2, 3]\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/closure_copies_nest.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "5.1"
+   ],
+   "rows": [
+    "R1419"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hi! hi!hi! hi!hi!hi!hi!\n3 11 14 28 60 holder 28\n",
    "exit": 0
   },
   {
@@ -28502,6 +28573,22 @@
    "exit": 0
   },
   {
+   "path": "yir/run/closure_old_snapshot_copy.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "5.1",
+    "8.4"
+   ],
+   "rows": [
+    "R1419"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n[7]\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/comptime_fn_specialization.yir",
    "kind": "run",
    "milestone": "M0",
@@ -34900,6 +34987,27 @@
    }
   },
   {
+   "path": "mir/i108_definedness_over_budget",
+   "kind": "mir",
+   "milestone": "M1",
+   "spec": [
+    "22.4",
+    "25.12"
+   ],
+   "rows": [
+    "R1434"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "22.4, 25.12",
+    "rows": [
+     "R1434"
+    ],
+    "code": "I108"
+   }
+  },
+  {
    "path": "mir/string_escapes",
    "kind": "mir",
    "milestone": "M1",
@@ -35416,6 +35524,66 @@
      "m.yag"
     ],
     "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/closure-captures-closure-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "5.1"
+   ],
+   "rows": [
+    "R1419"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "4.6, 5.1",
+    "rows": [
+     "R1419"
+    ],
+    "note": "on the cranelift backend a closure that captures another closure, captured again two levels deep, copies each closure's environment with its own list and string, and prints what the interpreter prints (RFC 0173 D4, #3245)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/closure-captures-closure-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "5.1"
+   ],
+   "rows": [
+    "R1419"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "4.6, 5.1",
+    "rows": [
+     "R1419"
+    ],
+    "note": "on the machine backend a closure that captures another closure, captured again two levels deep, copies each closure's environment with its own list and string, and prints what the interpreter prints (RFC 0173 D4, #3245)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
+      "m.yag"
+     ]
+    ],
     "milestone": "M1"
    }
   },
