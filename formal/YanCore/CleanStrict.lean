@@ -3,7 +3,8 @@ import YanCore.VKeep
 /-! # The relaxed borrow rule generalises the strict one (#3074)
 
 Up to #3043, `Block.clean` kept a view's source for the rest of the block: no later statement
-wrote the view or what it views, and no join point of the block wrote either. #3074 keeps the
+wrote the view or what it views, and no join point of the block wrote either. #3128 adds that none
+moves what it views. #3074 keeps the
 source only while the view is still to be read (`Block.vsrcOk`), unless the function copies a
 view, where it keeps the strict rule. The strict rule is `Module.cleanStrict` (in `Typing.lean`),
 and `Module.clean_of_strict` shows every module it accepts is clean, so T2 holds on every module it
@@ -15,7 +16,8 @@ theorem all_vkeys {l : List (String × String)} {P : String → Bool} (h : (vnam
     (vkeys l).all P = true :=
   List.all_eq_true.2 fun x hx => List.all_eq_true.1 h x (vkeys_vnames hx)
 
-theorem jpsKeep_of_strict (h : Block.jpsKeepStrict p b = true) : Block.jpsKeep p b = true := all_vkeys h
+theorem jpsKeep_of_strict (h : Block.jpsKeepStrict p b = true) : Block.jpsKeep p b = true :=
+  List.all_eq_true.2 fun x hx => jpsNoWrite_of_keepSrc (List.all_eq_true.1 (all_vkeys h) x hx)
 
 mutual
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
@@ -43,7 +45,8 @@ theorem block_clean_of_strict : ∀ b : Block, Block.cleanStrict p io b = true �
   | [], _ => rfl
   | s :: ss, h => by
     simp only [Block.cleanStrict, Block.clean, Bool.and_eq_true] at h ⊢
-    exact ⟨⟨stmt_clean_of_strict s h.1.1, block_clean_of_strict ss h.1.2⟩, all_vkeys h.2⟩
+    exact ⟨⟨stmt_clean_of_strict s h.1.1, block_clean_of_strict ss h.1.2⟩, all_vkeys (List.all_eq_true.2 fun x hx => by
+      have := List.all_eq_true.1 h.2 x hx; simp only [Bool.and_eq_true] at this; exact this.1)⟩
 
 theorem arms_clean_of_strict : ∀ arms : List (Pat × Block),
     Stmt.cleanArmsStrict p io arms = true → Stmt.cleanArms p io arms = true
@@ -77,14 +80,14 @@ theorem stmt_vsrcOk_of_strict : ∀ (s : Stmt) {later : List String},
   | .par .., _, _ | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
 
 theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : List (String × (List String × Block))},
-    Block.cleanStrict p io b = true → (∀ x ∈ vnames (Block.vlets p b), jpsNoWrite x jps = true) →
+    Block.cleanStrict p io b = true → (∀ x ∈ vnames (Block.vlets p b), jpsKeepSrc x jps = true) →
     Block.vsrcOk p later jps b = true
   | [], _, _, _, _ => rfl
   | s :: ss, later, jps, h, hj => by
     simp only [Block.cleanStrict, Bool.and_eq_true, List.all_eq_true] at h
     simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
     refine ⟨⟨stmt_vsrcOk_of_strict s h.1.1, block_vsrcOk_of_strict ss h.1.2 fun x hx => hj x ?_⟩,
-      fun x _ u hu => ⟨vkeeps_of_noWrite ss (h.2 u hu), .inr (hj u ?_)⟩⟩
+      fun x _ u hu => ⟨vkeeps_of_keepsSrc ss (h.2 u hu).1 (h.2 u hu).2, .inr (hj u ?_)⟩⟩
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl hu
 

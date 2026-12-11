@@ -325,8 +325,11 @@ fn tie(stack: &mut Stack, built: R<Shape>) -> R<Shape> {
 }
 
 impl Types<'_> {
+    /// The module declares a record or sum by the bare name `name`, which hides the built-in
+    /// type of that name (17.2); a qualified `record other.Ref` does not.
     fn declares(&self, name: &str) -> bool {
-        self.recs.contains_key(name) || self.sums.contains_key(name)
+        self.recs.get(name).is_some_and(|r| r.path.len() == 1)
+            || self.sums.get(name).is_some_and(|s| s.path.len() == 1)
     }
 
     /// A built-in capability handler, which a program cannot make from bytes (6.7 item 9).
@@ -358,7 +361,7 @@ impl Types<'_> {
     fn reaches(&self, t: &y::Type, owner: &str) -> bool {
         let mut seen = std::collections::HashSet::new();
         let mut todo = Vec::new();
-        inline_heads(t, &mut todo);
+        self.inline_heads(t, &mut todo);
         while let Some(n) = todo.pop() {
             if n == owner {
                 return true;
@@ -367,12 +370,14 @@ impl Types<'_> {
                 continue;
             }
             if let Some(r) = self.recs.get(n) {
-                r.fields.iter().for_each(|f| inline_heads(&f.ty, &mut todo));
+                r.fields
+                    .iter()
+                    .for_each(|f| self.inline_heads(&f.ty, &mut todo));
             } else if let Some(s) = self.sums.get(n) {
                 s.variants
                     .iter()
                     .flat_map(|v| v.fields.iter().flatten())
-                    .for_each(|f| inline_heads(&f.ty, &mut todo));
+                    .for_each(|f| self.inline_heads(&f.ty, &mut todo));
             }
         }
         false
@@ -508,7 +513,7 @@ impl Types<'_> {
                         return Ok(Shape::Ptr);
                     }
                     ("Arena", []) if !self.recs.contains_key(name) => return Ok(Shape::Arena),
-                    ("Ref", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
+                    ("Ref", [y::TArg::Type(e)]) if !self.declares(name) => {
                         return Ok(Shape::Ref(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Atomic", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
@@ -536,7 +541,7 @@ impl Types<'_> {
                     ("StrIndex", []) if !self.declares(name) => {
                         return Ok(Shape::Scalar(I64));
                     }
-                    ("StrView", []) if !self.recs.contains_key(name) => return Ok(Shape::StrView),
+                    ("StrView", []) if !self.declares(name) => return Ok(Shape::StrView),
                     ("Secret", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
                         return Ok(Shape::Rec(
                             "Secret".into(),
@@ -548,7 +553,7 @@ impl Types<'_> {
                         return Ok(Shape::List(Box::new(self.shape_in(e, stack)?)));
                     }
                     // A `MutView` is laid out as a `View`; only the checks differ (4.5).
-                    ("View" | "MutView", [y::TArg::Type(e)]) if !self.recs.contains_key(name) => {
+                    ("View" | "MutView", [y::TArg::Type(e)]) if !self.declares(name) => {
                         return Ok(Shape::View(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Map", [y::TArg::Type(k), y::TArg::Type(v)]) => {
@@ -695,12 +700,38 @@ impl Types<'_> {
     }
 }
 
-/// The names of the types `t` holds in its own slots: not those behind a block.
-fn inline_heads<'t>(t: &'t y::Type, out: &mut Vec<&'t str>) {
-    match t {
-        y::Type::Named(n) => {
-            let head = n.path.last().expect("named").as_str();
-            if matches!(
+impl Types<'_> {
+    /// The names of the types `t` holds in its own slots: not those behind a block.
+    fn inline_heads<'t>(&self, t: &'t y::Type, out: &mut Vec<&'t str>) {
+        match t {
+            y::Type::Named(n) => {
+                let head = n.path.last().expect("named").as_str();
+                if n.path.len() == 1 && self.behind_block(head) {
+                    return;
+                }
+                out.push(head);
+                for a in &n.args {
+                    if let y::TArg::Type(t) = a {
+                        self.inline_heads(t, out);
+                    }
+                }
+            }
+            y::Type::Tuple(ts) | y::Type::Union(ts) => {
+                ts.iter().for_each(|t| self.inline_heads(t, out));
+            }
+            y::Type::Refined { ty, .. } => self.inline_heads(ty, out),
+            y::Type::Dyn(_) | y::Type::Fn(_) => {}
+        }
+    }
+
+    /// The built-in type spelled `head` keeps its value behind a block, as [`Self::shape_node`]
+    /// lays it out: a container or handle, or the arena `Ref` and `Ptr`, which a type the module
+    /// declares by that name hides (17.2, RFC 0173 D3).
+    fn behind_block(&self, head: &str) -> bool {
+        match head {
+            "Ref" => !self.declares(head),
+            "Ptr" => !self.recs.contains_key(head),
+            _ => matches!(
                 head,
                 "List"
                     | "Iter"
@@ -715,21 +746,8 @@ fn inline_heads<'t>(t: &'t y::Type, out: &mut Vec<&'t str>) {
                     | "Actor"
                     | "SendOnly"
                     | "Group"
-                    | "Ref"
-                    | "Ptr"
-            ) {
-                return;
-            }
-            out.push(head);
-            for a in &n.args {
-                if let y::TArg::Type(t) = a {
-                    inline_heads(t, out);
-                }
-            }
+            ),
         }
-        y::Type::Tuple(ts) | y::Type::Union(ts) => ts.iter().for_each(|t| inline_heads(t, out)),
-        y::Type::Refined { ty, .. } => inline_heads(ty, out),
-        y::Type::Dyn(_) | y::Type::Fn(_) => {}
     }
 }
 
@@ -845,4 +863,40 @@ fn default_layout_query_shares_completed_nominal_shapes() {
     assert!(std::ptr::eq(a.get(), b.get()));
     let l = layout_of(m.items.iter().map(|i| &i.kind), &ty).expect("layout");
     assert_eq!(l.offsets, [0, 1]);
+}
+
+#[cfg(test)]
+#[test]
+fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
+    // RFC 0173 D3 review: a module's own `sum Ref` is an ordinary sum, so its `tail: Ref[T]`
+    // recurs in its own slots and is boxed; a qualified `other.Ref` leaves the bare arena `Ref`.
+    let ref_i64 = y::Type::Named(y::Named {
+        path: vec!["Ref".into()],
+        args: vec![y::TArg::Type(y::Type::Named(y::Named {
+            path: vec!["i64".into()],
+            args: Vec::new(),
+        }))],
+    });
+    let parse = |src: &str| {
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        m.expect("parses")
+    };
+    let m = parse("module t\nsum Ref[T: Type] { End, Next { value: T, tail: Ref[T] } }\n");
+    layout_of(m.items.iter().map(|i| &i.kind), &ref_i64).expect("a boxed recurrence");
+    let q = parse("module t\nrecord other.Ref[T: Type] { value: T, tail: other.Ref[T] }\n");
+    let types = Types {
+        recs: q
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                y::ItemKind::Record(r) => Some((r.path.last().expect("named").as_str(), r)),
+                _ => None,
+            })
+            .collect(),
+        sums: HashMap::new(),
+        externs: HashMap::new(),
+        ctors: Default::default(),
+    };
+    assert!(matches!(types.shape(&ref_i64), Ok(Shape::Ref(_))));
 }

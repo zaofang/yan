@@ -14,17 +14,19 @@ use yan_check::own;
 use yan_core::ast::*;
 
 pub fn split(
+    copy: &own::Ctors,
     b: &Block,
     reserved: &mut crate::generated::Names,
     work: &mut yan_core::budget::Work,
     file: &str,
 ) -> Result<Block, crate::Error> {
     let mut b = b.clone();
-    block(&mut b, false, reserved, work, file)?;
+    block(copy, &mut b, false, reserved, work, file)?;
     Ok(b)
 }
 
 fn block(
+    copy: &own::Ctors,
     b: &mut Block,
     par_branch: bool,
     reserved: &mut crate::generated::Names,
@@ -33,17 +35,17 @@ fn block(
 ) -> Result<(), crate::Error> {
     for s in &mut b.stmts {
         for (child, par) in kids_mut(&mut s.kind) {
-            block(child, par, reserved, work, file)?;
+            block(copy, child, par, reserved, work, file)?;
         }
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &mut s.kind
             && let Rhs::Closure(c) = rhs
         {
-            block(&mut c.body, false, reserved, work, file)?;
+            block(copy, &mut c.body, false, reserved, work, file)?;
         }
     }
     if !par_branch {
-        rewrite(b, reserved, work, file)?;
+        rewrite(copy, b, reserved, work, file)?;
     }
     Ok(())
 }
@@ -135,6 +137,7 @@ fn diverges(b: &Block) -> bool {
 }
 
 fn rewrite(
+    copy: &own::Ctors,
     b: &mut Block,
     reserved: &mut crate::generated::Names,
     work: &mut yan_core::budget::Work,
@@ -297,7 +300,7 @@ fn rewrite(
                     s + 1 < n
                         && (start + 1..s).any(|k| {
                             matches!(&b.stmts[k].kind,
-                                StmtKind::Let { ty, .. } if !own::is_copy(ty))
+                                StmtKind::Let { ty, .. } if !copy.is_copy(ty))
                         })
                 });
             match s {
@@ -344,6 +347,7 @@ fn refuses_join_copies_when_the_generated_nodes_do_not_fit() {
         panic!("expected f")
     };
     let Err(crate::Error::Diag(d)) = split(
+        &own::ctors(&m.items),
         f.body.as_ref().unwrap(),
         &mut crate::generated::Names::new(&m),
         &mut yan_core::budget::Work::new(2),

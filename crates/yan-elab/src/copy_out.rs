@@ -140,7 +140,7 @@ fn owned_exits(
     let params: HashMap<Name, Type> = ps
         .iter()
         .filter_map(|p| match p {
-            Param::Value { conv, name, ty, .. } if *conv != Conv::Sink && !own::is_copy(ty) => {
+            Param::Value { conv, name, ty, .. } if *conv != Conv::Sink && !ctors.is_copy(ty) => {
                 Some((name.clone(), ty.clone()))
             }
             _ => None,
@@ -236,7 +236,7 @@ impl Scan<'_> {
                     self.borrowed.remove(n);
                 }
                 if let (Pat::Bind(x), Rhs::Proj(p)) = (pat, rhs)
-                    && !own::is_copy(ty)
+                    && !self.ctors.is_copy(ty)
                     && self.borrowed.contains_key(&p.root)
                 {
                     self.borrowed.insert(x.clone(), Def::Proj(at));
