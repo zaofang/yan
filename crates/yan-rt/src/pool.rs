@@ -13,7 +13,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock};
 
 use crate::{abi::List, map::Map};
@@ -30,19 +30,64 @@ thread_local! {
     static OUT: RefCell<Held> = const { RefCell::new(Vec::new()) };
 }
 
+/// Set before any thread first runs an arm, so a program that never does reads one global
+/// instead of the `ARM` thread-local on every element access (#3262). A thread that runs an arm
+/// sets it itself before `ARM`, so its own reads see it without ordering across threads. Native
+/// code reads it by name before an inline element access (decision #3178 item 2).
+#[unsafe(no_mangle)]
+#[allow(non_upper_case_globals)]
+pub static yan_rt_arms_ran: AtomicBool = AtomicBool::new(false);
+
+/// Whether any thread has run an arm, so this one might be running one now.
+#[inline]
+pub(crate) fn arms_ran() -> bool {
+    yan_rt_arms_ran.load(Relaxed)
+}
+
+/// The arm this thread is running, when it is a pool worker.
+#[inline]
+fn arm() -> Option<usize> {
+    if arms_ran() { worker_arm() } else { None }
+}
+
+/// Out of line so the runtime's hot entry points keep only the `yan_rt_arms_ran` test inline.
+#[inline(never)]
+fn worker_arm() -> Option<usize> {
+    ARM.with(Cell::get)
+}
+
+fn set_arm(k: Option<usize>) {
+    if k.is_some() {
+        yan_rt_arms_ran.store(true, Relaxed);
+    }
+    ARM.with(|a| a.set(k));
+}
+
+#[inline]
 pub(crate) fn track(p: usize, release: unsafe fn(usize)) {
-    if ARM.with(Cell::get).is_some() {
-        BLOCKS.with_borrow_mut(|blocks| blocks.owned.insert(p, release));
+    if arm().is_some() {
+        own(p, release);
     }
 }
 
+#[inline(never)]
+fn own(p: usize, release: unsafe fn(usize)) {
+    BLOCKS.with_borrow_mut(|blocks| blocks.owned.insert(p, release));
+}
+
+#[inline]
 pub(crate) fn untrack(p: usize) {
-    if ARM.with(Cell::get).is_some() {
-        BLOCKS.with_borrow_mut(|blocks| {
-            blocks.owned.remove(&p);
-            blocks.containers.remove(&p);
-        });
+    if arm().is_some() {
+        disown(p);
     }
+}
+
+#[inline(never)]
+fn disown(p: usize) {
+    BLOCKS.with_borrow_mut(|blocks| {
+        blocks.owned.remove(&p);
+        blocks.containers.remove(&p);
+    });
 }
 
 #[derive(Default)]
@@ -63,15 +108,22 @@ pub(crate) enum Container {
 /// # Safety
 /// The pointer must designate a live runtime block of this kind. Its words must be safe
 /// to read at the join unless the arm untracks the container before freeing it.
+#[inline]
 pub(crate) unsafe fn track_container(p: usize, kind: Container) {
     if on_worker() {
-        BLOCKS.with_borrow_mut(|blocks| blocks.containers.insert(p, kind));
+        hold(p, kind);
     }
 }
 
+#[inline(never)]
+fn hold(p: usize, kind: Container) {
+    BLOCKS.with_borrow_mut(|blocks| blocks.containers.insert(p, kind));
+}
+
 /// This thread is a pool worker running an arm.
+#[inline]
 pub(crate) fn on_worker() -> bool {
-    ARM.with(Cell::get).is_some()
+    arm().is_some()
 }
 
 /// The stream an arm wrote to.
@@ -87,7 +139,7 @@ type Held = Vec<(Stream, Vec<u8>)>;
 /// Hold `bytes` for `to` until the join when this thread runs an arm; false when it should
 /// write them.
 pub(crate) fn capture(to: Stream, bytes: &[u8]) -> bool {
-    if ARM.with(Cell::get).is_none() {
+    if arm().is_none() {
         return false;
     }
     OUT.with_borrow_mut(|o| match o.last_mut() {
@@ -145,7 +197,7 @@ pub extern "C" fn yan_rt_pool_begin(n: u64) -> u64 {
         NATIVE_UNWIND
             && n > 1
             && threads() > 1
-            && ARM.with(Cell::get).is_none()
+            && arm().is_none()
             && !crate::sched::pct_bound()
             && !crate::replay::active(),
     )
@@ -163,7 +215,7 @@ fn work(r: &Region) -> Option<Blocks> {
         {
             return None;
         }
-        ARM.with(|a| a.set(Some(k)));
+        set_arm(Some(k));
         let result = catch_unwind(AssertUnwindSafe(|| {
             // SAFETY: words `0..n` are arm code addresses and the frame outlives every worker.
             unsafe {
@@ -188,7 +240,7 @@ fn work(r: &Region) -> Option<Blocks> {
                 Err(payload) => resume_unwind(payload),
             },
         };
-        ARM.with(|a| a.set(None));
+        set_arm(None);
         r.out.lock().expect("not poisoned")[k] = OUT.with_borrow_mut(std::mem::take);
         if let Some(failed) = failed {
             let mut first = r.failed.lock().expect("not poisoned");
@@ -344,7 +396,7 @@ mod tests {
         let kept = AtomicBool::new(false);
         let abandoned = AtomicBool::new(false);
         let outer = yan_rt_list_new(1);
-        ARM.with(|a| a.set(Some(0)));
+        set_arm(Some(0));
         let inner = yan_rt_list_new(1);
         let element = leak(Block(&kept));
         let _unused = leak(Block(&abandoned));
@@ -355,14 +407,14 @@ mod tests {
         }
 
         BLOCKS.with_borrow_mut(std::mem::take).reclaim();
-        ARM.with(|a| a.set(None));
+        set_arm(None);
 
         assert!(abandoned.load(SeqCst));
         assert!(!kept.load(SeqCst));
         // SAFETY: the inner list and element survived the reclamation; we own all three blocks.
         unsafe {
-            assert_eq!((*outer).data.as_slice(), &[inner as u64]);
-            assert_eq!((*inner).data.as_slice(), &[element as u64]);
+            assert_eq!((&(*outer).data)[..], [inner as u64]);
+            assert_eq!((&(*inner).data)[..], [element as u64]);
             crate::heap::block_freed(element as usize);
             drop(Box::from_raw(element));
             yan_rt_list_free(inner);

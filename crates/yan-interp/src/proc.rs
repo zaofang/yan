@@ -83,12 +83,12 @@ fn error(program: &str, reason: &str, message: String) -> Value {
 }
 
 /// `<program>: <message>`.
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     format!("{}: {}", text(&fields[0].1), text(&fields[2].1))
 }
 
 /// `Command(['echo', 'hi'])`: the argv.
-pub(super) fn show_command(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_command(fields: &[(super::Sym, Value)]) -> String {
     let mut argv = vec![fields[PROGRAM].1.clone()];
     if let Value::List(xs) = &fields[ARGS].1 {
         argv.extend(xs.iter().cloned());

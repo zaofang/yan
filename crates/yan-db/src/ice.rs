@@ -122,9 +122,11 @@ impl Ice {
         match yan_rt::beneath::publish_new(root, &path, |f| f.write_all(text.as_bytes())) {
             Ok(()) => Some(root.join(path)),
             // The name is the record's hash: an earlier report of the same panic is this record,
-            // read back without following a symlink.
+            // read back without following a symlink and never past this record's length.
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                (yan_rt::beneath::read_file(root, &path).ok()? == text).then(|| root.join(path))
+                let limit = text.len() as u64;
+                (yan_rt::beneath::read_artifact_within(root, &path, limit).ok()? == text.as_bytes())
+                    .then(|| root.join(path))
             }
             Err(_) => None,
         }
@@ -186,6 +188,30 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), &path).unwrap();
         assert!(ice.write(temp.path()).is_none());
         assert_eq!(outside.as_file().metadata().unwrap().len(), 0);
+    }
+
+    /// An existing record is read no further than the new record's length: an enlarged one is
+    /// refused from its size without being read into memory.
+    #[cfg(unix)]
+    #[test]
+    fn an_enlarged_record_is_refused_without_reading_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let ice = catch(|| panic!("grown")).unwrap_err();
+        let path = ice.write(temp.path()).unwrap();
+        let text = ice.json();
+        let rel = path.strip_prefix(temp.path()).unwrap();
+        let within = |limit| yan_rt::beneath::read_artifact_within(temp.path(), rel, limit);
+        assert_eq!(within(text.len() as u64).unwrap(), text.as_bytes());
+        assert!(within(text.len() as u64 - 1).is_err());
+        // Sparse: a read to the end would allocate 16 GiB.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(1 << 34)
+            .unwrap();
+        assert!(within(text.len() as u64).is_err());
+        assert!(ice.write(temp.path()).is_none());
     }
 
     #[cfg(unix)]

@@ -5,35 +5,11 @@ use std::collections::{HashMap, HashSet};
 use yan_core::ast::*;
 use yan_core::intrinsics;
 
-const COPY_SCALARS: [&str; 6] = ["bool", "char", "Unit", "f32", "f64", "dec128"];
+/// `StrIndex` is a byte offset (RFC 0175 D1).
+const COPY_SCALARS: [&str; 7] = ["bool", "char", "Unit", "f32", "f64", "dec128", "StrIndex"];
 
 /// The views (4.5): borrows that own nothing, so copying one copies where it points.
 const VIEWS: [&str; 3] = ["View", "MutView", "StrView"];
-
-/// Values of a copy type are never owned resources: nothing consumes or drops them. A view is
-/// one (4.2 rule 2, 4.5), as the elaborator's `Ty::is_copy` says.
-pub fn is_copy(t: &Type) -> bool {
-    match t {
-        _ if is_view(t) => true,
-        Type::Named(n) => n
-            .path
-            .last()
-            .is_some_and(|b| intrinsics::is_int(b) || COPY_SCALARS.contains(&b.as_str())),
-        Type::Tuple(ts) => ts.iter().all(is_copy),
-        Type::Refined { ty, .. } => is_copy(ty),
-        _ => false,
-    }
-}
-
-/// A view or arena reference (4.5, 4.7).
-pub fn is_view(t: &Type) -> bool {
-    is_arena_ref(t)
-        || matches!(t, Type::Named(n) if n.path.len() == 1 && VIEWS.contains(&n.path[0].as_str()))
-}
-
-pub(crate) fn is_arena_ref(t: &Type) -> bool {
-    matches!(t, Type::Named(n) if n.path == ["Ref"] && matches!(n.args.as_slice(), [TArg::Type(_)]))
-}
 
 fn name(a: &Atom) -> Option<&Name> {
     match a {
@@ -225,9 +201,52 @@ pub struct Ctors {
     variants: HashSet<Name>,
     /// The type parameters and fields of each variant of a generic sum, by sum and variant.
     generic: HashMap<(Name, Name), (Vec<TParam>, Vec<Field>)>,
+    /// The records and sums the module declares. Each hides the built-in type of its name
+    /// (17.2): a declared `record Ref[T]` is an ordinary record, not the arena reference.
+    declared: HashSet<Name>,
 }
 
 impl Ctors {
+    /// Values of a copy type are never owned resources: nothing consumes or drops them. A view
+    /// is one (4.2 rule 2, 4.5), as the elaborator's `Ty::is_copy` says.
+    pub fn is_copy(&self, t: &Type) -> bool {
+        match t {
+            _ if self.is_view(t) => true,
+            Type::Named(n) => n
+                .path
+                .last()
+                .is_some_and(|b| intrinsics::is_int(b) || COPY_SCALARS.contains(&b.as_str())),
+            Type::Tuple(ts) => ts.iter().all(|t| self.is_copy(t)),
+            Type::Refined { ty, .. } => self.is_copy(ty),
+            _ => false,
+        }
+    }
+
+    /// A view or the built-in arena reference (4.5, 4.7).
+    pub fn is_view(&self, t: &Type) -> bool {
+        self.is_arena_ref(t) || self.builtin(t, &VIEWS).is_some()
+    }
+
+    /// The built-in arena reference `Ref[T]` (4.7), not a record or sum the module declares by
+    /// that name, which moves and is dropped like any other.
+    pub fn is_arena_ref(&self, t: &Type) -> bool {
+        self.builtin(t, &["Ref"])
+            .is_some_and(|n| matches!(n.args.as_slice(), [TArg::Type(_)]))
+    }
+
+    /// `t` is the built-in type one of `names` spells: written bare, and not declared here.
+    fn builtin<'t>(&self, t: &'t Type, names: &[&str]) -> Option<&'t Named> {
+        match t {
+            Type::Named(n)
+                if matches!(n.path.as_slice(), [b] if names.contains(&b.as_str())
+                    && !self.declared.contains(b)) =>
+            {
+                Some(n)
+            }
+            _ => None,
+        }
+    }
+
     /// The variants without fields: a pattern that names one binds nothing.
     pub fn units(&self) -> &HashSet<Name> {
         &self.units
@@ -252,16 +271,29 @@ impl Ctors {
 
 pub fn ctors(items: &[Item]) -> Ctors {
     let last = |p: &Path| p.last().cloned().unwrap_or_default();
-    let mut copy = HashSet::new();
+    // Only a bare declaration hides a built-in name: `record other.Ref` leaves `Ref` alone.
+    let declared = items
+        .iter()
+        .filter_map(|it| match &it.kind {
+            ItemKind::Record(Record { path, .. }) | ItemKind::Sum(Sum { path, .. }) => {
+                match path.as_slice() {
+                    [b] => Some(b.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect();
+    let mut c = Ctors {
+        declared,
+        ..Ctors::default()
+    };
     let mut other = HashSet::new();
-    let mut units: HashSet<Name> = HashSet::new();
-    let mut variants: HashSet<Name> = HashSet::new();
-    let mut generic = HashMap::new();
-    let mut add = |ctor: Name, fs: &[Field]| {
+    let mut add = |c: &mut Ctors, ctor: Name, fs: &[Field]| {
         for f in fs {
             let key = (ctor.clone(), f.name.clone());
-            if is_copy(&f.ty) {
-                copy.insert(key);
+            if c.is_copy(&f.ty) {
+                c.copy.insert(key);
             } else {
                 other.insert(key);
             }
@@ -269,30 +301,26 @@ pub fn ctors(items: &[Item]) -> Ctors {
     };
     for it in yan_core::prelude::items().iter().chain(items) {
         match &it.kind {
-            ItemKind::Record(r) => add(last(&r.path), &r.fields),
+            ItemKind::Record(r) => add(&mut c, last(&r.path), &r.fields),
             ItemKind::Sum(s) => {
                 for v in &s.variants {
                     if !s.tparams.is_empty() {
                         let fs = v.fields.clone().unwrap_or_default();
-                        generic.insert((last(&s.path), v.name.clone()), (s.tparams.clone(), fs));
+                        c.generic
+                            .insert((last(&s.path), v.name.clone()), (s.tparams.clone(), fs));
                     }
                     if v.fields.as_deref().is_none_or(<[Field]>::is_empty) {
-                        units.insert(v.name.clone());
+                        c.units.insert(v.name.clone());
                     }
-                    variants.insert(v.name.clone());
-                    add(v.name.clone(), v.fields.as_deref().unwrap_or(&[]));
+                    c.variants.insert(v.name.clone());
+                    add(&mut c, v.name.clone(), v.fields.as_deref().unwrap_or(&[]));
                 }
             }
             _ => {}
         }
     }
-    copy.retain(|k| !other.contains(k));
-    Ctors {
-        copy,
-        units,
-        variants,
-        generic,
-    }
+    c.copy.retain(|k| !other.contains(k));
+    c
 }
 
 /// The names a pattern binds that view the scrutinee, each with the path of the field it binds:
@@ -317,7 +345,8 @@ pub fn view_paths(
             for (f, sub) in fs {
                 let field_ty = ctors.field_type(&ctor, f, ty);
                 if matches!(sub, Pat::Bind(_))
-                    && (ctors.is_copy_field(&ctor, f) || field_ty.as_ref().is_some_and(is_copy))
+                    && (ctors.is_copy_field(&ctor, f)
+                        || field_ty.as_ref().is_some_and(|t| ctors.is_copy(t)))
                 {
                     continue;
                 }
@@ -337,7 +366,7 @@ pub fn view_paths(
                     _ => None,
                 };
                 // A name bound to a copy element is a value, as a copy field is above.
-                if matches!(sub, Pat::Bind(_)) && elem.is_some_and(is_copy) {
+                if matches!(sub, Pat::Bind(_)) && elem.is_some_and(|t| ctors.is_copy(t)) {
                     continue;
                 }
                 at.push(format!("_{i}"));
@@ -506,5 +535,31 @@ mod tests {
         let res = named("Result", vec![named("Str", vec![]), int.clone()]);
         assert_eq!(c.field_type("Err", "error", Some(&res)), Some(int));
         assert_eq!(c.field_type("Ok", "error", Some(&res)), None);
+    }
+
+    #[test]
+    fn a_declared_ref_record_is_not_the_copy_arena_reference() {
+        let str_ = named("Str", vec![]);
+        let r = named("Ref", vec![str_.clone()]);
+        let v = named("View", vec![str_]);
+        let builtin = ctors(&[]);
+        assert!(builtin.is_arena_ref(&r) && builtin.is_copy(&r));
+        assert!(builtin.is_view(&v) && builtin.is_copy(&v));
+        let src = "module t\nrecord Ref[T: Type] { value: T }\nrecord View[T: Type] { value: T }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let declared = ctors(&m.expect("parses").items);
+        for t in [&r, &v] {
+            assert!(!declared.is_view(t) && !declared.is_copy(t), "{t:?}");
+        }
+        assert!(!declared.is_arena_ref(&r));
+        assert!(!declared.is_copy(&Type::Tuple(vec![r.clone(), named("i64", vec![])])));
+        // A qualified declaration does not hide the bare built-in name.
+        let src = "module t\nrecord other.Ref[T: Type] { value: T }\nsum other.View { A }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let qualified = ctors(&m.expect("parses").items);
+        assert!(qualified.is_arena_ref(&r) && qualified.is_copy(&r));
+        assert!(qualified.is_view(&v) && qualified.is_copy(&v));
     }
 }

@@ -72,8 +72,12 @@ pub enum Operand {
     Unit,
     /// A `Str` literal, by index into [`Program::strings`].
     Str(u32),
-    /// A function's code address.
+    /// A function's code address, for compiled code to call (tail calling convention).
     Func(FuncId),
+    /// The address of a C-ABI entry to a function, for yan-rt to call (#3298): it takes and
+    /// returns what the function does, through the host's C calling convention. Drop thunks
+    /// and pool arms are handed to yan-rt this way; compiled code never calls one.
+    CFunc(FuncId),
 }
 
 /// A scalar intrinsic, decoded from its `<op>_<ty>` path once at lowering.
@@ -703,7 +707,8 @@ pub enum RtFn {
     ListLen,
     /// `(List) -> ptr`: the first element slot.
     ListData,
-    /// `(List, i64) -> Ptr` to an element's slots; panics `bounds`.
+    /// `(List, i64, words) -> Ptr` to an element's slots; panics `bounds`. `words` is the
+    /// element's slot count, the constant the list was made with (#3345).
     ListAt,
     /// `(List) -> List`, a copy of the slots.
     ListCopy,
@@ -742,6 +747,19 @@ pub enum RtFn {
     StrViewByte,
     /// `(Str, i64 start, i64 len) -> Str`: a new `Str` of a `StrView`'s bytes (`copy v`).
     StrViewCopy,
+    /// `(Str, i64 n) -> i64`: `n` when it is a char boundary of the `Str`, else -1 (RFC 0175).
+    StrIndexAtByte,
+    /// `(Str, i64 k) -> i64`: the byte offset of char `k`, the byte length at the char count,
+    /// else -1.
+    StrIndexAtChar,
+    /// `(Str, i64 n) -> i64`: the boundary one char after `n`; panics `bounds`.
+    StrAfter,
+    /// `(Str, i64 n) -> i64`: the boundary one char before `n`; panics `bounds`.
+    StrBefore,
+    /// `(Str, i64 a, i64 b) -> i64`: `b - a` when `a..b` is an exact byte slice; panics `bounds`.
+    StrBytes,
+    /// `(Str, i64 n) -> char`: the char that starts at byte `n`; panics `bounds`.
+    StrCharAtIndex,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -791,8 +809,11 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
-    /// `(words, drop thunk) -> Ptr`: an owned closure environment.
+    /// `(words, drop thunk, copy thunk) -> Ptr`: an owned closure environment.
     ClosureAlloc,
+    /// `(Ptr) -> Ptr`: a copy of a closure environment that owns its own captures, through
+    /// the environment's copy thunk (RFC 0173 D4); null is copied to null.
+    ClosureCopy,
     /// `(Str)`: free the block; a literal's block is left alone.
     StrFree,
     /// `(List)`: free the block, not its elements.
@@ -872,7 +893,8 @@ pub enum RtFn {
     ActorRetake,
     /// `(actor, state) -> bool`: a handler call ends; whether its failure stops the actor.
     ActorGive,
-    /// `(actor, thunk, code, env, args, in_task) -> status`: enqueue a message.
+    /// `(actor, thunk, code, env, args, drop, in_task) -> status`: enqueue a message; `drop` (a
+    /// [`Operand::CFunc`] drop thunk, or 0) drops the arguments of a message yan-rt disposes of.
     ActorSend,
     /// `(i) -> u64`: a work slot.
     ActorArg,
@@ -1023,6 +1045,12 @@ impl RtFn {
                 | CharCount
                 | StrViewCount
                 | StrViewByte
+                | StrIndexAtByte
+                | StrIndexAtChar
+                | StrAfter
+                | StrBefore
+                | StrBytes
+                | StrCharAtIndex
                 | StrViewCopy
                 | ByteLen
                 | IntOf
@@ -1356,6 +1384,25 @@ pub const MAX_REG_RETS: usize = 4;
 /// Whether a function with results `ret` returns them through a caller-provided area.
 pub fn returns_by_area(ret: &[Ty]) -> bool {
     ret.iter().filter(|t| **t != Ty::Unit).count() > MAX_REG_RETS
+}
+
+impl Program {
+    /// Which functions yan-rt calls through a C-ABI entry: those some [`Operand::CFunc`] names.
+    pub fn c_entries(&self) -> Vec<bool> {
+        let mut out = vec![false; self.funcs.len()];
+        let blocks = self.funcs.iter().flat_map(|f| &f.blocks);
+        for b in blocks {
+            let ops = b.insts.iter().flat_map(validate::operands);
+            for o in ops.chain(validate::term_operands(&b.term)) {
+                if let Operand::CFunc(g) = o
+                    && let Some(e) = out.get_mut(*g as usize)
+                {
+                    *e = true;
+                }
+            }
+        }
+        out
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

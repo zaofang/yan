@@ -16,6 +16,7 @@ use yan_interp::{Limits, Stop};
 
 use crate::examples::{self, Kind};
 use crate::patch::{self, Ops};
+use crate::w806::{self, Status};
 use crate::{test, trust};
 
 pub(crate) const PROTOCOL: &str = "2026-07-28";
@@ -190,10 +191,16 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             let src = patch::read_module(root, &path, patch::MODULE_BYTES)?;
             let mut db = db.borrow_mut();
             let f = db.file(&path, &src);
-            let diags = match &item {
+            let mut diags = match &item {
                 Some(i) => yan_ide::item_diagnostics(&*db, f, i)?,
                 None => yan_ide::diagnostics(&*db, f)?,
             };
+            // `ex` lines are part of the header (R210), checked as `yan check` checks them.
+            let ex = examples::ex_errors(&mut db, &path, &src)?;
+            diags.extend(
+                ex.into_iter()
+                    .filter(|d| item.as_ref().is_none_or(|i| d.item == *i)),
+            );
             Ok(diagnostics(
                 finish(diags, DEFAULT_MAX_ERRORS),
                 max_tokens(args),
@@ -210,24 +217,56 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             };
             let given = server.call_budget();
             let left = RefCell::new(given);
-            // In the spec gate W806 is an error (21.1, R675).
-            let diagnose = |p: &Path, src: &str| {
-                let mut db = db.borrow_mut();
-                let f = db.file(p, src);
-                let diags = yan_ide::diagnostics(&*db, f)?;
+            // In the spec gate W806 is an error (21.1, R675). The patched module's warnings are
+            // confirmed first, so a redundant one is dropped before the baseline spends any
+            // budget; a baseline W806 counts as already there only when its rerun confirmed
+            // it, never when it could not be rerun.
+            let gate = |p: &Path, before: &str, after: &str| {
+                let file = p.display().to_string();
+                let raw = |src: &str| {
+                    let mut db = db.borrow_mut();
+                    let f = db.file(p, src);
+                    yan_ide::diagnostics(&*db, f)
+                };
                 let mut left = left.borrow_mut();
-                let mut diags = crate::w806::confirm(
-                    &p.display().to_string(),
-                    src,
-                    diags,
-                    server.trusted.then_some(&mut *left),
-                );
-                for d in diags.iter_mut().filter(|d| d.code == "W806") {
-                    d.severity = Severity::Error;
+                let mut budget = server.trusted.then_some(&mut *left);
+                let mut now = Vec::new();
+                for mut d in raw(after)? {
+                    if w806::status(&file, after, &d, budget.as_deref_mut()) == Status::Redundant {
+                        continue;
+                    }
+                    if d.code == "W806" {
+                        d.severity = Severity::Error;
+                    }
+                    now.push(d);
                 }
-                Ok(diags)
+                let mut was = Vec::new();
+                let mut proven: Vec<String> = Vec::new();
+                for w in raw(before)? {
+                    if w.code != "W806" {
+                        was.push(w);
+                    } else if !proven.contains(&w.item)
+                        && now.iter().any(|d| d.code == "W806" && d.item == w.item)
+                        && w806::status(&file, before, &w, budget.as_deref_mut())
+                            == Status::Confirmed
+                    {
+                        proven.push(w.item.clone());
+                        was.push(w);
+                    }
+                }
+                Ok(patch::introduced(&was, now))
             };
-            let plan = patch::plan(root, ops, true, &diagnose);
+            // `check_patch` and `apply_patch` apply `auto` fixes before they answer, so the model
+            // sees only diagnostics that need judgment (R295).
+            let settle = |p: &Path, src: &str, allow: patch::Guard| {
+                let diagnose = |p: &Path, src: &str| {
+                    let mut db = db.borrow_mut();
+                    let f = db.file(p, src);
+                    yan_ide::diagnostics(&*db, f)
+                };
+                crate::fix::settle(p, src, &diagnose, allow)
+            };
+            let plan = patch::plan(root, ops, Some(&settle), Some(&gate));
             server.settle(given, left.into_inner());
             match plan? {
                 Err(diags) => Ok(diagnostics(diags, max_tokens(args))),
@@ -235,6 +274,9 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                     let write = tool == "apply_patch";
                     if write {
                         patch::commit(root, &applied)?;
+                        // The gate left the session's input at the text before the patch; other
+                        // modules resolve this one from that input, so it follows the disk.
+                        db.borrow_mut().file(&applied.target, &applied.after);
                     }
                     let hashes: serde_json::Map<String, Value> = applied
                         .hashes
@@ -242,9 +284,17 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                         .map(|(n, h)| (n.clone(), h.clone().map_or(Value::Null, Value::String)))
                         .collect();
                     let verb = if write { "applied" } else { "applies" };
+                    let mut out = json!({"ok": true, "written": write, "hashes": hashes});
+                    let text = match applied.fixes {
+                        0 => format!("the patch {verb}"),
+                        n => {
+                            out["fixes"] = json!(n);
+                            format!("the patch {verb} with {n} automatic fix(es)")
+                        }
+                    };
                     Ok(json!({
-                        "content": [{"type": "text", "text": format!("the patch {verb}")}],
-                        "structuredContent": {"ok": true, "written": write, "hashes": hashes},
+                        "content": [{"type": "text", "text": text}],
+                        "structuredContent": out,
                     }))
                 }
             }
@@ -255,6 +305,9 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 Some(v) => v.as_u64().ok_or("`count` is not a number")? as usize,
             };
             let ops = patch::undo(root, n)?;
+            // The session's inputs still hold the undone text, and an undo can restore or remove
+            // several files, so the session starts again from the disk.
+            *db.borrow_mut() = session_db(root, server.trusted);
             let reverted: Vec<Value> = ops
                 .iter()
                 .rev()
@@ -779,6 +832,7 @@ fn tools() -> Value {
             "ok": {"type": "boolean"},
             "written": {"type": "boolean"},
             "hashes": {"type": "object"},
+            "fixes": {"type": "integer"},
             "diagnostics": {"type": "array", "items": {"type": "object"}},
         },
     });
@@ -1006,6 +1060,46 @@ mod tests {
         assert_eq!(trusted.left.borrow().steps, 0);
     }
 
+    const SPECIAL: &str = "def f(n: int) -> int:\n    ex f(7) == 42\n    if n == 7:\n        return 42\n    return n * 6\n";
+
+    #[test]
+    fn an_unconfirmed_baseline_w806_is_no_evidence_for_a_changed_function() {
+        let dir = package("w806-unconfirmed", SPECIAL);
+        let body = SPECIAL.replace("return n * 6", "return n");
+        let r = tool(
+            &Server::new(&dir, false),
+            "check_patch",
+            json!({"module": "m", "patch": body}),
+        );
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("P003") && text.contains("W806"), "{text}");
+    }
+
+    #[test]
+    fn an_unchanged_redundant_w806_does_not_depend_on_diagnosis_order() {
+        let looped = "    t = 0\n    for i in range(6):\n        t = t + n\n    return t\n";
+        let src = format!(
+            "{}\ndef g(n: int) -> int:\n    return n\n",
+            SPECIAL.replace("    return n * 6\n", looped)
+        );
+        let dir = package("w806-order", &src);
+        // The steps of one confirmation of f's redundant branch.
+        let mut db = Database::new(false, false);
+        let f = db.file(&dir.join("m.yag"), &src);
+        let diags = yan_ide::diagnostics(&db, f).unwrap();
+        assert!(diags.iter().any(|d| d.code == "W806"), "{diags:?}");
+        let mut budget = PER_CALL;
+        assert!(w806::confirm("m.yag", &src, diags, Some(&mut budget)).is_empty());
+        let one = PER_CALL.steps - budget.steps;
+        assert!(one > 1, "{one}");
+        // Enough for one confirmation and not two.
+        let s = Server::new(&dir, true);
+        s.left.borrow_mut().steps = one + one / 2;
+        let body = "def g(n: int) -> int:\n    return n + 1\n";
+        let r = tool(&s, "check_patch", json!({"module": "m", "patch": body}));
+        assert_eq!(r["structuredContent"]["ok"], true, "{r}");
+    }
+
     #[test]
     fn context_pack_refuses_oversized_source_before_parsing() {
         let dir = package("pack-file-limit", "def f() -> int:\n    return 1\n");
@@ -1216,6 +1310,199 @@ mod tests {
         assert_eq!(tool(&s, "undo", json!({}))["isError"], true);
     }
 
+    /// A module checked after a patch to its sibling sees the patched text, and after an undo the
+    /// restored text.
+    #[test]
+    fn an_applied_patch_reaches_the_modules_that_use_it() {
+        crate::graph::install();
+        let dir = package("patch-sync", "");
+        std::fs::remove_file(dir.join("m.yag")).unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("package.yag"),
+            "package: Package = Package(name=\"@t/p\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\")\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("src/m.yag"), "pub def f() -> int:\n    return 1\n").unwrap();
+        std::fs::write(
+            dir.join("src/n.yag"),
+            "pub def g() -> int:\n    return m.f()\n",
+        )
+        .unwrap();
+        let s = Server::new(&dir, false);
+        let errors = |r: &Value| {
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|d| d["severity"] == "error")
+                .count()
+        };
+        let r = tool(&s, "check", json!({"name": "src.n"}));
+        assert_eq!(errors(&r), 0, "{r}");
+        let body = "pub def f() -> str:\n    return \"one\"\n";
+        let r = tool(&s, "apply_patch", json!({"module": "src.m", "patch": body}));
+        assert_eq!(r["structuredContent"]["written"], true, "{r}");
+        let r = tool(&s, "check", json!({"name": "src.n"}));
+        assert_eq!(errors(&r), 1, "{r}");
+        let r = tool(&s, "undo", json!({}));
+        assert_eq!(r["structuredContent"]["ok"], true, "{r}");
+        let r = tool(&s, "check", json!({"name": "src.n"}));
+        assert_eq!(errors(&r), 0, "{r}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A `package.yag` or `yan.lock` the confined reader refuses is E027 while the refusal holds,
+    /// and the session drops it once the file is fixed rather than keeping it from its first read
+    /// (RFC 0173 D1, R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_fixed_package_file_is_no_longer_e027() {
+        crate::graph::install();
+        let dir = std::env::temp_dir().join(format!("yan-mcp-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/p\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\")\n";
+        let outside = dir.join("outside.yag");
+        std::fs::write(&outside, manifest).unwrap();
+        let yag = root.join("package.yag");
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        std::fs::write(
+            root.join("src/m.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let e027 = |s: &Server| -> Vec<String> {
+            let r = tool(s, "check", json!({"name": "src.m"}));
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{r}"))
+                .iter()
+                .filter(|d| d["code"] == "E027")
+                .map(|d| d["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let s = Server::new(&root, false);
+        let at = |f: &Path| vec![f.display().to_string()];
+        assert_eq!(e027(&s), at(&yag));
+        assert_eq!(e027(&s), at(&yag), "the refusal still holds");
+        // A link whose target is gone is still refused: the package keeps its E027 rather than
+        // dropping out of the graph, so its module is not checked as if it had no package.
+        std::fs::remove_file(&outside).unwrap();
+        assert_eq!(e027(&s), at(&yag), "a dangling link is still refused");
+        assert_eq!(e027(&s), at(&yag), "and stays refused");
+        std::fs::remove_file(&yag).unwrap();
+        std::fs::write(&yag, manifest).unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+        assert_eq!(e027(&s), Vec::<String>::new());
+
+        // A lock that is not UTF-8 is refused too, and goes the same way once it is rewritten.
+        let lock = root.join("yan.lock");
+        std::fs::write(&lock, [0xff, 0xfe]).unwrap();
+        let s = Server::new(&root, false);
+        assert_eq!(e027(&s), at(&lock));
+        assert_eq!(e027(&s), at(&lock), "the refusal still holds");
+        std::fs::write(&lock, "").unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+        assert_eq!(e027(&s), Vec::<String>::new());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A member whose `package.yag` is refused keeps its E027 after the root stops listing it:
+    /// the rebuilt workspace finds it again as a nested package (R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_member_the_root_drops_is_still_e027() {
+        crate::graph::install();
+        let dir = std::env::temp_dir().join(format!("yan-mcp-member-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("sub/src")).unwrap();
+        let fields = "version=\"0.1.0\", yan=\"1.x\", platform=\"cli\"";
+        let top = |members: &str| {
+            format!("package: Package = Package(name=\"@t/top\", {fields}{members})\n")
+        };
+        std::fs::write(root.join("package.yag"), top(", members=[\"sub\"]")).unwrap();
+        let outside = dir.join("outside.yag");
+        std::fs::write(
+            &outside,
+            format!("package: Package = Package(name=\"@t/sub\", {fields})\n"),
+        )
+        .unwrap();
+        let yag = root.join("sub/package.yag");
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        std::fs::write(
+            root.join("sub/src/m.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let e027 = |s: &Server| -> Vec<String> {
+            let r = tool(s, "check", json!({"name": "sub.src.m"}));
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{r}"))
+                .iter()
+                .filter(|d| d["code"] == "E027")
+                .map(|d| d["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let s = Server::new(&root, false);
+        let at = vec![yag.display().to_string()];
+        assert_eq!(e027(&s), at);
+        std::fs::write(root.join("package.yag"), top("")).unwrap();
+        assert_eq!(e027(&s), at, "no longer a member, still refused");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A `package.yag` or `yan.lock` that changes after the session read it cleanly is read
+    /// again, so one that becomes refused is E027 from the next call (21.4, R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_package_file_refused_after_a_clean_read_is_e027() {
+        crate::graph::install();
+        let dir = std::env::temp_dir().join(format!("yan-mcp-edited-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/p\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\")\n";
+        let yag = root.join("package.yag");
+        std::fs::write(&yag, manifest).unwrap();
+        std::fs::write(
+            root.join("src/m.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let e027 = |s: &Server| -> Vec<String> {
+            let r = tool(s, "check", json!({"name": "src.m"}));
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{r}"))
+                .iter()
+                .filter(|d| d["code"] == "E027")
+                .map(|d| d["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let at = |f: &Path| vec![f.display().to_string()];
+        let s = Server::new(&root, false);
+        assert_eq!(e027(&s), Vec::<String>::new());
+        let outside = dir.join("outside.yag");
+        std::fs::write(&outside, manifest).unwrap();
+        std::fs::remove_file(&yag).unwrap();
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        assert_eq!(e027(&s), at(&yag), "a manifest that became a link");
+        std::fs::remove_file(&yag).unwrap();
+        std::fs::write(&yag, manifest).unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+
+        let lock = root.join("yan.lock");
+        std::fs::write(&lock, "").unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+        std::fs::write(&lock, [0xff, 0xfe]).unwrap();
+        assert_eq!(e027(&s), at(&lock), "a lock that is no longer UTF-8");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn module_names_stay_under_the_root() {
         let dir = std::env::temp_dir().join(format!("yan-mcp-root-{}", std::process::id()));
@@ -1256,6 +1543,73 @@ mod tests {
             && props
                 .into_iter()
                 .all(|(k, sub)| v.get(k).is_none_or(|x| valid(sub, x)))
+    }
+
+    #[test]
+    fn the_gate_takes_auto_fixes_before_it_counts_errors() {
+        let head = "pub def pick(xs: list[str]) -> list[str]:\n    \"\"\"The first of xs, twice.\"\"\"\n    ex pick([\"a\"]) == [\"a\", \"a\"]\n";
+        let dir = package("settle", &format!("{head}    ...\n"));
+        let s = Server::new(&dir, true);
+        let body = format!("{head}    first = xs[0]\n    return [first, first]\n");
+        let r = tool(&s, "apply_patch", json!({"module": "m", "patch": body}));
+        let text = r["content"][0]["text"].as_str().unwrap();
+        let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert_eq!(text, "the patch applied with 2 automatic fix(es)", "{r}");
+        assert_eq!(r["structuredContent"]["fixes"], 2);
+        assert!(
+            written.contains("return [first.copy(), first.copy()]"),
+            "{written}"
+        );
+        let r = tool(&s, "check", json!({"name": "m"}));
+        let errors = r["structuredContent"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter();
+        assert!(
+            errors.filter(|d| d["severity"] == "error").count() == 0,
+            "{r}"
+        );
+    }
+
+    #[test]
+    fn the_gate_leaves_a_frozen_test_as_written() {
+        let test = "def test_bump():\n    v = [1]\n    bump(v)\n    assert v == [2]\n";
+        let head = "def bump(var xs: list[int]) -> None:\n    \"\"\"Add one to each.\"\"\"\n";
+        let dir = package("frozen-fix", &format!("{head}    ...\n\n{test}"));
+        let s = Server::new(&dir, true);
+        let body = format!("{head}    for i in range(xs.len()):\n        xs[i] += 1\n");
+        let r = tool(&s, "apply_patch", json!({"module": "m", "patch": body}));
+        assert_eq!(r["content"][0]["text"], "the patch applied", "{r}");
+        let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert!(written.contains("    bump(v)\n"), "{written}");
+    }
+
+    #[test]
+    fn a_fix_in_a_frozen_test_leaves_the_others_taken() {
+        // #3408: the `.copy()` fixes in `pick` are taken though the fix `bump(&v)` in the
+        // frozen test is not.
+        let test = "def test_bump():\n    v = [1]\n    bump(v)\n    assert v == [2]\n";
+        let bump = "def bump(var xs: list[int]) -> None:\n    \"\"\"Add one to each.\"\"\"\n";
+        let pick =
+            "pub def pick(xs: list[str]) -> list[str]:\n    \"\"\"The first of xs, twice.\"\"\"\n";
+        let dir = package(
+            "frozen-and-free",
+            &format!("{bump}    ...\n\n{pick}    ...\n\n{test}"),
+        );
+        let s = Server::new(&dir, true);
+        let body = format!(
+            "{bump}    for i in range(xs.len()):\n        xs[i] += 1\n\n\
+             {pick}    first = xs[0]\n    return [first, first]\n"
+        );
+        let r = tool(&s, "apply_patch", json!({"module": "m", "patch": body}));
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert_eq!(text, "the patch applied with 2 automatic fix(es)", "{r}");
+        let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert!(written.contains("    bump(v)\n"), "{written}");
+        assert!(
+            written.contains("[first.copy(), first.copy()]"),
+            "{written}"
+        );
     }
 
     fn tool(s: &Server, name: &str, args: Value) -> Value {
@@ -1585,5 +1939,39 @@ def test_timeout():
         let text = r["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("E201") && text.contains("Rand"), "{text}");
         assert_eq!(text.matches("E201").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn check_reports_ex_line_errors_as_yan_check_does() {
+        let dir = package(
+            "exline",
+            "def f(n: int) -> int:\n    ex f(1) == \"a\"\n    return n\n\ndef g() -> int:\n    return 1\n",
+        );
+        let s = Server::new(&dir, true);
+        let text = |name: &str| {
+            let r = tool(&s, "check", json!({ "name": name }));
+            r["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        for name in ["m", "m.f"] {
+            let t = text(name);
+            assert!(t.contains("E201") && t.contains(":2:"), "{name}: {t}");
+        }
+        assert!(!text("m.g").contains("E201"));
+        // The module keeps its written text: a second check sees no appended function twice.
+        assert_eq!(text("m").matches("E201").count(), 1);
+    }
+
+    #[test]
+    fn ex_lines_never_verify_the_modules_other_fixes() {
+        // 65 fixable warnings outside `f` pass the item check, which verifies none of them; the
+        // `ex` pass must not verify them either, or it runs past the 64-candidate budget.
+        let mut src = "def f(n: int) -> int:\n    ex f(1) == 1\n    return n\n".to_owned();
+        for k in 0..65 {
+            src += &format!("\ndef g{k}(x: int) -> int:\n    return 1\n");
+        }
+        let s = Server::new(&package("exbudget", &src), true);
+        let r = tool(&s, "check", json!({ "name": "m.f" }));
+        let t = r["content"][0]["text"].as_str().unwrap();
+        assert!(!t.contains("budget") && r["isError"] != true, "{r}");
     }
 }

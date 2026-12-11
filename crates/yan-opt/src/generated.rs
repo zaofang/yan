@@ -15,12 +15,15 @@ impl Names {
     pub(crate) fn new(m: &Module) -> Self {
         let text = yan_core::print(m);
         // Only generated identifiers need matching; over-reserving words in trivia is harmless.
+        // `fresh` only asks about names ending in a digit, so only those are kept (#3262).
+        let mut input = HashSet::new();
+        for w in text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+            if w.ends_with(|c: char| c.is_ascii_digit()) && !input.contains(w) {
+                input.insert(w.to_owned());
+            }
+        }
         Self {
-            input: Arc::new(
-                text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                    .map(str::to_owned)
-                    .collect(),
-            ),
+            input: Arc::new(input),
             assigned: HashSet::new(),
         }
     }

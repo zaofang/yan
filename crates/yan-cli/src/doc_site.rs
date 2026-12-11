@@ -111,16 +111,7 @@ pub fn guides(dir: &Path) -> Result<Vec<Guide>, String> {
     Ok(pages)
 }
 
-/// The front matter of a guide page (R316): the lines between a first line `---` and the next
-/// `---` line, and the page after it.
-pub fn front_matter(page: &str) -> Option<(&str, &str)> {
-    let rest = page.strip_prefix("---\n")?;
-    let end = rest
-        .find("\n---\n")
-        .map(|e| (e, e + 5))
-        .or_else(|| rest.strip_suffix("\n---").map(|r| (r.len(), rest.len())))?;
-    Some((&rest[..end.0], &rest[end.1..]))
-}
+pub use yan_ide::examples::front_matter;
 
 /// The text of the first level-1 heading.
 fn title(text: &str) -> Option<String> {

@@ -109,6 +109,8 @@ fn seeds(root: &Path, test_hash: &str, remaining: &mut u64) -> Result<Vec<Vec<u6
     let mut files =
         yan_rt::beneath::list_regular_dir(root, dir.strip_prefix(root).expect("corpus under root"))
             .map_err(|e| format!("{}: {e}", dir.display()))?;
+    // Only published inputs: a staging file left by an interrupted save is not one.
+    files.retain(|f| f.len() == 16 && f.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit));
     files.sort();
     for f in files {
         seeds.extend(read_examples(root, &dir.join(f), remaining)?);
@@ -274,6 +276,20 @@ mod tests {
 
     use super::{DEFAULT_CASES, Opts, parse_duration};
     use crate::test::{Verdict, run_fuzz, run_sim};
+
+    /// A staging file that an interrupted save left in the corpus is not replayed.
+    #[cfg(unix)]
+    #[test]
+    fn seeds_skip_a_left_staging_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = super::corpus_dir(tmp.path(), "blake3:00ff");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("0123456789abcdef"), "1 2\n").unwrap();
+        std::fs::write(dir.join(".yan-0123456789abcdef.tmp"), "3 4\n").unwrap();
+        let mut remaining = 100;
+        let seeds = super::seeds(tmp.path(), "blake3:00ff", &mut remaining).unwrap();
+        assert_eq!(seeds, [vec![1, 2]]);
+    }
 
     /// Fails only when `a` lands in ten values and `b` in five out of the whole `int` range.
     const RARE: &str = "def test_rare(a: int, b: int, c: int):\n    \

@@ -108,11 +108,13 @@ impl Lower<'_, '_, '_> {
                     });
                 }
                 let mut borrowed = self.assigned_by(target, value, ty.as_ref());
-                let parts = self.unpacked(target, value);
+                let mut parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
+                self.after_call(&mut borrowed, value, ty.as_ref());
+                self.after_call_unpacked(&mut parts, target, value);
                 // `assign` resolved the annotation: the new binding lends at its own type.
                 if ty.is_some()
                     && let Some(t) = self.ty_of_local(target)
@@ -154,7 +156,7 @@ impl Lower<'_, '_, '_> {
                     span: *target_span,
                     paren: false,
                 };
-                let borrowed = self.borrowed_by(value, ty.as_ref());
+                let mut borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 if !target
                     .strip_prefix('_')
@@ -170,6 +172,7 @@ impl Lower<'_, '_, '_> {
                     self.mutable.remove(target);
                 }
                 self.assign(&t, ty.as_ref(), value, at)?;
+                self.after_call(&mut borrowed, value, ty.as_ref());
                 self.note_borrow(target, borrowed);
             }
             K::AugAssign { target, op, value } => {
@@ -199,12 +202,15 @@ impl Lower<'_, '_, '_> {
                 let a = match e {
                     None => Atom::Lit(Literal::Unit, at),
                     Some(e) => {
+                        let seen = self.cx.diags.len();
                         self.view_escape(e);
-                        let e = &self.become_in_ctor(e, true);
-                        let (a, t) = self.atom(e, Some(&want))?;
-                        self.expect(&t, &want, e.span);
-                        self.guard_escape(&t, e.span);
-                        self.implicit_copy(&a, &t, e.span);
+                        let checked = self.cx.diags.len() > seen;
+                        let lowered = &self.become_in_ctor(e, true);
+                        let (a, t) = self.atom(lowered, Some(&want))?;
+                        self.expect(&t, &want, lowered.span);
+                        self.guard_escape(&t, lowered.span);
+                        self.implicit_copy(&a, &t, lowered.span);
+                        self.escape_after_call(lowered, checked);
                         a
                     }
                 };
@@ -224,10 +230,16 @@ impl Lower<'_, '_, '_> {
                 self.emit(StmtKind::Fail(a), at);
             }
             K::Become(e) => {
+                // A `become` returns its callee's result, so it is checked as that value
+                // returned (#3343).
+                let seen = self.cx.diags.len();
+                self.view_escape(e);
+                let checked = self.cx.diags.len() > seen;
                 self.in_become = true;
                 let r = self.rhs(e, None);
                 self.in_become = false;
                 let (rhs, _) = r?;
+                self.escape_after_call(e, checked);
                 let Rhs::Call(c) = rhs else {
                     return unsupported(yan_diag::message("E017.become_constructor", &[]));
                 };
@@ -254,13 +266,21 @@ impl Lower<'_, '_, '_> {
                         .loops
                         .iter()
                         .rev()
-                        .find(|(_, name)| name.as_ref() == Some(n))
-                        .map(|(l, _)| l.clone()),
-                    _ => self.loops.last().map(|(l, _)| l.clone()),
+                        .find(|(_, name, _)| name.as_ref() == Some(n))
+                        .map(|(l, _, d)| (l.clone(), *d)),
+                    _ => self.loops.last().map(|(l, _, d)| (l.clone(), *d)),
                 };
-                let Some(label) = label else {
+                let Some((label, depth)) = label else {
                     return unsupported(yan_diag::message("E017.break_outside_loop", &[]));
                 };
+                let now = self.loans_at(depth);
+                super::borrows::join_loans(self.jumped.entry(label.clone()).or_default(), &now);
+                if matches!(s.kind, K::Continue | K::ContinueTo(_)) {
+                    super::borrows::join_loans(
+                        self.continued.entry(label.clone()).or_default(),
+                        &now,
+                    );
+                }
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
                 } else {
@@ -281,7 +301,9 @@ impl Lower<'_, '_, '_> {
                 ..
             } => {
                 let label = self.label();
-                self.loops.push((label.clone(), name.clone()));
+                self.loops
+                    .push((label.clone(), name.clone(), self.scopes.len()));
+                let before = self.loop_entry(at);
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;
                     let stop = y::Block {
@@ -304,9 +326,12 @@ impl Lower<'_, '_, '_> {
                     for (x, inner) in l.narrowings(cond, true) {
                         l.narrow_to(&x, inner, cond.span);
                     }
-                    l.stmts(body)
+                    l.stmts(body)?;
+                    l.body_ends = super::reaches_end(body, &l.stage);
+                    Ok(())
                 });
                 self.loops.pop();
+                self.loop_exit(&label, &before);
                 let body = b?;
                 self.emit(
                     StmtKind::Loop {
@@ -324,7 +349,11 @@ impl Lower<'_, '_, '_> {
                 iter,
                 body,
                 ..
-            } => self.for_(label.as_deref(), target, iter, at, |l| l.stmts(body))?,
+            } => self.for_(label.as_deref(), target, iter, at, |l| {
+                l.stmts(body)?;
+                l.body_ends = super::reaches_end(body, &l.stage);
+                Ok(())
+            })?,
             K::Match { scrutinee, cases } => self.match_(scrutinee, cases, at)?,
             K::Par {
                 concurrent,
@@ -743,12 +772,17 @@ impl Lower<'_, '_, '_> {
         let c = self.cond(cond)?;
         let yes = self.narrowings(cond, true);
         let no = self.narrowings(cond, false);
+        // Each arm starts from the loans before the `if`; after it a binding borrows what it
+        // borrows on any arm that reaches the join (#3361).
+        let before = self.borrows.clone();
         let then = self.block_with(|l| {
             for (x, inner) in yes.clone() {
                 l.narrow_to(&x, inner, cond.span);
             }
             l.stmts(&body.stmts)
         })?;
+        let after_then = mem::replace(&mut self.borrows, before);
+        let then_loans = reaches_end(&body.stmts, &self.stage).then_some(after_then);
         let narrow_else = |l: &mut Self| {
             for (x, inner) in no.clone() {
                 l.narrow_to(&x, inner, cond.span);
@@ -767,11 +801,19 @@ impl Lower<'_, '_, '_> {
                         narrow_else(l);
                         l.stmts(&e.stmts)
                     })?;
-                    (Some(b), ends(&e.stmts))
+                    (Some(b), !reaches_end(&e.stmts, &self.stage))
                 }
                 None => (None, false),
             }
         };
+        if els_exits {
+            self.borrows.clear();
+        }
+        match then_loans {
+            Some(t) if els_exits => self.borrows = t,
+            Some(t) => super::borrows::join_loans(&mut self.borrows, &t),
+            None => {}
+        }
         self.emit(StmtKind::If { cond: c, then, els }, at);
         // A branch that exits narrows the rest of the block by the other branch's test.
         if ends(&body.stmts) && arms.len() == 1 {

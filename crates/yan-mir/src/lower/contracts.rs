@@ -49,9 +49,9 @@ impl Fn<'_, '_> {
         }
         for (n, v) in olds {
             if matches!(v.shape, Shape::Fn(..)) && self.is_let_param(&v) {
-                // A closure has no copy (`clone_body`). A `let` parameter keeps its entry value
-                // and outlives every postcondition, so its snapshot reads the parameter's slots
-                // and owns nothing.
+                // A `let` parameter keeps its entry value and outlives every postcondition, so
+                // its snapshot reads the parameter's slots and owns nothing; any other closure
+                // is snapshotted by a copy (`copy_closure`).
                 self.ensures.olds.push((n, v, false));
                 continue;
             }
@@ -155,9 +155,24 @@ mod tests {
         lower("let").expect("the snapshot of a `let` closure parameter lowers");
     }
 
+    /// Any other closure parameter is snapshotted by a copy of its environment (RFC 0173 D4).
     #[test]
-    fn a_sink_closure_parameter_snapshot_is_still_refused() {
-        let err = lower("sink").expect_err("a closure has no copy");
-        assert!(err.contains("a copy of a closure"), "{err}");
+    fn a_sink_closure_parameter_snapshot_is_a_copy() {
+        let p = lower("sink").expect("the snapshot of a `sink` closure parameter lowers");
+        let copies = p
+            .funcs
+            .iter()
+            .flat_map(|f| &f.blocks)
+            .flat_map(|b| &b.insts)
+            .any(|i| {
+                matches!(
+                    i,
+                    crate::Inst::Rt {
+                        f: crate::RtFn::ClosureCopy,
+                        ..
+                    }
+                )
+            });
+        assert!(copies, "the snapshot copies the closure's environment");
     }
 }

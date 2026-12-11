@@ -44,12 +44,14 @@ enum Reason {
     Crashed(String),
 }
 
-/// A queued message: its thunk, closure code, captures block and arguments block.
-pub type Message = [u64; 4];
+/// A queued message: its thunk, closure code, captures block, arguments block and drop thunk.
+/// Compiled code runs the thunk (tail convention, never called from here); yan-rt calls the drop
+/// thunk, a C-ABI entry or 0, to drop the arguments of a message it disposes of (#3298).
+pub type Message = [u64; 5];
 
 /// What an actor leaves to be disposed of: a dropped message, or a start closure's captures.
 pub enum Disposal {
-    /// The message's thunk, called with a null code, then its captures and arguments blocks.
+    /// The message's drop thunk on its arguments, then its captures and arguments blocks.
     Message(Message),
     Env(u64),
 }
@@ -89,10 +91,12 @@ fn dispose(d: Disposal) {
         }
         Some(Disposal::Message(m)) => {
             // SAFETY: a message's captures and arguments blocks, from `yan_rt_alloc`, owned by
-            // the mailbox; its thunk, called with a null code, drops the arguments it holds.
+            // the mailbox; a nonzero drop thunk is a C-ABI entry that drops the arguments.
             unsafe {
-                let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(m[0] as usize);
-                drop(0, m[2], m[3]);
+                if m[4] != 0 {
+                    let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(m[4] as usize);
+                    drop(0, 0, m[3]);
+                }
                 crate::abi::yan_rt_free_env(m[2] as *mut u64);
                 crate::abi::yan_rt_free_env(m[3] as *mut u64);
             }
@@ -296,7 +300,7 @@ fn queued(st: &mut State, id: usize) -> bool {
     if a.running || a.state.is_none() {
         return false;
     }
-    let Some([thunk, code, env, args]) = a.mail.pop_front() else {
+    let Some([thunk, code, env, args, _]) = a.mail.pop_front() else {
         return false;
     };
     a.running = true;
@@ -691,7 +695,8 @@ pub fn put(id: u64, state: &[u64]) {
     sched::progressed();
 }
 
-/// Enqueue on actor `id` the message `thunk(code, env, args)` (R813): 0, 1 when parked on a full
+/// Enqueue on actor `id` the message `thunk(code, env, args)` (R813), whose arguments `drop` (a
+/// C-ABI drop thunk, or 0) drops if the message is disposed of: 0, 1 when parked on a full
 /// mailbox, [`WORK`] to run the actor's oldest message first, or why it is undelivered:
 /// [`UNREACHABLE`], [`STOPPED`], [`FULL`], [`CANCELLED`] or [`TIMEOUT`], leaving the message to
 /// the caller (R976). A full mailbox does what the actor's policy says (R974).
@@ -702,10 +707,11 @@ pub extern "C" fn yan_rt_actor_send(
     code: u64,
     env: u64,
     args: u64,
+    drop: u64,
     in_task: u64,
 ) -> u64 {
     let id = id as usize;
-    let m = [thunk, code, env, args];
+    let m = [thunk, code, env, args, drop];
     let me = sched::path();
     let r = with(|st| {
         if let Some(s) = st.faults.lost_send(&me) {

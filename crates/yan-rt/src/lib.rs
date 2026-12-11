@@ -92,6 +92,8 @@ pub mod signal;
 pub mod slice;
 pub mod sort;
 #[allow(unsafe_code)]
+pub mod strindex;
+#[allow(unsafe_code)]
 pub mod strview;
 pub mod text;
 pub mod time;
@@ -103,3 +105,5 @@ pub mod wide;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;
+#[allow(unsafe_code)]
+pub mod words;

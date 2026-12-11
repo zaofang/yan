@@ -93,14 +93,41 @@ fn names_any<'a>(t: &Type, mut ps: impl Iterator<Item = &'a TParam>) -> bool {
     ps.any(|p| subst::names(t, &p.name))
 }
 
+/// What a substitution puts in for a name, by the name's text.
+pub(crate) trait Bindings {
+    fn bound(&self, name: &str) -> Option<&TArg>;
+}
+
+impl Bindings for HashMap<&str, &TArg> {
+    fn bound(&self, name: &str) -> Option<&TArg> {
+        self.get(name).copied()
+    }
+}
+
+impl Bindings for subst::Env {
+    fn bound(&self, name: &str) -> Option<&TArg> {
+        self.get(name)
+    }
+}
+
+/// Whether `t` with the types of `env` put in fits the instantiation bound (R772): at most
+/// `DEPTH` levels and `SIZE` nodes. Measured without constructing it.
+pub(crate) fn fits_bound(t: &Type, env: &impl Bindings) -> bool {
+    fits(t, Some(env), 0, &mut Work::new(SIZE))
+}
+
 /// Count a substituted type without constructing it. Replacement arguments are already
 /// in the caller's scope, so the callee's substitution does not recurse into them.
-fn fits(t: &Type, env: Option<&HashMap<&str, &TArg>>, depth: usize, nodes: &mut Work) -> bool {
+fn fits<E: Bindings>(t: &Type, env: Option<&E>, depth: usize, nodes: &mut Work) -> bool {
     if let (Some(env), Type::Named(n)) = (env, t)
-        && let ([name], []) = (n.path.as_slice(), n.args.as_slice())
-        && let Some(TArg::Type(t)) = env.get(name.as_str())
+        && n.args.is_empty()
+        && let Some(TArg::Type(t)) = match n.path.as_slice() {
+            [name] => env.bound(name),
+            // An associated type, such as `Self.A` (R1216).
+            path => env.bound(&path.join(".")),
+        }
     {
-        return fits(t, None, depth, nodes);
+        return fits::<E>(t, None, depth, nodes);
     }
     if depth > DEPTH || !nodes.charge(1) {
         return false;
@@ -178,7 +205,7 @@ fn at(g: &Globals, c: &GenericCall, t: &Type) -> Option<At> {
             None => {}
         }
     }
-    if !fits(t, Some(&env), 0, &mut Work::new(SIZE)) {
+    if !fits_bound(t, &env) {
         return Some(At::Deep);
     }
     let env = env
@@ -602,8 +629,8 @@ mod tests {
             ret: Box::new(param("Unit")),
             fail: Some(Box::new(Type::Tuple(vec![param("E"); SIZE]))),
         });
-        assert!(!fits(&f, None, 0, &mut Work::new(SIZE)));
-        assert!(fits(&f, None, 0, &mut Work::new(SIZE + 3)));
+        assert!(!fits::<subst::Env>(&f, None, 0, &mut Work::new(SIZE)));
+        assert!(fits::<subst::Env>(&f, None, 0, &mut Work::new(SIZE + 3)));
     }
 
     fn codes(body: &str, code: &str) -> Vec<u32> {

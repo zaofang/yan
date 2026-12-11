@@ -5,6 +5,7 @@
 //! MIR, the interpreter and native see one module. Variant names stay bare: they are wire tags.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use yan_diag::Span;
 use yan_hir as j;
@@ -370,6 +371,13 @@ fn ty_name(t: &j::Type) -> String {
     }
 }
 
+/// A module's own value names and type names, shared by every item copied from it.
+type OwnNames = (
+    Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
+);
+
 struct Linker<'a> {
     env: &'a PackageEnv<'a>,
     /// The module paths a name may start with, as written, to the module they stand for.
@@ -386,8 +394,14 @@ struct Linker<'a> {
     impls_done: HashSet<(String, usize)>,
     /// The module whose item is being rewritten; its bare names are its own.
     at: Option<String>,
-    own: HashSet<String>,
-    own_types: HashSet<String>,
+    own: Rc<HashSet<String>>,
+    own_types: Rc<HashSet<String>>,
+    /// The free subscripts (R1006) of the module an item is copied from: a use `x.at(k)` names
+    /// no item, so the copy is told which `at` is its module's.
+    own_subs: Rc<HashSet<String>>,
+    /// The own value names, type names and free subscripts of each loaded module, computed
+    /// once per module.
+    owns: HashMap<String, OwnNames>,
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
     own_reexports: Vec<j::Reexport>,
@@ -409,13 +423,22 @@ struct Linker<'a> {
 impl<'a> Linker<'a> {
     fn new(env: &'a PackageEnv<'a>) -> Self {
         Linker {
-            env,
             names: env.modules.iter().map(|m| (m.clone(), m.clone())).collect(),
             heads: env
                 .modules
                 .iter()
                 .filter_map(|m| m.split('.').next().map(str::to_owned))
                 .collect(),
+            ..Linker::bare(env)
+        }
+    }
+
+    /// A linker that resolves no module path: the probe that collects a function's locals.
+    fn bare(env: &'a PackageEnv<'a>) -> Self {
+        Linker {
+            env,
+            names: HashMap::new(),
+            heads: HashSet::new(),
             mods: HashMap::new(),
             used: Default::default(),
             queue: Vec::new(),
@@ -423,8 +446,10 @@ impl<'a> Linker<'a> {
             pulled_from: Default::default(),
             impls_done: HashSet::new(),
             at: None,
-            own: HashSet::new(),
-            own_types: HashSet::new(),
+            own: Rc::default(),
+            own_types: Rc::default(),
+            own_subs: Rc::default(),
+            owns: HashMap::new(),
             own_items: Vec::new(),
             own_reexports: Vec::new(),
             reflected: Vec::new(),
@@ -460,6 +485,29 @@ impl<'a> Linker<'a> {
             self.mods.insert(name.to_owned(), m);
         }
         self.mods[name].as_ref()
+    }
+
+    /// The own value and type names of `module`, a module an item is copied from. Computed once
+    /// per module, not once per copied item, so linking is linear in what it copies.
+    fn own_names_of(&mut self, module: &str) -> OwnNames {
+        if let Some(o) = self.owns.get(module) {
+            return o.clone();
+        }
+        let m = self
+            .module(module)
+            .expect("a module an item is copied from is loaded");
+        let (own, own_types) = modinfo::own_names(&m.items);
+        let subs = m
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                j::ItemKind::Sub(f) => Some(f.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let o = (Rc::new(own), Rc::new(own_types), Rc::new(subs));
+        self.owns.insert(module.to_owned(), o.clone());
+        o
     }
 
     fn fail(&mut self, what: String) {
@@ -728,6 +776,7 @@ impl<'a> Linker<'a> {
                 matches!(
                     &it.kind,
                     j::ItemKind::Func(_)
+                        | j::ItemKind::Sub(_)
                         | j::ItemKind::Record(_)
                         | j::ItemKind::Type(_)
                         | j::ItemKind::Const { .. }
@@ -773,7 +822,7 @@ impl<'a> Linker<'a> {
         self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
-            j::ItemKind::Func(f) => {
+            j::ItemKind::Func(f) | j::ItemKind::Sub(f) => {
                 f.name = q;
                 if let Some(b) = &mut f.body {
                     b.contracts.retain(|c| !matches!(c, j::Contract::Ex { .. }));
@@ -807,13 +856,11 @@ impl<'a> Linker<'a> {
     /// Rewrite `it`, an item of `module`, to the names it has in the linked module.
     fn rewrite_in(&mut self, module: &str, it: &mut j::Item) {
         self.pulled_from.insert(module.to_owned());
-        let m = self
-            .module(module)
-            .expect("a module an item is copied from is loaded");
-        let (own, own_types) = modinfo::own_names(&m.items);
+        let (own, own_types, own_subs) = self.own_names_of(module);
         self.at = Some(module.to_owned());
         self.own = own;
         self.own_types = own_types;
+        self.own_subs = own_subs;
         self.shift = true;
         let outer = self.enter(module);
         self.items(std::slice::from_mut(it));
@@ -876,10 +923,7 @@ impl<'a> Linker<'a> {
         match path {
             [] => None,
             [n] => {
-                let m = self
-                    .module(module)
-                    .expect("a module an item is copied from is loaded");
-                let (own, own_types) = modinfo::own_names(&m.items);
+                let (own, own_types, _) = self.own_names_of(module);
                 (own.contains(n) || own_types.contains(n)).then(|| format!("{module}.{n}"))
             }
             _ => {
@@ -1207,9 +1251,7 @@ impl<'a> Linker<'a> {
         self.tps(&mut f.tparams);
         // A name bound anywhere in the function is a local throughout: bare names are resolved
         // flow-insensitively, so a local that shares a module item's name wins.
-        let mut probe = Linker::new(self.env);
-        probe.names.clear();
-        probe.heads.clear();
+        let mut probe = Linker::bare(self.env);
         probe.collect(&mut f.clone());
         self.locals = probe.locals;
         for p in &mut f.params {
@@ -1515,6 +1557,24 @@ impl<'a> Linker<'a> {
         }
     }
 
+    /// `x.at(...)` in a copy, where `at` is a free subscript of the copy's module: the copied
+    /// subscript, by its copied name.
+    fn own_sub(&mut self, f: &mut j::Expr) {
+        let Some(m) = self.at.clone() else {
+            return;
+        };
+        if Self::spelled(f).is_some_and(|p| self.split(&p).is_some()) {
+            return;
+        }
+        if let j::ExprKind::Attr(_, n, _) = &mut f.kind
+            && self.own_subs.contains(n.as_str())
+        {
+            let sub = std::mem::take(n);
+            self.need(&m, &sub);
+            *n = format!("{m}.{sub}");
+        }
+    }
+
     fn ty(&mut self, t: &mut j::Type) {
         match t {
             j::Type::Named { path, args } => {
@@ -1667,6 +1727,7 @@ impl<'a> Linker<'a> {
                 self.expr(inner);
             }
             K::Call(f, args) => {
+                self.own_sub(f);
                 self.expr(f);
                 args.iter_mut().for_each(|a| self.arg(a));
             }

@@ -88,6 +88,8 @@ mod std_parity;
 mod std_selftest;
 mod stdin;
 mod strview;
+mod sym;
+pub(crate) use sym::Sym;
 mod supervise;
 mod sync;
 mod time;
@@ -164,8 +166,8 @@ pub(crate) enum Value {
     BigInt(BigInt),
     /// A record or a sum variant.
     Data {
-        name: Name,
-        fields: Vec<(Name, Value)>,
+        name: Sym,
+        fields: Vec<(Sym, Value)>,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -1659,8 +1661,8 @@ pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Op
 
 pub(crate) fn data(name: &str, field: &str, v: Value) -> Value {
     Value::Data {
-        name: name.to_owned(),
-        fields: vec![(field.to_owned(), v)],
+        name: name.into(),
+        fields: vec![(field.into(), v)],
     }
 }
 
@@ -1784,6 +1786,14 @@ mod selftest {
             Err(Stop::Limit(w)) => panic!("limit: {w}"),
         };
         (status, String::from_utf8(out).unwrap())
+    }
+
+    /// A `let` whose whole pattern is a unit variant's name binds a local, as the checker and
+    /// native code read it (#3239); the variant is the name's meaning again after the block.
+    #[test]
+    fn a_let_named_like_a_unit_variant_binds_a_local() {
+        let src = "\nsum S { A, B }\n\nfn tag(let s: S) -> i64 {\n    match s {\n        A => { ret 1 }\n        B => { ret 2 }\n    }\n}\n\nfn main() -> Unit {\n    let s: S = B\n    let before: i64 = tag(let A)\n    assert eq_i64(let before, let 1)\n    if true {\n        let A: S = s\n        let x: i64 = tag(let A)\n        assert eq_i64(let x, let 2)\n    }\n    let after: i64 = tag(let A)\n    assert eq_i64(let after, let 1)\n    ret ()\n}\n";
+        assert_eq!(run_src(src), (0, String::new()));
     }
 
     /// `f32` is binary32 (#2892 item 2): a literal at a typed `let` rounds once from its decimal

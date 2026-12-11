@@ -36,6 +36,10 @@ mod unix {
     }
 
     fn open_at(dir: &OwnedFd, name: &CStr, flags: i32) -> io::Result<OwnedFd> {
+        open_at_mode(dir, name, flags, 0o666)
+    }
+
+    fn open_at_mode(dir: &OwnedFd, name: &CStr, flags: i32, mode: u32) -> io::Result<OwnedFd> {
         // SAFETY: `dir` is open and `name` is NUL-terminated. The mode (used only with
         // O_CREAT) is passed as a promoted integer and is subject to the process umask.
         let fd = unsafe {
@@ -43,7 +47,7 @@ mod unix {
                 dir.as_raw_fd(),
                 name.as_ptr(),
                 flags | libc::O_CLOEXEC,
-                0o666_i32,
+                mode as libc::c_uint,
             )
         };
         if fd < 0 {
@@ -209,17 +213,33 @@ mod unix {
     }
 
     pub fn read_artifact(root: &Path, path: &Path) -> io::Result<Vec<u8>> {
+        read_artifact_within(root, path, u64::MAX)
+    }
+
+    pub fn read_artifact_within(root: &Path, path: &Path, limit: u64) -> io::Result<Vec<u8>> {
         use std::io::Read;
 
+        let too_large = || {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("file exceeds {limit} bytes"),
+            )
+        };
         let (parent, name) = artifact_parent(root, path, false)?;
-        let mut file = File::from(open_at(
+        let file = File::from(open_at(
             &parent,
             &name,
             libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
         )?);
         check_artifact(&file)?;
+        if file.metadata()?.len() > limit {
+            return Err(too_large());
+        }
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
+        file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit {
+            return Err(too_large());
+        }
         Ok(bytes)
     }
 
@@ -291,7 +311,97 @@ mod unix {
         if unsafe { libc::unlinkat(parent.as_raw_fd(), temp.as_ptr(), 0) } != 0 {
             return result.and(Err(io::Error::last_os_error()));
         }
-        result
+        result.and_then(|()| sync_dir(&parent))
+    }
+
+    /// Persist the held directory's entries, so a name published in it survives a crash.
+    fn sync_dir(dir: &OwnedFd) -> io::Result<()> {
+        // SAFETY: `dir` is an open descriptor that this function does not close.
+        if unsafe { libc::fsync(dir.as_raw_fd()) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
+    /// Replace the artifact at `path` with what `write` writes. The bytes go to a staging entry in
+    /// the same held directory and take the name only once complete and synced, so an interrupted
+    /// write never leaves a partial file under the name. What is at `path` already must be a
+    /// regular file without other links that this process may write, as [`open_artifact`]
+    /// requires; the replacement keeps its permission bits.
+    pub fn replace_artifact(
+        root: &Path,
+        path: &Path,
+        write: impl FnOnce(&mut File) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let (parent, name) = artifact_parent(root, path, true)?;
+        // The previous file is opened for writing, as an in-place write would, so a file this
+        // process may not write is refused rather than renamed over.
+        let existing = match open_at(
+            &parent,
+            &name,
+            libc::O_WRONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+        ) {
+            Ok(fd) => Some(File::from(fd).metadata()?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) if e.raw_os_error() == Some(libc::ELOOP) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "expected a regular artifact file without other links",
+                ));
+            }
+            Err(e) => return Err(e),
+        };
+        if existing
+            .as_ref()
+            .is_some_and(|m| !m.file_type().is_file() || m.nlink() != 1)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a regular artifact file without other links",
+            ));
+        }
+        let nonce = getrandom::u64().map_err(io::Error::other)?;
+        let temp = CString::new(format!(".yan-{nonce:016x}.tmp")).unwrap();
+        // A replacement keeps the previous file's permission bits, and its staging copy is
+        // private until they are set.
+        let mode = if existing.is_some() { 0o600 } else { 0o666 };
+        let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW;
+        let mut file = File::from(open_at_mode(&parent, &temp, flags, mode)?);
+        // The bits are set after the write, because a write by an unprivileged process clears
+        // set-user-ID and set-group-ID.
+        let result = write(&mut file)
+            .and_then(|()| match &existing {
+                Some(m) => {
+                    use std::os::unix::fs::PermissionsExt;
+                    file.set_permissions(std::fs::Permissions::from_mode(m.mode() & 0o7777))
+                }
+                None => Ok(()),
+            })
+            .and_then(|()| file.sync_all())
+            .and_then(|()| {
+                // SAFETY: both names are NUL-terminated and parent stays open. The rename
+                // replaces the directory entry itself and follows no link.
+                if unsafe {
+                    libc::renameat(
+                        parent.as_raw_fd(),
+                        temp.as_ptr(),
+                        parent.as_raw_fd(),
+                        name.as_ptr(),
+                    )
+                } == 0
+                {
+                    Ok(())
+                } else {
+                    Err(io::Error::last_os_error())
+                }
+            });
+        if result.is_err() {
+            // SAFETY: unlink only the staging entry in the held directory.
+            unsafe { libc::unlinkat(parent.as_raw_fd(), temp.as_ptr(), 0) };
+            return result;
+        }
+        sync_dir(&parent)
     }
 
     pub fn create_file(root: &Path, path: &Path, create_parents: bool) -> io::Result<File> {
@@ -524,9 +634,21 @@ pub use unix::list_artifacts;
 /// Reads a regular package artifact without following symlinks.
 #[cfg(unix)]
 pub use unix::read_artifact;
+/// [`read_artifact`], refusing a file of more than `limit` bytes before reading past it.
+#[cfg(unix)]
+pub use unix::read_artifact_within;
 
 #[cfg(unix)]
-pub use unix::{create_file, open_output, publish_new};
+pub use unix::{create_file, open_output, publish_new, replace_artifact};
+
+#[cfg(not(unix))]
+pub fn replace_artifact(
+    _: &Path,
+    _: &Path,
+    _: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
 
 #[cfg(not(unix))]
 pub fn publish_new(
@@ -547,6 +669,11 @@ pub fn list_artifacts(
 
 #[cfg(not(unix))]
 pub fn read_artifact(_: &Path, _: &Path) -> std::io::Result<Vec<u8>> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(unix))]
+pub fn read_artifact_within(_: &Path, _: &Path, _: u64) -> std::io::Result<Vec<u8>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
@@ -625,6 +752,90 @@ pub fn remove_artifact(_: &std::path::Path, _: &std::path::Path) -> std::io::Res
 mod tests {
     use super::{list_confined, read_confined};
     use std::os::unix::fs::symlink;
+
+    /// A write that fails partway leaves the old artifact whole and no staging file behind; a
+    /// link or a hard-linked file under the name is refused and left as it was.
+    #[test]
+    fn replacing_an_artifact_is_all_or_nothing_and_refuses_links() {
+        use std::io::Write;
+        let base = std::env::temp_dir().join(format!("yan-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("pkg");
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        let rel = std::path::Path::new("out/a.zip");
+        super::replace_artifact(&root, rel, |f| f.write_all(b"old")).unwrap();
+        let failed = super::replace_artifact(&root, rel, |f| {
+            f.write_all(b"partial")?;
+            Err(std::io::Error::other("interrupted"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read(root.join(rel)).unwrap(), b"old");
+        let names: Vec<_> = std::fs::read_dir(root.join("out"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["a.zip"]);
+        super::replace_artifact(&root, rel, |f| f.write_all(b"new")).unwrap();
+        assert_eq!(std::fs::read(root.join(rel)).unwrap(), b"new");
+
+        let outside = base.join("outside");
+        std::fs::write(&outside, "O").unwrap();
+        symlink(&outside, root.join("out/link")).unwrap();
+        std::fs::hard_link(&outside, root.join("out/hard")).unwrap();
+        for name in ["out/link", "out/hard"] {
+            let r =
+                super::replace_artifact(&root, std::path::Path::new(name), |f| f.write_all(b"X"));
+            assert!(r.is_err(), "{name}");
+        }
+        assert_eq!(std::fs::read(&outside).unwrap(), b"O");
+        assert!(root.join("out/link").is_symlink());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// A replacement keeps the replaced file's permission bits, and a new artifact takes the
+    /// usual ones; a file this process may not write is refused, not renamed over.
+    #[test]
+    fn replacing_an_artifact_keeps_its_permissions() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("yan-replace-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mode = |name: &str| {
+            std::fs::metadata(base.join(name))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777
+        };
+        let rel = std::path::Path::new("private");
+        super::replace_artifact(&base, rel, |f| f.write_all(b"old")).unwrap();
+        let fresh = mode("private");
+        assert_eq!(fresh & 0o600, 0o600);
+        std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o600)).unwrap();
+        super::replace_artifact(&base, rel, |f| f.write_all(b"new")).unwrap();
+        assert_eq!(std::fs::read(base.join(rel)).unwrap(), b"new");
+        assert_eq!(mode("private"), 0o600);
+        std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o640)).unwrap();
+        super::replace_artifact(&base, rel, |f| f.write_all(b"newer")).unwrap();
+        assert_eq!(mode("private"), 0o640);
+        std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o4750)).unwrap();
+        super::replace_artifact(&base, rel, |f| f.write_all(b"newer")).unwrap();
+        assert_eq!(mode("private"), 0o4750);
+
+        // Root may write any file, so the refusal shows only where an open for writing fails.
+        std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o444)).unwrap();
+        if std::fs::OpenOptions::new()
+            .write(true)
+            .open(base.join(rel))
+            .is_err()
+        {
+            let r = super::replace_artifact(&base, rel, |f| f.write_all(b"X"));
+            assert!(r.is_err());
+            assert_eq!(std::fs::read(base.join(rel)).unwrap(), b"newer");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn refuses_symlinks_out_of_the_grant() {

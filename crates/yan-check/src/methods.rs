@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{Cx, Edge, base, type_text, value_text};
 use yan_core::ast::{Arg, Atom, Call, FnDef, Impl, Item, ItemKind, Kind, Param, TArg, TParam};
-use yan_core::ast::{Trait, Type};
+use yan_core::ast::{Name, Trait, Type};
 use yan_core::subst;
 
 /// The module's method bodies by key, and which bodies a method name can reach.
@@ -405,32 +405,49 @@ impl<'m> Methods<'m> {
     /// What `Self` stands for in impl body `key` (R1216): the for-type, and the impl's
     /// associated types for `Self.A`, over the impl's type parameters. Empty for any other body.
     pub(crate) fn self_env(&self, key: &str) -> subst::Env {
-        let Some(i) = self.impl_of(key) else {
-            return subst::Env::new();
-        };
-        let mut env = subst::Env::new();
-        env.insert("Self".to_owned(), TArg::Type(i.for_ty.clone()));
-        // An associated type may name another, declared before or after it: each is resolved
-        // after the ones it names, so `type A = Self.B` with `type B = i64` gives `i64` in either
-        // order. A cycle is left unresolved where it closes.
-        let decl: HashMap<String, &Type> = (i.assoc.iter())
-            .map(|(a, t)| (format!("Self.{a}"), t))
-            .collect();
-        let mut active = Vec::new();
-        for (a, _) in &i.assoc {
-            resolve_assoc(&format!("Self.{a}"), &decl, &mut env, &mut active);
+        match self.impl_of(key) {
+            Some(i) => assoc_env(i).0,
+            None => subst::Env::new(),
         }
-        env
     }
+}
+
+/// What `Self` stands for in impl `i` (R1216): the for-type, and its associated types for
+/// `Self.A`. An associated type may name another, declared before or after it: each is resolved
+/// after the ones it names, so `type A = Self.B` with `type B = i64` gives `i64` in either order.
+/// A cycle is left unresolved where it closes. So is an associated type whose resolution grows
+/// past the instantiation bound (R772): it is the second value returned, E017 at the impl.
+pub(crate) fn assoc_env(i: &Impl) -> (subst::Env, Option<&Name>) {
+    let mut env = subst::Env::new();
+    env.insert("Self".to_owned(), TArg::Type(i.for_ty.clone()));
+    let decl: HashMap<String, &Type> = (i.assoc.iter())
+        .map(|(a, t)| (format!("Self.{a}"), t))
+        .collect();
+    let mut active = Vec::new();
+    let mut over = None;
+    for (a, _) in &i.assoc {
+        resolve_assoc(
+            &format!("Self.{a}"),
+            &decl,
+            &mut env,
+            &mut active,
+            &mut over,
+        );
+    }
+    let over = over.and_then(|k| i.assoc.iter().find(|(a, _)| k == format!("Self.{a}")));
+    (env, over.map(|(a, _)| a))
 }
 
 /// Puts associated type `key` of `decl` into `env`, after the associated types its declaration
 /// names. `active` holds the ones being resolved: a name on it closes a cycle and stays as written.
+/// One whose resolution would not fit the instantiation bound stays as written, and the first
+/// such is `over`: its size is measured before anything is cloned.
 fn resolve_assoc(
     key: &str,
     decl: &HashMap<String, &Type>,
     env: &mut subst::Env,
     active: &mut Vec<String>,
+    over: &mut Option<String>,
 ) {
     if env.contains_key(key) || active.iter().any(|k| k == key) {
         return;
@@ -440,9 +457,13 @@ fn resolve_assoc(
     let mut named = Vec::new();
     assoc_names(t, &mut named);
     for n in named.into_iter().filter(|n| decl.contains_key(n)) {
-        resolve_assoc(&n, decl, env, active);
+        resolve_assoc(&n, decl, env, active, over);
     }
     active.pop();
+    if !crate::inst::fits_bound(t, env) {
+        over.get_or_insert_with(|| key.to_owned());
+        return;
+    }
     let mut t = t.clone();
     subst::ty(&mut t, env, &mut |_| {});
     env.insert(key.to_owned(), TArg::Type(t));
@@ -1359,5 +1380,36 @@ impl Get for W {
         // A cycle resolves to no number, and the check ends.
         let cycle = src.replace("type B = i64", "type B = Self.A");
         assert_eq!(codes(&cycle, false, "E201"), [12]);
+    }
+
+    /// Associated types that each name the next twice double at every step: resolving them is
+    /// bounded and E017 at the impl, in either declaration order, even for a body that names
+    /// none of them.
+    #[test]
+    fn an_associated_type_that_grows_past_the_bound_is_e017() {
+        let n = 14;
+        let decls = |order: &mut dyn Iterator<Item = usize>| -> String {
+            order
+                .map(|i| match i {
+                    i if i == n => format!("    type A{i} = i64\n"),
+                    i => format!("    type A{i} = Tuple(Self.A{j}, Self.A{j})\n", j = i + 1),
+                })
+                .collect()
+        };
+        let tys: String = (0..=n).map(|i| format!("    type A{i}\n")).collect();
+        let src = |assoc: String| {
+            format!(
+                "record W {{ n: i64 }}\ntrait Get {{\n{tys}    fn get(let self: Self) -> i64\n}}\n\
+                 impl Get for W {{\n{assoc}    fn get(let self: Self) -> i64 {{\n        ret 1\n    }}\n}}\n"
+            )
+        };
+        let line = n as u32 + 7;
+        let forward = src(decls(&mut (0..=n)));
+        assert_eq!(codes(&forward, false, "E017"), [line]);
+        let backward = src(decls(&mut (0..=n).rev()));
+        assert_eq!(codes(&backward, false, "E017"), [line]);
+        // Below the bound, nothing is reported.
+        let small = forward.replace("Tuple(Self.A5, Self.A5)", "i64");
+        assert!(codes(&small, false, "E017").is_empty());
     }
 }
