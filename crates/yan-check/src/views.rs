@@ -1671,20 +1671,35 @@ impl<'g, 'a> Fx<'g, 'a> {
         mut scope: HashMap<&'a str, Type>,
         out: &mut HashMap<*const Stmt, Type>,
     ) -> HashMap<&'a str, Type> {
-        for s in &b.stmts {
-            let inner = |names: &[&str], typed: Vec<(&'a str, Type)>| -> HashMap<&'a str, Type> {
-                let mut h = scope.clone();
+        // The checker keeps one flat scope: what a nested body binds stays in sight after it,
+        // except the names a match arm's pattern or a `with` binds, whose outer bindings come back.
+        let nested = |scope: HashMap<&'a str, Type>,
+                      names: &[&str],
+                      typed: Vec<(&'a str, Type)>,
+                      body: &'a Block,
+                      restore: bool,
+                      out: &mut HashMap<*const Stmt, Type>|
+         -> HashMap<&'a str, Type> {
+            let outer: Vec<_> = (names.iter())
+                .filter_map(|n| scope.get_key_value(*n).map(|(k, t)| (*k, t.clone())))
+                .collect();
+            let mut h = scope;
+            names.iter().for_each(|n| _ = h.remove(*n));
+            h.extend(typed);
+            let mut h = self.scrutinee_types(body, h, out);
+            if restore {
                 names.iter().for_each(|n| _ = h.remove(*n));
-                h.extend(typed);
-                h
-            };
+                h.extend(outer);
+            }
+            h
+        };
+        for s in &b.stmts {
             match &s.kind {
                 StmtKind::Let { pat, ty, .. } => {
                     let mut typed = Vec::new();
                     bind_types(self.g, pat, ty, Site::Let, &mut typed);
                     self.pat_names(pat).iter().for_each(|n| _ = scope.remove(n));
                     scope.extend(typed);
-                    continue;
                 }
                 StmtKind::Match { scrutinee, arms } => {
                     let t = match scrutinee {
@@ -1701,27 +1716,26 @@ impl<'g, 'a> Fx<'g, 'a> {
                         let mut names = Vec::new();
                         super::pat_names(p, &mut names, &self.g.variant_of);
                         let names: Vec<&str> = names.iter().map(Name::as_str).collect();
-                        self.scrutinee_types(arm, inner(&names, typed), out);
+                        scope = nested(scope, &names, typed, arm, true, out);
                     }
                     if let Some(t) = t {
                         out.insert(s as *const Stmt, t);
                     }
                 }
                 StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                    self.scrutinee_types(then, scope.clone(), out);
+                    scope = self.scrutinee_types(then, scope, out);
                     if let Some(e) = els {
-                        self.scrutinee_types(e, scope.clone(), out);
+                        scope = self.scrutinee_types(e, scope, out);
                     }
                 }
-                // The checker keeps what these bodies bind in sight after them.
                 StmtKind::Loop { body, .. }
                 | StmtKind::Deadline { body, .. }
-                | StmtKind::Unsafe(body) => {
-                    scope = self.scrutinee_types(body, scope.clone(), out);
-                    continue;
+                | StmtKind::Unsafe(body) => scope = self.scrutinee_types(body, scope, out),
+                StmtKind::ComptimeFor { name, body, .. } => {
+                    scope = nested(scope, &[name.as_str()], Vec::new(), body, false, out);
                 }
-                StmtKind::ComptimeFor { name, body, .. } | StmtKind::With { name, body, .. } => {
-                    self.scrutinee_types(body, inner(&[name.as_str()], Vec::new()), out);
+                StmtKind::With { name, body, .. } => {
+                    scope = nested(scope, &[name.as_str()], Vec::new(), body, true, out);
                 }
                 StmtKind::Jp { params, body, .. } => {
                     let names: Vec<&'a str> = params.iter().map(param_name).collect();
@@ -1731,7 +1745,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                             Param::Cap { .. } => None,
                         })
                         .collect();
-                    self.scrutinee_types(body, inner(&names, typed), out);
+                    scope = nested(scope, &names, typed, body, false, out);
                 }
                 StmtKind::Par { blocks, .. } => {
                     let ends: Vec<_> = (blocks.iter())
@@ -3181,6 +3195,33 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
             ),
             0
         );
+    }
+
+    #[test]
+    fn a_name_declared_in_a_nested_body_keeps_its_type_after_it() {
+        // The checker keeps what an arm or a branch declares in sight after it, so a later
+        // `match` on that name gets its type and the view of its parts is checked.
+        let src = "fn bad(let s: StrView) -> View[Fn(let i64) -> i64] from s {
+    OPEN
+        let fresh: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+        let pair: Tuple(List[Fn(let i64) -> i64], i64) = (fresh, 0)
+    CLOSE
+    match pair {
+        (fs, _) => {
+            let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+            ret v
+        }
+    }
+}
+";
+        for (open, close) in [
+            ("match 0 {\n        _ => {", "}\n    }"),
+            ("if true {", "}"),
+            ("if false {\n    } else {", "}"),
+        ] {
+            let got = codes(&src.replace("OPEN", open).replace("CLOSE", close));
+            assert!(got.iter().any(|(c, _)| c == "E414"), "{open}: {got:?}");
+        }
     }
 
     #[test]
