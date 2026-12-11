@@ -2971,6 +2971,11 @@ impl Parser {
                     ArgKind::Expr(e)
                 }
             };
+            let span = Span {
+                end_line: self.toks[self.pos - 1].span.end_line,
+                end_col: self.toks[self.pos - 1].span.end_col,
+                ..span
+            };
             out.push(Arg { name, kind, span });
             if !self.eat_op(",") {
                 break;

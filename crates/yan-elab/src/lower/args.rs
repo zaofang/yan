@@ -258,10 +258,15 @@ impl Lower<'_, '_, '_> {
                 }
                 (_, true) => {
                     self.err("E405", sp, yan_diag::message("E405", &[("name", &p.name)]));
+                    let amp = Span {
+                        end_line: sp.line,
+                        end_col: sp.col + 1,
+                        ..sp
+                    };
                     self.cx.fix(
                         Applicability::Auto,
                         &yan_diag::message("E405.fix_remove", &[]),
-                        sp,
+                        amp,
                         "",
                     );
                 }
