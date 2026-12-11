@@ -1033,6 +1033,9 @@ pub(super) struct Cut {
     /// a literal does, and a name does once [`Cut::settle`] finds nothing in the statement that
     /// can change it. Until then a name proves no split.
     fixed: (bool, bool),
+    /// The optional `int` bounds that the operand guarding the slice proves present (`k is not
+    /// None and f(&m[:k], &m[k:])`), so they hold a position there (#3171).
+    present: Vec<String>,
 }
 
 impl Cut {
@@ -1047,7 +1050,9 @@ impl Cut {
         int_bound: impl Fn(&str) -> bool,
     ) -> Cut {
         let fixed = |b: &Option<String>| match b {
-            Some(n) if !is_literal(n) => !written.contains(n) && int_bound(n),
+            Some(n) if !is_literal(n) => {
+                !written.contains(n) && (int_bound(n) || self.present.contains(n))
+            }
             _ => true,
         };
         self.fixed = (fixed(&self.lo), fixed(&self.hi));
@@ -1422,6 +1427,22 @@ impl Lower<'_, '_, '_> {
             }
             E::Unary(_, x) | E::Not(x) | E::Cast(x, _) | E::Reify(x) => {
                 self.loans(x, Use::Read, arms, out, units)
+            }
+            // The right operand of `and` runs only when the left holds, and of `or` only when it
+            // does not, so the optionals the left proves present are positions there (#3171).
+            E::Binary(op @ ("and" | "or"), a, b) => {
+                self.loans(a, Use::Read, arms, out, units);
+                let from = out.len();
+                self.loans(b, Use::Read, arms, out, units);
+                let present: Vec<String> = self
+                    .narrowings(a, *op == "and")
+                    .into_iter()
+                    .filter(|(_, t)| matches!(t, Ty::Int | Ty::BigInt | Ty::Fixed(_)))
+                    .map(|(n, _)| n)
+                    .collect();
+                for c in out[from..].iter_mut().filter_map(|l| l.cut.as_mut()) {
+                    c.present.extend(present.iter().cloned());
+                }
             }
             E::Binary(_, a, b) | E::Compare(_, a, b) => {
                 self.loans(a, Use::Read, arms, out, units);
@@ -1822,6 +1843,7 @@ pub(super) fn cut(e: &j::Expr) -> Option<Cut> {
         fixed: (lit(&lo), lit(&hi)),
         lo,
         hi,
+        present: Vec::new(),
     })
 }
 

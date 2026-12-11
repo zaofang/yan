@@ -2329,6 +2329,28 @@ fn an_optional_slice_bound_proves_no_split() {
     let ok =
         format!("{both}def f(m: MutView[int], k: int) -> int:\n    return both(&m[:k], &m[k:])\n");
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // An operand of `and` or `or` that proves the bound present guards the other (#3171 item
+    // 5); the bound is still unproven where the guard does not hold, or when the statement
+    // changes it.
+    let guarded = |body: &str| {
+        format!("{both}def f(m: MutView[int], k: int | None) -> bool:\n    return {body}\n")
+    };
+    for body in [
+        "k is not None and both(&m[:k], &m[k:]) > 0",
+        "k is None or both(&m[:k], &m[k:]) > 0",
+    ] {
+        assert!(
+            view_codes(&guarded(body)).is_empty(),
+            "{body}: {:?}",
+            view_codes(&guarded(body))
+        );
+    }
+    for body in [
+        "k is None and both(&m[:k], &m[k:]) > 0",
+        "k is not None or both(&m[:k], &m[k:]) > 0",
+    ] {
+        assert_eq!(view_codes(&guarded(body)), ["E402"], "{body}");
+    }
     // A lambda's bound has its parameter's type, which only its own scope knows.
     let lam = |k: &str| {
         format!(
