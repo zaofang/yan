@@ -9,6 +9,8 @@
 # é€
 # é€
 # héll
+# h
+# héll
 
 def opt() -> int | None:
     return 4
@@ -32,3 +34,6 @@ pub def main() uses io:
         io.print(t[(i if c else j):j])
         io.print(w[(j if not c else i):j])
     io.print(s[:(2 if not c else opt())])
+    f: int | None = None
+    io.print(v[:(f if not c else 1)])
+    io.print(s[:(opt() if c else 2)])

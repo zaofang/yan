@@ -2977,6 +2977,87 @@ def f(s: str, c: bool) -> str:
 }
 
 #[test]
+fn a_loop_that_rebinds_a_name_tests_it_again_each_iteration() {
+    let src = "\
+def g(s: str) -> int:
+    var i = s.find(\"a\")
+    var n = 0
+    if i is not None:
+        while i is not None:
+            n += 1
+            i = s.find(\"z\")
+        for _ in range(3):
+            if i is None:
+                n += 10
+            i = s.find(\"a\")
+    return n
+
+pub def main() uses io:
+    io.print(g(\"a\"))
+";
+    assert_eq!(run(src), "11\n");
+}
+
+#[test]
+fn a_double_negative_is_not_a_sentinel() {
+    let src = "\
+def f(s: str) -> bool:
+    return s.find(\"x\") == --1
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| d.code != "N62"), "{d:?}");
+}
+
+#[test]
+fn an_index_or_slice_end_that_may_be_none_is_e201_in_either_mode() {
+    let src = "\
+def f(s: str) -> str:
+    v = s.view()
+    _ = s[s.find(\"x\")]
+    _ = v[:v.find(\"x\")]
+    return s[s.find(\"x\"):]
+";
+    let want = [("E201", 3), ("E201", 4), ("E201", 5)];
+    let key = "E201.str_index_none";
+    for strict in [false, true] {
+        let (m, _) = yan_yag::parse("t.yag", src, true);
+        let o = Options {
+            strict,
+            ..Options::default()
+        };
+        let (_, d) = elaborate("t.yag", src, &m.expect("parses"), o).expect("supported");
+        let errs: Vec<_> = d
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.as_str(), d.span.line))
+            .collect();
+        assert_eq!(errs, want, "{d:?}");
+        let msg = yan_diag::message(key, &[]);
+        assert!(
+            d.iter()
+                .filter(|d| d.code == "E201")
+                .all(|d| d.message == msg),
+            "{d:?}"
+        );
+    }
+}
+
+#[test]
+fn a_view_slice_step_is_e201_before_it_is_lowered() {
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[::(lambda x: x)]
+";
+    let d = lower(src).1;
+    let errs: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code.as_str())
+        .collect();
+    assert_eq!(errs, ["E201"], "{d:?}");
+}
+
+#[test]
 fn only_a_write_that_reaches_the_end_of_the_branch_ends_the_narrowing_after_the_if() {
     let src = "\
 def f(p: int | None) -> int:

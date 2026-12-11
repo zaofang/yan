@@ -179,6 +179,18 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// Ends the narrowing of each name a loop may rebind, before its condition and body are
+    /// lowered: a later iteration reads the name again, so a test proved before the loop does
+    /// not hold for it.
+    pub(super) fn unnarrow_loop(&mut self, cond: Option<&j::Expr>, body: &[j::Stmt]) {
+        let mut out = HashSet::new();
+        if let Some(c) = cond {
+            rebound_in(std::slice::from_ref(c), &mut out);
+        }
+        rebound(body, &mut out);
+        self.narrow.retain(|m| !out.contains(&m.0));
+    }
+
     /// From here to the end of the block, `x` names its unwrapped value.
     pub(super) fn narrow_to(&mut self, x: &str, inner: Ty, at: Span) {
         let o = self.fresh("n");
@@ -261,5 +273,41 @@ impl Lower<'_, '_, '_> {
                 );
             }
         }
+    }
+}
+
+/// The names `stmts` rebind: an assignment's target, a `for` target, an `&` or `become` argument.
+fn rebound(stmts: &[j::Stmt], out: &mut HashSet<String>) {
+    use j::StmtKind as K;
+    fn targets(t: &j::Expr, out: &mut HashSet<String>) {
+        match &t.kind {
+            j::ExprKind::Name(n) => {
+                out.insert(n.clone());
+            }
+            j::ExprKind::Tuple(ts) => ts.iter().for_each(|t| targets(t, out)),
+            _ => {}
+        }
+    }
+    for s in stmts {
+        match &s.kind {
+            K::Assign { target, .. } | K::AugAssign { target, .. } => targets(target, out),
+            K::For { target, .. } => out.extend(target.iter().cloned()),
+            _ => {}
+        }
+        rebound_in(stmt_exprs(s), out);
+        for b in blocks::sub_blocks(s) {
+            rebound(b, out);
+        }
+    }
+}
+
+/// The names the expressions `es` rebind through an `&` or `become` argument.
+fn rebound_in<'e>(es: impl IntoIterator<Item = &'e j::Expr>, out: &mut HashSet<String>) {
+    for e in es {
+        walk(e, &mut |x| {
+            if let j::ExprKind::Call(_, args) = &x.kind {
+                out.extend(borrows::args_written(args));
+            }
+        });
     }
 }

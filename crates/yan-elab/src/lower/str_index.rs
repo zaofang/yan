@@ -154,6 +154,16 @@ impl Lower<'_, '_, '_> {
         Ok(ends)
     }
 
+    /// E201 at the first index or slice end that is a `StrIndex | None`, as `find` returns,
+    /// before any reading of it as an `int`: it is tested for `None` or given a fallback first.
+    fn optional_end(&mut self, ends: &[Option<(Atom, Ty, Span)>]) -> bool {
+        let Some((_, _, at)) = ends.iter().flatten().find(|(_, t, _)| found(t)) else {
+            return false;
+        };
+        self.err("E201", *at, yan_diag::message("E201.str_index_none", &[]));
+        true
+    }
+
     /// `s[a:b]` (or `s[a:b:c]`) of the `str` `s`, the atom of `b`.
     pub(super) fn str_slice(
         &mut self,
@@ -164,6 +174,9 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Rhs, Ty)> {
         let mut ends = self.str_ends(bounds)?;
+        if self.optional_end(&ends) {
+            return Ok((Rhs::Atom(s), Ty::Err));
+        }
         let step = ends.pop().flatten();
         let mut want = want;
         while let Some(Ty::Option(inner)) = want {
@@ -212,12 +225,25 @@ impl Lower<'_, '_, '_> {
         bounds: &[Option<Box<j::Expr>>; 3],
         at: Span,
     ) -> R<(Rhs, Ty)> {
-        let mut ends = self.str_ends(bounds)?;
-        let step = ends.pop().flatten();
-        if ends.iter().flatten().any(|(_, t, _)| *t == str_index()) {
-            return self.exact_slice(v, true, ends, step, true, at);
+        let ends = self.str_ends(&bounds[..2])?;
+        if self.optional_end(&ends) {
+            return Ok((Rhs::Atom(v), Ty::Err));
         }
-        if self.cx.strict && step.is_none() {
+        let exact = ends.iter().flatten().any(|(_, t, _)| *t == str_index());
+        // A view has no step (R1412), whatever its ends; the step is not lowered.
+        if let Some(step) = &bounds[2] {
+            if !exact && !self.cx.strict {
+                self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
+                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+            }
+            let msg = yan_diag::message("E201.slice_view_step", &[]);
+            self.err("E201", step.span, msg);
+            return Ok((Rhs::Atom(v), Ty::Err));
+        }
+        if exact {
+            return self.exact_slice(v, true, ends, None, true, at);
+        }
+        if self.cx.strict {
             let s = self.cx.text(b.span);
             self.err(
                 "E504",
@@ -226,15 +252,8 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Atom(v), Ty::Err));
         }
-        if !self.cx.strict {
-            self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
-            self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-        }
-        if let Some((_, _, sp)) = step {
-            let msg = yan_diag::message("E201.slice_view_step", &[]);
-            self.err("E201", sp, msg);
-            return Ok((Rhs::Atom(v), Ty::Err));
-        }
+        self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
+        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
         let args = self.int_end_args(v, ends, at);
         let c = call("std.str_slices.slice_clamped", vec![], args, at);
         Ok((Rhs::Call(c), Ty::StrView))
@@ -306,6 +325,9 @@ impl Lower<'_, '_, '_> {
     /// `int`, the char at that position (N12), E504 under `--strict`.
     pub(super) fn str_char(&mut self, s: Atom, b: &j::Expr, k: &j::Expr, at: Span) -> R<(Rhs, Ty)> {
         let (ka, kt) = self.str_key(k, &Ty::Int)?;
+        if self.optional_end(&[Some((ka.clone(), kt.clone(), k.span))]) {
+            return Ok((Rhs::Atom(s), Ty::Err));
+        }
         if kt == str_index() {
             let c = call(
                 "std.text.char_at_index",
@@ -341,8 +363,12 @@ pub(super) fn sentinel(op: &str, b: &j::Expr) -> Option<bool> {
     // By value, so `0x0` and `-0b1` count as `0` and `-1`.
     let value = |s: &str| {
         let (neg, m) = s.strip_prefix('-').map_or((false, s), |m| (true, m));
+        // The parser folds `--x` into one literal too; that is not a sentinel.
+        if m.starts_with(['-', '+']) {
+            return None;
+        }
         let v = int_text(m).ok()?.parse::<i128>().ok()?;
-        Some(if neg { -v } else { v })
+        if neg { v.checked_neg() } else { Some(v) }
     };
     let is = |e: &j::Expr, v: i128| matches!(&e.kind, j::ExprKind::Lit(j::Lit::Int(s)) if value(s) == Some(v));
     // The parser folds `-1` into one literal; a parenthesised `-(1)` stays a negation.

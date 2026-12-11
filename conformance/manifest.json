@@ -18113,6 +18113,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/str_find_sentinel_loop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n1\n1\n:b:b\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/str_find_sentinel_once.yag",
    "kind": "run",
    "milestone": "M1",
@@ -18203,7 +18218,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "h\u00e9\nh\u00e9\nh\u00e9llo\nllo\n\u00e9\u20ac\n\u00e9\u20ac\nh\u00e9ll\n",
+   "stdout": "h\u00e9\nh\u00e9\nh\u00e9llo\nllo\n\u00e9\u20ac\n\u00e9\u20ac\nh\u00e9ll\nh\nh\u00e9ll\n",
    "exit": 0
   },
   {
