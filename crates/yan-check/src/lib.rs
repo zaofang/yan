@@ -21,6 +21,7 @@ mod widen;
 
 pub use flags::{drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at};
 pub use post::check_optimized;
+pub use views::par_exports;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};

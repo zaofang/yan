@@ -11009,6 +11009,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/loop_target_rebind_is_scoped.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "14.1"
+   ],
+   "rows": [
+    "R962",
+    "R427"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 14\n3 4 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bindings/parallel_fstring_bare.yag",
    "kind": "run",
    "milestone": "M1",
