@@ -117,6 +117,12 @@ pub(crate) enum Op {
         dst: Reg,
         place: u32,
     },
+    /// `Read` of a lent element (`lends_element`): it moves out of the place, which its
+    /// statement's call takes `inout` and the next statement stores back (#2449).
+    Take {
+        dst: Reg,
+        place: u32,
+    },
     Write {
         place: u32,
         src: Reg,
@@ -841,6 +847,11 @@ struct FnC<'g, 'm> {
     /// Per open block, the unit-variant names a `let` there bound to a local, with the register
     /// each name had before, so the variant is read again once the block ends.
     unit_lets: Vec<Vec<(Name, Option<Reg>)>>,
+    /// The `Read` of a lent element just compiled (`lends_element`), and the count of call
+    /// sites before its call: the call's statement decides whether it becomes a `Take`.
+    lent: Option<(usize, usize)>,
+    /// The next statement stores a taken element back: it moves the value, as it was moved out.
+    give_back: bool,
     /// The last pc taken as a jump target; ops before it cannot fuse with ops after.
     barrier: u32,
     /// The statement being compiled.
@@ -885,6 +896,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             tys: Map::default(),
             scopes: Vec::new(),
             unit_lets: Vec::new(),
+            lent: None,
+            give_back: false,
             barrier: 0,
             at: Span::default(),
             cmps: Map::default(),
@@ -1373,7 +1386,21 @@ impl<'g, 'm> FnC<'g, 'm> {
             {
                 self.check_ensures(a);
             }
+            let lends = lends_element(&b.stmts[i..]);
             self.stmt(s);
+            // The element moves out only for a std binding: it runs no Yan frame that could see
+            // the place before the store back, and a panic there ends the run (#2449).
+            if let Some((at, sites)) = self.lent.take()
+                && self.code.sites.len() == sites + 1
+                && matches!(self.code.sites[sites].callee, Callee::Native)
+                && let Op::Read { dst, place } = self.code.ops[at]
+            {
+                self.code.ops[at] = Op::Take { dst, place };
+                self.give_back = true;
+            }
+            if lends && matches!(self.code.ops.last(), Some(Op::Read { .. })) {
+                self.lent = Some((self.code.ops.len() - 1, self.code.sites.len()));
+            }
             let Scope::Block { sets, .. } = &mut self.scopes[top] else {
                 unreachable!()
             };
@@ -1471,8 +1498,14 @@ impl<'g, 'm> FnC<'g, 'm> {
                         None => self.rhs(rhs, dst),
                     }
                 } else {
-                    let t = self.temp();
-                    self.rhs(rhs, t);
+                    let t = match stored(rhs) {
+                        Some(w) if std::mem::take(&mut self.give_back) => self.reg_of(w),
+                        _ => {
+                            let t = self.temp();
+                            self.rhs(rhs, t);
+                            t
+                        }
+                    };
                     match self.place(place) {
                         Ok(p) => {
                             self.emit(Op::Write { place: p, src: t });
@@ -2451,6 +2484,89 @@ fn intrinsic_op(name: &str, args: &[ArgC], dst: Reg, site: u32) -> Option<Op> {
     None
 }
 
+/// Whether `stmts` opens with a lent element (yan-elab's `copyback`): `var w = p` of an element
+/// or field `p`, a call that takes `w` `inout` and cannot leave the function, and `p = w`. The
+/// call names nothing `p` is made of, so `p` stays put while `w` holds its value.
+fn lends_element(stmts: &[Stmt]) -> bool {
+    let [lend, call, back, ..] = stmts else {
+        return false;
+    };
+    let StmtKind::Let {
+        mutable: true,
+        pat: Pat::Bind(w),
+        rhs: Rhs::Proj(p),
+        ..
+    } = &lend.kind
+    else {
+        return false;
+    };
+    let (into, c) = match &call.kind {
+        StmtKind::Let {
+            pat: Pat::Bind(n),
+            rhs,
+            ..
+        } => (Some(n), rhs),
+        StmtKind::Let {
+            pat: Pat::Wild,
+            rhs,
+            ..
+        }
+        | StmtKind::Rhs(rhs) => (None, rhs),
+        StmtKind::Assign { place, rhs, .. } => (Some(&place.root), rhs),
+        _ => return false,
+    };
+    let (Rhs::Call(c) | Rhs::Try(c)) = c else {
+        return false;
+    };
+    let StmtKind::Assign { place, rhs, .. } = &back.kind else {
+        return false;
+    };
+    if stored(rhs) != Some(w) {
+        return false;
+    }
+    let parts: Vec<&Name> = std::iter::once(&p.root)
+        .chain(p.projs.iter().filter_map(|j| match j {
+            Proj::Index(Atom::Name(n, _)) => Some(n),
+            _ => None,
+        }))
+        .collect();
+    let lent = c
+        .args
+        .iter()
+        .filter(|a| matches!(a, Arg::Value(Conv::Inout, Atom::Name(n, _), _) if n == w))
+        .count();
+    let others = c.args.iter().all(|a| match a {
+        Arg::Value(_, Atom::Name(n, _), _) => n == w || !parts.contains(&n),
+        _ => true,
+    });
+    !p.projs.is_empty()
+        && lent == 1
+        && others
+        && !into.is_some_and(|n| parts.contains(&n) || n == w)
+        && same_place(place, p)
+}
+
+/// Whether two places name the same projections of the same local, wherever they are written.
+fn same_place(a: &Place, b: &Place) -> bool {
+    a.root == b.root
+        && a.projs.len() == b.projs.len()
+        && a.projs.iter().zip(&b.projs).all(|pair| match pair {
+            (Proj::Field(f, _), Proj::Field(g, _)) => f == g,
+            (Proj::Index(Atom::Name(m, _)), Proj::Index(Atom::Name(n, _))) => m == n,
+            (Proj::Index(Atom::Lit(k, _)), Proj::Index(Atom::Lit(l, _))) => k == l,
+            _ => false,
+        })
+}
+
+/// The local a statement stores whole: `p = w`, which Yan Core writes as an atom or a place.
+fn stored(rhs: &Rhs) -> Option<&Name> {
+    match rhs {
+        Rhs::Atom(Atom::Name(n, _)) => Some(n),
+        Rhs::Proj(q) if q.projs.is_empty() => Some(&q.root),
+        _ => None,
+    }
+}
+
 /// A literal bound or assigned at a type whose values the literal's text alone does not give.
 /// At `f32`, its decimal value rounded once to binary32 (IEEE 754 clause 5.12.2), never through
 /// binary64, which could round twice (#2892 item 2). At `u128`, a [`Value::U128`], `2**127` and
@@ -2518,5 +2634,61 @@ mod tests {
         for (ty, r) in INT_TYS.iter().zip(INT_RANGES) {
             assert_eq!(int_range(ty), Some(r), "{ty}");
         }
+    }
+
+    fn run_t(body: &str) -> (Program, Result<String, String>) {
+        let (m, d) = yan_core::parse("t.yir", &format!("module t\n{body}"));
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.unwrap();
+        let mut out = Vec::new();
+        let r = match crate::run(&m, &mut out) {
+            Ok(0) => Ok(String::from_utf8(out).unwrap()),
+            Err(crate::Stop::Panic(p)) => Err(p.message),
+            Ok(s) => panic!("exit {s}"),
+            Err(_) => panic!("stopped"),
+        };
+        (compile(&m).unwrap(), r)
+    }
+
+    fn takes(p: &Program) -> usize {
+        let ops = p.codes.iter().flat_map(|c| &c.ops);
+        ops.filter(|o| matches!(o, Op::Take { .. })).count()
+    }
+
+    /// `xs[i]` of a list of lists, lent to `append` with `v` and stored back.
+    fn lend(i: &str, v: &str) -> String {
+        format!(
+            "fn main(cap io: Io) -> Unit {{\n\
+             var a: List[i64] = std.list.new[i64]()\n\
+             var xs: List[List[i64]] = std.list.new[List[i64]]()\n\
+             std.list.append[List[i64]](inout xs, sink a)\n let i: i64 = {i}\n\
+             var w: List[i64] = xs[i]\n std.list.append[i64](inout w, sink {v})\n xs[i] = w\n\
+             var u: List[i64] = xs[0]\n std.list.append[i64](inout u, sink 6)\n xs[0] = u\n\
+             let s: Str = std.fmt.show[List[List[i64]]](let xs)\n\
+             std.io.print(cap io, let s)\n ret ()\n}}\n"
+        )
+    }
+
+    /// `xs[i].append(v)` moves the element out and back rather than copying it twice: the list
+    /// ends right, and an index out of range stops with a plain read's message (#2449).
+    #[test]
+    fn a_lent_element_moves_out_and_back() {
+        let (p, r) = run_t(&lend("0", "5"));
+        assert_eq!(r.unwrap().trim(), "[[5, 6]]");
+        assert_eq!(takes(&p), 2);
+        let read = "fn main(cap io: Io) -> Unit {\n\
+             var a: List[i64] = std.list.new[i64]()\n\
+             var xs: List[List[i64]] = std.list.new[List[i64]]()\n\
+             std.list.append[List[i64]](inout xs, sink a)\n let i: i64 = 1\n\
+             let w: List[i64] = xs[i]\n ret ()\n}\n";
+        assert_eq!(run_t(&lend("1", "5")).1, run_t(read).1);
+    }
+
+    /// A call that names a part of the place keeps the copy: the place stays whole (#2449).
+    #[test]
+    fn a_call_that_names_the_index_keeps_the_copy() {
+        let (p, r) = run_t(&lend("0", "i"));
+        assert_eq!(r.unwrap().trim(), "[[0, 6]]");
+        assert_eq!(takes(&p), 1);
     }
 }
