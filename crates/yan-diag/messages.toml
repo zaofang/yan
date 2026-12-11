@@ -208,7 +208,6 @@
 "E017.session_connect_protocol" = "`session.connect` of a protocol that is not a name"
 "E017.session_endpoint_local" = "`session.{op}` of an endpoint that is not a local"
 "E017.session_protocol_without" = "`session.protocol` without an alias of the same arguments; name it with `type P = session.protocol(...)`"
-"E017.set_literals" = "set literals"
 "E017.stage" = "at stage 0: {what}"
 "E017.stage_argument_constant" = "a stage-0 argument that is not a constant"
 "E017.stage_byte_layout" = "at stage 0: {message} (byte layout L2)"
