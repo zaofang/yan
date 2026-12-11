@@ -24,6 +24,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_STR_SLICES_BYTE_LEN,
             id::STD_STR_SLICES_SLICE_CLAMPED,
             id::STD_STR_SLICES_SLICE_BYTES,
+            id::STD_STR_SLICES_FIND,
+            id::STD_STR_SLICES_RFIND,
         ]
         .contains(&id)
         {
@@ -72,6 +74,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let len = self.rt(RtFn::StrViewBytes, I64, xs);
                 let start = self.scalar_op(ScalarOp::AddChecked, I64, vec![v[1].clone(), a]);
                 vec![v[0].clone(), start, len]
+            }
+            (id::STD_STR_SLICES_FIND | id::STD_STR_SLICES_RFIND, Shape::StrView) => {
+                let mut a = v[..3].to_vec();
+                a.push(self.atom_any(args[1].1)?.0.remove(0));
+                self.find_call(id == id::STD_STR_SLICES_RFIND, a, dst);
+                return Ok(true);
             }
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),
         };

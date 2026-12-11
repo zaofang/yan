@@ -1144,6 +1144,8 @@ const RT: &[RtFn] = &[
     RtFn::StrBytes,
     RtFn::StrCharAtIndex,
     RtFn::StrViewBytes,
+    RtFn::StrFind,
+    RtFn::StrRfind,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -2617,6 +2619,18 @@ fn rt_fn(
             "yan_rt_str_view_bytes",
             strindex::yan_rt_str_view_bytes as *const u8,
             &[I64, I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrFind => (
+            "yan_rt_str_find",
+            strindex::yan_rt_str_find as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrRfind => (
+            "yan_rt_str_rfind",
+            strindex::yan_rt_str_rfind as *const u8,
+            &[I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ListSlice => (
