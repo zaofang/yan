@@ -183,3 +183,29 @@ fn a_retry_keeps_the_errors_of_a_template_instance() {
         yn_diags(src)
     );
 }
+
+#[test]
+fn a_retry_starts_from_the_subscript_count_of_the_pass_it_replaces() {
+    // One pass inlines the subscript 2500 times of the 4096 allowed; the back edge forces a second.
+    let src = "type A = { m: int }\n\nimpl Index[int] for A\n  sub at(self, k: int) -> int =\n    yield self.m\n\n\
+               pub main() uses io =\n  let a = A(m: 1)\n  var t = 0\n  #for k in range(0, 2500)\n    t = t + a[k]\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  for i in range(2)\n    w = v\n    v = ys\n  io.print(\"\\(w.len()) \\(t)\")\n";
+    assert!(yn_diags(src).is_empty(), "{:?}", yn_diags(src));
+}
+
+#[test]
+fn a_staged_copy_that_leaves_the_runtime_loop_ends_its_body() {
+    // The only copy breaks `outer`, so `v = ys` never reaches the top of the loop body again.
+    let src = "pub main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  outer: while True\n    w = v\n    #for k in [0]\n      v = ys\n      break outer\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
+    assert!(yn_diags(src).is_empty(), "{:?}", yn_diags(src));
+}
+
+#[test]
+fn a_staged_copy_that_breaks_its_own_loop_still_reaches_the_back_edge() {
+    // The copy's `break` leaves only the `#for`, so the loan of `ys` reaches `w` next time round.
+    let src = "pub main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  for i in range(2)\n    w = v\n    #for k in [0]\n      v = ys\n      break\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
+    assert!(
+        yn_diags(src).iter().any(|c| c == "E402"),
+        "{:?}",
+        yn_diags(src)
+    );
+}

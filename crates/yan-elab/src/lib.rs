@@ -49,6 +49,7 @@ mod profile;
 mod reflect;
 mod refs;
 mod reify;
+mod rollback;
 mod s0caps;
 mod s0impls;
 mod s0mono;

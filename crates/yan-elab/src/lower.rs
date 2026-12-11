@@ -26,6 +26,7 @@ mod assign;
 pub(crate) mod bits;
 mod blocks;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
+use reach::reaches_end;
 mod borrows;
 mod builtin;
 mod call_expr;
@@ -55,6 +56,7 @@ mod narrow;
 mod propagate;
 mod ptr;
 mod pyfid;
+mod reach;
 pub(crate) mod reentrant;
 mod replay;
 mod rhs;
@@ -757,36 +759,6 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
     }
 }
 
-/// Whether control can reach the statement after `stmts`: no statement of it returns, fails or
-/// jumps out with `break` or `continue` on every path (#3361). A `#if` takes the branch its
-/// condition selects under the stage-0 names `stage`.
-fn reaches_end(stmts: &[j::Stmt], stage: &[(String, Sv)]) -> bool {
-    stmts.iter().all(|s| continues(s, stage))
-}
-
-/// Whether control can reach the statement after `s`.
-fn continues(s: &j::Stmt, stage: &[(String, Sv)]) -> bool {
-    use j::StmtKind as K;
-    let ends = |b: &[j::Stmt]| reaches_end(b, stage);
-    match &s.kind {
-        K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_) => false,
-        K::If {
-            arms,
-            els: Some(els),
-        } => arms.iter().any(|(_, b)| ends(&b.stmts)) || ends(&els.stmts),
-        K::Match { cases, .. } => cases.iter().any(|c| ends(&c.body.stmts)),
-        K::Select(arms) => arms.iter().any(|a| ends(&a.body.stmts)),
-        K::With { body, .. } => ends(&body.stmts),
-        K::Unsafe(b) => ends(b),
-        K::StageIf { cond, then, els } => match fold(cond, stage) {
-            Some(Sv::Bool(true)) => ends(then),
-            Some(Sv::Bool(false)) => els.as_deref().is_none_or(ends),
-            _ => true,
-        },
-        _ => falls_through(std::slice::from_ref(s)),
-    }
-}
-
 /// Whether a loop body has a `break` that leaves the loop labelled `label`: a bare one at this
 /// loop's level (`here`) or a labelled one at any depth (#3361).
 fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
@@ -840,16 +812,14 @@ fn function_body(
     stage: Vec<(String, Sv)>,
     cx: &mut Cx,
 ) -> R<y::FnDef> {
-    let first = cx.diags.len();
     let hints = Rc::default();
     let hoists: Hoists = Rc::default();
     let back: BackEdges = Rc::default();
     let shared = (&hints, &hoists, &back);
-    // A retry replaces the pass before it, so it starts from the same stage-0 allowance (#3450)
-    // and makes again the template instances and items the pass made, with their diagnostics.
-    let unroll = cx.unroll.clone();
-    let instances: HashSet<String> = g.instances.borrow().keys().cloned().collect();
-    let generated = g.generated.borrow().len();
+    // A retry replaces the pass before it, so it starts from the module state before that pass:
+    // the same stage-0 allowance and expansion counters (#3450), and its own template instances
+    // and their diagnostics.
+    let before = crate::rollback::Pass::take(g, cx);
     let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     let mut seen = (0, 0, 0);
     loop {
@@ -858,12 +828,7 @@ fn function_body(
             return r;
         }
         seen = now;
-        cx.diags.truncate(first);
-        cx.unroll = unroll.clone();
-        g.instances
-            .borrow_mut()
-            .retain(|n, _| instances.contains(n));
-        g.generated.borrow_mut().truncate(generated);
+        before.restore(g, cx);
         r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     }
 }
