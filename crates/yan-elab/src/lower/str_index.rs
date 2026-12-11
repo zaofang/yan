@@ -27,12 +27,13 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The index `e` of a `str`: a conditional arm by arm (`str_key_cond`); anything else as
-    /// `str_operand` types it against `int`, so a generic call takes `int` from it.
-    fn str_key(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
+    /// `str_operand` types it against `want`, `int` unless an earlier arm was a `StrIndex`, so a
+    /// generic call takes its type from it.
+    fn str_key(&mut self, e: &j::Expr, want: &Ty) -> R<(Atom, Ty)> {
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
             return self.str_key_cond(cond, then, els, e.span);
         }
-        self.str_operand(e, &Ty::Int)
+        self.str_operand(e, want)
     }
 
     /// `a if c else b` as a `str` index: its first arm typed as `str_key` types it, so two
@@ -48,7 +49,7 @@ impl Lower<'_, '_, '_> {
         self.join(at, |l, k| {
             let mut exact = false;
             let tb = l.block_with(|l| {
-                let (a, t) = l.str_key(then)?;
+                let (a, t) = l.str_key(then, &Ty::Int)?;
                 exact = t == str_index();
                 if !exact {
                     l.expect(&t, &Ty::Int, then.span);
@@ -58,7 +59,7 @@ impl Lower<'_, '_, '_> {
             })?;
             let want = if exact { str_index() } else { Ty::Int };
             let eb = l.block_with(|l| {
-                let (a, t) = l.str_key(els)?;
+                let (a, t) = l.str_key(els, &want)?;
                 l.expect(&t, &want, els.span);
                 l.jump(k, a, els.span);
                 Ok(())
@@ -75,13 +76,14 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    /// The slice end `e`, a `StrIndex` as it is, anything else as an `int | None`.
-    fn str_end(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
+    /// The slice end `e`, typed against `want` (`int | None` unless an earlier arm was a
+    /// `StrIndex`): a `StrIndex` as it is, anything else as an `int | None`.
+    fn str_end(&mut self, e: &j::Expr, want: &Ty) -> R<(Atom, Ty)> {
         let opt = Ty::Option(Box::new(Ty::Int));
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
             return self.str_end_cond(cond, then, els, e.span);
         }
-        let (a, t) = self.str_operand(e, &opt)?;
+        let (a, t) = self.str_operand(e, want)?;
         if t == str_index() {
             return Ok((a, t));
         }
@@ -106,7 +108,7 @@ impl Lower<'_, '_, '_> {
         self.join(at, |l, k| {
             let mut exact = false;
             let tb = l.block_with(|l| {
-                let (a, t) = l.str_end(then)?;
+                let (a, t) = l.str_end(then, &opt)?;
                 exact = t == str_index();
                 if !exact {
                     l.expect(&t, &opt, then.span);
@@ -116,7 +118,7 @@ impl Lower<'_, '_, '_> {
             })?;
             let want = if exact { str_index() } else { opt.clone() };
             let eb = l.block_with(|l| {
-                let (a, t) = l.str_end(els)?;
+                let (a, t) = l.str_end(els, &want)?;
                 l.expect(&t, &want, els.span);
                 l.jump(k, a, els.span);
                 Ok(())
@@ -136,11 +138,12 @@ impl Lower<'_, '_, '_> {
     /// The ends and step of a slice of a `str` or `StrView`: each a `StrIndex` as it is, an end
     /// of another type made an `int | None`, as `slice_ends` makes it.
     fn str_ends(&mut self, bounds: &[Option<Box<j::Expr>>]) -> R<Vec<Option<(Atom, Ty, Span)>>> {
+        let opt = Ty::Option(Box::new(Ty::Int));
         let mut ends = Vec::new();
         for x in bounds {
             ends.push(match x {
                 Some(x) => {
-                    let (a, t) = self.str_end(x)?;
+                    let (a, t) = self.str_end(x, &opt)?;
                     Some((a, t, x.span))
                 }
                 None => None,
@@ -298,7 +301,7 @@ impl Lower<'_, '_, '_> {
     /// `s[k]` of the `str` `s`: by a `StrIndex`, the char that starts there (RFC 0175 D4); by an
     /// `int`, the char at that position (N12), E504 under `--strict`.
     pub(super) fn str_char(&mut self, s: Atom, b: &j::Expr, k: &j::Expr, at: Span) -> R<(Rhs, Ty)> {
-        let (ka, kt) = self.str_key(k)?;
+        let (ka, kt) = self.str_key(k, &Ty::Int)?;
         if kt == str_index() {
             let c = call(
                 "std.text.char_at_index",
@@ -331,14 +334,20 @@ impl Lower<'_, '_, '_> {
 /// RFC 0175 D7: Python's sentinel test of a `find`. `x == -1` and `x < 0` read as `x is None`,
 /// `x != -1` and `x >= 0` as `x is not None`; the answer is whether the test asks for a value.
 pub(super) fn sentinel(op: &str, b: &j::Expr) -> Option<bool> {
-    let is = |e: &j::Expr, v: &str| matches!(&e.kind, j::ExprKind::Lit(j::Lit::Int(s)) if s == v);
+    // By value, so `0x0` and `-0b1` count as `0` and `-1`.
+    let value = |s: &str| {
+        let (neg, m) = s.strip_prefix('-').map_or((false, s), |m| (true, m));
+        let v = int_text(m).ok()?.parse::<i128>().ok()?;
+        Some(if neg { -v } else { v })
+    };
+    let is = |e: &j::Expr, v: i128| matches!(&e.kind, j::ExprKind::Lit(j::Lit::Int(s)) if value(s) == Some(v));
     // The parser folds `-1` into one literal; a parenthesised `-(1)` stays a negation.
-    let minus_one = is(b, "-1") || matches!(&b.kind, j::ExprKind::Unary("-", x) if is(x, "1"));
+    let minus_one = is(b, -1) || matches!(&b.kind, j::ExprKind::Unary("-", x) if is(x, 1));
     match op {
         "==" if minus_one => Some(false),
         "!=" if minus_one => Some(true),
-        "<" if is(b, "0") => Some(false),
-        ">=" if is(b, "0") => Some(true),
+        "<" if is(b, 0) => Some(false),
+        ">=" if is(b, 0) => Some(true),
         _ => None,
     }
 }
@@ -359,7 +368,10 @@ impl Lower<'_, '_, '_> {
         b: &j::Expr,
         at: Span,
     ) -> R<Option<(Rhs, Ty)>> {
-        if self.cx.strict || !found(tx) {
+        // A name narrowed out of a `StrIndex | None`, as after `x >= 0 and`, is present.
+        let narrowed = *tx == str_index()
+            && matches!(x, Atom::Name(v, _) if self.narrow.iter().any(|n| n.1 == *v));
+        if self.cx.strict || !(found(tx) || narrowed) {
             return Ok(None);
         }
         let Some(present) = sentinel(op, b) else {
@@ -369,12 +381,28 @@ impl Lower<'_, '_, '_> {
         let lit = if matches!(op, "==" | "!=") { "-1" } else { "0" };
         let msg = yan_diag::message("N62", &[("op", op), ("lit", lit), ("how", how)]);
         self.lenient("N62", at, &msg);
+        if narrowed {
+            return Ok(Some((
+                Rhs::Atom(Atom::Lit(Literal::Bool(present), at)),
+                Ty::Bool,
+            )));
+        }
         let (p, _) = self.is_some(x.clone(), at)?;
         if present {
             return Ok(Some((Rhs::Atom(p), Ty::Bool)));
         }
         let c = call("not_bool", vec![], vec![let_arg(p)], at);
         Ok(Some((Rhs::Call(c), Ty::Bool)))
+    }
+
+    /// `str_index_int_note` for `a op b`, where a `*` with a `str` or list counts by the other side.
+    pub(super) fn repeat_note(&mut self, op: &str, a: &Ty, b: &Ty) {
+        match (a, b) {
+            (Ty::Str | Ty::List(_), t) | (t, Ty::Str | Ty::List(_)) if op == "*" => {
+                self.str_index_int_note(t, &Ty::Int)
+            }
+            _ => self.str_index_int_note(a, b),
+        }
     }
 
     /// RFC 0175 D7: an E201 just reported between a `StrIndex` (or `StrIndex | None`) and an

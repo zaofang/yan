@@ -2682,11 +2682,26 @@ def t(s: str) -> int:
 
 def u(s: str) -> int:
     return +s.find(\":\")
+
+def v(s: str) -> str:
+    return \"ab\" * s.find(\":\")
+
+def w(s: str) -> str:
+    return \"ab\" * s.start()
+
+def x(s: str) -> int:
+    return int(s.find(\":\"))
+
+def y(s: str) -> int32:
+    return checked_as[int32](s.find(\":\"))
+
+def z(s: str) -> int8 | None:
+    return try_as[int8](s.start())
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 10, "{d:?}");
+    assert_eq!(d.len(), 15, "{d:?}");
     for d in &d {
-        assert_eq!(d.code, "E201");
+        assert_eq!(d.code, "E201", "{d:?}");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
     }
 }
@@ -2737,6 +2752,45 @@ def g(s: str) -> str:
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_str_index_first_arm_types_a_generic_second_arm() {
+    let src = "\
+def index[T]() -> T:
+    unreachable
+
+def f(s: str, c: bool) -> str:
+    return s[:(s.end() if c else index())]
+
+def g(s: str, c: bool) -> char:
+    return s[s.start() if c else index()]
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_sentinel_test_reads_any_integer_spelling_and_a_narrowed_find_result() {
+    let src = "\
+def f(s: str) -> bool:
+    i = s.find(\"x\")
+    return i >= 0x0 and i != -1
+
+def g(s: str) -> bool:
+    return s.find(\"x\") == -0b1
+
+def h(s: str) -> bool:
+    j = s.start()
+    return j >= 0
+";
+    let d = lower(src).1;
+    let codes: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(
+        codes,
+        [("N62", 3), ("N62", 3), ("N62", 6), ("E201", 10)],
+        "{d:?}"
+    );
 }
 
 #[test]
@@ -2827,6 +2881,17 @@ def o(p: int | None, q: int | None, c: bool) -> int:
             _ = q else 0
     return p
 
+def t(opt: int | None, repeat: bool) -> int:
+    p = opt
+    if p is None:
+        return 0
+    else:
+        if repeat:
+            while True:
+                p = None
+                continue
+    return p
+
 def r(p: int | None, q: int | None, c: bool) -> int:
     if p is None:
         return 0
@@ -2852,7 +2917,7 @@ def r(p: int | None, q: int | None, c: bool) -> int:
             ("E201", 42),
             ("E201", 53),
             ("E201", 72),
-            ("E201", 84)
+            ("E201", 95)
         ],
         "{d:?}"
     );

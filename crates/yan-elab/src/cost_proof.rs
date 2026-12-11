@@ -600,19 +600,23 @@ pub(crate) fn written_reaching(stmts: &[y::Stmt], out: &mut HashSet<String>) {
 
 /// What a jump to a join point does on the walk: whether the join point's body can leave, its
 /// writes on a path that does, and its `break`s and `continue`s by loop label.
-type JpFlow = (bool, HashSet<String>, HashMap<String, HashSet<String>>);
+type JpFlow = (bool, HashSet<String>, Jumps);
+
+/// The writes on the paths that `break` (`true`) or `continue` (`false`) to each loop label.
+type Jumps = HashMap<(String, bool), HashSet<String>>;
 
 /// Adds the writes of `stmts` to `out` and returns whether control can leave `stmts` other than by
 /// an exit. With `loops`, the labels of the loops entered inside the walk, a block that cannot
 /// leave adds nothing to `out`; a `break` or `continue` to one of those loops instead adds the
-/// writes on its path to `jumps` under the loop's label, and they reach the end of that loop.
+/// writes on its path to `jumps` under the loop's label. A loop is left only by a `break`, so its
+/// writes reach its end only when it has one; then the writes on a path back to its head do too.
 /// Without `loops`, every write counts. A jump runs the body of its join point (`jps`) in its place.
 fn written_in(
     stmts: &[y::Stmt],
     outer: &HashSet<String>,
     loops: Option<&HashSet<String>>,
     out: &mut HashSet<String>,
-    jumps: &mut HashMap<String, HashSet<String>>,
+    jumps: &mut Jumps,
     outer_jps: &HashMap<String, JpFlow>,
 ) -> bool {
     let mut shadow = outer.clone();
@@ -660,7 +664,8 @@ fn written_in(
             }
             StmtKind::Break { label, .. } | StmtKind::Continue { label } => {
                 if loops.contains(label) {
-                    jumps.entry(label.clone()).or_default().extend(here.drain());
+                    let key = (label.clone(), matches!(s.kind, StmtKind::Break { .. }));
+                    jumps.entry(key).or_default().extend(here.drain());
                 }
                 leaves = false;
                 break;
@@ -708,24 +713,31 @@ fn written_in(
                 | StmtKind::Unsafe(_)
         );
         let mut nested = HashMap::new();
-        for b in blocks(s) {
+        let mut body = HashSet::new();
+        for b in live_blocks(s) {
             through |= written_in(
                 &b.stmts,
                 &shadow,
                 Some(&inner),
-                &mut here,
+                &mut body,
                 &mut nested,
                 &jps,
             );
         }
-        for (l, ws) in nested {
-            if label == Some(&l) {
-                here.extend(ws);
-            } else {
-                let to = jumps.entry(l).or_default();
-                to.extend(ws);
-                to.extend(here.iter().cloned());
+        if let Some(l) = label {
+            let back = nested.remove(&(l.clone(), false)).unwrap_or_default();
+            let out = nested.remove(&(l.clone(), true));
+            through = out.is_some();
+            if let Some(out) = out {
+                here.extend(out.into_iter().chain(back).chain(body));
             }
+        } else {
+            here.extend(body);
+        }
+        for (k, ws) in nested {
+            let to = jumps.entry(k).or_default();
+            to.extend(ws);
+            to.extend(here.iter().cloned());
         }
         if !through {
             leaves = false;
@@ -736,6 +748,24 @@ fn written_in(
         out.extend(here);
     }
     leaves
+}
+
+/// `blocks`, but an `if` on a constant runs only the arm it takes, as `while True` lowers to one.
+fn live_blocks(s: &y::Stmt) -> Vec<&y::Block> {
+    match &s.kind {
+        StmtKind::If {
+            cond: Atom::Lit(Literal::Bool(c), _),
+            then,
+            els,
+        } => {
+            if *c {
+                vec![then]
+            } else {
+                els.iter().collect()
+            }
+        }
+        _ => blocks(s),
+    }
 }
 
 fn visit(stmts: &[y::Stmt], f: &mut impl FnMut(&y::Stmt)) {
