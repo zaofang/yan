@@ -560,15 +560,23 @@ fn continues(s: &y::Stmt, label: &str) -> bool {
 
 /// The names `stmts` assign or bind, nested blocks included.
 pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
+    written(stmts, out);
+    visit(stmts, &mut |s| {
+        if let StmtKind::Let {
+            pat: y::Pat::Bind(n),
+            ..
+        } = &s.kind
+        {
+            out.insert(n.clone());
+        }
+    });
+}
+
+/// The names `stmts` assign or pass `inout`; a `let` of a name binds a new one.
+pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
     visit(stmts, &mut |s| match &s.kind {
         StmtKind::Assign { place, .. } => {
             out.insert(place.root.clone());
-        }
-        StmtKind::Let {
-            pat: y::Pat::Bind(n),
-            ..
-        } => {
-            out.insert(n.clone());
         }
         StmtKind::Rhs(Rhs::Call(c))
         | StmtKind::Let {

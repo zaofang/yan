@@ -2677,6 +2677,74 @@ def m(s: str, b: bigint) -> bigint:
 }
 
 #[test]
+fn a_slice_end_takes_its_type_from_the_slice_unless_a_fallback_may_be_a_str_index() {
+    let src = "\
+def opt(n: int) -> int | None:
+    if n > 0:
+        return n
+    return None
+
+def absent[T]() -> T | None:
+    return None
+
+def f(s: str) -> str:
+    return s[:(opt(2) else None)] + s[:absent()] + s[:(s.find(\"l\") else s.end())]
+
+def g(s: str) -> str:
+    v = s.view()
+    _ = v[:absent()]
+    return s
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_conditional_slice_end_checks_its_first_arm() {
+    let src = "\
+def f(s: str, c: bool) -> str:
+    return s[:(\"xx\" if c else 2)]
+";
+    let d = lower(src).1;
+    let errs: Vec<_> = d.iter().filter(|d| d.code.starts_with('E')).collect();
+    assert_eq!(errs.len(), 1, "{d:?}");
+    assert_eq!(errs[0].code, "E201");
+}
+
+#[test]
+fn a_let_in_the_branch_that_falls_through_keeps_the_narrowing_after_the_if() {
+    let src = "\
+def f(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        p: int = 5
+        _ = p
+    return p
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_type_probe_leaves_a_lambda_to_be_bound_at_its_first_call() {
+    let src = "\
+def get() -> int fail str:
+    return 10
+
+def f() -> bool:
+    k = lambda x: x + 1
+    return get() == k(1)
+
+def g() -> bool:
+    k = lambda x: x + 1
+    return get() == (10 if k(1) > 0 else 20)
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
 fn a_std_module_call_takes_no_parameter_uses_from_a_same_named_function() {
     // `list.len(xs)` calls std, not this module's `len`, so `xs` is only read there and does
     // not overlap the view lent to `tail` (#3314); the module's own `len` still lends it.
