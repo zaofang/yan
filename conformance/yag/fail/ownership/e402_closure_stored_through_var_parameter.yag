@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: R1434
+# rows: R1435
 # note: a closure passed beside a `var` list that can hold it lends its sources to that list
 # expect: E402 at 14:5
 

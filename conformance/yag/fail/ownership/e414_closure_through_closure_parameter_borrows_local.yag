@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: R1434
+# rows: R1435
 # note: a closure that captures a view of a local, passed through a closure parameter, is still a value that borrows the local when it is returned
 # expect: E414 at 12:12
 

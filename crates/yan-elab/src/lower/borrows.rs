@@ -103,7 +103,7 @@ impl Lower<'_, '_, '_> {
     /// Adds to `from`, taken before `value` lowered, what it borrows now: lowering a call's
     /// arguments can store into a `var` argument the call also reads (`f(g(&hs, x), hs)`) or bind
     /// a pending lambda that it calls (`id = lambda f: f`), so a nested form keeps what the same
-    /// steps written one per line would (R1434).
+    /// steps written one per line would (R1435).
     pub(super) fn after_call(
         &self,
         from: &mut Option<Vec<String>>,
@@ -264,7 +264,7 @@ impl Lower<'_, '_, '_> {
                         .collect()
                 }
                 // A lambda bound without a type is typed at its first call, from its arguments,
-                // so an argument whose parameter its body reads may pass into its result (R1434).
+                // so an argument whose parameter its body reads may pass into its result (R1435).
                 j::ExprKind::Name(callee)
                     if !self.value_bound(callee) && self.pending.contains_key(callee) =>
                 {
@@ -1387,7 +1387,7 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The signature of the user method or function that `b.m(..)` calls ([`Self::method_sig`]),
-    /// but not a std function of the prelude, which keeps its own signature (R1434).
+    /// but not a std function of the prelude, which keeps its own signature (R1435).
     fn user_method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
         let own = self
             .ty_of_local(b)

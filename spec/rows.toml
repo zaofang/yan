@@ -3724,6 +3724,6 @@ topic = "a container passed `inout`, or the list under a `MutView` parameter, es
 sections = "4.5"
 
 [[entry]]
-rows = "R1434"
+rows = "R1435"
 topic = "an argument at a bare closure parameter or a type-parameter parameter lends the sources it already carries to the call's result and to each `var` argument that can hold them, decided at the caller from the signature (parametricity); std callees keep their own signatures (RFC 0180 D1, D2, #3299)"
 sections = "4.5, 4.6"

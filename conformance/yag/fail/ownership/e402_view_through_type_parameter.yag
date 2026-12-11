@@ -1,5 +1,5 @@
 # spec: 4.5
-# rows: R1434
+# rows: R1435
 # note: a parameter whose type is a type parameter passes on the sources of its argument, so the result of `ident(v)` is a view of `xs`
 # expect: E402 at 13:5
 

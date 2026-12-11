@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: R1434
+# rows: R1435
 # note: a result that borrows through a closure or type parameter frees its sources at its last use; a closure that captures no view, and a key function that is only called, lend nothing
 # stdout:
 # 3 2 9
