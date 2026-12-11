@@ -721,6 +721,31 @@ fn beneath_parent(cwd: &Path, root: &Path, recorded: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// Gives each file of `state` its new text with `set`, in order. When one cannot be written, puts
+/// back the files already written, and the failing one too unless it is seen not to hold its new
+/// text: a write can fail after it changed the file, as when the directory sync fails after the
+/// rename. A refused undo so leaves the files and the log as they were and can be run again.
+fn apply_undo(
+    dir: &Path,
+    state: &[(PathBuf, Option<String>, Option<String>)],
+    set: impl Fn(&Path, &Option<String>) -> Result<(), String>,
+) -> Result<(), String> {
+    for (k, (path, _, to)) in state.iter().enumerate() {
+        let Err(e) = set(path, to) else { continue };
+        let unchanged = matches!(crate::artifact::read_text(dir, path), Ok(now) if now != *to);
+        let written = if unchanged { &state[..k] } else { &state[..=k] };
+        let failed: Vec<String> = written
+            .iter()
+            .filter_map(|(path, held, _)| set(path, held).err())
+            .collect();
+        return Err(match failed.is_empty() {
+            true => e,
+            false => format!("{e}; and could not put back: {}", failed.join("; ")),
+        });
+    }
+    Ok(())
+}
+
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
 /// nothing, when a file no longer holds what the operation wrote.
 pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
@@ -748,31 +773,16 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
         };
         state.push((path, held, op.was().map(str::to_owned)));
     }
+    // The log is rewritten last, after the files, and is put back with them.
+    let log_path = dir.join(OPLOG);
+    let history = crate::artifact::read_text(dir, &log_path)?;
+    let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
+    state.push((log_path, history, Some(kept)));
     let set = |path: &Path, text: &Option<String>| match text {
         Some(text) => crate::artifact::write(dir, path, text),
         None => crate::artifact::remove(dir, path, true),
     };
-    // A file or the log that cannot be written puts back the files already reverted, so a
-    // refused undo leaves the files and the log as they were and can be run again.
-    let put_back = |reverted: &[(PathBuf, Option<String>, Option<String>)], e: String| {
-        let failed: Vec<String> = reverted
-            .iter()
-            .filter_map(|(path, held, _)| set(path, held).err())
-            .collect();
-        match failed.is_empty() {
-            true => e,
-            false => format!("{e}; and could not put back: {}", failed.join("; ")),
-        }
-    };
-    for (k, (path, _, to)) in state.iter().enumerate() {
-        if let Err(e) = set(path, to) {
-            return Err(put_back(&state[..k], e));
-        }
-    }
-    let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
-    if let Err(e) = crate::artifact::write(dir, &dir.join(OPLOG), &kept) {
-        return Err(put_back(&state, e));
-    }
+    apply_undo(dir, &state, set)?;
     Ok(undone)
 }
 
@@ -906,6 +916,57 @@ mod tests {
         undo(root, 2).unwrap();
         assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a0");
         assert!(!root.join("b").exists());
+        assert!(log(root).unwrap().is_empty());
+    }
+
+    /// A write that fails after it changed its file, as when the directory sync fails after the
+    /// rename, is put back with the files before it; so is the log when its own write does that.
+    #[cfg(unix)]
+    #[test]
+    fn undo_puts_back_a_write_that_failed_after_changing_its_file() {
+        use std::fs;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::write(root.join("a"), "a1").unwrap();
+        log_change(root, &root.join("a"), Some("a0"), Some("a1")).unwrap();
+        fs::write(root.join("b"), "b1").unwrap();
+        log_change(root, &root.join("b"), Some("b0"), Some("b1")).unwrap();
+        let history = fs::read_to_string(root.join(OPLOG)).unwrap();
+        let state = |root: &Path| {
+            vec![
+                (root.join("b"), Some("b1".into()), Some("b0".into())),
+                (root.join("a"), Some("a1".into()), Some("a0".into())),
+                (root.join(OPLOG), Some(history.clone()), Some(String::new())),
+            ]
+        };
+        for failing in ["a", OPLOG] {
+            let set = |path: &Path, text: &Option<String>| {
+                let text = text.as_deref().unwrap();
+                crate::artifact::write(root, path, text)?;
+                match path == root.join(failing) && !text.ends_with('1') && text != history {
+                    true => Err("sync failed".to_owned()),
+                    false => Ok(()),
+                }
+            };
+            assert_eq!(
+                apply_undo(root, &state(root), set),
+                Err("sync failed".into())
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("a")).unwrap(),
+                "a1",
+                "{failing}"
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("b")).unwrap(),
+                "b1",
+                "{failing}"
+            );
+            assert_eq!(fs::read_to_string(root.join(OPLOG)).unwrap(), history);
+        }
+        undo(root, 2).unwrap();
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a0");
+        assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "b0");
         assert!(log(root).unwrap().is_empty());
     }
 
