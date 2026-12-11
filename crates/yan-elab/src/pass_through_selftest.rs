@@ -115,3 +115,20 @@ fn a_store_is_recorded_after_the_arguments_run() {
     assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
     assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
 }
+
+#[test]
+fn a_pending_lambda_lends_its_closure_argument() {
+    let src = "pub def main() uses io:\n    xs = [1, 2, 3]\n    id = lambda f: f\n    h = id(adder(xs))\n    CHANGE\n    io.print(f\"{h(1)}\")\n";
+    assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
+    assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
+}
+
+#[test]
+fn a_nested_store_reaches_the_enclosing_result() {
+    // `register` stores what `adder(xs)` borrows into `hs` while `choose`'s arguments run.
+    let src = "def register(var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> int:\n    hs.append(f)\n    return 0\n\n\
+               def choose(n: int, hs: list[Callable[[int], int]]) -> list[Callable[[int], int]]:\n    return hs.copy()\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    hs: list[Callable[[int], int]] = []\n    h = choose(register(&hs, adder(xs)), hs)\n    CHANGE\n    io.print(f\"{len(h)}\")\n";
+    assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
+    assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
+}

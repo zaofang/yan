@@ -100,6 +100,27 @@ impl Lower<'_, '_, '_> {
         from
     }
 
+    /// Adds to `from`, taken before the call `value` lowered, what it borrows now: lowering its
+    /// arguments can store into a `var` argument the call also reads (`f(g(&hs, x), hs)`) or bind
+    /// a pending lambda that it calls (`id = lambda f: f`), so a nested form keeps what the same
+    /// steps written one per line would (R1434).
+    pub(super) fn after_call(
+        &self,
+        from: &mut Option<Vec<String>>,
+        value: &j::Expr,
+        ty: Option<&j::Type>,
+    ) {
+        if !matches!(value.kind, j::ExprKind::Call(..)) {
+            return;
+        }
+        for s in self.borrowed_by(value, ty).unwrap_or_default() {
+            let f = from.get_or_insert_with(Vec::new);
+            if !f.contains(&s) {
+                f.push(s);
+            }
+        }
+    }
+
     /// Adds to `from` what `value` lends at `t`, when `t` holds a view.
     pub(super) fn lend_into(&self, from: &mut Option<Vec<String>>, value: &j::Expr, t: &Ty) {
         if !self.g.views.holds_ty(t) {

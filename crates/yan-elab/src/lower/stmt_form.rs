@@ -113,6 +113,7 @@ impl Lower<'_, '_, '_> {
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
+                self.after_call(&mut borrowed, value, ty.as_ref());
                 // `assign` resolved the annotation: the new binding lends at its own type.
                 if ty.is_some()
                     && let Some(t) = self.ty_of_local(target)
@@ -154,7 +155,7 @@ impl Lower<'_, '_, '_> {
                     span: *target_span,
                     paren: false,
                 };
-                let borrowed = self.borrowed_by(value, ty.as_ref());
+                let mut borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 if !target
                     .strip_prefix('_')
@@ -170,6 +171,7 @@ impl Lower<'_, '_, '_> {
                     self.mutable.remove(target);
                 }
                 self.assign(&t, ty.as_ref(), value, at)?;
+                self.after_call(&mut borrowed, value, ty.as_ref());
                 self.note_borrow(target, borrowed);
             }
             K::AugAssign { target, op, value } => {
