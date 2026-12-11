@@ -1065,7 +1065,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
                 slots
             });
-            caps.push((n.clone(), v.shape));
+            caps.push((n.clone(), v.shape, v.handler));
             if let Some(t) = self.tys.get(n) {
                 tys.insert(n.clone(), *t);
             }
