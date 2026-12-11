@@ -13972,6 +13972,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/sum_sized_int_exact.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1409"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-100 18446744073709551615 32766 4294967295 0 66\n-100 -100 18446744073709551615\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/trunc_as_bigint_infinity.yag",
    "kind": "run",
    "milestone": "M1",
