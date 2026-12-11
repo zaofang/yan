@@ -1116,4 +1116,49 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         let record = &crate::lock::records(root)[0];
         assert_eq!(locked_source(root, record).unwrap_err().code, "E020");
     }
+
+    /// An editor session holds one database with no served root: a stored archive that fails
+    /// verification stops the workspace's modules while it stays corrupt, and once it is repaired
+    /// the next check goes on without a new session (#3480).
+    #[test]
+    fn an_editor_session_sees_a_repaired_archive() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        std::fs::write(
+            root.join("package.yag"),
+            manifest("@t/root", ", capabilities=[]"),
+        )
+        .unwrap();
+        std::fs::write(root.join("m.yag"), "def f() -> int:\n    return 1\n").unwrap();
+        let archive = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let digest = crate::store::sha256(&archive);
+        let stored = root.join(format!(".yan/store/archives/{digest}.zip"));
+        std::fs::create_dir_all(stored.parent().unwrap()).unwrap();
+        std::fs::write(&stored, b"other bytes").unwrap();
+        std::fs::write(
+            root.join("yan.lock"),
+            format!(
+                "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.0.0\"\ndigest = \"sha256:{digest}\"\n"
+            ),
+        )
+        .unwrap();
+        let module = root.join("m.yag");
+        let text = std::fs::read_to_string(&module).unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        let codes = |db: &mut yan_db::Database| -> Vec<String> {
+            let f = db.file(&module, &text);
+            yan_db::diagnostics(db, f)
+                .as_ref()
+                .unwrap()
+                .iter()
+                .filter(|d| d.severity == yan_diag::Severity::Error)
+                .map(|d| d.code.clone())
+                .collect()
+        };
+        assert_eq!(codes(&mut db), ["E020"]);
+        assert_eq!(codes(&mut db), ["E020"], "a corrupt archive still stops");
+        std::fs::write(&stored, &archive).unwrap();
+        assert_eq!(codes(&mut db), Vec::<String>::new());
+    }
 }
