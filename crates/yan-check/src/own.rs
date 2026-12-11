@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 use yan_core::ast::*;
 use yan_core::intrinsics;
 
-const COPY_SCALARS: [&str; 6] = ["bool", "char", "Unit", "f32", "f64", "dec128"];
+/// `StrIndex` is a byte offset (RFC 0175 D1).
+const COPY_SCALARS: [&str; 7] = ["bool", "char", "Unit", "f32", "f64", "dec128", "StrIndex"];
 
 /// The views (4.5): borrows that own nothing, so copying one copies where it points.
 const VIEWS: [&str; 3] = ["View", "MutView", "StrView"];
