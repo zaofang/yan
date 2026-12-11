@@ -1,0 +1,17 @@
+# spec: 9.3
+# rows: R1409
+# note: an integer `sum` of a sized element type is exact and checked once against that type on every backend: `int8` terms pass through -200 to a total of -100, and `uint64` reaches its maximum (#3015)
+# stdout:
+# -100 18446744073709551615 32766 4294967295 0 66
+# -100 -100 18446744073709551615
+
+pub def main() uses io:
+    a: list[int8] = [-100, -100, 100]
+    b: list[uint64] = [9223372036854775808, 9223372036854775807]
+    c: list[int16] = [32767, 1, -2]
+    d: list[uint32] = [4000000000, 294967295]
+    e: list[int32] = []
+    bs = "!!".bytes()
+    v = bs.view()
+    io.print(f"{sum(a)} {sum(b)} {sum(c)} {sum(d)} {sum(e)} {sum(v)}")
+    io.print(f"{sum([x for x in a])} {a.iter().sum()} {b.iter().map(lambda x: x).sum()}")

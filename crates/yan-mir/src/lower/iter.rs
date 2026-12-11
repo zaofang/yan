@@ -357,15 +357,17 @@ impl<'a, 'm> Fn<'a, 'm> {
                     set(self, vec![r]);
                     return Ok(());
                 }
-                if matches!(&e, Shape::Scalar(t) if *t == I64) {
+                if let Shape::Scalar(Ty::Int(t)) = e
+                    && t.bits <= 64
+                {
                     let acc = self.int_sum_start();
                     self.each(rem, |me, i| {
                         let x = item(me, i)?;
-                        me.int_sum_add(acc, x[0].clone());
+                        me.int_sum_add(acc, x[0].clone(), t);
                         Ok(())
                     })?;
                     advance(self);
-                    let total = self.int_sum_total(acc);
+                    let total = self.int_sum_total(acc, t);
                     set(self, vec![total]);
                     return Ok(());
                 }
