@@ -108,11 +108,13 @@ impl Lower<'_, '_, '_> {
                     });
                 }
                 let mut borrowed = self.assigned_by(target, value, ty.as_ref());
-                let parts = self.unpacked(target, value);
+                let mut parts = self.unpacked(target, value);
                 self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
+                self.after_call(&mut borrowed, value, ty.as_ref());
+                self.after_call_unpacked(&mut parts, target, value);
                 // `assign` resolved the annotation: the new binding lends at its own type.
                 if ty.is_some()
                     && let Some(t) = self.ty_of_local(target)
@@ -154,7 +156,7 @@ impl Lower<'_, '_, '_> {
                     span: *target_span,
                     paren: false,
                 };
-                let borrowed = self.borrowed_by(value, ty.as_ref());
+                let mut borrowed = self.borrowed_by(value, ty.as_ref());
                 self.guard_escape_expr(value);
                 if !target
                     .strip_prefix('_')
@@ -170,6 +172,7 @@ impl Lower<'_, '_, '_> {
                     self.mutable.remove(target);
                 }
                 self.assign(&t, ty.as_ref(), value, at)?;
+                self.after_call(&mut borrowed, value, ty.as_ref());
                 self.note_borrow(target, borrowed);
             }
             K::AugAssign { target, op, value } => {
@@ -224,6 +227,9 @@ impl Lower<'_, '_, '_> {
                 self.emit(StmtKind::Fail(a), at);
             }
             K::Become(e) => {
+                // A `become` returns its callee's result, so it is checked as that value
+                // returned (#3343).
+                self.view_escape(e);
                 self.in_become = true;
                 let r = self.rhs(e, None);
                 self.in_become = false;

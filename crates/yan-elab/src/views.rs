@@ -60,7 +60,9 @@ impl Holders {
         self.holds_ty(t) || self.carries_fn(t)
     }
 
-    fn carries_fn(&self, t: &Ty) -> bool {
+    /// Whether a value of type `t` holds a closure: one itself, or a container, tuple, record or
+    /// sum that holds one (the typed form of [`Holders::holds_fn`]).
+    pub fn carries_fn(&self, t: &Ty) -> bool {
         match t {
             Ty::Fn(..) => true,
             Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.carries_fn(e),
