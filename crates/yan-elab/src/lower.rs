@@ -738,6 +738,24 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
     }
 }
 
+/// Whether control can reach the statement after `stmts`: it neither returns, fails nor jumps
+/// out with `break` or `continue` on every path (#3361).
+fn reaches_end(stmts: &[j::Stmt]) -> bool {
+    use j::StmtKind as K;
+    match stmts.last().map(|s| &s.kind) {
+        Some(K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_)) => false,
+        Some(K::If {
+            arms,
+            els: Some(els),
+        }) => arms.iter().any(|(_, b)| reaches_end(&b.stmts)) || reaches_end(&els.stmts),
+        Some(K::Match { cases, .. }) => cases.iter().any(|c| reaches_end(&c.body.stmts)),
+        Some(K::Select(arms)) => arms.iter().any(|a| reaches_end(&a.body.stmts)),
+        Some(K::With { body, .. }) => reaches_end(&body.stmts),
+        Some(K::Unsafe(b)) => reaches_end(b),
+        _ => falls_through(stmts),
+    }
+}
+
 /// Whether a loop body has a `break` that leaves this loop.
 fn breaks(stmts: &[j::Stmt]) -> bool {
     use j::StmtKind as K;

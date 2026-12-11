@@ -1655,16 +1655,22 @@ fn reads(body: &j::Expr, n: &str) -> bool {
     found
 }
 
-/// `into` with what each binding borrows in `more` added: where paths meet, a binding borrows
-/// what it borrows on any path that reaches the meeting point (#3361).
+/// `into` joined with `more`, the loans of another path that reaches the same point (#3361): a
+/// binding borrows each source it borrows on either path. A part mark is a certificate that the
+/// binding views only that part, so it stays only when every path that holds the binding holds
+/// the mark; a binding with no loans on a path views nothing there and certifies nothing.
 pub(super) fn join_loans(
     into: &mut HashMap<String, Vec<String>>,
     more: &HashMap<String, Vec<String>>,
 ) {
     for (n, from) in more {
-        let to = into.entry(n.clone()).or_default();
+        let Some(to) = into.get_mut(n) else {
+            into.insert(n.clone(), from.clone());
+            continue;
+        };
+        to.retain(|s| !is_part_mark(s) || from.contains(s));
         for s in from {
-            if !to.contains(s) {
+            if !is_part_mark(s) && !to.contains(s) {
                 to.push(s.clone());
             }
         }

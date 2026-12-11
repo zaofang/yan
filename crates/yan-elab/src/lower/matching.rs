@@ -151,7 +151,7 @@ impl Lower<'_, '_, '_> {
                 l.stmts(&c.body.stmts)
             })?;
             arms.push((pat, b));
-            if !ends(&c.body.stmts) {
+            if reaches_end(&c.body.stmts) {
                 match &mut joined {
                     Some(j) => super::borrows::join_loans(j, &self.borrows),
                     None => joined = Some(self.borrows.clone()),
@@ -174,13 +174,15 @@ impl Lower<'_, '_, '_> {
             },
             span: at,
         };
-        // Each case starts from the loans before the `match`; after it a binding borrows what it
-        // borrows on any case that reaches the end, or as before when none matches (#3361).
-        let before = self.borrows.clone();
-        let mut joined = before.clone();
+        // A case is tried with the loans of the cases tried before it: their guards ran, their
+        // bodies did not. After the `match` a binding borrows what it borrows at the end of any
+        // body that reaches it. A `match` is exhaustive (R606), so no path leaves it unmatched
+        // (#3361).
+        let mut tried = self.borrows.clone();
+        let mut joined: Option<HashMap<String, Vec<String>>> = None;
         let b = self.block_with(|l| {
             for c in cases {
-                l.borrows = before.clone();
+                l.borrows = tried.clone();
                 let mut pat = y::Pat::Wild;
                 let arm = l.block_with(|l| {
                     let (inner, alias) = split_as(&c.pat);
@@ -196,28 +198,39 @@ impl Lower<'_, '_, '_> {
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
+                    // The guard runs before the body, and its loans stay when it fails.
+                    let cond = match &c.guard {
+                        None => None,
+                        Some(g) => {
+                            let (cond, gt) = l.atom(g, Some(&Ty::Bool))?;
+                            l.expect(&gt, &Ty::Bool, g.span);
+                            super::borrows::join_loans(&mut tried, &l.borrows);
+                            Some(cond)
+                        }
+                    };
                     let body = l.block_with(|l| {
                         l.stmts(&c.body.stmts)?;
                         if !ends(&c.body.stmts) {
                             l.out.push(leave(c.span));
-                            super::borrows::join_loans(&mut joined, &l.borrows);
+                        }
+                        if reaches_end(&c.body.stmts) {
+                            match &mut joined {
+                                Some(j) => super::borrows::join_loans(j, &l.borrows),
+                                None => joined = Some(l.borrows.clone()),
+                            }
                         }
                         Ok(())
                     })?;
-                    match &c.guard {
+                    match cond {
                         None => l.out.extend(body.into_stmts()),
-                        Some(g) => {
-                            let (cond, gt) = l.atom(g, Some(&Ty::Bool))?;
-                            l.expect(&gt, &Ty::Bool, g.span);
-                            l.emit(
-                                StmtKind::If {
-                                    cond,
-                                    then: body,
-                                    els: None,
-                                },
-                                c.span,
-                            );
-                        }
+                        Some(cond) => l.emit(
+                            StmtKind::If {
+                                cond,
+                                then: body,
+                                els: None,
+                            },
+                            c.span,
+                        ),
                     }
                     Ok(())
                 })?;
@@ -233,7 +246,7 @@ impl Lower<'_, '_, '_> {
             l.out.push(leave(at));
             Ok(())
         })?;
-        self.borrows = joined;
+        self.borrows = joined.unwrap_or(tried);
         self.emit(
             StmtKind::Loop {
                 label: done.clone(),

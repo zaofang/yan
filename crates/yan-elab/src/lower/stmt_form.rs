@@ -768,9 +768,8 @@ impl Lower<'_, '_, '_> {
             }
             l.stmts(&body.stmts)
         })?;
-        let then_loans =
-            (!ends(&body.stmts)).then(|| mem::replace(&mut self.borrows, before.clone()));
-        self.borrows = before;
+        let after_then = mem::replace(&mut self.borrows, before);
+        let then_loans = reaches_end(&body.stmts).then_some(after_then);
         let narrow_else = |l: &mut Self| {
             for (x, inner) in no.clone() {
                 l.narrow_to(&x, inner, cond.span);
@@ -789,7 +788,7 @@ impl Lower<'_, '_, '_> {
                         narrow_else(l);
                         l.stmts(&e.stmts)
                     })?;
-                    (Some(b), ends(&e.stmts))
+                    (Some(b), !reaches_end(&e.stmts))
                 }
                 None => (None, false),
             }
