@@ -32072,6 +32072,29 @@
    }
   },
   {
+   "path": "pkg/e290_explicit_codec_private_field",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1442"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1442",
+    "note": "an explicit json schema names the fields of each record it reaches: a private field of a record declared in a sibling module is E290 at the call, as a read of it would be",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:2:9"
+   }
+  },
+  {
    "path": "pkg/e290_impl_in_another_module",
    "kind": "pkg",
    "milestone": "M1",

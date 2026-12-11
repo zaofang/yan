@@ -38,13 +38,14 @@ impl Holders {
         }
     }
 
-    /// Whether a value of written type `t` holds a closure: one itself, or a container, tuple,
-    /// record or sum that holds one.
+    /// Whether a value of written type `t` holds a closure: one itself, an iterator (R1335), or a
+    /// container, tuple, record or sum that holds one.
     fn holds_fn(&self, t: &j::Type) -> bool {
         match t {
             j::Type::Callable { .. } => true,
             j::Type::Named { path, args } => {
-                path.last().is_some_and(|n| self.fns.contains(n))
+                path == &["Iter"]
+                    || path.last().is_some_and(|n| self.fns.contains(n))
                     || args
                         .iter()
                         .any(|a| matches!(a, j::TArg::Type(t) if self.holds_fn(t)))
@@ -60,11 +61,12 @@ impl Holders {
         self.holds_ty(t) || self.carries_fn(t)
     }
 
-    /// Whether a value of type `t` holds a closure: one itself, or a container, tuple, record or
-    /// sum that holds one (the typed form of [`Holders::holds_fn`]).
+    /// Whether a value of type `t` holds a closure: one itself, an iterator, which holds the
+    /// closures its adapters take (R1335), or a container, tuple, record or sum that holds one
+    /// (the typed form of [`Holders::holds_fn`]).
     pub fn carries_fn(&self, t: &Ty) -> bool {
         match t {
-            Ty::Fn(..) => true,
+            Ty::Fn(..) | Ty::Coll("iter", _) => true,
             Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.carries_fn(e),
             Ty::Dict(k, v) | Ty::Result(k, v) => self.carries_fn(k) || self.carries_fn(v),
             Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => {

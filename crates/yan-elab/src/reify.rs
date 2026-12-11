@@ -321,7 +321,11 @@ pub(crate) struct Run<'a> {
 
 /// Run `r.call` on the stage-0 interpreter against `r.items`, or give none after reporting why
 /// there is no result.
-pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
+pub(crate) fn eval(
+    m: &j::Module,
+    r: Run,
+    cx: &mut Cx,
+) -> R<Option<(Stage0, crate::package::Homes)>> {
     let Run {
         it,
         at,
@@ -436,9 +440,26 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let within = |f: &mut dyn FnMut() -> R<(y::Module, Vec<yan_diag::Diagnostic>)>| {
         crate::s0impls::within(inside.clone(), || crate::derived::within(active.clone(), f))
     };
-    let elaborate = |pre: &j::Module| {
+    let mut links = crate::package::Linked {
+        homes: cx.links.homes.clone(),
+        options: cx.links.options.clone(),
+        ..Default::default()
+    };
+    let owner = match &it.kind {
+        j::ItemKind::Impl(i) => cx
+            .site
+            .as_ref()
+            .and_then(|(_, ty)| links.homes.get(ty))
+            .or_else(|| links.homes.get(&crate::package::impl_key(i))),
+        _ => links.homes.get(&name),
+    };
+    if let Some(owner) = owner.cloned() {
+        links.homes.insert(fname.clone(), owner);
+    }
+    let mut elaborate = |pre: &j::Module| {
         within(&mut || {
-            let (core, _, diags) = crate::elaborate_in(cx.file, cx.src, pre, opts, None)?;
+            let (core, _, diags) =
+                crate::elaborate_linked(cx.file, cx.src, pre.clone(), opts, None, &mut links)?;
             let errors: Vec<_> = diags
                 .into_iter()
                 .filter(|d| d.severity == yan_diag::Severity::Error)
@@ -482,7 +503,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     // backend does.
     let written = core.clone();
     if yan_opt::has_instance_impls(&core) || yan_opt::has_typed_generic_sums(&core) {
-        core = match crate::s0mono::monomorphize(cx.file, &core, &fname) {
+        core = match crate::s0mono::monomorphize(cx.file, &core, &fname, &mut links.homes) {
             Ok(m) => m,
             Err(yan_opt::Error::Diag(d)) => {
                 cx.err(&d.code, at, &name, d.message);
@@ -497,7 +518,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
     let own: HashSet<&str> = pre.items.iter().map(|i| i.kind.name()).collect();
     let std = |n: &str| !own.contains(n);
     let ran = {
-        let access = crate::package::reflects(&cx.links.homes, &std, &std);
+        let access = crate::package::reflects(&links.homes, &std, &std);
         let limits = stage0::limits(it)?;
         crate::s0impls::within(inside.clone(), || {
             crate::derived::within(active.clone(), || {
@@ -506,7 +527,7 @@ pub(crate) fn eval(m: &j::Module, r: Run, cx: &mut Cx) -> R<Option<Stage0>> {
         })
     };
     let (code, msg) = match ran {
-        Ok(v) => return Ok(Some(v)),
+        Ok(v) => return Ok(Some((v, links.homes))),
         Err(yan_interp::Stop::Panic(p)) if reported(&p.kind).is_some() => {
             let code = reported(&p.kind).expect("matched");
             cx.err(code, at, &name, p.message.clone());
@@ -587,7 +608,7 @@ fn run(
     path: &[String],
     args: &[j::Arg],
     cx: &mut Cx,
-) -> R<Option<yan_interp::Reified>> {
+) -> R<Option<(yan_interp::Reified, crate::package::Homes)>> {
     let it = &m.items[at];
     let call = j::Expr {
         kind: j::ExprKind::Call(
@@ -617,7 +638,7 @@ fn run(
         tparams: Vec::new(),
     };
     match eval(m, r, cx)? {
-        Some(Stage0::Type(r)) => Ok(Some(r)),
+        Some((Stage0::Type(r), homes)) => Ok(Some((r, homes))),
         Some(_) => {
             let name = it.kind.name().to_owned();
             let msg = yan_diag::message(
@@ -649,7 +670,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
         let target = match memo.get(&k) {
             Some(t) => t.clone(),
             None => {
-                let Some(r) = run(m, at, &path, &args, cx)? else {
+                let Some((r, homes)) = run(m, at, &path, &args, cx)? else {
                     broken.push(alias);
                     m.items.remove(at);
                     continue;
@@ -689,17 +710,31 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Vec<String>> {
                     continue;
                 }
                 // A reified type is declared where its reifier call is written (RFC 0103 D3.4).
-                for (g, by) in generated.iter().zip(&r.written_in) {
-                    let std = !m.items.iter().any(|it| it.kind.name() == by);
-                    let home = crate::package::written_in(&cx.links.homes, by, std);
-                    if home != crate::package::Home::default() {
-                        let d = crate::package::Declared {
-                            home,
-                            vis: g.vis,
-                            newtype: false,
-                        };
-                        cx.links.homes.insert(g.kind.name().to_owned(), d);
-                    }
+                let owners: Option<Vec<_>> = r
+                    .written_in
+                    .iter()
+                    .map(|by| crate::package::declaring_home(&homes, by, true))
+                    .collect();
+                let Some(owners) = owners.filter(|os| os.len() == generated.len()) else {
+                    cx.err(
+                        "E017",
+                        span,
+                        &alias,
+                        crate::unsupported_message(
+                            "a reified declaration without a declaring module",
+                        ),
+                    );
+                    broken.push(alias);
+                    m.items.remove(at);
+                    continue;
+                };
+                for (g, home) in generated.iter().zip(owners) {
+                    let d = crate::package::Declared {
+                        home,
+                        vis: g.vis,
+                        newtype: false,
+                    };
+                    cx.links.homes.insert(g.kind.name().to_owned(), d);
                 }
                 let new: Vec<j::Item> = generated
                     .into_iter()

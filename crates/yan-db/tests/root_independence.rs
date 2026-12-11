@@ -277,3 +277,17 @@ fn a_free_subscript_used_by_a_copied_item() {
         ),
     ]);
 }
+
+#[test]
+fn a_lenient_yag_item_copied_into_a_yn_root() {
+    assert_independent(&[
+        (
+            "main.yn",
+            "--- Entry.\nmain() uses io =\n  io.print(p.parse(\"123\"))\n",
+        ),
+        (
+            "p.yag",
+            "\"\"\"P.\"\"\"\n\npub def parse(s: str) -> int:\n    \"\"\"Parse.\"\"\"\n    return int(s)\n",
+        ),
+    ]);
+}

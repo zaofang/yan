@@ -805,22 +805,18 @@ fn elaborate(
 ) -> Result<Loaded, String> {
     let path = file.path(db);
     let settings = Settings::get(db);
-    let yn = surface(path) == Some(yan_names::Surface::Yn);
     let packages = PackageGraph::get(db).packages(db);
     let pkg = owner(packages, path);
+    let own = module_options(db, path);
     let opts = yan_elab::Options {
-        // Yan has no lenient reader (14.4).
-        strict: yn || settings.strict(db),
+        strict: own.strict,
         release: settings.release(db),
         prove: settings.prove(db),
-        yn,
-        ffi: pkg.map_or_else(
-            || foreign::lone_ffi(path),
-            |p| foreign::in_ffi_dir(&p.root, path),
-        ),
+        yn: own.yn,
+        ffi: own.ffi,
         untrusted: settings.untrusted(db),
         tools: settings.tools(db),
-        library: pkg.is_some_and(|p| is_library(p, path)),
+        library: own.library,
     };
     let name = path.display().to_string();
     let modules = pkg
@@ -841,17 +837,13 @@ fn elaborate(
     let own = layout::locate(packages, path)
         .filter(|l| l.root.is_package_code())
         .map(|l| l.module.join("."));
-    let ffi: Vec<String> = pkg
-        .map(ffi_modules)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| modules.iter().any(|(m, _)| m == n))
-        .collect();
     let env = own.map(|this| yan_elab::PackageEnv {
         this,
         modules: modules.iter().map(|(n, _)| n.clone()).collect(),
-        ffi,
+        options: modules
+            .iter()
+            .map(|(n, f)| (n.clone(), module_options(db, f)))
+            .collect(),
         deps: deps
             .iter()
             .map(|(local, mods)| yan_elab::DepScope {
@@ -921,6 +913,23 @@ fn elaborate(
             }
         },
     )
+}
+
+/// The options the module at `path` has as its own: its surface, its package's `ffi/` directory
+/// and kind, and `--strict` (RFC 0187 D2).
+fn module_options(db: &dyn Db, path: &Path) -> yan_elab::ModuleOptions {
+    let yn = surface(path) == Some(yan_names::Surface::Yn);
+    let pkg = owner(PackageGraph::get(db).packages(db), path);
+    yan_elab::ModuleOptions {
+        yn,
+        // Yan has no lenient reader (14.4).
+        strict: yn || Settings::get(db).strict(db),
+        ffi: pkg.map_or_else(
+            || foreign::lone_ffi(path),
+            |p| foreign::in_ffi_dir(&p.root, path),
+        ),
+        library: pkg.is_some_and(|p| is_library(p, path)),
+    }
 }
 
 /// The modules of other packages that `file` names, directly or through each other, so a build
