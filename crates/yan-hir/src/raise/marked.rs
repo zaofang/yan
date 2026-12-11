@@ -355,7 +355,7 @@ impl<'a> Fold<'a> {
             return Ok(e(ExprKind::Binary("**", Box::new(a), Box::new(b))));
         }
         // `abs(x)` of a `bigint` lowers to `bigint_abs`, which has no call form in Yan Agent
-        // either (R1443).
+        // either (R1445).
         if let ("bigint_abs", [x]) = (p.as_str(), vals.as_slice()) {
             let x = self.atom(x)?;
             return Ok(call(name("abs"), vec![arg(x)]));

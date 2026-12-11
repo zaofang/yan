@@ -3774,6 +3774,6 @@ topic = "a schema written at a call of `json.parse`, `csv.parse` or `cli.parse_a
 sections = "3.5"
 
 [[entry]]
-rows = "R1443"
+rows = "R1445"
 topic = "`int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202)"
 sections = "11.1, 14.1"

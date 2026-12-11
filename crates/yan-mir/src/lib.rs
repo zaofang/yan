@@ -615,7 +615,7 @@ pub enum RtFn {
     BigStr,
     /// `(bigint) -> float`: rounded once, ties to even (RFC 0172 D1).
     BigToF64,
-    /// `(bigint) -> int`: the value when it fits `int`; panics `overflow` otherwise (R1443).
+    /// `(bigint) -> int`: the value when it fits `int`; panics `overflow` otherwise (R1445).
     BigToI64,
     /// `(float) -> bigint`: truncated toward zero; panics `overflow` on NaN and the infinities.
     BigTruncF64,

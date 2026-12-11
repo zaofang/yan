@@ -761,7 +761,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1439 | `record(caps)` takes the capability handles it records, as `live` does (R1150): each element is a capability the function holds, from its `uses` or an enclosing `with`, and any other element, or a list not written out, is E201; a recorder logs only the operations of the capabilities it names, under whichever handler of that capability performs them while it records (an attenuation included), on both backends; a whole run is recorded by `yan run --record` (RFC 0176 D3, #3282) | 7.6, 17 |
 | R1440 | `Recorder` is opaque: its one field is private to `std.test`, so a program neither reads it (E290) nor builds one (R1160), and `trace(r)` is the only reader (RFC 0176 D3, #3282) | 17 |
 | R1442 | a schema written at a call of `json.parse`, `csv.parse` or `cli.parse_args` names every field of each record it reaches, through fields, variants and collections; a field not visible at the call is E290 there; a record deriving `Wire`, and a CLI schema equal to its record's derived one, names none (#3205) | 3.5 |
-| R1443 | `int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202) | 11.1, 14.1 |
+| R1445 | `int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202) | 11.1, 14.1 |
 
 <!-- /rows -->
 

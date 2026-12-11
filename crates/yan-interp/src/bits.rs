@@ -141,7 +141,7 @@ pub(crate) fn int_float(name: &str, args: &[Value]) -> Option<R<Value>> {
     let (op, ty) = name.rsplit_once('_')?;
     Some(match (op, args) {
         ("to_f64", [Value::BigInt(a)]) => Ok(Value::Float(yan_rt::bigint::to_f64_of(a))),
-        // `int(x)` of a `bigint` (R1443): the value when it fits `int`.
+        // `int(x)` of a `bigint` (R1445): the value when it fits `int`.
         ("to_i64", [Value::BigInt(a)]) => match i64::try_from(a) {
             Ok(i) => Ok(Value::Int(i.into())),
             Err(_) => panic("overflow"),

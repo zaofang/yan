@@ -100,7 +100,7 @@ impl Lower<'_, '_, '_> {
                         ));
                     }
                     ("int", Ty::Float) => ("std.prelude.int", vec![], Ty::Int),
-                    // The value when it fits `int`, else a panic with kind `overflow` (R1443).
+                    // The value when it fits `int`, else a panic with kind `overflow` (R1445).
                     ("int", Ty::BigInt) => ("to_i64_bigint", vec![], Ty::Int),
                     ("int", Ty::Str) if !self.cx.strict => {
                         self.lenient("N51", at, &yan_diag::message("N51", &[]));
@@ -118,7 +118,7 @@ impl Lower<'_, '_, '_> {
                     }
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
-                    // Exact, so it never panics (R1443).
+                    // Exact, so it never panics (R1445).
                     ("abs", Ty::BigInt) => ("bigint_abs", vec![], Ty::BigInt),
                     ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
                         return self.abs_fixed(a, &t, at);
