@@ -310,18 +310,33 @@ impl Checker<'_> {
             } => {
                 self.signature(b, at, "indirect callee", dst, args, params, ret);
             }
-            Inst::Rt { f, args, .. } if args.len() != f.arity() => {
-                self.report(
-                    Rule::Arity,
-                    Some(b),
-                    at,
-                    format!(
-                        "rt.{} takes {} arguments, got {}",
-                        f.mnemonic(),
-                        f.arity(),
-                        args.len()
-                    ),
-                );
+            Inst::Rt { dst, f, args } => {
+                if args.len() != f.arity() {
+                    self.report(
+                        Rule::Arity,
+                        Some(b),
+                        at,
+                        format!(
+                            "rt.{} takes {} arguments, got {}",
+                            f.mnemonic(),
+                            f.arity(),
+                            args.len()
+                        ),
+                    );
+                }
+                let bound = usize::from(dst.is_some());
+                if bound != f.results() {
+                    self.report(
+                        Rule::Arity,
+                        Some(b),
+                        at,
+                        format!(
+                            "rt.{} returns {} values, {bound} bound",
+                            f.mnemonic(),
+                            f.results()
+                        ),
+                    );
+                }
             }
             Inst::AddrOf { local, .. } => {
                 if self.local_ty(*local).is_none() {
@@ -1053,6 +1068,25 @@ mod tests {
         assert!(rules(&call("%0 = rt.list_at(%0, 0, 1)"), Form::Backend).is_empty());
         assert_eq!(
             rules(&call("%0 = rt.list_at(%0, 0)"), Form::Backend),
+            [Rule::Arity]
+        );
+    }
+
+    /// A runtime call binds exactly the values its function returns (`RtFn::results`, R1118):
+    /// none for `rt.env_free`, one for `rt.list_at`.
+    #[test]
+    fn wrong_runtime_call_result_count_is_an_arity_error() {
+        let call = |args: &str| {
+            body(&format!(
+                "fn 0 \"main\"() -> (unit) {{\n  local %0: ptr\nbb0:\n  %0 = rt.alloc(1)\n  {args}\n  ret ()\n}}\n"
+            ))
+        };
+        assert_eq!(
+            rules(&call("%0 = rt.env_free(%0)"), Form::Backend),
+            [Rule::Arity]
+        );
+        assert_eq!(
+            rules(&call("rt.list_at(%0, 0, 1)"), Form::Backend),
             [Rule::Arity]
         );
     }
