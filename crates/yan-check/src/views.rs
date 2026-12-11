@@ -2023,31 +2023,36 @@ impl<'g, 'a> Fx<'g, 'a> {
         // a join point.
         let sight = self.out_of_sight(b);
         let hidden = &sight.hidden;
+        // A call's result borrows its `from` arguments, which it takes by `let`: it holds the
+        // views they hold or views of their storage, never their storage itself. So a parameter
+        // one of them holds is viewed, unless it is a closure, passed on as itself (#3299). For a
+        // parameter that holds a view the two are lent alike, so only owned storage tells them
+        // apart: an argument that owns storage is borrowed as itself too, beside what it
+        // carries, a parameter as viewed and a local, or a binder that hides a parameter of its
+        // name, as a local.
+        let call_result = |srcs: &HashMap<&'a str, BTreeSet<Src<'a>>>,
+                           c: &'a Call,
+                           at: *const Stmt|
+         -> BTreeSet<Src<'a>> {
+            let own = (self.call_srcs(c).into_iter())
+                .flat_map(|y| self.storage(y, at, &sight.shadowed, &stores))
+                .collect::<Vec<_>>();
+            (self.call_srcs(c).into_iter())
+                .flat_map(|y| self.src_at(srcs, hidden, at, y))
+                .map(|s| match s {
+                    Src::Param(p) if !self.is_fn_param(p) => Src::Viewed(p),
+                    s => s,
+                })
+                .chain(own)
+                .collect()
+        };
         loop {
             let mut changed = false;
             for (x, r, inputs, at) in &binds {
                 let src = |y: &str| self.src_at(&srcs, hidden, *at, y);
                 let new: BTreeSet<_> = match r {
                     Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) => {
-                        // A call's result borrows its `from` arguments, which it takes by `let`:
-                        // it holds the views they hold or views of their storage, never their
-                        // storage itself. So a parameter one of them holds is viewed, unless it
-                        // is a closure, passed on as itself (#3299). For a parameter that holds a
-                        // view the two are lent alike, so only owned storage tells them apart: an
-                        // argument that owns storage is borrowed as itself too, beside what it
-                        // carries, a parameter as viewed and a local, or a binder that hides a
-                        // parameter of its name, as a local.
-                        let own = (self.call_srcs(c).into_iter())
-                            .flat_map(|y| self.storage(y, *at, &sight.shadowed, &stores))
-                            .collect::<Vec<_>>();
-                        (self.call_srcs(c).into_iter())
-                            .flat_map(&src)
-                            .map(|s| match s {
-                                Src::Param(p) if !self.is_fn_param(p) => Src::Viewed(p),
-                                s => s,
-                            })
-                            .chain(own)
-                            .collect()
+                        call_result(&srcs, c, *at)
                     }
                     Some(Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)) if !p.projs.is_empty() => {
                         Self::projected_input(&p.root, &p.projs, &[], &ctors)
@@ -2086,13 +2091,10 @@ impl<'g, 'a> Fx<'g, 'a> {
             .collect();
         for s in &stmts {
             let at = *s as *const Stmt;
-            // A `become` returns its callee's result, which borrows what the arguments at the
-            // callee's `from` positions carry; a view result is refused above, and a borrowed
-            // local is E420.
+            // A `become` returns its callee's result, as a call's result is followed above; a
+            // view result is refused above, and a borrowed local is E420.
             if let StmtKind::Become(c) = &s.kind {
-                let unnamed = (self.call_srcs(c).into_iter())
-                    .flat_map(|y| self.src_at(&srcs, hidden, at, y))
-                    .find_map(|src| self.unlent(&src));
+                let unnamed = (call_result(&srcs, c, at).iter()).find_map(|src| self.unlent(src));
                 if let Some(n) = unnamed.filter(|_| !holds_view(self.g, &self.def.ret)) {
                     self.err414(s.span, "E414.closure_unnamed_source", &[("n", n)]);
                 }
@@ -3281,6 +3283,27 @@ fn wrap(let s: View[i64]) -> Fn(let i64) -> i64 FROM {
         let bad = codes(&src.replace(" FROM", ""));
         assert_eq!(bad, [("E414".to_string(), 11)], "{bad:?}");
         let ok = codes(&src.replace("FROM", "from s"));
+        assert!(ok.is_empty(), "{ok:?}");
+    }
+
+    #[test]
+    fn a_become_is_followed_as_a_call_result() {
+        // `adder` views the list it is given, so `wrap` lends `xs` too.
+        let src = "fn adder(let xs: List[i64]) -> Fn(let i64) -> i64 from xs {
+    let v: View[i64] = std.list.view[i64](let xs)
+    let f: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+        let x: i64 = v[i]
+        ret x
+    }
+    ret f
+}
+fn wrap(let xs: List[i64]) -> Fn(let i64) -> i64 FROM {
+    become adder(let xs)
+}
+";
+        let bad = codes(&src.replace(" FROM", ""));
+        assert_eq!(bad, [("E414".to_string(), 12)], "{bad:?}");
+        let ok = codes(&src.replace("FROM", "from xs"));
         assert!(ok.is_empty(), "{ok:?}");
     }
 
