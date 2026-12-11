@@ -41,7 +41,7 @@ A few things differ from Python. `uses io` declares that `main` touches the outs
 prints without declaring it is rejected. `ex` lines are examples that `yan test` runs. `else break` says what to
 do when `io.read_line` has no line to return.
 
-`yan view --as yn src/main.yag` prints the same program in the human syntax:
+`yan view --as yn src/main.yag` prints the program in the human syntax. Here is its `total` function:
 
 ```
 pub total(lines: List[str]) -> int =
@@ -74,7 +74,7 @@ interpreter defines correct output.
 ## Quick start
 
 There is no release to install yet, so build from source. You need Rust (the version is pinned in
-`rust-toolchain.toml`).
+`rust-toolchain.toml`) and a C compiler, because the maths library builds C code.
 
 ```sh
 git clone https://github.com/zaofang/yan && cd yan
