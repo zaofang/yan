@@ -180,6 +180,25 @@ pub(crate) const BINDS: &[(Id, Bind)] = &[
         STD_STR_SLICES_BYTE_LEN,
         Bind::Plain(|a| Ok(Value::Int(view(&a[0])?.len as i128))),
     ),
+    (
+        STD_STR_SLICES_SLICE_BYTES,
+        Bind::Plain(|a| match a {
+            [v, Value::Int(i), Value::Int(j)] => {
+                let t = view(v)?;
+                let wide = |n: i128| i64::try_from(n).unwrap_or(i64::MIN);
+                let (i, j) = (wide(*i), wide(*j));
+                match strindex::bytes(t.as_str(), i, j) {
+                    Ok(len) => Ok(Value::StrView(Text {
+                        s: t.s.clone(),
+                        start: t.start + i as usize,
+                        len: len as usize,
+                    })),
+                    Err((e, op)) => refused(t.as_str(), e, op),
+                }
+            }
+            _ => crate::unsupported(format!("`slice_bytes` of {a:?}")),
+        }),
+    ),
     // The bounds count chars and clamp as `s[a:b]`'s do (R286); the new view is the bytes of
     // the chars they pick.
     (
