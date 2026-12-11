@@ -274,9 +274,11 @@ impl Lower<'_, '_, '_> {
         if let Some(step) = &bounds[2] {
             let msg = yan_diag::message("E201.slice_view_step", &[]);
             self.err("E201", step.span, msg);
+            // An explicit `None` end is an absent one.
             let tys: Vec<_> = bounds[..2]
                 .iter()
                 .flatten()
+                .filter(|e| !matches!(e.kind, j::ExprKind::Lit(j::Lit::None)))
                 .map(|e| self.probe(e))
                 .collect();
             // N50 only for ends that are integer slice bounds, never a search position.

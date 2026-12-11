@@ -381,9 +381,9 @@ impl Scan {
                 }
             );
             let mut after = HashSet::new();
-            // An `if` with an `else` whose every branch ends does not fall through; a block-form
-            // fallback always ends.
-            let mut ends = matches!(&s.kind, K::If { els: Some(_), .. });
+            // An `if` with an `else`, or a `match`, whose every branch ends does not fall
+            // through, as `falls_through` reads them.
+            let mut ends = matches!(&s.kind, K::If { els: Some(_), .. } | K::Match { .. });
             for b in blocks::sub_blocks(s) {
                 let (bound, lp) = self.binds(s, b);
                 let mut sh = shadow.clone();

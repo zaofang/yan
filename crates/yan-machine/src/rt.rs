@@ -416,6 +416,28 @@ impl Machine<'_> {
         Ok(boundary.then_some(n))
     }
 
+    /// The length of the slice `a..b` of the `StrView` of `len` bytes at byte `start` of a Str,
+    /// when both ends are char boundaries of the view and `a <= b`. It reads the one byte at
+    /// each end, not the view (#3313); `None` when it refuses, read again whole for the message.
+    fn str_view_bytes(&self, args: &[Val]) -> Result<Option<i64>, Stop> {
+        let addr = args[0].addr();
+        let (start, len) = (args[1].int(), args[2].int());
+        let (a, b) = (args[3].int(), args[4].int());
+        let total = self.str_len(addr)? as i128;
+        if start < 0 || len < 0 || start + len > total || a > b {
+            return Ok(None);
+        }
+        for n in [a, b] {
+            if n < 0 || n > len {
+                return Ok(None);
+            }
+            if n < len && is_continuation(self.str_bytes(addr, (start + n) as usize, 1)?[0]) {
+                return Ok(None);
+            }
+        }
+        Ok(Some((b - a) as i64))
+    }
+
     /// `index_at_char(k)`: the byte offset of char `k` of the Str at `addr`, its length when `k`
     /// is its char count, else `None`. A char is at most four bytes, so char `k` starts within
     /// the first `4 * k + 1` bytes: it reads and checks as UTF-8 only those, not the whole Str
@@ -993,14 +1015,17 @@ impl Machine<'_> {
                     .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
                 Val::I(i128::from(u32::from(c)))
             }
-            RtFn::StrViewBytes => {
-                use yan_rt::strindex::{bytes, refusal};
-                let v = self.str_view(a)?;
-                let (i, j) = (a[3].int() as i64, a[4].int() as i64);
-                let r = bytes(&v, i, j)
-                    .map_err(|(i, op)| Stop::panic_with("bounds", refusal(&v, i, op)))?;
-                Val::I(i128::from(r))
-            }
+            RtFn::StrViewBytes => match self.str_view_bytes(a)? {
+                Some(n) => Val::I(i128::from(n)),
+                None => {
+                    use yan_rt::strindex::{bytes, refusal};
+                    let v = self.str_view(a)?;
+                    let (i, j) = (a[3].int() as i64, a[4].int() as i64);
+                    let r = bytes(&v, i, j)
+                        .map_err(|(i, op)| Stop::panic_with("bounds", refusal(&v, i, op)))?;
+                    Val::I(i128::from(r))
+                }
+            },
             RtFn::StrAfter | RtFn::StrBefore | RtFn::StrBytes => {
                 use yan_rt::strindex::{Op, after, before, bytes, refusal};
                 let s = self.str_of(a[0].addr())?;

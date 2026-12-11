@@ -3929,6 +3929,15 @@ def f(v: StrView) -> StrView:
     let d = lower(src).1;
     let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
     assert_eq!(codes, ["E201", "N50"], "{d:?}");
+    // An explicit `None` end is an absent one, so `v[:None:1]` is N50 as `v[::1]` is.
+    for src in [
+        "def f(v: StrView) -> StrView:\n    return v[:None:1]\n",
+        "def f(v: StrView) -> StrView:\n    return v[::1]\n",
+    ] {
+        let d = lower(src).1;
+        let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["E201", "N50"], "{src}: {d:?}");
+    }
     // A search position is no integer end, so no N50.
     let src = "\
 def f(v: StrView) -> StrView:
@@ -4404,6 +4413,91 @@ pub def main() uses io:
     print(h(\"abc\"))
 ";
     assert_eq!(run_lenient(src), "3\nNone\n5\n-1\nl\n?\n");
+    // An other arm whose type follows the expected one, as a generic call's does.
+    let src = "\
+def absent[T]() -> T | None:
+    return None
+
+def f(p: int | None) -> int | None:
+    q = p if p is not None else absent()
+    return q
+
+pub def main() uses io:
+    print(f(3))
+    print(f(None))
+";
+    assert_eq!(run(src), "3\nNone\n");
+}
+
+#[test]
+fn a_conditional_tried_with_its_narrowed_type_passes_its_failures_once() {
+    // The first try at the outer conditional's type is undone: the failure the inner one
+    // passes is passed once, by the call that handles it.
+    let src = "\
+def check(x: int) -> int fail str:
+    fail \"bad\"
+
+def f(p: int | None, c: bool, x: int) -> int:
+    g: Callable[[int], int] = lambda w: check(w)?
+    h = (g.copy() if c else g.copy()) if p is not None else g
+    return h(x) else 0
+
+pub def main() uses io:
+    print(f(1, True, 2))
+";
+    assert_eq!(run_lenient(src), "0\n");
+}
+
+#[test]
+fn nested_narrowing_conditionals_are_lowered_in_linear_time() {
+    let n = 15;
+    let mut e = "1".to_owned();
+    let mut opt = "None".to_owned();
+    for i in 0..n {
+        e = format!("({e} if p{i} is not None else 1)");
+        opt = format!("(p{i} if p{i} is not None else {opt})");
+    }
+    let params: Vec<_> = (0..n).map(|i| format!("p{i}: int | None")).collect();
+    let src = format!(
+        "def f({p}) -> int:\n    return {e}\n\ndef g({p}) -> int | None:\n    return {opt}\n",
+        p = params.join(", ")
+    );
+    // Deep nesting needs more stack than a test thread has in a debug build.
+    let d = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            let d = lower(&src).1;
+            assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+            d
+        })
+        .expect("spawns")
+        .join()
+        .expect("lowers");
+    assert!(!d.iter().any(|d| d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_match_whose_every_case_returns_keeps_the_loop_entry_narrowing() {
+    let src = "\
+def f(n0: int | None, go: bool, choice: int) -> int:
+    n = n0
+    if n is not None:
+        while go:
+            result = n + 1
+            n = None
+            match choice:
+                case 0:
+                    return result
+                case _:
+                    return result + 1
+    return 0
+
+pub def main() uses io:
+    print(f(4, True, 0))
+    print(f(4, True, 1))
+";
+    assert_eq!(run(src), "5\n6\n");
 }
 
 #[test]

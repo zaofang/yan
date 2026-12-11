@@ -869,26 +869,18 @@ impl Lower<'_, '_, '_> {
             K::Cond { then, cond, els } => {
                 let c = self.cond(cond)?;
                 let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
-                let joined = match want {
-                    Some(_) => None,
-                    None => self.cond_join(then, els, &yes, &no, cond.span),
+                let arms = Arms {
+                    at,
+                    then,
+                    els,
+                    yes,
+                    no,
+                    by: cond.span,
                 };
-                let want = want.or(joined.as_ref());
-                let (v, t) = self.join(at, |l, k| {
-                    let (tb, tt) = l.arm(k, then, want, yes, cond.span)?;
-                    let (eb, _) = l.arm(k, els, Some(want.unwrap_or(&tt)), no, cond.span)?;
-                    Ok((
-                        y::Stmt {
-                            kind: StmtKind::If {
-                                cond: c,
-                                then: tb,
-                                els: Some(eb),
-                            },
-                            span: at,
-                        },
-                        want.cloned().unwrap_or(tt),
-                    ))
-                })?;
+                let (v, t) = match want {
+                    None if !arms.yes.is_empty() => self.cond_join(c, &arms)?,
+                    _ => self.cond_arms(c, &arms, want)?,
+                };
                 (Rhs::Atom(v), t)
             }
             K::Fallback(x, fb) => self.fallback(x, fb, at, want)?,
@@ -1031,37 +1023,48 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    /// The type a conditional expression with no expected type takes when the narrowing its
-    /// condition proves for the first arm would reject the other arm: the first arm's type
-    /// without that narrowing, so `p if p is not None else None` stays `int | None` while
-    /// `s[i] if i is not None else '?'` keeps its narrowed `str` (#3168). `None` when the first
-    /// arm's own type stands.
-    fn cond_join(
-        &mut self,
-        then: &j::Expr,
-        els: &j::Expr,
-        yes: &[(String, Ty)],
-        no: &[(String, Ty)],
-        at: Span,
-    ) -> Option<Ty> {
-        if yes.is_empty() {
-            return None;
+    /// A conditional with no expected type whose condition narrows a name in its first arm:
+    /// lowered with that arm's narrowed type, or, when the other arm does not fit it, with the
+    /// first arm's type without the narrowing, so `p if p is not None else None` stays
+    /// `int | None` while `s[i] if i is not None else '?'` keeps its narrowed type (#3168). The
+    /// arms are lowered again only when the first try reports an error, so a conditional nested
+    /// in an arm is not lowered once per probe of its parent.
+    fn cond_join(&mut self, c: Atom, arms: &Arms) -> R<(Atom, Ty)> {
+        if let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, None)) {
+            return Ok(r);
         }
-        let narrowed = self.probe_narrowed(then, yes, at)?;
-        let plain = self.probe(then)?;
-        if narrowed == plain {
-            return None;
+        if let Some(plain) = self.probe(arms.then)
+            && let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, Some(&plain)))
+        {
+            return Ok(r);
         }
-        // `None` takes the type it is expected to have, so it fits any optional.
-        let other = match &els.kind {
-            j::ExprKind::Lit(j::Lit::None) => None,
-            _ => Some(self.probe_narrowed(els, no, at)?),
-        };
-        let holds = |t: &Ty| match &other {
-            None => matches!(t, Ty::Option(_)),
-            Some(o) => o.fits(t),
-        };
-        (!holds(&narrowed) && holds(&plain)).then_some(plain)
+        self.cond_arms(c, arms, None)
+    }
+
+    /// The conditional `arms` on the condition `c`, each arm expected to have type `want` or,
+    /// with none, the else arm the first arm's type.
+    fn cond_arms(&mut self, c: Atom, arms: &Arms, want: Option<&Ty>) -> R<(Atom, Ty)> {
+        self.join(arms.at, |l, k| {
+            let (tb, tt) = l.arm(k, arms.then, want, arms.yes.clone(), arms.by)?;
+            let (eb, _) = l.arm(
+                k,
+                arms.els,
+                Some(want.unwrap_or(&tt)),
+                arms.no.clone(),
+                arms.by,
+            )?;
+            Ok((
+                y::Stmt {
+                    kind: StmtKind::If {
+                        cond: c,
+                        then: tb,
+                        els: Some(eb),
+                    },
+                    span: arms.at,
+                },
+                want.cloned().unwrap_or(tt),
+            ))
+        })
     }
 
     /// A branch block that computes `e` and jumps to `k` with it, with the names its condition
@@ -1099,4 +1102,14 @@ fn is_signed_int(t: &Ty) -> bool {
         Ty::Fixed(n) => n.starts_with('i'),
         _ => false,
     }
+}
+
+/// A conditional expression's arms, with the names its condition (at `by`) narrows in each.
+struct Arms<'e> {
+    at: Span,
+    then: &'e j::Expr,
+    els: &'e j::Expr,
+    yes: Vec<(String, Ty)>,
+    no: Vec<(String, Ty)>,
+    by: Span,
 }
