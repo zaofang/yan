@@ -1,6 +1,7 @@
-//! yan-rt calls drop thunks and pool arms through the host's C convention, while compiled code
-//! uses the tail convention, whose argument registers differ on aarch64 (#3298). The address
-//! handed to yan-rt is that of a C-ABI entry that calls the tail-convention function.
+//! yan-rt calls drop and copy thunks and pool arms through the host's C convention, while
+//! compiled code uses the tail convention, whose argument registers differ on aarch64 (#3298).
+//! The address handed to yan-rt is that of a C-ABI entry that calls the tail-convention
+//! function.
 
 use std::collections::HashMap;
 
@@ -71,20 +72,21 @@ fn isa(triple: &str) -> std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa> {
 }
 
 /// The functions whose address the program hands to yan-rt to call: drop thunks given to
-/// `closure_alloc`, `arena_alloc` and `actor_send`, and the arms stored for `pool_run`.
+/// `closure_alloc`, `arena_alloc` and `actor_send`, the copy thunk given to `closure_alloc`,
+/// and the arms stored for `pool_run`.
 fn handed_to_rt(p: &Program) -> Vec<(RtFn, Operand)> {
     let mut out = Vec::new();
     for b in p.funcs.iter().flat_map(|f| &f.blocks) {
         for i in &b.insts {
             match i {
                 Inst::Rt { f, args, .. } => {
-                    let at = match f {
-                        RtFn::ClosureAlloc => 1,
-                        RtFn::ArenaAlloc => 2,
-                        RtFn::ActorSend => 5,
+                    let at: &[usize] = match f {
+                        RtFn::ClosureAlloc => &[1, 2],
+                        RtFn::ArenaAlloc => &[2],
+                        RtFn::ActorSend => &[5],
                         _ => continue,
                     };
-                    out.push((*f, args[at].clone()));
+                    out.extend(at.iter().map(|&i| (*f, args[i].clone())));
                 }
                 Inst::Copy {
                     src: src @ (Operand::Func(g) | Operand::CFunc(g)),
@@ -117,9 +119,13 @@ fn lowering_hands_yan_rt_c_entries() {
     for (f, o) in &handed {
         assert!(matches!(o, Operand::CFunc(_)), "{f:?} is handed {o}");
     }
+    assert!(
+        p.funcs.iter().any(|f| f.name == "copy"),
+        "the closure's environment owns a heap capture, so it has a copy thunk"
+    );
     let entries = p.c_entries();
     for (i, f) in p.funcs.iter().enumerate() {
-        let callback = f.name == "drop" || f.name.contains("$arm");
+        let callback = f.name == "drop" || f.name == "copy" || f.name.contains("$arm");
         assert_eq!(entries[i], callback, "fn{i} {}", f.name);
     }
 }

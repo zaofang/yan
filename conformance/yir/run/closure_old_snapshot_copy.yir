@@ -1,0 +1,36 @@
+-- spec: 5.1, 8.4
+-- rows: R1419
+-- note: the entry snapshot `old_f` of a `sink` closure parameter is a copy of the closure with its own copy of the list it holds; the postcondition calls the copy after the body consumed `f` (RFC 0173 D4, #3245)
+-- stdout:
+-- 7
+-- [7]
+
+module closure_old_snapshot_copy
+
+fn yes(let g: Fn() -> i64) -> bool {
+    let n: i64 = g()
+    let r: bool = eq_i64(let n, let 7)
+    ret r
+}
+
+fn check(sink f: Fn() -> i64) -> i64 ensures yes(let old_f) {
+    let r: i64 = f()
+    ret r
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var _t1: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout _t1, sink 7)
+    let xs: List[i64] = move _t1
+    let f: Fn() -> i64 = fn [let xs]() -> i64 {
+        let n: i64 = std.list.len[i64](let xs)
+        let m: i64 = add_checked_i64(let n, let 6)
+        ret m
+    }
+    let n: i64 = check(sink f)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    let t: Str = std.fmt.show[List[i64]](let xs)
+    std.io.print(cap io, let t)
+    ret ()
+}

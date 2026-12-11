@@ -26,6 +26,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 mod c_entry_tests;
 mod debug;
 mod jit_unwind;
+mod listat;
 mod nan;
 use yan_mir::{
     AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
@@ -110,6 +111,9 @@ struct State<M: Module> {
     rt_ids: Vec<CFuncId>,
     /// `yan_rt_panic`, `yan_rt_panic_ops` and `yan_rt_panic_fields`.
     panic: [CFuncId; 3],
+    /// `yan_rt_arms_ran`, read before an inline list element access; `None` when the program
+    /// runs no arms.
+    arms: Option<DataId>,
     strings: Strings,
     fctx: FunctionBuilderContext,
     ctx: cranelift_codegen::Context,
@@ -153,6 +157,7 @@ impl<M: Module> State<M> {
             c_entries,
             rt_ids,
             panic,
+            arms,
             strings,
             fctx,
             ctx,
@@ -184,6 +189,7 @@ impl<M: Module> State<M> {
                 .map(|id| module.declare_func_in_func(*id, b.func))
                 .collect(),
             panic: panic.map(|id| module.declare_func_in_func(id, b.func)),
+            arms: arms.map(|d| module.declare_data_in_func(d, b.func)),
             ptr,
         };
         let strings = match strings {
@@ -389,7 +395,10 @@ fn pool_unwinds(p: &Program) -> bool {
 
 fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
     let mut flags = settings::builder();
-    flags.set("opt_level", "none").map_err(err)?;
+    // `speed` against `none`, callgrind on every bench row (#3178 item 6): AOT executables
+    // 0.6 to 28 percent fewer Ir, no row slower. Under `run` the longer compile outweighs the
+    // gain only on the two rows that run under 20M Ir (fib, mandel, +4 percent).
+    flags.set("opt_level", "speed").map_err(err)?;
     // Cranelift's tail calls need frame pointers.
     flags.set("preserve_frame_pointers", "true").map_err(err)?;
     flags
@@ -455,6 +464,7 @@ fn object_with(
     let mut module = ObjectModule::new(builder);
     let ptr = module.target_config().pointer_type();
     let (panic, exit, rt_ids) = declare_rt(&mut module)?;
+    let arms = declare_arms(&mut module, p)?;
     let (sigs, ids, c_entries) = declare_funcs(&mut module, p)?;
 
     // Each literal is its bytes plus a zeroed slot that `main` fills with the block address.
@@ -505,6 +515,7 @@ fn object_with(
         c_entries,
         rt_ids,
         panic,
+        arms,
         strings: Strings::Slots {
             lits: lits.iter().map(|l| l.1).collect(),
             kinds,
@@ -600,6 +611,10 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     jb.symbol("yan_rt_panic_fields", abi::yan_rt_panic_fields as *const u8);
     jb.symbol("yan_rt_exit", abi::yan_rt_exit as *const u8);
     jb.symbol("yan_jit_resolve", yan_jit_resolve as *const u8);
+    jb.symbol(
+        ARMS_RAN,
+        std::ptr::addr_of!(yan_rt::pool::yan_rt_arms_ran).cast(),
+    );
     for f in RT {
         let (name, addr, ..) = rt_fn(*f);
         jb.symbol(name, addr);
@@ -608,6 +623,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let ptr = module.target_config().pointer_type();
 
     let (panic, _, rt_ids) = declare_rt(&mut module)?;
+    let arms = declare_arms(&mut module, p)?;
     let mut resolve_sig = module.make_signature();
     resolve_sig
         .params
@@ -631,6 +647,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
             c_entries,
             rt_ids,
             panic,
+            arms,
             strings: Strings::Addr(
                 p.strings
                     .iter()
@@ -670,6 +687,32 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
         entry_point(&mut st, main)?
     };
     Ok(Compiled { _lazy: lazy, entry })
+}
+
+const ARMS_RAN: &str = "yan_rt_arms_ran";
+
+/// `yan_rt::pool::yan_rt_arms_ran`, the byte that says an arm may be running, when `p` runs
+/// arms. Only `PoolRun` runs one, so a program without it never sets the byte and its inline
+/// list accesses do not read it.
+fn declare_arms<M: Module>(module: &mut M, p: &Program) -> R<Option<DataId>> {
+    let runs_arms = p.funcs.iter().flat_map(|f| &f.blocks).any(|b| {
+        b.insts.iter().any(|i| {
+            matches!(
+                i,
+                Inst::Rt {
+                    f: RtFn::PoolRun,
+                    ..
+                }
+            )
+        })
+    });
+    if !runs_arms {
+        return Ok(None);
+    }
+    module
+        .declare_data(ARMS_RAN, Linkage::Import, true, false)
+        .map(Some)
+        .map_err(err)
 }
 
 /// Declare the runtime's symbols; returns the ids of panic, exit and the [`RT`] functions.
@@ -1098,6 +1141,7 @@ const RT: &[RtFn] = &[
     RtFn::StrAfter,
     RtFn::StrBefore,
     RtFn::StrBytes,
+    RtFn::StrCharAtIndex,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -1129,6 +1173,7 @@ const RT: &[RtFn] = &[
     RtFn::WireRoundtrip,
     RtFn::Alloc,
     RtFn::ClosureAlloc,
+    RtFn::ClosureCopy,
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
@@ -2554,6 +2599,12 @@ fn rt_fn(
             &[I64, I64, I64],
             Some(I64),
         ),
+        RtFn::StrCharAtIndex => (
+            "yan_rt_str_char_at_index",
+            strindex::yan_rt_str_char_at_index as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
         RtFn::ListSlice => (
             "yan_rt_list_slice",
             slice::yan_rt_list_slice as *const u8,
@@ -2737,7 +2788,13 @@ fn rt_fn(
         RtFn::ClosureAlloc => (
             "yan_rt_closure_alloc",
             abi::yan_rt_closure_alloc as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::ClosureCopy => (
+            "yan_rt_closure_copy",
+            abi::yan_rt_closure_copy as *const u8,
+            &[I64],
             Some(I64),
         ),
         RtFn::StrFree => (
@@ -3249,6 +3306,7 @@ struct Rt {
     /// In the order of [`RT`].
     fns: Vec<FuncRef>,
     panic: [FuncRef; 3],
+    arms: Option<GlobalValue>,
     ptr: types::Type,
 }
 
@@ -3559,6 +3617,15 @@ impl Gen<'_, '_> {
             } if !self.rt.pool_workers => {
                 let inline = self.b.ins().iconst(types::I64, 0);
                 self.set(*dst, Some(inline));
+            }
+            Inst::Rt {
+                dst,
+                f: RtFn::ListAt,
+                args,
+            } => {
+                let a = self.vals(args);
+                let r = self.list_at(a[0], a[1]);
+                self.set(*dst, Some(r));
             }
             Inst::Rt { dst, f, args } => {
                 let args = self.vals(args);

@@ -757,6 +757,8 @@ pub enum RtFn {
     StrBefore,
     /// `(Str, i64 a, i64 b) -> i64`: `b - a` when `a..b` is an exact byte slice; panics `bounds`.
     StrBytes,
+    /// `(Str, i64 n) -> char`: the char that starts at byte `n`; panics `bounds`.
+    StrCharAtIndex,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -806,8 +808,11 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
-    /// `(words, drop thunk) -> Ptr`: an owned closure environment.
+    /// `(words, drop thunk, copy thunk) -> Ptr`: an owned closure environment.
     ClosureAlloc,
+    /// `(Ptr) -> Ptr`: a copy of a closure environment that owns its own captures, through
+    /// the environment's copy thunk (RFC 0173 D4); null is copied to null.
+    ClosureCopy,
     /// `(Str)`: free the block; a literal's block is left alone.
     StrFree,
     /// `(List)`: free the block, not its elements.
@@ -1044,6 +1049,7 @@ impl RtFn {
                 | StrAfter
                 | StrBefore
                 | StrBytes
+                | StrCharAtIndex
                 | StrViewCopy
                 | ByteLen
                 | IntOf

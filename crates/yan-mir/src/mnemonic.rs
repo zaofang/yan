@@ -320,6 +320,7 @@ mnemonics!(RtFn {
     StrAfter = "str_after",
     StrBefore = "str_before",
     StrBytes = "str_bytes",
+    StrCharAtIndex = "str_char_at_index",
     ListSlice = "list_slice",
     Select = "select",
     DqLimit = "dq_limit",
@@ -344,6 +345,7 @@ mnemonics!(RtFn {
     WireRoundtrip = "wire_roundtrip",
     Alloc = "alloc",
     ClosureAlloc = "closure_alloc",
+    ClosureCopy = "closure_copy",
     StrFree = "str_free",
     ListFree = "list_free",
     EnvFree = "env_free",
@@ -514,7 +516,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 335, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 337, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

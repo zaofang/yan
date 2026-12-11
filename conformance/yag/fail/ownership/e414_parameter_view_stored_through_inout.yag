@@ -1,0 +1,14 @@
+# spec: 4.5
+# rows: R1433
+# note: a view of one parameter stored in a container passed `inout` as another outlives what the caller knows it borrows; the caller could change `xs` and read a stale view through `out` (#3163)
+# expect: E414 at 7:16
+
+def keep(var out: list[View[int]], a: View[int]) -> None:
+    out.append(a)
+
+def main() uses io:
+    out: list[View[int]] = []
+    xs = [1, 2, 3]
+    keep(&out, xs)
+    xs.append(4)
+    print(f"{len(out)}")

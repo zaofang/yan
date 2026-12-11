@@ -191,3 +191,5 @@ conformance case in the same PR set.
 | [0175](0175-str-index.md) | `StrIndex` and exact string slicing by byte offset | accepted | rows land with the implementing PRs |
 | [0176](0176-security-review-design-decisions.md) | Design follow-ups from the security review | accepted | rows land with the implementing PRs |
 | [0177](0177-clause-form-needs-a-parameter.md) | Clause form needs a parameter | accepted | R1424 |
+| [0178](0178-w806-on-guards-against-failing-checks.md) | W806 on guards against failing checks | accepted | R1431, R1432 |
+| [0179](0179-views-stored-through-a-parameter.md) | Views stored through a parameter | accepted | R1433 |

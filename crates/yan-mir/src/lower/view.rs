@@ -6,6 +6,12 @@
 use super::time::U64;
 use super::*;
 
+/// A byte, the element of a `View[u8]` and of `bytes`.
+pub(super) const U8: Ty = Ty::Int(IntTy {
+    bits: 8,
+    signed: false,
+});
+
 impl<'a, 'm> Fn<'a, 'm> {
     /// The slots of element `i` of the view `v`; a `bounds` panic with the view's length when
     /// there is none.
@@ -17,7 +23,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (index, length) = (self.lit("index"), self.lit("length"));
         self.check_fields(inside, "bounds", vec![(index, i.clone()), (length, len)]);
         let k = self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i]);
-        At::Mem(self.run_at(&Self::view_src(v), k), 0)
+        self.run_at(&Self::view_src(v), k)
     }
 
     /// The block a view `v` borrows, then the fourth slot of a `View[u8]` when it has one: the
@@ -28,25 +34,44 @@ impl<'a, 'm> Fn<'a, 'm> {
         src
     }
 
-    /// The address of element `k` of the block `src[0]` that a view borrows, counted from the
-    /// block's start. `src[1]`, a `View[u8]`'s fourth slot, is 1 for a `bytes` block, whose byte
-    /// is read as a word, and 0 for a list block.
-    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand) -> Operand {
+    /// Element `k` of the block `src[0]` that a view borrows, counted from the block's start.
+    /// `src[1]`, a `View[u8]`'s fourth slot, is 1 for a `bytes` block and 0 for a list block; a
+    /// `View[u8]`'s element is the byte's value, the others are read in place.
+    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand) -> At {
         let Some(kind) = src.get(1) else {
-            return self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]);
+            return At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]), 0);
         };
-        let p = self.local(Ty::Ptr);
+        let c = self.local(U8);
         let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
         let (yes, no) = self.branch(bytes);
         let join = self.block_new();
-        for (blk, f) in [(yes, RtFn::BytesIndex), (no, RtFn::ListAt)] {
-            self.cur = blk;
-            let a = self.rt(f, Ty::Ptr, vec![src[0].clone(), k.clone()]);
-            self.emit(Inst::Copy { dst: p, src: a });
-            self.goto(join);
-        }
+        self.cur = yes;
+        let At::Reg(b) = self.byte_at(src[0].clone(), k.clone()) else {
+            unreachable!("a byte is a value")
+        };
+        self.emit(Inst::Copy {
+            dst: c,
+            src: Operand::Local(b[0]),
+        });
+        self.goto(join);
+        self.cur = no;
+        let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]);
+        self.emit(Inst::Load {
+            dst: c,
+            ptr: p,
+            word: 0,
+        });
+        self.goto(join);
         self.cur = join;
-        Operand::Local(p)
+        At::Reg(vec![c])
+    }
+
+    /// `b[i]` of the `bytes` block `b`, a value: bounds-checked, negative `i` from the end.
+    pub(super) fn byte_at(&mut self, b: Operand, i: Operand) -> At {
+        let Operand::Local(c) = self.rt(RtFn::BytesIndex, U8, vec![b, i]) else {
+            unreachable!("rt gives a local")
+        };
+        At::Reg(vec![c])
     }
 
     /// A new list block holding the view's element slots, shallow: its elements stay owned by
@@ -238,5 +263,30 @@ impl<'a, 'm> Fn<'a, 'm> {
         let clamped = self.pick(neg, from_end, from_start);
         let some = self.scalar_op(ScalarOp::Eq, I64, vec![b[0].clone(), Operand::Int(tag)]);
         self.pick(some, clamped, default)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `bytes` and `View[u8]` element reads take the byte's value from `rt.bytes_index`, with no
+    /// load through a returned word (#3178 item 5).
+    #[test]
+    fn a_byte_index_is_a_value() {
+        let src = "module t\npub record EncodingError { pub at: i64, pub reason: EncodingReason }\npub record OsStr { pub bytes: Bytes }\npub sum EncodingReason { Utf8, Hex, Base64, Scalar }\npub fn main(cap io: Io) -> Unit {\n    var _t1: Str = \"abc\"\n    let b: Bytes = std.text.bytes(let _t1)\n    let v: View[u8] = std.encoding.view(let b)\n    let _t2: u8 = b[1]\n    let _t3: u8 = v[0]\n    let _t4: Str = std.fmt.show[u8](let _t2)\n    let _t5: Str = std.fmt.show[u8](let _t3)\n    std.io.print(cap io, let _t4)\n    std.io.print(cap io, let _t5)\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let text = crate::lower(&m.unwrap()).expect("lowers").to_string();
+        let words: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("rt.bytes_index("))
+            .filter_map(|l| l.split_whitespace().next())
+            .collect();
+        assert_eq!(words.len(), 2, "{text}");
+        for w in words {
+            assert!(
+                !text.contains(&format!("load {w}[")),
+                "{w} is loaded through\n{text}"
+            );
+        }
     }
 }

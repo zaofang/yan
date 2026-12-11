@@ -508,6 +508,31 @@ impl Lower<'_, '_, '_> {
                     &[("p", n), ("root", &root)],
                 ),
             );
+            return;
+        }
+        // Another parameter's source is the caller's, and the caller cannot see that `n` now
+        // keeps it borrowed (#3163). Only a place that can hold a view keeps one, and a
+        // channel's payload is checked as one that is sent (E415).
+        let holds = self.sig.params.iter().any(|p| {
+            p.name == n
+                && match &p.ty {
+                    Ty::MutView(t) => self.g.views.holds_ty(t),
+                    Ty::Coll("Sender", _) => false,
+                    t => self.g.views.holds_ty(t),
+                }
+        });
+        let param = from
+            .iter()
+            .find(|s| holds && *s != n && self.sig.params.iter().any(|q| q.name == **s));
+        if let Some(q) = param {
+            self.err(
+                "E414",
+                at,
+                yan_diag::message(
+                    "E414.stored_parameter_through_parameter",
+                    &[("p", n), ("q", q)],
+                ),
+            );
         }
     }
 
@@ -1013,6 +1038,15 @@ impl Lower<'_, '_, '_> {
                         vec![k; args.len()]
                     }
                     E::Name(n) => self.arg_uses(n, args),
+                    E::Attr(b, m, _) if let Some(sig) = self.method_sig(b, m) => {
+                        self.loans(b, Use::Read, arms, out, units);
+                        let params = sig.params.iter().skip(1);
+                        self.uses(
+                            params.map(|p| (p.name.as_str(), &p.ty)).collect(),
+                            false,
+                            args,
+                        )
+                    }
                     _ => {
                         self.loans(f, Use::Read, arms, out, units);
                         vec![Use::Read; args.len()]
@@ -1170,6 +1204,48 @@ impl Lower<'_, '_, '_> {
             (None, Some(s)) => s.params.iter().map(|p| (p.name.as_str(), &p.ty)).collect(),
             (None, None) => return vec![Use::Read; args.len()],
         };
+        self.uses(params, ctor.is_some(), args)
+    }
+
+    /// The signature of the user method `m` that `b.m(..)` calls, its receiver first: one of
+    /// the receiver's type, or else a function of this module, as the call lowering finds them
+    /// (17.2).
+    fn method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        // A capability, sum type or std module is not a value: the call lowering resolves
+        // `io.m(..)`, `S.v(..)` and `list.m(..)` before any function of this module (#3314).
+        if let j::ExprKind::Name(n) = &b.kind
+            && !self.value_bound(n)
+        {
+            let module = match n.as_str() {
+                "re" => "regex",
+                n => yan_hir::raise::TYPE_STATICS
+                    .iter()
+                    .find(|(t, _)| *t == n)
+                    .map_or(n, |(_, m)| *m),
+            };
+            if self.sig.caps.contains(n)
+                || self.handlers.contains(n)
+                || n == "io"
+                || self.g.qualified_variant(n, m).is_some()
+                || self.std_module_names(module).is_some()
+            {
+                return None;
+            }
+        }
+        let t = self.ty_of_local(b);
+        if let Some(s) = t.as_ref().and_then(|t| self.trait_method(t, m)) {
+            return Some(s);
+        }
+        let std_method = t
+            .as_ref()
+            .and_then(Ty::module)
+            .is_some_and(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
+        (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
+    }
+
+    /// How a call uses each of `args`, given the callee's parameters (or a constructor's
+    /// fields, when `ctor`) in order.
+    fn uses(&self, params: Vec<(&str, &Ty)>, ctor: bool, args: &[j::Arg]) -> Vec<Use> {
         let mut next = 0;
         args.iter()
             .map(|a| {
@@ -1183,7 +1259,7 @@ impl Lower<'_, '_, '_> {
                 match ty {
                     Some(Ty::MutView(_)) => Use::Write,
                     Some(Ty::View(_) | Ty::StrView) => Use::View,
-                    Some(t) if ctor.is_some() || self.g.views.holds_ty(t) => Use::Keep,
+                    Some(t) if ctor || self.g.views.holds_ty(t) => Use::Keep,
                     _ => Use::Read,
                 }
             })
@@ -1367,15 +1443,8 @@ pub(in crate::lower) fn inout_captures(
     out: &mut HashSet<String>,
 ) {
     for s in stmts {
-        let mut blocks = crate::lower::sub_blocks(s);
         for e in crate::lower::stmt_exprs(s) {
             walk(e, &mut |x| {
-                // `walk` leaves a block-form fallback's statements to the caller.
-                if let j::ExprKind::Fallback(_, fb) = &x.kind
-                    && let j::Fallback::Block(_, b) = &**fb
-                {
-                    blocks.push(b);
-                }
                 if let j::ExprKind::Lambda(ps, body) = &x.kind {
                     walk(body, &mut |y| {
                         if let j::ExprKind::Name(n) = &y.kind
@@ -1388,7 +1457,7 @@ pub(in crate::lower) fn inout_captures(
                 }
             });
         }
-        for b in blocks {
+        for b in crate::lower::sub_blocks(s) {
             inout_captures(b, inout, out);
         }
     }
