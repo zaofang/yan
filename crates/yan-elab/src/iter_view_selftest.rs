@@ -1,0 +1,68 @@
+//! A lazy iterator holds what it is built from (R1335): an adapter keeps its input iterator and
+//! its closure, and an iterator over a view keeps the view, so the iterator carries their
+//! sources (4.5, #3335). Both the elaborator and the Core checker see this.
+
+use super::*;
+
+/// The Yan Agent program `src`, lowered and checked: the distinct error codes of both passes.
+fn codes(src: &str) -> Vec<String> {
+    let (m, d) = yan_yag::parse("t.yag", src, false);
+    assert!(d.is_empty(), "{d:?}");
+    let (m, d) =
+        elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("supported");
+    let checked = yan_check::check("t.yag", src, &m);
+    d.iter()
+        .chain(&checked)
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+const MAIN: &str = "pub def main() uses io:\n    xs = [1, 2, 3]\n    ys = [1, 2, 3]\n    v: View[int] = xs\n    it = ITER\n    xs.clear()\n    for k in it:\n        io.print(f\"{k}\")\n";
+
+#[test]
+fn an_iterator_keeps_the_views_it_was_built_from() {
+    for it in [
+        // The adapter's closure captures the view.
+        "ys.iter().filter(lambda i: v[0] < i)",
+        // The iterator runs over the view.
+        "v.iter().map(lambda i: i + 1)",
+    ] {
+        assert_eq!(codes(&MAIN.replace("ITER", it)), ["E402"], "{it}");
+    }
+    for it in [
+        // The closure captures the list itself, and `list.iter` copies its list.
+        "ys.iter().filter(lambda i: xs[0] < i)",
+        "xs.iter().map(lambda i: i + 1)",
+    ] {
+        assert!(codes(&MAIN.replace("ITER", it)).is_empty(), "{it}");
+    }
+}
+
+#[test]
+fn a_function_returning_an_iterator_lends_its_from_sources() {
+    let src = "def it(s: View[int]) -> iter[int] from s:\n    return s.iter()\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    v: View[int] = xs\n    j = it(v)\n    xs.clear()\n    for k in j:\n        io.print(f\"{k}\")\n";
+    assert_eq!(codes(src), ["E402"]);
+}
+
+#[test]
+fn a_returned_iterator_names_what_it_borrows() {
+    let src = "def mk(xs: View[int]) -> iter[int]FROM:\n    return BODY\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    io.print(f\"{mk(xs).count()}\")\n";
+    for body in ["xs.iter().filter(lambda i: xs[0] < i)", "xs.iter()"] {
+        let src = src.replace("BODY", body);
+        assert_eq!(codes(&src.replace("FROM", "")), ["E414"], "{body}");
+        assert!(codes(&src.replace("FROM", " from xs")).is_empty(), "{body}");
+    }
+}
+
+#[test]
+fn an_iterator_parameter_is_passed_on_as_itself() {
+    // Like a closure parameter (#3299), an iterator parameter owns no storage the result views.
+    let src = "def mymap(it: iter[int], f: Callable[[int], int]) -> iter[int]:\n    return it.map(f)\n\n\
+               pub def main() uses io:\n    io.print(f\"{mymap([1, 2].iter(), lambda v: v + 1).sum()}\")\n";
+    assert!(codes(src).is_empty());
+}

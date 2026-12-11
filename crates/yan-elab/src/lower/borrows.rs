@@ -263,17 +263,47 @@ impl Lower<'_, '_, '_> {
                         let out = self.passed_through(&sig, Some(recv), args, None);
                         return (!out.is_empty()).then_some(out);
                     }
-                    let j::ExprKind::Name(y) = &recv.kind else {
-                        return None;
-                    };
-                    let module = self.ty_of_local(recv).as_ref().and_then(Ty::module)?;
-                    let d = crate::stdlib::decl(&format!("std.{module}.{m}"))?;
-                    let from_self = d
-                        .def
-                        .ret
-                        .as_ref()
-                        .is_some_and(|r| r.from.iter().any(|f| f == "self"));
-                    return from_self.then(|| self.chain(y));
+                    // A std method's result borrows what its `from` clause names: the receiver's
+                    // sources, and those of the closures and iterators a lazy adapter holds (R1335).
+                    let d = crate::stdlib::decl(&format!("std.{}.{m}", self.std_module(recv)?))?;
+                    let from = &d.def.ret.as_ref()?.from;
+                    let mut out = None;
+                    if from.iter().any(|f| f == "self") {
+                        add_all(
+                            &mut out,
+                            match &recv.kind {
+                                // An iterator owns no storage a view can point into; it carries
+                                // what it holds, as a closure does.
+                                j::ExprKind::Name(y)
+                                    if !matches!(
+                                        self.ty_of_local(recv),
+                                        Some(Ty::Coll("iter", _))
+                                    ) =>
+                                {
+                                    Some(self.chain(y))
+                                }
+                                _ => self.sources(recv),
+                            },
+                        );
+                    }
+                    let params = d.def.params.iter().skip(1).filter_map(|p| match p {
+                        j::Param::Value { name, .. } => Some(name),
+                        _ => None,
+                    });
+                    for (k, p) in params.enumerate() {
+                        if !from.contains(p) {
+                            continue;
+                        }
+                        let named = args.iter().find(|a| a.name.as_ref() == Some(p));
+                        if let Some(j::Arg {
+                            kind: j::ArgKind::Expr(x),
+                            ..
+                        }) = named.or_else(|| args.get(k).filter(|a| a.name.is_none()))
+                        {
+                            add_all(&mut out, self.sources(x));
+                        }
+                    }
+                    return out.filter(|o| !o.is_empty());
                 }
                 // `Some(v)`, `Ok(v)` and `Err(v)` hold `v`, so they borrow what it does
                 // (4.5: an `Option` that contains a view carries its sources, #2454).
@@ -363,6 +393,27 @@ impl Lower<'_, '_, '_> {
             _ => return None,
         };
         (!out.is_empty()).then_some(out)
+    }
+
+    /// The std module whose methods a receiver takes: its local's type's, or for a std method
+    /// that returns an iterator (`xs.iter()`, `it.map(f)`), the iterator's.
+    fn std_module(&self, recv: &j::Expr) -> Option<&'static str> {
+        if let Some(t) = self.ty_of_local(recv) {
+            return t.module();
+        }
+        let j::ExprKind::Call(f, _) = &recv.kind else {
+            return None;
+        };
+        let j::ExprKind::Attr(r, m, _) = &f.kind else {
+            return None;
+        };
+        let d = crate::stdlib::decl(&format!("std.{}.{m}", self.std_module(r)?))?;
+        match d.def.ret.as_ref()?.ty.as_ref()? {
+            j::Type::Named { path, .. } if path == &["Iter"] => {
+                Ty::Coll("iter", Vec::new()).module()
+            }
+            _ => None,
+        }
     }
 
     /// What a place or an argument passed to a borrowed parameter or a view field lends: its
