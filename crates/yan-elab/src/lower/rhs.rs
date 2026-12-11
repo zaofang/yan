@@ -357,6 +357,51 @@ impl Lower<'_, '_, '_> {
                 }
                 (Rhs::Atom(Atom::Name(l, at)), lt)
             }
+            K::Set(xs) => {
+                // `{a, b}` adds its elements to a new set left to right (13.2), as a set
+                // comprehension does.
+                let mut et = match unoption(want) {
+                    Some(Ty::Set(t)) => Some((**t).clone()),
+                    _ => None,
+                };
+                let mut atoms = Vec::new();
+                for x in xs {
+                    let (a, t) = self.atom(x, et.as_ref())?;
+                    match &et {
+                        Some(w) => self.expect(&t, w, x.span),
+                        None => et = Some(t.clone()),
+                    }
+                    self.moved_into(&a, &t, x.span);
+                    atoms.push(a);
+                }
+                let Some(et) = et else {
+                    self.err(
+                        "E241",
+                        at,
+                        yan_diag::message("E241.annotate_type_empty_2", &[]),
+                    );
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err));
+                };
+                let st = Ty::Set(Box::new(et.clone()));
+                self.float_keys(&st, at);
+                let s = self.fresh("t");
+                let new = call("std.set.new", vec![et.targ()], vec![], at);
+                self.bind(&s, true, &st, Rhs::Call(new), at, at);
+                for a in atoms {
+                    let sp = a.span();
+                    let add = call(
+                        "std.set.add",
+                        vec![et.targ()],
+                        vec![
+                            Arg::Value(Conv::Inout, Atom::Name(s.clone(), at), at),
+                            Arg::Value(Conv::Sink, a, sp),
+                        ],
+                        sp,
+                    );
+                    self.emit(StmtKind::Rhs(Rhs::Call(add)), sp);
+                }
+                (Rhs::Atom(Atom::Name(s, at)), st)
+            }
             K::Dict(kvs) => {
                 let (mut kt, mut vt) = match unoption(want) {
                     Some(Ty::Dict(k, v)) => (Some((**k).clone()), Some((**v).clone())),
@@ -909,7 +954,6 @@ impl Lower<'_, '_, '_> {
                     _ => return unsupported(yan_diag::message("E017.try_call", &[])),
                 }
             }
-            K::Set(_) => return unsupported(yan_diag::message("E017.set_literals", &[])),
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
     }

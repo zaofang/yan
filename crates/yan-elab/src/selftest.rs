@@ -173,7 +173,7 @@ fn question_mark_needs_a_function_that_can_fail() {
 #[test]
 fn unsupported_construct_is_e017_and_the_next_item_is_checked() {
     let src =
-        "def a() -> int:\n    s = {1, 2}\n    return 1\n\ndef b() -> int:\n    return missing\n";
+        "def a() -> int:\n    s = _\n    return 1\n\ndef b() -> int:\n    return missing\n";
     let (_, d) = lower(src);
     let got: Vec<_> = d
         .iter()
@@ -2693,4 +2693,21 @@ fn the_statement_check_follows_a_method_that_lends_a_view() {
         let src = f(stmt);
         assert!(view_codes(&src).is_empty(), "{src}");
     }
+
+fn a_set_literal_builds_a_set_of_its_elements() {
+    // `{a, b}` is a set (13.2): duplicates fold, `in` tests membership, and the element type
+    // comes from the expected type when there is one; a float element is E221 (7.7).
+    let src = concat!(
+        "def odd(m: int) -> bool:\n    return m in {1, 3, 5, 7, 8, 10, 12}\n\n",
+        "def names() -> set[str]:\n    return {\"b\", \"a\", \"b\"}\n\n",
+        "pub def main() uses io:\n    s = {3, 1, 3, 2}\n",
+        "    io.print(f\"{len(s)} {odd(7)} {odd(2)} {2 in s} {len(names())}\")\n",
+    );
+    let (m, d) = lower(src);
+    assert!(d.is_empty(), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).unwrap(), "3 True False True 2\n");
+    let floats = "def f() -> int:\n    s = {1.5, 2.5}\n    return len(s)\n";
+    assert!(lower(floats).1.iter().any(|d| d.code == "E221"));
 }
