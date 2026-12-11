@@ -320,6 +320,7 @@ impl Lower<'_, '_, '_> {
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if conv == Conv::Sink {
                         self.implicit_copy(&a, &t, sp);
+                        self.sink_escape(e, &t, sp);
                     }
                     *out = Some(Arg::Value(conv, a, sp));
                 }
@@ -446,6 +447,20 @@ impl Lower<'_, '_, '_> {
             .origins
             .push((at, yan_surface::Inserted::Conversion));
         self.atom(&call, None)
+    }
+
+    /// A closure passed to a `sink` parameter escapes (4.6): a lambda that captures a view, a
+    /// guard or a `var` binding is E406, and so is a closure value that borrows (#3333).
+    fn sink_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
+        if matches!(e.kind, j::ExprKind::Lambda(..)) {
+            self.lambda_escape(e, false);
+        } else if super::calls::holds_fn(t)
+            && let Some(n) = self
+                .sources(e)
+                .and_then(|s| self.root_of(&s).or(s.into_iter().next()))
+        {
+            self.err("E406", sp, yan_diag::message("E406.borrows", &[("n", &n)]));
+        }
     }
 
     /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type
