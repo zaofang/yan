@@ -34,6 +34,13 @@ impl Lower<'_, '_, '_> {
                     );
                     return Ok(());
                 }
+                // The written annotation prints back (16.5 law 1).
+                self.cx.marks.push(crate::marks::Pending {
+                    span: target.span,
+                    kind: crate::marks::Kind::Stmt,
+                    call: None,
+                    mark: yan_surface::Mark::Annotated,
+                });
                 None
             }
             (_, a) => a,

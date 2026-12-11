@@ -2382,6 +2382,16 @@ fn an_annotated_assignment_to_a_bound_local_assigns_it() {
                \x20       out: int = 5\n        return out\n    return 0\n";
     let codes: Vec<String> = lower(src).1.into_iter().map(|d| d.code).collect();
     assert_eq!(codes, ["E201"]);
+    // The annotation prints back, so the module round-trips (16.5 law 1).
+    let src = "def f() -> int:\n    y = 1\n    y: int = 7\n    return y\n";
+    let (text, unused) = raised_marked(src);
+    assert_eq!(text, src);
+    assert!(unused.is_empty(), "{unused:?}");
+    // A store to a loop target that hides an `inout` parameter does not leave through it.
+    let src = "def f(var out: list[View[int]]) -> int:\n    xs = [1]\n\
+               \x20   items: list[list[View[int]]] = [[]]\n    for out in items:\n\
+               \x20       out: list[View[int]] = [xs]\n        return len(out)\n    return 0\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
     // A `for` target and a lambda parameter of the same name are new bindings, within their
     // scope (R962).
     for body in [
