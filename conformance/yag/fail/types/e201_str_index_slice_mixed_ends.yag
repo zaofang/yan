@@ -1,5 +1,5 @@
 # spec: 3.3
-# rows: R1424
+# rows: R1425
 # note: a slice by StrIndex takes StrIndex at both ends; an int end would count chars at one end and bytes at the other (RFC 0175 D3, D8)
 # expect: E201 at 9:18
 

@@ -1,5 +1,5 @@
 # spec: 3.3
-# rows: R1425
+# rows: R1426
 # note: s[i] at end() has no char and panics bounds (RFC 0175 D4)
 # stdout:
 # x

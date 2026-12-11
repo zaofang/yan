@@ -1,5 +1,5 @@
 # spec: 17.3
-# rows: R1426
+# rows: R1427
 # note: char_indices pairs each char with the StrIndex where it starts, so indexing and slicing by it read whole chars (RFC 0175 D2)
 # stdout:
 # 0 a aé€x

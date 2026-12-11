@@ -9532,7 +9532,7 @@
     "3.3"
    ],
    "rows": [
-    "R1424"
+    "R1425"
    ],
    "flags": [],
    "expect": [
@@ -9551,7 +9551,7 @@
     "3.3"
    ],
    "rows": [
-    "R1424"
+    "R1425"
    ],
    "flags": [],
    "expect": [
@@ -17843,7 +17843,7 @@
     "3.3"
    ],
    "rows": [
-    "R1425"
+    "R1426"
    ],
    "flags": [],
    "expect": [],
@@ -17858,7 +17858,7 @@
     "17.3"
    ],
    "rows": [
-    "R1426"
+    "R1427"
    ],
    "flags": [],
    "expect": [],
@@ -17922,8 +17922,8 @@
     "4.5"
    ],
    "rows": [
-    "R1424",
-    "R1425"
+    "R1425",
+    "R1426"
    ],
    "flags": [],
    "expect": [],
@@ -17938,7 +17938,7 @@
     "3.3"
    ],
    "rows": [
-    "R1424"
+    "R1425"
    ],
    "flags": [],
    "expect": [],
@@ -22803,6 +22803,26 @@
    ]
   },
   {
+   "path": "yn/fail/syntax/e100_clause_form_without_params.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R1424"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 7,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/syntax/e100_fallback_block_outside_let.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -25042,6 +25062,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/lambda_ends_a_block_body.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R1424"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/attribute_arguments.yn",
    "kind": "run",
    "milestone": "M3",
@@ -26472,8 +26508,8 @@
     "15"
    ],
    "rows": [
-    "R1424",
-    "R1425"
+    "R1425",
+    "R1426"
    ],
    "flags": [],
    "expect": [],
