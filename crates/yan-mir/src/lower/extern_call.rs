@@ -12,6 +12,7 @@ impl Fn<'_, '_> {
             return Ok(false);
         };
         let ext = ext.clone().map_err(|m| format!("{m} in native code"))?;
+        self.require_caps(c, ext.capability.clone())?;
         let args = Self::value_args(c)?;
         if args.len() != ext.args() {
             return unsupported(format!("call of `{name}` with these arguments"));

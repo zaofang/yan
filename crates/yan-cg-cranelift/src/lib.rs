@@ -1481,7 +1481,7 @@ fn rt_fn(
         RtFn::HookOutDyn => (
             "yan_rt_hook_out_dyn",
             yan_rt::replay::yan_rt_hook_out_dyn as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             None,
         ),
         RtFn::HookRefuse => (
@@ -2771,7 +2771,7 @@ fn rt_fn(
         RtFn::WireRoundtrip => (
             "yan_rt_wire_roundtrip",
             abi::yan_rt_wire_roundtrip as *const u8,
-            &[I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::CsvErrorShow => (

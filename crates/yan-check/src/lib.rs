@@ -592,10 +592,7 @@ impl<'m> Globals<'m> {
                             name, uses_none, ..
                         } = xi
                         {
-                            let cap = (!uses_none).then(|| Named {
-                                path: vec![yan_core::facts::capability_type(&x.lib)],
-                                args: vec![],
-                            });
+                            let cap = yan_core::facts::foreign_capability(&x.lib, *uses_none);
                             g.foreign.insert(name.clone(), cap.clone());
                             g.foreign.insert(format!("{}.{name}", x.lib), cap);
                         }

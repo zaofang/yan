@@ -35,6 +35,8 @@ BLOCKED = {
     "blocked:other": "other",
 }
 IN_PROGRESS_LABEL = "status:in-progress"
+ATTEMPTS = 8
+WRITE_PAUSE = 1.0  # seconds; GitHub asks for at most 80 content-creating requests a minute
 FIELDS = {
     "Status": STATUS,
     "Priority": PRIORITY,
@@ -123,13 +125,31 @@ def item_from_rest(issue: dict[str, Any]) -> Item:
     )
 
 
+def transient(errors: list[dict[str, Any]]) -> bool:
+    """GitHub's generic server failure, a timeout or a rate limit, not a bad query."""
+    for e in errors:
+        text = f"{e.get('type', '')} {e.get('message', '')}".lower()
+        if not any(
+            k in text
+            for k in ("something went wrong", "timeout", "timedout", "rate limit", "rate_limited")
+        ):
+            return False
+    return True
+
+
+def wait(attempt: int, why: str, retry_after: str | None = None) -> None:
+    delay = int(retry_after) if retry_after and retry_after.isdigit() else min(300, 5 * 2**attempt)
+    print(f"retry {attempt + 1} in {delay}s: {why[:200]}", file=sys.stderr, flush=True)
+    time.sleep(delay)
+
+
 class GitHub:
     def __init__(self, token: str) -> None:
         self.token = token
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         data = json.dumps(body).encode() if body is not None else None
-        for attempt in range(6):
+        for attempt in range(ATTEMPTS):
             req = urllib.request.Request(
                 API + path,
                 data=data,
@@ -145,19 +165,31 @@ class GitHub:
                     return json.load(resp)
             except urllib.error.HTTPError as err:
                 # Secondary rate limits answer 403 or 429 with Retry-After.
-                if err.code in (403, 429, 502) and attempt < 5:
-                    time.sleep(int(err.headers.get("Retry-After", 0)) or 2**attempt * 5)
+                if err.code in (403, 429, 500, 502, 503, 504) and attempt < ATTEMPTS - 1:
+                    wait(attempt, f"HTTP {err.code}", err.headers.get("Retry-After"))
                     continue
                 raise SystemExit(
                     f"{method} {path}: HTTP {err.code}: {err.read().decode()}"
                 ) from err
+            except (urllib.error.URLError, TimeoutError) as err:
+                if attempt < ATTEMPTS - 1:
+                    wait(attempt, str(err))
+                    continue
+                raise SystemExit(f"{method} {path}: {err}") from err
         raise AssertionError("unreachable")
 
     def graphql(self, query: str, **variables: Any) -> Any:
-        out = self.request("POST", "/graphql", {"query": query, "variables": variables})
-        if out.get("errors"):
-            raise SystemExit(f"GraphQL error: {json.dumps(out['errors'])}")
-        return out["data"]
+        # Every query and mutation here is idempotent, so a transient failure is retried.
+        for attempt in range(ATTEMPTS):
+            out = self.request("POST", "/graphql", {"query": query, "variables": variables})
+            errors = out.get("errors")
+            if not errors:
+                return out["data"]
+            if transient(errors) and attempt < ATTEMPTS - 1:
+                wait(attempt, errors[0].get("message", "GraphQL error"))
+                continue
+            raise SystemExit(f"GraphQL error: {json.dumps(errors)}")
+        raise AssertionError("unreachable")
 
     def open_items(self, repo: str) -> list[Item]:
         items: list[Item] = []
@@ -196,9 +228,14 @@ query($owner: String!, $number: Int!) {
   } } }
 }"""
 
-ITEMS_Q = """
+# Only the fields sync writes, by name: reading every field value of 100 items per page made
+# GitHub time out ("Something went wrong while executing your query").
+VALUE_ALIASES = {"Status": "f0", "Priority": "f1", "Blocked reason": "f2"}
+DATE_ALIASES = {"Start date": "d0", "Target date": "d1"}
+ITEMS_Q = (
+    """
 query($id: ID!, $after: String) {
-  node(id: $id) { ... on ProjectV2 { items(first: 100, after: $after) {
+  node(id: $id) { ... on ProjectV2 { items(first: 50, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id
@@ -206,15 +243,21 @@ query($id: ID!, $after: String) {
         ... on Issue { number state repository { nameWithOwner } }
         ... on PullRequest { number state repository { nameWithOwner } }
       }
-      fieldValues(first: 50) { nodes {
-        ... on ProjectV2ItemFieldSingleSelectValue {
-          name field { ... on ProjectV2SingleSelectField { name } }
-        }
-        ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2Field { name } } }
-      } }
-    }
+"""
+    + "".join(
+        f'      {a}: fieldValueByName(name: "{n}") '
+        "{ ... on ProjectV2ItemFieldSingleSelectValue { name } }\n"
+        for n, a in VALUE_ALIASES.items()
+    )
+    + "".join(
+        f'      {a}: fieldValueByName(name: "{n}") '
+        "{ ... on ProjectV2ItemFieldDateValue { date } }\n"
+        for n, a in DATE_ALIASES.items()
+    )
+    + """    }
   } } }
 }"""
+)
 
 ADD_M = """
 mutation($project: ID!, $content: ID!) {
@@ -296,19 +339,22 @@ class Board:
         """
         out: dict[int, tuple[str, dict[str, str]]] = {}
         after: str | None = None
+        seen = 0
         while True:
             page = self.gh.graphql(ITEMS_Q, id=self.id, after=after)["node"]["items"]
+            seen += len(page["nodes"])
             for node in page["nodes"]:
                 content = node["content"]
                 if not content or content["repository"]["nameWithOwner"] != repo:
                     continue
-                values = {
-                    v["field"]["name"]: v.get("name") or v.get("date")
-                    for v in node["fieldValues"]["nodes"]
-                    if v and v.get("field")
-                }
-                values["state"] = content["state"]
+                values: dict[str, str] = {"state": content["state"]}
+                for aliases, key in ((VALUE_ALIASES, "name"), (DATE_ALIASES, "date")):
+                    for name, alias in aliases.items():
+                        value = (node.get(alias) or {}).get(key)
+                        if value:
+                            values[name] = value
                 out[content["number"]] = (node["id"], values)
+            print(f"read {seen} board items", flush=True)
             if not page["pageInfo"]["hasNextPage"]:
                 return out
             after = page["pageInfo"]["endCursor"]
@@ -319,8 +365,9 @@ class Board:
         ]["item"]["id"]
         return item
 
-    def apply(self, item_id: str, have: dict[str, str], want: dict[str, str | None]) -> int:
-        writes = 0
+    def apply(self, item_id: str, have: dict[str, str], want: dict[str, str | None]) -> list[str]:
+        """Write the fields that differ; return them as name=value."""
+        written: list[str] = []
         for name, value in want.items():
             if have.get(name) == value:
                 continue
@@ -335,9 +382,9 @@ class Board:
                 self.gh.graphql(
                     SET_M, project=self.id, item=item_id, field=field_id, option=options[value]
                 )
-            writes += 1
-            time.sleep(0.2)
-        return writes
+            written.append(f"{name}={value or ''}")
+            time.sleep(WRITE_PAUSE)
+        return written
 
 
 def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> int:
@@ -349,24 +396,38 @@ def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> in
         if not is_ours(item) or (not item.open and issue not in on_board):
             return 0
         item_id, have = on_board.get(issue) or (board.add(item.node_id), {})
-        board.apply(item_id, have, desired(item, dates))
+        log(issue, board.apply(item_id, have, desired(item, dates)))
         return 0
     open_items = {i.number: i for i in gh.open_items(repo) if is_ours(i)}
+    print(f"{len(open_items)} open issues and PRs to sync", flush=True)
     added = writes = 0
-    for n, item in sorted(open_items.items()):
-        if n not in on_board:
-            on_board[n] = (board.add(item.node_id), {})
-            added += 1
-        item_id, have = on_board[n]
-        writes += board.apply(item_id, have, desired(item, dates))
-    # Every closed item, Done or not, so a half-finished earlier write is retried; apply()
-    # skips fields that already match. Open items absent from open_items are outside PRs
-    # someone added by hand: not ours to manage.
-    for n, (item_id, have) in on_board.items():
-        if n not in open_items and have.get("state") != "OPEN":
-            writes += board.apply(item_id, have, {"Status": "Done", "Blocked reason": None})
-    print(f"{board.url}: {len(open_items)} open, {added} added, {writes} field writes")
+    finished = False
+    try:
+        for n, item in sorted(open_items.items()):
+            if n not in on_board:
+                on_board[n] = (board.add(item.node_id), {})
+                added += 1
+            item_id, have = on_board[n]
+            writes += log(n, board.apply(item_id, have, desired(item, dates)))
+        # Every closed item, Done or not, so a half-finished earlier write is retried; apply()
+        # skips fields that already match. Open items absent from open_items are outside PRs
+        # someone added by hand: not ours to manage.
+        for n, (item_id, have) in sorted(on_board.items()):
+            if n not in open_items and have.get("state") != "OPEN":
+                done = {"Status": "Done", "Blocked reason": None}
+                writes += log(n, board.apply(item_id, have, done))
+        finished = True
+    finally:
+        # Also on failure, so a partial run shows what landed; a rerun resumes from the board.
+        end = "" if finished else " (stopped early; rerun to finish)"
+        print(f"{board.url}: {len(open_items)} open, {added} added, {writes} field writes{end}")
     return 0
+
+
+def log(number: int, written: list[str]) -> int:
+    if written:
+        print(f"#{number}: {', '.join(written)}", flush=True)
+    return len(written)
 
 
 def option_ids_supported(gh: GitHub) -> bool:

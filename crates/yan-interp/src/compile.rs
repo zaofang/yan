@@ -351,6 +351,7 @@ pub(crate) struct Site {
     /// not looked up by name at run time (R561).
     pub id: Option<Id>,
     pub mode: Mode,
+    pub fs_grants: Vec<Reg>,
     /// Whether a `shield` is open around the call, in its frame (R812).
     pub shield: bool,
 }
@@ -604,6 +605,11 @@ pub(crate) fn compile_for(
                     let id = g.codes.len();
                     g.codes.push(None);
                     let name = format!("{ty}.{}", f.path.join("."));
+                    let suffix = yan_core::trait_call::method_suffix(
+                        Some(&i.trait_.path),
+                        &f.path.join("."),
+                    );
+                    g.methods.insert(format!("{ty}{suffix}"), id);
                     g.methods.insert(name.clone(), id);
                     g.pending.push((id, name.clone(), name, f, ih));
                 }
@@ -872,6 +878,7 @@ struct FnC<'g, 'm> {
     /// The declared type of each local bound so far.
     tys: Map<Name, Type>,
     scopes: Vec<Scope>,
+    fs_caps: Vec<Name>,
     /// Per open block, the names a `let` there rebound, with the register and type each had
     /// before, so the outer binding (or the unit variant) is read again once the block ends.
     shadows: Vec<Vec<Shadowed>>,
@@ -927,6 +934,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             regs: Map::default(),
             tys: Map::default(),
             scopes: Vec::new(),
+            fs_caps: params
+                .iter()
+                .filter_map(|p| match p {
+                    Param::Cap { name, ty } if ty.path == ["Fs"] && ty.args.is_empty() => {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                })
+                .collect(),
             shadows: Vec::new(),
             bound: HashSet::new(),
             open: Map::default(),
@@ -947,6 +963,9 @@ impl<'g, 'm> FnC<'g, 'm> {
             fail_regs: Vec::new(),
         };
         for p in params {
+            if let Param::Cap { name, ty } = p {
+                c.tys.insert(name.clone(), Type::Named(ty.clone()));
+            }
             if let Param::Value { name, ty, .. } = p {
                 if is_sender(ty) {
                     c.senders.push(name.clone());
@@ -1184,7 +1203,14 @@ impl<'g, 'm> FnC<'g, 'm> {
         let id = self.g.codes.len();
         self.g.codes.push(None);
         let outer = self.tys.clone();
+        let captured_fs: Vec<_> = self
+            .fs_caps
+            .iter()
+            .filter(|n| names.contains(n))
+            .cloned()
+            .collect();
         let mut c = FnC::new(self.g, &k.params, &[], Some(&k.body), names);
+        c.fs_caps.extend(captured_fs);
         c.fail = k.fail.clone();
         c.ret = Some(k.ret.clone());
         for (n, t) in outer {
@@ -1778,6 +1804,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                     Ok(h) => h,
                     Err(m) => return self.unsupported(m),
                 };
+                let new_fs = name == "fs"
+                    && !self.fs_caps.contains(name)
+                    && !matches!(self.tys.get(name), Some(Type::Named(t)) if t.path != ["Fs"]);
+                if new_fs {
+                    self.fs_caps.push(name.clone());
+                }
                 let reg = self.reg_of(name);
                 let saved = self.temp();
                 self.emit(Op::Restore {
@@ -1798,6 +1830,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                     self.emit(Op::SupEnd);
                 }
                 self.scopes.pop();
+                if new_fs {
+                    self.fs_caps.pop();
+                }
                 self.emit(Op::Restore {
                     dst: reg,
                     src: saved,
@@ -2180,7 +2215,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 // A closure's body uses the enclosing function's capabilities without listing
                 // them as captures (7.2), so it carries the handles it names.
                 let mut names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
-                for n in cap_args(&k.body) {
+                let mut required = yan_core::facts::cap_args(&k.body);
+                // A closure calling proc.run also carries the grants that bound its child.
+                if !self.fs_caps.is_empty() && yan_core::facts::calls(&k.body, "std.proc.run") {
+                    required.extend(self.fs_caps.iter().cloned());
+                }
+                for n in required {
                     if !names.contains(&n)
                         && !k.params.iter().any(|p| match p {
                             Param::Value { name, .. } | Param::Cap { name, .. } => *name == n,
@@ -2348,15 +2388,18 @@ impl<'g, 'm> FnC<'g, 'm> {
         // impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
         // A call through a bound names the trait (`Same.same`) and dispatches on `same`.
         let through = self.g.traits.method(&c.path);
+        let tr = self.g.traits.qualifier(&c.path);
         let recv = yan_core::trait_call::receiver_at(&c.args);
         let method = match (self.g.traits.dispatched(&c.path), recv.map(|i| &c.args[i])) {
             (Some(m), Some(Arg::Value(_, Atom::Name(n, _), _))) => self
                 .tys
                 .get(n)
                 .and_then(|t| {
-                    self.g
-                        .methods
-                        .get(&format!("{}.{m}", yan_core::type_text(t)))
+                    self.g.methods.get(&format!(
+                        "{}{}",
+                        yan_core::type_text(t),
+                        yan_core::trait_call::method_suffix(tr, m)
+                    ))
                 })
                 .copied(),
             _ => None,
@@ -2380,7 +2423,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         } else {
-            let suffix = format!(".{}", through.unwrap_or(&name));
+            let suffix = yan_core::trait_call::method_suffix(tr, through.unwrap_or(&name));
             let methods: Vec<(Rc<str>, usize)> = self
                 .g
                 .methods
@@ -2440,6 +2483,14 @@ impl<'g, 'm> FnC<'g, 'm> {
         self.code.sites.push(Site {
             callee,
             args,
+            fs_grants: if registry::id(&name) == Some(registry::id::STD_PROC_RUN) {
+                self.fs_caps
+                    .iter()
+                    .filter_map(|n| self.regs.get(n).copied())
+                    .collect()
+            } else {
+                Vec::new()
+            },
             id: registry::id(&name),
             name: name.into(),
             mode,
@@ -2703,27 +2754,6 @@ fn comparison(rhs: &Rhs) -> Option<[Atom; 2]> {
         [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
         _ => None,
     }
-}
-
-/// The capability arguments the calls of `b` name, closures in it included.
-fn cap_args(b: &Block) -> Vec<Name> {
-    let item = Item {
-        attrs: Vec::new(),
-        kind: ItemKind::Test(Test {
-            path: Vec::new(),
-            body: b.clone(),
-        }),
-        span: Span::default(),
-    };
-    let mut out: Vec<Name> = Vec::new();
-    yan_core::path::walk(&item, &mut |_, n| {
-        if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
-            && !out.contains(name)
-        {
-            out.push(name.clone());
-        }
-    });
-    out
 }
 
 #[cfg(test)]
