@@ -2999,6 +2999,26 @@ def y(p: int | None) -> int:
         p = 6
         _ = p
     return p
+
+def z(p: int | None, c: bool) -> int fail str:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            par:
+                fail \"no\"
+    return p
+
+def q2(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        par:
+            p: int = 5 if c else 6
+        p = 7
+        _ = p
+    return p
 ";
     let d = lower(src).1;
     let e: Vec<_> = d

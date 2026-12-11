@@ -715,12 +715,19 @@ fn written_in(
                 | StmtKind::Deadline { .. }
                 | StmtKind::Unsafe(_)
         );
+        // A `par` runs every branch, so it falls through only when all of them do.
+        let all = matches!(s.kind, StmtKind::Par { .. });
         let mut nested = HashMap::new();
         let mut body = HashSet::new();
         for (b, pat) in arms(s, true) {
             let mut arm = shadow.clone();
             pat.into_iter().for_each(|p| pat_binds(p, &mut arm));
-            through |= written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut nested, &jps);
+            let falls = written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut nested, &jps);
+            through = if all {
+                through && falls
+            } else {
+                through || falls
+            };
         }
         // A jump out of `s` follows only the writes before `s`, and, out of a loop, those of
         // the iterations that went back to its head.
@@ -799,11 +806,18 @@ fn pat_binds(p: &y::Pat, out: &mut HashSet<String>) {
 /// enclosing block.
 fn par_exports(s: &y::Stmt, shadow: &mut HashSet<String>) {
     if let StmtKind::Par { blocks, .. } = &s.kind {
-        for s in blocks.iter().flat_map(|b| &b.stmts) {
-            if let StmtKind::Let { pat, .. } = &s.kind {
-                pat_binds(pat, shadow);
-            }
-            par_exports(s, shadow);
+        blocks.iter().for_each(|b| branch_binds(&b.stmts, shadow));
+    }
+}
+
+/// The bindings a `par` branch makes in its own scope: a join point's body is the rest of the
+/// branch after a conditional value.
+fn branch_binds(stmts: &[y::Stmt], shadow: &mut HashSet<String>) {
+    for s in stmts {
+        match &s.kind {
+            StmtKind::Let { pat, .. } => pat_binds(pat, shadow),
+            StmtKind::Jp { body, .. } => branch_binds(&body.stmts, shadow),
+            _ => par_exports(s, shadow),
         }
     }
 }
