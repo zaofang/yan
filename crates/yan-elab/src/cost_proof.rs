@@ -705,6 +705,10 @@ fn written_in(
         let mut through = !matches!(
             &s.kind,
             StmtKind::If { els: Some(_), .. }
+                | StmtKind::If {
+                    cond: Atom::Lit(Literal::Bool(true), _),
+                    ..
+                }
                 | StmtKind::ComptimeIf { els: Some(_), .. }
                 | StmtKind::Match { .. }
                 | StmtKind::With { .. }

@@ -2727,9 +2727,12 @@ def y(s: str) -> int32:
 
 def z(s: str) -> int8 | None:
     return try_as[int8](s.start())
+
+def a(s: str) -> bigint:
+    return bigint(s.start())
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 15, "{d:?}");
+    assert_eq!(d.len(), 16, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201", "{d:?}");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
@@ -2962,6 +2965,16 @@ def r(p: int | None, q: int | None, c: bool) -> int:
                 _ = q else 0
                 break
             return 1
+    return p
+
+def v(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            if True:
+                return 1
     return p
 ";
     let d = lower(src).1;
