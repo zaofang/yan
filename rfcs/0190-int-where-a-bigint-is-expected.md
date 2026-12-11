@@ -34,8 +34,10 @@ the interpreter's `bigint` comparison one each (#3566), and this RFC one.
 
 Where a `bigint` is expected (an annotated binding, an argument, a return, a field) and an `int`
 value is given, or where a binary operator has one `int` and one `bigint` operand, the lenient
-reader reads the `int` as `bigint(x)`. The canonical form shows the call. Narrowing (`bigint` to
-`int`) stays explicit, checked as RFC 0182 decides.
+reader reads the `int` as `bigint(x)`. The canonical form shows the call. The exponent of `**` and
+the amount of `<<` and `>>` are counts, not values: `b ** n` and `b << n` with `b: bigint` and
+`n: int` are already well typed and stay as written, while `b + n`, `b * n`, `b == n` and the other
+mixed operators widen `n`. Narrowing (`bigint` to `int`) stays explicit, checked as RFC 0182 decides.
 
 Options weighed:
 
