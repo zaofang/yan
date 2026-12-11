@@ -363,7 +363,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         return Ok(());
                     }
                 }
-                let (at, shape) = self.place(place)?;
+                let (at, shape) = self.place_to_write(place)?;
                 let v = self.value(rhs, &shape)?;
                 // A field or element holds a value until it is overwritten (a move out of one
                 // consumes its root), so the old value is dropped after the new one is built.

@@ -40,6 +40,21 @@ fn sized_at(l: &str, prefix: &str, after: impl Fn(&str) -> bool) -> bool {
     })
 }
 
+/// Whether `l` calls one of `methods` on a receiver, as in `x.round()`.
+fn calls_method(l: &str, methods: &[&str]) -> bool {
+    methods.iter().any(|m| l.contains(&format!(".{m}(")))
+}
+
+/// Whether `l` names the module `m` as a qualifier, as in `heapq.heappush` or `re.search`.
+fn names_module(l: &str, m: &str) -> bool {
+    l.match_indices(&format!("{m}.")).any(|(i, _)| {
+        !l[..i]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
+    })
+}
+
 const TABLE: &[Habit] = &[
     Habit {
         ext: "yag",
@@ -163,6 +178,63 @@ const TABLE: &[Habit] = &[
         on: |l| l.trim_end().ends_with(':'),
         text: "habit.python_block_colon_yan",
     },
+    // Python names an agent reaches for on a first draft (R567, #3201).
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E200", "E203"],
+        on: |l| names_module(l, "heapq") || calls_method(l, &["heapify", "heappush", "heappop"]),
+        text: "habit.python_heapq",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E200"],
+        on: |l| names_module(l, "re"),
+        text: "habit.python_re_module",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E203"],
+        on: |l| calls_method(l, &["round"]),
+        text: "habit.python_round_function",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E203"],
+        on: |l| calls_method(l, &["isdecimal", "isnumeric"]),
+        text: "habit.python_isdecimal",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E203"],
+        on: |l| calls_method(l, &["to_string", "to_str", "__str__"]),
+        text: "habit.python_str_of_value",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E203"],
+        on: |l| calls_method(l, &["to_byte", "to_ord", "ord"]),
+        text: "habit.python_ord",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E203"],
+        on: |l| calls_method(l, &["parse_int", "parse_float"]),
+        text: "habit.parse_is_a_str_method",
+    },
+    Habit {
+        ext: "yag",
+        lang: "python",
+        codes: &["E203"],
+        on: |l| calls_method(l, &["join"]),
+        text: "habit.python_join_on_separator",
+    },
     Habit {
         ext: "yn",
         lang: "javascript",
@@ -257,10 +329,12 @@ pub fn annotate(src: &str, diags: &mut [Diagnostic]) {
         let Some(line) = lines.get((d.span.line as usize).wrapping_sub(1)) else {
             continue;
         };
+        let probe = method_at(line, d);
+        let text = probe.as_deref().unwrap_or(line);
         let found = TABLE.iter().find(|h| {
             h.ext == ext
                 && (h.codes.is_empty() || h.codes.contains(&d.code.as_str()))
-                && (h.on)(line)
+                && (h.on)(text)
         });
         if let Some(h) = found
             && !d.children.iter().any(|c| c.kind == "habit")
@@ -272,6 +346,22 @@ pub fn annotate(src: &str, diags: &mut [Diagnostic]) {
             });
         }
     }
+}
+
+/// The call `.m(` that an E203 names at its span, so only the method it is about picks a habit
+/// on a line that calls several (#3408).
+fn method_at(line: &str, d: &Diagnostic) -> Option<String> {
+    if d.code != "E203" || d.span.end_line != d.span.line {
+        return None;
+    }
+    // Columns count bytes, and the lexer lets whitespace stand between the dot and the name.
+    let start = (d.span.col as usize).checked_sub(1)?;
+    let end = (d.span.end_col as usize).checked_sub(1)?;
+    let name = line.get(start..end).filter(|n| !n.is_empty())?;
+    line.get(..start)?
+        .trim_end()
+        .ends_with('.')
+        .then(|| format!(".{name}("))
 }
 
 #[cfg(test)]
@@ -379,6 +469,80 @@ mod selftest {
         }
         assert!(!sized_call("print_u8(x)", "u"));
         assert!(!sized_name("let uint = 8", "uint"));
+    }
+
+    #[test]
+    fn python_names_from_first_drafts_name_the_yan_form() {
+        // #3201: the E203 and E200 names of the R567 first drafts.
+        let cases = [
+            (
+                "E203",
+                "    return int(w.round())",
+                "habit.python_round_function",
+            ),
+            ("E203", "    if s.isdecimal():", "habit.python_isdecimal"),
+            (
+                "E203",
+                "    s = total.to_str()",
+                "habit.python_str_of_value",
+            ),
+            (
+                "E203",
+                "    for ch in n.to_string().chars():",
+                "habit.python_str_of_value",
+            ),
+            ("E203", "    total += ch.to_byte()", "habit.python_ord"),
+            (
+                "E203",
+                "    n = m.parse_int() else -1",
+                "habit.parse_is_a_str_method",
+            ),
+            (
+                "E203",
+                "    out.append(cs.join(\"\"))",
+                "habit.python_join_on_separator",
+            ),
+            ("E203", "    heap.heapify()", "habit.python_heapq"),
+            ("E200", "    heapq.heapify(h)", "habit.python_heapq"),
+            ("E200", "    m = re.search(p, s)", "habit.python_re_module"),
+        ];
+        for (code, line, text) in cases {
+            let mut ds = vec![diag(code, "a.yag", 1)];
+            annotate(line, &mut ds);
+            assert_eq!(ds[0].children.len(), 1, "{line}");
+            assert_eq!(ds[0].children[0].text, crate::message(text, &[]), "{line}");
+        }
+        // A module name inside another name or after a dot is not the module.
+        for line in ["    x = score.y", "    x = a.re.b", "    pre_x = 1"] {
+            let mut ds = vec![diag("E200", "a.yag", 1)];
+            annotate(line, &mut ds);
+            assert!(ds[0].children.is_empty(), "{line}");
+        }
+    }
+
+    #[test]
+    fn an_e203_habit_matches_the_method_at_its_span() {
+        // #3408: the `join` error on a line that also calls `to_str` gets the `join` note, also
+        // after multibyte text (columns count bytes) and with a space after the dot.
+        let want = crate::message("habit.python_join_on_separator", &[]);
+        for body in [
+            "c.to_str() + parts.join(\"\")",
+            "\"\u{e9}\" + c.to_str() + parts.join(\"\")",
+            "c.to_str() + parts. join(\"\")",
+        ] {
+            let line = format!("    return {body}");
+            let col = line.find("join").unwrap() as u32 + 1;
+            let src = format!("def f(c: char, parts: list[str]) -> str:\n{line}\n");
+            let at = Span {
+                line: 2,
+                col,
+                end_line: 2,
+                end_col: col + 4,
+            };
+            let mut ds = vec![Diagnostic::error("E203", "a.yag", at, "", "m")];
+            annotate(&src, &mut ds);
+            assert_eq!(ds[0].children[0].text, want, "{body}");
+        }
     }
 
     #[test]

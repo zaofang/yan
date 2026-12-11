@@ -1,0 +1,15 @@
+# spec: 3.3, 17.3
+# rows: R1423
+# note: slice_bytes views a run of whole chars by byte offsets; is_char_boundary is true at 0 and byte_len and false inside a char or outside the str (RFC 0175 D5)
+# stdout:
+# é€ 5 2
+# False True True False True False False True True False
+
+pub def main() uses io:
+    s = "aé€x"
+    v = s.slice_bytes(1, 6)
+    io.print(f"{v} {v.byte_len()} {len(v)}")
+    marks = []
+    for n in range(-1, 9):
+        marks.append(str(s.is_char_boundary(n)))
+    io.print(" ".join(marks))

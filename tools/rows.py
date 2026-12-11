@@ -381,15 +381,30 @@ def apply_renumbering(mapping: dict[str, str], base: str) -> None:
 
     pattern = re.compile(r"\bR\d+\b")
     cases = new_case_files(base)
+    changes: dict[Path, str] = {}
+    rewrite_target(APPENDIX)
     touched = False
     for path in [REGISTRY, ROOT / "SPEC_QUESTIONS.md", *SPEC.glob("*.md"), *cases]:
-        text = rewrite_target(path).read_text()
+        try:
+            text = rewrite_target(path).read_text()
+        except UnicodeDecodeError:
+            # A binary fixture in a new case, such as an archive, cites no row.
+            if path in cases:
+                continue
+            raise
         new = pattern.sub(sub, text)
         if new != text:
-            rewrite_target(path).write_text(new)
+            changes[path] = new
             touched = touched or path in cases
+    root = ROOT / "conformance"
     if touched:
-        root = ROOT / "conformance"
+        rewrite_target(root / "manifest.json")
+        # Read every case before writing anything, so a case the manifest cannot be built from
+        # fails here and leaves the branch as it was.
+        conform.discover(root)
+    for path, new in changes.items():
+        rewrite_target(path).write_text(new)
+    if touched:
         out = json.dumps(conform.manifest(conform.discover(root), root), indent=1) + "\n"
         rewrite_target(root / "manifest.json").write_text(out)
     stale = {p for rid, paths in cited_rows().items() if rid in mapping for p in paths}

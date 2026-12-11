@@ -19,36 +19,65 @@ pub fn env(ps: &[TParam], args: &[TArg]) -> Env {
 /// path of several names bound in `env` whole, such as `Self.Item`, is an associated type and is
 /// replaced too (R1216).
 pub fn ty(t: &mut Type, env: &Env, expr: &mut dyn FnMut(&mut Expr)) {
+    ty_checked(t, env, expr, &mut |_| Ok::<_, std::convert::Infallible>(())).unwrap()
+}
+
+pub(crate) fn ty_checked<E>(
+    t: &mut Type,
+    env: &Env,
+    expr: &mut dyn FnMut(&mut Expr),
+    before_clone: &mut impl FnMut(&Type) -> Result<(), E>,
+) -> Result<(), E> {
     match t {
         Type::Named(n) => {
             if n.args.is_empty()
                 && let Some(TArg::Type(c)) = env.get(&n.path.join("."))
             {
+                before_clone(c)?;
                 *t = c.clone();
-                return;
+                return Ok(());
             }
-            targs(&mut n.args, env, expr);
+            targs_checked(&mut n.args, env, expr, before_clone)?;
         }
-        Type::Dyn(n) => targs(&mut n.args, env, expr),
-        Type::Tuple(ts) | Type::Union(ts) => ts.iter_mut().for_each(|t| ty(t, env, expr)),
+        Type::Dyn(n) => targs_checked(&mut n.args, env, expr, before_clone)?,
+        Type::Tuple(ts) | Type::Union(ts) => {
+            for t in ts {
+                ty_checked(t, env, expr, before_clone)?;
+            }
+        }
         Type::Fn(f) => {
-            f.params.iter_mut().for_each(|(_, t)| ty(t, env, expr));
-            ty(&mut f.ret, env, expr);
+            for (_, t) in &mut f.params {
+                ty_checked(t, env, expr, before_clone)?;
+            }
+            ty_checked(&mut f.ret, env, expr, before_clone)?;
             if let Some(t) = &mut f.fail {
-                ty(t, env, expr);
+                ty_checked(t, env, expr, before_clone)?;
             }
         }
         Type::Refined {
             ty: inner, pred, ..
         } => {
-            ty(inner, env, expr);
+            ty_checked(inner, env, expr, before_clone)?;
             expr(pred);
         }
     }
+    Ok(())
 }
 
 /// As [`ty`] for arguments; a bare parameter bound to a `Nat` becomes that `Nat`.
 pub fn targs(args: &mut [TArg], env: &Env, expr: &mut dyn FnMut(&mut Expr)) {
+    targs_checked(args, env, expr, &mut |_| {
+        Ok::<_, std::convert::Infallible>(())
+    })
+    .unwrap()
+}
+
+fn targs_checked<E>(
+    args: &mut [TArg],
+    env: &Env,
+    expr: &mut dyn FnMut(&mut Expr),
+    before_clone: &mut impl FnMut(&Type) -> Result<(), E>,
+) -> Result<(), E> {
     for a in args {
         let TArg::Type(t) = a else { continue };
         if let Type::Named(n) = t
@@ -57,9 +86,10 @@ pub fn targs(args: &mut [TArg], env: &Env, expr: &mut dyn FnMut(&mut Expr)) {
         {
             *a = c.clone();
         } else {
-            ty(t, env, expr);
+            ty_checked(t, env, expr, before_clone)?;
         }
     }
+    Ok(())
 }
 
 /// `t` with the parameters `ps` replaced by `args`.

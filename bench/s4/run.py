@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "r567"))
 import model  # noqa: E402
-from python_worker import run_python  # noqa: E402
+from python_worker import OutputOverflow, run_python  # noqa: E402
 from s4tasks import GROUPS, TASKS  # noqa: E402
 
 S = Path(__file__).resolve().parent
@@ -54,6 +54,13 @@ def code_of(text: str) -> str:
 
 
 def check(group: str, code: str, test: str) -> tuple[bool, bool, str]:
+    try:
+        return check_worker(group, code, test)
+    except OutputOverflow as e:
+        return False, False, str(e)
+
+
+def check_worker(group: str, code: str, test: str) -> tuple[bool, bool, str]:
     target = GROUPS[group][0]
     with tempfile.TemporaryDirectory(prefix="s4-") as work:
         d = Path(work)

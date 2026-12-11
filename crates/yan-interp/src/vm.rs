@@ -419,7 +419,7 @@ impl<'o> Vm<'o> {
         let mut left = self.it.remaining_heap();
         match (id, args) {
             (STD_TEXT_CONCAT, [Value::Str(x), Value::Str(y)]) => {
-                crate::allocation(x.len().saturating_add(y.len()), 1, left)?;
+                crate::prelude::text_allocation(x.len().saturating_add(y.len()), 1, left)?;
             }
             (STD_LIST_CONCAT, [Value::List(x), Value::List(y)]) => {
                 crate::value_storage::slice(x, &mut left)?;
@@ -1093,6 +1093,10 @@ impl<'o> Vm<'o> {
                     let v = self.read(code, base, &code.places[place as usize])?;
                     self.stack[base + dst as usize] = v;
                 }
+                Op::Take { dst, place } => {
+                    let v = self.take(code, base, &code.places[place as usize])?;
+                    self.stack[base + dst as usize] = v;
+                }
                 Op::Write { place, src } => {
                     let v = mem::take(&mut self.stack[base + src as usize]);
                     self.write(code, base, &code.places[place as usize], v)?;
@@ -1567,7 +1571,7 @@ impl<'o> Vm<'o> {
             && name == "Timeout"
             && self.it.shield_hit.take()
         {
-            *name = "ShieldTimeout".to_owned();
+            *name = "ShieldTimeout".into();
         }
         e
     }
@@ -2056,6 +2060,36 @@ impl<'o> Vm<'o> {
         Ok(dup(v))
     }
 
+    /// The value at `p`, moved out of it where the place is a field or a list or deque element
+    /// all the way down, and read as `read` does anywhere else (#2449).
+    fn take(&mut self, code: &Code, base: usize, p: &PlaceC) -> R<Value> {
+        let mut v = &self.stack[base + p.root as usize];
+        for proj in &p.projs {
+            let slot = match (proj, v) {
+                (Proj_::Field(f), Value::Data { fields, .. }) => {
+                    fields.iter().find(|(n, _)| **n == **f).map(|(_, s)| s)
+                }
+                (Proj_::Index(i), Value::List(xs)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| xs.get(i)),
+                    _ => None,
+                },
+                (Proj_::Index(i), Value::Deque(d, _)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| d.get(i)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match slot {
+                Some(s) => v = s,
+                None => return self.read(code, base, p),
+            }
+        }
+        let mut root = mem::take(&mut self.stack[base + p.root as usize]);
+        let v = walk_mut(&mut root, &p.projs, |o| self.val(code, base, *o)).map(mem::take);
+        self.stack[base + p.root as usize] = root;
+        v
+    }
+
     #[inline(always)]
     fn write(&mut self, code: &Code, base: usize, p: &PlaceC, v: Value) -> R<()> {
         for proj in &p.projs {
@@ -2110,7 +2144,7 @@ impl<'o> Vm<'o> {
                         None => out_of_range(*i, len),
                     }
                 }
-                Ok(s) => walk_mut(s, &projs[init.len()..], at).map(|slot| *slot = v.clone()),
+                Ok(s) => walk_mut(s, &projs[init.len()..], at).map(|slot| *slot = v),
             },
             _ => walk_mut(&mut root, projs, at).map(|slot| *slot = v),
         };
@@ -2312,6 +2346,40 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    use super::*;
+    use yan_std::registry::id::STD_TEXT_CONCAT;
+
+    #[test]
+    fn text_concat_budgets_the_string_and_its_rc_copy() {
+        let mut out = std::io::sink();
+        let program = Program {
+            codes: Vec::new(),
+            fns: Default::default(),
+            methods: Default::default(),
+            ranks: Default::default(),
+        };
+        let mut vm = Vm::new(program, Interp::new(&mut out));
+        let header = 2 * size_of::<usize>();
+        let args = [Value::Str("abcd".into()), Value::Str("efgh".into())];
+        // Room for one copy of the 8 bytes and not two.
+        vm.limit(crate::Limits {
+            heap: 8 + header + 4,
+            ..crate::Limits::default()
+        });
+        assert!(matches!(
+            vm.check_allocation(STD_TEXT_CONCAT, &args),
+            Err(Stop::Limit("heap"))
+        ));
+        vm.limit(crate::Limits {
+            heap: 16 + header,
+            ..crate::Limits::default()
+        });
+        assert!(vm.check_allocation(STD_TEXT_CONCAT, &args).is_ok());
     }
 }
 

@@ -1,0 +1,8 @@
+# spec: 14.1
+# rows: R210
+# note: `yan check` resolves the names of an `ex` line as `yan test` does: an unknown function there is E200 (#3183)
+# expect: E200 at 7:8
+
+def double(n: int) -> int:
+    ex doubel(2) == 4
+    return n * 2

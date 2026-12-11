@@ -62,9 +62,18 @@ def model_name(m: str) -> str:
     return m.split(":")[-1].split("/")[-1]
 
 
-def load_tasks() -> dict[str, taskset.Task]:
-    ts = {t.id: t for s in ("humaneval", "mbpp") for t in taskset.load(s)}
-    ts.update({t.id: t for t in taskset.load_hard()})
+def load_tasks(suites: set[str]) -> dict[str, taskset.Task]:
+    """The tasks of the record suites `suites` alone: a gen suite is downloaded on a cold cache."""
+    ts = {}
+    for s in sorted(suites - {"hard"}):
+        try:
+            ts.update({t.id: t for t in taskset.load(s)})
+        except OSError as e:
+            sys.exit(
+                f"replay: the {s} tasks are not cached in {taskset.CACHE} and the fetch failed: {e}"
+            )
+    if "hard" in suites:
+        ts.update({t.id: t for t in taskset.load_hard()})
     return ts
 
 
@@ -110,6 +119,11 @@ def diagnose(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
     return {"diags": diags, "via": via, "crash": bool(CRASH.search(out))}
 
 
+def refused(verdict: dict | None) -> bool:
+    """Whether hard_yn.run_hidden refused the draft on capability grounds before running it."""
+    return (verdict or {}).get("error", "").startswith("capability not granted")
+
+
 def kind(arm: str, src: str | None, verdict: dict | None, diag: dict | None, task) -> str:
     """Why a draft fails now. `harness:` kinds are not model failures."""
     if src is None:
@@ -121,7 +135,7 @@ def kind(arm: str, src: str | None, verdict: dict | None, diag: dict | None, tas
         return "timeout"
     if arm == "py":
         return "py: error or wrong result"
-    if err.startswith("capability not granted"):
+    if refused(verdict):
         return "capability ceiling (text check)"
     if diag and diag["diags"]:
         return "does not compile"
@@ -157,7 +171,9 @@ def replay_one(path: pathlib.Path, group: str, ts: dict, yan: str) -> dict:
     for which, src in (("first", r.get("first_draft")), ("final", r.get("final"))):
         v = hidden(r["arm"], src, task, yan) if src else None
         ok = bool(v and v.get("ok"))
-        d = diagnose(r["arm"], src, task, yan) if src and not ok and r["arm"] != "py" else None
+        # A draft the text check refused never reached the checker: the refusal is its cause.
+        checked = src and not ok and r["arm"] != "py" and not refused(v)
+        d = diagnose(r["arm"], src, task, yan) if checked else None
         row[which] = {
             "ok": ok,
             "verdict": v,
@@ -464,7 +480,6 @@ def main() -> None:
     ).stdout.strip()
     date = datetime.date.today().isoformat()
     cat = tomllib.loads(CATALOGUE.read_text())["codes"]
-    ts = load_tasks()
 
     jobs = []
     for spec in a.runs:
@@ -475,9 +490,12 @@ def main() -> None:
     if a.reuse and a.jsonl.exists():
         for ln in a.jsonl.read_text().splitlines():
             r = json.loads(ln)
-            done[(r["group"], r["run"], r["file"])] = r
+            # A row scored by another toolchain is replayed, so one report has one toolchain.
+            if r.get("toolchain_commit") == commit:
+                done[(r["group"], r["run"], r["file"])] = r
     todo = [(f, g) for f, g in jobs if (g, f.parent.name, f.name) not in done]
     print(f"{len(jobs)} records, {len(todo)} to replay", file=sys.stderr, flush=True)
+    ts = load_tasks({json.loads(f.read_text())["suite"] for f, _ in todo})
 
     def go(job):
         f, g = job

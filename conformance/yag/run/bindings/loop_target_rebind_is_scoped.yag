@@ -1,0 +1,45 @@
+# spec: 4.2, 14.1
+# rows: R962, R427
+# note: a `for` target or a lambda parameter named like a bound local is a new binding to the end of its body, in a `par` branch too; the outer binding is read again after it (#3331)
+# stdout:
+# 3 14
+# 3 4 3
+
+def f(c: bool) -> int:
+    p = 3
+    if c:
+        for p in [5, 6]:
+            _ = p
+    return p
+
+def g(xs: list[int]) -> int:
+    p = 3
+    k = lambda p: p + 1
+    for p in xs:
+        if p > 5:
+            break
+    return p + k(10)
+
+def b(c: bool) -> int:
+    p = 3
+    if c:
+        par concurrent:
+            for p in [5]:
+                _ = p
+            for p in [6]:
+                _ = p
+    return p
+
+def h(c: bool) -> int:
+    p = 3
+    if c:
+        par:
+            for p in [5]:
+                _ = p
+        q = p + 1
+        return q
+    return p
+
+pub def main() uses io:
+    io.print(f"{f(True)} {g([7, 8])}")
+    io.print(f"{b(True)} {h(True)} {h(False)}")

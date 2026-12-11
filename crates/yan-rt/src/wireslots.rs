@@ -95,7 +95,9 @@ impl Heap for Raw {
 
     fn list(&self, block: u64) -> Result<Vec<u64>, Self::Err> {
         // SAFETY: as above, for `List` blocks.
-        Ok(unsafe { &*(block as *const crate::abi::List) }.data.clone())
+        Ok(unsafe { &*(block as *const crate::abi::List) }
+            .data
+            .to_vec())
     }
 
     fn map(&self, block: u64) -> Result<Vec<u64>, Self::Err> {
@@ -370,7 +372,7 @@ mod tests {
         let m = crate::map::Map::new("s", 1, 1);
         let xs = leak(List {
             words: 1,
-            data: vec![1, (-2i64) as u64],
+            data: vec![1, (-2i64) as u64].into(),
             limit: -1,
         });
         // SAFETY: the key is one live `Str` slot; the value slot is written at once.

@@ -666,19 +666,22 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Ok(Some(vec![out]))
             }
             id::STD_ITER_OPS_COUNT | id::STD_ITER_OPS_SUM => {
-                if id == id::STD_ITER_OPS_SUM && e != Shape::Scalar(I64) {
-                    return unsupported("`sum` of a pipeline of this element");
-                }
                 if id == id::STD_ITER_OPS_SUM {
+                    let Shape::Scalar(Ty::Int(t)) = e else {
+                        return unsupported("`sum` of a pipeline of this element");
+                    };
+                    if t.bits > 64 {
+                        return unsupported("`sum` of a pipeline of this element");
+                    }
                     // Exact, and checked once at the end (`int_sum`).
                     let acc = self.int_sum_start();
                     self.goto(head);
                     self.cur = head;
                     let x = self.pull(&lazy.pipe, &e, exhausted)?;
-                    self.int_sum_add(acc, x[0].clone());
+                    self.int_sum_add(acc, x[0].clone(), t);
                     self.goto(head);
                     self.cur = exhausted;
-                    return Ok(Some(vec![self.int_sum_total(acc)]));
+                    return Ok(Some(vec![self.int_sum_total(acc, t)]));
                 }
                 let acc = self.counter(Operand::Int(0));
                 self.goto(head);

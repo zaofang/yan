@@ -19,59 +19,90 @@ pub(crate) fn is_flag_init(s: &Stmt) -> Option<&Name> {
 }
 
 /// Each flagged local of a body to its flag. Closure bodies are left to their own call.
-pub fn drop_flags(params: &[Param], body: &Block) -> HashMap<Name, Name> {
+/// `c` is the module's [`own::ctors`], which says which locals are copy and so carry no flag.
+///
+/// Locals declared together form a group: a function's or join point's owned parameters, or the
+/// owned names one pattern binds ([`owned_binders`]), in order. The run of flag declarations that
+/// follows a group guards its last names, one each and in order, which drop elaboration keeps
+/// true by flagging every name of a group after its first flagged one ([`flag_suffix`]).
+pub fn drop_flags(c: &own::Ctors, params: &[Param], body: &Block) -> HashMap<Name, Name> {
     let mut out = HashMap::new();
-    walk(owned_params(params).last().copied(), body, &mut out);
+    walk(c, owned_params(c, params), body, &mut out);
     out
 }
 
-fn walk<'a>(mut last: Option<&'a Name>, b: &'a Block, out: &mut HashMap<Name, Name>) {
-    for s in &b.stmts {
-        if let Some(f) = is_flag_init(s) {
-            if let Some(x) = last.take() {
-                out.insert(x.clone(), f.clone());
+/// The names of `group` that need a flag when `flagged` says which already have one: every
+/// name after the first flagged one, so that the flags follow the group as [`drop_flags`]
+/// reads them.
+pub fn flag_suffix<N: AsRef<str>>(group: &[N], flagged: impl Fn(&str) -> bool) -> &[N] {
+    match group.iter().position(|n| flagged(n.as_ref())) {
+        Some(i) => &group[i + 1..],
+        None => &[],
+    }
+}
+
+fn walk<'a>(c: &own::Ctors, mut group: Vec<&'a Name>, b: &'a Block, out: &mut HashMap<Name, Name>) {
+    let mut i = 0;
+    while i < b.stmts.len() {
+        let run: Vec<&Name> = b.stmts[i..].iter().map_while(is_flag_init).collect();
+        if !run.is_empty() {
+            let m = run.len().min(group.len());
+            for (x, f) in group[group.len() - m..].iter().zip(&run) {
+                out.insert((*x).clone(), (*f).clone());
             }
+            group.clear();
+            i += run.len();
             continue;
         }
-        last = None;
+        let s = &b.stmts[i];
+        i += 1;
+        group.clear();
         match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } if !matches!(rhs, Rhs::Proj(_)) => {
-                last = last_decl(pat, ty);
+                group = owned_binders(c, pat, ty)
+                    .into_iter()
+                    .map(|(n, _)| n)
+                    .collect();
             }
-            StmtKind::Jp { params, body, .. } => {
-                let owned = owned_params(params);
-                walk(owned.last().copied(), body, out);
-            }
+            StmtKind::Jp { params, body, .. } => walk(c, owned_params(c, params), body, out),
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                walk(None, then, out);
+                walk(c, Vec::new(), then, out);
                 if let Some(e) = els {
-                    walk(None, e, out);
+                    walk(c, Vec::new(), e, out);
                 }
             }
-            StmtKind::Match { arms, .. } => arms.iter().for_each(|(_, a)| walk(None, a, out)),
-            StmtKind::Par { blocks, .. } => blocks.iter().for_each(|a| walk(None, a, out)),
+            StmtKind::Match { arms, .. } => {
+                arms.iter().for_each(|(_, a)| walk(c, Vec::new(), a, out));
+            }
+            StmtKind::Par { blocks, .. } => blocks.iter().for_each(|a| walk(c, Vec::new(), a, out)),
             StmtKind::Loop { body, .. }
             | StmtKind::With { body, .. }
             | StmtKind::Deadline { body, .. }
             | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Unsafe(body) => walk(None, body, out),
+            | StmtKind::Unsafe(body) => walk(c, Vec::new(), body, out),
             _ => {}
         }
     }
 }
 
-/// The last non-copy name `p` declares.
-fn last_decl<'a>(p: &'a Pat, ty: &Type) -> Option<&'a Name> {
+/// The owned (non-copy) names `p` binds against `ty`, with their types, in pattern order.
+pub fn owned_binders<'a>(c: &own::Ctors, p: &'a Pat, ty: &'a Type) -> Vec<(&'a Name, &'a Type)> {
+    let mut out = Vec::new();
+    binders(c, p, ty, &mut out);
+    out
+}
+
+fn binders<'a>(c: &own::Ctors, p: &'a Pat, ty: &'a Type, out: &mut Vec<(&'a Name, &'a Type)>) {
     match (p, ty) {
-        (Pat::Bind(n), _) if !own::is_copy(ty) => Some(n),
+        (Pat::Bind(n), _) if !c.is_copy(ty) => out.push((n, ty)),
         (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
-            ps.iter().zip(ts).rev().find_map(|(p, t)| last_decl(p, t))
+            ps.iter().zip(ts).for_each(|(p, t)| binders(c, p, t, out));
         }
-        _ => None,
+        _ => {}
     }
 }
 
-pub(crate) fn owned_params(params: &[Param]) -> Vec<&Name> {
+pub(crate) fn owned_params<'a>(c: &own::Ctors, params: &'a [Param]) -> Vec<&'a Name> {
     params
         .iter()
         .filter_map(|p| match p {
@@ -80,7 +111,7 @@ pub(crate) fn owned_params(params: &[Param]) -> Vec<&Name> {
                 name,
                 ty,
                 ..
-            } if !own::is_copy(ty) => Some(name),
+            } if !c.is_copy(ty) => Some(name),
             _ => None,
         })
         .collect()

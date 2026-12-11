@@ -203,7 +203,9 @@ struct Facts {
     is_test: bool,
     is_extern: bool,
     is_pub: bool,
-    contracts: Vec<String>,
+    /// Contract lines, each with the method that carries it (empty outside a trait method), so
+    /// a clause is compared only with its own method's earlier clauses.
+    contracts: Vec<(String, String)>,
     fns: BTreeMap<String, FnFacts>,
 }
 
@@ -271,6 +273,42 @@ fn contract_lines(text: &str, keywords: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// Contract lines outside any method.
+fn unkeyed(lines: Vec<String>) -> Vec<(String, String)> {
+    lines.into_iter().map(|c| (String::new(), c)).collect()
+}
+
+/// A trait's contract lines keyed by method: its default and derived methods each carry their
+/// own, and lines outside any method are keyed by the empty name.
+fn trait_contracts(x: &yan_hir::Item, t: &yan_hir::Trait) -> Vec<(String, String)> {
+    let lines = |kind| {
+        let it = yan_hir::Item {
+            decorators: x.decorators.clone(),
+            vis: x.vis,
+            kind,
+            span: x.span,
+            name_span: x.name_span,
+        };
+        contract_lines(&patch::item_text(&it), &SURFACE_CONTRACTS)
+    };
+    let bare = yan_hir::Trait {
+        sigs: Vec::new(),
+        derived: None,
+        ..t.clone()
+    };
+    let mut out = unkeyed(lines(yan_hir::ItemKind::Trait(bare)));
+    let derived = t.derived.iter().flatten().map(|m| ("derived ", m));
+    for (prefix, (_, fd)) in t.sigs.iter().map(|m| ("", m)).chain(derived) {
+        let method = format!("{prefix}{}", fd.name);
+        out.extend(
+            lines(yan_hir::ItemKind::Func(fd.clone()))
+                .into_iter()
+                .map(|c| (method.clone(), c)),
+        );
+    }
+    out
+}
+
 /// A function's header is its text before the body; any other item is its whole text.
 fn header(text: &str) -> String {
     let mut out = Vec::new();
@@ -331,13 +369,30 @@ fn facts(root: &Path) -> Result<(BTreeMap<String, Facts>, Vec<String>), String> 
             bare.attrs.retain(|a| a.name != "doc");
             let text = test::yan_text(&m, &bare);
             let contracts = match &source {
-                Some(src) if matches!(it.kind, ItemKind::Fn(_) | ItemKind::Gen(_)) => src
-                    .items
-                    .iter()
-                    .find(|x| matches!(&x.kind, yan_hir::ItemKind::Func(f) if f.name == h.key))
-                    .map(|x| contract_lines(&patch::item_text(x), &SURFACE_CONTRACTS))
-                    .unwrap_or_default(),
-                _ => contract_lines(&header(&text), &YAN_CONTRACTS),
+                // The surface item of the same kind and name: a function and a type may share a
+                // spelling, and a trait's default methods carry contracts its header lacks.
+                Some(src)
+                    if matches!(
+                        it.kind,
+                        ItemKind::Fn(_) | ItemKind::Gen(_) | ItemKind::Trait(_)
+                    ) =>
+                {
+                    src.items
+                        .iter()
+                        .find(|x| match (&it.kind, &x.kind) {
+                            (ItemKind::Fn(_) | ItemKind::Gen(_), yan_hir::ItemKind::Func(f)) => {
+                                f.name == h.key
+                            }
+                            (ItemKind::Trait(_), yan_hir::ItemKind::Trait(t)) => t.name == h.key,
+                            _ => false,
+                        })
+                        .map(|x| match &x.kind {
+                            yan_hir::ItemKind::Trait(t) => trait_contracts(x, t),
+                            _ => unkeyed(contract_lines(&patch::item_text(x), &SURFACE_CONTRACTS)),
+                        })
+                        .unwrap_or_default()
+                }
+                _ => unkeyed(contract_lines(&header(&text), &YAN_CONTRACTS)),
             };
             let is_test = matches!(&it.kind, ItemKind::Fn(fd) if fd.path.join(".").starts_with("test_"))
                 || matches!(it.kind, ItemKind::Test(_));
@@ -491,7 +546,7 @@ pub fn review(pkg: &Path, base: &str, head: Option<&str>) -> Result<Review, Stri
         authority(item, o, n, &mut findings);
         let before = o.map(|o| o.contracts.clone()).unwrap_or_default();
         let frozen = !before.is_empty();
-        for c in before.iter().filter(|c| !n.contracts.contains(c)) {
+        for (_, c) in before.iter().filter(|c| !n.contracts.contains(c)) {
             findings.push(finding(
                 "contract_removed",
                 item,
@@ -499,7 +554,7 @@ pub fn review(pkg: &Path, base: &str, head: Option<&str>) -> Result<Review, Stri
                 true,
             ));
         }
-        for c in n.contracts.iter().filter(|c| !before.contains(c)) {
+        for (_, c) in n.contracts.iter().filter(|c| !before.contains(c)) {
             let detail = if frozen {
                 format!("frozen: {c}")
             } else {
@@ -723,6 +778,91 @@ mod tests {
         );
         assert_eq!(has("test_verdict", "m.test_other"), None);
         assert_eq!(r.untouched_tests, 1);
+        assert!(r.needs_human());
+    }
+
+    /// A clause removed from one trait method is flagged though a sibling method still has it,
+    /// and one moved between methods is removed from the first and added to the second.
+    #[test]
+    fn trait_contracts_compare_per_method() {
+        let dir = std::env::temp_dir().join(format!("yan-review-methods-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let method = |name: &str, post: bool| {
+            let post = if post { "        post out >= 0\n" } else { "" };
+            format!("    def {name}(self: Self) -> int:\n{post}        return 1\n")
+        };
+        let module = |a: bool, b: bool| {
+            format!(
+                "trait Score:\n{}\n{}\npub def main() uses io:\n    io.print(1)\n",
+                method("score", a),
+                method("other", b)
+            )
+        };
+        std::fs::write(dir.join("m.yag"), module(true, true)).expect("write");
+        sh(&dir, &["init", "-q"]);
+        sh(&dir, &["add", "-A"]);
+        sh(&dir, &["commit", "-qm", "base"]);
+        std::fs::write(dir.join("m.yag"), module(false, true)).expect("write");
+        let removed = review(&dir, "HEAD", None).expect("review runs");
+        std::fs::write(dir.join("m.yag"), module(false, false)).expect("write");
+        sh(&dir, &["commit", "-qam", "none"]);
+        std::fs::write(dir.join("m.yag"), module(false, true)).expect("write");
+        sh(&dir, &["commit", "-qam", "other only"]);
+        std::fs::write(dir.join("m.yag"), module(true, false)).expect("write");
+        let moved = review(&dir, "HEAD", None).expect("review runs");
+        let _ = std::fs::remove_dir_all(&dir);
+        let kinds = |r: &Review| {
+            r.findings
+                .iter()
+                .filter(|f| f.kind.starts_with("contract_"))
+                .map(|f| (f.kind, f.item.clone(), f.attention))
+                .collect::<Vec<_>>()
+        };
+        let item = || "m.type Score".to_owned();
+        assert_eq!(kinds(&removed), [("contract_removed", item(), true)]);
+        assert_eq!(
+            kinds(&moved),
+            [
+                ("contract_removed", item(), true),
+                ("contract_added", item(), true)
+            ]
+        );
+        assert!(moved.needs_human());
+    }
+
+    #[test]
+    fn keeps_contracts_of_trait_default_methods() {
+        let dir = std::env::temp_dir().join(format!("yan-review-trait-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let base = "trait Score:\n    def score(self: Self) -> int:\n        post out >= 0\n        \
+            return 1\n\npub def main() uses io:\n    io.print(1)\n";
+        std::fs::write(dir.join("m.yag"), base).expect("write");
+        sh(&dir, &["init", "-q"]);
+        sh(&dir, &["add", "-A"]);
+        sh(&dir, &["commit", "-qm", "base"]);
+        std::fs::write(
+            dir.join("m.yag"),
+            base.replace("        post out >= 0\n", ""),
+        )
+        .expect("write");
+        let r = review(&dir, "HEAD", None).expect("review runs");
+        let _ = std::fs::remove_dir_all(&dir);
+        let removed = r
+            .findings
+            .iter()
+            .find(|f| f.kind == "contract_removed")
+            .map(|f| (f.item.clone(), f.attention, f.detail.clone()));
+        assert_eq!(
+            removed,
+            Some(("m.type Score".into(), true, "frozen: post out >= 0".into())),
+            "{:?}",
+            r.findings
+                .iter()
+                .map(|f| (f.kind, &f.item))
+                .collect::<Vec<_>>()
+        );
         assert!(r.needs_human());
     }
 }

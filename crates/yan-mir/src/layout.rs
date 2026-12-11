@@ -190,7 +190,8 @@ impl Fixed<'_, '_, '_> {
         };
         let name = n.path.join(".");
         if let Some(decl) = (self.d)(&name) {
-            return self.declared(decl.repr, decl.at(&n.args), depth);
+            let env = yan_core::subst::env(&decl.params, &n.args);
+            return self.declared(decl.repr, &decl.body, &env, depth);
         }
         let last = n.path.last().map(String::as_str).unwrap_or_default();
         if let Some((size, align)) = facts::scalar(last) {
@@ -213,27 +214,51 @@ impl Fixed<'_, '_, '_> {
     fn fields(
         &mut self,
         fields: &[(String, Type)],
+        env: &yan_core::subst::Env,
         depth: usize,
     ) -> Result<Vec<Rc<Layout>>, NoLayout> {
-        fields.iter().map(|(_, ty)| self.of(ty, depth)).collect()
+        fields
+            .iter()
+            .map(|(_, ty)| {
+                let ty = self
+                    .traversal
+                    .instantiate(ty, env, depth)
+                    .map_err(|_| NoLayout::Resource)?;
+                self.of(&ty, depth)
+            })
+            .collect()
+    }
+
+    fn newtype(
+        &mut self,
+        ty: &Type,
+        env: &yan_core::subst::Env,
+        depth: usize,
+    ) -> Result<Layout, NoLayout> {
+        let ty = self
+            .traversal
+            .instantiate(ty, env, depth)
+            .map_err(|_| NoLayout::Resource)?;
+        Ok(Rc::unwrap_or_clone(self.of(&ty, depth)?))
     }
 
     fn declared(
         &mut self,
         repr: Option<Repr>,
-        body: Body,
+        body: &Body,
+        env: &yan_core::subst::Env,
         depth: usize,
     ) -> Result<Layout, NoLayout> {
         let Some(r) = repr else {
             let Body::Newtype(t) = body else {
                 unreachable!("a type with no `@layout` has default layout")
             };
-            return Ok(Rc::unwrap_or_clone(self.of(&t, depth + 1)?));
+            return self.newtype(t, env, depth + 1);
         };
         match (r.base, body) {
             (Base::Bits(n), _) => Ok(unsigned(n)),
             (Base::Transparent, Body::Record(fs)) => {
-                let ls = self.fields(&fs, depth + 1)?;
+                let ls = self.fields(fs, env, depth + 1)?;
                 let one = ls
                     .iter()
                     .find(|l| l.size > 0)
@@ -245,7 +270,7 @@ impl Fixed<'_, '_, '_> {
                 })
             }
             (_, Body::Record(fs)) => {
-                let (offsets, end, a) = in_order(0, &self.fields(&fs, depth + 1)?, r.packed)?;
+                let (offsets, end, a) = in_order(0, &self.fields(fs, env, depth + 1)?, r.packed)?;
                 let align = a.max(r.align.unwrap_or(1));
                 Ok(Layout {
                     size: checked_round_up(end, align)?,
@@ -267,7 +292,12 @@ impl Fixed<'_, '_, '_> {
                 let tag_align = r.packed.map_or(tag.align, |p| tag.align.min(p));
                 let placed: Vec<_> = vs
                     .iter()
-                    .map(|(_, fs)| in_order(0, &self.fields(fs, depth + 1)?, r.packed))
+                    .map(|(_, fs)| {
+                        self.traversal
+                            .visit(depth + 1)
+                            .map_err(|_| NoLayout::Resource)?;
+                        in_order(0, &self.fields(fs, env, depth + 1)?, r.packed)
+                    })
                     .collect::<Result<_, _>>()?;
                 let union_align = placed.iter().map(|p| p.2).max().unwrap_or(1);
                 let union_size = placed.iter().map(|p| p.1).max().unwrap_or(0);
@@ -287,7 +317,7 @@ impl Fixed<'_, '_, '_> {
                     }),
                 })
             }
-            (_, Body::Newtype(t)) => Ok(Rc::unwrap_or_clone(self.of(&t, depth + 1)?)),
+            (_, Body::Newtype(t)) => self.newtype(t, env, depth + 1),
             (_, Body::Capability { .. }) => unreachable!("a capability has no layout"),
         }
     }
@@ -649,6 +679,28 @@ mod fixed_tests {
     fn transparent_is_its_one_field() {
         let t = of("T").unwrap();
         assert_eq!((t.size, t.align, t.offsets), (8, 8, vec![0, 0]));
+    }
+
+    #[test]
+    fn nullary_variants_use_the_layout_budget() {
+        let layout = |count| {
+            let d = |n: &str| {
+                (n == "Enum").then(|| Decl {
+                    params: vec![],
+                    repr: repr(Base::Ordered { tag: None }, None, None),
+                    body: Body::Sum((0..count).map(|i| (format!("V{i}"), vec![])).collect()),
+                })
+            };
+            fixed(&d, Target::host(), &named("Enum"))
+        };
+        assert_eq!(
+            layout(2).unwrap().sum,
+            Some(SumLayout::Tagged {
+                tag_size: 1,
+                variants: vec![vec![], vec![]],
+            })
+        );
+        assert_eq!(layout(40_000), Err(NoLayout::Resource));
     }
 
     #[test]

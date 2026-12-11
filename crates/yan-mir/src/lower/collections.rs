@@ -1,6 +1,14 @@
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
+    /// The address of element `i` of the list or deque block `l`, whose elements are `e`:
+    /// `rt.list_at` with `e`'s slot count, which native code indexes by without reading the
+    /// block's header (#3345).
+    pub(super) fn list_at(&mut self, l: Operand, i: Operand, e: &Shape) -> Operand {
+        let words = Operand::Int(e.width() as i128);
+        self.rt(RtFn::ListAt, Ty::Ptr, vec![l, i, words])
+    }
+
     pub(super) fn deque_call(&mut self, id: registry::Id, c: &y::Call, dst: Option<Var>) -> R<()> {
         let args = Self::value_args(c)?;
         let set = |me: &mut Self, v: Vec<Operand>| {
@@ -133,7 +141,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 } else {
                     self.scalar_op(ScalarOp::AddChecked, I64, vec![n, Operand::Int(-1)])
                 };
-                let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![l, i]);
+                let p = self.list_at(l, i, &e);
                 let top = self.read(&At::Mem(p, 0), &e);
                 let top = self.clone_value(top, &e)?;
                 set(self, Self::variant_value(&ds, "Some", top));
@@ -414,7 +422,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// Element `i` of the list block `l`, cloned.
     pub(super) fn element(&mut self, l: &Operand, i: Operand, e: &Shape) -> R<Vec<Operand>> {
-        let at = At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]), 0);
+        let at = At::Mem(self.list_at(l.clone(), i, e), 0);
         let v = self.read(&at, e);
         self.clone_value(v, e)
     }
@@ -461,7 +469,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         );
         let count = {
             let at = At::Mem(
-                self.rt(RtFn::ListAt, Ty::Ptr, vec![sel.clone(), Operand::Int(0)]),
+                self.list_at(sel.clone(), Operand::Int(0), &Shape::Scalar(I64)),
                 0,
             );
             self.read(&at, &Shape::Scalar(I64)).remove(0)
@@ -477,7 +485,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             );
             me.each(r.clone(), |me, j| {
                 let at = me.scalar_op(ScalarOp::AddChecked, I64, vec![row.clone(), j]);
-                let p = me.rt(RtFn::ListAt, Ty::Ptr, vec![sel.clone(), at]);
+                let p = me.list_at(sel.clone(), at, &Shape::Scalar(I64));
                 let idx = me.read(&At::Mem(p, 0), &Shape::Scalar(I64)).remove(0);
                 let x = me.element(xs, idx, e)?;
                 let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![inner.clone()]);
@@ -579,7 +587,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, Self::variant_value(&ds, "None", vec![]));
                 self.goto(join);
                 self.cur = some;
-                let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![l, Operand::Int(0)]);
+                let p = self.list_at(l, Operand::Int(0), &e);
                 let top = self.read(&At::Mem(p, 0), &e);
                 let top = self.clone_value(top, &e)?;
                 set(self, Self::variant_value(&ds, "Some", top));
@@ -897,5 +905,24 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `rt.list_at` carries the element's slot count, the operand native code indexes by
+    /// (#3345): 2 for a record of two words, 1 for the list of their indices.
+    #[test]
+    fn list_access_names_the_element_width() {
+        let src = "module t\nrecord P { pub a: i64, pub b: i64 }\npub fn main(cap io: Io) -> Unit {\n    var xs: List[P] = std.list.new[P]()\n    let p: P = P { a: 1, b: 2 }\n    std.list.append[P](inout xs, sink p)\n    let q: P = xs[0]\n    var ns: List[i64] = std.list.new[i64]()\n    std.list.append[i64](inout ns, sink 3)\n    let n: i64 = ns[0]\n    let a: i64 = q.b\n    let s: Str = std.fmt.show[i64](let a)\n    let t: Str = std.fmt.show[i64](let n)\n    std.io.print(cap io, let s)\n    std.io.print(cap io, let t)\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let text = crate::lower(&m.unwrap()).expect("lowers").to_string();
+        let widths: Vec<&str> = text
+            .lines()
+            .filter_map(|l| l.split_once("rt.list_at(")?.1.split_once(')'))
+            .filter_map(|(args, _)| args.rsplit(", ").next())
+            .collect();
+        assert_eq!(widths, ["2", "1"], "{text}");
     }
 }

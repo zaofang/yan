@@ -1,0 +1,12 @@
+# spec: 3.3
+# rows: R1422
+# note: after at the end of a str panics with kind bounds (RFC 0175 D2)
+# stdout:
+# 7
+# exit: 101
+
+pub def main() uses io:
+    s = "aé€x"
+    e = s.end()
+    io.print(str(e))
+    io.print(str(s.after(e)))

@@ -202,6 +202,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.str_view_call(id, c, dst.as_ref())? {
             return Ok(());
         }
+        if self.str_index_call(id, c, dst.as_ref())? {
+            return Ok(());
+        }
         if self.time_call(id, c, dst.clone())? {
             return Ok(());
         }
@@ -818,8 +821,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         if Self::has_heap(e) {
                             let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                             self.each(n, |me, i| {
-                                let at =
-                                    At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]), 0);
+                                let at = At::Mem(me.list_at(l.clone(), i, e), 0);
                                 let ev = me.read(&at, e);
                                 let c = me.clone_value(ev, e)?;
                                 me.write(&at, c);
@@ -1226,7 +1228,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);

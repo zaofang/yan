@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use yan_rt::strindex;
 use yan_std::registry::{Id, id::*};
 
 use super::Value;
@@ -30,6 +31,29 @@ impl PartialEq for Text {
     }
 }
 
+fn str_int(a: &[Value]) -> crate::R<(&Rc<str>, i64)> {
+    match a {
+        [Value::Str(s), Value::Int(n), ..] => Ok((s, i64::try_from(*n).unwrap_or(i64::MIN))),
+        _ => crate::unsupported(format!("a `str` and an `int` in {a:?}")),
+    }
+}
+
+/// The `bounds` panic when `op` refuses byte index `i` of `s` (RFC 0175 D3, R796).
+fn refused<T>(s: &str, i: i64, op: strindex::Op) -> crate::R<T> {
+    crate::panic_fields(
+        "bounds",
+        strindex::refusal(s, i, op),
+        vec![
+            ("index", crate::Operand::Int(i.into())),
+            ("length", crate::Operand::Int(s.len() as i128)),
+        ],
+    )
+}
+
+fn index(v: Option<i64>) -> Value {
+    crate::native::opt(v.map(|n| Value::Int(n.into())))
+}
+
 fn view(a: &Value) -> crate::R<&Text> {
     match a {
         Value::StrView(t) => Ok(t),
@@ -38,6 +62,97 @@ fn view(a: &Value) -> crate::R<&Text> {
 }
 
 pub(crate) const BINDS: &[(Id, Bind)] = &[
+    // `StrIndex` (RFC 0175) is its byte offset, an `Int`.
+    (
+        STD_TEXT_START,
+        Bind::Plain(|a| match &a[0] {
+            Value::Str(_) => Ok(Value::Int(0)),
+            v => crate::unsupported(format!("`start` of {v:?}")),
+        }),
+    ),
+    (
+        STD_TEXT_END,
+        Bind::Plain(|a| match &a[0] {
+            Value::Str(s) => Ok(Value::Int(s.len() as i128)),
+            v => crate::unsupported(format!("`end` of {v:?}")),
+        }),
+    ),
+    (
+        STD_TEXT_AFTER,
+        Bind::Plain(|a| {
+            let (s, n) = str_int(a)?;
+            match strindex::after(s, n) {
+                Some(m) => Ok(Value::Int(m.into())),
+                None => refused(s, n, strindex::Op::After),
+            }
+        }),
+    ),
+    (
+        STD_TEXT_BEFORE,
+        Bind::Plain(|a| {
+            let (s, n) = str_int(a)?;
+            match strindex::before(s, n) {
+                Some(m) => Ok(Value::Int(m.into())),
+                None => refused(s, n, strindex::Op::Before),
+            }
+        }),
+    ),
+    (
+        STD_TEXT_INDEX_AT_BYTE,
+        Bind::Plain(|a| {
+            let (s, n) = str_int(a)?;
+            Ok(index(strindex::at_byte(s, n)))
+        }),
+    ),
+    (
+        STD_TEXT_INDEX_AT_CHAR,
+        Bind::Plain(|a| {
+            let (s, k) = str_int(a)?;
+            Ok(index(strindex::at_char(s, k)))
+        }),
+    ),
+    (
+        STD_TEXT_BYTE_OFFSET,
+        Bind::Plain(|a| match &a[0] {
+            Value::Int(n) => Ok(Value::Int(*n)),
+            v => crate::unsupported(format!("`byte_offset` of {v:?}")),
+        }),
+    ),
+    (
+        STD_TEXT_CHAR_AT_INDEX,
+        Bind::Plain(|a| {
+            let (s, n) = str_int(a)?;
+            match strindex::char_at(s, n) {
+                Some(c) => Ok(Value::Char(c)),
+                None => refused(s, n, strindex::Op::At),
+            }
+        }),
+    ),
+    (
+        STD_TEXT_IS_CHAR_BOUNDARY,
+        Bind::Plain(|a| {
+            let (s, n) = str_int(a)?;
+            Ok(Value::Bool(strindex::at_byte(s, n).is_some()))
+        }),
+    ),
+    (
+        STD_TEXT_SLICE_BYTES,
+        Bind::Plain(|a| match a {
+            [Value::Str(s), Value::Int(i), Value::Int(j)] => {
+                let wide = |n: i128| i64::try_from(n).unwrap_or(i64::MIN);
+                let (i, j) = (wide(*i), wide(*j));
+                match strindex::bytes(s, i, j) {
+                    Ok(len) => Ok(Value::StrView(Text {
+                        s: s.clone(),
+                        start: i as usize,
+                        len: len as usize,
+                    })),
+                    Err((e, op)) => refused(s, e, op),
+                }
+            }
+            _ => crate::unsupported(format!("`slice_bytes` of {a:?}")),
+        }),
+    ),
     (
         STD_TEXT_VIEW,
         Bind::Plain(|a| match &a[0] {

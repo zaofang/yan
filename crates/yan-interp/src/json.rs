@@ -5,7 +5,7 @@ use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::native::opt;
-use super::{Key, Value, panic};
+use super::{Key, R, Value, panic};
 use Value::*;
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
@@ -104,7 +104,7 @@ pub(super) fn error(e: JsonError) -> Value {
 }
 
 /// `line L, col C: reason` (R573).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [
         (_, Int(line)),
         (_, Int(col)),
@@ -140,6 +140,19 @@ fn field<'a>(v: &'a Value, want: &str) -> Option<&'a Value> {
     }
 }
 
+fn dump_value(j: &json::Json, indent: Option<usize>, heap: usize) -> R<Value> {
+    // The writer and its Rc copy overlap. The writer's capacity is also capped by this limit.
+    let limit = heap
+        .checked_sub(2 * std::mem::size_of::<usize>())
+        .ok_or(crate::Stop::Limit("heap"))?
+        / 2;
+    match json::dump_bounded(j, indent, limit) {
+        Ok(s) => Ok(Str(s.into())),
+        Err(json::DumpError::NonFinite) => panic("value"),
+        Err(json::DumpError::Limit) => Err(crate::Stop::Limit("heap")),
+    }
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_JSON_PARSE_VALUE,
@@ -168,11 +181,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             };
             let mut remaining = it.remaining_heap();
             let j = from_value(v, &mut remaining)?;
-            match json::dump_bounded(&j, indent, remaining.min(it.remaining_heap())) {
-                Ok(s) => Ok(Str(s.into())),
-                Err(json::DumpError::NonFinite) => panic("value"),
-                Err(json::DumpError::Limit) => Err(crate::Stop::Limit("heap")),
-            }
+            dump_value(&j, indent, remaining.min(it.remaining_heap()))
         }),
     ),
     (
@@ -238,3 +247,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
 ];
+
+#[cfg(test)]
+#[test]
+fn dump_budget_includes_writer_and_rc_copy() {
+    let j = Json::Array(vec![Json::Int(1)]);
+    assert!(matches!(
+        dump_value(&j, Some(1024), 2048),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(matches!(dump_value(&j, Some(1024), 4096), Ok(Str(s)) if s.len() > 1024));
+}

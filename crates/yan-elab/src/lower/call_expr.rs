@@ -3,6 +3,20 @@ use yan_core::auto_traits::auto_traits;
 use yan_hir::raise::lenient::FIND_ALL;
 
 impl Lower<'_, '_, '_> {
+    /// Whether a lambda's body names a reassigned local other than its parameters.
+    fn captures_mutable(&self, ps: &[String], body: &j::Expr) -> bool {
+        let mut found = false;
+        walk(body, &mut |e| {
+            if let j::ExprKind::Name(m) = &e.kind
+                && !ps.contains(m)
+                && self.mutable.contains(m)
+            {
+                found = true;
+            }
+        });
+        found
+    }
+
     /// Lower a call. Returns the right-hand side, its success type and its failure type.
     pub(super) fn call_expr(
         &mut self,
@@ -450,6 +464,32 @@ impl Lower<'_, '_, '_> {
                 let (name, sig) = self.instance(n, v, at)?;
                 self.call_sig(&name, &sig, None, args, at)
             }
+            // `(lambda x: ...)(a)`: the arguments give the parameter types, as at the first call
+            // of a pending lambda. They run before the closure is made, so nothing it captures
+            // may be reassigned.
+            j::ExprKind::Lambda(ps, body) if !self.captures_mutable(ps, body) => {
+                let mut vals = Vec::new();
+                let mut tys = Vec::new();
+                for a in args {
+                    let (j::ArgKind::Expr(e), None) = (&a.kind, &a.name) else {
+                        return unsupported(yan_diag::message(
+                            "E017.keyword_become_arguments",
+                            &[],
+                        ));
+                    };
+                    let (x, t) = self.atom(e, None)?;
+                    vals.push(let_arg(x));
+                    tys.push(t);
+                }
+                let want = Ty::Fn(false, tys, Box::new(Ty::Param(String::new())));
+                let (r, t) = self.rhs(f, Some(&want))?;
+                let Ty::Fn(_, _, ret) = t.clone() else {
+                    unreachable!("a lambda")
+                };
+                let tmp = self.fresh("t");
+                self.bind(&tmp, false, &t, r, f.span, f.span);
+                Ok((Rhs::Call(call(&tmp, vec![], vals, at)), *ret, None))
+            }
             j::ExprKind::Name(n) if !self.value_bound(n) && self.pending.contains_key(n) => {
                 let mut vals = Vec::new();
                 let mut tys = Vec::new();
@@ -559,7 +599,7 @@ impl Lower<'_, '_, '_> {
                     && !self.value_bound(c)
                     && (self.sig.caps.contains(c) || self.handlers.contains(c) || c == "io")
                 {
-                    return self.cap_call(c, m, args, at);
+                    return self.cap_call(c, m, *name_at, args, at);
                 }
                 if let j::ExprKind::Name(t) = &b.kind
                     && !self.value_bound(t)
