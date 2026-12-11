@@ -1672,9 +1672,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         out: &mut HashMap<*const Stmt, Type>,
     ) -> HashMap<&'a str, Type> {
         for s in &b.stmts {
-            let inner = |names: &[&'a str], typed: Vec<(&'a str, Type)>| {
+            let inner = |names: &[&str], typed: Vec<(&'a str, Type)>| -> HashMap<&'a str, Type> {
                 let mut h = scope.clone();
-                names.iter().for_each(|n| _ = h.remove(n));
+                names.iter().for_each(|n| _ = h.remove(*n));
                 h.extend(typed);
                 h
             };
@@ -1682,7 +1682,8 @@ impl<'g, 'a> Fx<'g, 'a> {
                 StmtKind::Let { pat, ty, .. } => {
                     let mut typed = Vec::new();
                     bind_types(self.g, pat, ty, Site::Let, &mut typed);
-                    scope = inner(&self.pat_names(pat), typed);
+                    self.pat_names(pat).iter().for_each(|n| _ = scope.remove(n));
+                    scope.extend(typed);
                     continue;
                 }
                 StmtKind::Match { scrutinee, arms } => {
@@ -1695,7 +1696,12 @@ impl<'g, 'a> Fx<'g, 'a> {
                         if let Some(t) = &t {
                             bind_types(self.g, p, t, Site::Test, &mut typed);
                         }
-                        self.scrutinee_types(arm, inner(&self.pat_names(p), typed), out);
+                        // What the arm binds, as the checker scopes it: a variant's name tests
+                        // for the variant and leaves an outer binding of it in sight.
+                        let mut names = Vec::new();
+                        super::pat_names(p, &mut names, &self.g.variant_of);
+                        let names: Vec<&str> = names.iter().map(Name::as_str).collect();
+                        self.scrutinee_types(arm, inner(&names, typed), out);
                     }
                     if let Some(t) = t {
                         out.insert(s as *const Stmt, t);
@@ -1707,10 +1713,12 @@ impl<'g, 'a> Fx<'g, 'a> {
                         self.scrutinee_types(e, scope.clone(), out);
                     }
                 }
+                // The checker keeps what these bodies bind in sight after them.
                 StmtKind::Loop { body, .. }
                 | StmtKind::Deadline { body, .. }
                 | StmtKind::Unsafe(body) => {
-                    self.scrutinee_types(body, scope.clone(), out);
+                    scope = self.scrutinee_types(body, scope.clone(), out);
+                    continue;
                 }
                 StmtKind::ComptimeFor { name, body, .. } | StmtKind::With { name, body, .. } => {
                     self.scrutinee_types(body, inner(&[name.as_str()], Vec::new()), out);
@@ -3098,6 +3106,21 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
             codes(scoped),
             [("E414".to_owned(), 12), ("E414".to_owned(), 27)]
         );
+        // What an `unsafe` block binds stays in sight after it, as the checker scopes it.
+        let after_unsafe = "fn bad(let s: StrView) -> View[Fn(let i64) -> i64] from s {
+    unsafe {
+        let fresh: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+        let pair: Tuple(List[Fn(let i64) -> i64], i64) = (fresh, 0)
+    }
+    match pair {
+        (fs, _) => {
+            let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+            ret v
+        }
+    }
+}
+";
+        assert_eq!(codes(after_unsafe), [("E414".to_owned(), 11)]);
         // A list of closures moved into the result beside a view is passed on, not borrowed.
         let moved = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Tuple(List[Fn(let i64) -> i64], StrView) from s {
     let t: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
