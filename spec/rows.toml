@@ -3769,6 +3769,6 @@ topic = "`Recorder` is opaque: its one field is private to `std.test`, so a prog
 sections = "17"
 
 [[entry]]
-rows = "R1444"
+rows = "R1447"
 topic = "while the module has errors, a W806 on an `if` branch that the example rerun could not judge is not reported; a confirmed one and the lookup rule (R1096) are reported as before; once the module compiles the rerun decides (RFC 0184 D1, #3204)"
 sections = "21.1"

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the R567 live rerun of #3182 (main 9a2b141, 2026-12-09), read in #3204
-- Rows: R1444
+- Rows: R1447
 - Decision: #3385
 
 ## Summary
@@ -55,4 +55,4 @@ Chosen: (a).
 
 ## Spec changes
 
-21.1, the W806 sentence of the spec freeze paragraph: R1444.
+21.1, the W806 sentence of the spec freeze paragraph: R1447.

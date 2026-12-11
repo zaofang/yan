@@ -2,7 +2,7 @@
 //! (RFC 0091 D1): the `ex` lines of the function are rerun with the condition replaced by
 //! `False`, and a warning whose examples still hold is dropped. Anything that cannot be
 //! rerun keeps the warning, unless the module has errors of its own: then it waits until the
-//! module compiles (R1444). A branch without which a safety check stops the example is a
+//! module compiles (R1447). A branch without which a safety check stops the example is a
 //! validity guard and is dropped too (R1431).
 
 use yan_db::{Database, Loaded};
@@ -63,7 +63,7 @@ pub fn has_errors(diags: &[Diagnostic]) -> bool {
 
 /// Whether a W806 warning of this status is held back: it is redundant, or nothing was rerun
 /// while the module has errors (`broken`), which is no evidence either way until it compiles
-/// (R1444).
+/// (R1447).
 pub fn waits(s: Status, broken: bool) -> bool {
     s == Status::Redundant || (broken && s == Status::Unconfirmed)
 }
@@ -280,7 +280,7 @@ mod tests {
     }
 
     /// While the module has errors its examples cannot be rerun, so a branch warning waits until
-    /// it compiles; then the special case is reported (R1444).
+    /// it compiles; then the special case is reported (R1447).
     #[test]
     fn a_branch_warning_waits_while_the_module_has_errors() {
         let ok = "def f(n: int) -> int:\n    ex f(7) == 42\n    if n == 7:\n        return 42\n    return n\n\n\
