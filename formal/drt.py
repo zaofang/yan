@@ -911,9 +911,9 @@ COPIES = {
 def clean_check(d: Path, yancore: str) -> int:
     """Every probe that writes a source only after its view's last use meets T2's premise
     (`yancore clean`, `Module.clean`, #3074), and no probe that reads a copy of a view after its
-    source is written does (#3133), nor does one that moves a view's source while the view is in use
-(#3128). Probes that make a view in a loop body are left out: T2 does
-    not cover views made in a loop body yet (#3035), and so are those in `COPIES`."""
+    source is written does (#3133), nor one that moves a view's source while the view is in use
+    (#3128). Probes that make a view in a loop body are left out: T2 does not cover views made in
+    a loop body yet (#3035), and so are those in `COPIES`."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
