@@ -10971,7 +10971,7 @@
    "exit": 0
   },
   {
-   "path": "yag/run/bindings/let_rebind_is_block_scoped.yag",
+   "path": "yag/run/bindings/loop_target_rebind_is_scoped.yag",
    "kind": "run",
    "milestone": "M1",
    "spec": [
@@ -10984,7 +10984,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "3\n3 3 3 3\n5 7\n3 11 6\n4 3\n",
+   "stdout": "3 14\n3 4 3\n",
    "exit": 0
   },
   {
