@@ -157,7 +157,14 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
+    /// Beneath a served root, each workspace's `package.yag` and `yan.lock` files as they stood
+    /// when its graph was last built, so a change to one builds the workspace again.
+    built: HashMap<PathBuf, Vec<Stamp>>,
 }
+
+/// A package file's size and modification time, or `None` while it is absent; read without
+/// following a link, so a file that becomes a link changes its stamp.
+type Stamp = Option<(u64, std::time::SystemTime)>;
 
 #[salsa::db]
 impl salsa::Database for Database {}
@@ -229,10 +236,10 @@ impl Database {
 
     /// The file at `path` with text `text`: the existing input, updated if the text changed.
     /// Other files whose read was refused earlier, and packages whose `package.yag` or `yan.lock`
-    /// was refused, are read again first, so a refusal that no longer holds does not outlive its
-    /// cause.
+    /// was refused or has changed since it was read, are read again first, so neither a refusal
+    /// that no longer holds nor a package file read before an edit outlives its cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
-        self.rebuild_refused();
+        self.rebuild_stale();
         let refused: Vec<PathBuf> = FileIndex::get(self)
             .read_errors(self)
             .keys()
@@ -286,27 +293,68 @@ impl Database {
             }
         }
         if packages.len() != before {
+            let added: Vec<PathBuf> = packages[before..]
+                .iter()
+                .map(|p| p.workspace.clone())
+                .collect();
             let fresh = package_modules(&packages[before..]);
             self.set_packages(packages, fresh);
+            if Settings::get(self).served_root(self).is_some() {
+                for w in added {
+                    if !self.built.contains_key(&w) {
+                        let now = self.stamps(&w);
+                        self.built.insert(w, now);
+                    }
+                }
+            }
         }
+    }
+
+    /// The stamps of the `package.yag` and `yan.lock` of each package of the workspace at `top`.
+    fn stamps(&self, top: &Path) -> Vec<Stamp> {
+        let mut files: Vec<PathBuf> = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .filter(|p| p.workspace == top)
+            .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
+            .collect();
+        files.sort();
+        files.dedup();
+        files
+            .iter()
+            .map(|f| {
+                let m = std::fs::symlink_metadata(f).ok()?;
+                Some((m.len(), m.modified().ok()?))
+            })
+            .collect()
     }
 
     /// Build again each workspace with a package whose `package.yag` or `yan.lock` the confined
     /// reader refused (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a
-    /// package the refusal hid joins the graph. Only a served root refuses; a workspace built the
-    /// same as before is left as it is.
-    fn rebuild_refused(&mut self) {
+    /// package the refusal hid joins the graph, and each workspace one of whose package files has
+    /// changed since it was built, so an edit made during a session is seen, a refusal included
+    /// (21.4). Only a served root refuses; a workspace built the same as before is left as it is.
+    fn rebuild_stale(&mut self) {
         let Some(served) = Settings::get(self).served_root(self).clone() else {
             return;
         };
-        let mut workspaces: Vec<PathBuf> = Vec::new();
+        let mut workspaces: Vec<(PathBuf, bool)> = Vec::new();
         for p in PackageGraph::get(self).packages(self) {
-            if !p.refused.is_empty() && !workspaces.contains(&p.workspace) {
-                workspaces.push(p.workspace.clone());
+            match workspaces.iter_mut().find(|(w, _)| *w == p.workspace) {
+                Some((_, refused)) => *refused |= !p.refused.is_empty(),
+                None => workspaces.push((p.workspace.clone(), !p.refused.is_empty())),
             }
         }
-        for w in workspaces {
-            self.rebuild_workspace(&w, &served);
+        for (w, refused) in workspaces {
+            let now = self.stamps(&w);
+            let changed = self.built.get(&w).is_some_and(|was| *was != now);
+            if refused || changed {
+                self.rebuild_workspace(&w, &served);
+                let now = self.stamps(&w);
+                self.built.insert(w, now);
+            } else {
+                self.built.entry(w).or_insert(now);
+            }
         }
     }
 

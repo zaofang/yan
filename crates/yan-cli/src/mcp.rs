@@ -1455,6 +1455,54 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A `package.yag` or `yan.lock` that changes after the session read it cleanly is read
+    /// again, so one that becomes refused is E027 from the next call (21.4, R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_package_file_refused_after_a_clean_read_is_e027() {
+        crate::graph::install();
+        let dir = std::env::temp_dir().join(format!("yan-mcp-edited-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/p\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\")\n";
+        let yag = root.join("package.yag");
+        std::fs::write(&yag, manifest).unwrap();
+        std::fs::write(
+            root.join("src/m.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let e027 = |s: &Server| -> Vec<String> {
+            let r = tool(s, "check", json!({"name": "src.m"}));
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{r}"))
+                .iter()
+                .filter(|d| d["code"] == "E027")
+                .map(|d| d["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let at = |f: &Path| vec![f.display().to_string()];
+        let s = Server::new(&root, false);
+        assert_eq!(e027(&s), Vec::<String>::new());
+        let outside = dir.join("outside.yag");
+        std::fs::write(&outside, manifest).unwrap();
+        std::fs::remove_file(&yag).unwrap();
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        assert_eq!(e027(&s), at(&yag), "a manifest that became a link");
+        std::fs::remove_file(&yag).unwrap();
+        std::fs::write(&yag, manifest).unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+
+        let lock = root.join("yan.lock");
+        std::fs::write(&lock, "").unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+        std::fs::write(&lock, [0xff, 0xfe]).unwrap();
+        assert_eq!(e027(&s), at(&lock), "a lock that is no longer UTF-8");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn module_names_stay_under_the_root() {
         let dir = std::env::temp_dir().join(format!("yan-mcp-root-{}", std::process::id()));
