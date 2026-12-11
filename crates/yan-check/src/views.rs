@@ -60,14 +60,14 @@ const TUPLE_FIELDS: [&str; 16] = [
 /// The fields, outermost first, that pattern `p` passes through to bind `n`: a tuple's by
 /// position, a record's or variant's by name. `None` where `n` is bound under an or-pattern or a
 /// slice, or deeper in a tuple wider than [`TUPLE_FIELDS`], which hold no single field.
-fn field_trail<'a>(p: &'a Pat, n: &str) -> Option<Vec<&'a str>> {
-    fn find<'a>(p: &'a Pat, n: &str, trail: &mut Vec<&'a str>) -> Option<bool> {
+fn field_trail<'a>(g: &Globals<'_>, p: &'a Pat, n: &str) -> Option<Vec<&'a str>> {
+    fn find<'a>(g: &Globals<'_>, p: &'a Pat, n: &str, trail: &mut Vec<&'a str>) -> Option<bool> {
         match p {
             Pat::Bind(m) => Some(m == n),
             Pat::Tuple(ps) => {
                 for (i, p) in ps.iter().enumerate() {
                     trail.push(TUPLE_FIELDS.get(i)?);
-                    if find(p, n, trail)? {
+                    if find(g, p, n, trail)? {
                         return Some(true);
                     }
                     trail.pop();
@@ -80,19 +80,22 @@ fn field_trail<'a>(p: &'a Pat, n: &str) -> Option<Vec<&'a str>> {
             } => {
                 for (f, p) in fs {
                     trail.push(f.as_str());
-                    if find(p, n, trail)? {
+                    if find(g, p, n, trail)? {
                         return Some(true);
                     }
                     trail.pop();
                 }
                 Some(false)
             }
-            Pat::Or(_) | Pat::Slice { .. } => binders(p).iter().all(|m| m != n).then_some(false),
+            Pat::Or(_) | Pat::Slice { .. } => binders(g, p, Site::Test)
+                .iter()
+                .all(|m| m != n)
+                .then_some(false),
             _ => Some(false),
         }
     }
     let mut trail = Vec::new();
-    find(p, n, &mut trail)?.then_some(trail)
+    find(g, p, n, &mut trail)?.then_some(trail)
 }
 
 /// A type whose values own storage a view can point into: one holding, outside any view or
@@ -445,9 +448,15 @@ fn place_names<'a>(p: &'a Place, out: &mut HashSet<&'a str>) {
     }
 }
 
-fn binders(p: &Pat) -> Vec<Name> {
+/// The names `p` binds at `site`, by the checker's own rule: the whole pattern of a `let` that is
+/// one name binds it, and elsewhere a variant's name tests for the variant and binds nothing
+/// (#3327).
+fn binders(g: &Globals<'_>, p: &Pat, site: Site) -> Vec<Name> {
+    if let (Site::Let, Pat::Bind(n)) = (site, p) {
+        return vec![n.clone()];
+    }
     let mut out = Vec::new();
-    own::pat_binders(p, &mut out);
+    super::pat_names(p, &mut out, &g.variant_of);
     out
 }
 
@@ -624,9 +633,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             .extend(own::consumed(&s.kind).into_iter().map(String::as_str));
         match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } => {
-                let mut bs = Vec::new();
-                own::pat_binders(pat, &mut bs);
-                for n in bs {
+                for n in binders(self.g, pat, Site::Let) {
                     // Each binder borrows the `String` the pattern holds for this function.
                     let n: &'a str = self.binder(pat, &n);
                     i.names.insert(n);
@@ -654,7 +661,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             StmtKind::Match { scrutinee, arms } => {
                 i.names.extend(atom_name(scrutinee));
                 for (p, b) in arms {
-                    for n in binders(p) {
+                    for n in binders(self.g, p, Site::Test) {
                         let n: &'a str = self.binder(p, &n);
                         i.names.insert(n);
                         i.writes.insert(n);
@@ -1008,7 +1015,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let on = atom_name(scrutinee).is_some_and(|n| c.contains(&n));
                 let mut v = Vec::new();
                 for (q, b) in arms {
-                    let names = self.pat_names(q);
+                    let names = self.pat_names(q, Site::Test);
                     // The pattern's names are the arm's own, not the incoming ones they shadow.
                     let mut c2: Vec<&'a str> =
                         (c.iter().copied()).filter(|n| !names.contains(n)).collect();
@@ -1204,7 +1211,7 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// what the branches of a `par` that exports them bind in theirs.
     fn top_binds(&self, s: &'a Stmt) -> Vec<&'a str> {
         match &s.kind {
-            StmtKind::Let { pat, .. } => self.pat_names(pat),
+            StmtKind::Let { pat, .. } => self.pat_names(pat, Site::Let),
             StmtKind::Par { blocks, .. } if par_exports(blocks) => (blocks.iter())
                 .flat_map(|b| b.stmts.iter().flat_map(|t| self.top_binds(t)))
                 .collect(),
@@ -1212,8 +1219,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    fn pat_names(&self, p: &'a Pat) -> Vec<&'a str> {
-        binders(p).iter().map(|n| self.binder(p, n)).collect()
+    fn pat_names(&self, p: &'a Pat, site: Site) -> Vec<&'a str> {
+        binders(self.g, p, site)
+            .iter()
+            .map(|n| self.binder(p, n))
+            .collect()
     }
 
     /// Whether `y` is followed to its sources rather than borrowed as storage: a view or a value
@@ -1264,7 +1274,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             StmtKind::Match { arms, .. } => {
                 let mut v = Vec::new();
                 for (q, b) in arms {
-                    v.extend(self.borrows_out(&self.pat_names(q), true, b));
+                    v.extend(self.borrows_out(&self.pat_names(q, Site::Test), true, b));
                 }
                 return v;
             }
@@ -1496,7 +1506,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     return whole(t);
                 }
                 arms.iter().find_map(|(p, b)| {
-                    if binders(p).iter().any(|n| n == y) {
+                    if binders(self.g, p, Site::Test).iter().any(|n| n == y) {
                         return Some(self.broke(y, t, None));
                     }
                     keeps(b)
@@ -1508,7 +1518,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 if named(&rn) {
                     return self.rhs_break(y, t, rhs);
                 }
-                let bound = binders(pat);
+                let bound = binders(self.g, pat, Site::Let);
                 if bound.iter().any(|n| c.contains(&n.as_str())) {
                     whole(t)
                 } else {
@@ -1557,7 +1567,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         let s = self.breaker(y, t);
         let assigned = match &s.kind {
             StmtKind::Assign { place, .. } => place.projs.is_empty() && place.root == y,
-            StmtKind::Let { pat, .. } => binders(pat).iter().any(|n| n == y),
+            StmtKind::Let { pat, .. } => binders(self.g, pat, Site::Let).iter().any(|n| n == y),
             StmtKind::Match { .. } => true,
             _ => false,
         };
@@ -1600,7 +1610,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                 std::iter::once(then).chain(els).collect()
             }
             StmtKind::Match { arms, .. } => {
-                if arms.iter().any(|(p, _)| binders(p).iter().any(|n| n == y)) {
+                if arms
+                    .iter()
+                    .any(|(p, _)| binders(self.g, p, Site::Test).iter().any(|n| n == y))
+                {
                     return t;
                 }
                 arms.iter().map(|(_, b)| b).collect()
@@ -1698,7 +1711,9 @@ impl<'g, 'a> Fx<'g, 'a> {
                 StmtKind::Let { pat, ty, .. } => {
                     let mut typed = Vec::new();
                     bind_types(self.g, pat, ty, Site::Let, &mut typed);
-                    self.pat_names(pat).iter().for_each(|n| _ = scope.remove(n));
+                    self.pat_names(pat, Site::Let)
+                        .iter()
+                        .for_each(|n| _ = scope.remove(n));
                     scope.extend(typed);
                 }
                 StmtKind::Match { scrutinee, arms } => {
@@ -1865,7 +1880,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
                 StmtKind::Match { arms, .. } => {
                     for (p, _) in arms {
-                        for n in self.pat_names(p) {
+                        for n in self.pat_names(p, Site::Test) {
                             *writes.entry(n).or_insert(0) += 1;
                         }
                     }
@@ -1921,7 +1936,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                             let mut here = Vec::new();
                             bind_types(self.g, p, t, Site::Test, &mut here);
                             for (n, t) in here {
-                                let into = field_trail(p, n)
+                                let into = field_trail(self.g, p, n)
                                     .map(|path| Self::projected_input(x, &[], &path, &ctors))
                                     .unwrap_or(Some(x.as_str()));
                                 if owns_storage(self.g, &t) {
@@ -1943,7 +1958,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             for (n, t) in bound {
                 if owns_storage(self.g, &t) {
                     let place = match place {
-                        Some((root, projs, pat)) => field_trail(pat, n)
+                        Some((root, projs, pat)) => field_trail(self.g, pat, n)
                             .map(|path| Self::projected_input(root, projs, &path, &ctors))
                             .unwrap_or(Some(root))
                             .map_or(Storage::None, |m| Storage::In(m, at)),
@@ -1988,8 +2003,8 @@ impl<'g, 'a> Fx<'g, 'a> {
                     // Each binder holds the field of the scrutinee it binds, where the
                     // scrutinee's constructor is known, as a `let` pattern's binder does.
                     for (p, _) in arms {
-                        for n in self.pat_names(p) {
-                            let input = match field_trail(p, n) {
+                        for n in self.pat_names(p, Site::Test) {
+                            let input = match field_trail(self.g, p, n) {
                                 Some(path) => Self::projected_input(x, &[], &path, &ctors),
                                 None => Some(x.as_str()),
                             };
@@ -2324,7 +2339,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     for (p, b) in arms {
                         self.hidden_params(
                             b,
-                            &with(&self.pat_names(p)),
+                            &with(&self.pat_names(p, Site::Test)),
                             &killed,
                             (entry, &mut *at_jump),
                             out,
@@ -3305,6 +3320,67 @@ fn wrap(let xs: List[i64]) -> Fn(let i64) -> i64 FROM {
         assert_eq!(bad, [("E414".to_string(), 12)], "{bad:?}");
         let ok = codes(&src.replace("FROM", "from xs"));
         assert!(ok.is_empty(), "{ok:?}");
+    }
+
+    #[test]
+    fn a_variant_name_in_an_arm_binds_nothing() {
+        // `A` in `match tag { A => .. }` tests for the variant, as the checker scopes it, so the
+        // inner `match A` reads the local `A`, and the view escapes from that local (#3327).
+        let src = "module t
+
+sum Flag { A, B { f: Fn(let i64) -> i64 } }
+fn unit(let tag: Flag, let s: View[Fn(let i64) -> i64]) -> View[Fn(let i64) -> i64] from s {
+    let fresh: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    let A: Tuple(List[Fn(let i64) -> i64], i64) = (fresh, 0)
+    match tag {
+        A => {
+            match A {
+                (fs, _) => {
+                    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+                    ret v
+                }
+            }
+        }
+        B { f: g } => {
+            ret s
+        }
+    }
+}
+";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty());
+        let got: Vec<_> = super::super::check("t.yir", src, &m.expect("parses"))
+            .into_iter()
+            .filter(|d| d.code == "E414")
+            .map(|d| d.message)
+            .collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        // The local `A` holds `fresh`, as it would under any other name.
+        assert!(got[0].contains("local `fresh`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_let_of_a_variant_name_binds_it() {
+        // The whole pattern of a `let` binds its name even where a variant has it, as the checker
+        // scopes it, so the local `A` hides the parameter and its view escapes (#3327).
+        let src = "module t
+
+sum Flag { A, B }
+fn f(let A: Str) -> StrView from A {
+    let A: Str = \"local\"
+    let v: StrView = std.text.view(let A)
+    ret v
+}
+";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty());
+        let got: Vec<_> = super::super::check("t.yir", src, &m.expect("parses"))
+            .into_iter()
+            .filter(|d| d.code == "E414")
+            .map(|d| d.message)
+            .collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("local `A`"), "{got:?}");
     }
 
     #[test]
