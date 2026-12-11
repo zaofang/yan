@@ -181,6 +181,9 @@ impl Lower<'_, '_, '_> {
         let mut tried = self.borrows.clone();
         let mut joined: Option<HashMap<String, Vec<String>>> = None;
         let b = self.block_with(|l| {
+            // What a case's guard and body leave is seen at the depth of this block, past the
+            // bindings of the case's pattern and body (#3171 item 8).
+            let depth = l.scopes.len();
             for c in cases {
                 l.borrows = tried.clone();
                 let mut pat = y::Pat::Wild;
@@ -204,7 +207,7 @@ impl Lower<'_, '_, '_> {
                         Some(g) => {
                             let (cond, gt) = l.atom(g, Some(&Ty::Bool))?;
                             l.expect(&gt, &Ty::Bool, g.span);
-                            super::borrows::join_loans(&mut tried, &l.borrows);
+                            super::borrows::join_loans(&mut tried, &l.loans_at(depth));
                             Some(cond)
                         }
                     };
@@ -214,9 +217,10 @@ impl Lower<'_, '_, '_> {
                             l.out.push(leave(c.span));
                         }
                         if reaches_end(&c.body.stmts, &l.stage) {
+                            let now = l.loans_at(depth);
                             match &mut joined {
-                                Some(j) => super::borrows::join_loans(j, &l.borrows),
-                                None => joined = Some(l.borrows.clone()),
+                                Some(j) => super::borrows::join_loans(j, &now),
+                                None => joined = Some(now),
                             }
                         }
                         Ok(())

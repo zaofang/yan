@@ -2113,6 +2113,36 @@ fn overlapping_views_in_one_statement_are_e402() {
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
 }
 
+#[test]
+fn a_part_captured_by_a_returned_closure_is_lent_from_its_source() {
+    // #3408 item 1: a closure that captures one part of a `from m` parameter returns a view
+    // lent from `m`, so no E406 (4.5, R1404).
+    let src = "def make(m: View[int], k: int) -> Callable[[], int] from m:\n\
+               \x20   a, b = (m[:k], m[k:])\n    return lambda: len(a)\n";
+    let codes: Vec<String> = lower(src).1.into_iter().map(|d| d.code).collect();
+    assert!(!codes.iter().any(|c| c == "E406"), "{codes:?}");
+}
+
+#[test]
+fn a_union_of_a_part_and_its_whole_source_proves_no_part() {
+    // #3408 item 2: `a if flag else m` may be all of `m`, so it overlaps the other half,
+    // directly or through a second split (4.3, 4.5).
+    let fns = "def halves(m: MutView[int], k: int) -> tuple[MutView[int], MutView[int]] from m:\n\
+               \x20   return (m[:k], m[k:])\n\n\
+               def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f(m: MutView[int], flag: bool) -> int:\n    a, b = halves(&m, 2)\n";
+    for body in [
+        "    c = a if flag else m\n    d, e = halves(&c, 1)\n    return both(&e, &b)\n",
+        "    c = a if flag else m\n    return both(&c, &b)\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
+    // Both arms the same part still proves it.
+    let ok = format!("{fns}    c = a if flag else a\n    return both(&c, &b)\n");
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+}
+
 /// The view-check codes of a Yan module.
 fn yn_view_codes(src: &str) -> Vec<String> {
     let (ast, d) = yan_yn::parse("t.yn", src);
@@ -2231,6 +2261,69 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
     for p in ["xs", "q"] {
         assert!(view_codes(&src(p)).is_empty(), "{:?}", view_codes(&src(p)));
     }
+    // So in a lambda nested in its body, and the outer loan holds again after it (#3171 item 6).
+    let src = |after: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+             def invoke(f: Callable[[], int]) -> int:\n    return f()\n\n\
+             def f(ys: MutView[int]) -> int:\n    xs = [1, 2, 3]\n    a = tail(&xs)\n\
+             \x20   cb: Callable[[MutView[int]], int] = lambda xs: invoke(lambda: both(a, xs))\n\
+             \x20   return cb(ys){after}\n"
+        )
+    };
+    assert!(
+        view_codes(&src("")).is_empty(),
+        "{:?}",
+        view_codes(&src(""))
+    );
+    assert_eq!(view_codes(&src(" + both(a, &xs)")), ["E402"]);
+}
+
+#[test]
+fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
+    // The inner `out` borrows `xs`, the outer one `ys`: after the block only `ys` is lent
+    // again, and a write to the loop's own `ys` leaves the outer view `a` alone (#3171 item 8).
+    let src = |write: &str| {
+        format!(
+            "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
+             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    a = tail(&ys)\n\
+             \x20   out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
+             \x20       out: list[View[int]] = [xs]\n        for ys in [[4]]:\n\
+             \x20           ys.append(5)\n        n = len(out)\n\
+             \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
+        )
+    };
+    assert!(
+        view_codes(&src("xs")).is_empty(),
+        "{:?}",
+        view_codes(&src("xs"))
+    );
+    assert_eq!(view_codes(&src("ys")), ["E402"]);
+    // So past a `break` out of the block, and a guarded case's body (#3361).
+    let rebind = "out: list[View[int]] = [xs]";
+    for block in [
+        format!("    while c:\n        {rebind}\n        if len(out) > 0:\n            break\n"),
+        format!(
+            "    match c:\n        case True if c:\n            {rebind}\n\
+             \x20       case _:\n            pass\n"
+        ),
+    ] {
+        let src = |write: &str| {
+            format!(
+                "def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n\
+                 \x20   out: list[View[int]] = [ys]\n{block}\
+                 \x20   {write}.append(4)\n    return len(out)\n"
+            )
+        };
+        assert!(
+            view_codes(&src("xs")).is_empty(),
+            "{}: {:?}",
+            src("xs"),
+            view_codes(&src("xs"))
+        );
+        assert_eq!(view_codes(&src("ys")), ["E402"], "{}", src("ys"));
+    }
 }
 
 #[test]
@@ -2299,6 +2392,28 @@ fn an_optional_slice_bound_proves_no_split() {
     let ok =
         format!("{both}def f(m: MutView[int], k: int) -> int:\n    return both(&m[:k], &m[k:])\n");
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // An operand of `and` or `or` that proves the bound present guards the other (#3171 item
+    // 5); the bound is still unproven where the guard does not hold, or when the statement
+    // changes it.
+    let guarded = |body: &str| {
+        format!("{both}def f(m: MutView[int], k: int | None) -> bool:\n    return {body}\n")
+    };
+    for body in [
+        "k is not None and both(&m[:k], &m[k:]) > 0",
+        "k is None or both(&m[:k], &m[k:]) > 0",
+    ] {
+        assert!(
+            view_codes(&guarded(body)).is_empty(),
+            "{body}: {:?}",
+            view_codes(&guarded(body))
+        );
+    }
+    for body in [
+        "k is None and both(&m[:k], &m[k:]) > 0",
+        "k is not None or both(&m[:k], &m[k:]) > 0",
+    ] {
+        assert_eq!(view_codes(&guarded(body)), ["E402"], "{body}");
+    }
     // A lambda's bound has its parameter's type, which only its own scope knows.
     let lam = |k: &str| {
         format!(

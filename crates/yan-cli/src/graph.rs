@@ -134,7 +134,7 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
     let nested = dir
         .ancestors()
         .take_while(|d| *d != top)
-        .filter(|d| d.join("package.yag").is_file())
+        .filter(|d| has_manifest(d, served))
         .map(Path::to_owned);
     for d in members.iter().cloned().chain(nested) {
         if out.iter().any(|p| p.root == d) {
@@ -165,8 +165,18 @@ pub(crate) fn workspace_root(dir: &Path) -> Option<&Path> {
 fn workspace_root_scoped<'a>(dir: &'a Path, served: Option<&Path>) -> Option<&'a Path> {
     dir.ancestors()
         .take_while(|d| served.is_none_or(|root| d.starts_with(root)))
-        .filter(|d| d.join("package.yag").is_file())
+        .filter(|d| has_manifest(d, served))
         .last()
+}
+
+/// Whether `dir` holds a `package.yag`. Beneath a served root a link counts, even one whose target
+/// is gone, so the confined reader refuses it with E027 and its package's modules stop (R1414).
+fn has_manifest(dir: &Path, served: Option<&Path>) -> bool {
+    let file = dir.join("package.yag");
+    match served {
+        Some(_) => std::fs::symlink_metadata(&file).is_ok_and(|m| !m.is_dir()),
+        None => file.is_file(),
+    }
 }
 
 pub(crate) fn locked_source(
@@ -568,6 +578,167 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
                 (vec![lock_at.clone()], vec![lock_at.clone()])
             );
         }
+    }
+
+    /// A served project checked once, its entry module and its text, for the refresh tests.
+    #[cfg(unix)]
+    fn served_project(
+        temp: &tempfile::TempDir,
+    ) -> (yan_db::Database, PathBuf, PathBuf, &'static str) {
+        install();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("package.yag"), manifest("@t/p", "")).unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        (db, root, entry, main)
+    }
+
+    #[cfg(unix)]
+    fn graph_names(db: &yan_db::Database) -> Vec<Option<String>> {
+        yan_db::PackageGraph::get(db)
+            .packages(db)
+            .iter()
+            .map(|p| p.name.clone())
+            .collect()
+    }
+
+    #[cfg(unix)]
+    fn graph_e027(db: &yan_db::Database) -> Vec<PathBuf> {
+        db.graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E027")
+            .map(|d| PathBuf::from(d.file))
+            .collect()
+    }
+
+    /// A workspace whose `package.yag` goes away during a session joins the graph again once the
+    /// manifest is back.
+    #[cfg(unix)]
+    #[test]
+    fn a_workspace_whose_manifest_returns_joins_the_graph_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main) = served_project(&temp);
+        let yag = root.join("package.yag");
+        assert_eq!(graph_names(&db), [Some("@t/p".to_owned())]);
+        std::fs::remove_file(&yag).unwrap();
+        db.file(&entry, main);
+        assert_eq!(graph_names(&db), Vec::<Option<String>>::new());
+        std::fs::write(&yag, manifest("@t/p", "")).unwrap();
+        db.file(&entry, main);
+        assert_eq!(graph_names(&db), [Some("@t/p".to_owned())]);
+    }
+
+    /// A workspace whose `package.yag` comes back takes back the member that stood as its own
+    /// workspace while the manifest was gone (#3433).
+    #[cfg(unix)]
+    #[test]
+    fn a_returning_workspace_takes_its_members_back() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        let yag = root.join("package.yag");
+        let ws = manifest("@t/p", ", members=[\"a\"]");
+        std::fs::write(&yag, &ws).unwrap();
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        std::fs::write(
+            root.join("a/src/m.yag"),
+            "pub def g() -> int:\n    return 2\n",
+        )
+        .unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let roles = |db: &yan_db::Database| {
+            let mut r: Vec<_> = yan_db::PackageGraph::get(db)
+                .packages(db)
+                .iter()
+                .map(|p| (p.name.clone(), p.role, p.workspace.clone()))
+                .collect();
+            r.sort_by(|a, b| a.0.cmp(&b.0));
+            r
+        };
+        let a = |role| (Some("@t/a".to_owned()), role, root.clone());
+        let p = (Some("@t/p".to_owned()), yan_db::Role::Root, root.clone());
+        assert_eq!(roles(&db), [a(yan_db::Role::Member), p.clone()]);
+        std::fs::remove_file(&yag).unwrap();
+        db.file(&entry, main);
+        assert_eq!(
+            roles(&db),
+            [(Some("@t/a".to_owned()), yan_db::Role::Root, root.join("a"))]
+        );
+        std::fs::write(&yag, &ws).unwrap();
+        db.file(&entry, main);
+        assert_eq!(roles(&db), [a(yan_db::Role::Member), p]);
+    }
+
+    /// A `package.yag` that becomes a link whose target is gone keeps its package, as E027 on the
+    /// manifest with its modules stopped (R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_manifest_that_becomes_a_dangling_link_is_e027() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main) = served_project(&temp);
+        let yag = root.join("package.yag");
+        assert_eq!(graph_e027(&db), Vec::<PathBuf>::new());
+        std::fs::remove_file(&yag).unwrap();
+        std::os::unix::fs::symlink(temp.path().join("gone.yag"), &yag).unwrap();
+        let f = db.file(&entry, main);
+        assert_eq!(graph_e027(&db), std::slice::from_ref(&yag));
+        let Ok(yan_db::Loaded::Stopped(d)) = yan_db::load(&db, f) else {
+            panic!("the module stops");
+        };
+        assert!(d.iter().any(|d| d.code == "E027"), "{d:?}");
+    }
+
+    /// A refused `package.yag` that the reader accepts again ends its E027, even when what it now
+    /// holds is no manifest and the package leaves the graph.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_manifest_that_reads_again_as_no_manifest_ends_its_e027() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main) = served_project(&temp);
+        let yag = root.join("package.yag");
+        let outside = temp.path().join("outside.yag");
+        std::fs::write(&outside, manifest("@t/p", "")).unwrap();
+        std::fs::remove_file(&yag).unwrap();
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        db.file(&entry, main);
+        assert_eq!(graph_e027(&db), std::slice::from_ref(&yag));
+        std::fs::remove_file(&yag).unwrap();
+        std::fs::write(&yag, "").unwrap();
+        db.file(&entry, main);
+        assert_eq!(graph_e027(&db), Vec::<PathBuf>::new());
+    }
+
+    /// A `yan.lock` rewritten to the same size with its modification time set back is still read
+    /// again, so a rewrite the reader refuses is E027 from the next check.
+    #[cfg(unix)]
+    #[test]
+    fn a_same_size_rewrite_with_its_old_time_is_read_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let lock = temp.path().join("project/yan.lock");
+        std::fs::create_dir_all(temp.path().join("project")).unwrap();
+        std::fs::write(&lock, "\n\n").unwrap();
+        let (mut db, _, entry, main) = served_project(&temp);
+        assert_eq!(graph_e027(&db), Vec::<PathBuf>::new());
+        let was = std::fs::metadata(&lock).unwrap().modified().unwrap();
+        std::fs::write(&lock, [0xff, 0xfe]).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&lock)
+            .unwrap()
+            .set_modified(was)
+            .unwrap();
+        db.file(&entry, main);
+        assert_eq!(graph_e027(&db), [lock]);
     }
 
     /// Lexical resolution keeps a `./` start while the path stays beneath it.

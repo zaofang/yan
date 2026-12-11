@@ -183,16 +183,14 @@ impl Lower<'_, '_, '_> {
             // `f(x)?`, `f(x) else return None` and `a if c else b` (#2524).
             j::ExprKind::Try(x) => return self.sources(x),
             j::ExprKind::Fallback(x, fb) => {
-                let mut out = self.sources(x).unwrap_or_default();
+                let mut arms = vec![self.arm_sources(x)];
                 if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
-                    out.extend(self.sources(v).unwrap_or_default());
+                    arms.push(self.arm_sources(v));
                 }
-                out
+                self.join_arms(arms, e.span)
             }
             j::ExprKind::Cond { then, els, .. } => {
-                let mut out = self.sources(then).unwrap_or_default();
-                out.extend(self.sources(els).unwrap_or_default());
-                out
+                self.join_arms(vec![self.arm_sources(then), self.arm_sources(els)], e.span)
             }
             // A slice is a view of its base place, so it borrows what the place does (#2524).
             j::ExprKind::Slice(b, ..) => self.lent_by(b),
@@ -414,9 +412,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             (j::ExprKind::Cond { then, els, .. }, _) => {
-                let mut out = self.lent_at(then, ty);
-                out.extend(self.lent_at(els, ty));
-                out
+                self.join_arms(vec![self.lent_at(then, ty), self.lent_at(els, ty)], e.span)
             }
             (j::ExprKind::Lit(j::Lit::None), _) => Vec::new(),
             (_, Ty::View(_) | Ty::MutView(_) | Ty::StrView) => self.viewed(e),
@@ -530,6 +526,56 @@ impl Lower<'_, '_, '_> {
             self.leaves_through(&n, &from, at);
             self.holds_sources(&n, from);
         }
+    }
+
+    /// What one arm of a conditional value borrows: its sources, or a parameter it names, which
+    /// is a place of its own and so reaches outside any part made from it.
+    fn arm_sources(&self, x: &j::Expr) -> Vec<String> {
+        self.sources(x)
+            .or_else(|| match &x.kind {
+                j::ExprKind::Name(y) if self.sig.params.iter().any(|q| q.name == *y) => {
+                    Some(vec![y.clone()])
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// The sources of a value that is one of `arms`. An arm that borrows without the part marks
+    /// of another (`a if f else m`, `a` a part of `m`) may reach outside that part, so the union
+    /// gets a mark of its own, which makes it reach more than one part and prove nothing apart
+    /// (`part_lent`, `within_one_part`); an arm that borrows nothing changes nothing, and arms that borrow alike borrow it once
+    /// (#3408).
+    fn join_arms(&self, arms: Vec<Vec<String>>, at: Span) -> Vec<String> {
+        let marks = |a: &[String]| -> Vec<String> {
+            let mut m: Vec<String> = a
+                .iter()
+                .flat_map(|s| self.chain(s))
+                .filter(|s| is_part_mark(s))
+                .collect();
+            m.sort();
+            m.dedup();
+            m
+        };
+        let marked: Vec<Vec<String>> = arms.iter().map(|a| marks(a)).collect();
+        let differ = marked.iter().any(|m| !m.is_empty())
+            && arms.iter().zip(&marked).any(|(a, m)| {
+                !a.is_empty()
+                    && arms
+                        .iter()
+                        .zip(&marked)
+                        .any(|(b, n)| !b.is_empty() && m != n)
+            });
+        let mut out: Vec<String> = Vec::new();
+        for s in arms.into_iter().flatten() {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        if differ {
+            out.push(part_source(at, usize::MAX));
+        }
+        out
     }
 
     /// The loans after the loop labelled `label`, which held `before` on entry: it may run no
@@ -942,7 +988,7 @@ impl Lower<'_, '_, '_> {
     pub(super) fn lent_from(&self, n: &str) -> bool {
         self.chain(n)
             .iter()
-            .all(|x| self.borrows.contains_key(x) || self.sig.from.contains(x))
+            .all(|x| is_part_mark(x) || self.borrows.contains_key(x) || self.sig.from.contains(x))
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.
@@ -1044,6 +1090,9 @@ pub(super) struct Cut {
     /// a literal does, and a name does once [`Cut::settle`] finds nothing in the statement that
     /// can change it. Until then a name proves no split.
     fixed: (bool, bool),
+    /// The optional `int` bounds that the operand guarding the slice proves present (`k is not
+    /// None and f(&m[:k], &m[k:])`), so they hold a position there (#3171).
+    present: Vec<String>,
 }
 
 impl Cut {
@@ -1058,7 +1107,9 @@ impl Cut {
         int_bound: impl Fn(&str) -> bool,
     ) -> Cut {
         let fixed = |b: &Option<String>| match b {
-            Some(n) if !is_literal(n) => !written.contains(n) && int_bound(n),
+            Some(n) if !is_literal(n) => {
+                !written.contains(n) && (int_bound(n) || self.present.contains(n))
+            }
             _ => true,
         };
         self.fixed = (fixed(&self.lo), fixed(&self.hi));
@@ -1158,21 +1209,36 @@ impl Lower<'_, '_, '_> {
         out
     }
 
-    /// The views a lambda's body makes or reads, found with its parameters declared.
-    /// The views of a lambda's body, where its parameters `params` are declared: each is a
-    /// binding of its own, so what a capture's view lends from an outer binding it hides is
-    /// another source, and nothing the outer binding held is the parameter's.
-    pub(super) fn lambda_loans(&mut self, body: &j::Expr, params: &[String]) -> Vec<Unit> {
-        let outer = self.borrows.clone();
-        self.borrows.retain(|n, _| !params.contains(n));
+    /// The views a lambda's body makes or reads, with its parameters declared.
+    pub(super) fn lambda_loans(&self, body: &j::Expr) -> Vec<Unit> {
+        self.units(vec![(body, Use::Read)])
+    }
+
+    /// A new binding of `n` hides the one in scope until its block ends: what the hidden
+    /// binding borrows is set aside, and a view of the hidden binding no longer lends from the
+    /// name, whose writes now reach the new binding (#3171 items 6 and 8). Returns what
+    /// [`Self::unhide`] restores.
+    pub(super) fn hide(&mut self, n: &str) -> Option<Vec<String>> {
         for s in self.borrows.values_mut().flatten() {
-            if params.contains(s) {
+            if s == n {
                 s.insert(0, SHADOWED);
             }
         }
-        let units = self.units(vec![(body, Use::Read)]);
-        self.borrows = outer;
-        units
+        self.borrows.remove(n)
+    }
+
+    /// The loans as they stand once the blocks opened deeper than `depth` end, as a jump out of
+    /// them sees: each binding they made is gone, and what it hid is back (#3171 item 8).
+    pub(super) fn loans_at(&self, depth: usize) -> HashMap<String, Vec<String>> {
+        let mut out = self.borrows.clone();
+        for (n, prev) in self.scopes[depth..]
+            .iter()
+            .rev()
+            .flat_map(|s| s.iter().rev())
+        {
+            unhide(&mut out, n, prev.as_ref().map(|(_, h)| h.clone()));
+        }
+        out
     }
 
     fn units(&self, roots: Vec<(&j::Expr, Use)>) -> Vec<Unit> {
@@ -1433,6 +1499,22 @@ impl Lower<'_, '_, '_> {
             }
             E::Unary(_, x) | E::Not(x) | E::Cast(x, _) | E::Reify(x) => {
                 self.loans(x, Use::Read, arms, out, units)
+            }
+            // The right operand of `and` runs only when the left holds, and of `or` only when it
+            // does not, so the optionals the left proves present are positions there (#3171).
+            E::Binary(op @ ("and" | "or"), a, b) => {
+                self.loans(a, Use::Read, arms, out, units);
+                let from = out.len();
+                self.loans(b, Use::Read, arms, out, units);
+                let present: Vec<String> = self
+                    .narrowings(a, *op == "and")
+                    .into_iter()
+                    .filter(|(_, t)| matches!(t, Ty::Int | Ty::BigInt | Ty::Fixed(_)))
+                    .map(|(n, _)| n)
+                    .collect();
+                for c in out[from..].iter_mut().filter_map(|l| l.cut.as_mut()) {
+                    c.present.extend(present.iter().cloned());
+                }
             }
             E::Binary(_, a, b) | E::Compare(_, a, b) => {
                 self.loans(a, Use::Read, arms, out, units);
@@ -1734,6 +1816,28 @@ pub(super) fn join_loans(
     }
 }
 
+/// The binding of `n` that a block's binding hid is in scope again in `loans`, with what it
+/// borrowed; `hidden` is `None` when the block's binding hid none, and its record ends with it.
+pub(super) fn unhide(
+    loans: &mut HashMap<String, Vec<String>>,
+    n: &str,
+    hidden: Option<Option<Vec<String>>>,
+) {
+    let Some(hidden) = hidden else {
+        loans.remove(n);
+        return;
+    };
+    for s in loans.values_mut().flatten() {
+        if s.strip_prefix(SHADOWED) == Some(n) {
+            *s = n.to_owned();
+        }
+    }
+    match hidden {
+        Some(v) => loans.insert(n.to_owned(), v),
+        None => loans.remove(n),
+    };
+}
+
 /// Adds each of `more` to `from`, once.
 fn add_all(from: &mut Option<Vec<String>>, more: Option<Vec<String>>) {
     for s in more.unwrap_or_default() {
@@ -1833,6 +1937,7 @@ pub(super) fn cut(e: &j::Expr) -> Option<Cut> {
         fixed: (lit(&lo), lit(&hi)),
         lo,
         hi,
+        present: Vec::new(),
     })
 }
 

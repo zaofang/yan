@@ -23,7 +23,8 @@ impl Lower<'_, '_, '_> {
             self.passes_failing = Some(f.clone());
             self.unhandled();
         }
-        self.loops.push((label.clone(), name.map(str::to_owned)));
+        self.loops
+            .push((label.clone(), name.map(str::to_owned), self.scopes.len()));
         let before = self.loop_entry(at);
         let b = self.block_with(|l| {
             let done = call(
@@ -262,7 +263,8 @@ impl Lower<'_, '_, '_> {
             let n = self.tmp(&Ty::Int, Rhs::Call(len), at);
             (Some((xs, e)), n, one)
         };
-        self.loops.push((label.clone(), name.map(str::to_owned)));
+        self.loops
+            .push((label.clone(), name.map(str::to_owned), self.scopes.len()));
         let before = self.loop_entry(at);
         let b = self.block_with(|l| {
             let ge = call(
