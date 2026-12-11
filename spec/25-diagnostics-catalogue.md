@@ -389,5 +389,6 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | I105 | a MIR argument, result or returned value of a type the callee or function does not have (R1119) |
 | I106 | a MIR `Par`, `Suspend`, `TaskEnd` or `Unwind` terminator in the backend form (R1120) |
 | I107 | a MIR `AddrOf` of a local no pinned group holds, or a local in two pinned groups (R1121) |
+| I108 | a MIR function whose definedness check needs more than its budget of reachable blocks times locals read before written (R1421) |
 
 Panic kinds, reported as `panic(kind): message` with exit status 101 (134 for `shutdown`), are the closed list of 8.3 (R1338). Undefined-behavior reports from `--ub` name the item number of 6.7.
