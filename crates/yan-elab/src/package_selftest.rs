@@ -20,7 +20,7 @@ fn run(main: &str) -> Result<String, String> {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "report", "shapes"].map(String::from).to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };
@@ -85,7 +85,15 @@ fn elab_with_ffi(main: &str) -> Result<(y::Module, Vec<Diagnostic>), Unsupported
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "ffi.c"].map(String::from).to_vec(),
-        ffi: vec!["ffi.c".into()],
+        options: vec![(
+            "ffi.c".into(),
+            ModuleOptions {
+                yn: true,
+                strict: true,
+                ffi: true,
+                library: false,
+            },
+        )],
         deps: Vec::new(),
         load: &load,
     };
@@ -169,7 +177,7 @@ fn link_traits(main: &str) -> j::Module {
     let env = PackageEnv {
         this: "main".into(),
         modules: ["main", "traits"].map(String::from).to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &load,
     };

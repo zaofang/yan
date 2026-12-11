@@ -2,13 +2,15 @@ use super::*;
 
 impl Lower<'_, '_, '_> {
     /// Match arguments to parameters (14.1 Calls) and lower them in parameter order.
-    /// `None` when an arity error was reported. `std` says the callee is a std function.
+    /// `None` when an arity error was reported. `std` says the callee is a std function, and
+    /// `held` names the parameters its result holds (its `from` clause).
     pub(super) fn args(
         &mut self,
         ps: &[crate::P],
         recv: Option<&j::Expr>,
         args: &[j::Arg],
         std: bool,
+        held: &[String],
         at: Span,
     ) -> R<Option<Vec<Arg>>> {
         let mut slots: Vec<Option<Given>> = (0..ps.len()).map(|_| None).collect();
@@ -320,7 +322,11 @@ impl Lower<'_, '_, '_> {
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if conv == Conv::Sink {
                         self.implicit_copy(&a, &t, sp);
-                        self.sink_escape(e, &t, sp);
+                        // A parameter the result holds (`from`) does not escape: the result
+                        // carries what the argument borrows (`it.map(f)`, R1335).
+                        if !held.contains(&p.name) {
+                            self.sink_escape(e, &t, sp);
+                        }
                     }
                     *out = Some(Arg::Value(conv, a, sp));
                 }
