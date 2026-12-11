@@ -101,6 +101,7 @@ impl Display for Operand {
             Operand::Unit => f.write_str("()"),
             Operand::Str(i) => write!(f, "s{i}"),
             Operand::Func(i) => write!(f, "fn{i}"),
+            Operand::CFunc(i) => write!(f, "cfn{i}"),
         }
     }
 }
