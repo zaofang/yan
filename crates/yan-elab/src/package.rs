@@ -415,13 +415,22 @@ struct Linker<'a> {
 impl<'a> Linker<'a> {
     fn new(env: &'a PackageEnv<'a>) -> Self {
         Linker {
-            env,
             names: env.modules.iter().map(|m| (m.clone(), m.clone())).collect(),
             heads: env
                 .modules
                 .iter()
                 .filter_map(|m| m.split('.').next().map(str::to_owned))
                 .collect(),
+            ..Linker::bare(env)
+        }
+    }
+
+    /// A linker that resolves no module path: the probe that collects a function's locals.
+    fn bare(env: &'a PackageEnv<'a>) -> Self {
+        Linker {
+            env,
+            names: HashMap::new(),
+            heads: HashSet::new(),
             mods: HashMap::new(),
             used: Default::default(),
             queue: Vec::new(),
@@ -1223,9 +1232,7 @@ impl<'a> Linker<'a> {
         self.tps(&mut f.tparams);
         // A name bound anywhere in the function is a local throughout: bare names are resolved
         // flow-insensitively, so a local that shares a module item's name wins.
-        let mut probe = Linker::new(self.env);
-        probe.names.clear();
-        probe.heads.clear();
+        let mut probe = Linker::bare(self.env);
         probe.collect(&mut f.clone());
         self.locals = probe.locals;
         for p in &mut f.params {

@@ -693,6 +693,7 @@ impl Lower<'_, '_, '_> {
                     }
                     // The call was reported; what it fails with is unknown.
                     (Some(Ty::Err), r) => (r, t),
+                    (None, r) if t == Ty::Err => (r, t),
                     // Inference has not found the callee's failure yet (15.3): it raises nothing.
                     (None, r) if self.inferring() => (r, t),
                     _ => return unsupported(yan_diag::message("E017.optional_call_fail", &[])),

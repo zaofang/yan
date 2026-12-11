@@ -4345,6 +4345,36 @@ fn an_operation_a_std_capability_lacks_is_an_unknown_name_with_the_nearest_as_a_
 }
 
 #[test]
+fn a_misspelt_capability_operation_is_reported_once() {
+    // #3408: `log`'s level shorthands are fixes for a misspelling, and a call reported as
+    // unknown is not also E017 under `?` or `.context`.
+    let src = "def main() uses io, log:\n    log.debig(\"hi\")\n";
+    let (_, d) = lower(src);
+    let e: Vec<&str> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(e, ["E203"], "{d:?}");
+    assert_eq!(apply_fixes(src, &d), src.replace("debig", "debug"), "{d:?}");
+    for call in ["fs.reed(\"p\")?", "fs.reed(\"p\").context(\"read\")?"] {
+        let src = format!(
+            "def main() -> None fail Error uses fs, io:\n    s = {call}\n    io.print(s)\n"
+        );
+        let (_, d) = lower(&src);
+        let e: Vec<&str> = d.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(e, ["E203"], "{call}: {d:?}");
+    }
+}
+
+#[test]
+fn only_a_list_method_with_a_receiver_is_offered_for_an_iter() {
+    // #3408: `std.list.new` takes no receiver, so `cs.new()` gets the plain E203.
+    let src = "def f(s: str) -> int:\n    cs = s.chars()\n    cs.new()\n    return 0\n";
+    let (_, d) = lower(src);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(!d[0].message.contains("collect"), "{d:?}");
+    let src = "def f(s: str) -> int:\n    cs = s.chars()\n    cs.sort()\n    return 0\n";
+    assert!(lower(src).1[0].message.contains("collect"));
+}
+
+#[test]
 fn a_narrowed_conditional_keeps_the_optional_type_its_other_arm_needs() {
     let src = "\
 def f(p: int | None) -> int | None:

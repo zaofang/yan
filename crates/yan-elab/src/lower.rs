@@ -26,7 +26,7 @@ mod assign;
 pub(crate) mod bits;
 mod blocks;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
-use reach::reaches_end;
+use reach::{continues, reaches_end};
 mod borrows;
 mod builtin;
 mod call_expr;
@@ -692,14 +692,27 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
 /// loop's level (`here`) or a labelled one at any depth (#3361).
 fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
     use j::StmtKind as K;
-    stmts.iter().any(|s| match &s.kind {
-        K::Break => here,
-        K::BreakTo(n) => label == Some(n.as_str()),
-        K::While { .. } | K::For { .. } => {
-            sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+    for s in stmts {
+        let hit = match &s.kind {
+            K::Break => here,
+            K::BreakTo(n) => label == Some(n.as_str()),
+            // A nested loop with the same label shadows it: its `break label` stays inside.
+            K::While { label: inner, .. } | K::For { label: inner, .. } => {
+                label.is_some()
+                    && inner.as_deref() != label
+                    && sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+            }
+            _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
+        };
+        if hit {
+            return true;
         }
-        _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
-    })
+        // Statements after one that cannot continue are dead (#3424).
+        if !continues(s) {
+            return false;
+        }
+    }
+    false
 }
 
 /// `...` or `return ...` as a statement.

@@ -329,10 +329,12 @@ pub fn annotate(src: &str, diags: &mut [Diagnostic]) {
         let Some(line) = lines.get((d.span.line as usize).wrapping_sub(1)) else {
             continue;
         };
+        let probe = method_at(line, d);
+        let text = probe.as_deref().unwrap_or(line);
         let found = TABLE.iter().find(|h| {
             h.ext == ext
                 && (h.codes.is_empty() || h.codes.contains(&d.code.as_str()))
-                && (h.on)(line)
+                && (h.on)(text)
         });
         if let Some(h) = found
             && !d.children.iter().any(|c| c.kind == "habit")
@@ -344,6 +346,22 @@ pub fn annotate(src: &str, diags: &mut [Diagnostic]) {
             });
         }
     }
+}
+
+/// The call `.m(` that an E203 names at its span, so only the method it is about picks a habit
+/// on a line that calls several (#3408).
+fn method_at(line: &str, d: &Diagnostic) -> Option<String> {
+    if d.code != "E203" || d.span.end_line != d.span.line {
+        return None;
+    }
+    // Columns count bytes, and the lexer lets whitespace stand between the dot and the name.
+    let start = (d.span.col as usize).checked_sub(1)?;
+    let end = (d.span.end_col as usize).checked_sub(1)?;
+    let name = line.get(start..end).filter(|n| !n.is_empty())?;
+    line.get(..start)?
+        .trim_end()
+        .ends_with('.')
+        .then(|| format!(".{name}("))
 }
 
 #[cfg(test)]
@@ -499,6 +517,31 @@ mod selftest {
             let mut ds = vec![diag("E200", "a.yag", 1)];
             annotate(line, &mut ds);
             assert!(ds[0].children.is_empty(), "{line}");
+        }
+    }
+
+    #[test]
+    fn an_e203_habit_matches_the_method_at_its_span() {
+        // #3408: the `join` error on a line that also calls `to_str` gets the `join` note, also
+        // after multibyte text (columns count bytes) and with a space after the dot.
+        let want = crate::message("habit.python_join_on_separator", &[]);
+        for body in [
+            "c.to_str() + parts.join(\"\")",
+            "\"\u{e9}\" + c.to_str() + parts.join(\"\")",
+            "c.to_str() + parts. join(\"\")",
+        ] {
+            let line = format!("    return {body}");
+            let col = line.find("join").unwrap() as u32 + 1;
+            let src = format!("def f(c: char, parts: list[str]) -> str:\n{line}\n");
+            let at = Span {
+                line: 2,
+                col,
+                end_line: 2,
+                end_col: col + 4,
+            };
+            let mut ds = vec![Diagnostic::error("E203", "a.yag", at, "", "m")];
+            annotate(&src, &mut ds);
+            assert_eq!(ds[0].children[0].text, want, "{body}");
         }
     }
 

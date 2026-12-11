@@ -743,6 +743,7 @@
 "E405.place" = "`&` needs a place"
 "E405.rand_choice_takes" = "`rand.choice` takes the list, not `&`"
 "E406" = "this closure escapes but captures the view, guard or `var` `{n}`"
+"E406.borrows" = "this closure escapes but borrows `{n}`"
 "E412.linear_value_never" = "`@linear` value `{name}` is never consumed"
 "E412.linear_value_never_2" = "`@linear` value `{name}` is never consumed: {fs} not taken out of it"
 "E413" = "`{n}` is used again later; use `{n}.copy()`"
