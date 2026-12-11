@@ -4692,6 +4692,26 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w806_guard_against_a_failing_check.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "21.1"
+   ],
+   "rows": [
+    "R1431",
+    "R1432"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W806",
+     "line": 25,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/w806_special_cases_ex.yag",
    "kind": "fail",
    "milestone": "M1",

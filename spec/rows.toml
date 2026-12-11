@@ -3722,3 +3722,13 @@ sections = "14.4"
 rows = "R1430"
 topic = "`v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; `start`, `end`, `after`, `before`, `index_at_byte`, `index_at_char`, `char_indices` and `is_char_boundary` on a view count from its first byte too; legal under `--strict` (RFC 0175 D2, D3 and D4, #3168)"
 sections = "4.5"
+
+[[entry]]
+rows = "R1431"
+topic = "W806 on an `if` branch is dropped when, with the condition replaced by `False`, the function's `ex` lines hold or stop at a safety check of the body (panic kinds `overflow`, `div_zero`, `bounds`, `shape`, `value`, `conversion`, `contract`): a validity guard; a body `assert` does not count (RFC 0178 D1, #3204)"
+sections = "21.1"
+
+[[entry]]
+rows = "R1432"
+topic = "an `ex` line that does not hold with the branch in place is no evidence for W806 on that branch: the warning is confirmed only by an example that holds with the branch and fails without it (RFC 0178 D2, #3204)"
+sections = "21.1"
