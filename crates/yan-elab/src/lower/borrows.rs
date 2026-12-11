@@ -1013,6 +1013,15 @@ impl Lower<'_, '_, '_> {
                         vec![k; args.len()]
                     }
                     E::Name(n) => self.arg_uses(n, args),
+                    E::Attr(b, m, _) if let Some(sig) = self.method_sig(b, m) => {
+                        self.loans(b, Use::Read, arms, out, units);
+                        let params = sig.params.iter().skip(1);
+                        self.uses(
+                            params.map(|p| (p.name.as_str(), &p.ty)).collect(),
+                            false,
+                            args,
+                        )
+                    }
                     _ => {
                         self.loans(f, Use::Read, arms, out, units);
                         vec![Use::Read; args.len()]
@@ -1170,6 +1179,27 @@ impl Lower<'_, '_, '_> {
             (None, Some(s)) => s.params.iter().map(|p| (p.name.as_str(), &p.ty)).collect(),
             (None, None) => return vec![Use::Read; args.len()],
         };
+        self.uses(params, ctor.is_some(), args)
+    }
+
+    /// The signature of the user method `m` that `b.m(..)` calls, its receiver first: one of
+    /// the receiver's type, or else a function of this module, as the call lowering finds them
+    /// (17.2).
+    fn method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        let t = self.ty_of_local(b);
+        if let Some(s) = t.as_ref().and_then(|t| self.trait_method(t, m)) {
+            return Some(s);
+        }
+        let std_method = t
+            .as_ref()
+            .and_then(Ty::module)
+            .is_some_and(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
+        (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
+    }
+
+    /// How a call uses each of `args`, given the callee's parameters (or a constructor's
+    /// fields, when `ctor`) in order.
+    fn uses(&self, params: Vec<(&str, &Ty)>, ctor: bool, args: &[j::Arg]) -> Vec<Use> {
         let mut next = 0;
         args.iter()
             .map(|a| {
@@ -1183,7 +1213,7 @@ impl Lower<'_, '_, '_> {
                 match ty {
                     Some(Ty::MutView(_)) => Use::Write,
                     Some(Ty::View(_) | Ty::StrView) => Use::View,
-                    Some(t) if ctor.is_some() || self.g.views.holds_ty(t) => Use::Keep,
+                    Some(t) if ctor || self.g.views.holds_ty(t) => Use::Keep,
                     _ => Use::Read,
                 }
             })
