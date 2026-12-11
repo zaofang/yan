@@ -3752,3 +3752,13 @@ sections = "14.1"
 rows = "R1438"
 topic = "W852's facts tell the canonical +NaN from other NaNs: an arithmetic result's NaN is always the canonical +NaN (R1387), while an input, a literal NaN with another sign or payload, or a negation may be any NaN; the rules whose sides differ only at a NaN other than the canonical one (`a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) apply where the facts rule such a NaN out and the rule's other conditions (no `-0.0`, a finite operand, a non-negative `sqrt` operand) hold, so `(x + 1.0) * 1.0` becomes `x + 1.0` with no `pre`; the rules with a negation outermost on one side still need no NaN at all (RFC 0185 D1, #2900 item 6)"
 sections = "11.1"
+
+[[entry]]
+rows = "R1439"
+topic = "a log field key, including one a span carries, and the `name` of a `metrics` record are one token: ASCII letters, digits and `_.:-` stay, every other UTF-8 byte is `%HH` in upper-case hex, the empty name is a lone `%`; every backend writes the same bytes (#3198)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1440"
+topic = "the line and prose renderings print a control character, U+2028 or U+2029 in a diagnostic's text, file name, excerpt, labels, notes and fixes as its escape; the underline is placed and sized on the escaped text, a fix adding several lines prints one `+` line each; JSON, SARIF and LSP keep the raw text (#3198)"
+sections = "18.2"

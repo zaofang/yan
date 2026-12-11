@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R1440"]
+note = "the prose rendering prints a control character in the source excerpt as its escape, and the underline is measured on the escaped text"
+command = ["check", "--format", "prose", "--color=never", "m.yag"]
+exit = 1
+milestone = "M2b"
