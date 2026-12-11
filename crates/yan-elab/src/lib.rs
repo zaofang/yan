@@ -2633,6 +2633,8 @@ mod copy_closure_fail_selftest;
 mod float_keys_selftest;
 
 #[cfg(test)]
+mod eval_order_selftest;
+#[cfg(test)]
 mod loan_join_selftest;
 #[cfg(test)]
 mod pass_through_selftest;

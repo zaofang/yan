@@ -1,0 +1,54 @@
+# spec: 14.1
+# rows: RA RB
+# note: arguments run in the order written, keyword or not, defaults after; an assignment runs its value before its target's indexes; an augmented assignment runs its target's indexes once, before its value
+# stdout:
+# 271 ['c', 'a']
+# 2 1 ['y', 'x']
+# [0, 0, 1] ['v', 'i']
+# [[0, 0], [0, 1]] ['v', 'i', 'j']
+# {'k': 1} ['v', 'k']
+# [5, 6, 2] ['i', 'v']
+# [0, 0, 0, 1, 2] ['v', 'w', 'i', 'j']
+
+class P:
+    x: int
+    y: int
+
+def tick(var log: list[str], s: str) -> int:
+    log.append(s)
+    return len(log)
+
+def key(var log: list[str], s: str) -> str:
+    log.append(s.copy())
+    return s
+
+def three(a: int, b: int = 7, c: int = 9) -> int:
+    return a * 100 + b * 10 + c
+
+pub def main() uses io:
+    log: list[str] = []
+    n = three(c=tick(&log, "c"), a=tick(&log, "a"))
+    io.print(f"{n} {log}")
+    log = []
+    p = P(y=tick(&log, "y"), x=tick(&log, "x"))
+    io.print(f"{p.x} {p.y} {log}")
+    log = []
+    arr = [0, 0, 0]
+    arr[tick(&log, "i")] = tick(&log, "v")
+    io.print(f"{arr} {log}")
+    log = []
+    m = [[0, 0], [0, 0]]
+    m[tick(&log, "i") - 1][tick(&log, "j") - 2] = tick(&log, "v")
+    io.print(f"{m} {log}")
+    log = []
+    d: dict[str, int] = {}
+    d[key(&log, "k")] = tick(&log, "v")
+    io.print(f"{d} {log}")
+    log = []
+    xs = [5, 6, 0]
+    xs[tick(&log, "i") + 1] += tick(&log, "v")
+    io.print(f"{xs} {log}")
+    log = []
+    ys = [0, 0, 0, 0, 0]
+    ys[tick(&log, "i")], ys[tick(&log, "j")] = tick(&log, "v"), tick(&log, "w")
+    io.print(f"{ys} {log}")

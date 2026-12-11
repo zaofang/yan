@@ -1,0 +1,22 @@
+-- spec: 15.3
+-- rows: RA RB
+-- note: labelled arguments run in the order written, and an assignment runs its value before its target's index
+-- stdout:
+-- 231 ['c', 'a', 'b']
+-- [0, 0, 1, 0] ['v', 'i']
+
+tick(var log: List[str], s: str) -> int =
+  log.append(s)
+  log.len()
+
+three(a: int, b: int, c: int) -> int =
+  a * 100 + b * 10 + c
+
+main() =
+  var log: List[str] = []
+  let n = three(c: tick(&log, "c"), a: tick(&log, "a"), b: tick(&log, "b"))
+  io.print("\(n) \(log)")
+  var log2: List[str] = []
+  var arr = [0, 0, 0, 0]
+  arr[tick(&log2, "i")] = tick(&log2, "v")
+  io.print("\(arr) \(log2)")
