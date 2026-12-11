@@ -1,5 +1,5 @@
 # spec: 3.3
-# rows: R1424
+# rows: R1425
 # note: a slice by StrIndex is exact, so a step is refused (RFC 0175 D3, D8)
 # expect: E201 at 10:20
 

@@ -3684,16 +3684,16 @@ topic = "`slice_bytes(a, b) -> StrView` views bytes `a` to `b` of a `str` and pa
 sections = "3.3, 17.3"
 
 [[entry]]
-rows = "R1424"
+rows = "R1425"
 topic = "`s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168)"
 sections = "3.3"
 
 [[entry]]
-rows = "R1425"
+rows = "R1426"
 topic = "`s[i]` of a `str` with a `StrIndex` is the `char` starting at `i`; panics `bounds` at `end()` or inside a char; legal under `--strict` and in Yan (RFC 0175 D4, #3168)"
 sections = "3.3"
 
 [[entry]]
-rows = "R1426"
+rows = "R1427"
 topic = "`char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168)"
 sections = "17.3"
