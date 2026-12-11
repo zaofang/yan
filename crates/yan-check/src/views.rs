@@ -501,7 +501,7 @@ fn jumps_out(b: &Block) -> Vec<&str> {
 
 /// A `par` whose branches jump to no join point outside them exports what its branches bind
 /// to the enclosing block (`parExports`), so their bindings are no boundary.
-pub(crate) fn par_exports(blocks: &[Block]) -> bool {
+pub fn par_exports(blocks: &[Block]) -> bool {
     blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 

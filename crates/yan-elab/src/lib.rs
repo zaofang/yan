@@ -2628,6 +2628,8 @@ mod copy_closure_fail_selftest;
 mod float_keys_selftest;
 
 #[cfg(test)]
+mod loan_join_selftest;
+#[cfg(test)]
 mod pass_through_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.

@@ -158,13 +158,38 @@ pub struct Database {
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
     /// Beneath a served root, each workspace's `package.yag` and `yan.lock` files as they stood
-    /// when its graph was last built, so a change to one builds the workspace again.
-    built: HashMap<PathBuf, Vec<Stamp>>,
+    /// before its graph was last built, so a change to one builds the workspace again. A workspace
+    /// stays here when its packages leave the graph, so one whose manifest returns is found again.
+    built: HashMap<PathBuf, Vec<(PathBuf, Stamp)>>,
 }
 
-/// A package file's size and modification time, or `None` while it is absent; read without
-/// following a link, so a file that becomes a link changes its stamp.
-type Stamp = Option<(u64, std::time::SystemTime)>;
+/// A package file as it stands, or `None` while it is absent; read without following a link, so a
+/// file that becomes a link changes its stamp. On Unix the inode and status-change time are part of
+/// it, so a rewrite that keeps the size and sets the modification time back is still seen.
+type Stamp = Option<FileStamp>;
+
+#[derive(Clone, Debug, PartialEq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    link: bool,
+    #[cfg(unix)]
+    changed: (u64, i64, i64),
+}
+
+fn file_stamp(file: &Path) -> Stamp {
+    let m = std::fs::symlink_metadata(file).ok()?;
+    Some(FileStamp {
+        len: m.len(),
+        modified: m.modified().ok(),
+        link: m.file_type().is_symlink(),
+        #[cfg(unix)]
+        changed: {
+            use std::os::unix::fs::MetadataExt;
+            (m.ino(), m.ctime(), m.ctime_nsec())
+        },
+    })
+}
 
 #[salsa::db]
 impl salsa::Database for Database {}
@@ -310,21 +335,29 @@ impl Database {
         }
     }
 
-    /// The stamps of the `package.yag` and `yan.lock` of each package of the workspace at `top`.
-    fn stamps(&self, top: &Path) -> Vec<Stamp> {
+    /// The stamps of the `package.yag` and `yan.lock` of each package of the workspace at `top`,
+    /// and of each file stamped there before, so a package that has left the graph is still watched.
+    fn stamps(&self, top: &Path) -> Vec<(PathBuf, Stamp)> {
         let mut files: Vec<PathBuf> = PackageGraph::get(self)
             .packages(self)
             .iter()
             .filter(|p| p.workspace == top)
             .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
+            .chain(
+                self.built
+                    .get(top)
+                    .into_iter()
+                    .flatten()
+                    .map(|(f, _)| f.clone()),
+            )
             .collect();
         files.sort();
         files.dedup();
         files
-            .iter()
+            .into_iter()
             .map(|f| {
-                let m = std::fs::symlink_metadata(f).ok()?;
-                Some((m.len(), m.modified().ok()?))
+                let stamp = file_stamp(&f);
+                (f, stamp)
             })
             .collect()
     }
@@ -339,53 +372,85 @@ impl Database {
             return;
         };
         let mut workspaces: Vec<(PathBuf, bool)> = Vec::new();
-        for p in PackageGraph::get(self).packages(self) {
-            match workspaces.iter_mut().find(|(w, _)| *w == p.workspace) {
-                Some((_, refused)) => *refused |= !p.refused.is_empty(),
-                None => workspaces.push((p.workspace.clone(), !p.refused.is_empty())),
+        let known = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .map(|p| (&p.workspace, !p.refused.is_empty()))
+            .chain(self.built.keys().map(|w| (w, false)));
+        for (w, refused) in known {
+            match workspaces.iter_mut().find(|(v, _)| v == w) {
+                Some((_, r)) => *r |= refused,
+                None => workspaces.push((w.clone(), refused)),
             }
         }
         for (w, refused) in workspaces {
-            let now = self.stamps(&w);
-            let changed = self.built.get(&w).is_some_and(|was| *was != now);
+            // Stamped before the build reads the files, so an edit made while it reads them
+            // differs from what is kept and builds the workspace again at the next check.
+            let before = self.stamps(&w);
+            let changed = self.built.get(&w).is_some_and(|was| *was != before);
             if refused || changed {
                 self.rebuild_workspace(&w, &served);
-                let now = self.stamps(&w);
-                self.built.insert(w, now);
+                let after = self
+                    .stamps(&w)
+                    .into_iter()
+                    .map(|(f, s)| match before.iter().find(|(g, _)| *g == f) {
+                        Some(b) => b.clone(),
+                        None => (f, s),
+                    })
+                    .collect();
+                self.built.insert(w, after);
             } else {
-                self.built.entry(w).or_insert(now);
+                self.built.entry(w).or_insert(before);
             }
         }
     }
 
     /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
-    /// from its root, which brings its members and what its lock pins, and from each package
-    /// already known there, so one the root no longer lists is found again as nested where its
-    /// directory still holds a `package.yag`. A refused package the builder no longer finds while
-    /// its `package.yag` is still there, as a link whose target is gone, is kept with its E027:
-    /// only a read the confined reader accepts ends a refusal (R1414).
+    /// from its root, which brings its members and what its lock pins, and then from each package
+    /// known there that the root did not bring, so one the root no longer lists is found again as
+    /// nested where its directory still holds a `package.yag`. A refused package the builder no
+    /// longer finds is kept with those of its refusals the confined reader still makes: only a
+    /// read the reader accepts ends a refusal (R1414).
     fn rebuild_workspace(&mut self, top: &Path, served: &Path) {
         let old = PackageGraph::get(self).packages(self).clone();
         let (was, mut packages): (Vec<Package>, Vec<Package>) =
             old.into_iter().partition(|p| p.workspace == top);
-        let seeds = std::iter::once(top.to_owned()).chain(
-            was.iter()
-                .filter(|p| p.role != Role::Locked)
-                .map(|p| p.root.clone()),
-        );
         let mut now: Vec<Package> = Vec::new();
-        for seed in seeds {
-            for p in graph::build(&seed.join("package.yag"), Some(served)) {
+        let add = |found: Vec<Package>, now: &mut Vec<Package>| {
+            for p in found {
                 let known = |q: &Package| q.root == p.root;
                 if !now.iter().any(known) && !packages.iter().any(known) {
                     now.push(p);
                 }
             }
+        };
+        add(
+            graph::build(&top.join("package.yag"), Some(served)),
+            &mut now,
+        );
+        for p in was.iter().filter(|p| p.role != Role::Locked) {
+            if !now.iter().any(|q| q.root == p.root) {
+                add(
+                    graph::build(&p.root.join("package.yag"), Some(served)),
+                    &mut now,
+                );
+            }
         }
         for p in &was {
-            let still_there = std::fs::symlink_metadata(p.root.join("package.yag")).is_ok();
-            if !p.refused.is_empty() && still_there && !now.iter().any(|q| q.root == p.root) {
-                now.push(p.clone());
+            if p.refused.is_empty() || now.iter().any(|q| q.root == p.root) {
+                continue;
+            }
+            let still: Vec<_> = p
+                .refused
+                .iter()
+                .filter(|r| still_refused(served, &r.file))
+                .cloned()
+                .collect();
+            if !still.is_empty() {
+                now.push(Package {
+                    refused: still,
+                    ..p.clone()
+                });
             }
         }
         if now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
@@ -436,6 +501,15 @@ impl Database {
             None => std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display())),
         }
     }
+}
+
+/// Whether the confined reader beneath `served` still refuses `file`: a file that is gone, or that
+/// it now reads, ends the refusal.
+fn still_refused(served: &Path, file: &Path) -> bool {
+    file.strip_prefix(served).is_ok_and(|rel| {
+        yan_rt::beneath::read_file(served, rel)
+            .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+    })
 }
 
 /// The modules of `packages` the database reads: those under `src/`, `ffi/` and `tests/`.

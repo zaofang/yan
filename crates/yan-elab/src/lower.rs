@@ -197,6 +197,9 @@ struct Lower<'a, 'c, 's> {
     /// Each local bound from a view or `Ref` (`let v = r.get()`, `let r = arena.alloc(x)`), with
     /// every local and parameter it borrows from, transitively (4.5, R1002).
     borrows: HashMap<String, Vec<String>>,
+    /// What [`Self::borrows`] holds at each `break` or `continue` of the loop with that label,
+    /// joined: the loop's exit sees each (#3361).
+    jumped: HashMap<String, HashMap<String, Vec<String>>>,
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
@@ -729,20 +732,50 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
         Some(K::Select(arms)) => arms.iter().any(|a| falls_through(&a.body.stmts)),
         Some(K::With { body, .. }) => falls_through(&body.stmts),
         Some(K::Unsafe(b)) => falls_through(b),
-        Some(K::While { cond, body, .. }) => {
-            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true))) || breaks(body)
+        Some(K::While {
+            label, cond, body, ..
+        }) => {
+            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true)))
+                || breaks(body, label.as_deref(), true)
         }
         _ => true,
     }
 }
 
-/// Whether a loop body has a `break` that leaves this loop.
-fn breaks(stmts: &[j::Stmt]) -> bool {
+/// Whether control can reach the statement after `stmts`: no statement of it returns, fails or
+/// jumps out with `break` or `continue` on every path (#3361).
+fn reaches_end(stmts: &[j::Stmt]) -> bool {
+    stmts.iter().all(continues)
+}
+
+/// Whether control can reach the statement after `s`.
+fn continues(s: &j::Stmt) -> bool {
+    use j::StmtKind as K;
+    match &s.kind {
+        K::Break | K::Continue | K::BreakTo(_) | K::ContinueTo(_) => false,
+        K::If {
+            arms,
+            els: Some(els),
+        } => arms.iter().any(|(_, b)| reaches_end(&b.stmts)) || reaches_end(&els.stmts),
+        K::Match { cases, .. } => cases.iter().any(|c| reaches_end(&c.body.stmts)),
+        K::Select(arms) => arms.iter().any(|a| reaches_end(&a.body.stmts)),
+        K::With { body, .. } => reaches_end(&body.stmts),
+        K::Unsafe(b) => reaches_end(b),
+        _ => falls_through(std::slice::from_ref(s)),
+    }
+}
+
+/// Whether a loop body has a `break` that leaves the loop labelled `label`: a bare one at this
+/// loop's level (`here`) or a labelled one at any depth (#3361).
+fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
     use j::StmtKind as K;
     stmts.iter().any(|s| match &s.kind {
-        K::Break | K::BreakTo(_) => true,
-        K::While { .. } | K::For { .. } => false,
-        _ => sub_blocks(s).into_iter().any(breaks),
+        K::Break => here,
+        K::BreakTo(n) => label == Some(n.as_str()),
+        K::While { .. } | K::For { .. } => {
+            sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+        }
+        _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
     })
 }
 
@@ -880,6 +913,7 @@ fn function_body_with(
             .as_ref()
             .is_some_and(|r| !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| g.views.holds(t))),
         borrows: HashMap::new(),
+        jumped: HashMap::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
         open: HashMap::new(),
