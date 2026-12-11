@@ -216,3 +216,24 @@ fn a_runtime_loop_in_a_staged_copy_keeps_its_own_break() {
     let src = "pub main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  outer: while True\n    w = v\n    #for k in [0]\n      for i in range(1)\n        break\n      v = ys\n      break outer\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
     assert!(yn_diags(src).is_empty(), "{:?}", yn_diags(src));
 }
+
+#[test]
+fn a_nested_loop_with_the_same_label_keeps_its_break() {
+    // The inner `break outer` leaves the inner loop, so the outer one never ends (#3424).
+    let src = "f(n: int) -> int =\n  outer: while True\n    outer: while n > 0\n      break outer\n\nmain() uses io =\n  io.print(\"\\(f(1))\")\n";
+    assert!(!yn_diags(src).contains(&"E201".to_string()));
+}
+
+#[test]
+fn a_break_after_a_return_does_not_leave_the_loop() {
+    // `break outer` is dead after `return 1`, so the outer loop never ends (#3424).
+    let src = "f(ys: List[int]) -> int =\n  outer: while True\n    for k in ys\n      return 1\n      break outer\n\nmain() uses io =\n  io.print(\"\\(f([1]))\")\n";
+    assert!(!yn_diags(src).contains(&"E201".to_string()));
+}
+
+#[test]
+fn a_guarded_bool_case_does_not_cover_its_value() {
+    // `True if g` may fail, so the `match` is not exhaustive and `break outer` is reachable.
+    let src = "f(b: bool, g: bool) -> int =\n  outer: while True\n    match b\n      True if g ->\n        return 1\n      False ->\n        return 2\n    break outer\n\nmain() uses io =\n  io.print(\"\\(f(True, False))\")\n";
+    assert!(yn_diags(src).contains(&"E503".to_string()));
+}
