@@ -195,4 +195,5 @@ conformance case in the same PR set.
 | [0179](0179-views-stored-through-a-parameter.md) | Views stored through a parameter | accepted | R1433 |
 | [0180](0180-parameters-that-pass-sources-through.md) | Parameters that pass sources through | accepted | R1435 |
 | [0181](0181-tuples-of-one-type-read-as-lists.md) | Tuples of one type read as lists for `in`, `len` and a non-literal index | accepted | R1437 |
+| [0182](0182-int-and-abs-of-a-bigint.md) | `int` and `abs` of a `bigint` | accepted | R1439 |
 | [0187](0187-one-elaboration-per-package.md) | One elaboration per package | accepted | none |
