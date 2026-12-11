@@ -54,6 +54,10 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let (r, t, fail) = self.call_expr(f, fargs, fat, None)?;
+        // The call was reported (`fs.reed(p)`): what it fails with is unknown (#3408).
+        if t == Ty::Err && fail.is_none() {
+            return Ok((r, t, Some(Ty::Err)));
+        }
         let (Some(e), Rhs::Call(c)) = (fail, r) else {
             return unsupported(yan_diag::message("E017.context_call_fail", &[]));
         };
@@ -384,13 +388,21 @@ impl Lower<'_, '_, '_> {
         }
         let Some(d) = crate::stdlib::decl(&path) else {
             // An operation the capability does not have is an unknown name, with the nearest
-            // operations as fixes (R298, R651): `io.println` is `io.print`.
-            let ops: Vec<&str> = crate::stdlib::members(module)
+            // operations as fixes (R298, R651): `io.println` is `io.print`. `log`'s level
+            // shorthands are operations too, though no std declaration names them (#3408).
+            let mut ops: Vec<&str> = crate::stdlib::members(module)
                 .into_iter()
                 .filter(|n| {
                     crate::stdlib::decl(&format!("std.{module}.{n}")).is_some_and(|d| d.cap)
                 })
                 .collect();
+            if module == "log" {
+                for n in ["debug", "info", "warn", "error", "span"] {
+                    if !ops.contains(&n) {
+                        ops.push(n);
+                    }
+                }
+            }
             self.err_near(
                 "E203",
                 op_at,
