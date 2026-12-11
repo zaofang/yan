@@ -35502,6 +35502,37 @@
    }
   },
   {
+   "path": "cli/agent-body-makes-parameter-var",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "21.1"
+   ],
+   "rows": [
+    "R1440"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "21.1",
+    "rows": [
+     "R1440"
+    ],
+    "note": "the spec phase writes `xs` without `var`; the body makes it `var` to change it in place, and the run is green (exit 0)",
+    "command": [
+     "agent",
+     "--model",
+     "stub:replies.json",
+     "--dir",
+     "work",
+     "--out",
+     "record.json",
+     "task.json"
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/bare-supertrait-of-sibling-module",
    "kind": "cli",
    "milestone": "M1",

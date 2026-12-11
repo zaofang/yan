@@ -756,6 +756,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1435 | an argument at a bare closure parameter or a type-parameter parameter lends the sources it already carries to the call's result and to each `var` argument that can hold them, decided at the caller from the signature (parametricity); std callees keep their own signatures (RFC 0180 D1, D2, #3299) | 4.5, 4.6 |
 | R1436 | each store root is resolved once: a root that is itself a symbolic link to a directory is followed, every link below it is still refused by the store reader, and a root that links to nothing is E020 naming that link (#3371, #3372) | 19.3 |
 | R1437 | a tuple whose elements share one type is the list of its elements as the right operand of `in` and `not in`, in `len(t)` and `t.len()` (its arity) and when indexed by anything but an integer literal `k >= 0`, read as a list index reads (kind `bounds` outside it, a negative literal from the end by N16); a literal `k >= 0` stays the element `_k`, and an element is assigned only through such a literal; a tuple of mixed types stays E201 (RFC 0181 D1, D2, #3202) | 14.1 |
+| R1440 | the reference loop's phase 2 may add `var` to a parameter of a frozen def line and change nothing else on it; the body prompt says so (RFC 0183 D1, D2; #3203) | 21.1 |
 
 <!-- /rows -->
 
