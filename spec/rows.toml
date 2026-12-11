@@ -3684,6 +3684,11 @@ topic = "`slice_bytes(a, b) -> StrView` views bytes `a` to `b` of a `str` and pa
 sections = "3.3, 17.3"
 
 [[entry]]
+rows = "R1424"
+topic = "a function with no parameters has no clause form: a first body line with a top-level `->` is E100, with an auto fix that parenthesizes a one-line body as the lambda it returns when the declared result is a function type (RFC 0177 D1, D2; #3255)"
+sections = "15.3"
+
+[[entry]]
 rows = "R1425"
 topic = "`s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168)"
 sections = "3.3"
