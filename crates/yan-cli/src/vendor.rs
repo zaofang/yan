@@ -134,8 +134,7 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
         .and_then(toml::Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let configured = crate::registry::configured_store(root);
-    let roots = store::roots(root, configured.as_deref());
+    let roots = store::workspace_roots(root);
     let registries = Registries::load(root)?;
     let (mut out, mut archives, mut bundles) = (Vec::new(), HashSet::new(), HashSet::new());
     for p in &records {

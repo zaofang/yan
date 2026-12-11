@@ -115,8 +115,7 @@ pub fn check(
             }
         }
     }
-    let store = crate::registry::configured_store(root);
-    let roots = crate::store::roots(root, store.as_deref());
+    let roots = crate::store::workspace_roots(root);
     for p in &records {
         let Some(digest) = p.get("digest").and_then(toml::Value::as_str) else {
             unpinned_record_is_local(p, manifest_at(root).as_ref())?;
@@ -214,8 +213,7 @@ fn verify_info(
     name: &str,
     info: &Info,
 ) -> Result<(), Box<Diagnostic>> {
-    let configured = crate::registry::configured_store(top);
-    let roots = crate::store::roots(top, configured.as_deref());
+    let roots = crate::store::workspace_roots(top);
     let digest = info.digest.trim_start_matches("sha256:");
     let dir = match crate::store::source(&roots, digest)? {
         Some(dir) => dir,
@@ -836,7 +834,7 @@ fn load_overrides(
         let (recorded, dir, digest) = match path.strip_prefix("git+") {
             Some(spec) => {
                 let (url, commit, digest) = git_spec(key, spec)?;
-                let dir = fetch_git(&root.join(".yan/store"), key, url, commit, digest)?;
+                let dir = fetch_git(root, key, url, commit, digest)?;
                 (
                     format!("git+{url}@{commit}"),
                     dir,
@@ -898,77 +896,76 @@ pub(crate) fn git_spec<'a>(
     Ok((url, commit, digest))
 }
 
-/// The unpacked tree of `commit` of `url` under `store`, whose zip archive (`git archive`) must
-/// hash to `digest` (E020). The archive is kept in the store, so a rebuild needs no network.
+/// The unpacked tree of `commit` of `url`, whose zip archive (`git archive`) must hash to
+/// `digest` (E020). The archive is looked up in the stores of the workspace at `root` in their
+/// order, like a registry archive, and a fetched one is kept in the first, so a rebuild needs no
+/// network (R944, R950).
 pub(crate) fn fetch_git(
-    store: &Path,
+    root: &Path,
     key: &str,
     url: &str,
     commit: &str,
     digest: &str,
 ) -> Result<PathBuf, Box<Diagnostic>> {
+    let roots = crate::store::workspace_roots(root);
+    // A kept copy is read like any store entry and re-verified against the digest: a copy that is
+    // present but refused or unreadable is E020, never replaced by a fresh fetch (RFC 0173 D6,
+    // R1420).
+    if let Some(dir) = crate::store::source(&roots, digest)? {
+        return Ok(dir);
+    }
+    let store = &roots[0];
     let kept = store.join("archives").join(format!("{digest}.zip"));
-    // The kept copy is read like any store entry: a copy that is present but refused or
-    // unreadable is E020, never replaced by a fresh fetch (RFC 0173 D6, R1420).
-    let bytes = match crate::store::find(std::slice::from_ref(&store.to_owned()), digest)? {
-        Some((_, b)) => b,
-        None => {
-            let git = |dir: &Path, args: &[&str]| {
-                let out = std::process::Command::new("git")
-                    .args(args)
-                    .current_dir(dir)
-                    .output()
-                    .map_err(|e| {
-                        fail(
-                            "E017",
-                            yan_diag::message(
-                                "E017.git_run",
-                                &[("key", key), ("error", &e.to_string())],
-                            ),
-                        )
-                    })?;
-                if out.status.success() {
-                    Ok(out.stdout)
-                } else {
-                    Err(fail(
-                        "E017",
-                        yan_diag::message(
-                            "E017.git_failed",
-                            &[
-                                ("key", key),
-                                ("command", args[0]),
-                                ("stderr", String::from_utf8_lossy(&out.stderr).trim()),
-                            ],
-                        ),
-                    ))
-                }
-            };
-            let tmp = store.join(format!("git-{digest}"));
-            let io = |e: std::io::Error| {
+    let git = |dir: &Path, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .map_err(|e| {
                 fail(
                     "E017",
-                    yan_diag::message(
-                        "E017.override_io",
-                        &[("key", key), ("error", &e.to_string())],
-                    ),
+                    yan_diag::message("E017.git_run", &[("key", key), ("error", &e.to_string())]),
                 )
-            };
-            let _ = std::fs::remove_dir_all(&tmp);
-            std::fs::create_dir_all(&tmp).map_err(io)?;
-            git(&tmp, &["init", "--quiet"])?;
-            git(&tmp, &["fetch", "--quiet", "--depth", "1", url, commit])?;
-            let bytes = git(&tmp, &["archive", "--format=zip", commit])?;
-            std::fs::remove_dir_all(&tmp).map_err(io)?;
-            // Bounded like a registry archive, so the kept copy can be read back.
-            if bytes.len() as u64 > crate::store::ARCHIVE_BYTES {
-                return Err(io(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("archive exceeds {} bytes", crate::store::ARCHIVE_BYTES),
-                )));
-            }
-            bytes
+            })?;
+        if out.status.success() {
+            Ok(out.stdout)
+        } else {
+            Err(fail(
+                "E017",
+                yan_diag::message(
+                    "E017.git_failed",
+                    &[
+                        ("key", key),
+                        ("command", args[0]),
+                        ("stderr", String::from_utf8_lossy(&out.stderr).trim()),
+                    ],
+                ),
+            ))
         }
     };
+    let tmp = store.join(format!("git-{digest}"));
+    let io = |e: std::io::Error| {
+        fail(
+            "E017",
+            yan_diag::message(
+                "E017.override_io",
+                &[("key", key), ("error", &e.to_string())],
+            ),
+        )
+    };
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(io)?;
+    git(&tmp, &["init", "--quiet"])?;
+    git(&tmp, &["fetch", "--quiet", "--depth", "1", url, commit])?;
+    let bytes = git(&tmp, &["archive", "--format=zip", commit])?;
+    std::fs::remove_dir_all(&tmp).map_err(io)?;
+    // Bounded like a registry archive, so the kept copy can be read back.
+    if bytes.len() as u64 > crate::store::ARCHIVE_BYTES {
+        return Err(io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("archive exceeds {} bytes", crate::store::ARCHIVE_BYTES),
+        )));
+    }
     if crate::store::sha256(&bytes) != digest {
         return Err(fail(
             "E020",
@@ -980,15 +977,7 @@ pub(crate) fn fetch_git(
     }
     std::fs::create_dir_all(store.join("archives"))
         .and_then(|()| std::fs::write(&kept, &bytes))
-        .map_err(|e| {
-            fail(
-                "E017",
-                yan_diag::message(
-                    "E017.override_io",
-                    &[("key", key), ("error", &e.to_string())],
-                ),
-            )
-        })?;
+        .map_err(io)?;
     crate::store::unpack(store, digest, &bytes)
 }
 
@@ -1489,9 +1478,31 @@ mod tests {
         let digest = "1".repeat(64);
         std::fs::create_dir_all(store.join("archives").join(format!("{digest}.zip"))).unwrap();
         let url = dir.path().join("no-such-repo").display().to_string();
-        let err = fetch_git(&store, "k", &url, &"2".repeat(40), &digest).unwrap_err();
+        let err = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest).unwrap_err();
         assert_eq!(err.code, "E020", "{}", err.message);
         assert!(!store.join(format!("git-{digest}")).exists());
+    }
+
+    /// A kept override archive is looked up in every store of the workspace in order, like a
+    /// registry archive: a copy in `vendor/` is used without a fetch (R944; #3292 item 23).
+    #[test]
+    fn a_kept_override_archive_in_a_later_store_is_used_without_a_fetch() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = crate::store::tests::zip_of(&[("package.yag", b"x")]);
+        let digest = crate::store::sha256(&bytes);
+        let vendor = dir.path().join("vendor");
+        std::fs::create_dir_all(vendor.join("archives")).unwrap();
+        std::fs::write(
+            vendor.join("archives").join(format!("{digest}.zip")),
+            &bytes,
+        )
+        .unwrap();
+        let url = dir.path().join("no-such-repo").display().to_string();
+        let got = fetch_git(dir.path(), "k", &url, &"2".repeat(40), &digest)
+            .unwrap_or_else(|e| panic!("{}: {}", e.code, e.message));
+        assert_eq!(got, vendor.join("src").join(&digest));
+        assert_eq!(std::fs::read(got.join("package.yag")).unwrap(), b"x");
+        assert!(!dir.path().join(".yan/store").exists());
     }
 
     #[test]

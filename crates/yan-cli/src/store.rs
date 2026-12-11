@@ -33,6 +33,13 @@ pub fn roots(root: &Path, configured: Option<&str>) -> Vec<PathBuf> {
     .collect()
 }
 
+/// The store directories of the workspace at `root` in lookup order, the configured `store`
+/// (R943) standing in for `.yan/store`. Every lookup by digest, registry archive or kept override
+/// archive, searches this list, and a fetched archive is kept in its first entry (R944, R950).
+pub fn workspace_roots(root: &Path) -> Vec<PathBuf> {
+    roots(root, crate::registry::configured_store(root).as_deref())
+}
+
 fn hex(digest: &str) -> &str {
     digest.trim_start_matches("sha256:")
 }
