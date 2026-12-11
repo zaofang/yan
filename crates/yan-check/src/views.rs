@@ -1764,7 +1764,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                             .iter()
                             .any(|src| match src {
                                 Src::Local(_) => true,
-                                Src::Param(p) => !self.def.from.iter().any(|f| f == p),
+                                Src::Param(p) => !self.lends(p),
                                 Src::Unknown => false,
                             })
                 });
@@ -1782,7 +1782,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         self.err414(s.span, "E414.value_borrows_from", &[("root", n)]);
                         break;
                     }
-                    Src::Param(n) if !self.def.from.iter().any(|f| f == n) => {
+                    Src::Param(n) if !self.lends(n) => {
                         self.err414(s.span, "E414.returns_unnamed_source", &[("v", x), ("n", n)]);
                         break;
                     }
@@ -1790,6 +1790,19 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
         }
+    }
+
+    /// Whether a returned value may borrow parameter `p`: its `from` clause names it, or it is a
+    /// closure parameter (or a value holding one) and no view. Such a parameter is passed on as
+    /// itself, not viewed; what the closure it holds borrows is not followed through it (#3299).
+    fn lends(&self, p: &str) -> bool {
+        self.def.from.iter().any(|f| f == p)
+            || self.def.params.iter().any(|q| match q {
+                Param::Value { name, ty, .. } if name == p => {
+                    holds_fn(self.g, ty) && !holds_view(self.g, ty)
+                }
+                _ => false,
+            })
     }
 
     /// What reading `x` at statement `at` borrows: what [`Fx::src_of`] says, and, for a
@@ -2443,6 +2456,25 @@ fn eat(sink t: Str) -> Unit {
         );
         let ok = format!("{}\n{}", adder(" from s"), main(done));
         assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+        // A closure parameter, `let` or `sink`, is passed on as itself: returning it or a
+        // closure that captures it needs no `from` (#3299).
+        let pass = "fn keep(let f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
+    ret f
+}
+
+fn take(sink f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
+    ret f
+}
+
+fn compose(let f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
+    let g: Fn(let i64) -> i64 = fn [let f](let i: i64) -> i64 {
+        let t: i64 = f(let i)
+        ret t
+    }
+    ret g
+}
+";
+        assert!(codes(pass).is_empty(), "{:?}", codes(pass));
     }
 
     #[test]
