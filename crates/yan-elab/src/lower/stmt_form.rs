@@ -11,9 +11,7 @@ impl Lower<'_, '_, '_> {
                 let k = match &k.kind {
                     j::ExprKind::Tuple(xs) => j::Expr {
                         kind: j::ExprKind::Tuple(
-                            xs.iter()
-                                .map(|x| self.pinned_index(x))
-                                .collect::<R<_>>()?,
+                            xs.iter().map(|x| self.pinned_index(x)).collect::<R<_>>()?,
                         ),
                         ..(**k).clone()
                     },
