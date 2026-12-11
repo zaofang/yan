@@ -304,7 +304,26 @@ fn str_advice_names_the_receiver() {
     };
     let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
     assert_eq!(
-        d[0].message, "`str` has no indexing; use `name.chars()`",
+        d[0].message,
+        "`str` has no integer indexing; use `name.char_at(i)`, which walks the string (O(n)), or index by a `StrIndex`",
+        "{d:?}"
+    );
+}
+
+/// A strict slice of a `str` by `int` names what can be sliced, not `chars()`, a single-pass
+/// iterator (#3404).
+#[test]
+fn str_slice_advice_names_what_can_be_sliced() {
+    let src = "def mid(name: str) -> str:\n    return name[1:3]\n";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    assert_eq!(
+        d[0].message,
+        "a `str` has no slice by `int`; slice by `StrIndex` ends, or slice the list `name.chars().collect()`",
         "{d:?}"
     );
 }
