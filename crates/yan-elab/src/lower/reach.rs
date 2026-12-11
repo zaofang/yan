@@ -6,7 +6,7 @@
 //! keeps the loans of that path.
 
 use super::{Sv, fold};
-use super::{falls_through, sub_blocks};
+use super::{fallback_blocks, falls_through, stmt_exprs, sub_blocks};
 use yan_hir as j;
 
 /// Whether control can reach the statement after `stmts`: no statement of it returns, fails or
@@ -89,12 +89,11 @@ fn exits_stmt(s: &j::Stmt, stage: &[(String, Sv)]) -> Exits {
         },
         K::StageFor { target, iter, body } => Exits {
             end: stage_for_ends(target, iter, body, stage),
-            ..Exits::default()
+            ..escaping(s)
         },
         _ => Exits {
             end: falls_through(std::slice::from_ref(s)),
-            brk: sub_blocks(s).into_iter().any(|b| bare(b, true)),
-            cont: sub_blocks(s).into_iter().any(|b| bare(b, false)),
+            ..escaping(s)
         },
     }
 }
@@ -124,13 +123,35 @@ fn stage_for_ends(target: &str, iter: &j::Expr, body: &[j::Stmt], stage: &[(Stri
     true
 }
 
-/// Whether `stmts` hold a bare `break` (`brk`) or `continue` outside the runtime loops in them.
+/// The bare `break` and `continue` in the blocks of `s` that leave `s` itself.
+fn escaping(s: &j::Stmt) -> Exits {
+    let blocks = leaving(s);
+    Exits {
+        end: false,
+        brk: blocks.iter().any(|b| bare(b, true)),
+        cont: blocks.iter().any(|b| bare(b, false)),
+    }
+}
+
+/// The blocks of `s` whose bare `break` or `continue` leaves `s`: all but a loop's own body,
+/// whose jumps are the loop's.
+fn leaving(s: &j::Stmt) -> Vec<&[j::Stmt]> {
+    use j::StmtKind as K;
+    match &s.kind {
+        K::While { .. } | K::For { .. } | K::StageFor { .. } => stmt_exprs(s)
+            .into_iter()
+            .flat_map(fallback_blocks)
+            .collect(),
+        _ => sub_blocks(s),
+    }
+}
+
+/// Whether `stmts` hold a bare `break` (`brk`) or `continue` that leaves them.
 fn bare(stmts: &[j::Stmt], brk: bool) -> bool {
     use j::StmtKind as K;
     stmts.iter().any(|s| match &s.kind {
         K::Break => brk,
         K::Continue => !brk,
-        K::While { .. } | K::For { .. } => false,
-        _ => sub_blocks(s).into_iter().any(|b| bare(b, brk)),
+        _ => leaving(s).into_iter().any(|b| bare(b, brk)),
     })
 }

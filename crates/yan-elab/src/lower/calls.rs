@@ -176,6 +176,7 @@ impl Lower<'_, '_, '_> {
             .instances
             .borrow_mut()
             .insert(name.clone(), sig.clone());
+        self.g.instance_order.borrow_mut().push(name.clone());
         let start = self.cx.diags.len();
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx);
         self.g.nat_binding.replace(prev);

@@ -209,3 +209,10 @@ fn a_staged_copy_that_breaks_its_own_loop_still_reaches_the_back_edge() {
         yn_diags(src)
     );
 }
+
+#[test]
+fn a_runtime_loop_in_a_staged_copy_keeps_its_own_break() {
+    // The inner loop's `break` is its own; the copy still leaves `outer` on every path.
+    let src = "pub main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  outer: while True\n    w = v\n    #for k in [0]\n      for i in range(1)\n        break\n      v = ys\n      break outer\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
+    assert!(yn_diags(src).is_empty(), "{:?}", yn_diags(src));
+}
