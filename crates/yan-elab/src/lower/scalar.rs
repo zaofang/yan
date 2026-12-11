@@ -25,12 +25,17 @@ impl Lower<'_, '_, '_> {
             return Ok((self.tmp(&Ty::Type, r, e.span), Ty::Type));
         }
         let (r, t) = self.rhs(e, want)?;
-        let (r, t) = self.widen(r, t, want, e.span)?;
-        let (r, t) = self.inject(r, t, want, e.span);
-        if let Some(a) = self.typed_literal(&r, &t, e.span) {
+        self.atom_of(r, t, want, e.span)
+    }
+
+    /// The atom of `r`, of type `t`, widened and injected to `want`.
+    pub(super) fn atom_of(&mut self, r: Rhs, t: Ty, want: Option<&Ty>, at: Span) -> R<(Atom, Ty)> {
+        let (r, t) = self.widen(r, t, want, at)?;
+        let (r, t) = self.inject(r, t, want, at);
+        if let Some(a) = self.typed_literal(&r, &t, at) {
             return Ok((a, t));
         }
-        Ok((self.tmp(&t, r, e.span), t))
+        Ok((self.tmp(&t, r, at), t))
     }
 
     /// `e` read as a type in argument position (RFC 0051 D1), unless it names a value.

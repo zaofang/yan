@@ -575,23 +575,32 @@ pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
 /// The names `stmts` assign or pass `inout`. A `let` of a name binds a new one to the end of its
 /// block, so a write after it there is not to the outer name.
 pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    written_in(stmts, &HashSet::new(), None, out);
+    written_in(stmts, &HashSet::new(), None, out, &mut HashMap::new());
 }
 
 /// `written`, but only the writes on a path that can reach the end of `stmts`: a block every path
 /// of which returns, fails or breaks out of `stmts` writes nothing past it.
 pub(crate) fn written_reaching(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    written_in(stmts, &HashSet::new(), Some(&HashSet::new()), out);
+    written_in(
+        stmts,
+        &HashSet::new(),
+        Some(&HashSet::new()),
+        out,
+        &mut HashMap::new(),
+    );
 }
 
 /// Adds the writes of `stmts` to `out` and returns whether control can leave `stmts` other than by
 /// an exit. With `loops`, the labels of the loops entered inside the walk, a block that cannot
-/// leave adds nothing; without, every write counts.
+/// leave adds nothing to `out`; a `break` or `continue` to one of those loops instead adds the
+/// writes on its path to `jumps` under the loop's label, and they reach the end of that loop.
+/// Without `loops`, every write counts.
 fn written_in(
     stmts: &[y::Stmt],
     outer: &HashSet<String>,
     loops: Option<&HashSet<String>>,
     out: &mut HashSet<String>,
+    jumps: &mut HashMap<String, HashSet<String>>,
 ) -> bool {
     let mut shadow = outer.clone();
     let mut here = HashSet::new();
@@ -602,19 +611,20 @@ fn written_in(
                 here.insert(n.clone());
             }
         };
-        match &s.kind {
-            StmtKind::Assign { place, .. } => write(&place.root),
-            StmtKind::Rhs(Rhs::Call(c))
-            | StmtKind::Let {
-                rhs: Rhs::Call(c), ..
-            } => {
-                for a in &c.args {
-                    if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
-                        write(n);
-                    }
+        let rhs = match &s.kind {
+            StmtKind::Assign { place, rhs, .. } => {
+                write(&place.root);
+                Some(rhs)
+            }
+            StmtKind::Rhs(rhs) | StmtKind::Let { rhs, .. } => Some(rhs),
+            _ => None,
+        };
+        if let Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) = rhs {
+            for a in &c.args {
+                if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
+                    write(n);
                 }
             }
-            _ => {}
         }
         if let StmtKind::Let {
             pat: y::Pat::Bind(n),
@@ -625,21 +635,32 @@ fn written_in(
         }
         let Some(loops) = loops else {
             for b in blocks(s) {
-                written_in(&b.stmts, &shadow, None, &mut here);
+                written_in(&b.stmts, &shadow, None, &mut here, jumps);
             }
             continue;
         };
-        let exits = match &s.kind {
+        match &s.kind {
             StmtKind::Ret(_) | StmtKind::Fail(_) | StmtKind::Become(_) | StmtKind::Unreachable => {
-                true
+                leaves = false;
+                break;
             }
-            StmtKind::Break { label, .. } | StmtKind::Continue { label } => !loops.contains(label),
-            _ => false,
-        };
-        let mut inner = loops.clone();
-        if let StmtKind::Loop { label, .. } = &s.kind {
-            inner.insert(label.clone());
+            StmtKind::Break { label, .. } | StmtKind::Continue { label } => {
+                if loops.contains(label) {
+                    jumps.entry(label.clone()).or_default().extend(here.drain());
+                }
+                leaves = false;
+                break;
+            }
+            _ => {}
         }
+        let mut inner = loops.clone();
+        let label = match &s.kind {
+            StmtKind::Loop { label, .. } => {
+                inner.insert(label.clone());
+                Some(label)
+            }
+            _ => None,
+        };
         let mut through = !matches!(
             &s.kind,
             StmtKind::If { els: Some(_), .. }
@@ -649,10 +670,20 @@ fn written_in(
                 | StmtKind::Deadline { .. }
                 | StmtKind::Unsafe(_)
         );
+        let mut nested = HashMap::new();
         for b in blocks(s) {
-            through |= written_in(&b.stmts, &shadow, Some(&inner), &mut here);
+            through |= written_in(&b.stmts, &shadow, Some(&inner), &mut here, &mut nested);
         }
-        if exits || !through {
+        for (l, ws) in nested {
+            if label == Some(&l) {
+                here.extend(ws);
+            } else {
+                let to = jumps.entry(l).or_default();
+                to.extend(ws);
+                to.extend(here.iter().cloned());
+            }
+        }
+        if !through {
             leaves = false;
             break;
         }

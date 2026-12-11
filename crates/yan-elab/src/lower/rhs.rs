@@ -644,6 +644,7 @@ impl Lower<'_, '_, '_> {
                                     &[("t", &self.ty_text(&t).to_string())],
                                 ),
                             );
+                            self.str_index_int_note(&t, &Ty::Int);
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     };
@@ -661,6 +662,7 @@ impl Lower<'_, '_, '_> {
                                 x.span,
                                 yan_diag::message("E201.message_2", &[("t", &t.to_string())]),
                             );
+                            self.str_index_int_note(&t, &Ty::Int);
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     }

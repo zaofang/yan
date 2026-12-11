@@ -9,25 +9,30 @@ fn str_index() -> Ty {
 }
 
 impl Lower<'_, '_, '_> {
-    /// Whether `e` is a fallback of a `StrIndex | None`, as `s.find(x) else s.end()`: a value
-    /// to keep as it is. Any other index or end takes its type from the slice, so a generic call
-    /// or a fallback of an `int | None` is typed as one.
-    fn exact_fallback(&mut self, e: &j::Expr) -> bool {
-        match &e.kind {
-            j::ExprKind::Fallback(x, _) => self.probe(x).is_some_and(|t| found(&t)),
-            _ => false,
-        }
+    /// `e` as a `str` index or slice end, typed against `want` unless it is a fallback whose value
+    /// is a `StrIndex`, as `s.find(x) else s.end()`, which keeps its type. The fallback is typed
+    /// by its subject as it lowers, so the subject lowers once and nested fallbacks stay linear.
+    fn str_operand(&mut self, e: &j::Expr, want: &Ty) -> R<(Atom, Ty)> {
+        let j::ExprKind::Fallback(x, fb) = &e.kind else {
+            return self.atom(e, Some(want));
+        };
+        let mut exact = false;
+        let (r, t) = self
+            .fallback_by(x, fb, e.span, |ok| {
+                exact = *ok == str_index();
+                (!exact).then(|| want.clone())
+            })
+            .map_err(|u| u.at(e.span))?;
+        self.atom_of(r, t, (!exact).then_some(want), e.span)
     }
 
-    /// The index `e` of a `str`: a conditional arm by arm (`str_key_cond`); a fallback of a
-    /// `StrIndex | None` on its own; anything else against `int`, so a generic call takes `int`
-    /// from it.
+    /// The index `e` of a `str`: a conditional arm by arm (`str_key_cond`); anything else as
+    /// `str_operand` types it against `int`, so a generic call takes `int` from it.
     fn str_key(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
             return self.str_key_cond(cond, then, els, e.span);
         }
-        let hint = (!self.exact_fallback(e)).then_some(&Ty::Int);
-        self.atom(e, hint)
+        self.str_operand(e, &Ty::Int)
     }
 
     /// `a if c else b` as a `str` index: its first arm typed as `str_key` types it, so two
@@ -76,8 +81,7 @@ impl Lower<'_, '_, '_> {
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
             return self.str_end_cond(cond, then, els, e.span);
         }
-        let hint = (!self.exact_fallback(e)).then_some(&opt);
-        let (a, t) = self.atom(e, hint)?;
+        let (a, t) = self.str_operand(e, &opt)?;
         if t == str_index() {
             return Ok((a, t));
         }

@@ -2651,7 +2651,7 @@ fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
 }
 
 #[test]
-fn a_find_result_as_an_exponent_or_shift_amount_names_byte_offset() {
+fn an_int_use_of_a_find_result_names_byte_offset() {
     let src = "\
 def f(s: str) -> int:
     return 2 ** s.find(\":\")
@@ -2673,9 +2673,15 @@ def n(s: str) -> float:
 
 def q(s: str, n: int32) -> bool:
     return s.find(\":\") == n
+
+def r(s: str) -> int:
+    return -s.find(\":\")
+
+def t(s: str) -> int:
+    return ~s.find(\":\")
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 7, "{d:?}");
+    assert_eq!(d.len(), 9, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
@@ -2766,6 +2772,17 @@ def k(p: int | None, c: bool) -> int:
             p = None
             break
     return p
+
+def m(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            if c:
+                p = None
+                break
+            return 1
+    return p
 ";
     let d = lower(src).1;
     let e: Vec<_> = d
@@ -2773,7 +2790,43 @@ def k(p: int | None, c: bool) -> int:
         .filter(|d| d.code.starts_with('E'))
         .map(|d| (d.code.as_str(), d.span.line))
         .collect();
-    assert_eq!(e, [("E201", 18), ("E201", 42)], "{d:?}");
+    assert_eq!(e, [("E201", 18), ("E201", 42), ("E201", 53)], "{d:?}");
+}
+
+#[test]
+fn an_assignment_from_a_call_writes_the_names_the_call_takes_inout() {
+    let src = "\
+def g(var a: int) -> int:
+    a = 1
+    return 0
+
+def f(var a: int, var x: int) -> int:
+    x = g(&a)
+    return x
+";
+    let m = lower(src).0;
+    let body = m
+        .items
+        .iter()
+        .find_map(|i| match &i.kind {
+            y::ItemKind::Fn(f) if f.path == ["f"] => f.body.as_ref(),
+            _ => None,
+        })
+        .expect("f");
+    let mut w = HashSet::new();
+    crate::cost_proof::written(&body.stmts, &mut w);
+    assert_eq!(w, HashSet::from(["a".into(), "x".into()]));
+}
+
+#[test]
+fn nested_index_fallbacks_slice_a_str_by_int_ends() {
+    let mut e = "0".to_string();
+    for _ in 0..5 {
+        e = format!("(s[:{e}].index(\"x\") else 0)");
+    }
+    let src = format!("def f(s: str) -> str:\n    return s[:{e}]\n");
+    let d = lower(&src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
 }
 
 #[test]
