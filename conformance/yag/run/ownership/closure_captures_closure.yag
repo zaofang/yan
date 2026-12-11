@@ -1,0 +1,18 @@
+# spec: 4.6, 5.1
+# rows: R1419
+# note: `g` and `k` each capture the closure `f`, and `h` captures `g` and `k`: each capture is a copy of the closure with its own copy of the list and the string it holds, so every closure still runs after the others and each copy is freed once (RFC 0173 D4, #3245)
+# stdout:
+# 2 1
+# total 121 13 103 3 [1, 2, 3]
+
+pub def main() uses io:
+    one: Callable[[], int] = lambda: 1
+    two: Callable[[], int] = lambda: one() + 1
+    io.print(f"{two()} {one()}")
+    xs = [1, 2, 3]
+    name = "total"
+    f: Callable[[], int] = lambda: len(xs)
+    g: Callable[[], int] = lambda: f() + 10
+    k: Callable[[], int] = lambda: f() + 100
+    h: Callable[[], int] = lambda: g() + k() + name.char_count()
+    io.print(f"{name} {h()} {g()} {k()} {f()} {xs}")

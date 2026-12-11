@@ -39,7 +39,7 @@ pub(super) fn error(at: usize, kind: &str) -> Value {
 }
 
 /// `invalid time at N` and the rest (R596, R604).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [(_, Int(at)), (_, Data { name, .. })] = fields else {
         unreachable!("a TimeError")
     };
@@ -300,7 +300,7 @@ pub(crate) fn timeout(it: &Interp) -> Value {
     let drain = drain_cut(it);
     it.shield_hit.set(it.shielded && !drain);
     Data {
-        name: if drain { "Cancelled" } else { "Timeout" }.to_owned(),
+        name: if drain { "Cancelled" } else { "Timeout" }.into(),
         fields: Vec::new(),
     }
 }
@@ -367,18 +367,53 @@ pub(crate) fn wait_until(it: &mut Interp, d: i128) -> R<Value> {
 pub(crate) fn advance_to(it: &mut Interp, d: i128) -> R<()> {
     it.check_host_time()?;
     if it.clocks.is_empty() {
-        loop {
-            let now = START.elapsed().as_nanos() as i128;
-            let until = cut(it).map_or(d, |c| c.min(d));
-            if now >= until {
-                break;
-            }
-            sleep_host(it, until - now)?;
-        }
+        wait_host_until(
+            d,
+            || (START.elapsed().as_nanos() as i128, cut(it)),
+            |ns| sleep_host(it, ns),
+        )?;
     } else {
         it.clocks.iter_mut().for_each(|c| *c = (*c).max(d));
     }
     Ok(())
+}
+
+fn wait_host_until(
+    due: i128,
+    mut clock: impl FnMut() -> (i128, Option<i128>),
+    mut sleep: impl FnMut(i128) -> R<()>,
+) -> R<()> {
+    loop {
+        let (now, cut) = clock();
+        let until = cut.map_or(due, |c| c.min(due));
+        if now >= until {
+            return Ok(());
+        }
+        sleep(until - now)?;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn host_wait_rechecks_the_arrival_and_cutoff_after_early_wake() {
+    let elapsed = std::cell::Cell::new(0);
+    let mut requests = vec![];
+    wait_host_until(
+        10,
+        || (elapsed.get(), (elapsed.get() != 0).then_some(8)),
+        |ns| {
+            requests.push(ns);
+            elapsed.set(if elapsed.get() == 0 {
+                2
+            } else {
+                elapsed.get() + ns
+            });
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(requests, [10, 6]);
+    assert_eq!(elapsed.get(), 8);
 }
 
 /// Sleep at most the host allowance, even when the language timer has further to run.
@@ -388,7 +423,13 @@ pub(crate) fn sleep_host(it: &Interp, ns: i128) -> R<()> {
     let delay = it.host_deadline().map_or(requested, |d| {
         requested.min(d.saturating_duration_since(std::time::Instant::now()))
     });
-    yan_rt::signal::sleep(delay.as_nanos() as u64);
+    if yan_rt::signal::root_cancel_at().is_some() {
+        // Once the signal is observed its wake pipe stays readable. Subsequent waits are
+        // already bounded by the drain cutoff and must sleep instead of polling the pipe.
+        std::thread::sleep(delay);
+    } else {
+        yan_rt::signal::sleep(delay.as_nanos() as u64);
+    }
     it.check_host_time()
 }
 

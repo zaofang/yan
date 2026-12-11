@@ -121,6 +121,7 @@ impl Lower<'_, '_, '_> {
         written.extend(super::borrows::args_written(args));
         written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
         let mut view_args: Vec<usize> = Vec::new();
+        let mut lent: Vec<(String, Atom)> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -235,7 +236,7 @@ impl Lower<'_, '_, '_> {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
-                    let (a, t, src) = self.mut_view_arg(e, &p.ty, sp)?;
+                    let (a, t, src) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
@@ -258,10 +259,15 @@ impl Lower<'_, '_, '_> {
                 }
                 (_, true) => {
                     self.err("E405", sp, yan_diag::message("E405", &[("name", &p.name)]));
+                    let amp = Span {
+                        end_line: sp.line,
+                        end_col: sp.col + 1,
+                        ..sp
+                    };
                     self.cx.fix(
                         Applicability::Auto,
                         &yan_diag::message("E405.fix_remove", &[]),
-                        sp,
+                        amp,
                         "",
                     );
                 }
@@ -314,6 +320,7 @@ impl Lower<'_, '_, '_> {
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if conv == Conv::Sink {
                         self.implicit_copy(&a, &t, sp);
+                        self.sink_escape(e, &t, sp);
                     }
                     *out = Some(Arg::Value(conv, a, sp));
                 }
@@ -442,10 +449,45 @@ impl Lower<'_, '_, '_> {
         self.atom(&call, None)
     }
 
-    /// A lambda, or a builtin named as a value (`key=len`): its type comes from the parameter.
+    /// A closure passed to a `sink` parameter escapes (4.6): a lambda that captures a view, a
+    /// guard or a `var` binding is E406, and so is a value that holds a closure, directly or in a
+    /// container, record or sum, and borrows (#3333). A conditional value escapes as each of its
+    /// arms does, so an arm that is a parameter itself borrows nothing here, as `keep(f)` does.
+    fn sink_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
+        match &e.kind {
+            j::ExprKind::Lambda(..) => self.lambda_escape(e, false),
+            j::ExprKind::Cond { then, els, .. } => {
+                self.sink_escape(then, t, then.span);
+                self.sink_escape(els, t, els.span);
+            }
+            j::ExprKind::Fallback(x, fb) => {
+                self.sink_escape(x, t, x.span);
+                if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
+                    self.sink_escape(v, t, v.span);
+                }
+            }
+            _ => self.held_closure_escape(e, t, sp),
+        }
+    }
+
+    /// E406 when a value of type `t` that holds a closure borrows.
+    fn held_closure_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
+        if self.g.views.carries_fn(t)
+            && let Some(n) = self
+                .sources(e)
+                .and_then(|s| self.root_of(&s).or(s.into_iter().next()))
+        {
+            self.err("E406", sp, yan_diag::message("E406.borrows", &[("n", &n)]));
+        }
+    }
+
+    /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type
+    /// comes from the parameter.
     pub(super) fn fn_value(&self, e: &j::Expr) -> bool {
         match &e.kind {
             j::ExprKind::Lambda(..) => true,
+            // A lambda bound by `let` and not called yet takes its types where it is passed.
+            j::ExprKind::Name(n) if self.pending.contains_key(n) && !self.value_bound(n) => true,
             j::ExprKind::Name(n) => {
                 BUILTINS.contains(&n.as_str())
                     && !self.locals.contains_key(n)
@@ -490,6 +532,9 @@ impl Lower<'_, '_, '_> {
         }
         let xs = xs.expect("one positional argument");
         let (a, t) = self.atom(xs, None)?;
+        if t == Ty::Err {
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        }
         let Atom::Name(v, _) = a else {
             return unsupported(yan_diag::message("E017.literal_2", &[("n", n)]));
         };
@@ -499,7 +544,6 @@ impl Lower<'_, '_, '_> {
             paren: false,
         };
         let it = match t {
-            Ty::Err => return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None)),
             Ty::Coll("iter", _) => recv,
             _ => ex(j::ExprKind::Call(
                 Box::new(ex(j::ExprKind::Attr(Box::new(recv), "iter".into(), at))),

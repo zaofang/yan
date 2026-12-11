@@ -112,6 +112,7 @@ def run_python(
     cmd = [
         bwrap, "--unshare-all", "--unshare-user", "--disable-userns", "--cap-drop", "ALL",
         "--new-session", "--die-with-parent", "--dev", "/dev",
+        "--size", TMP_LIMIT, "--tmpfs", "/dev/shm",
         "--size", TMP_LIMIT, "--tmpfs", "/tmp", "--size", TMP_LIMIT, "--tmpfs", WORK,
     ]  # fmt: skip
     mounted = set()
@@ -130,6 +131,8 @@ def run_python(
             if path.is_dir():
                 mounted.add(path)
     cmd += ["--ro-bind", str(Path(cwd).resolve()), "/input", "--chdir", WORK]
+    # Only the size-limited tmpfs mounts stay writable: the sandbox root and /dev are unbounded.
+    cmd += ["--remount-ro", "/dev", "--remount-ro", "/"]
     env = ENV | (settings or {})
     with tempfile.TemporaryFile() as status:
         fd = status.fileno()

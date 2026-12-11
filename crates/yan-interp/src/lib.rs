@@ -88,6 +88,8 @@ mod std_parity;
 mod std_selftest;
 mod stdin;
 mod strview;
+mod sym;
+pub(crate) use sym::Sym;
 mod supervise;
 mod sync;
 mod time;
@@ -164,8 +166,8 @@ pub(crate) enum Value {
     BigInt(BigInt),
     /// A record or a sum variant.
     Data {
-        name: Name,
-        fields: Vec<(Name, Value)>,
+        name: Sym,
+        fields: Vec<(Sym, Value)>,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -1273,7 +1275,11 @@ fn json_of(v: &Value, left: &mut usize) -> R<serde_json::Value> {
         }
         Value::List(xs) | Value::Tuple(xs) => {
             take(left, xs.len(), std::mem::size_of::<J>())?;
-            J::Array(xs.iter().map(|x| json_of(x, left)).collect::<R<_>>()?)
+            let mut array = Vec::with_capacity(xs.len());
+            for x in xs {
+                array.push(json_of(x, left)?);
+            }
+            J::Array(array)
         }
         v => J::String(bounded_show(v, left)?),
     })
@@ -1294,7 +1300,7 @@ fn bounded_display(v: &Value, left: &mut usize, show: impl FnOnce(&Value) -> Str
 fn check_display(v: &Value, left: usize) -> R<()> {
     // Escaping can expand an input byte to six output bytes.
     let mut estimate = left / 6;
-    value_storage::value(v, &mut estimate, true)
+    value_storage::display(v, &mut estimate)
 }
 
 /// Call `fn f` of `m` with its capabilities bound; `false` when it returns a failure.
@@ -1445,10 +1451,13 @@ fn entry_in(
     // A failing `main` exits with the `code` of its error's `Exit` impl (8.1, R430).
     if let (Err(Value::Data { name, .. }), true) = (&r, f == "main")
         && let Some(&c) = methods.get(format!("{name}.code").as_str())
-        && let (Ok(Value::Int(n)), _) =
-            vm.call(c, vec![r.as_ref().err().cloned().unwrap_or(Value::Unit)])?
     {
-        *exit = i32::try_from(n).ok();
+        let before = vm.steps();
+        let code = vm.call(c, vec![r.as_ref().err().cloned().unwrap_or(Value::Unit)]);
+        *spent += vm.steps() - before;
+        if let (Ok(Value::Int(n)), _) = code? {
+            *exit = i32::try_from(n).ok();
+        }
     }
     Ok(r)
 }
@@ -1652,8 +1661,8 @@ pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Op
 
 pub(crate) fn data(name: &str, field: &str, v: Value) -> Value {
     Value::Data {
-        name: name.to_owned(),
-        fields: vec![(field.to_owned(), v)],
+        name: name.into(),
+        fields: vec![(field.into(), v)],
     }
 }
 
@@ -1739,6 +1748,28 @@ mod selftest {
         );
     }
 
+    #[test]
+    fn query_array_reserves_only_the_charged_slots() {
+        let list = Value::List(vec![Value::Unit; 1025]);
+        let mut heap = 1025 * std::mem::size_of::<serde_json::Value>();
+        let serde_json::Value::Array(xs) = json_of(&list, &mut heap).unwrap() else {
+            panic!("expected array");
+        };
+        assert_eq!(heap, 0);
+        assert_eq!((xs.len(), xs.capacity()), (1025, 1025));
+    }
+
+    #[test]
+    fn display_accounts_for_redacted_values_without_inspecting_the_payload() {
+        let secret = Value::Secret(Rc::new(Value::Str("x".repeat(2048).into())));
+        let mut left = 512;
+        assert_eq!(bounded_show(&secret, &mut left).unwrap(), "Secret(***)");
+        assert!(matches!(
+            value_storage::value(&secret, &mut 512, true),
+            Err(Stop::Limit("heap"))
+        ));
+    }
+
     fn run_src(body: &str) -> (i32, String) {
         let src = format!("module t\n{body}");
         let (m, d) = yan_core::parse("t.yir", &src);
@@ -1755,6 +1786,14 @@ mod selftest {
             Err(Stop::Limit(w)) => panic!("limit: {w}"),
         };
         (status, String::from_utf8(out).unwrap())
+    }
+
+    /// A `let` whose whole pattern is a unit variant's name binds a local, as the checker and
+    /// native code read it (#3239); the variant is the name's meaning again after the block.
+    #[test]
+    fn a_let_named_like_a_unit_variant_binds_a_local() {
+        let src = "\nsum S { A, B }\n\nfn tag(let s: S) -> i64 {\n    match s {\n        A => { ret 1 }\n        B => { ret 2 }\n    }\n}\n\nfn main() -> Unit {\n    let s: S = B\n    let before: i64 = tag(let A)\n    assert eq_i64(let before, let 1)\n    if true {\n        let A: S = s\n        let x: i64 = tag(let A)\n        assert eq_i64(let x, let 2)\n    }\n    let after: i64 = tag(let A)\n    assert eq_i64(let after, let 1)\n    ret ()\n}\n";
+        assert_eq!(run_src(src), (0, String::new()));
     }
 
     /// `f32` is binary32 (#2892 item 2): a literal at a typed `let` rounds once from its decimal
@@ -2110,6 +2149,22 @@ end
         };
         assert_eq!(p.fields[0], ("clause".to_owned(), Operand::Int(0)));
         assert!(run_src("ensures ge_i64(let out, let 0)").is_ok());
+    }
+
+    /// The postcondition's `out` is not the parameter named `out`: the sender is still dropped
+    /// after the check, so its channel closes.
+    #[test]
+    fn ensures_out_leaves_a_parameter_named_out_to_its_cleanup() {
+        let (s, out) = run_src(
+            "fn close(sink out: Sender[i64]) -> Unit ensures true {\n drop out\n ret ()\n}\n\
+             fn main(cap io: Io) -> Unit {\n\
+             let c: Tuple(Sender[i64], Receiver[i64]) = std.chan.Channel[i64](let 1)\n\
+             var tx: Sender[i64] = c._0\n var rx: Receiver[i64] = c._1\n close(sink tx)\n\
+             let r: Result[TryRecv[i64], Cancelled] = try std.chan.receiver.try_recv[i64](inout rx)\n\
+             let s: Str = std.fmt.show[Result[TryRecv[i64], Cancelled]](let r)\n\
+             std.io.print(cap io, let s)\n drop rx\n ret ()\n}\n",
+        );
+        assert_eq!((s, out.as_str()), (0, "Ok(value=Closed())\n"));
     }
 
     #[test]

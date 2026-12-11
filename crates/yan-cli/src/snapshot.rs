@@ -206,6 +206,7 @@ pub fn failure(outcomes: &[Outcome], id: &str) -> Option<String> {
 /// made or removed, its `.new` file removed, and the change logged to the oplog so `yan undo`
 /// reverts it (18.3 rule 7). Returns the files written.
 pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, String> {
+    let _guard = crate::patch::oplog_guard(root)?;
     let mut files = Vec::new();
     for o in outcomes.iter_mut().filter(|o| o.differs()) {
         let p = root.join(&o.path);

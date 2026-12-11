@@ -78,7 +78,7 @@ fn error(addr: &str, reason: &str, message: &str) -> Value {
     }
 }
 
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     format!("{}: {}", text(&fields[0].1), text(&fields[2].1))
 }
 

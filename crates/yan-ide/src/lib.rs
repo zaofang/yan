@@ -4,6 +4,7 @@
 mod assist;
 mod context;
 pub mod docs;
+pub mod examples;
 mod hole;
 mod hover;
 mod stub;
@@ -53,8 +54,23 @@ pub fn hole_context(
 /// Every diagnostic of the module, or a tool failure (an unsupported construct, no front end).
 /// Each fix is kept only once it is verified (R292). A verification budget failure is a tool error.
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
-    let mut diags = yan_db::diagnostics(db, file).clone()?;
-    verify_fixes(db, file, &mut diags)?;
+    diagnostics_where(db, file, |_| true)
+}
+
+/// `diagnostics`, keeping only those `keep` holds before any fix is verified. A fix still counts
+/// every diagnostic of the file when it is re-checked.
+pub(crate) fn diagnostics_where(
+    db: &dyn Db,
+    file: SourceFile,
+    keep: impl Fn(&Diagnostic) -> bool,
+) -> Result<Vec<Diagnostic>, String> {
+    let all = yan_db::diagnostics(db, file).clone()?;
+    let mut allowed = HashMap::new();
+    for d in &all {
+        *allowed.entry(d.code.clone()).or_insert(0usize) += 1;
+    }
+    let mut diags: Vec<Diagnostic> = all.into_iter().filter(|d| keep(d)).collect();
+    verify_fixes(db, file, &mut diags, &allowed)?;
     yan_diag::habit::annotate(file.text(db), &mut diags);
     unique_quotes(db, file, &mut diags);
     Ok(diags)
@@ -93,16 +109,18 @@ fn unique_quotes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) {
 
 /// Applies each fix to a copy of the file and re-checks it. A fix that removes its diagnostic
 /// and adds none is marked `verified: true`; any other fix is dropped (R292).
-fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) -> Result<(), String> {
+/// `allowed` counts each code among all the file's diagnostics.
+fn verify_fixes(
+    db: &dyn Db,
+    file: SourceFile,
+    diags: &mut [Diagnostic],
+    allowed: &HashMap<String, usize>,
+) -> Result<(), String> {
     const MAX_CANDIDATES: usize = 64;
     const MAX_SOURCE_BYTES: usize = 32 * 1024 * 1024;
     let settings = yan_db::Settings::get(db);
     let (strict, release) = (settings.strict(db), settings.release(db));
     let src = file.text(db);
-    let mut allowed = HashMap::new();
-    for d in diags.iter() {
-        *allowed.entry(d.code.clone()).or_insert(0usize) += 1;
-    }
     let mut scratch = None;
     let mut remaining = MAX_SOURCE_BYTES;
     let mut candidates = MAX_CANDIDATES;
@@ -126,7 +144,14 @@ fn verify_fixes(db: &dyn Db, file: SourceFile, diags: &mut [Diagnostic]) -> Resu
             let Some(text) = apply_edits(src, &fix["edits"]) else {
                 continue;
             };
-            let scratch = scratch.get_or_insert_with(|| Database::new(strict, release));
+            // The re-check reads only what the session may: beneath its served root.
+            let scratch = scratch.get_or_insert_with(|| {
+                let fresh = Database::new(strict, release);
+                match settings.served_root(db) {
+                    Some(root) => fresh.confined(root),
+                    None => fresh,
+                }
+            });
             let f = scratch.file(file.path(db), &text);
             let Ok(after) = yan_db::diagnostics(scratch, f) else {
                 continue;
@@ -845,6 +870,32 @@ mod tests {
         assert_eq!(fixes, [vec![("count".into(), true.into())], vec![]]);
     }
 
+    /// The re-check of a fix reads what the session reads: a `yan.toml` above the served root
+    /// turns W861 on only outside it, so it does not make the fix look like it adds a warning.
+    #[test]
+    fn fixes_are_verified_beneath_the_served_root() {
+        let dir = std::env::temp_dir().join(format!("yan-ide-served-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("served");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            dir.join("yan.toml"),
+            "[lint]\nmissing-sub-item-docs = true\n",
+        )
+        .unwrap();
+        let src = "def f(name: str, count: int) -> int:\n    _ = name\n    return cont + 1\n\n\
+                   pub def h(x: int) -> int:\n    \"\"\"Does h.\"\"\"\n    return x\n";
+        let mut db = Database::new(false, false).confined(&root);
+        let file = db.file(&root.join("m.yag"), src);
+        let fixes: Vec<_> = diagnostics(&db, file)
+            .unwrap()
+            .iter()
+            .flat_map(|d| d.fixes.iter().map(|f| f["verified"].clone()))
+            .collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(fixes, [serde_json::Value::Bool(true)]);
+    }
+
     #[test]
     fn header_keeps_doc_and_contracts() {
         let f = "@inline\ndef f(x: int) -> int:\n    \"\"\"Doc\n    more.\"\"\"\n    pre x > 0\n    ex f(1) == 2\n    return x + 1\n";
@@ -1100,11 +1151,11 @@ mod fix_budget_tests {
         diagnostic.fixes = vec![template.clone(); 70];
         diagnostic.fixes.extend(vec![malformed.clone(); 64]);
         let mut below_limit = [diagnostic.clone()];
-        verify_fixes(&db, file, &mut below_limit).unwrap();
+        verify_fixes(&db, file, &mut below_limit, &HashMap::new()).unwrap();
         assert_eq!(below_limit[0].fixes, vec![template; 70]);
         diagnostic.fixes.push(malformed);
         assert_eq!(
-            verify_fixes(&db, file, &mut [diagnostic]).unwrap_err(),
+            verify_fixes(&db, file, &mut [diagnostic], &HashMap::new()).unwrap_err(),
             "automatic fix verification exceeded its work budget"
         );
     }

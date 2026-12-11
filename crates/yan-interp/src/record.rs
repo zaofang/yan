@@ -165,17 +165,33 @@ impl Recs {
             per_rec,
             heap.min(limit.saturating_sub(self.retained)),
         )?;
-        let mut working = heap.saturating_sub(entries);
+        let working = heap.saturating_sub(entries);
+        // Conversion keeps a Dyn tree live while encoding. Allow for the Val wrappers,
+        // wire tags, buffer growth, and the later copy into Rc. Scalar outcomes and the
+        // fixed schema also need scratch space when the value has no retained children.
+        const CODEC_SCRATCH: usize = 4096;
+        let available = working
+            .checked_sub(CODEC_SCRATCH)
+            .ok_or(crate::Stop::Limit("heap"))?;
         if !(r.is_ok() && tracewire::is_handler_op(id)) {
+            let mut budget = available / 8;
             let v = match r {
                 Ok(v) | Err(v) => v,
             };
-            value_storage::value(v, &mut working, true)?;
+            value_storage::value(v, &mut budget, true)?;
         }
         let result = match r {
             Ok(_) if tracewire::is_handler_op(id) => tracewire::handler_outcome(capability),
             _ => tracewire::outcome(capability, r),
         };
+        crate::allocation(
+            1,
+            result
+                .capacity()
+                .saturating_add(result.len())
+                .saturating_add(2 * std::mem::size_of::<usize>()),
+            working,
+        )?;
         self.reserve(
             1,
             entries.saturating_add(result.len() + 2 * std::mem::size_of::<usize>()),
@@ -540,4 +556,29 @@ fn recorder_fanout_is_reserved_before_any_entry_is_added() {
     assert!(matches!(result, Err(crate::Stop::Limit("heap"))));
     assert!(recs.run.as_ref().unwrap().entries.is_empty());
     assert!(recs.made.iter().all(|r| r.entries.is_empty()));
+}
+
+#[cfg(test)]
+#[test]
+fn recorder_rejects_a_result_whose_encoding_buffers_cannot_overlap() {
+    let value = Ok(Value::Bytes(vec![0; 16 * 1024].into()));
+    let mut recs = Recs::new(true);
+    let record = |recs: &mut Recs, bytes| {
+        recs.log(
+            STD_RAND_BELOW,
+            ("Seeded", None),
+            &[],
+            0,
+            &value,
+            bytes,
+            usize::MAX,
+        )
+    };
+    assert!(matches!(
+        record(&mut recs, 24 * 1024),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(recs.run.as_ref().unwrap().entries.is_empty());
+    record(&mut recs, 256 * 1024).unwrap();
+    assert_eq!(recs.run.as_ref().unwrap().entries.len(), 1);
 }

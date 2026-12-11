@@ -357,15 +357,17 @@ impl<'a, 'm> Fn<'a, 'm> {
                     set(self, vec![r]);
                     return Ok(());
                 }
-                if matches!(&e, Shape::Scalar(t) if *t == I64) {
+                if let Shape::Scalar(Ty::Int(t)) = e
+                    && t.bits <= 64
+                {
                     let acc = self.int_sum_start();
                     self.each(rem, |me, i| {
                         let x = item(me, i)?;
-                        me.int_sum_add(acc, x[0].clone());
+                        me.int_sum_add(acc, x[0].clone(), t);
                         Ok(())
                     })?;
                     advance(self);
-                    let total = self.int_sum_total(acc);
+                    let total = self.int_sum_total(acc, t);
                     set(self, vec![total]);
                     return Ok(());
                 }
@@ -443,16 +445,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     // The first of equal extremes wins, as Python's: replace only when `x` is
                     // strictly better, by the order `Ord` gives the keys (7.7 for floats).
                     let held = Self::ops(best_key.as_ref().unwrap_or(&best));
-                    let o = if ks == Shape::Scalar(I64) {
-                        me.cmp_ints(k[0].clone(), held[0].clone())
+                    // Integer keys compare directly (#3178 item 1).
+                    let (a, b) = if ks == Shape::Scalar(I64) {
+                        (k[0].clone(), held[0].clone())
                     } else {
-                        me.cmp_value(&ks, &k, &held)?
+                        (me.cmp_value(&ks, &k, &held)?, Operand::Int(0))
                     };
-                    let keep = if max {
-                        me.scalar_op(ScalarOp::Le, I64, vec![o, Operand::Int(0)])
-                    } else {
-                        me.scalar_op(ScalarOp::Ge, I64, vec![o, Operand::Int(0)])
-                    };
+                    let op = if max { ScalarOp::Le } else { ScalarOp::Ge };
+                    let keep = me.scalar_op(op, I64, vec![a, b]);
                     let (skip, take) = me.branch(keep);
                     me.cur = take;
                     me.glue(&e, &Self::ops(&best));
@@ -746,22 +746,24 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ks,
             )
         };
-        let o = if ks == Shape::Scalar(I64) {
-            self.cmp_ints(kb[0].clone(), ka[0].clone())
+        // `a` stays unless `b` is strictly better. Integer keys compare directly (#3178 item 1);
+        // others through the -1, 0 or 1 that `cmp_value` orders `b` against `a` by.
+        let (x, y) = if ks == Shape::Scalar(I64) {
+            (kb[0].clone(), ka[0].clone())
         } else {
-            self.cmp_value(&ks, &kb, &ka)?
+            (self.cmp_value(&ks, &kb, &ka)?, Operand::Int(0))
         };
         // The keys the closure returned are the call's own.
         if keyed {
             self.glue(&ks, &ka);
             self.glue(&ks, &kb);
         }
-        // `o` orders `b` against `a`: `a` stays unless `b` is strictly better.
-        let keep_a = if id == id::STD_PRELUDE_MIN {
-            self.scalar_op(ScalarOp::Ge, I64, vec![o, Operand::Int(0)])
+        let keep = if id == id::STD_PRELUDE_MIN {
+            ScalarOp::Ge
         } else {
-            self.scalar_op(ScalarOp::Le, I64, vec![o, Operand::Int(0)])
+            ScalarOp::Le
         };
+        let keep_a = self.scalar_op(keep, I64, vec![x, y]);
         let (a_wins, b_wins) = self.branch(keep_a);
         let join = self.block_new();
         let locals = dst.locals.clone();
