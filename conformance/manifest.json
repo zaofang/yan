@@ -6684,6 +6684,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e414_parameter_view_stored_through_inout.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 7,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e414_slice_of_local_returned.yag",
    "kind": "fail",
    "milestone": "M1",
