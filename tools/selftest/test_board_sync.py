@@ -76,14 +76,15 @@ def test_out_of_range_priority_falls_back_to_default() -> None:
 class FakeGitHub:
     """Answers setup's queries for a board whose Status lacks Blocked."""
 
-    def __init__(self, option_ids: bool) -> None:
+    def __init__(self, option_ids: bool, link_refused: bool = False) -> None:
         self.option_ids = option_ids
+        self.link_refused = link_refused
         self.updates: list[Any] = []
 
     def graphql(self, query: str, **variables: Any) -> Any:
         if "projectsV2(" in query:
             page = {"pageInfo": {"hasNextPage": False}, "nodes": [{"number": 7, "title": "B"}]}
-            return {"organization": {"projectsV2": page}}
+            return {"repositoryOwner": {"projectsV2": page}}
         if "projectV2(number" in query:
             have = [
                 {"id": f"S{i}", "name": n, "color": "BLUE", "description": ""}
@@ -101,9 +102,11 @@ class FakeGitHub:
                 {"id": "F5", "name": "Target date", "dataType": "DATE"},
             ]
             project = {"id": "P", "url": "u", "fields": {"nodes": fields}}
-            return {"organization": {"projectV2": project}}
+            return {"repositoryOwner": {"projectV2": project}}
         if "repository(owner" in query:
             return {"repository": {"id": "R"}}
+        if "linkProjectV2ToRepository" in query and self.link_refused:
+            raise SystemExit("GraphQL error: link refused")
         if "__type" in query:
             names = ["name", "color", "description"] + (["id"] if self.option_ids else [])
             return {"__type": {"inputFields": [{"name": n} for n in names]}}
@@ -129,3 +132,23 @@ def test_setup_refuses_to_rebuild_options_without_ids() -> None:
     else:
         raise AssertionError("setup rebuilt options it could not keep")
     assert gh.updates == []
+
+
+def test_setup_goes_on_when_github_refuses_the_repo_link() -> None:
+    gh = FakeGitHub(option_ids=True, link_refused=True)
+    assert bs.setup(gh, "o", "B", "o/r") == 0  # type: ignore[arg-type]
+    [update] = gh.updates
+    assert update["o"][-1]["name"] == "Blocked"
+
+
+def test_unknown_owner_is_named() -> None:
+    class NoOwner:
+        def graphql(self, query: str, **variables: Any) -> Any:
+            return {"repositoryOwner": None}
+
+    try:
+        bs.project_number(NoOwner(), "nobody", "B")  # type: ignore[arg-type]
+    except SystemExit as err:
+        assert "nobody" in str(err)
+    else:
+        raise AssertionError("missing owner was not reported")

@@ -3,8 +3,8 @@
 Labels are the source of truth because every agent session can edit them; the board is a
 view of them. Rules: docs/queue.md.
 
-  board_sync.py setup --owner ORG --title TITLE --repo OWNER/NAME   (once, by an org admin)
-  board_sync.py sync --owner ORG --title TITLE --repo OWNER/NAME [--issue N]
+  board_sync.py setup --owner LOGIN --title TITLE --repo OWNER/NAME   (once, by the board's owner)
+  board_sync.py sync --owner LOGIN --title TITLE --repo OWNER/NAME [--issue N]
 
 Needs GH_TOKEN with project write access (classic: `project` and `repo` scopes).
 """
@@ -187,13 +187,13 @@ class GitHub:
 
 PROJECT_Q = """
 query($owner: String!, $number: Int!) {
-  organization(login: $owner) { projectV2(number: $number) {
+  repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) {
     id url
     fields(first: 50) { nodes {
       ... on ProjectV2SingleSelectField { id name options { id name color description } }
       ... on ProjectV2Field { id name dataType }
     } }
-  } }
+  } } }
 }"""
 
 ITEMS_Q = """
@@ -244,13 +244,16 @@ mutation($project: ID!, $item: ID!, $field: ID!) {
 def project_number(gh: GitHub, owner: str, title: str) -> int | None:
     after: str | None = None
     while True:
-        page = gh.graphql(
-            """query($owner: String!, $after: String) { organization(login: $owner) {
-                 projectsV2(first: 100, after: $after) {
-                   pageInfo { hasNextPage endCursor } nodes { number title } } } }""",
+        owner_node = gh.graphql(
+            """query($owner: String!, $after: String) { repositoryOwner(login: $owner) {
+                 ... on ProjectV2Owner { projectsV2(first: 100, after: $after) {
+                   pageInfo { hasNextPage endCursor } nodes { number title } } } } }""",
             owner=owner,
             after=after,
-        )["organization"]["projectsV2"]
+        )["repositoryOwner"]
+        if owner_node is None:
+            raise SystemExit(f"no user or organization {owner!r}")
+        page = owner_node["projectsV2"]
         found = [p["number"] for p in page["nodes"] if p["title"] == title]
         if found:
             return int(found[0])
@@ -265,7 +268,7 @@ class Board:
         number = project_number(gh, owner, title)
         if number is None:
             raise SystemExit(f"no project {title!r} in {owner}; run setup")
-        project = gh.graphql(PROJECT_Q, owner=owner, number=number)["organization"]["projectV2"]
+        project = gh.graphql(PROJECT_Q, owner=owner, number=number)["repositoryOwner"]["projectV2"]
         self.id: str = project["id"]
         self.url: str = project["url"]
         self.fields: dict[str, tuple[str, dict[str, str]]] = {}
@@ -379,20 +382,24 @@ def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
     if number is None:
         # The boards already exist; never create a second one under a mistyped title.
         raise SystemExit(f"no project {title!r} in {owner}; pass the existing board's exact title")
-    project = gh.graphql(PROJECT_Q, owner=owner, number=number)["organization"]["projectV2"]
+    project = gh.graphql(PROJECT_Q, owner=owner, number=number)["repositoryOwner"]["projectV2"]
     name, repo_name = repo.split("/")
     repo_id = gh.graphql(
         "query($o: String!, $n: String!) { repository(owner: $o, name: $n) { id } }",
         o=name,
         n=repo_name,
     )["repository"]["id"]
-    gh.graphql(
-        """mutation($p: ID!, $r: ID!) {
-             linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) {
-               repository { id } } }""",
-        p=project["id"],
-        r=repo_id,
-    )
+    try:
+        gh.graphql(
+            """mutation($p: ID!, $r: ID!) {
+                 linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) {
+                   repository { id } } }""",
+            p=project["id"],
+            r=repo_id,
+        )
+    except SystemExit as err:
+        # GitHub may refuse the link (a user's board, an org's repo); sync does not need it.
+        print(f"board not linked to {repo}: {err}")
     existing = {f["name"]: f for f in project["fields"]["nodes"] if f}
     for field in DATE_FIELDS:
         if field in existing and existing[field].get("dataType") != "DATE":
