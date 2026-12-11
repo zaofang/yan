@@ -320,6 +320,7 @@ impl Lower<'_, '_, '_> {
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if conv == Conv::Sink {
                         self.implicit_copy(&a, &t, sp);
+                        self.sink_escape(e, &t, sp);
                     }
                     *out = Some(Arg::Value(conv, a, sp));
                 }
@@ -446,6 +447,38 @@ impl Lower<'_, '_, '_> {
             .origins
             .push((at, yan_surface::Inserted::Conversion));
         self.atom(&call, None)
+    }
+
+    /// A closure passed to a `sink` parameter escapes (4.6): a lambda that captures a view, a
+    /// guard or a `var` binding is E406, and so is a value that holds a closure, directly or in a
+    /// container, record or sum, and borrows (#3333). A conditional value escapes as each of its
+    /// arms does, so an arm that is a parameter itself borrows nothing here, as `keep(f)` does.
+    fn sink_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
+        match &e.kind {
+            j::ExprKind::Lambda(..) => self.lambda_escape(e, false),
+            j::ExprKind::Cond { then, els, .. } => {
+                self.sink_escape(then, t, then.span);
+                self.sink_escape(els, t, els.span);
+            }
+            j::ExprKind::Fallback(x, fb) => {
+                self.sink_escape(x, t, x.span);
+                if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
+                    self.sink_escape(v, t, v.span);
+                }
+            }
+            _ => self.held_closure_escape(e, t, sp),
+        }
+    }
+
+    /// E406 when a value of type `t` that holds a closure borrows.
+    fn held_closure_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
+        if self.g.views.carries_fn(t)
+            && let Some(n) = self
+                .sources(e)
+                .and_then(|s| self.root_of(&s).or(s.into_iter().next()))
+        {
+            self.err("E406", sp, yan_diag::message("E406.borrows", &[("n", &n)]));
+        }
     }
 
     /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type

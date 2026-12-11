@@ -535,9 +535,12 @@ impl Lower<'_, '_, '_> {
                 return Ok((Rhs::Proj(p), e(), None));
             }
             // `s.chars().sort()`: a list method on an `iter`, as Python's `list(s)` would allow
-            // (#3201).
+            // (#3201). Only a `std.list` operation that takes the list as its receiver is one;
+            // `new` takes none (#3408).
             if matches!(t, Ty::Coll("iter", _))
-                && crate::stdlib::decl(&format!("std.list.{m}")).is_some()
+                && crate::stdlib::decl(&format!("std.list.{m}")).is_some_and(|d| {
+                    matches!(d.def.params.first(), Some(j::Param::Value { name, .. }) if name == "self")
+                })
             {
                 self.err(
                     "E203",

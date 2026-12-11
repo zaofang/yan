@@ -33,6 +33,9 @@ pub(crate) struct Class {
 pub(crate) struct Std {
     /// By path, `std.<module>.<name>`; capability operations by `std.<module>.<op>`.
     fns: HashMap<String, Decl>,
+    /// The paths in `fns` outside the prelude, by their last segment: the std methods a call
+    /// of that name can reach.
+    methods: HashMap<String, Vec<String>>,
     /// By bare name; std class names do not repeat across modules.
     classes: HashMap<String, Class>,
     pub(crate) caps: HashSet<String>,
@@ -149,6 +152,15 @@ pub(crate) static STD: LazyLock<Std> = LazyLock::new(|| {
                 }
                 _ => {}
             }
+        }
+    }
+    for (path, d) in &out.fns {
+        if d.module != "prelude" {
+            let name = path.rsplit('.').next().unwrap_or(path);
+            out.methods
+                .entry(name.to_string())
+                .or_default()
+                .push(path.clone());
         }
     }
     out
@@ -993,16 +1005,20 @@ fn bodies(m: &j::Module) -> Vec<Body> {
         }
     }
     let mut out = Vec::new();
-    while let Some(n) = names.iter().find(|n| !seen.contains(*n)).cloned() {
-        seen.insert(n.clone());
+    let mut todo: Vec<String> = names.into_iter().collect();
+    while let Some(n) = todo.pop() {
+        if !seen.insert(n.clone()) {
+            continue;
+        }
         let prelude = decl(&format!("std.prelude.{n}"))
             .filter(|_| !own.contains(n.as_str()))
             .map(|d| (n.clone(), d));
         let methods = STD
-            .fns
-            .iter()
-            .filter(|(p, d)| d.module != "prelude" && p.rsplit('.').next() == Some(n.as_str()))
-            .map(|(p, d)| (p.clone(), d));
+            .methods
+            .get(&n)
+            .into_iter()
+            .flatten()
+            .map(|p| (p.clone(), &STD.fns[p]));
         for (key, d) in prelude.into_iter().chain(methods) {
             if d.cap {
                 continue;
@@ -1020,7 +1036,9 @@ fn bodies(m: &j::Module) -> Vec<Body> {
                 continue;
             }
             let Some(b) = &d.def.body else { continue };
-            crate::calls::body_callees(b, &mut names);
+            let mut called = HashSet::new();
+            crate::calls::body_callees(b, &mut called);
+            todo.extend(called.into_iter().filter(|c| !seen.contains(c)));
             let mut def = d.def.clone();
             def.name = key;
             out.push(Body {
