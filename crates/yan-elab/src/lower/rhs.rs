@@ -608,7 +608,24 @@ impl Lower<'_, '_, '_> {
                     )),
                     Ty::Float,
                 ),
-                ("+", _) => self.rhs(x, want)?,
+                ("+", _) => {
+                    let (r, t) = self.rhs(x, want)?;
+                    if matches!(t, Ty::Int | Ty::Fixed(_) | Ty::Float | Ty::BigInt | Ty::Err)
+                        || matches!(t, Ty::Coll("Duration", _))
+                    {
+                        (r, t)
+                    } else {
+                        let shown = self.ty_text(&t).to_string();
+                        let m = if matches!(t, Ty::Option(_)) {
+                            yan_diag::message("E201.which_may_none", &[("op", "+"), ("t", &shown)])
+                        } else {
+                            yan_diag::message("E201.unary_plus", &[("t", &shown)])
+                        };
+                        self.err("E201", x.span, m);
+                        self.str_index_int_note(&t, &Ty::Int);
+                        (r, Ty::Err)
+                    }
+                }
                 ("-", _) => {
                     let (a, t) = self.atom(x, want)?;
                     let c = match t {

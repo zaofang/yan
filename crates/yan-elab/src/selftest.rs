@@ -2679,13 +2679,37 @@ def r(s: str) -> int:
 
 def t(s: str) -> int:
     return ~s.find(\":\")
+
+def u(s: str) -> int:
+    return +s.find(\":\")
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 9, "{d:?}");
+    assert_eq!(d.len(), 10, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
     }
+}
+
+#[test]
+fn unary_plus_takes_a_number() {
+    let src = "\
+def f(x: int) -> int:
+    return +x
+
+def g(s: str) -> str:
+    return +s
+
+def h(y: float) -> float:
+    return +y
+";
+    let d = lower(src).1;
+    let e: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E201", 5)], "{d:?}");
 }
 
 #[test]
@@ -2783,6 +2807,37 @@ def m(p: int | None, c: bool) -> int:
                 break
             return 1
     return p
+
+def n(p: int | None, q: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            _ = q else 0
+            return 0
+    return p
+
+def o(p: int | None, q: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            _ = q else 0
+    return p
+
+def r(p: int | None, q: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            if c:
+                p = None
+                _ = q else 0
+                break
+            return 1
+    return p
 ";
     let d = lower(src).1;
     let e: Vec<_> = d
@@ -2790,7 +2845,17 @@ def m(p: int | None, c: bool) -> int:
         .filter(|d| d.code.starts_with('E'))
         .map(|d| (d.code.as_str(), d.span.line))
         .collect();
-    assert_eq!(e, [("E201", 18), ("E201", 42), ("E201", 53)], "{d:?}");
+    assert_eq!(
+        e,
+        [
+            ("E201", 18),
+            ("E201", 42),
+            ("E201", 53),
+            ("E201", 72),
+            ("E201", 84)
+        ],
+        "{d:?}"
+    );
 }
 
 #[test]

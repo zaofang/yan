@@ -575,7 +575,14 @@ pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
 /// The names `stmts` assign or pass `inout`. A `let` of a name binds a new one to the end of its
 /// block, so a write after it there is not to the outer name.
 pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    written_in(stmts, &HashSet::new(), None, out, &mut HashMap::new());
+    written_in(
+        stmts,
+        &HashSet::new(),
+        None,
+        out,
+        &mut HashMap::new(),
+        &HashMap::new(),
+    );
 }
 
 /// `written`, but only the writes on a path that can reach the end of `stmts`: a block every path
@@ -587,22 +594,29 @@ pub(crate) fn written_reaching(stmts: &[y::Stmt], out: &mut HashSet<String>) {
         Some(&HashSet::new()),
         out,
         &mut HashMap::new(),
+        &HashMap::new(),
     );
 }
+
+/// What a jump to a join point does on the walk: whether the join point's body can leave, its
+/// writes on a path that does, and its `break`s and `continue`s by loop label.
+type JpFlow = (bool, HashSet<String>, HashMap<String, HashSet<String>>);
 
 /// Adds the writes of `stmts` to `out` and returns whether control can leave `stmts` other than by
 /// an exit. With `loops`, the labels of the loops entered inside the walk, a block that cannot
 /// leave adds nothing to `out`; a `break` or `continue` to one of those loops instead adds the
 /// writes on its path to `jumps` under the loop's label, and they reach the end of that loop.
-/// Without `loops`, every write counts.
+/// Without `loops`, every write counts. A jump runs the body of its join point (`jps`) in its place.
 fn written_in(
     stmts: &[y::Stmt],
     outer: &HashSet<String>,
     loops: Option<&HashSet<String>>,
     out: &mut HashSet<String>,
     jumps: &mut HashMap<String, HashSet<String>>,
+    outer_jps: &HashMap<String, JpFlow>,
 ) -> bool {
     let mut shadow = outer.clone();
+    let mut jps = outer_jps.clone();
     let mut here = HashSet::new();
     let mut leaves = true;
     for s in stmts {
@@ -635,7 +649,7 @@ fn written_in(
         }
         let Some(loops) = loops else {
             for b in blocks(s) {
-                written_in(&b.stmts, &shadow, None, &mut here, jumps);
+                written_in(&b.stmts, &shadow, None, &mut here, jumps, &jps);
             }
             continue;
         };
@@ -650,6 +664,29 @@ fn written_in(
                 }
                 leaves = false;
                 break;
+            }
+            StmtKind::Jp { name, body, .. } => {
+                let mut w = HashSet::new();
+                let mut nj = HashMap::new();
+                let falls = written_in(&body.stmts, &shadow, Some(loops), &mut w, &mut nj, &jps);
+                jps.insert(name.clone(), (falls, w, nj));
+                continue;
+            }
+            StmtKind::Jump { name, .. } => {
+                let Some((falls, w, nj)) = jps.get(name) else {
+                    continue;
+                };
+                for (l, ws) in nj {
+                    let to = jumps.entry(l.clone()).or_default();
+                    to.extend(ws.iter().cloned());
+                    to.extend(here.iter().cloned());
+                }
+                here.extend(w.iter().cloned());
+                if !falls {
+                    leaves = false;
+                    break;
+                }
+                continue;
             }
             _ => {}
         }
@@ -672,7 +709,14 @@ fn written_in(
         );
         let mut nested = HashMap::new();
         for b in blocks(s) {
-            through |= written_in(&b.stmts, &shadow, Some(&inner), &mut here, &mut nested);
+            through |= written_in(
+                &b.stmts,
+                &shadow,
+                Some(&inner),
+                &mut here,
+                &mut nested,
+                &jps,
+            );
         }
         for (l, ws) in nested {
             if label == Some(&l) {

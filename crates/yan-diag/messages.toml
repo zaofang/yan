@@ -482,6 +482,7 @@
 "E201.live_takes_capability" = "`live:` takes capability handles such as `[metrics]`, not text"
 "E201.message" = "`in` on a `{t}`"
 "E201.message_2" = "`~` on a `{t}`"
+"E201.unary_plus" = "`+` on a `{t}`"
 "E201.monitor_watches_remote" = "`monitor` watches a `Remote` actor handle"
 "E201.negate" = "cannot negate a `{t}`"
 "E201.never_none" = "a `{t}` is never `None`"
