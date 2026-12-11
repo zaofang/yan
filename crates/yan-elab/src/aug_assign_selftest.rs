@@ -76,3 +76,13 @@ fn a_default_insert_into_a_projected_dict_is_unsupported() {
     assert_eq!(errors(call), ["E017"]);
     assert_eq!(errors(lit), ["E017"]);
 }
+
+#[test]
+fn an_earlier_index_is_read_before_a_later_index_call() {
+    // Python reads `m[i + 0]` and `m[i]` before `bump` changes `i`.
+    let src = "def bump(var i: int) -> int:\n    i = 1\n    return 0\n\n\
+               pub def main() uses io:\n    i = 0\n    m = [[10], [20]]\n    \
+               m[i + 0][bump(&i)] += 1\n    i = 0\n    m[i][bump(&i)] += 1\n    \
+               io.print(f\"{m} {i}\")\n";
+    assert_eq!(run(src), "[[12], [20]] 1\n");
+}
