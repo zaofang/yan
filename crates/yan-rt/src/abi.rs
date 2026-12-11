@@ -1446,6 +1446,9 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
                 } => {
                     let m = crate::map::Map::new(&schema, kw, vw);
                     for (k, v) in entries {
+                        if k.len() != kw || v.len() != vw {
+                            panic_with("value", "decoded map entry has incompatible slot widths");
+                        }
                         // SAFETY: `k` is `kw` slots of a key not yet in `m`, `v` `vw` slots.
                         unsafe {
                             let at = crate::map::yan_rt_map_push(m, flat(k).as_ptr());
@@ -1463,6 +1466,22 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
         // SAFETY: the caller's contract.
         unsafe { out.add(i).write(w) };
     }
+}
+
+/// Read a compiler-allocated codec buffer after checking its actual slot capacity.
+///
+/// # Safety
+/// `ptr` is a live block from [`yan_rt_alloc`] holding initialized words for the returned borrow.
+pub(crate) unsafe fn codec_input<'a>(ptr: *const u64, width: usize) -> &'a [u64] {
+    // SAFETY: the allocation carries its original capacity immediately before the block.
+    if unsafe { *ptr.sub(1) } != width as u64 {
+        panic_with(
+            "value",
+            "codec schema width differs from its input allocation",
+        );
+    }
+    // SAFETY: all width initialized words belong to the live block.
+    unsafe { std::slice::from_raw_parts(ptr, width) }
 }
 
 /// Store a codec result only if its layout agrees with the caller's allocation.
@@ -1503,7 +1522,7 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump(
 ) -> *mut String {
     // SAFETY: the caller's contract.
     let schema = unsafe { &*schema };
-    let w = unsafe { std::slice::from_raw_parts(v, crate::jsonslots::root_width(schema)) };
+    let w = unsafe { codec_input(v, crate::jsonslots::root_width(schema)) };
     // SAFETY: as above.
     match unsafe { crate::jsonslots::dump(w, schema) } {
         Some(s) => str_block(&s),
@@ -1579,13 +1598,21 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
     v: *const u64,
     schema: *const String,
     start: i64,
+    capacity: usize,
 ) -> i64 {
     // SAFETY: the caller's contract.
     let sc = crate::wireslots::schemas(unsafe { &*schema });
     // SAFETY: as above.
-    let w = unsafe { std::slice::from_raw_parts(v, crate::wireslots::root_width(&sc)) };
+    if crate::wireslots::root_width(&sc) != capacity {
+        panic_with("wire", "Wire schema does not match the value layout");
+    }
+    // SAFETY: the caller passes capacity initialized slots.
+    let w = unsafe { std::slice::from_raw_parts(v, capacity) };
     // SAFETY: as above.
     let (slots, why) = unsafe { crate::wireslots::roundtrip(&sc, w) };
+    if slots.len() != capacity {
+        panic_with("wire", "Wire result does not match the destination layout");
+    }
     match why {
         None => {
             // SAFETY: as above.
@@ -1630,6 +1657,10 @@ pub unsafe extern "C-unwind" fn yan_rt_csv_dump(
 ) -> *mut String {
     // SAFETY: the caller's contract.
     let rows = unsafe { &*rows };
+    // SAFETY: schema is the live Str passed by lowering.
+    if rows.words != crate::csvslots::row_width(unsafe { &*schema }) {
+        panic_with("value", "CSV schema width differs from the row allocation");
+    }
     // SAFETY: the rows' `Str` slots are live blocks.
     let text = |w: u64| unsafe { &*(w as *const String) }.clone();
     match crate::csvslots::dump(&rows.data, unsafe { &*delim }, unsafe { &*schema }, &text) {

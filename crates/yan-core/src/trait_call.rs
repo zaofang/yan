@@ -50,6 +50,17 @@ impl Traits {
         (!tr.is_empty() && self.contains(&tr.join("."))).then_some(m)
     }
 
+    /// The declaring trait selected by a qualified call through a bound.
+    pub fn qualifier<'p>(&self, path: &'p [Name]) -> Option<&'p [Name]> {
+        self.method(path).map(|_| &path[..path.len() - 1])
+    }
+
+    /// Whether a call of `path` may dispatch to an impl of trait `tr`: always for a bare call,
+    /// and for a call through a bound only when [`Self::qualifier`] names `tr`.
+    pub fn admits(&self, path: &[Name], tr: &[Name]) -> bool {
+        self.qualifier(path).is_none_or(|q| same_trait(q, tr))
+    }
+
     /// The name a call of `path` dispatches on the type of its first argument by, where it does:
     /// a bare name (`same`, which may also name a function of the module), or a name through a
     /// trait ([`Self::method`]).
@@ -58,6 +69,21 @@ impl Traits {
             [m] => Some(m),
             _ => self.method(path),
         }
+    }
+}
+
+/// Whether two paths name the same trait. A trait is identified by its dotted text, as
+/// [`Traits`] keys it: the elaborator writes an impl's trait as one segment, `traits.Describe`,
+/// while a call names it segment by segment, `traits.Describe.describe`.
+pub fn same_trait(a: &[Name], b: &[Name]) -> bool {
+    a.join(".") == b.join(".")
+}
+
+/// Internal dispatch suffix. The separator cannot occur in a source path.
+pub fn method_suffix(tr: Option<&[Name]>, method: &str) -> String {
+    match tr {
+        Some(tr) => format!(".@{}.{method}", tr.join(".")),
+        None => format!(".{method}"),
     }
 }
 
@@ -108,6 +134,21 @@ mod tests {
         for p in ["same", "P.same", "std.list.len", "Nope.same"] {
             assert_eq!(name(p), None, "{p}");
         }
+    }
+
+    #[test]
+    fn a_qualified_call_admits_its_trait_however_the_impl_spells_it() {
+        let src = "module m\n\ntrait traits.Size {\n    fn size(let self: Self) -> i64\n}\n\n\
+                   trait traits.Other {\n    fn size(let self: Self) -> i64\n}\n";
+        let (m, d) = crate::parse("m.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let ts = Traits::of(&m.expect("parses"));
+        let call = path("traits.Size.size");
+        // The elaborator writes an impl's trait as one dotted segment.
+        assert!(ts.admits(&call, &["traits.Size".into()]));
+        assert!(ts.admits(&call, &path("traits.Size")));
+        assert!(!ts.admits(&call, &["traits.Other".into()]));
+        assert!(ts.admits(&path("size"), &["traits.Other".into()]));
     }
 
     #[test]

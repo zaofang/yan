@@ -160,6 +160,25 @@ pub unsafe extern "C-unwind" fn yan_rt_str_bytes(s: *const String, a: i64, b: i6
     bytes(s, a, b).unwrap_or_else(|(i, op)| bounds(s, i, op))
 }
 
+/// [`bytes`] of the `StrView` of `len` bytes at byte `start` of `s`, `a` and `b` counted from
+/// its first byte: the slice's length; panics `bounds` at the offending end, as on that view.
+///
+/// # Safety
+/// `s` is a `Str` block and `start..start + len` a run of whole chars of it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn yan_rt_str_view_bytes(
+    s: *const String,
+    start: i64,
+    len: i64,
+    a: i64,
+    b: i64,
+) -> i64 {
+    // SAFETY: the caller's contract.
+    let s = unsafe { &*s };
+    let v = &s[start as usize..(start + len) as usize];
+    bytes(v, a, b).unwrap_or_else(|(i, op)| bounds(v, i, op))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

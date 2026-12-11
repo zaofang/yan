@@ -4146,6 +4146,40 @@
    ]
   },
   {
+   "path": "yag/fail/lenient/n62_find_sentinel_notes.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "N62",
+     "line": 10,
+     "col": 8
+    },
+    {
+     "code": "N62",
+     "line": 12,
+     "col": 8
+    },
+    {
+     "code": "N62",
+     "line": 14,
+     "col": 17
+    },
+    {
+     "code": "N62",
+     "line": 14,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lex/e100_bytes_literal.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -9521,6 +9555,27 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_find_sentinel_strict.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 27
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_newtype_list_is_invariant.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -9635,6 +9690,31 @@
      "code": "E201",
      "line": 8,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_str_index_int_use.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 13
+    },
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 16
     }
    ]
   },
@@ -13266,6 +13346,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n39_math_abs_of_bigint.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1445",
+    "R834"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n9223372036854775808\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/n39_math_names.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13941,6 +14038,22 @@
    "exit": 101
   },
   {
+   "path": "yag/run/numbers/int_and_abs_of_bigint.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1445"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "35\n-9223372036854775808\n4\n9223372036854775808\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/int_division_by_zero_ieee.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13969,6 +14082,23 @@
    "expect": [],
    "stdout": "3.5 0.3333333333333333 2.0\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/int_of_bigint_outside_int_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1445"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9223372036854775807\n",
+   "exit": 101,
+   "panic": "overflow"
   },
   {
    "path": "yag/run/numbers/int_truncates.yag",
@@ -16790,6 +16920,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/metrics_names_encoded.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1443"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "metric=counter name=jobs.done:ok-1 value=1\nmetric=counter name=two%20words value=2\nmetric=gauge name=a%3Db%0Ac value=1.5\nmetric=histogram name=caf%C3%A9%25 value=0.25\nmetric=counter name=% value=3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/metrics_records.yag",
    "kind": "run",
    "milestone": "M1",
@@ -17031,7 +17176,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "2\n-1\n2\n0\nHello world\n\n8\n0\n3\n1\n64\n",
+   "stdout": "2\nNone\n3\n0\nHello world\n\n8\n0\n3\n1\n64\n",
    "exit": 0
   },
   {
@@ -17047,7 +17192,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "4\n-1\n2\n[hi]\n[hi]\nx\nx\nx\nab   |\n***ab\nab\n-00042\n+007\n00042\n3\n0\n",
+   "stdout": "4\nNone\n3\n[hi]\n[hi]\nx\nx\nx\nab   |\n***ab\nab\n-00042\n+007\n00042\n3\n0\n",
    "exit": 0
   },
   {
@@ -18090,6 +18235,97 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/str_find_sentinel_lenient.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "key|value\nnone\n2 found\na=b\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_sentinel_loop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n1\n1\n:b:b\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_sentinel_once.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "tick\nTrue\nlook\nTrue\nlook\nFalse\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_sentinel_reassigned.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n7\n7\n:b\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_sentinel_var_arg.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "bc\n3\n\nFalse\n\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_str_index.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "17.3"
+   ],
+   "rows": [
+    "R1428"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 7 None None\n0 12\n\u00e9\u20acx|\u20acx\u00e9\u20ac 3\n1 1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/str_index_byte_offsets.yag",
    "kind": "run",
    "milestone": "M1",
@@ -18104,6 +18340,22 @@
    "flags": [],
    "expect": [],
    "stdout": "0 1 3 7 3\nTrue True 7 6\nb [0, 3, 7]\nNone 0 1 None 3 None None 6 7 None\nNone 0 1 3 6 7 None\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_index_conditional_ends.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "4.5"
+   ],
+   "rows": [
+    "R1430"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "h\u00e9\nh\u00e9\nh\u00e9llo\nllo\n\u00e9\u20ac\n\u00e9\u20ac\nh\u00e9ll\nh\nh\u00e9ll\n",
    "exit": 0
   },
   {
@@ -18170,6 +18422,21 @@
    "exit": 101
   },
   {
+   "path": "yag/run/strings/str_view_slice_by_str_index.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1430"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "h\u00e9llo\nh\u00e9llo w\u00f6rld,\n\u00f6 3 w\u00f6rld,|ld,\n\u00e9\n0 1 6 3\n\u20ac \u20ac|True|False\n0a 1\u00e9 3\u20ac\na|a\u00e9\u20acx|a\u00e9\u20ac\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/str_views_count_chars.yag",
    "kind": "run",
    "milestone": "M1",
@@ -18181,7 +18448,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "h\u00e9llo 5 6 rld | \u00f6\nW\u00d6RLD True 3 True True\n['h\u00e9llo', 'w\u00f6rld'] w\u00f6rld! h\u00e9llo\n",
+   "stdout": "h\u00e9llo 5 6 rld | \u00f6\nW\u00d6RLD True 4 True True\n['h\u00e9llo', 'w\u00f6rld'] w\u00f6rld! h\u00e9llo\n",
    "exit": 0
   },
   {
@@ -32057,6 +32324,29 @@
    }
   },
   {
+   "path": "pkg/e290_explicit_codec_private_field",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1442"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": "R1442",
+    "note": "an explicit json schema names the fields of each record it reaches: a private field of a record declared in a sibling module is E290 at the call, as a read of it would be",
+    "command": [
+     "check"
+    ],
+    "code": "E290",
+    "at": "src/main.yag:2:9"
+   }
+  },
+  {
    "path": "pkg/e290_impl_in_another_module",
    "kind": "pkg",
    "milestone": "M1",
@@ -38073,6 +38363,35 @@
     ],
     "exit": 0,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/prose-escapes-control-characters",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1444"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1444"
+    ],
+    "note": "the prose rendering prints a control character in the source excerpt as its escape, and the underline is measured on the escaped text",
+    "command": [
+     "check",
+     "--format",
+     "prose",
+     "--color=never",
+     "m.yag"
+    ],
+    "exit": 1,
+    "milestone": "M2b"
    }
   },
   {

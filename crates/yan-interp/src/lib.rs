@@ -57,6 +57,7 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
+pub use compile::instance_key;
 pub use meta::{
     Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
     PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
@@ -171,6 +172,11 @@ pub(crate) enum Value {
     Data {
         name: Sym,
         fields: Vec<(Sym, Value)>,
+    },
+    Net(net::HandleKind, usize),
+    Seeded {
+        stream: usize,
+        seed: u64,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -695,7 +701,7 @@ pub(crate) struct Interp<'o> {
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).
-    ceiling: yan_sandbox::Ceiling,
+    ceiling: proc::Ceiling,
     /// The earliest enclosing `deadline` scope, as monotonic nanoseconds (9.4).
     deadline: Option<i128>,
     /// Whether `deadline` is the instant of a `shield`, whose expiry is `ShieldTimeout` (R812).
@@ -1696,16 +1702,22 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| match stdin::read_line() {
-                Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_line() {
+                    Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_LINE),
             }),
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| match stdin::read_all() {
-                Ok(s) => Ok(Value::Str(s.into())),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_all() {
+                    Ok(s) => Ok(Value::Str(s.into())),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_ALL),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),
