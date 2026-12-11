@@ -354,14 +354,14 @@ fn method_at(line: &str, d: &Diagnostic) -> Option<String> {
     if d.code != "E203" || d.span.end_line != d.span.line {
         return None;
     }
-    let chars: Vec<char> = line.chars().collect();
+    // Columns count bytes, and the lexer lets whitespace stand between the dot and the name.
     let start = (d.span.col as usize).checked_sub(1)?;
-    let end = (d.span.end_col as usize).checked_sub(1)?.min(chars.len());
-    if start == 0 || start >= end || chars[start - 1] != '.' {
-        return None;
-    }
-    let name: String = chars[start..end].iter().collect();
-    Some(format!(".{name}("))
+    let end = (d.span.end_col as usize).checked_sub(1)?;
+    let name = line.get(start..end).filter(|n| !n.is_empty())?;
+    line.get(..start)?
+        .trim_end()
+        .ends_with('.')
+        .then(|| format!(".{name}("))
 }
 
 #[cfg(test)]
@@ -522,19 +522,27 @@ mod selftest {
 
     #[test]
     fn an_e203_habit_matches_the_method_at_its_span() {
-        // #3408: the `join` error on a line that also calls `to_str` gets the `join` note.
-        let src =
-            "def f(c: char, parts: list[str]) -> str:\n    return c.to_str() + parts.join(\"\")\n";
-        let at = Span {
-            line: 2,
-            col: 31,
-            end_line: 2,
-            end_col: 35,
-        };
-        let mut ds = vec![Diagnostic::error("E203", "a.yag", at, "", "m")];
-        annotate(src, &mut ds);
+        // #3408: the `join` error on a line that also calls `to_str` gets the `join` note, also
+        // after multibyte text (columns count bytes) and with a space after the dot.
         let want = crate::message("habit.python_join_on_separator", &[]);
-        assert_eq!(ds[0].children[0].text, want);
+        for body in [
+            "c.to_str() + parts.join(\"\")",
+            "\"\u{e9}\" + c.to_str() + parts.join(\"\")",
+            "c.to_str() + parts. join(\"\")",
+        ] {
+            let line = format!("    return {body}");
+            let col = line.find("join").unwrap() as u32 + 1;
+            let src = format!("def f(c: char, parts: list[str]) -> str:\n{line}\n");
+            let at = Span {
+                line: 2,
+                col,
+                end_line: 2,
+                end_col: col + 4,
+            };
+            let mut ds = vec![Diagnostic::error("E203", "a.yag", at, "", "m")];
+            annotate(&src, &mut ds);
+            assert_eq!(ds[0].children[0].text, want, "{body}");
+        }
     }
 
     #[test]
