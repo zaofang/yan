@@ -202,12 +202,15 @@ impl Lower<'_, '_, '_> {
                 let a = match e {
                     None => Atom::Lit(Literal::Unit, at),
                     Some(e) => {
+                        let seen = self.cx.diags.len();
                         self.view_escape(e);
-                        let e = &self.become_in_ctor(e, true);
-                        let (a, t) = self.atom(e, Some(&want))?;
-                        self.expect(&t, &want, e.span);
-                        self.guard_escape(&t, e.span);
-                        self.implicit_copy(&a, &t, e.span);
+                        let checked = self.cx.diags.len() > seen;
+                        let lowered = &self.become_in_ctor(e, true);
+                        let (a, t) = self.atom(lowered, Some(&want))?;
+                        self.expect(&t, &want, lowered.span);
+                        self.guard_escape(&t, lowered.span);
+                        self.implicit_copy(&a, &t, lowered.span);
+                        self.escape_after_call(lowered, checked);
                         a
                     }
                 };
@@ -229,11 +232,14 @@ impl Lower<'_, '_, '_> {
             K::Become(e) => {
                 // A `become` returns its callee's result, so it is checked as that value
                 // returned (#3343).
+                let seen = self.cx.diags.len();
                 self.view_escape(e);
+                let checked = self.cx.diags.len() > seen;
                 self.in_become = true;
                 let r = self.rhs(e, None);
                 self.in_become = false;
                 let (rhs, _) = r?;
+                self.escape_after_call(e, checked);
                 let Rhs::Call(c) = rhs else {
                     return unsupported(yan_diag::message("E017.become_constructor", &[]));
                 };

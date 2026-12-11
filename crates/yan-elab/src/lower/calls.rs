@@ -698,6 +698,15 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// [`Self::view_escape`] again once the returned value `e` has run, when the first check
+    /// found nothing: a call inside it can store a borrower where a later part reads it,
+    /// `return pick(put(&hs, adder(s)), hs[0])` (R1415, #3368).
+    pub(super) fn escape_after_call(&mut self, e: &j::Expr, checked: bool) {
+        if !checked && !matches!(e.kind, j::ExprKind::Lambda(..)) && super::borrows::has_call(e) {
+            self.view_escape(e);
+        }
+    }
+
     /// A returned closure that a `from` function made keeps the views it captured, so it
     /// borrows that call's `from` arguments (4.6): each must be a parameter the `from` clause
     /// names, not a local (E414).

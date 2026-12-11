@@ -776,9 +776,9 @@ fn run(cli: Cli) -> ExitCode {
         Command::Lock { format, recover } => {
             let root = Path::new(".");
             let written = if recover {
-                lock::recover(root)
+                lock::recover(root, &mut std::io::stderr())
             } else {
-                lock::write(root).map(|changed| (changed, None))
+                lock::write(root)
             };
             lock_result(written, format)
         }
@@ -1303,15 +1303,9 @@ fn run(cli: Cli) -> ExitCode {
 }
 
 /// Report `yan lock`: the recovery lines on stderr, then whether the file changed.
-fn lock_result(
-    written: Result<(bool, Option<Vec<String>>), Box<Diagnostic>>,
-    format: Option<Format>,
-) -> ExitCode {
+fn lock_result(written: Result<bool, Box<Diagnostic>>, format: Option<Format>) -> ExitCode {
     match written {
-        Ok((changed, report)) => {
-            for line in report.into_iter().flatten() {
-                eprintln!("{line}");
-            }
+        Ok(changed) => {
             if matches!(format, Some(Format::Json)) {
                 return emit_records(&[], format);
             }

@@ -27,6 +27,11 @@ pub(crate) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<R
             place_reads(code, place, reads);
             writes.push(dst);
         }
+        // It leaves the rest of the value it takes from.
+        Op::Take { dst, place } => {
+            place_reads(code, place, reads);
+            writes.extend([dst, code.places[place as usize].root]);
+        }
         Op::Write { place, src } => {
             reads.push(reg(src));
             let p = &code.places[place as usize];
@@ -106,6 +111,7 @@ pub(crate) fn clobbers(op: &Op, out: &mut Vec<Reg>) {
         | Op::Dyn { .. }
         | Op::Widen { .. }
         | Op::Read { .. }
+        | Op::Take { .. }
         | Op::RandTake { .. }
         | Op::RandBranch { .. }
         | Op::JmpIf { .. }
