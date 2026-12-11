@@ -3659,6 +3659,11 @@ topic = "a function returns a closure that captures views when everything each c
 sections = "4.5, 4.6"
 
 [[entry]]
+rows = "R1417"
+topic = "only the built-in arena reference `Ref[T]` (4.7) is copy by its name: a record or sum a module declares named `Ref` hides it and is an ordinary type, so binding or passing it moves it (a later use is E401 in Yan Core; in Yan the move a later use follows is E413) and its owned fields are dropped as any record's; in Yan Core a record or sum declared as `View`, `MutView` or `StrView` is likewise an ordinary type, not a view (decision #3242, RFC 0173 D3, #3244)"
+sections = "4.2, 4.7"
+
+[[entry]]
 rows = "R1418"
 topic = "`yan lock` refuses a `yan.lock` that does not parse (E020, naming `--recover`); `yan lock --recover` rebuilds it from the records that parse one by one and prints on stderr each publisher record the new lock does not carry and each unreadable record; a newer `format` stays E019 and a lock that parses is written as by `yan lock` (RFC 0173 D5, #3246)"
 sections = "19.1"
