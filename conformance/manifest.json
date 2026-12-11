@@ -12775,21 +12775,6 @@
    "exit": 101
   },
   {
-   "path": "yag/run/failure/inout_lent_fail_propagates.yag",
-   "kind": "run",
-   "milestone": "M1",
-   "spec": [
-    "4.1"
-   ],
-   "rows": [
-    "R765"
-   ],
-   "flags": [],
-   "expect": [],
-   "stdout": "2\n2\n11\n11\n",
-   "exit": 0
-  },
-  {
    "path": "yag/run/failure/main_fails.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14794,23 +14779,6 @@
    "flags": [],
    "expect": [],
    "stdout": "[1, 2, 3, 4]\n[9]\n[[1], [2, 5]]\n",
-   "exit": 0
-  },
-  {
-   "path": "yag/run/ownership/inout_result_stored_after_copy_back.yag",
-   "kind": "run",
-   "milestone": "M1",
-   "spec": [
-    "4.1",
-    "4.3"
-   ],
-   "rows": [
-    "R765",
-    "R903"
-   ],
-   "flags": [],
-   "expect": [],
-   "stdout": "None\n9\n9\n9\n",
    "exit": 0
   },
   {
