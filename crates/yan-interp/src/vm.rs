@@ -1891,9 +1891,7 @@ impl<'o> Vm<'o> {
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::Site(f) => {
-                        // A closure reflects with the access of the item it is written in.
-                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
-                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, &code.declaring_item, a))?)
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };

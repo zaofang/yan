@@ -3782,3 +3782,8 @@ sections = "7.6, 17"
 rows = "R1440"
 topic = "`Recorder` is opaque: its one field is private to `std.test`, so a program neither reads it (E290) nor builds one (R1160), and `trace(r)` is the only reader (RFC 0176 D3, #3282)"
 sections = "17"
+
+[[entry]]
+rows = "R1442"
+topic = "a schema written at a call of `json.parse`, `csv.parse` or `cli.parse_args` names every field of each record it reaches, through fields, variants and collections; a field not visible at the call is E290 there; a record deriving `Wire`, and a CLI schema equal to its record's derived one, names none (#3205)"
+sections = "3.5"

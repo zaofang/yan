@@ -9,7 +9,17 @@ use crate::{graph, lock, registry};
 /// The source file of the module that `TOOL` names in `PKG`'s `bins`.
 pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, Failure> {
     let top = graph::workspace_root(dir)
-        .ok_or_else(|| format!("no package.yag at or above {}", dir.display()))?;
+        .ok_or_else(|| Failure::Msg(format!("no package.yag at or above {}", dir.display())))?;
+    let records = lock::read_records(top)?;
+    resolve_tool(top, &records, pkg, tool)
+}
+
+fn resolve_tool(
+    top: &Path,
+    records: &[toml::Value],
+    pkg: &str,
+    tool: &str,
+) -> Result<PathBuf, Failure> {
     let root = lock::manifest_at(top).ok_or_else(|| "invalid root package.yag".to_owned())?;
     let declared: Vec<_> = root
         .tools
@@ -36,14 +46,13 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, Failure> {
         .split_once(' ')
         .ok_or_else(|| format!("invalid tool requirement `{req}`"))?;
     let versions = minimum.trim();
-    let records = lock::read_records(top).map_err(|d| d.message)?;
     let members = lock::workspace_members(top, &root).map_err(|d| d.message)?;
-    let tool_pkg = match member_tool(&members, &records, pkg, versions)? {
+    let tool_pkg = match member_tool(&members, records, pkg, versions)? {
         Some(dir) => graph::member_package(top, dir).ok_or_else(|| {
             format!("workspace member `{dir}` that provides `{pkg}` has no package")
         })?,
         None => {
-            let (record, version) = locked_tool(&records, pkg, versions)?;
+            let (record, version) = locked_tool(records, pkg, versions)?;
             graph::locked_source(top, record)?
                 .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked, None))
                 .filter(|p| {
@@ -102,7 +111,7 @@ fn member_tool<'a>(
             "ambiguous workspace members provide tool `{pkg} {minimum}`"
         ));
     }
-    if lock::parts(version) < lock::parts(minimum) {
+    if !lock::local_satisfies(version, minimum) {
         return Err(format!(
             "workspace member `{dir}` provides `{pkg} {version}`, below tool requirement `{minimum}`"
         ));
