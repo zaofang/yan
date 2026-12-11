@@ -5,7 +5,10 @@ mod common;
 
 use std::process::Command;
 
-const PROGRAM: &str = "def main() uses io:
+const PROGRAM: &str = "def total[T: Num](xs: list[T]) -> T:
+    return xs.iter().sum()
+
+def main() uses io:
     xs = [1, 2]
     s = sum([bigint(x) for x in xs])
     print(s)
@@ -15,9 +18,11 @@ const PROGRAM: &str = "def main() uses io:
     m = bigint(9223372036854775807)
     print(sum([m.copy(), m.copy(), bigint(3)]))
     print([m, bigint(1)].iter().sum())
+    print(total(e) == bigint(0))
+    print(total([bigint(2), bigint(5)]))
 ";
 
-const OUT: &str = "3\nTrue\nTrue\n18446744073709551617\n9223372036854775808\n";
+const OUT: &str = "3\nTrue\nTrue\n18446744073709551617\n9223372036854775808\nTrue\n7\n";
 
 fn run(backend: &str) -> String {
     let dir = std::env::temp_dir().join(format!("yan-bigint-sum-{backend}"));
