@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the R567 live rerun first drafts (main 9a2b141, 2026-12-09, `bench/r567/results/s1-live-2026-12-09`, #3182), rechecked at main f79e150, 2026-12-11 (#3202)
-- Rows: R1442
+- Rows: R1445
 
 ## Summary
 
@@ -40,7 +40,7 @@ other direction of `float(x)`, which takes every integer type (R1396).
 
 - Decision: (a), under standing acceptance (#2437), 2026-12-11. It lowers to one runtime operation,
   `to_i64_bigint`, on the interpreter, Cranelift and the machine backend, and raises as `int(x)`.
-- Row: R1442
+- Row: R1445
 
 ### D2: `abs(x)` of a `bigint` is its exact magnitude
 
@@ -49,7 +49,7 @@ never panics (unlike `abs` of `int` at its minimum). It lowers to the prelude's 
 raises as `abs(x)`.
 
 - Decision: as proposed, under standing acceptance, 2026-12-11.
-- Row: R1442
+- Row: R1445
 
 ## Non-goals
 
