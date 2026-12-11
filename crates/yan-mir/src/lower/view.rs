@@ -15,17 +15,17 @@ pub(super) const U8: Ty = Ty::Int(IntTy {
 impl<'a, 'm> Fn<'a, 'm> {
     /// The slots of element `i` of the view `v`; a `bounds` panic with the view's length when
     /// there is none.
-    pub(super) fn view_elem(&mut self, v: &[Operand], i: Operand) -> At {
+    pub(super) fn view_elem(&mut self, v: &[Operand], i: Operand, e: &Shape) -> At {
         let k = self.view_index(v, i);
-        self.run_at(&Self::view_src(v), k)
+        self.run_at(&Self::view_src(v), k, e)
     }
 
     /// Element `i` of the view `v` as its list slot, for a write through it. Only a `MutView`
     /// is written through, and a `MutView[u8]` of a `bytes` block is E201, so the block is a
     /// list whatever a fourth slot says.
-    pub(super) fn view_slot(&mut self, v: &[Operand], i: Operand) -> At {
+    pub(super) fn view_slot(&mut self, v: &[Operand], i: Operand, e: &Shape) -> At {
         let k = self.view_index(v, i);
-        At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![v[0].clone(), k]), 0)
+        At::Mem(self.list_at(v[0].clone(), k, e), 0)
     }
 
     /// Element `i` of the view `v` counted from its block's start, after checking `i` against
@@ -51,9 +51,9 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Element `k` of the block `src[0]` that a view borrows, counted from the block's start.
     /// `src[1]`, a `View[u8]`'s fourth slot, is 1 for a `bytes` block and 0 for a list block; a
     /// `View[u8]`'s element is the byte's value, the others are read in place.
-    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand) -> At {
+    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand, e: &Shape) -> At {
         let Some(kind) = src.get(1) else {
-            return At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]), 0);
+            return At::Mem(self.list_at(src[0].clone(), k, e), 0);
         };
         let c = self.local(U8);
         let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
@@ -69,7 +69,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         });
         self.goto(join);
         self.cur = no;
-        let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]);
+        let p = self.list_at(src[0].clone(), k, e);
         self.emit(Inst::Load {
             dst: c,
             ptr: p,
@@ -174,7 +174,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);

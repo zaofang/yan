@@ -3623,8 +3623,12 @@ impl Gen<'_, '_> {
                 f: RtFn::ListAt,
                 args,
             } => {
-                let a = self.vals(args);
-                let r = self.list_at(a[0], a[1]);
+                let a = self.vals(&args[..2]);
+                let Operand::Int(words) = args[2] else {
+                    panic!("rt.list_at's element width is a constant")
+                };
+                let words = i64::try_from(words).expect("an element width is small");
+                let r = self.list_at(a[0], a[1], words);
                 self.set(*dst, Some(r));
             }
             Inst::Rt { dst, f, args } => {

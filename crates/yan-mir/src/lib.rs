@@ -707,7 +707,8 @@ pub enum RtFn {
     ListLen,
     /// `(List) -> ptr`: the first element slot.
     ListData,
-    /// `(List, i64) -> Ptr` to an element's slots; panics `bounds`.
+    /// `(List, i64, words) -> Ptr` to an element's slots; panics `bounds`. `words` is the
+    /// element's slot count, the constant the list was made with (#3345).
     ListAt,
     /// `(List) -> List`, a copy of the slots.
     ListCopy,
