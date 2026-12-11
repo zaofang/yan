@@ -270,13 +270,19 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
 
-/// A list of `words`-slot elements.
+/// A list of `words`-slot elements. Native code reads `data`'s pointer and length and `words` in
+/// place at [`LIST_PTR`], [`LIST_LEN`] and [`LIST_WORDS`] (decision #3178 item 2).
+#[repr(C)]
 pub struct List {
+    pub(crate) data: crate::words::Words,
     pub(crate) words: usize,
-    pub(crate) data: Vec<u64>,
     /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
     pub(crate) limit: i64,
 }
+
+pub const LIST_PTR: usize = std::mem::offset_of!(List, data) + crate::words::PTR;
+pub const LIST_LEN: usize = std::mem::offset_of!(List, data) + crate::words::LEN;
+pub const LIST_WORDS: usize = std::mem::offset_of!(List, words);
 
 pub(crate) fn leak<T>(x: T) -> *mut T {
     let p = Box::into_raw(Box::new(x));
@@ -900,7 +906,7 @@ pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
     let l = unsafe { &mut *l };
     let n = l.data.len().checked_div(l.words).unwrap_or(0);
     let at = crate::list::insert_at(i.into(), n) * l.words;
-    l.data.splice(at..at, std::iter::repeat_n(0, l.words));
+    l.data.vec().splice(at..at, std::iter::repeat_n(0, l.words));
     l.data[at..].as_mut_ptr()
 }
 
@@ -913,7 +919,7 @@ pub unsafe extern "C" fn yan_rt_list_remove(l: *mut List, i: i64) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let at = i as usize * l.words;
-    l.data.drain(at..at + l.words);
+    l.data.vec().drain(at..at + l.words);
 }
 
 /// A new list of elements `i..j`, shallow-copied; panics when out of range.
@@ -944,7 +950,7 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
     }
     leak_list(List {
         words: w,
-        data: l.data[x * w..y * w].to_vec(),
+        data: l.data[x * w..y * w].to_vec().into(),
         limit: -1,
     })
 }
@@ -1178,7 +1184,7 @@ pub unsafe extern "C" fn yan_rt_str_eq(a: *const String, b: *const String) -> u8
 pub extern "C" fn yan_rt_list_new(words: u64) -> *mut List {
     leak_list(List {
         words: words as usize,
-        data: Vec::new(),
+        data: Vec::new().into(),
         limit: -1,
     })
 }
@@ -1194,7 +1200,7 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let at = l.data.len();
-    l.data.resize(at + l.words, 0);
+    l.data.extend_zeroed(l.words);
     l.data[at..].as_mut_ptr()
 }
 
@@ -1238,7 +1244,8 @@ fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
 }
 
 /// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
-/// native code comes here.
+/// native code comes here, except the one-slot case in range with no arm running, which
+/// Cranelift inlines from the header (`yan-cg-cranelift` `listat`, #3178 item 2).
 ///
 /// # Safety
 /// `l` is a `List` block.
@@ -1396,7 +1403,7 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
                 Slot::Str(s) => str_block(&s) as u64,
                 Slot::List(words, xs) => leak_list(List {
                     words,
-                    data: flat(xs),
+                    data: flat(xs).into(),
                     limit: -1,
                 }) as u64,
                 Slot::Map {
