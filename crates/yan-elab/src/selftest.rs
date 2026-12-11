@@ -2675,3 +2675,48 @@ def m(s: str, b: bigint) -> bigint:
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
     }
 }
+
+#[test]
+fn a_std_module_call_takes_no_parameter_uses_from_a_same_named_function() {
+    // `list.len(xs)` calls std, not this module's `len`, so `xs` is only read there and does
+    // not overlap the view lent to `tail` (#3314); the module's own `len` still lends it.
+    let src = |call: &str| {
+        format!(
+            "def len(c: int, v: View[int]) -> int:\n    return c\n\n\
+             def tail(xs: MutView[int]) -> MutView[int] from xs:\n    return xs[1:]\n\n\
+             def f(var xs: List[int]) -> int:\n    t = (tail(&xs), {call})\n    return t[1]\n"
+        )
+    };
+    assert!(view_codes(&src("list.len(xs)")).is_empty());
+    assert_eq!(view_codes(&src("len(0, xs)")), ["E402"]);
+}
+
+#[test]
+fn the_statement_check_follows_a_method_that_lends_a_view() {
+    // `c.part(&xs)` lends `xs` for writing as `part(c, &xs)` does, so two of them in one
+    // statement overlap (4.5, #3165); a method that only views, or a second source, does not.
+    let cls = "class Cut:\n    n: int\n\n\
+               \x20   def part(self, xs: MutView[int]) -> MutView[int] from xs:\n\
+               \x20       return xs[self.n:]\n\n\
+               \x20   def look(self, xs: View[int]) -> View[int] from xs:\n\
+               \x20       return xs[self.n:]\n\n";
+    let f = |stmt: &str| {
+        format!(
+            "{cls}def f(c: Cut, var xs: List[int], var ys: List[int]) -> int:\n\
+             \x20   t = {stmt}\n    return len(t[0])\n"
+        )
+    };
+    let src = f("(c.part(&xs), c.part(&xs))");
+    let made = lower(&src).1;
+    let e402: Vec<_> = made.iter().filter(|d| d.code == "E402").collect();
+    assert_eq!(e402.len(), 1, "{src}");
+    assert!(
+        e402[0].message.contains("same statement"),
+        "{}",
+        e402[0].message
+    );
+    for stmt in ["(c.look(xs), c.look(xs))", "(c.part(&xs), c.part(&ys))"] {
+        let src = f(stmt);
+        assert!(view_codes(&src).is_empty(), "{src}");
+    }
+}
