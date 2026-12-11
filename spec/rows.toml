@@ -3664,6 +3664,6 @@ topic = "a store copy of a pinned archive that is present but unreadable or refu
 sections = "19.3"
 
 [[entry]]
-rows = "R1421"
+rows = "R1425"
 topic = "I108: the I103 check (R1117) keeps one entry set per reachable block over only the locals that some reachable block reads before writing and that do not count as written from the entry; it charges reachable blocks times that domain against a fixed, overflow-checked budget of 2^26 before allocating the sets, and a function over the budget is reported with I108 and not checked for I103 (RFC 0176 D5, #3284)"
 sections = "22.4, 25.12"
