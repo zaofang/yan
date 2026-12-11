@@ -1662,6 +1662,90 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
+    /// The type of the scrutinee of each `match` in `b` that matches a name whose type is in
+    /// sight there: `scope`, the names bound around `b` with their types, and what the
+    /// statements before it in its block bind. Returns the names in sight at the end of `b`.
+    fn scrutinee_types(
+        &self,
+        b: &'a Block,
+        mut scope: HashMap<&'a str, Type>,
+        out: &mut HashMap<*const Stmt, Type>,
+    ) -> HashMap<&'a str, Type> {
+        for s in &b.stmts {
+            let inner = |names: &[&'a str], typed: Vec<(&'a str, Type)>| {
+                let mut h = scope.clone();
+                names.iter().for_each(|n| _ = h.remove(n));
+                h.extend(typed);
+                h
+            };
+            match &s.kind {
+                StmtKind::Let { pat, ty, .. } => {
+                    let mut typed = Vec::new();
+                    bind_types(self.g, pat, ty, Site::Let, &mut typed);
+                    scope = inner(&self.pat_names(pat), typed);
+                    continue;
+                }
+                StmtKind::Match { scrutinee, arms } => {
+                    let t = match scrutinee {
+                        Atom::Name(x, _) => scope.get(x.as_str()).cloned(),
+                        _ => None,
+                    };
+                    for (p, arm) in arms {
+                        let mut typed = Vec::new();
+                        if let Some(t) = &t {
+                            bind_types(self.g, p, t, Site::Test, &mut typed);
+                        }
+                        self.scrutinee_types(arm, inner(&self.pat_names(p), typed), out);
+                    }
+                    if let Some(t) = t {
+                        out.insert(s as *const Stmt, t);
+                    }
+                }
+                StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                    self.scrutinee_types(then, scope.clone(), out);
+                    if let Some(e) = els {
+                        self.scrutinee_types(e, scope.clone(), out);
+                    }
+                }
+                StmtKind::Loop { body, .. }
+                | StmtKind::Deadline { body, .. }
+                | StmtKind::Unsafe(body) => {
+                    self.scrutinee_types(body, scope.clone(), out);
+                }
+                StmtKind::ComptimeFor { name, body, .. } | StmtKind::With { name, body, .. } => {
+                    self.scrutinee_types(body, inner(&[name.as_str()], Vec::new()), out);
+                }
+                StmtKind::Jp { params, body, .. } => {
+                    let names: Vec<&'a str> = params.iter().map(param_name).collect();
+                    let typed = (params.iter())
+                        .filter_map(|p| match p {
+                            Param::Value { name, ty, .. } => Some((name.as_str(), ty.clone())),
+                            Param::Cap { .. } => None,
+                        })
+                        .collect();
+                    self.scrutinee_types(body, inner(&names, typed), out);
+                }
+                StmtKind::Par { blocks, .. } => {
+                    let ends: Vec<_> = (blocks.iter())
+                        .map(|blk| self.scrutinee_types(blk, scope.clone(), out))
+                        .collect();
+                    if par_exports(blocks) {
+                        for (blk, end) in blocks.iter().zip(ends) {
+                            for n in blk.stmts.iter().flat_map(|t| self.top_binds(t)) {
+                                match end.get(n) {
+                                    Some(ty) => _ = scope.insert(n, ty.clone()),
+                                    None => _ = scope.remove(n),
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        scope
+    }
+
     /// Every statement of `b`, nested ones included (not a closure's body).
     fn all_stmts(b: &'a Block, out: &mut Vec<&'a Stmt>) {
         for s in &b.stmts {
@@ -1785,8 +1869,14 @@ impl<'g, 'a> Fx<'g, 'a> {
         // place's for a binder of a pattern over a place, which names part of it, as its sources
         // do. A binder whose type the pattern does not tell is left out, as is one that owns no
         // storage.
-        let mut tys: HashMap<&'a str, Type> =
-            (self.ty.iter()).map(|(n, t)| (*n, (*t).clone())).collect();
+        let mut scrutinees = HashMap::new();
+        let params = (self.def.params.iter())
+            .filter_map(|p| match p {
+                Param::Value { name, ty, .. } => Some((name.as_str(), ty.clone())),
+                Param::Cap { .. } => None,
+            })
+            .collect();
+        self.scrutinee_types(b, params, &mut scrutinees);
         let mut stores: HashMap<&'a str, Vec<Storage<'a>>> = HashMap::new();
         for s in &stmts {
             let at = *s as *const Stmt;
@@ -1808,10 +1898,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                     scrutinee: Atom::Name(x, _),
                     arms,
                 } => {
-                    if let Some(t) = tys.get(x.as_str()).cloned() {
+                    if let Some(t) = scrutinees.get(&at) {
                         for (p, _) in arms {
                             let mut here = Vec::new();
-                            bind_types(self.g, p, &t, Site::Test, &mut here);
+                            bind_types(self.g, p, t, Site::Test, &mut here);
                             for (n, t) in here {
                                 let into = field_trail(p, n)
                                     .map(|path| Self::projected_input(x, &[], &path, &ctors))
@@ -1820,7 +1910,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                                     let place = into.map_or(Storage::None, |m| Storage::In(m, at));
                                     stores.entry(n).or_default().push(place);
                                 }
-                                tys.insert(n, t);
                             }
                         }
                     }
@@ -1844,7 +1933,6 @@ impl<'g, 'a> Fx<'g, 'a> {
                     };
                     stores.entry(n).or_default().push(place);
                 }
-                tys.insert(n, t);
             }
         }
         // What each view variable borrows: the least solution of its bindings.
@@ -2975,6 +3063,41 @@ fn same(let p: Tuple(List[Fn(let i64) -> i64], i64)) -> View[Fn(let i64) -> i64]
 }
 ";
         assert_eq!(codes(slice), [("E414".to_owned(), 8)]);
+        // A binder's type comes from the declaration at the type's whole path, and a scrutinee's
+        // from the binding in sight at the `match`, not a sibling arm's binder of its name.
+        let scoped = "record a.R { fs: i64 }
+record b.R { fs: List[Fn(let i64) -> i64] }
+
+fn qualified(let s: StrView) -> View[Fn(let i64) -> i64] from s {
+    let fresh: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    let r: b.R = b.R { fs: fresh }
+    match r {
+        b.R { fs: fs } => {
+            let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+            ret v
+        }
+    }
+}
+
+fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
+    let fresh: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    let pair: Tuple(List[Fn(let i64) -> i64], i64) = (fresh, 0)
+    let other: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    match other {
+        pair => {}
+    }
+    match pair {
+        (fs, _) => {
+            let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
+            ret v
+        }
+    }
+}
+";
+        assert_eq!(
+            codes(scoped),
+            [("E414".to_owned(), 12), ("E414".to_owned(), 27)]
+        );
         // A list of closures moved into the result beside a view is passed on, not borrowed.
         let moved = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Tuple(List[Fn(let i64) -> i64], StrView) from s {
     let t: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
