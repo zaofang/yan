@@ -2667,9 +2667,12 @@ def k(s: str, x: int32) -> int32:
 
 def m(s: str, b: bigint) -> bigint:
     return b << s.find(\":\")
+
+def n(s: str) -> float:
+    return 2.0 ** s.find(\":\")
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 5, "{d:?}");
+    assert_eq!(d.len(), 6, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
@@ -2750,7 +2753,15 @@ def index[T]() -> T:
 def f(s: str, c: bool) -> char:
     if c:
         return s[index()]
+    if c:
+        return s[index() if c else 0]
     return s[s.start() if c else s.end()]
+
+def g(s: str, c: bool) -> char:
+    v = s.view()
+    if c:
+        return v[index() if c else 0]
+    return v[v.start() if c else v.end()]
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");

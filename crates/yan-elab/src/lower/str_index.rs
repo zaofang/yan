@@ -24,11 +24,55 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// Whether the index `e` of a `str` is lowered against `int`, read without lowering it: any
-    /// index but a conditional or a fallback, whose arms may be `StrIndex` (#3305), so a generic
-    /// call still takes `int` from it.
-    fn index_hint(e: &j::Expr) -> bool {
-        !matches!(e.kind, j::ExprKind::Cond { .. } | j::ExprKind::Fallback(..))
+    /// The index `e` of a `str`: a conditional arm by arm (`str_key_cond`); a fallback, whose
+    /// value may be a `StrIndex`, on its own; anything else against `int`, so a generic call
+    /// takes `int` from it.
+    fn str_key(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
+        match &e.kind {
+            j::ExprKind::Cond { then, cond, els } => self.str_key_cond(cond, then, els, e.span),
+            j::ExprKind::Fallback(..) => self.atom(e, None),
+            _ => self.atom(e, Some(&Ty::Int)),
+        }
+    }
+
+    /// `a if c else b` as a `str` index: its first arm typed as `str_key` types it, so two
+    /// `StrIndex` arms stay one (#3305) and any other first arm makes both `int`.
+    fn str_key_cond(
+        &mut self,
+        cond: &j::Expr,
+        then: &j::Expr,
+        els: &j::Expr,
+        at: Span,
+    ) -> R<(Atom, Ty)> {
+        let c = self.cond(cond)?;
+        self.join(at, |l, k| {
+            let mut exact = false;
+            let tb = l.block_with(|l| {
+                let (a, t) = l.str_key(then)?;
+                exact = t == str_index();
+                if !exact {
+                    l.expect(&t, &Ty::Int, then.span);
+                }
+                l.jump(k, a, then.span);
+                Ok(())
+            })?;
+            let want = if exact { str_index() } else { Ty::Int };
+            let eb = l.block_with(|l| {
+                let (a, t) = l.str_key(els)?;
+                l.expect(&t, &want, els.span);
+                l.jump(k, a, els.span);
+                Ok(())
+            })?;
+            let stmt = y::Stmt {
+                kind: StmtKind::If {
+                    cond: c,
+                    then: tb,
+                    els: Some(eb),
+                },
+                span: at,
+            };
+            Ok((stmt, want))
+        })
     }
 
     /// The slice end `e`, a `StrIndex` as it is, anything else as an `int | None`.
@@ -254,7 +298,7 @@ impl Lower<'_, '_, '_> {
     /// `s[k]` of the `str` `s`: by a `StrIndex`, the char that starts there (RFC 0175 D4); by an
     /// `int`, the char at that position (N12), E504 under `--strict`.
     pub(super) fn str_char(&mut self, s: Atom, b: &j::Expr, k: &j::Expr, at: Span) -> R<(Rhs, Ty)> {
-        let (ka, kt) = self.atom(k, Self::index_hint(k).then_some(&Ty::Int))?;
+        let (ka, kt) = self.str_key(k)?;
         if kt == str_index() {
             let c = call(
                 "std.text.char_at_index",

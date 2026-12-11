@@ -516,6 +516,7 @@ impl Lower<'_, '_, '_> {
                     &[("ty_text", &self.ty_text(&nt).to_string())],
                 );
                 self.err("E201", at, msg);
+                self.str_index_int_note(&Ty::Int, &nt);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
         };
