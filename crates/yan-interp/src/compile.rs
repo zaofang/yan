@@ -1350,10 +1350,9 @@ impl<'g, 'm> FnC<'g, 'm> {
         self.block_in(b, export);
     }
 
-    /// Compiles `b` and returns the names it rebound with the register and type each had at its
-    /// end: a join point's body is the rest of its block, so a `par` branch keeps them too.
-    fn block_in(&mut self, b: &Block, export: bool) -> Vec<(Name, Reg, Option<Type>)> {
-        let mut deferred = Vec::new();
+    /// Compiles `b`. With `export`, the names it rebound stay rebound to the end of the
+    /// enclosing block. A join point body's bindings end with that body (#3406).
+    fn block_in(&mut self, b: &Block, export: bool) {
         let has_jp = b
             .stmts
             .iter()
@@ -1381,7 +1380,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 };
                 jps.push((name.clone(), start, ps));
                 *sets = None;
-                deferred.extend(self.block_in(body, false));
+                self.block(body);
                 self.emit(Op::JmpCont(cont.expect("block has a join point")));
                 let end = self.pc();
                 self.patch(over, end);
@@ -1407,26 +1406,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         }
-        let mut shadows = self.shadows.pop().unwrap_or_default();
+        let shadows = self.shadows.pop().unwrap_or_default();
         if export && !self.shadows.is_empty() {
-            for (n, r, t) in deferred {
-                let reg = self.regs.insert(n.clone(), r);
-                let ty = match t {
-                    Some(t) => self.tys.insert(n.clone(), t),
-                    None => self.tys.get(&n).cloned(),
-                };
-                shadows.push((n, reg, ty));
-            }
             self.shadows.last_mut().expect("checked").extend(shadows);
             self.scopes.pop();
-            return Vec::new();
+            return;
         }
-        // A join point's body runs after the block's own statements, so its bindings come last
-        // and win.
-        let mut ends: Vec<_> = (shadows.iter())
-            .filter_map(|(n, ..)| Some((n.clone(), *self.regs.get(n)?, self.tys.get(n).cloned())))
-            .collect();
-        ends.append(&mut deferred);
         for (n, reg, ty) in shadows.into_iter().rev() {
             match reg {
                 Some(r) => self.regs.insert(n.clone(), r),
@@ -1437,7 +1422,6 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
         }
         self.scopes.pop();
-        ends
     }
 
     fn stmt(&mut self, s: &Stmt) {
