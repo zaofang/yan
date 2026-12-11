@@ -26,7 +26,11 @@ impl Fn<'_, '_> {
         if v.handler != Some("Fs") {
             return unsupported("a call with a handler that is not Fs");
         }
-        Ok(if callee_main { Vec::new() } else { Self::ops(v) })
+        Ok(if callee_main {
+            Vec::new()
+        } else {
+            Self::ops(v)
+        })
     }
 }
 

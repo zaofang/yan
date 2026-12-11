@@ -805,7 +805,8 @@ mod tests {
             instances: yan_core::budget::Work::new(0),
             nodes: yan_core::budget::Work::new(100),
         };
-        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget, |_, _, _| {}) else {
+        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget, |_, _, _| {})
+        else {
             panic!("expected an instance budget diagnostic");
         };
         assert!(d.message.contains("instance or node budget"));

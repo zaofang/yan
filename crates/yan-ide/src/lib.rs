@@ -871,7 +871,7 @@ mod tests {
                     "search": "1", "text": "#(1 + 2)"
                 }]
             }));
-            verify_fixes(&db, file, std::slice::from_mut(&mut d)).unwrap();
+            verify_fixes(&db, file, std::slice::from_mut(&mut d), &HashMap::new()).unwrap();
             assert_eq!(!d.fixes.is_empty(), trusted, "{:?}", d.fixes);
         }
     }
