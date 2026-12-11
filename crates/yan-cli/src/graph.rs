@@ -632,6 +632,53 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(graph_names(&db), [Some("@t/p".to_owned())]);
     }
 
+    /// A workspace whose `package.yag` comes back takes back the member that stood as its own
+    /// workspace while the manifest was gone (#3433).
+    #[cfg(unix)]
+    #[test]
+    fn a_returning_workspace_takes_its_members_back() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        let yag = root.join("package.yag");
+        let ws = manifest("@t/p", ", members=[\"a\"]");
+        std::fs::write(&yag, &ws).unwrap();
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        std::fs::write(
+            root.join("a/src/m.yag"),
+            "pub def g() -> int:\n    return 2\n",
+        )
+        .unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let roles = |db: &yan_db::Database| {
+            let mut r: Vec<_> = yan_db::PackageGraph::get(db)
+                .packages(db)
+                .iter()
+                .map(|p| (p.name.clone(), p.role, p.workspace.clone()))
+                .collect();
+            r.sort_by(|a, b| a.0.cmp(&b.0));
+            r
+        };
+        let a = |role| (Some("@t/a".to_owned()), role, root.clone());
+        let p = (Some("@t/p".to_owned()), yan_db::Role::Root, root.clone());
+        assert_eq!(roles(&db), [a(yan_db::Role::Member), p.clone()]);
+        std::fs::remove_file(&yag).unwrap();
+        db.file(&entry, main);
+        assert_eq!(
+            roles(&db),
+            [(Some("@t/a".to_owned()), yan_db::Role::Root, root.join("a"))]
+        );
+        std::fs::write(&yag, &ws).unwrap();
+        db.file(&entry, main);
+        assert_eq!(roles(&db), [a(yan_db::Role::Member), p]);
+    }
+
     /// A `package.yag` that becomes a link whose target is gone keeps its package, as E027 on the
     /// manifest with its modules stopped (R1414).
     #[cfg(unix)]
