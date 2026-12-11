@@ -3675,7 +3675,7 @@ sections = "19.3"
 
 [[entry]]
 rows = "R1421"
-topic = "`StrIndex` (std.text) is an opaque byte offset into a `str`: `Copy`, `Eq`, `Ord`, `Hash` and `Show` (the decimal offset), with no arithmetic and no constructor from `int`; not tied to one `str`, a misplaced one is caught by the check that uses it, never rounded (RFC 0175 D1, #3168)"
+topic = "`StrIndex` (std.text) is an opaque byte offset into a `str`: `Copy`, `Eq`, `Ord`, `Hash` and `Show` (the decimal offset), with no arithmetic and no constructor from `int`; not tied to one `str`: the check that uses it refuses an offset out of range or inside a char, never rounding, but cannot tell an index from another `str` that lands on a char boundary (RFC 0175 D1, #3168)"
 sections = "3.3"
 
 [[entry]]
@@ -3692,3 +3692,18 @@ sections = "3.3, 17.3"
 rows = "R1424"
 topic = "a function with no parameters has no clause form: a first body line with a top-level `->` is E100, with an auto fix that parenthesizes a one-line body as the lambda it returns when the declared result is a function type (RFC 0177 D1, D2; #3255)"
 sections = "15.3"
+
+[[entry]]
+rows = "R1425"
+topic = "`s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168)"
+sections = "3.3"
+
+[[entry]]
+rows = "R1426"
+topic = "`s[i]` of a `str` with a `StrIndex` is the `char` starting at `i`; panics `bounds` at `end()` or inside a char; legal under `--strict` and in Yan (RFC 0175 D4, #3168)"
+sections = "3.3"
+
+[[entry]]
+rows = "R1427"
+topic = "`char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168)"
+sections = "17.3"
