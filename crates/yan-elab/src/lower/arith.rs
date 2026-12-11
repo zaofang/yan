@@ -303,7 +303,13 @@ impl Lower<'_, '_, '_> {
                         self.ty_text(&nt)
                     );
                     self.err("E201", at, msg);
-                    self.str_index_int_note(&tx, &nt);
+                    // A `bigint` base is an integer too.
+                    let base = if tx == Ty::BigInt {
+                        Ty::Int
+                    } else {
+                        tx.clone()
+                    };
+                    self.str_index_int_note(&base, &nt);
                     Ok((Rhs::Atom(x), Ty::Err))
                 }
             };

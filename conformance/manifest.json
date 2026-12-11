@@ -17892,7 +17892,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "tick\nTrue\nlook\nTrue\nlook\nFalse\n",
+   "stdout": "tick\nTrue\nlook\nTrue\nlook\nFalse\nTrue\n",
    "exit": 0
   },
   {

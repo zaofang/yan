@@ -1,6 +1,6 @@
 # spec: 14.4
 # rows: R1429
-# note: the operand of a sentinel test is evaluated once, whether or not it is a find's StrIndex | None (N62)
+# note: the operand of a sentinel test is lowered and evaluated once, whether or not it is a find's StrIndex | None (N62); a lambda's first call may be that operand
 # stdout:
 # tick
 # True
@@ -8,6 +8,7 @@
 # True
 # look
 # False
+# True
 
 def tick() -> int uses io:
     io.print("tick")
@@ -22,3 +23,5 @@ pub def main() uses io:
     io.print((tick() if c else 0) >= 0)
     io.print((look("héllo", "l").find("l") if c else None) >= 0)
     io.print((look("héllo", "q").find("q") if c else None) != -1)
+    f = lambda x: x + 1
+    io.print(f(1) >= 0)

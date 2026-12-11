@@ -9,10 +9,24 @@ fn str_index() -> Ty {
 }
 
 impl Lower<'_, '_, '_> {
+    /// Whether the slice end `e` may be `None`, read without lowering it: the literal, an
+    /// optional local that is not a `find` result, or a conditional with such an arm.
+    fn may_be_none(&self, e: &j::Expr) -> bool {
+        match &e.kind {
+            j::ExprKind::Lit(j::Lit::None) => true,
+            j::ExprKind::Name(n) => self
+                .locals
+                .get(n)
+                .is_some_and(|l| matches!(l.ty, Ty::Option(_)) && !found(&l.ty)),
+            j::ExprKind::Cond { then, els, .. } => self.may_be_none(then) || self.may_be_none(els),
+            _ => false,
+        }
+    }
+
     /// The ends and step of a slice of a `str` or `StrView`, each typed on its own first so a
     /// conditional of two `StrIndex` stays one (#3305); an end of another type is then made an
-    /// `int | None`, as `slice_ends` makes it. `None` and a conditional that is not a `StrIndex`
-    /// are typed in that context, so either arm of an `int` conditional may be `None`.
+    /// `int | None`, as `slice_ends` makes it. An end that may be `None` is typed in that
+    /// context, so either arm of an `int` conditional may be `None`.
     fn str_ends(&mut self, bounds: &[Option<Box<j::Expr>>]) -> R<Vec<Option<(Atom, Ty, Span)>>> {
         let opt = Ty::Option(Box::new(Ty::Int));
         let mut ends = Vec::new();
@@ -21,11 +35,7 @@ impl Lower<'_, '_, '_> {
                 ends.push(None);
                 continue;
             };
-            let want = match &x.kind {
-                j::ExprKind::Lit(j::Lit::None) => Some(&opt),
-                j::ExprKind::Cond { .. } if self.probe(x) != Some(str_index()) => Some(&opt),
-                _ => None,
-            };
+            let want = self.may_be_none(x).then_some(&opt);
             let (a, t) = self.atom(x, want)?;
             if t == str_index() {
                 ends.push(Some((a, t, x.span)));
@@ -241,30 +251,27 @@ pub(super) fn found(t: &Ty) -> bool {
 }
 
 impl Lower<'_, '_, '_> {
-    /// `a op b` as a test of presence when it is a sentinel test of a `StrIndex | None` under
-    /// the lenient reader (N62).
+    /// `x op b`, with `x` the lowered left operand of type `tx`, as a test of presence when it
+    /// is a sentinel test of a `StrIndex | None` under the lenient reader (N62).
     pub(super) fn found_test(
         &mut self,
         op: &str,
-        a: &j::Expr,
+        x: &Atom,
+        tx: &Ty,
         b: &j::Expr,
         at: Span,
     ) -> R<Option<(Rhs, Ty)>> {
-        if self.cx.strict {
+        if self.cx.strict || !found(tx) {
             return Ok(None);
         }
         let Some(present) = sentinel(op, b) else {
             return Ok(None);
         };
-        if !self.probe(a).is_some_and(|t| found(&t)) {
-            return Ok(None);
-        }
         let how = if present { "is not None" } else { "is None" };
         let lit = if matches!(op, "==" | "!=") { "-1" } else { "0" };
         let msg = yan_diag::message("N62", &[("op", op), ("lit", lit), ("how", how)]);
         self.lenient("N62", at, &msg);
-        let (x, _) = self.atom(a, None)?;
-        let (p, _) = self.is_some(x, at)?;
+        let (p, _) = self.is_some(x.clone(), at)?;
         if present {
             return Ok(Some((Rhs::Atom(p), Ty::Bool)));
         }
