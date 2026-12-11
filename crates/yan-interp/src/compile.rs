@@ -865,6 +865,8 @@ struct FnC<'g, 'm> {
     shadows: Vec<Vec<Shadowed>>,
     /// Every name bound so far; a `let` of one of them is a new binding in its own register.
     bound: HashSet<Name>,
+    /// For each name with a register now, the index in `code.names` of its open range.
+    open: Map<Name, usize>,
     /// The `Read` of a lent element just compiled (`lends_element`), and the count of call
     /// sites before its call: the call's statement decides whether it becomes a `Take`.
     lent: Option<(usize, usize)>,
@@ -915,6 +917,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             scopes: Vec::new(),
             shadows: Vec::new(),
             bound: HashSet::new(),
+            open: Map::default(),
             lent: None,
             give_back: false,
             barrier: 0,
@@ -1208,17 +1211,12 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// that op reads (R962). Returns the register it had.
     fn rebind(&mut self, n: &Name, r: Option<Reg>) -> Option<Reg> {
         let at = self.code.ops.len() as u32;
-        if let Some(b) = self
-            .code
-            .names
-            .iter_mut()
-            .rev()
-            .find(|b| b.name == *n && b.live.end == OPEN)
-        {
-            b.live.end = at;
+        if let Some(i) = self.open.remove(n) {
+            self.code.names[i].live.end = at;
         }
         match r {
             Some(r) => {
+                self.open.insert(n.clone(), self.code.names.len());
                 self.code.names.push(Bound {
                     name: n.clone(),
                     reg: r,
