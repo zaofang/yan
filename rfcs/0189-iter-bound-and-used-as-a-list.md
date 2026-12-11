@@ -37,6 +37,14 @@ that `list` has and `iter` lacks (`sort`, `reverse`, `append`, `extend`, `insert
 `.collect()`. A parameter, an annotated binding and a name bound to another name keep the error, as
 for the existing collect rule.
 
+The rule covers only iterators known to be finite: a source over a collection or a `str`
+(`xs.iter()`, `s.chars()`, `s.bytes()`, `split` and the like), `iter.once`, `iter.empty` and
+`iter.repeat(x, n)` with `n`, through any adapter of section 17. `iter.count(...)`, `iter.repeat(x)`
+without `n`, and a `chain` or `zip` that reaches one of them keep E203, because collecting them at
+the binding would exhaust memory even when the list method sits in a branch that never runs. The
+same limit should apply to N37's existing bound-name case, which has the same exposure; the
+conformance cases include one unbounded source for each.
+
 Options weighed:
 
 1. **Make `chars()` return `list[char]`.** Fixes these drafts but makes every `chars()` allocate,
@@ -52,10 +60,12 @@ Options weighed:
 
 ### D2: an `else` fallback of `""` on a `char`
 
-MBPP 639 (qwen) wrote `name.chars().get(0) else ""` and compared the result with `""`. Even with
-D1 this fails, because the fallback is a `str` where a `char` is expected. Recommendation: no
-change. An empty string has no `char` reading, and the model's draft has a real type error that the
-current message states. Recorded so the case is not reopened.
+MBPP 639 (qwen) wrote `name.chars().get(0) else ""` and compared the result with `""`. D1 does not
+reach it: the iterator is not bound to a name, so the checker stops at E203 (`get` on an `iter`)
+and never types the fallback. Under N37's direct-call case or a `.collect()` written in, it would
+fail next on the fallback, a `str` where a `char` is expected. Recommendation: no change for the
+fallback. An empty string has no `char` reading, and the draft has a real type error. Recorded so
+the case is not reopened.
 
 - Decision: (pending)
 - Row: (R number once accepted)
