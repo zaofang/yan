@@ -228,9 +228,11 @@ impl Database {
     }
 
     /// The file at `path` with text `text`: the existing input, updated if the text changed.
-    /// Other files whose read was refused earlier are read again first, so a refusal that no
-    /// longer holds does not outlive its cause.
+    /// Other files whose read was refused earlier, and packages whose `package.yag` or `yan.lock`
+    /// was refused, are read again first, so a refusal that no longer holds does not outlive its
+    /// cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
+        self.rebuild_refused();
         let refused: Vec<PathBuf> = FileIndex::get(self)
             .read_errors(self)
             .keys()
@@ -271,14 +273,12 @@ impl Database {
 
     /// Add the packages around `path` to the graph, once per directory.
     fn cover(&mut self, path: &Path) {
-        use salsa::Setter;
         let dir = path.parent().unwrap_or(Path::new("")).to_owned();
         if !self.probed.insert(dir) {
             return;
         }
         let found = graph::build(path, Settings::get(self).served_root(self).as_deref());
-        let graph = PackageGraph::get(self);
-        let mut packages = graph.packages(self).clone();
+        let mut packages = PackageGraph::get(self).packages(self).clone();
         let before = packages.len();
         for p in found {
             if !packages.iter().any(|q| q.root == p.root) {
@@ -286,26 +286,74 @@ impl Database {
             }
         }
         if packages.len() != before {
-            let fresh: Vec<PathBuf> = packages[before..]
-                .iter()
-                .flat_map(|p| p.modules.iter())
-                .filter(|m| {
-                    matches!(
-                        m.root,
-                        layout::Root::Src | layout::Root::Ffi | layout::Root::Tests
-                    )
-                })
-                .map(|m| m.file.clone())
-                .collect();
-            graph.set_packages(self).to(packages);
-            for f in fresh {
-                if let Err(e) = self.open(&f)
-                    && Settings::get(self).served_root(self).is_some()
-                {
-                    // Keep the refusal with the input so checking an importing module
-                    // can report why its sibling could not be loaded.
-                    self.set_read_error(f, e);
+            let fresh = package_modules(&packages[before..]);
+            self.set_packages(packages, fresh);
+        }
+    }
+
+    /// Build again each workspace with a package whose `package.yag` or `yan.lock` the confined
+    /// reader refused (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a
+    /// package the refusal hid joins the graph. Only a served root refuses; a workspace built the
+    /// same as before is left as it is.
+    fn rebuild_refused(&mut self) {
+        let Some(served) = Settings::get(self).served_root(self).clone() else {
+            return;
+        };
+        let mut workspaces: Vec<PathBuf> = Vec::new();
+        for p in PackageGraph::get(self).packages(self) {
+            if !p.refused.is_empty() && !workspaces.contains(&p.workspace) {
+                workspaces.push(p.workspace.clone());
+            }
+        }
+        for w in workspaces {
+            self.rebuild_workspace(&w, &served);
+        }
+    }
+
+    /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
+    /// from its root, which brings its members and what its lock pins, and from each nested
+    /// package already known, as covering their directories found them.
+    fn rebuild_workspace(&mut self, top: &Path, served: &Path) {
+        let old = PackageGraph::get(self).packages(self).clone();
+        let (was, mut packages): (Vec<Package>, Vec<Package>) =
+            old.into_iter().partition(|p| p.workspace == top);
+        let seeds = std::iter::once(top.to_owned()).chain(
+            was.iter()
+                .filter(|p| p.role == Role::Nested)
+                .map(|p| p.root.clone()),
+        );
+        let mut now: Vec<Package> = Vec::new();
+        for seed in seeds {
+            for p in graph::build(&seed.join("package.yag"), Some(served)) {
+                let known = |q: &Package| q.root == p.root;
+                if !now.iter().any(known) && !packages.iter().any(known) {
+                    now.push(p);
                 }
+            }
+        }
+        if now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
+            return;
+        }
+        let fresh = package_modules(&now)
+            .into_iter()
+            .filter(|f| !self.files.contains_key(f))
+            .collect();
+        packages.extend(now);
+        self.set_packages(packages, fresh);
+    }
+
+    /// Set the graph to `packages` and read `fresh`, the modules it adds, so a sibling can be
+    /// resolved by name.
+    fn set_packages(&mut self, packages: Vec<Package>, fresh: Vec<PathBuf>) {
+        use salsa::Setter;
+        PackageGraph::get(self).set_packages(self).to(packages);
+        for f in fresh {
+            if let Err(e) = self.read(&f).map(|text| self.load(&f, &text))
+                && Settings::get(self).served_root(self).is_some()
+            {
+                // Keep the refusal with the input so checking an importing module
+                // can report why its sibling could not be loaded.
+                self.set_read_error(f, e);
             }
         }
     }
@@ -331,6 +379,21 @@ impl Database {
             None => std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display())),
         }
     }
+}
+
+/// The modules of `packages` the database reads: those under `src/`, `ffi/` and `tests/`.
+fn package_modules(packages: &[Package]) -> Vec<PathBuf> {
+    packages
+        .iter()
+        .flat_map(|p| p.modules.iter())
+        .filter(|m| {
+            matches!(
+                m.root,
+                layout::Root::Src | layout::Root::Ffi | layout::Root::Tests
+            )
+        })
+        .map(|m| m.file.clone())
+        .collect()
 }
 
 /// A module's front end: parsed and, for Yan Agent and Yan, lowered to the HIR.
