@@ -189,6 +189,15 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|t| self.g.std_bound(&t, m, &self.sig.tparams).is_some())
     }
 
+    /// The place `p` of type `t` as an atom: its root, or a temporary of its projection.
+    fn place_atom(&mut self, p: Place, t: &Ty, at: Span) -> Atom {
+        if p.projs.is_empty() {
+            Atom::Name(p.root, p.root_span)
+        } else {
+            self.tmp(t, Rhs::Proj(p), at)
+        }
+    }
+
     /// `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads that
     /// copy, whatever expression the view `a` came from.
     #[allow(clippy::too_many_arguments)]
@@ -252,6 +261,10 @@ impl Lower<'_, '_, '_> {
                 let (r, t) = self.copy_view(p, e, at);
                 return Ok((r, t, None));
             }
+            if t == Ty::StrView {
+                let a = self.place_atom(p, &t, b.span);
+                return self.view_text_method(a, t, b.span, m, name_at, args, at);
+            }
             return Ok((Rhs::Copy(p), t, None));
         }
         if m == "get"
@@ -286,8 +299,21 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.handler_call(b, m, args, at)? {
             return Ok(r);
         }
-        // A call receiver has no type until lowered; bind it so a function of this module or
-        // the prelude (`set`) does not hide the receiver's own method.
+        // A call or slice receiver has no type until lowered; bind it so a function of this
+        // module or the prelude (`set`) does not hide the receiver's own method. A slice is a
+        // new value or a view, never a place a method writes back to, and its method is looked
+        // up again as a local's.
+        if self.g.fns.contains_key(m)
+            && matches!(b.kind, j::ExprKind::Slice(..))
+            && let (Atom::Name(n, _), _) = self.atom(b, None)?
+        {
+            let recv = j::Expr {
+                kind: j::ExprKind::Name(n),
+                span: b.span,
+                paren: false,
+            };
+            return self.method(&recv, m, name_at, args, at);
+        }
         let bound;
         let b = if self.g.fns.contains_key(m)
             && matches!(b.kind, j::ExprKind::Call(..))
@@ -528,11 +554,7 @@ impl Lower<'_, '_, '_> {
             if t == Ty::StrView
                 && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
             {
-                let a = if p.projs.is_empty() {
-                    Atom::Name(p.root, p.root_span)
-                } else {
-                    self.tmp(&t, Rhs::Proj(p), b.span)
-                };
+                let a = self.place_atom(p, &t, b.span);
                 return self.view_text_method(a, t, b.span, m, name_at, args, at);
             }
             let names = crate::stdlib::members(module);

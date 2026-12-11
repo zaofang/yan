@@ -323,6 +323,28 @@ fn strict_view_slice_step_is_e201() {
 }
 
 #[test]
+fn strict_conditional_index_with_an_optional_arm_is_only_e201() {
+    let src = "\
+def key(s: str, c: bool) -> str:
+    return s[s.find(\"a\") if c else 0:]
+
+def end(s: str, c: bool) -> str:
+    return s[:0 if c else s.find(\"a\")]
+
+def char(s: str, c: bool) -> str:
+    return s[s.find(\"a\") if c else 0]
+";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    let codes: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(codes, [("E201", 2), ("E201", 5), ("E201", 8)], "{d:?}");
+}
+
+#[test]
 fn yn_spells_types_its_own_way() {
     let t = Ty::Fn(
         false,
@@ -3117,6 +3139,122 @@ pub def main() uses io:
     assert_eq!(run(src), "9\n");
 }
 
+/// `src` lowered without errors, notes and warnings allowed, and run on the interpreter.
+fn run_lenient(src: &str) -> String {
+    let (m, d) = lower(src);
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    String::from_utf8(out).expect("utf-8")
+}
+
+#[test]
+fn a_nullary_variant_arm_does_not_hide_a_write_of_the_same_name() {
+    let src = "\
+type State = Ready() | Waiting()
+
+def f(s: str, state: State) -> str:
+    Ready = s.find(\"x\")
+    if Ready is None:
+        return \"\"
+    else:
+        match state:
+            case Ready:
+                Ready = s.find(\"z\")
+            case Waiting:
+                pass
+    return s[Ready:]
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E201".to_owned(), 13)], "{e:?}");
+    let src = "\
+type State = Ready() | Waiting()
+
+def f(s: str, state: State) -> str:
+    Ready = s.find(\"x\")
+    while Ready is not None:
+        match state:
+            case Waiting:
+                return s[Ready:]
+            case Ready:
+                Ready = s.find(\"z\")
+    return \"none\"
+
+pub def main() uses io:
+    print(f(\"xabc\", Ready()))
+    print(f(\"xabc\", Waiting()))
+";
+    assert_eq!(run_lenient(src), "none\nxabc\n");
+}
+
+#[test]
+fn a_continue_after_a_write_carries_it_to_the_loop_test() {
+    let src = "\
+def g(s: str, again: bool) -> int:
+    i = s.find(\":\")
+    if i is not None:
+        while i is not None:
+            i = s.find(\"missing\")
+            if again:
+                continue
+            return 0
+    return 7
+
+pub def main() uses io:
+    print(g(\":\", True))
+    print(g(\":\", False))
+";
+    assert_eq!(run_lenient(src), "7\n0\n");
+}
+
+#[test]
+fn a_view_slice_where_a_str_is_wanted_is_owned() {
+    let src = "\
+def own(v: StrView) -> str:
+    return v[v.start():v.end()]
+
+def cp(v: StrView) -> str:
+    return v[v.start():].copy()
+
+def upper(n: int) -> int:
+    return n
+
+def up(v: StrView) -> str:
+    return v[v.start():].upper()
+
+pub def main() uses io:
+    s = \"abc\"
+    print(own(s.view()))
+    print(cp(s.view()))
+    print(up(s.view()))
+    print(upper(2))
+";
+    assert_eq!(run_lenient(src), "abc\nabc\nABC\n2\n");
+}
+
+#[test]
+fn a_lent_place_keeps_the_write_of_a_call_that_then_fails() {
+    let src = "\
+def change(var x: int) -> int fail str:
+    x = x + 1
+    fail \"no\"
+
+def h(var xs: list[int]) -> int fail str:
+    return change(&xs[0])?
+
+pub def main() uses io:
+    xs = [1, 5]
+    r = h(&xs) else e -> -1
+    print(f\"{r} {xs[0]}\")
+";
+    assert_eq!(run_lenient(src), "-1 2\n");
+}
+
 #[test]
 fn a_write_in_a_loop_ends_only_the_narrowing_of_the_binding_it_names() {
     let errs = |src: &str| -> Vec<(String, u32)> {
@@ -3608,7 +3746,7 @@ def f(var a: int, var x: int) -> int:
         })
         .expect("f");
     let mut w = HashSet::new();
-    crate::cost_proof::written(&body.stmts, &mut w);
+    crate::cost_proof::written(&body.stmts, &HashSet::new(), &mut w);
     assert_eq!(w, HashSet::from(["a".into(), "x".into()]));
 }
 

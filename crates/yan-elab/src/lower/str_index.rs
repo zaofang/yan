@@ -48,22 +48,17 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Atom, Ty)> {
         let c = self.cond(cond)?;
         self.join(at, |l, k| {
-            let mut exact = false;
+            let (mut exact, mut bad) = (false, false);
             let tb = l.block_with(|l| {
                 let (a, t) = l.str_key(then, want)?;
-                exact = l.optional_arm(&t, then.span) || t == str_index();
-                if !exact {
-                    l.expect(&t, &Ty::Int, then.span);
-                }
+                (exact, bad) = l.first_arm(&t, &Ty::Int, then.span);
                 l.jump(k, a, then.span);
                 Ok(())
             })?;
             let want = if exact { str_index() } else { Ty::Int };
             let eb = l.block_with(|l| {
                 let (a, t) = l.str_key(els, &want)?;
-                if !l.optional_arm(&t, els.span) {
-                    l.expect(&t, &want, els.span);
-                }
+                bad = l.second_arm(&t, &want, els.span, bad) || bad;
                 l.jump(k, a, els.span);
                 Ok(())
             })?;
@@ -75,8 +70,34 @@ impl Lower<'_, '_, '_> {
                 },
                 span: at,
             };
-            Ok((stmt, want))
+            Ok((stmt, if bad { Ty::Err } else { want }))
         })
+    }
+
+    /// The first arm of a conditional index or end, of type `t`: whether it is a `StrIndex`
+    /// (one that may be `None` being the E201 of `optional_arm`), which types the other arm, and
+    /// whether it is in error. Any other type must fit `int`, `int | None` for an end.
+    fn first_arm(&mut self, t: &Ty, int: &Ty, at: Span) -> (bool, bool) {
+        let optional = self.optional_arm(t, at);
+        let exact = optional || *t == str_index();
+        let bad = optional || (!exact && !t.fits(int));
+        if !exact {
+            self.expect(t, int, at);
+        }
+        (exact, bad)
+    }
+
+    /// The second arm, of type `t`, against the type `want` the first arm gave: whether it is in
+    /// error. A first arm in error types nothing, so only an optional `StrIndex` is reported here.
+    fn second_arm(&mut self, t: &Ty, want: &Ty, at: Span, first_bad: bool) -> bool {
+        if self.optional_arm(t, at) {
+            return true;
+        }
+        if first_bad {
+            return false;
+        }
+        self.expect(t, want, at);
+        !t.fits(want)
     }
 
     /// The slice end `e`, typed against `want` (`int | None` unless an earlier arm was a
@@ -110,22 +131,17 @@ impl Lower<'_, '_, '_> {
         let opt = Ty::Option(Box::new(Ty::Int));
         let c = self.cond(cond)?;
         self.join(at, |l, k| {
-            let mut exact = false;
+            let (mut exact, mut bad) = (false, false);
             let tb = l.block_with(|l| {
                 let (a, t) = l.str_end(then, want)?;
-                exact = l.optional_arm(&t, then.span) || t == str_index();
-                if !exact {
-                    l.expect(&t, &opt, then.span);
-                }
+                (exact, bad) = l.first_arm(&t, &opt, then.span);
                 l.jump(k, a, then.span);
                 Ok(())
             })?;
             let want = if exact { str_index() } else { opt.clone() };
             let eb = l.block_with(|l| {
                 let (a, t) = l.str_end(els, &want)?;
-                if !l.optional_arm(&t, els.span) {
-                    l.expect(&t, &want, els.span);
-                }
+                bad = l.second_arm(&t, &want, els.span, bad) || bad;
                 l.jump(k, a, els.span);
                 Ok(())
             })?;
@@ -137,7 +153,7 @@ impl Lower<'_, '_, '_> {
                 },
                 span: at,
             };
-            Ok((stmt, want))
+            Ok((stmt, if bad { Ty::Err } else { want }))
         })
     }
 
@@ -169,11 +185,11 @@ impl Lower<'_, '_, '_> {
 
     /// E201 at the first index or slice end that is a `StrIndex | None`, as `find` returns,
     /// before any reading of it as an `int`: it is tested for `None` or given a fallback first.
+    /// True then, or when an end is already in error, so the index or slice stops there.
     fn optional_end(&mut self, ends: &[Option<(Atom, Ty, Span)>]) -> bool {
-        ends.iter()
-            .flatten()
-            .find(|(_, t, _)| found(t))
-            .is_some_and(|(_, t, at)| self.optional_arm(t, *at))
+        let erred = ends.iter().flatten().any(|(_, t, _)| *t == Ty::Err);
+        let optional = ends.iter().flatten().find(|(_, t, _)| found(t));
+        erred || optional.is_some_and(|(_, t, at)| self.optional_arm(t, *at))
     }
 
     /// `s[a:b]` (or `s[a:b:c]`) of the `str` `s`, the atom of `b`.
@@ -235,6 +251,7 @@ impl Lower<'_, '_, '_> {
         v: Atom,
         b: &j::Expr,
         bounds: &[Option<Box<j::Expr>>; 3],
+        want: Option<&Ty>,
         at: Span,
     ) -> R<(Rhs, Ty)> {
         // A view has no step (R1412), whatever its ends: that is said first, and neither the
@@ -265,7 +282,13 @@ impl Lower<'_, '_, '_> {
         }
         let exact = ends.iter().flatten().any(|(_, t, _)| *t == str_index());
         if exact {
-            return self.exact_slice(v, true, ends, None, true, at);
+            // A view, but an owned `str` where one is expected (RFC 0175 D3).
+            let mut want = want;
+            while let Some(Ty::Option(inner)) = want {
+                want = Some(inner);
+            }
+            let view = want != Some(&Ty::Str);
+            return self.exact_slice(v, true, ends, None, view, at);
         }
         if self.cx.strict {
             let s = self.cx.text(b.span);
@@ -284,8 +307,8 @@ impl Lower<'_, '_, '_> {
     }
 
     /// `s[i:j]` by `StrIndex` ends, of a `str` or (`of_view`) a `StrView`: `slice_bytes` of their
-    /// offsets, an omitted end being the start or the end of `s`; a view where a `StrView` is
-    /// expected or `s` is one, and a new `str` elsewhere. A step or an end of another type is
+    /// offsets, an omitted end being the start or the end of `s`: a view where a `StrView` is
+    /// expected, or `s` is one and no `str` is, and a new `str` elsewhere. A step or an end of another type is
     /// E201.
     fn exact_slice(
         &mut self,

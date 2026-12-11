@@ -201,19 +201,30 @@ impl Lower<'_, '_, '_> {
     ) {
         let mut out = HashSet::new();
         let shadow = target.iter().cloned().collect();
+        let scan = Scan {
+            variants: self.variant_names(),
+        };
+        let none = HashSet::new();
         if let Some(c) = cond {
             rebound_in(std::slice::from_ref(c), &shadow, &mut out);
             for b in blocks::fallback_blocks(c) {
-                let (_, end) = rebound(b, &shadow, false, &mut out);
+                let (_, end) = scan.rebound(b, &shadow, false, &none, &mut out);
                 out.extend(end);
             }
         }
-        let (_, end) = rebound(body, &shadow, false, &mut out);
+        let (_, end) = scan.rebound(body, &shadow, false, &none, &mut out);
         out.extend(end);
         // A write ends the narrowing of the binding the name has here, not a hidden outer one.
         let gone: Vec<_> = out.into_iter().map(|n| (self.binding(&n), n)).collect();
         self.narrow
             .retain(|m| !gone.iter().any(|(b, n)| *n == m.0 && *b == m.3));
+    }
+
+    /// The names a bare name in a `case` pattern tests for rather than binds.
+    pub(super) fn variant_names(&self) -> HashSet<String> {
+        std::iter::once("None".to_owned())
+            .chain(self.g.sums.values().flatten().map(|(v, _)| v.clone()))
+            .collect()
     }
 
     /// From here to the end of the block, `x` names its unwrapped value.
@@ -301,32 +312,107 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// The names `stmts` rebind that may reach the loop's next iteration, but for those in `shadow`,
-/// which a block around them binds anew: an assignment's target, an `&` or `become` argument. An
-/// annotated assignment binds its names anew from there to the end of its block, a `for` its
-/// target in its body and a `case` its pattern's names in its arm (R962), so a write to one of
-/// them is to that binding, not to the name outside the loop. A `par` block's bindings last past
-/// it. A write followed by a `return`, or a `break` of the loop, never reaches its next
-/// iteration; one followed by its `continue` does, at once. `nested` is true inside a loop within
-/// it, whose `break` and `continue` are its own. Returns the names bound anew at the end of
-/// `stmts`, and the writes that reach it.
-fn rebound(
-    stmts: &[j::Stmt],
-    shadow: &HashSet<String>,
-    nested: bool,
-    out: &mut HashSet<String>,
-) -> (HashSet<String>, HashSet<String>) {
-    use j::StmtKind as K;
-    fn names(t: &j::Expr, f: &mut impl FnMut(&str)) {
-        match &t.kind {
-            j::ExprKind::Name(n) => f(n),
-            j::ExprKind::Tuple(ts) => ts.iter().for_each(|t| names(t, f)),
-            _ => {}
+/// The scan of a loop for the names it may rebind before its next iteration.
+struct Scan {
+    /// The names a bare `case` name tests for rather than binds.
+    variants: HashSet<String>,
+}
+
+impl Scan {
+    /// The names `stmts` rebind that may reach the loop's next iteration, but for those in
+    /// `shadow`, which a block around them binds anew: an assignment's target, an `&` or `become`
+    /// argument. An annotated assignment binds its names anew from there to the end of its block,
+    /// a `for` its target in its body and a `case` its pattern's names in its arm (R962), so a
+    /// write to one of them is to that binding, not to the name outside the loop. A `par` block's
+    /// bindings last past it. `carried` are the writes on the path to `stmts`. A write followed by
+    /// a `return`, or a `break` of the loop, never reaches its next iteration; one followed by its
+    /// `continue` does, at once. `nested` is true inside a loop within it, whose `break` and
+    /// `continue` are its own. Returns the names bound anew at the end of `stmts`, and the writes
+    /// on a path that reaches it.
+    fn rebound(
+        &self,
+        stmts: &[j::Stmt],
+        shadow: &HashSet<String>,
+        nested: bool,
+        carried: &HashSet<String>,
+        out: &mut HashSet<String>,
+    ) -> (HashSet<String>, HashSet<String>) {
+        use j::StmtKind as K;
+        fn names(t: &j::Expr, f: &mut impl FnMut(&str)) {
+            match &t.kind {
+                j::ExprKind::Name(n) => f(n),
+                j::ExprKind::Tuple(ts) => ts.iter().for_each(|t| names(t, f)),
+                _ => {}
+            }
         }
+        let mut shadow = shadow.clone();
+        let mut reach = carried.clone();
+        for s in stmts {
+            rebound_in(stmt_exprs(s), &shadow, &mut reach);
+            let exports = matches!(
+                &s.kind,
+                K::Par {
+                    body: j::ParBody::Block(_),
+                    ..
+                }
+            );
+            let mut after = HashSet::new();
+            for b in blocks::sub_blocks(s) {
+                let (bound, lp) = self.binds(s, b);
+                let mut sh = shadow.clone();
+                sh.extend(bound);
+                let (end, r) = self.rebound(b, &sh, nested || lp, &reach, out);
+                if exports {
+                    shadow = end;
+                }
+                after.extend(r);
+            }
+            reach.extend(after);
+            match &s.kind {
+                K::Assign {
+                    target,
+                    ty: Some(_),
+                    ..
+                } => names(target, &mut |n| {
+                    shadow.insert(n.to_owned());
+                }),
+                K::Assign { target, .. } | K::AugAssign { target, .. } => names(target, &mut |n| {
+                    if !shadow.contains(n) {
+                        reach.insert(n.to_owned());
+                    }
+                }),
+                _ => {}
+            }
+            match &s.kind {
+                K::Return(_) | K::Fail(_) | K::Become(_) | K::Unreachable => {
+                    return (shadow, HashSet::new());
+                }
+                K::Break if !nested => return (shadow, HashSet::new()),
+                K::Continue if !nested => {
+                    out.extend(reach);
+                    return (shadow, HashSet::new());
+                }
+                K::BreakTo(_) | K::ContinueTo(_) => {
+                    out.extend(reach);
+                    return (shadow, HashSet::new());
+                }
+                K::Break | K::Continue => return (shadow, reach),
+                _ => {}
+            }
+        }
+        (shadow, reach)
     }
-    // The names a sub-block `b` of `s` binds anew, and whether it is a loop's body.
-    fn binds(s: &j::Stmt, b: &[j::Stmt]) -> (Vec<String>, bool) {
+
+    /// The names a sub-block `b` of `s` binds anew, and whether it is a loop's body.
+    fn binds(&self, s: &j::Stmt, b: &[j::Stmt]) -> (Vec<String>, bool) {
+        use j::StmtKind as K;
         let at = |x: &[j::Stmt]| std::ptr::eq(x, b);
+        let pat = |p: &j::Pat| -> Vec<String> {
+            pat_names(p)
+                .into_iter()
+                .filter(|n| !self.variants.contains(n))
+                .collect()
+        };
         match &s.kind {
             K::For { target, body, .. }
             | K::Par {
@@ -336,75 +422,18 @@ fn rebound(
             K::While { body, .. } | K::StageFor { body, .. } if at(body) => (Vec::new(), true),
             K::Match { cases, .. } => {
                 let c = cases.iter().find(|c| at(&c.body.stmts));
-                (c.map_or_else(Vec::new, |c| pat_names(&c.pat)), false)
+                (c.map_or_else(Vec::new, |c| pat(&c.pat)), false)
             }
             K::Select(arms) => {
                 let a = arms.iter().find(|a| at(&a.body.stmts));
                 (
-                    a.and_then(|a| a.pat.as_ref())
-                        .map_or_else(Vec::new, pat_names),
+                    a.and_then(|a| a.pat.as_ref()).map_or_else(Vec::new, pat),
                     false,
                 )
             }
             _ => (Vec::new(), false),
         }
     }
-    let mut shadow = shadow.clone();
-    let mut reach = HashSet::new();
-    for s in stmts {
-        let mut w = HashSet::new();
-        rebound_in(stmt_exprs(s), &shadow, &mut w);
-        let exports = matches!(
-            &s.kind,
-            K::Par {
-                body: j::ParBody::Block(_),
-                ..
-            }
-        );
-        for b in blocks::sub_blocks(s) {
-            let (bound, lp) = binds(s, b);
-            let mut sh = shadow.clone();
-            sh.extend(bound);
-            let (end, r) = rebound(b, &sh, nested || lp, out);
-            if exports {
-                shadow = end;
-            }
-            w.extend(r);
-        }
-        match &s.kind {
-            K::Assign {
-                target,
-                ty: Some(_),
-                ..
-            } => names(target, &mut |n| {
-                shadow.insert(n.to_owned());
-            }),
-            K::Assign { target, .. } | K::AugAssign { target, .. } => names(target, &mut |n| {
-                if !shadow.contains(n) {
-                    w.insert(n.to_owned());
-                }
-            }),
-            _ => {}
-        }
-        reach.extend(w);
-        match &s.kind {
-            K::Return(_) | K::Fail(_) | K::Become(_) | K::Unreachable => {
-                return (shadow, HashSet::new());
-            }
-            K::Break if !nested => return (shadow, HashSet::new()),
-            K::Continue if !nested => {
-                out.extend(reach);
-                return (shadow, HashSet::new());
-            }
-            K::BreakTo(_) | K::ContinueTo(_) => {
-                out.extend(reach);
-                return (shadow, HashSet::new());
-            }
-            K::Break | K::Continue => return (shadow, reach),
-            _ => {}
-        }
-    }
-    (shadow, reach)
 }
 
 /// The names the expressions `es` rebind through an `&` or `become` argument, but for those in

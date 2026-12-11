@@ -791,10 +791,11 @@ impl Lower<'_, '_, '_> {
         // A branch that exits narrows the rest of the block by the other branch's test, except
         // a name the branch that falls through assigns on a path that reaches its end: it may hold
         // `None` again. A `let` there binds a new name, which the branch's end unbinds.
+        let variants = self.variant_names();
         let kept = |v: Vec<(String, Ty)>, b: Option<&y::Block>| {
             let mut w = HashSet::new();
             if let Some(b) = b {
-                crate::cost_proof::written_reaching(&b.stmts, &mut w);
+                crate::cost_proof::written_reaching(&b.stmts, &variants, &mut w);
             }
             v.into_iter()
                 .filter(|(x, _)| !w.contains(x))

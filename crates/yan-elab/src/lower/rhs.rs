@@ -857,7 +857,7 @@ impl Lower<'_, '_, '_> {
                     Ty::List(e) => (**e).clone(),
                     Ty::View(e) => return self.view_slice(xs, e, false, bounds, at),
                     Ty::MutView(e) => return self.view_slice(xs, e, true, bounds, at),
-                    Ty::StrView => return self.str_view_slice(xs, b, bounds, at),
+                    Ty::StrView => return self.str_view_slice(xs, b, bounds, want, at),
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
                     t => {
                         self.err(

@@ -147,6 +147,8 @@ struct Prog<'a> {
     fns: HashMap<String, &'a y::FnDef>,
     methods: HashSet<String>,
     data: HashSet<String>,
+    /// The variant names, which a bare `match` pattern tests rather than binds.
+    variants: HashSet<String>,
 }
 
 impl<'a> Prog<'a> {
@@ -154,6 +156,7 @@ impl<'a> Prog<'a> {
         let mut fns = HashMap::new();
         let mut methods = HashSet::new();
         let mut data = HashSet::new();
+        let mut variants = HashSet::from(["None".to_owned()]);
         for it in items {
             match &it.kind {
                 y::ItemKind::Record(r) => {
@@ -161,6 +164,7 @@ impl<'a> Prog<'a> {
                 }
                 y::ItemKind::Sum(s) => {
                     data.insert(s.path.join("."));
+                    variants.extend(s.variants.iter().map(|v| v.name.clone()));
                 }
                 y::ItemKind::Fn(d) | y::ItemKind::Inst(y::Inst { def: d, .. }) => {
                     if d.body.is_some() {
@@ -173,7 +177,12 @@ impl<'a> Prog<'a> {
                 _ => {}
             }
         }
-        Prog { fns, methods, data }
+        Prog {
+            fns,
+            methods,
+            data,
+            variants,
+        }
     }
 }
 
@@ -195,9 +204,9 @@ impl Env {
     }
 
     /// Forget what `stmts` may change.
-    fn forget(&mut self, stmts: &[y::Stmt]) {
+    fn forget(&mut self, prog: &Prog, stmts: &[y::Stmt]) {
         let mut names = HashSet::new();
-        assigned(stmts, &mut names);
+        assigned(stmts, &prog.variants, &mut names);
         for n in names {
             self.vals.remove(&n);
             self.lists.remove(&n);
@@ -281,7 +290,7 @@ impl An<'_, '_> {
             StmtKind::Jp { body, .. } => {
                 let mut inner = env.clone();
                 let c = self.block(&body.stmts, &mut inner)?;
-                env.forget(&body.stmts);
+                env.forget(self.prog, &body.stmts);
                 Some(c)
             }
             StmtKind::With { body, .. }
@@ -297,7 +306,7 @@ impl An<'_, '_> {
                     total = seq(&total, &self.block(&b.stmts, &mut inner)?)?;
                 }
                 for b in blocks {
-                    env.forget(&b.stmts);
+                    env.forget(self.prog, &b.stmts);
                 }
                 Some(total)
             }
@@ -331,7 +340,7 @@ impl An<'_, '_> {
             }
         }
         for a in arms {
-            env.forget(a);
+            env.forget(self.prog, a);
         }
         (out.len() <= MAX_FORMS).then_some(out)
     }
@@ -368,7 +377,7 @@ impl An<'_, '_> {
             return None;
         };
         let mut changed = HashSet::new();
-        assigned(body, &mut changed);
+        assigned(body, &self.prog.variants, &mut changed);
         if let Atom::Name(n, _) = limit
             && changed.contains(n)
         {
@@ -384,13 +393,13 @@ impl An<'_, '_> {
         let mut others = HashSet::new();
         for (k, s) in rest.iter().enumerate() {
             if k != step {
-                assigned(std::slice::from_ref(s), &mut others);
+                assigned(std::slice::from_ref(s), &self.prog.variants, &mut others);
             }
         }
         if others.contains(i) {
             return None;
         }
-        env.forget(body);
+        env.forget(self.prog, body);
         let mut inner = env.clone();
         let per = self.block(rest, &mut inner)?;
         let back_edge = i128::from(self.resource == Resource::Steps);
@@ -559,8 +568,8 @@ fn continues(s: &y::Stmt, label: &str) -> bool {
 }
 
 /// The names `stmts` assign or bind, nested blocks included.
-pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    written(stmts, out);
+pub(crate) fn assigned(stmts: &[y::Stmt], variants: &HashSet<String>, out: &mut HashSet<String>) {
+    written(stmts, variants, out);
     visit(stmts, &mut |s| {
         if let StmtKind::Let {
             pat: y::Pat::Bind(n),
@@ -573,8 +582,9 @@ pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
 }
 
 /// The names `stmts` assign or pass `inout`. A `let` of a name binds a new one to the end of its
-/// block, so a write after it there is not to the outer name.
-pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
+/// block, so a write after it there is not to the outer name. A bare name in a `match` pattern
+/// that is one of `variants` tests for it and binds nothing.
+pub(crate) fn written(stmts: &[y::Stmt], variants: &HashSet<String>, out: &mut HashSet<String>) {
     written_in(
         stmts,
         &HashSet::new(),
@@ -582,12 +592,17 @@ pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
         out,
         &mut HashMap::new(),
         &HashMap::new(),
+        variants,
     );
 }
 
 /// `written`, but only the writes on a path that can reach the end of `stmts`: a block every path
 /// of which returns, fails or breaks out of `stmts` writes nothing past it.
-pub(crate) fn written_reaching(stmts: &[y::Stmt], out: &mut HashSet<String>) {
+pub(crate) fn written_reaching(
+    stmts: &[y::Stmt],
+    variants: &HashSet<String>,
+    out: &mut HashSet<String>,
+) {
     written_in(
         stmts,
         &HashSet::new(),
@@ -595,6 +610,7 @@ pub(crate) fn written_reaching(stmts: &[y::Stmt], out: &mut HashSet<String>) {
         out,
         &mut HashMap::new(),
         &HashMap::new(),
+        variants,
     );
 }
 
@@ -618,6 +634,7 @@ fn written_in(
     out: &mut HashSet<String>,
     jumps: &mut Jumps,
     outer_jps: &HashMap<String, JpFlow>,
+    variants: &HashSet<String>,
 ) -> bool {
     let mut shadow = outer.clone();
     let mut jps = outer_jps.clone();
@@ -653,8 +670,9 @@ fn written_in(
             let mut seen = shadow.clone();
             for (b, pat) in arms(s, false) {
                 let mut inner = seen.clone();
-                pat.into_iter().for_each(|p| pat_binds(p, &mut inner));
-                written_in(&b.stmts, &inner, None, &mut here, jumps, &jps);
+                pat.into_iter()
+                    .for_each(|p| arm_binds(p, variants, &mut inner));
+                written_in(&b.stmts, &inner, None, &mut here, jumps, &jps, variants);
                 if par {
                     branch_binds(&b.stmts, &mut seen);
                 }
@@ -678,7 +696,15 @@ fn written_in(
             StmtKind::Jp { name, body, .. } => {
                 let mut w = HashSet::new();
                 let mut nj = HashMap::new();
-                let falls = written_in(&body.stmts, &shadow, Some(loops), &mut w, &mut nj, &jps);
+                let falls = written_in(
+                    &body.stmts,
+                    &shadow,
+                    Some(loops),
+                    &mut w,
+                    &mut nj,
+                    &jps,
+                    variants,
+                );
                 jps.insert(name.clone(), (falls, w, nj));
                 continue;
             }
@@ -728,11 +754,20 @@ fn written_in(
         let mut seen = shadow.clone();
         for (b, pat) in arms(s, true) {
             let mut arm = seen.clone();
-            pat.into_iter().for_each(|p| pat_binds(p, &mut arm));
+            pat.into_iter()
+                .for_each(|p| arm_binds(p, variants, &mut arm));
             // Branches of a `par` run in order, so a jump out of one follows the earlier ones' writes.
             let prior = if all { body.clone() } else { HashSet::new() };
             let mut own = HashMap::new();
-            let falls = written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut own, &jps);
+            let falls = written_in(
+                &b.stmts,
+                &arm,
+                Some(&inner),
+                &mut body,
+                &mut own,
+                &jps,
+                variants,
+            );
             for (k, ws) in own {
                 let to: &mut HashSet<String> = nested.entry(k).or_default();
                 to.extend(ws);
@@ -801,6 +836,13 @@ fn arms(s: &y::Stmt, live: bool) -> Vec<(&y::Block, Option<&y::Pat>)> {
         StmtKind::Match { arms, .. } => arms.iter().map(|(p, b)| (b, Some(p))).collect(),
         _ => blocks(s).into_iter().map(|b| (b, None)).collect(),
     }
+}
+
+/// The names the `match` pattern `p` binds: Core writes a nullary variant as a bare name too.
+fn arm_binds(p: &y::Pat, variants: &HashSet<String>, out: &mut HashSet<String>) {
+    let mut own = HashSet::new();
+    pat_binds(p, &mut own);
+    out.extend(own.into_iter().filter(|n| !variants.contains(n)));
 }
 
 /// The names `p` binds.
