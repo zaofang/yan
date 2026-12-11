@@ -3113,6 +3113,67 @@ pub def main() uses io:
 }
 
 #[test]
+fn a_write_in_a_loop_ends_only_the_narrowing_of_the_binding_it_names() {
+    let errs = |src: &str| -> Vec<(String, u32)> {
+        lower(src)
+            .1
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.clone(), d.span.line))
+            .collect()
+    };
+    // The `&p` lends the inner `p`; the outer binding keeps its proof.
+    let src = "\
+def bump(var x: int):
+    x += 1
+
+def f(o: int | None, c: bool) -> int:
+    p = o
+    if p is not None:
+        if c:
+            p: int = 5
+            while c:
+                bump(&p)
+                break
+        return p
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+    // A `par` block's binding lasts past it, so the `&p` after it lends that binding.
+    let src = "\
+def bump(var x: int):
+    x += 1
+
+def f(o: int | None) -> int:
+    p = o
+    if p is not None:
+        for _ in range(1):
+            par:
+                p: int = 5
+            bump(&p)
+        return p
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+}
+
+#[test]
+fn an_unread_lending_result_is_still_e311() {
+    let src = "\
+def change(var n: int) -> int fail str:
+    n = 2
+    fail \"no\"
+
+def f():
+    xs = [1]
+    r: Result[int, str] = change(&xs[0])
+";
+    let (m, _) = lower(src);
+    let d = yan_check::check("t.yag", src, &m);
+    assert!(d.iter().any(|d| d.code == "E311"), "{d:?}");
+}
+
+#[test]
 fn a_truth_test_of_a_str_index_is_e201_with_the_note() {
     let src = "\
 def h(s: str) -> bool:

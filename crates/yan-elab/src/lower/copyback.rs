@@ -44,6 +44,14 @@ impl Lower<'_, '_, '_> {
         })
     }
 
+    /// Whether `c` takes a lent temporary that its statement stores back into `root`.
+    pub(super) fn lends_to(&self, c: &y::Call, root: &str) -> bool {
+        c.args.iter().any(|a| {
+            matches!(a, Arg::Value(Conv::Inout, Atom::Name(n, _), _)
+                if self.writeback.iter().any(|(t, p, _)| t == n && p.root == root))
+        })
+    }
+
     /// After `emit` pushed a statement: the copy-back of each lent temporary its call takes
     /// `inout`.
     pub(super) fn copy_back(&mut self) {

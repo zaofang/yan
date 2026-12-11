@@ -222,8 +222,11 @@ impl Lower<'_, '_, '_> {
         }
         // A call that lends a place stores it back before its result is stored, so
         // `p = f(&p)` leaves `p` holding the result, the later write.
+        // A `Try` moves only when it lends the destination: a generated temporary would take
+        // the result's inspection obligation (E311) off the destination.
         let lent = match &r {
-            Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
+            Rhs::Call(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
+            Rhs::Try(c) => borrows::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
             _ => false,
         };
         let r = if lent {

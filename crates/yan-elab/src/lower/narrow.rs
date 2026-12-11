@@ -207,7 +207,10 @@ impl Lower<'_, '_, '_> {
             }
         }
         rebound(body, &shadow, &mut out);
-        self.narrow.retain(|m| !out.contains(&m.0));
+        // A write ends the narrowing of the binding the name has here, not a hidden outer one.
+        let gone: Vec<_> = out.into_iter().map(|n| (self.binding(&n), n)).collect();
+        self.narrow
+            .retain(|m| !gone.iter().any(|(b, n)| *n == m.0 && *b == m.3));
     }
 
     /// From here to the end of the block, `x` names its unwrapped value.
@@ -298,8 +301,13 @@ impl Lower<'_, '_, '_> {
 /// The names `stmts` rebind, but for those in `shadow`, which a block around them binds anew: an
 /// assignment's target, an `&` or `become` argument. An annotated assignment binds its names anew
 /// from there to the end of its block, and a `for` its target in its body (R962), so a write to
-/// one of them is to that binding, not to the name outside the loop.
-fn rebound(stmts: &[j::Stmt], shadow: &HashSet<String>, out: &mut HashSet<String>) {
+/// one of them is to that binding, not to the name outside the loop. A `par` block's bindings
+/// last past it. Returns the names bound anew at the end of `stmts`.
+fn rebound(
+    stmts: &[j::Stmt],
+    shadow: &HashSet<String>,
+    out: &mut HashSet<String>,
+) -> HashSet<String> {
     use j::StmtKind as K;
     fn names(t: &j::Expr, f: &mut impl FnMut(&str)) {
         match &t.kind {
@@ -319,6 +327,13 @@ fn rebound(stmts: &[j::Stmt], shadow: &HashSet<String>, out: &mut HashSet<String
             } => Some((body, target)),
             _ => None,
         };
+        let exports = matches!(
+            &s.kind,
+            K::Par {
+                body: j::ParBody::Block(_),
+                ..
+            }
+        );
         for b in blocks::sub_blocks(s) {
             match inner {
                 Some((body, target)) if std::ptr::eq(b, body) => {
@@ -326,7 +341,10 @@ fn rebound(stmts: &[j::Stmt], shadow: &HashSet<String>, out: &mut HashSet<String
                     sh.extend(target.iter().cloned());
                     rebound(b, &sh, out);
                 }
-                _ => rebound(b, &shadow, out),
+                _ if exports => shadow = rebound(b, &shadow, out),
+                _ => {
+                    rebound(b, &shadow, out);
+                }
             }
         }
         match &s.kind {
@@ -345,6 +363,7 @@ fn rebound(stmts: &[j::Stmt], shadow: &HashSet<String>, out: &mut HashSet<String
             _ => {}
         }
     }
+    shadow
 }
 
 /// The names the expressions `es` rebind through an `&` or `become` argument, but for those in
