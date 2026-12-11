@@ -729,7 +729,15 @@ fn written_in(
         for (b, pat) in arms(s, true) {
             let mut arm = seen.clone();
             pat.into_iter().for_each(|p| pat_binds(p, &mut arm));
-            let falls = written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut nested, &jps);
+            // Branches of a `par` run in order, so a jump out of one follows the earlier ones' writes.
+            let prior = if all { body.clone() } else { HashSet::new() };
+            let mut own = HashMap::new();
+            let falls = written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut own, &jps);
+            for (k, ws) in own {
+                let to: &mut HashSet<String> = nested.entry(k).or_default();
+                to.extend(ws);
+                to.extend(prior.iter().cloned());
+            }
             if all {
                 branch_binds(&b.stmts, &mut seen);
             }

@@ -1,0 +1,35 @@
+# spec: 4.1, 4.3
+# rows: R765, R903
+# note: p = f(&p) with p narrowed, s.a = g(&s.a) and xs[0] = g(&xs[0]): the call stores its lent place back before its result is stored, so the result is the last write
+# stdout:
+# None
+# 9
+# 9
+# 9
+
+def f(var x: int) -> int | None:
+    x = x + 1
+    return None
+
+def g(var x: int) -> int:
+    x = x + 1
+    return 9
+
+class S:
+    a: int
+
+pub def main() uses io:
+    p: int | None = 1
+    if p is not None:
+        p = f(&p)
+    print(p)
+    q: int | None = 1
+    if q is not None:
+        q = g(&q)
+    print(q)
+    s = S(a=1)
+    s.a = g(&s.a)
+    print(s.a)
+    xs = [1, 2]
+    xs[0] = g(&xs[0])
+    print(xs[0])

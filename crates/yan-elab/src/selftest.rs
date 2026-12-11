@@ -3059,6 +3059,16 @@ def q3(p: int | None) -> int:
             p = 6
         _ = p
     return p
+
+def q4(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            par:
+                p = None
+                break
+    return p
 ";
     let d = lower(src).1;
     let e: Vec<_> = d
@@ -3073,7 +3083,8 @@ def q3(p: int | None) -> int:
             ("E201", 42),
             ("E201", 53),
             ("E201", 72),
-            ("E201", 116)
+            ("E201", 116),
+            ("E201", 189)
         ],
         "{d:?}"
     );

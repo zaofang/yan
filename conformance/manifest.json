@@ -14668,6 +14668,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/inout_result_stored_after_copy_back.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "4.3"
+   ],
+   "rows": [
+    "R765",
+    "R903"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "None\n9\n9\n9\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/inserted_copy_prints_back.yag",
    "kind": "run",
    "milestone": "M1",

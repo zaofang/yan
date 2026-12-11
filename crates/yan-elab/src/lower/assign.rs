@@ -220,6 +220,12 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.unreflect(target) {
             return self.store(&a, ann, r, t, at);
         }
+        // A call that lends a place stores it back before its result is stored, so
+        // `p = f(&p)` leaves `p` holding the result, the later write.
+        let r = match r {
+            Rhs::Call(c) if self.lends(&c) => Rhs::Atom(self.tmp(&t, Rhs::Call(c), at)),
+            r => r,
+        };
         // A list stored where a view is expected is borrowed, not consumed (4.5).
         let declared = match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() => self.locals.get(n).map(|l| l.ty.clone()),
