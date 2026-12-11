@@ -452,7 +452,7 @@ impl Cx<'_> {
 fn data_owned(n: &str, fields: Vec<(String, Value)>) -> Value {
     Data {
         name: n.into(),
-        fields: fields.into_iter().collect(),
+        fields: fields.into_iter().map(|(n, v)| (n.into(), v)).collect(),
     }
 }
 
@@ -489,7 +489,7 @@ fn error(s: &str, f: Fail) -> Value {
 }
 
 /// `line L, col C: reason` (R880).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [
         (_, Int(line)),
         (_, Int(col)),
