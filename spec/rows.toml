@@ -3809,6 +3809,11 @@ topic = "the reference loop's phase 2 may add `var` to a parameter of a frozen d
 sections = "21.1"
 
 [[entry]]
+rows = "R1447"
+topic = "while the module has errors, a W806 on an `if` branch that the example rerun could not judge is not reported; a confirmed one and the lookup rule (R1096) are reported as before; once the module compiles the rerun decides (RFC 0184 D1, #3204)"
+sections = "21.1"
+
+[[entry]]
 rows = "R1448"
 topic = "an `&` argument's place has exactly its parameter's type, a type parameter standing for what the argument binds it to; a narrower place lent to a wider `var` parameter is E201; `&x` of a name narrowed from an optional lends the optional when the parameter takes it, and the narrowing ends at the call (RFC 0191 D3; #3374, #3330, #3348)"
 sections = "4.1"

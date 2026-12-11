@@ -4767,6 +4767,25 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w806_waits_while_the_module_has_errors.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "21.1"
+   ],
+   "rows": [
+    "R1447"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 15,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/w810_expect_suppressed_nothing.yag",
    "kind": "fail",
    "milestone": "M1",
