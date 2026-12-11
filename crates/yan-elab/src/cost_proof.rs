@@ -572,54 +572,71 @@ pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
     });
 }
 
-/// The names `stmts` assign or pass `inout`; a `let` of a name binds a new one.
+/// The names `stmts` assign or pass `inout`. A `let` of a name binds a new one to the end of its
+/// block, so a write after it there is not to the outer name.
 pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    visit(stmts, &mut |s| match &s.kind {
-        StmtKind::Assign { place, .. } => {
-            out.insert(place.root.clone());
-        }
-        StmtKind::Rhs(Rhs::Call(c))
-        | StmtKind::Let {
-            rhs: Rhs::Call(c), ..
-        } => {
-            for a in &c.args {
-                if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
-                    out.insert(n.clone());
+    written_in(stmts, &HashSet::new(), out);
+}
+
+fn written_in(stmts: &[y::Stmt], outer: &HashSet<String>, out: &mut HashSet<String>) {
+    let mut shadow = outer.clone();
+    for s in stmts {
+        let mut write = |n: &String| {
+            if !shadow.contains(n) {
+                out.insert(n.clone());
+            }
+        };
+        match &s.kind {
+            StmtKind::Assign { place, .. } => write(&place.root),
+            StmtKind::Rhs(Rhs::Call(c))
+            | StmtKind::Let {
+                rhs: Rhs::Call(c), ..
+            } => {
+                for a in &c.args {
+                    if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
+                        write(n);
+                    }
                 }
             }
+            _ => {}
         }
-        _ => {}
-    });
+        if let StmtKind::Let {
+            pat: y::Pat::Bind(n),
+            ..
+        } = &s.kind
+        {
+            shadow.insert(n.clone());
+        }
+        for b in blocks(s) {
+            written_in(&b.stmts, &shadow, out);
+        }
+    }
 }
 
 fn visit(stmts: &[y::Stmt], f: &mut impl FnMut(&y::Stmt)) {
     for s in stmts {
         f(s);
-        match &s.kind {
-            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                visit(&then.stmts, f);
-                if let Some(e) = els {
-                    visit(&e.stmts, f);
-                }
-            }
-            StmtKind::Match { arms, .. } => {
-                for (_, b) in arms {
-                    visit(&b.stmts, f);
-                }
-            }
-            StmtKind::Loop { body, .. }
-            | StmtKind::Jp { body, .. }
-            | StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Unsafe(body) => visit(&body.stmts, f),
-            StmtKind::Par { blocks, .. } => {
-                for b in blocks {
-                    visit(&b.stmts, f);
-                }
-            }
-            _ => {}
+        for b in blocks(s) {
+            visit(&b.stmts, f);
         }
+    }
+}
+
+/// The blocks nested directly in `s`.
+fn blocks(s: &y::Stmt) -> Vec<&y::Block> {
+    match &s.kind {
+        StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+            std::iter::once(then).chain(els).collect()
+        }
+        StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
+        StmtKind::Loop { body, .. }
+        | StmtKind::Jp { body, .. }
+        | StmtKind::With { body, .. }
+        | StmtKind::Deadline { body, .. }
+        | StmtKind::ComptimeFor { body, .. }
+        | StmtKind::Unsafe(body) => vec![body],
+        StmtKind::Par { blocks, .. } => blocks.iter().collect(),
+        _ => Vec::new(),
     }
 }
 

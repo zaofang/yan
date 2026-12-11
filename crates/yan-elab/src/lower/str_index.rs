@@ -24,6 +24,13 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// Whether the index `e` of a `str` is lowered against `int`, read without lowering it: any
+    /// index but a conditional or a fallback, whose arms may be `StrIndex` (#3305), so a generic
+    /// call still takes `int` from it.
+    fn index_hint(e: &j::Expr) -> bool {
+        !matches!(e.kind, j::ExprKind::Cond { .. } | j::ExprKind::Fallback(..))
+    }
+
     /// The slice end `e`, a `StrIndex` as it is, anything else as an `int | None`.
     fn str_end(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
         let opt = Ty::Option(Box::new(Ty::Int));
@@ -247,7 +254,7 @@ impl Lower<'_, '_, '_> {
     /// `s[k]` of the `str` `s`: by a `StrIndex`, the char that starts there (RFC 0175 D4); by an
     /// `int`, the char at that position (N12), E504 under `--strict`.
     pub(super) fn str_char(&mut self, s: Atom, b: &j::Expr, k: &j::Expr, at: Span) -> R<(Rhs, Ty)> {
-        let (ka, kt) = self.atom(k, None)?;
+        let (ka, kt) = self.atom(k, Self::index_hint(k).then_some(&Ty::Int))?;
         if kt == str_index() {
             let c = call(
                 "std.text.char_at_index",

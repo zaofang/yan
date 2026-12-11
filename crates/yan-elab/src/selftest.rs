@@ -2719,8 +2719,38 @@ def f(p: int | None) -> int:
         return 0
     else:
         p: int = 5
+        p = 6
         _ = p
     return p
+
+def g(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p: int = 5
+            p = 6
+        p = None
+    return p
+";
+    let d = lower(src).1;
+    let e: Vec<_> = d.iter().filter(|d| d.code.starts_with('E')).collect();
+    assert!(
+        e.len() == 1 && e[0].code == "E201" && e[0].span.line == 18,
+        "{d:?}"
+    );
+}
+
+#[test]
+fn a_str_index_takes_int_context_but_for_a_conditional_or_a_fallback() {
+    let src = "\
+def index[T]() -> T:
+    unreachable
+
+def f(s: str, c: bool) -> char:
+    if c:
+        return s[index()]
+    return s[s.start() if c else s.end()]
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
