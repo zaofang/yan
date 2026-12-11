@@ -8,7 +8,44 @@ fn str_index() -> Ty {
     Ty::Coll("StrIndex", Vec::new())
 }
 
+/// Whether `e` may be `None`, so needs the `int | None` context of a slice end to type: the
+/// literal, or a conditional with such an arm.
+fn may_be_none(e: &j::Expr) -> bool {
+    match &e.kind {
+        j::ExprKind::Lit(j::Lit::None) => true,
+        j::ExprKind::Cond { then, els, .. } => may_be_none(then) || may_be_none(els),
+        _ => false,
+    }
+}
+
 impl Lower<'_, '_, '_> {
+    /// The ends and step of a slice of a `str` or `StrView`, each typed on its own first so a
+    /// conditional of two `StrIndex` stays one (#3305); an end of another type is then made an
+    /// `int | None`, as `slice_ends` makes it.
+    fn str_ends(&mut self, bounds: &[Option<Box<j::Expr>>]) -> R<Vec<Option<(Atom, Ty, Span)>>> {
+        let opt = Ty::Option(Box::new(Ty::Int));
+        let mut ends = Vec::new();
+        for x in bounds {
+            let Some(x) = x else {
+                ends.push(None);
+                continue;
+            };
+            let want = may_be_none(x).then_some(&opt);
+            let (a, t) = self.atom(x, want)?;
+            if t == str_index() {
+                ends.push(Some((a, t, x.span)));
+                continue;
+            }
+            let (r, t) = self.inject(Rhs::Atom(a), t, Some(&opt), x.span);
+            let a = match r {
+                Rhs::Atom(a) => a,
+                r => self.tmp(&t, r, x.span),
+            };
+            ends.push(Some((a, t, x.span)));
+        }
+        Ok(ends)
+    }
+
     /// `s[a:b]` (or `s[a:b:c]`) of the `str` `s`, the atom of `b`.
     pub(super) fn str_slice(
         &mut self,
@@ -18,7 +55,7 @@ impl Lower<'_, '_, '_> {
         want: Option<&Ty>,
         at: Span,
     ) -> R<(Rhs, Ty)> {
-        let mut ends = self.slice_ends(bounds)?;
+        let mut ends = self.str_ends(bounds)?;
         let step = ends.pop().flatten();
         let mut want = want;
         while let Some(Ty::Option(inner)) = want {
@@ -67,7 +104,7 @@ impl Lower<'_, '_, '_> {
         bounds: &[Option<Box<j::Expr>>; 3],
         at: Span,
     ) -> R<(Rhs, Ty)> {
-        let mut ends = self.slice_ends(bounds)?;
+        let mut ends = self.str_ends(bounds)?;
         let step = ends.pop().flatten();
         if ends.iter().flatten().any(|(_, t, _)| *t == str_index()) {
             return self.exact_slice(v, true, ends, step, true, at);
@@ -158,7 +195,7 @@ impl Lower<'_, '_, '_> {
     /// `s[k]` of the `str` `s`: by a `StrIndex`, the char that starts there (RFC 0175 D4); by an
     /// `int`, the char at that position (N12), E504 under `--strict`.
     pub(super) fn str_char(&mut self, s: Atom, b: &j::Expr, k: &j::Expr, at: Span) -> R<(Rhs, Ty)> {
-        let (ka, kt) = self.atom(k, Some(&Ty::Int))?;
+        let (ka, kt) = self.atom(k, None)?;
         if kt == str_index() {
             let c = call(
                 "std.text.char_at_index",

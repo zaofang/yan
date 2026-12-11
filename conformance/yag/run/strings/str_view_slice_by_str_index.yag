@@ -1,6 +1,6 @@
 # spec: 4.5
 # rows: R1429
-# note: a StrView sliced or indexed by StrIndex is exact as a str is, its offsets counted from the view's first byte as its find and the other producers return them; slice_bytes slices a view by bytes (RFC 0175 D2, D3, D4)
+# note: a StrView sliced or indexed by StrIndex is exact as a str is, its offsets counted from the view's first byte as its find and the other producers return them; slice_bytes slices a view by bytes; a conditional of two StrIndex indexes and slices as one does (RFC 0175 D2, D3, D4)
 # stdout:
 # héllo
 # héllo wörld,
@@ -9,6 +9,7 @@
 # 0 1 6 3
 # € €|True|False
 # 0a 1é 3€
+# a|aé€x|aé€
 
 def first_word(s: StrView) -> StrView from s:
     i = s.find(" ")
@@ -34,3 +35,7 @@ pub def main() uses io:
     if m is not None:
         io.print(f"{x[m]} {x[m:]}|{x.index_at_byte(2) is None}|{x.is_char_boundary(2)}")
     io.print(" ".join([f"{p.byte_offset()}{c}" for p, c in x.char_indices()]))
+    p = y.start()
+    q = y.after(p)
+    flag = y.byte_len() > 0
+    io.print(f"{y[q if flag else p]}|{y[(q if flag else p):]}|{x[(x.start() if flag else x.end()):]}")
