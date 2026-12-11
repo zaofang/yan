@@ -179,6 +179,50 @@ pub unsafe extern "C-unwind" fn yan_rt_str_view_bytes(
     bytes(v, a, b).unwrap_or_else(|(i, op)| bounds(v, i, op))
 }
 
+/// The byte offset of the first `part` (the last when `last`) in the `StrView` of `len` bytes at
+/// byte `start` of `s`, counted from its first byte; -1 when absent. A `str` is the view of all
+/// its bytes.
+///
+/// # Safety
+/// `s` and `part` are `Str` blocks and `start..start + len` a run of whole chars of `s`.
+unsafe fn find_in(s: *const String, start: i64, len: i64, part: *const String, last: bool) -> i64 {
+    // SAFETY: the caller's contract.
+    let (s, p) = unsafe { (&*s, (*part).as_str()) };
+    let v = crate::strview::run(s, start, len);
+    let i = if last { v.rfind(p) } else { v.find(p) };
+    i.map_or(-1, |i| i as i64)
+}
+
+/// `find` of a `str` or `StrView` (see [`find_in`]).
+///
+/// # Safety
+/// As [`find_in`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_str_find(
+    s: *const String,
+    start: i64,
+    len: i64,
+    part: *const String,
+) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { find_in(s, start, len, part, false) }
+}
+
+/// `rfind` of a `str` or `StrView` (see [`find_in`]).
+///
+/// # Safety
+/// As [`find_in`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_str_rfind(
+    s: *const String,
+    start: i64,
+    len: i64,
+    part: *const String,
+) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { find_in(s, start, len, part, true) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +310,18 @@ mod tests {
             refusal(s, -1, Op::Start),
             "slice start -1 is out of range for length 7"
         );
+    }
+
+    #[test]
+    fn find_counts_from_the_view() {
+        let s = String::from("aé€zaé€z");
+        let (p, e) = (String::from("é"), String::new());
+        // SAFETY: Rust `String`s stand in for `Str` blocks; 3..10 is "€zaé".
+        let f = |a, n, q: &String, last| unsafe { find_in(&s, a, n, q, last) };
+        assert_eq!(f(0, 14, &p, false), 1);
+        assert_eq!(f(0, 14, &p, true), 8);
+        assert_eq!(f(3, 7, &p, false), 5);
+        assert_eq!(f(3, 3, &p, false), -1);
+        assert_eq!(f(3, 7, &e, true), 7);
     }
 }

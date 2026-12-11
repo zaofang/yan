@@ -909,6 +909,15 @@ impl Machine<'_> {
                     .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
                 Val::I(i128::from(u32::from(c)))
             }
+            RtFn::StrFind | RtFn::StrRfind => {
+                let (v, p) = (self.str_view(a)?, self.str_of(a[3].addr())?);
+                let i = if f == RtFn::StrFind {
+                    v.find(p.as_str())
+                } else {
+                    v.rfind(p.as_str())
+                };
+                Val::I(i.map_or(-1, |i| i as i128))
+            }
             RtFn::StrViewBytes => {
                 use yan_rt::strindex::{bytes, refusal};
                 let v = self.str_view(a)?;

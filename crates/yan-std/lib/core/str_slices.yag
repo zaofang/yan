@@ -23,3 +23,13 @@ pub def slice_clamped(self: StrView, start: int | None, stop: int | None) -> Str
 @intrinsic
 @since("1.0")
 pub def slice_bytes(self: StrView, a: int, b: int) -> StrView from self: ...
+
+# `str.find` and `str.rfind` of the view's chars, read in place: the offset counted from the
+# view's first byte (R1430).
+@intrinsic
+@since("1.0")
+pub def find(self: StrView, part: str) -> StrIndex | None: ...
+
+@intrinsic
+@since("1.0")
+pub def rfind(self: StrView, part: str) -> StrIndex | None: ...

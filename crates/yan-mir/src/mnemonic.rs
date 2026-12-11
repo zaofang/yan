@@ -322,6 +322,8 @@ mnemonics!(RtFn {
     StrBytes = "str_bytes",
     StrCharAtIndex = "str_char_at_index",
     StrViewBytes = "str_view_bytes",
+    StrFind = "str_find",
+    StrRfind = "str_rfind",
     ListSlice = "list_slice",
     Select = "select",
     DqLimit = "dq_limit",
@@ -516,7 +518,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 337, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 339, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
