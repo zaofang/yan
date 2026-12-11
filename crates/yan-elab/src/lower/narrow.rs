@@ -5,8 +5,12 @@ impl Lower<'_, '_, '_> {
     /// A condition: a `bool`, or under the lenient reader a value tested by its type (N15).
     pub(super) fn cond(&mut self, e: &j::Expr) -> R<Atom> {
         let (a, t) = self.atom(e, Some(&Ty::Bool))?;
+        let index = matches!(t, Ty::Coll("StrIndex", _));
         if matches!(t, Ty::Bool | Ty::Err | Ty::Never) || self.cx.strict {
             self.expect(&t, &Ty::Bool, e.span);
+            if index {
+                self.str_index_note();
+            }
             return Ok(a);
         }
         if matches!(t, Ty::List(_)) {
@@ -14,6 +18,9 @@ impl Lower<'_, '_, '_> {
         }
         let Some((test, how)) = self.truth(a, &t, e.span)? else {
             self.expect(&t, &Ty::Bool, e.span);
+            if index {
+                self.str_index_note();
+            }
             return Ok(Atom::Lit(Literal::Bool(false), e.span));
         };
         let item = self.item.clone();
@@ -65,6 +72,8 @@ impl Lower<'_, '_, '_> {
                 );
                 (Rhs::Call(c), "`s != \"\"`")
             }
+            // A byte position, not a count or an `int` (RFC 0175 D7): no truth test.
+            Ty::Coll("StrIndex", _) => return Ok(None),
             Ty::List(_) | Ty::Set(_) | Ty::Dict(..) | Ty::Coll(..) => {
                 let targs = match t {
                     Ty::List(e) | Ty::Set(e) => vec![e.targ()],
@@ -181,13 +190,22 @@ impl Lower<'_, '_, '_> {
 
     /// Ends the narrowing of each name a loop may rebind, before its condition and body are
     /// lowered: a later iteration reads the name again, so a test proved before the loop does
-    /// not hold for it.
-    pub(super) fn unnarrow_loop(&mut self, cond: Option<&j::Expr>, body: &[j::Stmt]) {
+    /// not hold for it. `target` is a `for` loop's own, a new binding in its body (R962).
+    pub(super) fn unnarrow_loop(
+        &mut self,
+        cond: Option<&j::Expr>,
+        target: &[String],
+        body: &[j::Stmt],
+    ) {
         let mut out = HashSet::new();
+        let shadow = target.iter().cloned().collect();
         if let Some(c) = cond {
-            rebound_in(std::slice::from_ref(c), &mut out);
+            rebound_in(std::slice::from_ref(c), &shadow, &mut out);
+            for b in blocks::fallback_blocks(c) {
+                rebound(b, &shadow, &mut out);
+            }
         }
-        rebound(body, &mut out);
+        rebound(body, &shadow, &mut out);
         self.narrow.retain(|m| !out.contains(&m.0));
     }
 
@@ -276,37 +294,69 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// The names `stmts` rebind: an assignment's target, a `for` target, an `&` or `become` argument.
-fn rebound(stmts: &[j::Stmt], out: &mut HashSet<String>) {
+/// The names `stmts` rebind, but for those in `shadow`, which a block around them binds anew: an
+/// assignment's target, an `&` or `become` argument. An annotated assignment binds its names anew
+/// from there to the end of its block, and a `for` its target in its body (R962), so a write to
+/// one of them is to that binding, not to the name outside the loop.
+fn rebound(stmts: &[j::Stmt], shadow: &HashSet<String>, out: &mut HashSet<String>) {
     use j::StmtKind as K;
-    fn targets(t: &j::Expr, out: &mut HashSet<String>) {
+    fn names(t: &j::Expr, f: &mut impl FnMut(&str)) {
         match &t.kind {
-            j::ExprKind::Name(n) => {
-                out.insert(n.clone());
-            }
-            j::ExprKind::Tuple(ts) => ts.iter().for_each(|t| targets(t, out)),
+            j::ExprKind::Name(n) => f(n),
+            j::ExprKind::Tuple(ts) => ts.iter().for_each(|t| names(t, f)),
             _ => {}
         }
     }
+    let mut shadow = shadow.clone();
     for s in stmts {
-        match &s.kind {
-            K::Assign { target, .. } | K::AugAssign { target, .. } => targets(target, out),
-            K::For { target, .. } => out.extend(target.iter().cloned()),
-            _ => {}
-        }
-        rebound_in(stmt_exprs(s), out);
+        rebound_in(stmt_exprs(s), &shadow, out);
+        let inner: Option<(&[j::Stmt], &[String])> = match &s.kind {
+            K::For { target, body, .. }
+            | K::Par {
+                body: j::ParBody::For { target, body, .. },
+                ..
+            } => Some((body, target)),
+            _ => None,
+        };
         for b in blocks::sub_blocks(s) {
-            rebound(b, out);
+            match inner {
+                Some((body, target)) if std::ptr::eq(b, body) => {
+                    let mut sh = shadow.clone();
+                    sh.extend(target.iter().cloned());
+                    rebound(b, &sh, out);
+                }
+                _ => rebound(b, &shadow, out),
+            }
+        }
+        match &s.kind {
+            K::Assign {
+                target,
+                ty: Some(_),
+                ..
+            } => names(target, &mut |n| {
+                shadow.insert(n.to_owned());
+            }),
+            K::Assign { target, .. } | K::AugAssign { target, .. } => names(target, &mut |n| {
+                if !shadow.contains(n) {
+                    out.insert(n.to_owned());
+                }
+            }),
+            _ => {}
         }
     }
 }
 
-/// The names the expressions `es` rebind through an `&` or `become` argument.
-fn rebound_in<'e>(es: impl IntoIterator<Item = &'e j::Expr>, out: &mut HashSet<String>) {
+/// The names the expressions `es` rebind through an `&` or `become` argument, but for those in
+/// `shadow`.
+fn rebound_in<'e>(
+    es: impl IntoIterator<Item = &'e j::Expr>,
+    shadow: &HashSet<String>,
+    out: &mut HashSet<String>,
+) {
     for e in es {
         walk(e, &mut |x| {
             if let j::ExprKind::Call(_, args) = &x.kind {
-                out.extend(borrows::args_written(args));
+                out.extend(borrows::args_written(args).filter(|n| !shadow.contains(n)));
             }
         });
     }

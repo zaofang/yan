@@ -292,7 +292,7 @@ impl Lower<'_, '_, '_> {
                 body,
                 ..
             } => {
-                self.unnarrow_loop(Some(cond), body);
+                self.unnarrow_loop(Some(cond), &[], body);
                 let label = self.label();
                 self.loops.push((label.clone(), name.clone()));
                 let b = self.block_with(|l| {
@@ -338,7 +338,7 @@ impl Lower<'_, '_, '_> {
                 body,
                 ..
             } => self.for_(label.as_deref(), target, iter, at, |l| {
-                l.unnarrow_loop(None, body);
+                l.unnarrow_loop(None, target, body);
                 l.stmts(body)
             })?,
             K::Match { scrutinee, cases } => self.match_(scrutinee, cases, at)?,

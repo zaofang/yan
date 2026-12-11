@@ -276,7 +276,9 @@ impl Lower<'_, '_, '_> {
         };
         match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() && self.locals.contains_key(n) => {
-                self.narrow.retain(|m| m.0 != *n);
+                // Only this binding's narrowing ends: a shadowed one is another (R962).
+                let b = self.binding(n);
+                self.narrow.retain(|m| m.0 != *n || m.3 != b);
                 let want = self.locals[n].ty.clone();
                 let (r, t) = self.widen(r, t, Some(&want), at)?;
                 let (r, t) = self.inject(r, t, Some(&want), at);

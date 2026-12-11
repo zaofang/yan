@@ -446,9 +446,13 @@ impl Lower<'_, '_, '_> {
             Ty::Option(i) => is_integer(i),
             t => is_integer(t),
         };
-        if !((idx(a) && int(b)) || (int(a) && idx(b))) {
-            return;
+        if (idx(a) && int(b)) || (int(a) && idx(b)) {
+            self.str_index_note();
         }
+    }
+
+    /// The `StrIndex` note of RFC 0175 D7, on the E201 just reported.
+    pub(super) fn str_index_note(&mut self) {
         if let Some(d) = self.cx.diags.pop() {
             self.cx
                 .diags

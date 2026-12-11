@@ -2999,6 +2999,79 @@ pub def main() uses io:
 }
 
 #[test]
+fn a_name_a_loop_binds_anew_keeps_the_outer_narrowing() {
+    let errs = |src: &str| -> Vec<(String, u32)> {
+        lower(src)
+            .1
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.clone(), d.span.line))
+            .collect()
+    };
+    let src = "\
+def f(s: str, c: bool) -> str:
+    i = s.find(\":\")
+    if i >= 0:
+        while c:
+            for i in range(1):
+                i = i + 1
+            break
+        return s[i:]
+    return \"\"
+
+def g(p: int | None, c: bool) -> int:
+    if p is not None:
+        while c:
+            p: int = 5
+            p = p + 1
+            break
+        for _ in range(2):
+            if c:
+                p: int = 6
+                p = p + 1
+        return p
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+    // The shadow ends with its block: the write after it is to the outer name.
+    let src = "\
+def g(p: int | None, c: bool) -> int:
+    if p is not None:
+        while c:
+            if c:
+                p: int = 5
+            p = None
+        return p
+    return 0
+";
+    assert_eq!(errs(src), [("E201".to_owned(), 7)], "{src}");
+}
+
+#[test]
+fn a_truth_test_of_a_str_index_is_e201_with_the_note() {
+    let src = "\
+def h(s: str) -> bool:
+    i = s.find(\":\")
+    if i >= 0 and i:
+        return True
+    return False
+";
+    let d = lower(src).1;
+    let errs: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(errs, [("E201", 3)], "{d:?}");
+    let note = yan_diag::message("E201.str_index_int", &[]);
+    assert!(
+        d.iter()
+            .any(|d| d.code == "E201" && d.notes.contains(&note)),
+        "{d:?}"
+    );
+}
+
+#[test]
 fn a_double_negative_is_not_a_sentinel() {
     let src = "\
 def f(s: str) -> bool:
