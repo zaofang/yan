@@ -9,34 +9,86 @@ fn str_index() -> Ty {
 }
 
 impl Lower<'_, '_, '_> {
-    /// The ends and step of a slice of a `str` or `StrView`, each typed on its own first so a
-    /// conditional of two `StrIndex` stays one (#3305); an end of another type is then made an
-    /// `int | None`, as `slice_ends` makes it. `None` and a conditional that is not a `StrIndex`
-    /// are typed in that context, so either arm of an `int` conditional may be `None`.
-    fn str_ends(&mut self, bounds: &[Option<Box<j::Expr>>]) -> R<Vec<Option<(Atom, Ty, Span)>>> {
+    /// Whether the slice end `e` is typed as `int | None`, read without lowering it: the
+    /// literal, or an optional local that is not a `find` result.
+    fn may_be_none(&self, e: &j::Expr) -> bool {
+        match &e.kind {
+            j::ExprKind::Lit(j::Lit::None) => true,
+            j::ExprKind::Name(n) => self
+                .locals
+                .get(n)
+                .is_some_and(|l| matches!(l.ty, Ty::Option(_)) && !found(&l.ty)),
+            _ => false,
+        }
+    }
+
+    /// The slice end `e`, a `StrIndex` as it is, anything else as an `int | None`.
+    fn str_end(&mut self, e: &j::Expr) -> R<(Atom, Ty)> {
         let opt = Ty::Option(Box::new(Ty::Int));
+        if let j::ExprKind::Cond { then, cond, els } = &e.kind {
+            return self.str_end_cond(cond, then, els, e.span);
+        }
+        let (a, t) = self.atom(e, self.may_be_none(e).then_some(&opt))?;
+        if t == str_index() {
+            return Ok((a, t));
+        }
+        let (r, t) = self.inject(Rhs::Atom(a), t, Some(&opt), e.span);
+        Ok(match r {
+            Rhs::Atom(a) => (a, t),
+            r => (self.tmp(&t, r, e.span), t),
+        })
+    }
+
+    /// `a if c else b` as a slice end: its first arm typed on its own, so two `StrIndex` arms
+    /// stay one (#3305) and an `int` arm makes both `int | None`, whichever arm may be `None`.
+    fn str_end_cond(
+        &mut self,
+        cond: &j::Expr,
+        then: &j::Expr,
+        els: &j::Expr,
+        at: Span,
+    ) -> R<(Atom, Ty)> {
+        let opt = Ty::Option(Box::new(Ty::Int));
+        let c = self.cond(cond)?;
+        self.join(at, |l, k| {
+            let mut exact = false;
+            let tb = l.block_with(|l| {
+                let (a, t) = l.str_end(then)?;
+                exact = t == str_index();
+                l.jump(k, a, then.span);
+                Ok(())
+            })?;
+            let want = if exact { str_index() } else { opt.clone() };
+            let eb = l.block_with(|l| {
+                let (a, t) = l.str_end(els)?;
+                l.expect(&t, &want, els.span);
+                l.jump(k, a, els.span);
+                Ok(())
+            })?;
+            let stmt = y::Stmt {
+                kind: StmtKind::If {
+                    cond: c,
+                    then: tb,
+                    els: Some(eb),
+                },
+                span: at,
+            };
+            Ok((stmt, want))
+        })
+    }
+
+    /// The ends and step of a slice of a `str` or `StrView`: each a `StrIndex` as it is, an end
+    /// of another type made an `int | None`, as `slice_ends` makes it.
+    fn str_ends(&mut self, bounds: &[Option<Box<j::Expr>>]) -> R<Vec<Option<(Atom, Ty, Span)>>> {
         let mut ends = Vec::new();
         for x in bounds {
-            let Some(x) = x else {
-                ends.push(None);
-                continue;
-            };
-            let want = match &x.kind {
-                j::ExprKind::Lit(j::Lit::None) => Some(&opt),
-                j::ExprKind::Cond { .. } if self.probe(x) != Some(str_index()) => Some(&opt),
-                _ => None,
-            };
-            let (a, t) = self.atom(x, want)?;
-            if t == str_index() {
-                ends.push(Some((a, t, x.span)));
-                continue;
-            }
-            let (r, t) = self.inject(Rhs::Atom(a), t, Some(&opt), x.span);
-            let a = match r {
-                Rhs::Atom(a) => a,
-                r => self.tmp(&t, r, x.span),
-            };
-            ends.push(Some((a, t, x.span)));
+            ends.push(match x {
+                Some(x) => {
+                    let (a, t) = self.str_end(x)?;
+                    Some((a, t, x.span))
+                }
+                None => None,
+            });
         }
         Ok(ends)
     }
@@ -241,30 +293,27 @@ pub(super) fn found(t: &Ty) -> bool {
 }
 
 impl Lower<'_, '_, '_> {
-    /// `a op b` as a test of presence when it is a sentinel test of a `StrIndex | None` under
-    /// the lenient reader (N62).
+    /// `x op b`, with `x` the lowered left operand of type `tx`, as a test of presence when it
+    /// is a sentinel test of a `StrIndex | None` under the lenient reader (N62).
     pub(super) fn found_test(
         &mut self,
         op: &str,
-        a: &j::Expr,
+        x: &Atom,
+        tx: &Ty,
         b: &j::Expr,
         at: Span,
     ) -> R<Option<(Rhs, Ty)>> {
-        if self.cx.strict {
+        if self.cx.strict || !found(tx) {
             return Ok(None);
         }
         let Some(present) = sentinel(op, b) else {
             return Ok(None);
         };
-        if !self.probe(a).is_some_and(|t| found(&t)) {
-            return Ok(None);
-        }
         let how = if present { "is not None" } else { "is None" };
         let lit = if matches!(op, "==" | "!=") { "-1" } else { "0" };
         let msg = yan_diag::message("N62", &[("op", op), ("lit", lit), ("how", how)]);
         self.lenient("N62", at, &msg);
-        let (x, _) = self.atom(a, None)?;
-        let (p, _) = self.is_some(x, at)?;
+        let (p, _) = self.is_some(x.clone(), at)?;
         if present {
             return Ok(Some((Rhs::Atom(p), Ty::Bool)));
         }

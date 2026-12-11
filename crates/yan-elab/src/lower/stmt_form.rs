@@ -772,15 +772,27 @@ impl Lower<'_, '_, '_> {
                 None => (None, false),
             }
         };
-        self.emit(StmtKind::If { cond: c, then, els }, at);
-        // A branch that exits narrows the rest of the block by the other branch's test.
-        if ends(&body.stmts) && arms.len() == 1 {
-            narrow_else(self);
-        }
-        if els_exits {
-            for (x, inner) in yes {
-                self.narrow_to(&x, inner, cond.span);
+        // A branch that exits narrows the rest of the block by the other branch's test, except
+        // a name the branch that falls through assigns: it may hold `None` again.
+        let kept = |v: Vec<(String, Ty)>, b: Option<&y::Block>| {
+            let mut w = HashSet::new();
+            if let Some(b) = b {
+                crate::cost_proof::assigned(&b.stmts, &mut w);
             }
+            v.into_iter()
+                .filter(|(x, _)| !w.contains(x))
+                .collect::<Vec<_>>()
+        };
+        let after = if ends(&body.stmts) && arms.len() == 1 {
+            kept(no, els.as_ref())
+        } else if els_exits {
+            kept(yes, Some(&then))
+        } else {
+            Vec::new()
+        };
+        self.emit(StmtKind::If { cond: c, then, els }, at);
+        for (x, inner) in after {
+            self.narrow_to(&x, inner, cond.span);
         }
         Ok(())
     }

@@ -1,6 +1,6 @@
 # spec: 3.3, 4.5
 # rows: R1430
-# note: a conditional slice end of an int and an int | None types in either arm order, on a str and on a StrView, and a conditional of two StrIndex stays exact
+# note: a conditional slice end of an int and an int | None types in either arm order, on a str and on a StrView, a call that may be None in either arm, and a conditional of two StrIndex stays exact
 # stdout:
 # hé
 # hé
@@ -8,6 +8,10 @@
 # llo
 # é€
 # é€
+# héll
+
+def opt() -> int | None:
+    return 4
 
 pub def main() uses io:
     c = True
@@ -27,3 +31,4 @@ pub def main() uses io:
         w: StrView = t
         io.print(t[(i if c else j):j])
         io.print(w[(j if not c else i):j])
+    io.print(s[:(2 if not c else opt())])

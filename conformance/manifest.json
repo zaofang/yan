@@ -17892,7 +17892,22 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "tick\nTrue\nlook\nTrue\nlook\nFalse\n",
+   "stdout": "tick\nTrue\nlook\nTrue\nlook\nFalse\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_find_sentinel_reassigned.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n7\n7\n:b\n",
    "exit": 0
   },
   {
@@ -17941,7 +17956,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "h\u00e9\nh\u00e9\nh\u00e9llo\nllo\n\u00e9\u20ac\n\u00e9\u20ac\n",
+   "stdout": "h\u00e9\nh\u00e9\nh\u00e9llo\nllo\n\u00e9\u20ac\n\u00e9\u20ac\nh\u00e9ll\n",
    "exit": 0
   },
   {

@@ -281,9 +281,6 @@ impl Lower<'_, '_, '_> {
                 Ty::Bool,
             ));
         }
-        if let Some(r) = self.found_test(op, a, b, at)? {
-            return Ok(r);
-        }
         let Some(name) = cmp_name(op) else {
             return unsupported(yan_diag::message("E017.message_4", &[("op", op)]));
         };
@@ -306,6 +303,9 @@ impl Lower<'_, '_, '_> {
             } else {
                 self.atom(a, None)?
             };
+            if let Some(r) = self.found_test(op, &x, &tx, b, at)? {
+                return Ok(r);
+            }
             // `f(x) == v` means `f(x) == Ok(v)` when `v` is not itself an outcome.
             let ok_b;
             let mut b = b;

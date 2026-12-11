@@ -303,7 +303,13 @@ impl Lower<'_, '_, '_> {
                         self.ty_text(&nt)
                     );
                     self.err("E201", at, msg);
-                    self.str_index_int_note(&tx, &nt);
+                    // A `bigint` base is an integer too.
+                    let base = if tx == Ty::BigInt {
+                        Ty::Int
+                    } else {
+                        tx.clone()
+                    };
+                    self.str_index_int_note(&base, &nt);
                     Ok((Rhs::Atom(x), Ty::Err))
                 }
             };
@@ -325,7 +331,7 @@ impl Lower<'_, '_, '_> {
                     b.span,
                     yan_diag::message("E201.shift_amount_integer", &[("nt", &nt.to_string())]),
                 );
-                self.str_index_int_note(&tx, &nt);
+                self.str_index_int_note(&Ty::Int, &nt);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
             let f = if op == "<<" { "shl" } else { "shr" };
