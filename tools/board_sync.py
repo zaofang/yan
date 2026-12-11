@@ -190,8 +190,8 @@ query($owner: String!, $number: Int!) {
   repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectV2(number: $number) {
     id url
     fields(first: 50) { nodes {
-      ... on ProjectV2SingleSelectField { id name options { id name color description } }
-      ... on ProjectV2Field { id name dataType }
+      ... on ProjectV2FieldCommon { id name dataType }
+      ... on ProjectV2SingleSelectField { options { id name color description } }
     } }
   } } }
 }"""

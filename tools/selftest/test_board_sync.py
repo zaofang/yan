@@ -168,3 +168,8 @@ def test_setup_refuses_a_same_named_field_of_another_type() -> None:
     else:
         raise AssertionError("setup accepted a text field as single select")
     assert gh.updates == []
+
+
+def test_project_query_reads_every_field_kind() -> None:
+    # An iteration field matches neither concrete fragment; only the common interface names it.
+    assert "... on ProjectV2FieldCommon { id name dataType }" in bs.PROJECT_Q
