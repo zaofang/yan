@@ -2649,3 +2649,20 @@ fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
         assert!(view_codes(&src).is_empty(), "{src}");
     }
 }
+
+#[test]
+fn a_find_result_as_an_exponent_or_shift_amount_names_byte_offset() {
+    let src = "\
+def f(s: str) -> int:
+    return 2 ** s.find(\":\")
+
+def g(s: str) -> int:
+    return 1 << s.find(\":\")
+";
+    let d = lower(src).1;
+    assert_eq!(d.len(), 2, "{d:?}");
+    for d in &d {
+        assert_eq!(d.code, "E201");
+        assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
+    }
+}

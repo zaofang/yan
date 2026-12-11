@@ -1,0 +1,29 @@
+# spec: 3.3, 4.5
+# rows: R1430
+# note: a conditional slice end of an int and an int | None types in either arm order, on a str and on a StrView, and a conditional of two StrIndex stays exact
+# stdout:
+# hé
+# hé
+# héllo
+# llo
+# é€
+# é€
+
+pub def main() uses io:
+    c = True
+    s = "héllo"
+    a: int | None = 3
+    b: int | None = 3
+    io.print(s[:(2 if c else a)])
+    io.print(s[:(b if not c else 2)])
+    v: StrView = s
+    e: int | None = None
+    io.print(v[:(1 if not c else e)])
+    io.print(v[(2 if c else 0):])
+    t = "aé€z"
+    i = t.find("é")
+    j = t.find("z")
+    if i is not None and j is not None:
+        w: StrView = t
+        io.print(t[(i if c else j):j])
+        io.print(w[(j if not c else i):j])

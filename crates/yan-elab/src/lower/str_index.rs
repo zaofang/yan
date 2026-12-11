@@ -8,20 +8,11 @@ fn str_index() -> Ty {
     Ty::Coll("StrIndex", Vec::new())
 }
 
-/// Whether `e` may be `None`, so needs the `int | None` context of a slice end to type: the
-/// literal, or a conditional with such an arm.
-fn may_be_none(e: &j::Expr) -> bool {
-    match &e.kind {
-        j::ExprKind::Lit(j::Lit::None) => true,
-        j::ExprKind::Cond { then, els, .. } => may_be_none(then) || may_be_none(els),
-        _ => false,
-    }
-}
-
 impl Lower<'_, '_, '_> {
     /// The ends and step of a slice of a `str` or `StrView`, each typed on its own first so a
     /// conditional of two `StrIndex` stays one (#3305); an end of another type is then made an
-    /// `int | None`, as `slice_ends` makes it.
+    /// `int | None`, as `slice_ends` makes it. `None` and a conditional that is not a `StrIndex`
+    /// are typed in that context, so either arm of an `int` conditional may be `None`.
     fn str_ends(&mut self, bounds: &[Option<Box<j::Expr>>]) -> R<Vec<Option<(Atom, Ty, Span)>>> {
         let opt = Ty::Option(Box::new(Ty::Int));
         let mut ends = Vec::new();
@@ -30,7 +21,11 @@ impl Lower<'_, '_, '_> {
                 ends.push(None);
                 continue;
             };
-            let want = may_be_none(x).then_some(&opt);
+            let want = match &x.kind {
+                j::ExprKind::Lit(j::Lit::None) => Some(&opt),
+                j::ExprKind::Cond { .. } if self.probe(x) != Some(str_index()) => Some(&opt),
+                _ => None,
+            };
             let (a, t) = self.atom(x, want)?;
             if t == str_index() {
                 ends.push(Some((a, t, x.span)));
