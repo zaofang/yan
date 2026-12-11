@@ -59,10 +59,10 @@ fn pass(src: &str, diags: &[Diagnostic]) -> (String, usize) {
     (text, count)
 }
 
-/// Fixes `file` until stable. Writes (and logs the patch) unless `dry_run`.
-pub fn run(file: &Path, dry_run: bool, diagnose: Diagnose) -> Result<Fixed, String> {
-    let before = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let mut after = before.clone();
+/// `src` as the module at `file` with its `auto` fixes applied until none is left, and how many
+/// were applied.
+pub fn settle(file: &Path, src: &str, diagnose: Diagnose) -> Result<(String, usize), String> {
+    let mut after = src.to_owned();
     let mut applied = 0;
     for _ in 0..MAX_PASSES {
         let (next, n) = pass(&after, &diagnose(file, &after)?);
@@ -72,6 +72,13 @@ pub fn run(file: &Path, dry_run: bool, diagnose: Diagnose) -> Result<Fixed, Stri
         after = next;
         applied += n;
     }
+    Ok((after, applied))
+}
+
+/// Fixes `file` until stable. Writes (and logs the patch) unless `dry_run`.
+pub fn run(file: &Path, dry_run: bool, diagnose: Diagnose) -> Result<Fixed, String> {
+    let before = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let (after, applied) = settle(file, &before, diagnose)?;
     if applied > 0 && !dry_run {
         let dir = file
             .parent()
@@ -82,6 +89,7 @@ pub fn run(file: &Path, dry_run: bool, diagnose: Diagnose) -> Result<Fixed, Stri
             before: before.clone(),
             after: after.clone(),
             hashes: Vec::new(),
+            fixes: applied,
         };
         patch::commit(dir, &a)?;
     }
