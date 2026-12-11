@@ -1,6 +1,6 @@
 //! Preflight the storage involved in cloning a value or retaining a snapshot of it.
 
-use crate::{R, Stop, Value, allocation};
+use crate::{R, Stop, Sym, Value, allocation};
 use std::mem::size_of;
 
 pub(crate) fn take(left: &mut usize, count: usize, width: usize) -> R<()> {
@@ -65,15 +65,19 @@ fn measure(v: &Value, left: &mut usize, shared: bool, display: bool) -> R<()> {
                 3 * size_of::<Value>(),
                 xs.iter().flat_map(|(k, v)| [&k.0, v])
             ),
+            // Type and field names are shared (#3387), so as for `Str` only a retained or shown
+            // value charges their text.
             Value::Data { name, fields } => {
-                take(left, name.len(), 1)?;
                 children!(
                     fields.len(),
-                    size_of::<(String, Value)>(),
+                    size_of::<(Sym, Value)>(),
                     fields.iter().map(|(_, v)| v)
                 );
-                for (name, _) in fields {
+                if shared {
                     take(left, name.len(), 1)?;
+                    for (name, _) in fields {
+                        take(left, name.len(), 1)?;
+                    }
                 }
             }
             Value::Dyn(_, v) => children!(1, size_of::<Value>(), [v.as_ref()]),
@@ -90,4 +94,18 @@ fn measure(v: &Value, left: &mut usize, shared: bool, display: bool) -> R<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn a_clone_charges_no_record_names() {
+    let none = Value::Data {
+        name: "None".into(),
+        fields: Vec::new(),
+    };
+    assert!(value(&none, &mut 0, false).is_ok());
+    assert!(matches!(
+        value(&none, &mut 0, true),
+        Err(Stop::Limit("heap"))
+    ));
 }
