@@ -23,15 +23,23 @@ impl Lower<'_, '_, '_> {
         let kind = match &e.kind {
             j::ExprKind::Index(b, k) => {
                 let b = self.pinned(b)?;
+                // A dict key is lowered at the key type, so `d[0 + 0]` of a `dict[uint8, _]` is
+                // a `uint8` as it is unpinned.
+                let key = match self.ty_of_local(&b) {
+                    Some(Ty::Dict(k, _)) => Some(*k),
+                    _ => None,
+                };
                 // The parts of an array's tuple index are pinned each, so it stays a tuple.
                 let k = match &k.kind {
                     j::ExprKind::Tuple(xs) => j::Expr {
                         kind: j::ExprKind::Tuple(
-                            xs.iter().map(|x| self.pinned_index(x)).collect::<R<_>>()?,
+                            xs.iter()
+                                .map(|x| self.pinned_index(x, None))
+                                .collect::<R<_>>()?,
                         ),
                         ..(**k).clone()
                     },
-                    _ => self.pinned_index(k)?,
+                    _ => self.pinned_index(k, key.as_ref())?,
                 };
                 j::ExprKind::Index(Box::new(b), Box::new(k))
             }
@@ -45,11 +53,11 @@ impl Lower<'_, '_, '_> {
 
     /// An index read before a later index's call: a name of a copy type is copied too, since
     /// the call can change it through `&`.
-    fn pinned_index(&mut self, k: &j::Expr) -> R<j::Expr> {
+    fn pinned_index(&mut self, k: &j::Expr, want: Option<&Ty>) -> R<j::Expr> {
         if let j::ExprKind::Name(n) = &k.kind
             && self.locals.get(n).is_some_and(|l| l.ty.is_copy())
         {
-            let (a, t) = self.atom(k, None)?;
+            let (a, t) = self.atom(k, want)?;
             let v = self.fresh("t");
             self.bind(&v, false, &t, Rhs::Atom(a), k.span, k.span);
             return Ok(j::Expr {
@@ -58,7 +66,7 @@ impl Lower<'_, '_, '_> {
                 paren: false,
             });
         }
-        self.reusable(k)
+        self.reusable_as(k, want)
     }
 
     /// Lowers `s`; the views its expressions make are found before it lowers, against the
