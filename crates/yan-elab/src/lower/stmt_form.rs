@@ -331,7 +331,7 @@ impl Lower<'_, '_, '_> {
                     Ok(())
                 });
                 self.loops.pop();
-                self.loop_exit(&label, &before, at);
+                self.loop_exit(&label, &before);
                 let body = b?;
                 self.emit(
                     StmtKind::Loop {

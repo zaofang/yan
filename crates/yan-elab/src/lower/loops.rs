@@ -59,7 +59,7 @@ impl Lower<'_, '_, '_> {
             body(l)
         });
         self.loops.pop();
-        self.loop_exit(&label, &before, at);
+        self.loop_exit(&label, &before);
         let body = b?;
         self.emit(
             StmtKind::Loop {
@@ -323,7 +323,7 @@ impl Lower<'_, '_, '_> {
             body(l)
         });
         self.loops.pop();
-        self.loop_exit(&label, &before, at);
+        self.loop_exit(&label, &before);
         let body = b?;
         self.emit(
             StmtKind::Loop {

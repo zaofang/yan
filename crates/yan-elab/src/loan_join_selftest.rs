@@ -154,3 +154,32 @@ fn a_retry_starts_from_the_stage0_allowance_of_the_pass_it_replaces() {
     let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
     assert!(!d.iter().any(|d| d.code == "E261"), "{d:?}");
 }
+
+/// Every code the elaborator gives the Yan program `src`.
+fn yn_diags(src: &str) -> Vec<String> {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    d.into_iter().map(|d| d.code).collect()
+}
+
+#[test]
+fn each_copy_of_a_loop_under_a_repeated_staged_value_keeps_its_own_back_edge() {
+    // Both copies run under `k == 0`; only the first starts with `v` viewing `ys`.
+    let src = "pub main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = ys\n  var w: View[int] = xs\n  #for k in [0, 0]\n    w = xs\n    for i in range(2)\n      w = v\n    v = xs\n  ys.clear()\n  io.print(\"\\(w.len())\")\n";
+    assert!(yn_codes(src).is_empty());
+}
+
+#[test]
+fn a_retry_keeps_the_errors_of_a_template_instance() {
+    // The loop's back edge makes the function lowered twice; the instance's E270 stays.
+    let src = "bad[n: Nat]() -> int =\n  #compile_error(\"reject\")\n  0\n\n\
+               pub main() uses io =\n  let xs = [1]\n  var ys = [2]\n  var v: View[int] = xs\n  var w: View[int] = xs\n  for i in range(2)\n    w = v\n    v = ys\n  io.print(\"\\(w.len()) \\(bad[1]())\")\n";
+    assert!(
+        yn_diags(src).iter().any(|c| c == "E270"),
+        "{:?}",
+        yn_diags(src)
+    );
+}

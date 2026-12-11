@@ -212,6 +212,9 @@ struct Lower<'a, 'c, 's> {
     body_ends: bool,
     /// Loans carried around each loop's back edge, shared by every lowering of the function.
     back_edges: BackEdges,
+    /// How many times this lowering has reached each loop, and the key of each open loop.
+    loops_seen: HashMap<Span, usize>,
+    loop_keys: Vec<(Span, usize)>,
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
@@ -822,9 +825,8 @@ pub(crate) fn function(
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
 type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
 /// What each loop lends back to the top of its body, and how many times that grew. A loop is
-/// its span with the stage-0 values and derive it is lowered under: a `#for` or a `derived`
-/// block lowers one source loop once per expansion.
-type BackEdges = Rc<RefCell<(HashMap<(Span, String), HashMap<String, Vec<String>>>, usize)>>;
+/// its span and how many times the lowering reached that span before it.
+type BackEdges = Rc<RefCell<(HashMap<(Span, usize), HashMap<String, Vec<String>>>, usize)>>;
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
 /// those types, so `xs = []` then `xs.append(1)` needs no annotation. When the end of a loop body
@@ -843,8 +845,11 @@ fn function_body(
     let hoists: Hoists = Rc::default();
     let back: BackEdges = Rc::default();
     let shared = (&hints, &hoists, &back);
-    // A retry replaces the pass before it, so it starts from the same stage-0 allowance (#3450).
+    // A retry replaces the pass before it, so it starts from the same stage-0 allowance (#3450)
+    // and makes again the template instances and items the pass made, with their diagnostics.
     let unroll = cx.unroll.clone();
+    let instances: HashSet<String> = g.instances.borrow().keys().cloned().collect();
+    let generated = g.generated.borrow().len();
     let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     let mut seen = (0, 0, 0);
     loop {
@@ -855,6 +860,10 @@ fn function_body(
         seen = now;
         cx.diags.truncate(first);
         cx.unroll = unroll.clone();
+        g.instances
+            .borrow_mut()
+            .retain(|n, _| instances.contains(n));
+        g.generated.borrow_mut().truncate(generated);
         r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     }
 }
@@ -947,6 +956,8 @@ fn function_body_with(
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
         back_edges: Rc::clone(back),
+        loops_seen: HashMap::new(),
+        loop_keys: Vec::new(),
         continued: HashMap::new(),
         body_ends: true,
         open: HashMap::new(),
