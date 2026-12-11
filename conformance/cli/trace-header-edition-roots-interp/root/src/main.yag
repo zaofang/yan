@@ -1,6 +1,6 @@
 def main() uses io, rand:
     with rand = seeded(7):
-        r = record()
+        r = record([rand])
         a = rand.next_u64()
         t = trace(r)
         h = t.header

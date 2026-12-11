@@ -1,5 +1,5 @@
 main() fail Cancelled uses io, rand, nondet =
-  r = record()
+  r = record([rand])
   var a = 0
   var b = 0
   with rand = seeded(3)

@@ -221,11 +221,21 @@ impl<'a> Fold<'a> {
                         self.marks.refuse(m);
                     }
                     let value = self.rhs(rhs)?;
-                    out.push(stmt(StmtKind::Assign {
-                        target,
-                        ty: None,
-                        value,
-                    }));
+                    // `x: T = e` on a bound `x` assigns it (R214) and keeps its annotation.
+                    let ty = match self.marks.stmt_mark(s, &Mark::Annotated) {
+                        Some(m) if place.projs.is_empty() => match self.types.get(&place.root) {
+                            Some(t) => {
+                                self.marks.accept(m);
+                                Some(ty(t)?)
+                            }
+                            None => {
+                                self.marks.refuse(m);
+                                None
+                            }
+                        },
+                        _ => None,
+                    };
+                    out.push(stmt(StmtKind::Assign { target, ty, value }));
                 }
             }
             K::Rhs(y::Rhs::Call(c))

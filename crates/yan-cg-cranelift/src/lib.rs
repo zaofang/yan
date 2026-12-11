@@ -1420,7 +1420,7 @@ fn rt_fn(
         RtFn::RecStart => (
             "yan_rt_rec_start",
             yan_rt::replay::yan_rt_rec_start as *const u8,
-            &[],
+            &[I64],
             Some(I64),
         ),
         RtFn::RecPart => (

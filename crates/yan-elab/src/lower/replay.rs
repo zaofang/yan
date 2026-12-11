@@ -1,7 +1,25 @@
-//! `replay(trace, live: [...])` handler recognition (7.6, E316).
+//! `replay(trace, live: [...])` handler recognition (7.6, E316), and the capability handles
+//! `record(caps)` and `live:` take (R1150, RFC 0176 D3).
 
 use yan_diag::Span;
 use yan_hir as j;
+
+use super::Lower;
+
+impl Lower<'_, '_, '_> {
+    /// The capability that handle `n` names, as a trace names it (`rand`, `crypto_rand`). For
+    /// `record`, only a capability the function holds, in its `uses` or bound by an enclosing
+    /// `with`, and not shadowed by a local: a recorder records only what its caller holds. `live`
+    /// keeps R1150's reading, the written name.
+    pub(super) fn capability_named(&self, n: &str, which: Handles) -> Option<String> {
+        match which {
+            Handles::Live => Some(n.to_owned()),
+            Handles::Record => (!self.locals.contains_key(n)
+                && (self.sig.caps.iter().any(|c| c == n) || self.handlers.iter().any(|c| c == n)))
+            .then(|| crate::cap_binding(&self.sig.cap_trait(n))),
+        }
+    }
+}
 
 /// The `live:` entries of a `replay(...)` call whose capability is not `@output_only`, by the
 /// `output_only` test on the capability name.
@@ -36,37 +54,76 @@ pub(super) fn live_non_output(
         .collect()
 }
 
-/// `replay(trace, live: [metrics])` names capability handles (RFC 0102 D1): each name element
-/// of the `live` list becomes the text of its binding, which is what both backends match
-/// entries by.
-/// A text element is returned by span: `live` takes handles, not strings (E201).
-pub(super) fn live_handles_as_names(args: &[j::Arg]) -> (Vec<j::Arg>, Vec<Span>) {
-    let mut texts = Vec::new();
+/// Which handle list a `std.test` call takes: `record(caps)`'s or `replay(trace, live: [...])`'s.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Handles {
+    /// `record(caps)` (RFC 0176 D3): the first positional argument or `caps:`. Each element is a
+    /// capability handle the caller holds; anything else is E201.
+    Record,
+    /// `replay(trace, live: [...])` (R1150, RFC 0102 D1): a text element is E201.
+    Live,
+}
+
+/// The arguments of a `record(caps)` or `replay(trace, live: [...])` call with each capability
+/// handle of the list replaced by the text of its capability (`name_of`), which is what both
+/// backends match operations and trace entries by. An element that is not a handle is returned
+/// by span (E201): for `live`, a text element; for `record`, any element `name_of` does not map,
+/// and the argument itself when it is not a list literal, whose elements cannot be checked.
+pub(super) fn handles_as_names(
+    args: &[j::Arg],
+    which: Handles,
+    name_of: impl Fn(&str) -> Option<String>,
+) -> (Vec<j::Arg>, Vec<Span>) {
+    let mut bad = Vec::new();
+    let mut positional = 0;
     let args = args
         .iter()
         .map(|a| {
             let mut a = a.clone();
-            if a.name.as_deref() == Some("live")
-                && let j::ArgKind::Expr(j::Expr {
+            let listed = match (which, a.name.as_deref()) {
+                (Handles::Live, Some("live")) | (Handles::Record, Some("caps")) => true,
+                (Handles::Record, None) => {
+                    positional += 1;
+                    positional == 1
+                }
+                _ => false,
+            };
+            if !listed {
+                return a;
+            }
+            match &mut a.kind {
+                j::ArgKind::Expr(j::Expr {
                     kind: j::ExprKind::List(items),
                     ..
-                }) = &mut a.kind
-            {
-                for e in items.iter_mut() {
-                    match &e.kind {
-                        j::ExprKind::Name(n) => {
+                }) => {
+                    for e in items.iter_mut() {
+                        let name = match &e.kind {
+                            j::ExprKind::Name(n) => name_of(n),
+                            j::ExprKind::Lit(j::Lit::Str { .. }) => None,
+                            // `live` leaves any other element to the type of its parameter.
+                            _ if which == Handles::Live => continue,
+                            _ => None,
+                        };
+                        if name.is_none() {
+                            bad.push(e.span);
+                        }
+                        // A refused element stands as empty text, so the E201 is its only
+                        // diagnostic.
+                        if name.is_some() || which == Handles::Record {
                             e.kind = j::ExprKind::Lit(j::Lit::Str {
                                 prefix: String::new(),
-                                value: n.to_string(),
+                                value: name.unwrap_or_default(),
                             });
                         }
-                        j::ExprKind::Lit(j::Lit::Str { .. }) => texts.push(e.span),
-                        _ => {}
                     }
                 }
+                j::ArgKind::Expr(e) | j::ArgKind::Ref(e) if which == Handles::Record => {
+                    bad.push(e.span);
+                }
+                _ => {}
             }
             a
         })
         .collect();
-    (args, texts)
+    (args, bad)
 }
