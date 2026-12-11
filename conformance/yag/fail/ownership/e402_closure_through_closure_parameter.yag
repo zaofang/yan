@@ -1,5 +1,5 @@
 # spec: 4.5, 4.6
-# rows: RNEW
+# rows: R1434
 # note: a closure parameter passes on the sources of the closure it is given, so the call's result borrows the caller's list until its last use
 # expect: E402 at 15:5
 

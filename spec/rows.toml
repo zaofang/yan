@@ -3722,3 +3722,8 @@ sections = "21.1"
 rows = "R1433"
 topic = "a container passed `inout`, or the list under a `MutView` parameter, escapes the call: a value stored there that borrows a local or another parameter is E414 (the caller cannot see the link; return views of a parameter `from` it); a channel's payload is checked as sent, E415 (RFC 0179 D1, #3163)"
 sections = "4.5"
+
+[[entry]]
+rows = "R1434"
+topic = "an argument at a bare closure parameter or a type-parameter parameter lends the sources it already carries to the call's result and to each `var` argument that can hold them, decided at the caller from the signature (parametricity); std callees keep their own signatures (RFC 0180 D1, D2, #3299)"
+sections = "4.5, 4.6"

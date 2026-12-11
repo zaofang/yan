@@ -751,6 +751,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1431 | W806 on an `if` branch is dropped when, with the condition replaced by `False`, the function's `ex` lines hold or stop at a safety check of the body (panic kinds `overflow`, `div_zero`, `bounds`, `shape`, `value`, `conversion`, `contract`): a validity guard; a body `assert` does not count (RFC 0178 D1, #3204) | 21.1 |
 | R1432 | an `ex` line that does not hold with the branch in place is no evidence for W806 on that branch: the warning is confirmed only by an example that holds with the branch and fails without it (RFC 0178 D2, #3204) | 21.1 |
 | R1433 | a container passed `inout`, or the list under a `MutView` parameter, escapes the call: a value stored there that borrows a local or another parameter is E414 (the caller cannot see the link; return views of a parameter `from` it); a channel's payload is checked as sent, E415 (RFC 0179 D1, #3163) | 4.5 |
+| R1434 | an argument at a bare closure parameter or a type-parameter parameter lends the sources it already carries to the call's result and to each `var` argument that can hold them, decided at the caller from the signature (parametricity); std callees keep their own signatures (RFC 0180 D1, D2, #3299) | 4.5, 4.6 |
 
 <!-- /rows -->
 

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the corpus scan and probes in this RFC's PR at main e0da6af, 2026-12-11 (#3299)
-- Rows: RNEW
+- Rows: R1434
 
 ## Summary
 
@@ -81,7 +81,7 @@ The sources lent are those the argument already carries (a view, a closure from 
 R1415), not a new borrow of the argument. Std functions are left to their own signatures.
 
 - Decision: option 3, under standing acceptance (#2437), 2026-12-11.
-- Row: RNEW
+- Row: R1434
 
 ### D2: and to each `var` argument that can hold them
 
@@ -96,7 +96,7 @@ borrows (a view) may not be stored through another parameter at all. D2 covers t
 type shows nothing, which the callee cannot check, at the caller.
 
 - Decision: as proposed, under standing acceptance, 2026-12-11.
-- Row: RNEW
+- Row: R1434
 
 ## Spec changes
 
