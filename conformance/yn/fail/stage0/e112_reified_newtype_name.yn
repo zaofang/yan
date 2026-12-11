@@ -1,5 +1,5 @@
 -- spec: 17.3, 13.1
--- rows: R1437
+-- rows: R1438
 -- note: a reified newtype name is a type name; meters is lowercase, so E112 at the application
 -- expect: E112 at 9:1
 

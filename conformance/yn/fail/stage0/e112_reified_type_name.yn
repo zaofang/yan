@@ -1,5 +1,5 @@
 -- spec: 17.3, 13.1
--- rows: R1437
+-- rows: R1438
 -- note: a reified record name follows the 13.1 type-name rule, so HTTPMirror is E112 at the application
 -- expect: E112 at 22:1
 
