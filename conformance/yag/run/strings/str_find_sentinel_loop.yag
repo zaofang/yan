@@ -8,15 +8,15 @@
 # :b:b
 
 def f(s: str) -> int:
-    var i = s.find(":")
+    i = s.find(":")
     if i >= 0:
         while i >= 0:
             i = s.find("missing")
     return 7
 
 def g(s: str) -> int:
-    var i = s.find(":")
-    var n = 0
+    i = s.find(":")
+    n = 0
     if i is not None:
         while i is not None:
             n += 1
@@ -24,8 +24,8 @@ def g(s: str) -> int:
     return n
 
 def h(s: str) -> int:
-    var i = s.find(":")
-    var n = 0
+    i = s.find(":")
+    n = 0
     if i is not None:
         for _ in range(3):
             if i is not None:
@@ -36,7 +36,7 @@ def h(s: str) -> int:
 def k(s: str) -> str:
     i = s.find(":")
     if i is not None:
-        var t = ""
+        t = ""
         for _ in range(2):
             t = t + s[i:]
         return t
