@@ -14,6 +14,37 @@ impl Lower<'_, '_, '_> {
         }
         let aliased = self.get_mut_alias(target);
         let target = aliased.as_ref().unwrap_or(target);
+        // An annotated assignment to a bound local assigns it, as Python does: the annotation
+        // names the binding's type, and another type needs a new name (14.1, R214; #3437).
+        let ann = match (&target.kind, ann) {
+            (j::ExprKind::Name(n), Some(a)) if self.locals.contains_key(n) => {
+                let bound = self.locals[n].ty.clone();
+                if a != bound && a != Ty::Err && bound != Ty::Err {
+                    self.err(
+                        "E201",
+                        target.span,
+                        yan_diag::message(
+                            "E201.annotated_bound",
+                            &[
+                                ("n", n),
+                                ("t", &self.ty_text(&bound).to_string()),
+                                ("a", &self.ty_text(&a).to_string()),
+                            ],
+                        ),
+                    );
+                    return Ok(());
+                }
+                // The written annotation prints back (16.5 law 1).
+                self.cx.marks.push(crate::marks::Pending {
+                    span: target.span,
+                    kind: crate::marks::Kind::Stmt,
+                    call: None,
+                    mark: yan_surface::Mark::Annotated,
+                });
+                None
+            }
+            (_, a) => a,
+        };
         if value.paren && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1) {
             // A tuple bound to a name or discarded is built by the statement itself; one stored
             // elsewhere (`d[k] = (a, b)`) by a statement with the tuple's span.
@@ -220,6 +251,20 @@ impl Lower<'_, '_, '_> {
         if let Some(a) = self.unreflect(target) {
             return self.store(&a, ann, r, t, at);
         }
+        // A call that lends a place stores it back before its result is stored, so
+        // `p = f(&p)` leaves `p` holding the result, the later write.
+        // A `Try` moves only when it lends the destination: a generated temporary would take
+        // the result's inspection obligation (E311) off the destination.
+        let lent = match &r {
+            Rhs::Call(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
+            Rhs::Try(c) => borrows::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
+            _ => false,
+        };
+        let r = if lent {
+            Rhs::Atom(self.tmp(&t, r, at))
+        } else {
+            r
+        };
         // A list stored where a view is expected is borrowed, not consumed (4.5).
         let declared = match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() => self.locals.get(n).map(|l| l.ty.clone()),
@@ -270,7 +315,9 @@ impl Lower<'_, '_, '_> {
         };
         match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() && self.locals.contains_key(n) => {
-                self.narrow.retain(|m| m.0 != *n);
+                // Only this binding's narrowing ends: a shadowed one is another (R962).
+                let b = self.binding(n);
+                self.narrow.retain(|m| m.0 != *n || m.3 != b);
                 let want = self.locals[n].ty.clone();
                 let (r, t) = self.widen(r, t, Some(&want), at)?;
                 let (r, t) = self.inject(r, t, Some(&want), at);
@@ -475,7 +522,7 @@ impl Lower<'_, '_, '_> {
             return unsupported(yan_diag::message("E017.d_k_op", &[]));
         }
         let j::ExprKind::Name(dn) = &d.kind else {
-            unreachable!("a local")
+            return unsupported(yan_diag::message("E017.d_k_op_receiver", &[]));
         };
         let lit = |l| Atom::Lit(l, at);
         let zero = match vt {

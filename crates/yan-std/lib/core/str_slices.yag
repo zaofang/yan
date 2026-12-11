@@ -16,3 +16,10 @@ pub def byte_len(self: StrView) -> int: ...
 @intrinsic
 @since("1.0")
 pub def slice_clamped(self: StrView, start: int | None, stop: int | None) -> StrView from self: ...
+
+# The bytes `a..b` of the view, exact, its offsets counted from the view's first byte: panics
+# `bounds` unless `0 <= a <= b <= byte_len()` on char boundaries. What `v[i:j]` by `StrIndex`
+# lowers to (RFC 0175 D3).
+@intrinsic
+@since("1.0")
+pub def slice_bytes(self: StrView, a: int, b: int) -> StrView from self: ...

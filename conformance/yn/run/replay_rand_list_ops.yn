@@ -6,7 +6,7 @@
 
 main() uses io, rand =
   with rand = seeded(7)
-    r = record()
+    r = record([rand])
     xs = [10, 20, 30, 40, 50]
     a = rand.choice(xs)
     var ys = [1, 2, 3, 4, 5]

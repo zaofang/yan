@@ -294,7 +294,7 @@ pub def fmt_radix(s: str, base: int, upper: bool) -> str:
     n = body.char_count()
     i = 0
     while i < n:
-        dec.append(digits.find(body.slice_clamped(i, i + 1, None)))
+        dec.append((digits.index(body.slice_clamped(i, i + 1, None)) else 0))
         i += 1
     out = ""
     while True:

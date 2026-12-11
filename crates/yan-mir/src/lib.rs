@@ -342,7 +342,8 @@ pub enum RtFn {
     MetricsCounter,
     /// `(handler, kind (gauge 1, histogram 2), Str, float) -> status`
     MetricsFloat,
-    /// `() -> recorder`: starts the recorder of `record()` (R305).
+    /// `(caps) -> recorder`: starts the recorder of `record(caps)`, which logs the operations of
+    /// the capabilities `caps` (a `List` of `Str` blocks) names (R305, RFC 0176 D3).
     RecStart,
     /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 root item hashes,
     /// 2 edition, 3 bindings, 4 seeds, 5 entries.
@@ -760,6 +761,9 @@ pub enum RtFn {
     StrBytes,
     /// `(Str, i64 n) -> char`: the char that starts at byte `n`; panics `bounds`.
     StrCharAtIndex,
+    /// `(Str, i64 start, i64 len, i64 a, i64 b) -> i64`: `StrBytes` of a `StrView`, `a` and `b`
+    /// counted from its first byte.
+    StrViewBytes,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -827,12 +831,12 @@ pub enum RtFn {
     ArenaAlloc,
     /// `(Ptr arena)`: drop each slot's value with its thunk, then free the slots and the arena.
     ArenaFree,
-    /// `(cap, words) -> Ptr`: a channel of `words`-slot elements, shared by both ends.
+    /// `(cap, words, layout) -> i64`: the receiver handle of a new channel.
     ChanNew,
-    /// `(Ptr chan, Ptr slots, in_task) -> i64`: 1 when it parked the task, 2 when the task is
+    /// `(sender, Ptr slots, words, layout, in_task) -> i64`: 1 when it parked the task, 2 when the task is
     /// cancelled.
     ChanSend,
-    /// `(Ptr chan, Ptr out, in_task) -> i64`: the oldest element's slots into `out`; 1 and 2
+    /// `(receiver, Ptr out, words, layout, in_task) -> i64`: the oldest element's slots into `out`; 1 and 2
     /// as for `ChanSend`.
     ChanRecv,
     /// `ChanSend` that never parks: 4 when the channel has no room.
@@ -847,14 +851,14 @@ pub enum RtFn {
     /// `(Ptr keys, Ptr at, Ptr out, in_task) -> i64`: `select_wait`'s ready arm into `out`; 1, 2
     /// and the actor status as for `ChanRecv`.
     SelectWait,
-    /// `(Ptr chan, Ptr out) -> i64`: on the channel's last end, move the oldest queued element
+    /// `(end, Ptr out, words, layout, sender) -> i64`: on the channel's last end, move the oldest queued element
     /// into `out` and return 1; else 0.
     ChanDrain,
-    /// `(Ptr chan)`: drop one end.
+    /// `(receiver, layout)`: drop a receiver.
     ChanDrop,
     /// `ChanDrop` of a `Sender`: the last one closes the channel.
     ChanDropSender,
-    /// `(Ptr chan)`: a new end of the same channel.
+    /// `(receiver, layout)`: a new receiver of the same channel.
     ChanClone,
     ChanCloneSender,
     /// `(n, can_yield) -> handle`: enter a `par concurrent` of `n` tasks.
@@ -1051,6 +1055,7 @@ impl RtFn {
                 | StrBefore
                 | StrBytes
                 | StrCharAtIndex
+                | StrViewBytes
                 | StrViewCopy
                 | ByteLen
                 | IntOf

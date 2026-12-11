@@ -57,7 +57,11 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
-pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
+pub use compile::instance_key;
+pub use meta::{
+    Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
+    PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
+};
 mod metrics;
 mod mutview;
 mod native;
@@ -730,7 +734,7 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The last simulation schedule and its binding clock (RFC 0063 D3).
     sim: Option<Rc<simfault::Faults>>,
-    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    /// The recorders that are on: `yan run --record`'s and each `record(caps)` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
@@ -1693,16 +1697,22 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| match stdin::read_line() {
-                Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_line() {
+                    Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_LINE),
             }),
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| match stdin::read_all() {
-                Ok(s) => Ok(Value::Str(s.into())),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_all() {
+                    Ok(s) => Ok(Value::Str(s.into())),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_ALL),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),

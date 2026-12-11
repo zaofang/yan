@@ -1253,10 +1253,20 @@ impl<'o> Vm<'o> {
                     _ => unreachable!("join point continuation is set before the jump"),
                 },
                 Op::Ret(o) => return Ok(Ok(dup(self.val(code, base, o)))),
-                Op::Fail(o) => return Ok(Err(dup(self.val(code, base, o)))),
+                Op::Fail(o) => {
+                    let e = dup(self.val(code, base, o));
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
+                }
                 Op::FailShield(o) => {
                     let e = dup(self.val(code, base, o));
-                    return Ok(Err(self.leave_shield(e)));
+                    let e = self.leave_shield(e);
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
                 }
                 Op::Par(i) => {
                     let (entries, join) = code.pars[i as usize].clone();
@@ -1881,9 +1891,7 @@ impl<'o> Vm<'o> {
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::Site(f) => {
-                        // A closure reflects with the access of the item it is written in.
-                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
-                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, &code.declaring_item, a))?)
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };

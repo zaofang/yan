@@ -136,7 +136,7 @@ rt_fns! {
     LogEvent = "log_event" / 4 -> 0,
     MetricsCounter = "metrics_counter" / 3 -> 1,
     MetricsFloat = "metrics_float" / 4 -> 1,
-    RecStart = "rec_start" / 0 -> 1,
+    RecStart = "rec_start" / 1 -> 1,
     RecPart = "rec_part" / 2 -> 1,
     ReplayNew = "replay_new" / 2 -> 1,
     ReplayDiv = "replay_div" / 1 -> 1,
@@ -350,6 +350,7 @@ rt_fns! {
     StrBefore = "str_before" / 2 -> 1,
     StrBytes = "str_bytes" / 3 -> 1,
     StrCharAtIndex = "str_char_at_index" / 2 -> 1,
+    StrViewBytes = "str_view_bytes" / 5 -> 1,
     ListSlice = "list_slice" / 7 -> 1,
     Select = "select" / 3 -> 1,
     DqLimit = "dq_limit" / 2 -> 0,
@@ -381,19 +382,19 @@ rt_fns! {
     ArenaNew = "arena_new" / 0 -> 1,
     ArenaAlloc = "arena_alloc" / 3 -> 1,
     ArenaFree = "arena_free" / 1 -> 0,
-    ChanNew = "chan_new" / 2 -> 1,
-    ChanSend = "chan_send" / 3 -> 1,
-    ChanRecv = "chan_recv" / 3 -> 1,
-    ChanTrySend = "chan_try_send" / 3 -> 1,
-    ChanTryRecv = "chan_try_recv" / 3 -> 1,
+    ChanNew = "chan_new" / 3 -> 1,
+    ChanSend = "chan_send" / 5 -> 1,
+    ChanRecv = "chan_recv" / 5 -> 1,
+    ChanTrySend = "chan_try_send" / 5 -> 1,
+    ChanTryRecv = "chan_try_recv" / 5 -> 1,
     FutexWait = "futex_wait" / 4 -> 1,
     FutexNotify = "futex_notify" / 2 -> 0,
     SelectWait = "select_wait" / 4 -> 1,
-    ChanDrain = "chan_drain" / 2 -> 1,
-    ChanDrop = "chan_drop" / 1 -> 0,
-    ChanDropSender = "chan_drop_sender" / 1 -> 0,
-    ChanClone = "chan_clone" / 1 -> 0,
-    ChanCloneSender = "chan_clone_sender" / 1 -> 0,
+    ChanDrain = "chan_drain" / 5 -> 1,
+    ChanDrop = "chan_drop" / 2 -> 0,
+    ChanDropSender = "chan_drop_sender" / 2 -> 0,
+    ChanClone = "chan_clone" / 2 -> 1,
+    ChanCloneSender = "chan_clone_sender" / 2 -> 1,
     ParBegin = "par_begin" / 2 -> 1,
     ParNext = "par_next" / 1 -> 1,
     ParTaskEnd = "par_task_end" / 1 -> 0,
@@ -444,7 +445,7 @@ rt_fns! {
     ProcAmbient = "proc_ambient" / 0 -> 0,
     ClusterReplied = "cluster_replied" / 0 -> 1,
     SimCheck = "sim_check" / 3 -> 0,
-    ClusterMonitor = "cluster_monitor" / 2 -> 0,
+    ClusterMonitor = "cluster_monitor" / 3 -> 0,
     ClusterGroup = "cluster_group" / 1 -> 1,
     GroupJoin = "group_join" / 2 -> 0,
     GroupLeave = "group_leave" / 2 -> 0,
@@ -545,7 +546,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 337, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 338, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

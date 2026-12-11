@@ -503,7 +503,8 @@ pub(crate) fn without_manifest(m: &mut j::Module) {
 
 /// E314: a function uses a capability the package's ceiling leaves out (19.1).
 pub(crate) fn ceiling(m: &j::Module, caps: &[String], cx: &mut Cx) {
-    for it in &m.items {
+    for it in m.items.iter().filter(|it| !it.span.is_pulled()) {
+        // A dependency is checked against its own manifest by the package driver (R1133).
         // A foreign library is a capability whatever its items say; `uses none` never exempts it
         // (12.2, R673).
         if let j::ItemKind::Extern(x) = &it.kind {
@@ -517,36 +518,51 @@ pub(crate) fn ceiling(m: &j::Module, caps: &[String], cx: &mut Cx) {
             }
             continue;
         }
-        let j::ItemKind::Func(f) = &it.kind else {
-            continue;
+        let methods: Vec<_> = match &it.kind {
+            j::ItemKind::Func(f) => vec![f],
+            j::ItemKind::Impl(i) => i.fns.iter().map(|(_, f)| f).collect(),
+            j::ItemKind::Trait(t) => t
+                .sigs
+                .iter()
+                .filter_map(|(_, f)| f.body.as_ref().map(|_| f))
+                .chain(t.derived.iter().flatten().map(|(_, f)| f))
+                .collect(),
+            _ => continue,
         };
-        let Some(j::Uses::Caps(cs)) = &f.uses else {
-            continue;
-        };
-        for c in cs {
-            let n = c.path.join(".");
-            if caps.contains(&n) {
+        for f in methods {
+            let Some(j::Uses::Caps(cs)) = &f.uses else {
                 continue;
-            }
-            let line = cx
-                .src
-                .lines()
-                .nth(f.name_span.line as usize - 1)
-                .unwrap_or("");
-            let after = line.find(" uses ").map_or(0, |k| k + 6);
-            let col = word_at(line, after, &n).map_or(f.name_span.col, |k| k as u32 + 1);
-            let at = Span {
-                line: f.name_span.line,
-                col,
-                end_line: f.name_span.line,
-                end_col: col + n.len() as u32,
             };
-            cx.err(
-                "E314",
-                at,
-                &f.name,
-                yan_diag::message("E314.outside_package_s", &[("n", &n)]),
-            );
+            for c in cs {
+                let n = c.path.join(".");
+                let cap = if n.starts_with(char::is_uppercase) {
+                    crate::cap_binding(&n)
+                } else {
+                    n.clone()
+                };
+                if caps.contains(&cap) {
+                    continue;
+                }
+                let line = cx
+                    .src
+                    .lines()
+                    .nth(f.name_span.line as usize - 1)
+                    .unwrap_or("");
+                let after = line.find(" uses ").map_or(0, |k| k + 6);
+                let col = word_at(line, after, &n).map_or(f.name_span.col, |k| k as u32 + 1);
+                let at = Span {
+                    line: f.name_span.line,
+                    col,
+                    end_line: f.name_span.line,
+                    end_col: col + n.len() as u32,
+                };
+                cx.err(
+                    "E314",
+                    at,
+                    &f.name,
+                    yan_diag::message("E314.outside_package_s", &[("n", &n)]),
+                );
+            }
         }
     }
 }
@@ -561,4 +577,41 @@ fn word_at(line: &str, from: usize, w: &str) -> Option<usize> {
             !line[..k].chars().next_back().is_some_and(ident)
                 && !line[k + w.len()..].chars().next().is_some_and(ident)
         })
+}
+
+#[cfg(test)]
+mod ceiling_selftest {
+    #[test]
+    fn executable_methods_use_the_packages_ceiling() {
+        let src = r#"trait Display:
+    def show(self: Self) uses io:
+        io.print("default")
+    def show_other(self: Self) uses io: ...
+class Note:
+    n: int
+impl Display for Note:
+    def show_other(self: Self) uses io:
+        io.print("method")
+"#;
+        let (m, d) = yan_yag::parse("t.yag", src, false);
+        assert!(d.is_empty(), "{d:?}");
+        let manifest = crate::Manifest {
+            capabilities: Some(Vec::new()),
+            ..Default::default()
+        };
+        let (_, _, d) = crate::elaborate_in(
+            "t.yag",
+            src,
+            &m.unwrap(),
+            crate::Options::default(),
+            Some(manifest),
+        )
+        .unwrap_or_else(|e| panic!("{}", e.what));
+        let sites: Vec<_> = d
+            .iter()
+            .filter(|d| d.code == "E314")
+            .map(|d| d.span.line)
+            .collect();
+        assert_eq!(sites, [2, 8], "{d:?}");
+    }
 }
