@@ -230,3 +230,10 @@ fn a_break_after_a_return_does_not_leave_the_loop() {
     let src = "f(ys: List[int]) -> int =\n  outer: while True\n    for k in ys\n      return 1\n      break outer\n\nmain() uses io =\n  io.print(\"\\(f([1]))\")\n";
     assert!(!yn_diags(src).contains(&"E201".to_string()));
 }
+
+#[test]
+fn a_guarded_bool_case_does_not_cover_its_value() {
+    // `True if g` may fail, so the `match` is not exhaustive and `break outer` is reachable.
+    let src = "f(b: bool, g: bool) -> int =\n  outer: while True\n    match b\n      True if g ->\n        return 1\n      False ->\n        return 2\n    break outer\n\nmain() uses io =\n  io.print(\"\\(f(True, False))\")\n";
+    assert!(yn_diags(src).contains(&"E503".to_string()));
+}

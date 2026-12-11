@@ -64,9 +64,12 @@ impl Lower<'_, '_, '_> {
             }
         }
         let scalar = matches!(t, Ty::Int | Ty::Float | Ty::Str | Ty::Char | Ty::Fixed(_));
+        // A guarded case covers nothing: its guard may fail, and an unmatched value would leave
+        // the `match` (#3424).
         let bools = |b: bool| {
             cases.iter().any(|c| {
-                matches!(&c.pat, j::Pat::Lit(e) if matches!(e.kind, j::ExprKind::Lit(j::Lit::Bool(x)) if x == b))
+                c.guard.is_none()
+                    && matches!(&c.pat, j::Pat::Lit(e) if matches!(e.kind, j::ExprKind::Lit(j::Lit::Bool(x)) if x == b))
             })
         };
         let int_cov = if matches!(t, Ty::Int) {
