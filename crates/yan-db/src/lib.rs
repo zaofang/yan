@@ -163,17 +163,6 @@ pub struct Database {
     built: HashMap<PathBuf, Vec<(PathBuf, Stamp)>>,
 }
 
-/// Whether `p`, which a build just found, takes in `q`, the graph's package at the same root in a
-/// workspace inside `p`'s: the outer workspace's manifest has come back, so the inner one is no
-/// longer a workspace of its own (#3433). Pinned packages are shared and are never taken.
-fn takes_in(p: &Package, q: &Package) -> bool {
-    p.role != Role::Locked
-        && q.role != Role::Locked
-        && p.root == q.root
-        && q.workspace != p.workspace
-        && q.workspace.starts_with(&p.workspace)
-}
-
 /// A package file as it stands, or `None` while it is absent; read without following a link, so a
 /// file that becomes a link changes its stamp. On Unix the inode and status-change time are part of
 /// it, so a rewrite that keeps the size and sets the modification time back is still seen.
@@ -421,46 +410,63 @@ impl Database {
     /// known there that the root did not bring, so one the root no longer lists is found again as
     /// nested where its directory still holds a `package.yag`. A refused package the builder no
     /// longer finds is kept with those of its refusals the confined reader still makes: only a
-    /// read the reader accepts ends a refusal (R1414). A workspace around another one, whose
-    /// manifest has come back, takes that one in (#3433): its packages leave the graph for what
-    /// the build found, and the workspaces taken in are returned.
+    /// read the reader accepts ends a refusal (R1414). A workspace inside a root the build found,
+    /// whose manifest has come back, is no longer a workspace of its own (#3433): it is taken in,
+    /// its packages are found again the same way, from the outer root, and the workspaces taken in
+    /// are returned.
     fn rebuild_workspace(&mut self, top: &Path, served: &Path) -> Vec<PathBuf> {
         let old = PackageGraph::get(self).packages(self).clone();
         let (was, mut packages): (Vec<Package>, Vec<Package>) =
             old.into_iter().partition(|p| p.workspace == top);
         let mut now: Vec<Package> = Vec::new();
-        let mut taken: Vec<PathBuf> = Vec::new();
-        let mut add = |found: Vec<Package>, now: &mut Vec<Package>| {
+        // Found here, but already in the graph for another workspace: kept only if that one is
+        // taken in, a pin the outer lock shares with it included.
+        let mut held: Vec<Package> = Vec::new();
+        let mut taken: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let mut queue: Vec<Package> = was.clone();
+        let mut next = 0;
+        let mut found = graph::build(&top.join("package.yag"), Some(served));
+        loop {
             for p in found {
-                let known = |q: &Package| q.root == p.root;
-                if now.iter().any(known) {
+                if now.iter().any(|q| q.root == p.root) {
                     continue;
                 }
-                match packages.iter().find(|q| known(q)) {
-                    Some(q) if takes_in(&p, q) => {
-                        if !taken.contains(&q.workspace) {
-                            taken.push(q.workspace.clone());
-                        }
-                        now.push(p);
-                    }
-                    Some(_) => {}
-                    None => now.push(p),
+                if packages.iter().any(|q| q.root == p.root) {
+                    held.push(p);
+                } else {
+                    now.push(p);
                 }
             }
-        };
-        add(
-            graph::build(&top.join("package.yag"), Some(served)),
-            &mut now,
-        );
-        for p in was.iter().filter(|p| p.role != Role::Locked) {
-            if !now.iter().any(|q| q.root == p.root) {
-                add(
-                    graph::build(&p.root.join("package.yag"), Some(served)),
-                    &mut now,
-                );
+            for outer in now.iter().filter(|p| p.role == Role::Root) {
+                for q in &packages {
+                    let w = &q.workspace;
+                    if w != &outer.workspace
+                        && w.starts_with(&outer.workspace)
+                        && !taken.iter().any(|(t, _)| t == w)
+                    {
+                        taken.push((w.clone(), outer.workspace.clone()));
+                        queue.extend(packages.iter().filter(|p| &p.workspace == w).cloned());
+                    }
+                }
+            }
+            let Some(i) = (next..queue.len()).find(|&i| {
+                queue[i].role != Role::Locked && !now.iter().any(|q| q.root == queue[i].root)
+            }) else {
+                break;
+            };
+            next = i + 1;
+            found = graph::build(&queue[i].root.join("package.yag"), Some(served));
+        }
+        let taken_in = |w: &Path| taken.iter().find(|(t, _)| t == w).map(|(_, o)| o.clone());
+        for p in held {
+            let joins = packages
+                .iter()
+                .any(|q| q.root == p.root && taken_in(&q.workspace).is_some());
+            if joins && !now.iter().any(|q| q.root == p.root) {
+                now.push(p);
             }
         }
-        for p in &was {
+        for p in &queue {
             if p.refused.is_empty() || now.iter().any(|q| q.root == p.root) {
                 continue;
             }
@@ -473,10 +479,12 @@ impl Database {
             if !still.is_empty() {
                 now.push(Package {
                     refused: still,
+                    workspace: taken_in(&p.workspace).unwrap_or_else(|| p.workspace.clone()),
                     ..p.clone()
                 });
             }
         }
+        let taken: Vec<PathBuf> = taken.into_iter().map(|(t, _)| t).collect();
         if taken.is_empty() && now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
             return taken;
         }
