@@ -8,7 +8,7 @@ use yan_core::budget::Work;
 use crate::{BlockId, Func, Inst, Loc, Local, Operand, Program, Term, Ty};
 
 /// The most entry-set bits the definedness check (R1117) keeps for one function: reachable
-/// blocks times the locals some reachable block reads before writing (R1425). A function over it
+/// blocks times the locals some reachable block reads before writing (R1433). A function over it
 /// is reported with I108 instead of being checked.
 pub const DEFS_BUDGET: usize = 1 << 26;
 
@@ -865,7 +865,7 @@ mod tests {
         assert_eq!(rules(&chain(k + 1, k, true), Form::Backend), []);
     }
 
-    /// The definedness check as it was before R1425: a full vector of locals per block.
+    /// The definedness check as it was before R1433: a full vector of locals per block.
     fn reference_defs(f: &Func) -> Vec<(usize, Option<usize>, Local)> {
         let n = f.locals.len();
         let nb = f.blocks.len();
