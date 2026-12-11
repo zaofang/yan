@@ -159,6 +159,22 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
     }
 }
 
+/// An `ex` error in a module that stops at elaboration keeps a fix only once it is verified
+/// (R292): the unwrap fix covers only the call's head here, so it goes.
+#[test]
+fn a_stopped_modules_ex_fixes_are_verified() {
+    let src = "def g(n: int) -> int | None:\n    ex g(1) + 1 == 2\n    return n\n";
+    let (_, out) = run(
+        "verified",
+        "m.yag",
+        src,
+        &["check", "--format", "json", "m.yag"],
+    );
+    let d = json_diags(&out, "E201");
+    assert_eq!(d.len(), 1, "{out}");
+    assert_eq!(d[0]["fixes"], serde_json::json!([]), "{out}");
+}
+
 /// A written function named as an appended one would be does not clash with it.
 #[test]
 fn a_written_ex_of_name_does_not_clash() {
