@@ -49,7 +49,7 @@ pub fn selections(kind: i64, n: i64, r: i64) -> Vec<u64> {
 pub extern "C" fn yan_rt_select(kind: i64, n: i64, r: i64) -> *mut List {
     leak_list(List {
         words: 1,
-        data: selections(kind, n, r),
+        data: selections(kind, n, r).into(),
         limit: -1,
     })
 }

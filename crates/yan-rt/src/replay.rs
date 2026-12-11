@@ -488,7 +488,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         3 => strs(rec.bound.bindings()),
         4 => leak_list(List {
             words: 1,
-            data: rec.bound.seeds(),
+            data: rec.bound.seeds().into(),
             limit: -1,
         }) as i64,
         _ => {
@@ -505,7 +505,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
             }
             leak_list(List {
                 words: ENTRY_WORDS,
-                data,
+                data: data.into(),
                 limit: -1,
             }) as i64
         }
@@ -1339,12 +1339,12 @@ mod tests {
         HOOK.with(|k| k.borrow_mut().out = Some(Val::Variant(LIST, vec![p])));
         let mut l = List {
             words: 2,
-            data: vec![10, 11, 20, 21, 30, 31],
+            data: vec![10, 11, 20, 21, 30, 31].into(),
             limit: -1,
         };
         // SAFETY: `l` is a `List`.
         unsafe { yan_rt_hook_permute(&mut l) };
-        assert_eq!(l.data, [20, 21, 30, 31, 10, 11]);
+        assert_eq!(*l.data, [20, 21, 30, 31, 10, 11]);
     }
 
     #[test]
