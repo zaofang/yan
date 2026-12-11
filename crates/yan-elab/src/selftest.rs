@@ -3305,6 +3305,130 @@ fn run_lenient(src: &str) -> String {
 }
 
 #[test]
+fn an_inline_else_continue_carries_a_write_to_the_loop_test() {
+    let src = "\
+def again() -> int | None:
+    return None
+
+def f(s: str) -> int:
+    i = s.find(\":\")
+    if i >= 0:
+        while i >= 0:
+            i = s.find(\"missing\")
+            u = again() else continue
+            return u
+    return 7
+
+pub def main() uses io:
+    print(f(\":\"))
+";
+    assert_eq!(run_lenient(src), "7\n");
+}
+
+#[test]
+fn a_write_followed_by_returns_on_every_branch_keeps_the_loop_narrowing() {
+    let src = "\
+def f(m: int | None, go: bool, choice: bool) -> int:
+    var n = m
+    if n is not None:
+        while go:
+            result = n + 1
+            n = None
+            if choice:
+                return result
+            else:
+                return result + 1
+    return 0
+
+pub def main() uses io:
+    print(f(1, True, True))
+    print(f(1, True, False))
+";
+    assert_eq!(run_lenient(src), "2\n3\n");
+}
+
+#[test]
+fn a_conditional_expression_narrows_its_arms() {
+    let src = "\
+def at(s: str) -> char:
+    i = s.find(\"x\")
+    return s[i] if i >= 0 else '?'
+
+def key(s: str) -> char:
+    i = s.find(\"x\")
+    return s[i if i >= 0 else s.start()]
+
+def end(s: str) -> str:
+    i = s.find(\"x\")
+    return s[:(i if i >= 0 else s.end())]
+
+pub def main() uses io:
+    print(at(\"axb\"))
+    print(at(\"ab\"))
+    print(key(\"axb\"))
+    print(end(\"axb\"))
+    print(end(\"ab\"))
+";
+    assert_eq!(run_lenient(src), "x\n?\nx\na\nab\n");
+}
+
+#[test]
+fn strict_nested_conditional_index_in_error_is_only_e201() {
+    let src = "\
+def char(s: str, a: bool, b: bool) -> str:
+    return s[0 if a else (0 if b else s.find(\"x\"))]
+
+def end(s: str, a: bool, b: bool) -> str:
+    return s[:(0 if a else (0 if b else s.find(\"x\")))]
+";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    let codes: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(codes, [("E201", 2), ("E201", 5)], "{d:?}");
+}
+
+#[test]
+fn a_method_that_writes_a_slice_receiver_is_e403() {
+    let src = "\
+def append(var xs: list[int], x: int):
+    xs[0] = x
+
+pub def main() uses io:
+    xs = [1, 2]
+    xs[:].append(1)
+    print(xs[0])
+";
+    let (_, d) = lower(src);
+    assert!(
+        d.iter().any(|d| d.code == "E403" && d.span.line == 6),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn a_str_index_in_a_shift_or_bit_operator_gets_the_note() {
+    let src = "\
+def shift(n: int | None, s: str) -> int:
+    return n << s.start()
+
+def bits(s: str) -> int:
+    return s.start() & s.end()
+";
+    let (_, d) = lower(src);
+    let note = yan_diag::message("E201.str_index_int", &[]);
+    let lines: Vec<_> = d
+        .iter()
+        .filter(|d| d.code == "E201" && d.notes.contains(&note))
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(lines, [2, 5], "{d:?}");
+}
+
+#[test]
 fn a_nullary_variant_arm_does_not_hide_a_write_of_the_same_name() {
     let src = "\
 type State = Ready() | Waiting()

@@ -1632,22 +1632,6 @@ impl Lower<'_, '_, '_> {
         Ok((Atom::Name(v, at), ty))
     }
 
-    /// A branch block that computes `e` and jumps to `k` with it.
-    fn arm(&mut self, k: &str, e: &j::Expr, want: Option<&Ty>) -> R<(y::Block, Ty)> {
-        let mut ty = Ty::Err;
-        let b = self.block_with(|l| {
-            let (a, t) = l.atom(e, want)?;
-            if let Some(w) = want {
-                l.expect(&t, w, e.span);
-            }
-            l.moved_into(&a, &t, e.span);
-            ty = t;
-            l.jump(k, a, e.span);
-            Ok(())
-        })?;
-        Ok((b, ty))
-    }
-
     fn jump(&mut self, k: &str, a: Atom, at: Span) {
         self.emit(
             StmtKind::Jump {

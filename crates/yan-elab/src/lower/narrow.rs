@@ -209,11 +209,11 @@ impl Lower<'_, '_, '_> {
             rebound_in(std::slice::from_ref(c), &shadow, &mut out);
             for b in blocks::fallback_blocks(c) {
                 let (_, end) = scan.rebound(b, &shadow, false, &none, &mut out);
-                out.extend(end);
+                out.extend(end.into_iter().flatten());
             }
         }
         let (_, end) = scan.rebound(body, &shadow, false, &none, &mut out);
-        out.extend(end);
+        out.extend(end.into_iter().flatten());
         // A write ends the narrowing of the binding the name has here, not a hidden outer one.
         let gone: Vec<_> = out.into_iter().map(|n| (self.binding(&n), n)).collect();
         self.narrow
@@ -326,9 +326,11 @@ impl Scan {
     /// write to one of them is to that binding, not to the name outside the loop. A `par` block's
     /// bindings last past it. `carried` are the writes on the path to `stmts`. A write followed by
     /// a `return`, or a `break` of the loop, never reaches its next iteration; one followed by its
-    /// `continue` does, at once. `nested` is true inside a loop within it, whose `break` and
-    /// `continue` are its own. Returns the names bound anew at the end of `stmts`, and the writes
-    /// on a path that reaches it.
+    /// `continue` does, at once, as one of an inline fallback (`x = f() else continue`) does.
+    /// `nested` is true inside a loop within it, whose `break` and `continue` are its own.
+    /// Returns the names bound anew at the end of `stmts`, and the writes on a path that reaches
+    /// it, `None` when none does: an `if` whose every branch ends so does not reach its next
+    /// statement.
     fn rebound(
         &self,
         stmts: &[j::Stmt],
@@ -336,7 +338,7 @@ impl Scan {
         nested: bool,
         carried: &HashSet<String>,
         out: &mut HashSet<String>,
-    ) -> (HashSet<String>, HashSet<String>) {
+    ) -> (HashSet<String>, Option<HashSet<String>>) {
         use j::StmtKind as K;
         fn names(t: &j::Expr, f: &mut impl FnMut(&str)) {
             match &t.kind {
@@ -349,6 +351,9 @@ impl Scan {
         let mut reach = carried.clone();
         for s in stmts {
             rebound_in(stmt_exprs(s), &shadow, &mut reach);
+            if !nested && stmt_exprs(s).into_iter().any(continues) {
+                out.extend(reach.iter().cloned());
+            }
             let exports = matches!(
                 &s.kind,
                 K::Par {
@@ -357,6 +362,9 @@ impl Scan {
                 }
             );
             let mut after = HashSet::new();
+            // An `if` with an `else` whose every branch ends does not fall through; a block-form
+            // fallback always ends.
+            let mut ends = matches!(&s.kind, K::If { els: Some(_), .. });
             for b in blocks::sub_blocks(s) {
                 let (bound, lp) = self.binds(s, b);
                 let mut sh = shadow.clone();
@@ -365,7 +373,13 @@ impl Scan {
                 if exports {
                     shadow = end;
                 }
-                after.extend(r);
+                if let Some(r) = r {
+                    after.extend(r);
+                    ends = false;
+                }
+            }
+            if ends {
+                return (shadow, None);
             }
             reach.extend(after);
             match &s.kind {
@@ -385,22 +399,22 @@ impl Scan {
             }
             match &s.kind {
                 K::Return(_) | K::Fail(_) | K::Become(_) | K::Unreachable => {
-                    return (shadow, HashSet::new());
+                    return (shadow, None);
                 }
-                K::Break if !nested => return (shadow, HashSet::new()),
+                K::Break if !nested => return (shadow, None),
                 K::Continue if !nested => {
                     out.extend(reach);
-                    return (shadow, HashSet::new());
+                    return (shadow, None);
                 }
                 K::BreakTo(_) | K::ContinueTo(_) => {
                     out.extend(reach);
-                    return (shadow, HashSet::new());
+                    return (shadow, None);
                 }
-                K::Break | K::Continue => return (shadow, reach),
+                K::Break | K::Continue => return (shadow, Some(reach)),
                 _ => {}
             }
         }
-        (shadow, reach)
+        (shadow, Some(reach))
     }
 
     /// The names a sub-block `b` of `s` binds anew, and whether it is a loop's body.
@@ -438,6 +452,19 @@ impl Scan {
 
 /// The names the expressions `es` rebind through an `&` or `become` argument, but for those in
 /// `shadow`.
+/// Whether `e` has an inline `else continue` of the loop scanned, outside a lambda's body.
+fn continues(e: &j::Expr) -> bool {
+    let mut found = false;
+    walk_scoped(e, &mut Vec::new(), &mut |x, _| {
+        if let j::ExprKind::Fallback(_, fb) = &x.kind
+            && matches!(**fb, j::Fallback::Continue)
+        {
+            found = true;
+        }
+    });
+    found
+}
+
 fn rebound_in<'e>(
     es: impl IntoIterator<Item = &'e j::Expr>,
     shadow: &HashSet<String>,

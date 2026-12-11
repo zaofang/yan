@@ -301,12 +301,21 @@ impl Lower<'_, '_, '_> {
         }
         // A call or slice receiver has no type until lowered; bind it so a function of this
         // module or the prelude (`set`) does not hide the receiver's own method. A slice is a
-        // new value or a view, never a place a method writes back to, and its method is looked
-        // up again as a local's.
+        // new value or a view, never a place a method writes back to: a method that writes to
+        // its receiver is E403 on it, and any other is looked up again as a local's.
         if self.g.fns.contains_key(m)
             && matches!(b.kind, j::ExprKind::Slice(..))
-            && let (Atom::Name(n, _), _) = self.atom(b, None)?
+            && let (Atom::Name(n, _), t) = self.atom(b, None)?
         {
+            let writes = t
+                .module()
+                .and_then(|module| crate::stdlib::decl(&format!("std.{module}.{m}")))
+                .and_then(|d| d.method(&t))
+                .is_some_and(|d| d.inout);
+            if writes {
+                self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
             let recv = j::Expr {
                 kind: j::ExprKind::Name(n),
                 span: b.span,

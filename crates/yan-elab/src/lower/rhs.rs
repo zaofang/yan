@@ -867,9 +867,10 @@ impl Lower<'_, '_, '_> {
             K::Compare(op, a, b) => self.compare(op, a, b, at)?,
             K::Cond { then, cond, els } => {
                 let c = self.cond(cond)?;
+                let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
                 let (v, t) = self.join(at, |l, k| {
-                    let (tb, tt) = l.arm(k, then, want)?;
-                    let (eb, _) = l.arm(k, els, Some(want.unwrap_or(&tt)))?;
+                    let (tb, tt) = l.arm(k, then, want, yes, cond.span)?;
+                    let (eb, _) = l.arm(k, els, Some(want.unwrap_or(&tt)), no, cond.span)?;
                     Ok((
                         y::Stmt {
                             kind: StmtKind::If {
@@ -1022,6 +1023,33 @@ impl Lower<'_, '_, '_> {
             }
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
+    }
+
+    /// A branch block that computes `e` and jumps to `k` with it, with the names its condition
+    /// (at `at`) proves present narrowed in it, as in a statement `if`.
+    fn arm(
+        &mut self,
+        k: &str,
+        e: &j::Expr,
+        want: Option<&Ty>,
+        narrow: Vec<(String, Ty)>,
+        at: Span,
+    ) -> R<(y::Block, Ty)> {
+        let mut ty = Ty::Err;
+        let b = self.block_with(|l| {
+            for (n, inner) in narrow {
+                l.narrow_to(&n, inner, at);
+            }
+            let (a, t) = l.atom(e, want)?;
+            if let Some(w) = want {
+                l.expect(&t, w, e.span);
+            }
+            l.moved_into(&a, &t, e.span);
+            ty = t;
+            l.jump(k, a, e.span);
+            Ok(())
+        })?;
+        Ok((b, ty))
     }
 }
 

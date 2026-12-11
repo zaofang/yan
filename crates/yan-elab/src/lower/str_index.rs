@@ -47,9 +47,13 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Atom, Ty)> {
         let c = self.cond(cond)?;
+        let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
         self.join(at, |l, k| {
             let (mut exact, mut bad) = (false, false);
             let tb = l.block_with(|l| {
+                for (n, inner) in yes {
+                    l.narrow_to(&n, inner, cond.span);
+                }
                 let (a, t) = l.str_key(then, want)?;
                 (exact, bad) = l.first_arm(&t, &Ty::Int, then.span);
                 l.jump(k, a, then.span);
@@ -57,6 +61,9 @@ impl Lower<'_, '_, '_> {
             })?;
             let want = if exact { str_index() } else { Ty::Int };
             let eb = l.block_with(|l| {
+                for (n, inner) in no {
+                    l.narrow_to(&n, inner, cond.span);
+                }
                 let (a, t) = l.str_key(els, &want)?;
                 bad = l.second_arm(&t, &want, els.span, bad) || bad;
                 l.jump(k, a, els.span);
@@ -80,7 +87,8 @@ impl Lower<'_, '_, '_> {
     fn first_arm(&mut self, t: &Ty, int: &Ty, at: Span) -> (bool, bool) {
         let optional = self.optional_arm(t, at);
         let exact = optional || *t == str_index();
-        let bad = optional || (!exact && !t.fits(int));
+        // A nested conditional in error is `Ty::Err`, which fits any type.
+        let bad = optional || *t == Ty::Err || (!exact && !t.fits(int));
         if !exact {
             self.expect(t, int, at);
         }
@@ -90,7 +98,7 @@ impl Lower<'_, '_, '_> {
     /// The second arm, of type `t`, against the type `want` the first arm gave: whether it is in
     /// error. A first arm in error types nothing, so only an optional `StrIndex` is reported here.
     fn second_arm(&mut self, t: &Ty, want: &Ty, at: Span, first_bad: bool) -> bool {
-        if self.optional_arm(t, at) {
+        if self.optional_arm(t, at) || *t == Ty::Err {
             return true;
         }
         if first_bad {
@@ -130,9 +138,13 @@ impl Lower<'_, '_, '_> {
     ) -> R<(Atom, Ty)> {
         let opt = Ty::Option(Box::new(Ty::Int));
         let c = self.cond(cond)?;
+        let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
         self.join(at, |l, k| {
             let (mut exact, mut bad) = (false, false);
             let tb = l.block_with(|l| {
+                for (n, inner) in yes {
+                    l.narrow_to(&n, inner, cond.span);
+                }
                 let (a, t) = l.str_end(then, want)?;
                 (exact, bad) = l.first_arm(&t, &opt, then.span);
                 l.jump(k, a, then.span);
@@ -140,6 +152,9 @@ impl Lower<'_, '_, '_> {
             })?;
             let want = if exact { str_index() } else { opt.clone() };
             let eb = l.block_with(|l| {
+                for (n, inner) in no {
+                    l.narrow_to(&n, inner, cond.span);
+                }
                 let (a, t) = l.str_end(els, &want)?;
                 bad = l.second_arm(&t, &want, els.span, bad) || bad;
                 l.jump(k, a, els.span);
@@ -478,9 +493,14 @@ impl Lower<'_, '_, '_> {
             (Ty::Str | Ty::List(_), t) | (t, Ty::Str | Ty::List(_)) if op == "*" => {
                 self.str_index_int_note(t, &Ty::Int)
             }
-            // Both a shift's operands are integers.
-            (t, u) if matches!(op, "<<" | ">>") => {
-                self.str_index_int_note(if is_integer(t) { u } else { t }, &Ty::Int)
+            // Both operands of a shift or a bit operator are integers.
+            (t, u) if matches!(op, "<<" | ">>" | "&" | "|" | "^") => {
+                let idx = |t: &Ty| *t == str_index() || found(t);
+                let int =
+                    |t: &Ty| idx(t) || is_integer(t) || matches!(t, Ty::Option(i) if is_integer(i));
+                if (idx(t) || idx(u)) && int(t) && int(u) {
+                    self.str_index_note();
+                }
             }
             _ => self.str_index_int_note(a, b),
         }
