@@ -529,6 +529,16 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// The loans after the loop labelled `label`, which held `before` on entry: it may run no
+    /// times or leave at a `break`, so a binding borrows what it borrows before it, at the end
+    /// of its body, or at any jump out of it (#3361).
+    pub(super) fn loop_exit(&mut self, label: &str, before: &HashMap<String, Vec<String>>) {
+        join_loans(&mut self.borrows, before);
+        if let Some(jumped) = self.jumped.remove(label) {
+            join_loans(&mut self.borrows, &jumped);
+        }
+    }
+
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
     /// borrows nothing. A local that borrows a temporary outlives it: E414 at the temporary (4.5).
     pub(super) fn note_borrow(&mut self, n: &str, from: Option<Vec<String>>) {
@@ -1643,6 +1653,22 @@ fn reads(body: &j::Expr, n: &str) -> bool {
         found |= matches!(&x.kind, j::ExprKind::Name(y) if y == n);
     });
     found
+}
+
+/// `into` with what each binding borrows in `more` added: where paths meet, a binding borrows
+/// what it borrows on any path that reaches the meeting point (#3361).
+pub(super) fn join_loans(
+    into: &mut HashMap<String, Vec<String>>,
+    more: &HashMap<String, Vec<String>>,
+) {
+    for (n, from) in more {
+        let to = into.entry(n.clone()).or_default();
+        for s in from {
+            if !to.contains(s) {
+                to.push(s.clone());
+            }
+        }
+    }
 }
 
 /// Adds each of `more` to `from`, once.

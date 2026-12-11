@@ -196,6 +196,9 @@ struct Lower<'a, 'c, 's> {
     /// Each local bound from a view or `Ref` (`let v = r.get()`, `let r = arena.alloc(x)`), with
     /// every local and parameter it borrows from, transitively (4.5, R1002).
     borrows: HashMap<String, Vec<String>>,
+    /// What [`Self::borrows`] holds at each `break` or `continue` of the loop with that label,
+    /// joined: the loop's exit sees each (#3361).
+    jumped: HashMap<String, HashMap<String, Vec<String>>>,
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
@@ -879,6 +882,7 @@ fn function_body_with(
             .as_ref()
             .is_some_and(|r| !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| g.views.holds(t))),
         borrows: HashMap::new(),
+        jumped: HashMap::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
         open: HashMap::new(),

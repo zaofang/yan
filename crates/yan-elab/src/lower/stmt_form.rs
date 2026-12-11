@@ -273,6 +273,8 @@ impl Lower<'_, '_, '_> {
                 let Some(label) = label else {
                     return unsupported(yan_diag::message("E017.break_outside_loop", &[]));
                 };
+                let now = self.borrows.clone();
+                super::borrows::join_loans(self.jumped.entry(label.clone()).or_default(), &now);
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
                 } else {
@@ -294,6 +296,7 @@ impl Lower<'_, '_, '_> {
             } => {
                 let label = self.label();
                 self.loops.push((label.clone(), name.clone()));
+                let before = self.borrows.clone();
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;
                     let stop = y::Block {
@@ -319,6 +322,7 @@ impl Lower<'_, '_, '_> {
                     l.stmts(body)
                 });
                 self.loops.pop();
+                self.loop_exit(&label, &before);
                 let body = b?;
                 self.emit(
                     StmtKind::Loop {
@@ -755,12 +759,18 @@ impl Lower<'_, '_, '_> {
         let c = self.cond(cond)?;
         let yes = self.narrowings(cond, true);
         let no = self.narrowings(cond, false);
+        // Each arm starts from the loans before the `if`; after it a binding borrows what it
+        // borrows on any arm that reaches the join (#3361).
+        let before = self.borrows.clone();
         let then = self.block_with(|l| {
             for (x, inner) in yes.clone() {
                 l.narrow_to(&x, inner, cond.span);
             }
             l.stmts(&body.stmts)
         })?;
+        let then_loans =
+            (!ends(&body.stmts)).then(|| mem::replace(&mut self.borrows, before.clone()));
+        self.borrows = before;
         let narrow_else = |l: &mut Self| {
             for (x, inner) in no.clone() {
                 l.narrow_to(&x, inner, cond.span);
@@ -784,6 +794,14 @@ impl Lower<'_, '_, '_> {
                 None => (None, false),
             }
         };
+        if els_exits {
+            self.borrows.clear();
+        }
+        match then_loans {
+            Some(t) if els_exits => self.borrows = t,
+            Some(t) => super::borrows::join_loans(&mut self.borrows, &t),
+            None => {}
+        }
         self.emit(StmtKind::If { cond: c, then, els }, at);
         // A branch that exits narrows the rest of the block by the other branch's test.
         if ends(&body.stmts) && arms.len() == 1 {
