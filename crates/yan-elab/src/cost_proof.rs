@@ -644,17 +644,16 @@ fn written_in(
                 }
             }
         }
-        if let StmtKind::Let {
-            pat: y::Pat::Bind(n),
-            ..
-        } = &s.kind
-        {
-            shadow.insert(n.clone());
+        if let StmtKind::Let { pat, .. } = &s.kind {
+            pat_binds(pat, &mut shadow);
         }
         let Some(loops) = loops else {
-            for b in blocks(s) {
-                written_in(&b.stmts, &shadow, None, &mut here, jumps, &jps);
+            for (b, pat) in arms(s, false) {
+                let mut inner = shadow.clone();
+                pat.into_iter().for_each(|p| pat_binds(p, &mut inner));
+                written_in(&b.stmts, &inner, None, &mut here, jumps, &jps);
             }
+            par_exports(s, &mut shadow);
             continue;
         };
         match &s.kind {
@@ -714,15 +713,10 @@ fn written_in(
         );
         let mut nested = HashMap::new();
         let mut body = HashSet::new();
-        for b in live_blocks(s) {
-            through |= written_in(
-                &b.stmts,
-                &shadow,
-                Some(&inner),
-                &mut body,
-                &mut nested,
-                &jps,
-            );
+        for (b, pat) in arms(s, true) {
+            let mut arm = shadow.clone();
+            pat.into_iter().for_each(|p| pat_binds(p, &mut arm));
+            through |= written_in(&b.stmts, &arm, Some(&inner), &mut body, &mut nested, &jps);
         }
         if let Some(l) = label {
             let back = nested.remove(&(l.clone(), false)).unwrap_or_default();
@@ -739,6 +733,7 @@ fn written_in(
             to.extend(ws);
             to.extend(here.iter().cloned());
         }
+        par_exports(s, &mut shadow);
         if !through {
             leaves = false;
             break;
@@ -750,21 +745,56 @@ fn written_in(
     leaves
 }
 
-/// `blocks`, but an `if` on a constant runs only the arm it takes, as `while True` lowers to one.
-fn live_blocks(s: &y::Stmt) -> Vec<&y::Block> {
+/// The blocks of `s`, each with the pattern a `match` arm binds in it. With `live`, an `if` on a
+/// constant has only the arm it takes, as `while True` lowers to one.
+fn arms(s: &y::Stmt, live: bool) -> Vec<(&y::Block, Option<&y::Pat>)> {
     match &s.kind {
         StmtKind::If {
             cond: Atom::Lit(Literal::Bool(c), _),
             then,
             els,
-        } => {
+        } if live => {
             if *c {
-                vec![then]
+                vec![(then, None)]
             } else {
-                els.iter().collect()
+                els.iter().map(|b| (b, None)).collect()
             }
         }
-        _ => blocks(s),
+        StmtKind::Match { arms, .. } => arms.iter().map(|(p, b)| (b, Some(p))).collect(),
+        _ => blocks(s).into_iter().map(|b| (b, None)).collect(),
+    }
+}
+
+/// The names `p` binds.
+fn pat_binds(p: &y::Pat, out: &mut HashSet<String>) {
+    match p {
+        y::Pat::Bind(n) => {
+            out.insert(n.clone());
+        }
+        y::Pat::Ctor { fields, .. } => {
+            for (_, p) in fields.iter().flat_map(|(fs, _)| fs) {
+                pat_binds(p, out);
+            }
+        }
+        y::Pat::Tuple(ps) | y::Pat::Or(ps) => ps.iter().for_each(|p| pat_binds(p, out)),
+        y::Pat::Slice { elems, rest } => {
+            elems.iter().for_each(|p| pat_binds(p, out));
+            if let Some(Some(n)) = rest {
+                out.insert(n.clone());
+            }
+        }
+        y::Pat::Wild | y::Pat::Lit(_) | y::Pat::Range(..) => {}
+    }
+}
+
+/// A `par` keeps the bindings its branches make to the end of the enclosing block.
+fn par_exports(s: &y::Stmt, shadow: &mut HashSet<String>) {
+    if let StmtKind::Par { blocks, .. } = &s.kind {
+        for s in blocks.iter().flat_map(|b| &b.stmts) {
+            if let StmtKind::Let { pat, .. } = &s.kind {
+                pat_binds(pat, shadow);
+            }
+        }
     }
 }
 

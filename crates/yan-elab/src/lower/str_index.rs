@@ -31,25 +31,26 @@ impl Lower<'_, '_, '_> {
     /// generic call takes its type from it.
     fn str_key(&mut self, e: &j::Expr, want: &Ty) -> R<(Atom, Ty)> {
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
-            return self.str_key_cond(cond, then, els, e.span);
+            return self.str_key_cond(cond, then, els, want, e.span);
         }
         self.str_operand(e, want)
     }
 
-    /// `a if c else b` as a `str` index: its first arm typed as `str_key` types it, so two
-    /// `StrIndex` arms stay one (#3305) and any other first arm makes both `int`.
+    /// `a if c else b` as a `str` index: its first arm typed as `str_key` types it against `want`,
+    /// so two `StrIndex` arms stay one (#3305) and any other first arm makes both `int`.
     fn str_key_cond(
         &mut self,
         cond: &j::Expr,
         then: &j::Expr,
         els: &j::Expr,
+        want: &Ty,
         at: Span,
     ) -> R<(Atom, Ty)> {
         let c = self.cond(cond)?;
         self.join(at, |l, k| {
             let mut exact = false;
             let tb = l.block_with(|l| {
-                let (a, t) = l.str_key(then, &Ty::Int)?;
+                let (a, t) = l.str_key(then, want)?;
                 exact = t == str_index();
                 if !exact {
                     l.expect(&t, &Ty::Int, then.span);
@@ -81,7 +82,7 @@ impl Lower<'_, '_, '_> {
     fn str_end(&mut self, e: &j::Expr, want: &Ty) -> R<(Atom, Ty)> {
         let opt = Ty::Option(Box::new(Ty::Int));
         if let j::ExprKind::Cond { then, cond, els } = &e.kind {
-            return self.str_end_cond(cond, then, els, e.span);
+            return self.str_end_cond(cond, then, els, want, e.span);
         }
         let (a, t) = self.str_operand(e, want)?;
         if t == str_index() {
@@ -94,13 +95,14 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    /// `a if c else b` as a slice end: its first arm typed on its own, so two `StrIndex` arms
+    /// `a if c else b` as a slice end: its first arm typed against `want`, so two `StrIndex` arms
     /// stay one (#3305) and an `int` arm makes both `int | None`, whichever arm may be `None`.
     fn str_end_cond(
         &mut self,
         cond: &j::Expr,
         then: &j::Expr,
         els: &j::Expr,
+        want: &Ty,
         at: Span,
     ) -> R<(Atom, Ty)> {
         let opt = Ty::Option(Box::new(Ty::Int));
@@ -108,7 +110,7 @@ impl Lower<'_, '_, '_> {
         self.join(at, |l, k| {
             let mut exact = false;
             let tb = l.block_with(|l| {
-                let (a, t) = l.str_end(then, &opt)?;
+                let (a, t) = l.str_end(then, want)?;
                 exact = t == str_index();
                 if !exact {
                     l.expect(&t, &opt, then.span);

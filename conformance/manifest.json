@@ -17982,6 +17982,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/str_find_sentinel_var_arg.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1429"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "bc\n3\n\nFalse\n\n0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/strings/str_find_str_index.yag",
    "kind": "run",
    "milestone": "M1",

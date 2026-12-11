@@ -671,9 +671,7 @@ impl Lower<'_, '_, '_> {
                 ),
                 ("+", _) => {
                     let (r, t) = self.rhs(x, want)?;
-                    if matches!(t, Ty::Int | Ty::Fixed(_) | Ty::Float | Ty::BigInt | Ty::Err)
-                        || matches!(t, Ty::Coll("Duration", _))
-                    {
+                    if self.implements(&t, "Num") || matches!(t, Ty::Coll("Duration", _)) {
                         (r, t)
                     } else {
                         let shown = self.ty_text(&t).to_string();

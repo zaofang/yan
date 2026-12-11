@@ -193,6 +193,8 @@ pub def capitalize(self: str) -> str:
 @since("1.0")
 pub def rfind(self: str, part: str) -> StrIndex | None:
     """The offset of the last `part` in `self`, or None when absent (Python's `str.rfind`, without its -1)."""
+    if part.char_count() > self.char_count():
+        return None
     k = part.byte_len()
     j = self.byte_len() - k
     while j >= 0:

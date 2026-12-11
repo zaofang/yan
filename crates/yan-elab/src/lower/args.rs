@@ -207,6 +207,7 @@ impl Lower<'_, '_, '_> {
                     }
                     inouts.push((pl.root.clone(), key, whole));
                     if pl.projs.is_empty() {
+                        self.write_narrowed_back(e, &pl.root, &t, sp);
                         *out = Some(Arg::Value(
                             Conv::Inout,
                             Atom::Name(pl.root, pl.root_span),

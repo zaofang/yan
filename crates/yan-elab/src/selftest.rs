@@ -2747,6 +2747,9 @@ def g(s: str) -> str:
 
 def h(y: float) -> float:
     return +y
+
+def k[T: Num](z: T) -> T:
+    return +z
 ";
     let d = lower(src).1;
     let e: Vec<_> = d
@@ -2795,6 +2798,12 @@ def f(s: str, c: bool) -> str:
 
 def g(s: str, c: bool) -> char:
     return s[s.start() if c else index()]
+
+def h(s: str, a: bool, b: bool) -> char:
+    return s[s.start() if a else (index() if b else s.end())]
+
+def k(s: str, a: bool, b: bool) -> str:
+    return s[:(s.end() if a else (index() if b else s.start()))]
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
@@ -2922,6 +2931,27 @@ def t(opt: int | None, repeat: bool) -> int:
                 continue
     return p
 
+def u(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        par:
+            p: int = 5
+        p = 6
+        _ = p
+    return p
+
+def w(p: int | None, q: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        match q:
+            case Some(p):
+                p = 6
+            case None:
+                pass
+    return p
+
 def r(p: int | None, q: int | None, c: bool) -> int:
     if p is None:
         return 0
@@ -2947,7 +2977,7 @@ def r(p: int | None, q: int | None, c: bool) -> int:
             ("E201", 42),
             ("E201", 53),
             ("E201", 72),
-            ("E201", 95)
+            ("E201", 116)
         ],
         "{d:?}"
     );
