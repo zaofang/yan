@@ -126,7 +126,7 @@ unsafe fn with<R>(
     let cmp = |a: &[u64], b: &[u64]| unsafe { key.cmp(a, b, &mut 0) };
     f(&mut Heap {
         words: l.words,
-        data: &mut l.data,
+        data: &mut l.data.vec(),
         cmp: &cmp,
     })
 }
@@ -184,6 +184,8 @@ pub unsafe extern "C" fn yan_rt_heap_pushpop(
     x: *const u64,
     out: *mut u64,
 ) {
+    // SAFETY: the caller supplies a live list, whose slots may retain the pushed block.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: forwarded.
     unsafe {
         with(l, schema, |h| {

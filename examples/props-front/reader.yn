@@ -534,7 +534,7 @@ type StmtKind = StmtLet(mutable: bool, pat: Pat, pat_span: Span, ty: int, rhs: i
 
 type PErr = { code: str, at: int, message: str }
 
-type P = { toks: List[Token], pos: int, pl: Pools }
+type P = { toks: List[Token], pos: int, pl: Pools, square_end: List[int], nesting: int }
 
 --- A parse diagnostic: the error with the item it was found in.
 type Diag = { code: str, span: Span, item: str, quote: str, message: str }
@@ -553,7 +553,8 @@ parse(src: str) -> Parsed uses none =
   let cs: List[char] = src.chars().collect()
   let lexed = lex(src) else e ->
     return Parsed(module: None, diags: [Diag(code: e.code, span: Span(line: e.line, col: e.col, end_line: e.end_line, end_col: e.end_col), item: "", quote: byte_slice(cs, from: e.start, to: e.end), message: e.message)])
-  var p = P(toks: lexed.tokens, pos: 0, pl: Pools(blocks: [], tys: [], rhss: [], fns: []))
+  let ends = square_ends(lexed.tokens)
+  var p = P(toks: lexed.tokens, pos: 0, pl: Pools(blocks: [], tys: [], rhss: [], fns: []), square_end: ends, nesting: 0)
   var diags: List[Diag] = []
   let hp = module_header(&p) else e ->
     return Parsed(module: None, diags: [diagnostic(p, cs, "", e)])
@@ -570,6 +571,31 @@ parse(src: str) -> Parsed uses none =
   if len(diags) > 0
     return Parsed(module: None, diags: diags)
   Parsed(module: Some(Module(header: lexed.header, path: hp, items: items, pools: p.pl.copy())), diags: [])
+
+--- Match square brackets once. A negative entry in the open stack links to
+--- its enclosing opener; matching a close replaces the link with its token index.
+square_ends(tokens: List[Token]) -> List[int] uses none =
+  var ends: List[int] = []
+  var open = -1
+  var i = 0
+  for t in tokens
+    if t.kind == "punct" and t.text == "["
+      ends.append(-open - 2)
+      open = i
+    else
+      ends.append(-1)
+      if t.kind == "punct" and t.text == "]" and open >= 0
+        let parent = -ends[open] - 2
+        ends[open] = i + 1
+        open = parent
+    i += 1
+  ends
+
+--- Checks the shared syntax depth before entering another recursive production.
+enter_nesting(var p: P) fail PErr =
+  if p.nesting >= 32
+    fail PErr(code: "E100", at: p.pos, message: "Core syntax nesting exceeds the limit of 32")
+  p.nesting += 1
 
 --- The source text of the chars at byte offsets [from, to).
 byte_slice(cs: List[char], from: int, to: int) -> str uses none =
@@ -1184,6 +1210,14 @@ types_in_parens(var p: P) -> List[int] fail PErr =
   out
 
 ty(var p: P) -> int fail PErr =
+  enter_nesting(&p)?
+  let result = ty_inner(&p) else e ->
+    p.nesting -= 1
+    fail e
+  p.nesting -= 1
+  result
+
+ty_inner(var p: P) -> int fail PErr =
   let t = ty_val(&p)?
   p.pl.tys.append(t)
   len(p.pl.tys) - 1
@@ -1257,6 +1291,14 @@ cap_set(var p: P) -> Option[CapSet] fail PErr =
 --- Statements.
 
 block(var p: P) -> int fail PErr =
+  enter_nesting(&p)?
+  let result = block_inner(&p) else e ->
+    p.nesting -= 1
+    fail e
+  p.nesting -= 1
+  result
+
+block_inner(var p: P) -> int fail PErr =
   let open = p.pos
   expect_punct(&p, "{")?
   var stmts: List[Stmt] = []
@@ -1515,7 +1557,8 @@ rhs_val(var p: P) -> Rhs fail PErr =
   let sp = span_now(p)
   let pth = path(&p)?
   var ta: List[TArg] = []
-  try_targs(&p, &ta)
+  if is_punct(p, "[") and (after_targs(p, "(") or after_targs(p, "{"))
+    ta = targs(&p)?
   if is_punct(p, "(")
     var args: List[Arg] = []
     let o = begin_list(&p, "(", ")")?
@@ -1566,18 +1609,16 @@ tuple_atoms(var p: P) -> List[Atom] fail PErr =
         break
   out
 
---- `[TArg, ...]` when it is followed by `(` or `{`; otherwise nothing is consumed.
-try_targs(var p: P, var out: List[TArg]) uses none =
+--- Check the token after optional type arguments without parsing or moving the cursor.
+after_targs(p: P, punct: str) -> bool uses none =
   if not is_punct(p, "[")
-    return
-  let start = p.pos
-  let found = targs(&p) else e ->
-    p.pos = start
-    return
-  if is_punct(p, "(") or is_punct(p, "{")
-    out = found
-    return
-  p.pos = start
+    return is_punct(p, punct)
+  -- These literal indices cannot start a type or a natural argument.
+  let first = kind_at(p, 1)
+  if first == "str" or first == "char" or first == "float" or next_is_punct(p, "(")
+    return False
+  let end = p.square_end[p.pos]
+  end >= 0 and kind_at(p, end - p.pos) == "punct" and text_at(p, end - p.pos) == punct
 
 call(var p: P) -> Call fail PErr =
   let sp = span_now(p)
@@ -1698,9 +1739,7 @@ call_ahead(var p: P) -> bool uses none =
   while is_punct(p, ".") and kind_at(p, 1) == "name"
     advance(&p)
     advance(&p)
-  var scratch: List[TArg] = []
-  try_targs(&p, &scratch)
-  let ok = is_punct(p, "(")
+  let ok = after_targs(p, "(")
   p.pos = start
   ok
 
@@ -1712,6 +1751,14 @@ exprs(var p: P) -> List[Expr] fail PErr =
   out
 
 pat(var p: P) -> Pat fail PErr =
+  enter_nesting(&p)?
+  let result = pat_inner(&p) else e ->
+    p.nesting -= 1
+    fail e
+  p.nesting -= 1
+  result
+
+pat_inner(var p: P) -> Pat fail PErr =
   let first = pat_one(&p)?
   if not is_punct(p, "|")
     return first
@@ -1787,6 +1834,14 @@ pat_slice(var p: P) -> Pat fail PErr =
   PatSlice(elems: elems, rest: rest, rest_name: rest_name)
 
 const_val(var p: P) -> ConstVal fail PErr =
+  enter_nesting(&p)?
+  let result = const_val_inner(&p) else e ->
+    p.nesting -= 1
+    fail e
+  p.nesting -= 1
+  result
+
+const_val_inner(var p: P) -> ConstVal fail PErr =
   let l = literal(&p)
   if len(l) > 0
     return ConstLit(l: l[0].copy())

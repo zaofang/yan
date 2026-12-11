@@ -23,24 +23,30 @@ roundtrip_ok(printed: str) -> bool uses none =
 
 type Mismatch = { files: List[str] }
 
+check_file(path: str) -> bool uses io, fs =
+  let src = fs.read(path) else err ->
+    if err.reason == "not granted" or err.reason == "expected a regular file"
+      return True
+    io.print("cannot read \(path): \(err.reason)")
+    return False
+  io.print("file \(path)")
+  let r = parse(src)
+  for d in r.diags
+    io.print("diag \(d.code) \(d.span.line):\(d.span.col)")
+  match r.module
+    Some(m) ->
+      let printed = print_module(m)
+      io.print(printed)
+      roundtrip_ok(printed)
+    None -> True
+
 main() fail Mismatch uses io, fs, env =
-  var files: List[str] = []
-  for a in env.args()
-    for f in walk(a)
-      files.append(f.copy())
   var bad: List[str] = []
-  for path in files
-    io.print("file \(path)")
-    let src = fs.read(path) else ""
-    let r = parse(src)
-    for d in r.diags
-      io.print("diag \(d.code) \(d.span.line):\(d.span.col)")
-    match r.module
-      Some(m) ->
-        let printed = print_module(m)
-        io.print(printed)
-        if not roundtrip_ok(printed)
+  for a in env.args()
+    -- Use the same no-follow policy as Rust discovery for descendants of the input root.
+    with fs = fs.only(read: [a.copy()])
+      for path in walk(a)
+        if not check_file(path)
           bad.append(path.copy())
-      None -> ()
   if len(bad) > 0
     fail Mismatch(files: bad)

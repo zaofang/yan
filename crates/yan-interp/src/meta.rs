@@ -1,6 +1,7 @@
 //! `std.meta` (10.4, RFC 0051 D1, D2): `Type` handles and `info`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use yan_core::ast::*;
@@ -30,14 +31,23 @@ pub const NO_LAYOUT: &str = "no_layout";
 pub const NO_FIELD: &str = "no_field";
 
 pub(super) static BINDS: &[(Id, Bind)] = &[
-    (STD_MEM_SIZE_OF, Bind::Plain(|a| mem(a, |l| l.size))),
-    (STD_MEM_ALIGN_OF, Bind::Plain(|a| mem(a, |l| l.align))),
-    (STD_MEM_OFFSET_OF, Bind::Plain(offset_of)),
+    (
+        STD_MEM_SIZE_OF,
+        Bind::Site(|vm, _, a| mem(a, |l| l.size, vm.host_deadline())),
+    ),
+    (
+        STD_MEM_ALIGN_OF,
+        Bind::Site(|vm, _, a| mem(a, |l| l.align, vm.host_deadline())),
+    ),
+    (
+        STD_MEM_OFFSET_OF,
+        Bind::Site(|vm, _, a| offset_of(a, vm.host_deadline())),
+    ),
     (
         STD_META_INFO,
-        Bind::Site(|vm, item, a| info(vm.stage0_access, item, a)),
+        Bind::Site(|vm, item, a| info(vm.stage0_access, item, a, vm.host_deadline())),
     ),
-    (STD_META_IMPLEMENTS, Bind::Plain(implements)),
+    (STD_META_IMPLEMENTS, Bind::Cap(implements)),
     (
         STD_META_RECORD_TYPE,
         Bind::Site(|_, item, a| reify(item, a, Reifier::Record)),
@@ -78,41 +88,128 @@ pub(crate) struct Types {
     impls: Vec<(Path, Vec<TParam>, Type)>,
 }
 
+// A fingerprint selects a bucket. Structural equality still decides cache hits.
+type CachedCheck = (Type, Named, Option<Option<bool>>);
+struct TraitChecks<'a, 'o> {
+    it: &'a mut crate::Interp<'o>,
+    cache: HashMap<u64, Vec<CachedCheck>>,
+}
+
+// The derived AST hash visits node discriminants, collection lengths and string bytes.
+// Allow a full inline AST node plus a bucket/growth margin for every hash write.
+struct CacheKey {
+    hash: DefaultHasher,
+    bytes: usize,
+}
+
+impl Hasher for CacheKey {
+    fn finish(&self) -> u64 {
+        self.hash.finish()
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.hash.write(bytes);
+        self.bytes = self
+            .bytes
+            .saturating_add(bytes.len().saturating_add(4 * std::mem::size_of::<Expr>()));
+    }
+}
+
 impl Types {
     /// A bound on trait `have` satisfies trait `want`: the same trait, or one `have` requires
     /// through its supertraits (RFC 0112).
-    fn implies(&self, have: &[Name], want: &[Name]) -> bool {
-        let mut seen = vec![have.to_vec()];
+    fn implies(&self, have: &[Name], want: &[Name], it: &mut crate::Interp) -> R<bool> {
+        // Borrow paths from the declarations and charge each edge, including duplicates.
+        let eq = ["Eq".to_owned()];
+        let mut left = it.remaining_heap();
+        crate::value_storage::take(&mut left, 1, 4 * std::mem::size_of::<&[Name]>())?;
+        let mut seen = HashSet::from([have]);
+        let mut queue = vec![have];
         let mut k = 0;
-        while k < seen.len() {
-            // Every std `Ord` type is `TotalOrd` (7.7, RFC 0169 D3).
-            let std_ord = seen[k] == ["Ord"] && !self.decls.contains_key("Ord");
-            if seen[k] == want || (std_ord && want == ["TotalOrd"]) {
-                return true;
+        while k < queue.len() {
+            it.budget_step()?;
+            let path = queue[k];
+            k += 1;
+            let std_ord = path == ["Ord"] && !self.decls.contains_key("Ord");
+            if path == want || (std_ord && want == ["TotalOrd"]) {
+                return Ok(true);
             }
-            // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
-            let std_ord = [vec!["Eq".to_owned()]];
-            let supers: Vec<Path> = match self.decls.get(&seen[k].join(".")) {
-                Some((_, ItemKind::Trait(t))) => t.supers.iter().map(|s| s.path.clone()).collect(),
-                None if seen[k] == ["Ord"] => std_ord.to_vec(),
-                _ => Vec::new(),
+            let supers = match self.decls.get(&path.join(".")) {
+                Some((_, ItemKind::Trait(t))) => t.supers.as_slice(),
+                _ => &[],
             };
-            for s in supers {
-                if !seen.contains(&s) {
-                    seen.push(s);
+            for s in supers
+                .iter()
+                .map(|s| s.path.as_slice())
+                .chain(std_ord.then_some(eq.as_slice()))
+            {
+                it.budget_step()?;
+                if !seen.contains(s) {
+                    crate::value_storage::take(&mut left, 1, 4 * std::mem::size_of::<&[Name]>())?;
+                    seen.insert(s);
+                    queue.push(s);
                 }
             }
-            k += 1;
         }
-        false
+        Ok(false)
     }
 
     /// `ty` is declared in this module and implements trait `tr`, by an `impl` or a `@derive`;
     /// `None` for a type this module does not declare, or when a bound of the matching impl asks
     /// that of such a type.
-    fn conforms(&self, ty: &Type, tr: &[Name]) -> Option<bool> {
-        let Type::Named(n) = ty else { return None };
-        let (attrs, _) = self.decls.get(&n.path.join("."))?;
+    fn conforms(
+        &self,
+        ty: &Type,
+        tr: &Named,
+        cx: &mut TraitChecks<'_, '_>,
+        depth: usize,
+    ) -> R<Option<bool>> {
+        cx.it.budget_step()?;
+        if depth
+            >= cx
+                .it
+                .limits
+                .map_or(crate::Limits::default().depth, |(l, ..)| l.depth)
+        {
+            return Err(crate::Stop::Limit("depth"));
+        }
+        let mut size = CacheKey {
+            hash: DefaultHasher::new(),
+            bytes: 0,
+        };
+        (ty, tr).hash(&mut size);
+        let key = size.finish();
+        if let Some((_, _, ready)) = cx
+            .cache
+            .get(&key)
+            .and_then(|xs| xs.iter().find(|(t, r, _)| t == ty && r == tr))
+        {
+            return ready.ok_or_else(|| {
+                crate::Stop::Unsupported("cyclic trait implementation check".into())
+            });
+        }
+        // Account for cloned AST nodes and the bucket before any cache allocation.
+        crate::allocation(1, size.bytes, cx.it.remaining_heap())?;
+        let entries = cx.cache.entry(key).or_default();
+        let slot = entries.len();
+        entries.push((ty.clone(), tr.clone(), None));
+        let result = self.conforms_uncached(ty, &tr.path, cx, depth)?;
+        cx.cache.get_mut(&key).expect("inserted above")[slot].2 = Some(result);
+        cx.it.check_heap()?;
+        Ok(result)
+    }
+
+    fn conforms_uncached(
+        &self,
+        ty: &Type,
+        tr: &[Name],
+        cx: &mut TraitChecks<'_, '_>,
+        depth: usize,
+    ) -> R<Option<bool>> {
+        let Type::Named(n) = ty else { return Ok(None) };
+        let Some((attrs, _)) = self.decls.get(&n.path.join(".")) else {
+            return Ok(None);
+        };
         let derived = attrs.iter().any(|a| {
             a.name == "derive"
                 && a.args.iter().flatten().any(|x| {
@@ -122,11 +219,15 @@ impl Types {
                 })
         });
         if derived {
-            return Some(true);
+            return Ok(Some(true));
         }
         // One impl whose for-type matches, and its bounds hold for the matched arguments
         // (10.2, RFC 0114).
-        for (_, ps, f) in self.impls.iter().filter(|(t, ..)| t == tr) {
+        for (t, ps, f) in &self.impls {
+            cx.it.budget_step()?;
+            if t != tr {
+                continue;
+            }
             let mut env = subst::Env::new();
             if !subst::matches(f, ty, ps, &mut env) {
                 continue;
@@ -136,25 +237,33 @@ impl Types {
                     continue;
                 };
                 for b in &p.bounds {
-                    // The impls are known by trait and type alone: a bound with arguments
-                    // is not decided here.
+                    cx.it.budget_step()?;
+                    // The matching table resolves path-only impls, as before.
                     if !b.args.is_empty() {
-                        return None;
+                        return Ok(None);
                     }
-                    let b = &b.path;
-                    let written = || {
-                        self.impls
-                            .iter()
-                            .any(|(t, ps, f)| t == b && ps.is_empty() && f == a)
-                    };
-                    if !self.conforms(a, b).or_else(|| written().then_some(true))? {
-                        return Some(false);
+                    match self.conforms(a, b, cx, depth + 1)? {
+                        Some(false) => return Ok(Some(false)),
+                        Some(true) => {}
+                        None => {
+                            let mut written = false;
+                            for (t, ps, f) in &self.impls {
+                                cx.it.budget_step()?;
+                                if *t == b.path && ps.is_empty() && f == a {
+                                    written = true;
+                                    break;
+                                }
+                            }
+                            if !written {
+                                return Ok(None);
+                            }
+                        }
                     }
                 }
             }
-            return Some(true);
+            return Ok(Some(true));
         }
-        Some(false)
+        Ok(Some(false))
     }
 
     /// The parameter `ty` is a handle to.
@@ -175,18 +284,28 @@ impl Types {
     }
 
     /// The fixed layout of `ty` (5.2), or the panic that stops stage 0 for a type without one.
-    fn layout(&self, ty: &Type) -> R<yan_mir::layout::Layout> {
+    fn layout(
+        &self,
+        ty: &Type,
+        deadline: Option<std::time::Instant>,
+    ) -> R<yan_mir::layout::Layout> {
         use yan_mir::layout::NoLayout;
-        let text = yan_core::type_text(ty);
-        match yan_mir::layout::fixed(&|n| self.decl(n), Target::host(), ty) {
+        match yan_mir::layout::fixed_with(&|n| self.decl(n), Target::host(), ty, &|| {
+            deadline.is_some_and(|at| std::time::Instant::now() >= at)
+        }) {
             Ok(l) => Ok(l),
             Err(NoLayout::Default) => panic_with(
                 LAYOUT_DEFAULT,
-                format!("`{text}` has default layout, which only an ffi module or std may observe"),
+                format!(
+                    "`{}` has default layout, which only an ffi module or std may observe",
+                    yan_core::type_text(ty)
+                ),
             ),
-            Err(NoLayout::None) => {
-                panic_with(NO_LAYOUT, format!("`{text}` has no layout to ask for"))
-            }
+            Err(NoLayout::Resource) => Err(crate::Stop::Limit("layout traversal")),
+            Err(NoLayout::None) => panic_with(
+                NO_LAYOUT,
+                format!("`{}` has no layout to ask for", yan_core::type_text(ty)),
+            ),
         }
     }
 
@@ -264,18 +383,22 @@ pub(crate) fn handle(ty: Type, types: &Rc<Types>) -> Value {
 }
 
 /// `core.mem.size_of` and `align_of` of a `Type` value; a written type folds before it runs.
-fn mem(args: &[Value], get: fn(&yan_mir::layout::Layout) -> u64) -> R<Value> {
+fn mem(
+    args: &[Value],
+    get: fn(&yan_mir::layout::Layout) -> u64,
+    deadline: Option<std::time::Instant>,
+) -> R<Value> {
     let [Value::Type(h)] = args else {
         return unsupported("`core.mem` without a type");
     };
-    Ok(Value::Int(get(&h.types.layout(&h.ty)?).into()))
+    Ok(Value::Int(get(&h.types.layout(&h.ty, deadline)?).into()))
 }
 
-fn offset_of(args: &mut [Value]) -> R<Value> {
+fn offset_of(args: &[Value], deadline: Option<std::time::Instant>) -> R<Value> {
     let [Value::Type(h), Value::Str(f)] = args else {
         return unsupported("`core.mem.offset_of` without a type and a field name");
     };
-    let l = h.types.layout(&h.ty)?;
+    let l = h.types.layout(&h.ty, deadline)?;
     let text = yan_core::type_text(&h.ty);
     let names = match h.types.decl(&path_of(&h.ty)).map(|d| d.body) {
         Some(yan_core::facts::Body::Record(fs)) if !l.offsets.is_empty() => fs,
@@ -288,8 +411,8 @@ fn offset_of(args: &mut [Value]) -> R<Value> {
 }
 
 /// `info(t).layout` (17.3): the fixed layout of `ty`, or `None` for default layout (RFC 0083 D3).
-fn layout_info(ty: &Type, types: &Types) -> Value {
-    match types.layout(ty) {
+fn layout_info(ty: &Type, types: &Types, deadline: Option<std::time::Instant>) -> R<Value> {
+    Ok(match types.layout(ty, deadline) {
         Ok(l) => {
             let offsets = l.offsets.iter().map(|&o| Value::Int(o.into())).collect();
             let l = data(
@@ -302,8 +425,9 @@ fn layout_info(ty: &Type, types: &Types) -> Value {
             );
             data("Some", vec![("value", l)])
         }
-        Err(_) => data("None", Vec::new()),
-    }
+        Err(crate::Stop::Panic(_)) => data("None", Vec::new()),
+        Err(e) => return Err(e),
+    })
 }
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
@@ -318,7 +442,12 @@ fn s(x: &str) -> Value {
 }
 
 /// `std.meta.info(t)`, written in `item`.
-fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
+fn info(
+    access: Option<&Access>,
+    item: &str,
+    args: &[Value],
+    deadline: Option<std::time::Instant>,
+) -> R<Value> {
     let [Value::Type(h)] = args else {
         return unsupported("`std.meta.info` without a type");
     };
@@ -428,7 +557,7 @@ fn info(access: Option<&Access>, item: &str, args: &[Value]) -> R<Value> {
                 Some((attrs, kind)) => {
                     let visible =
                         |vis| access.is_none_or(|a| a(item, &name, h.types.reified_in(&name), vis));
-                    return declared(&name, targs, attrs, kind, &h.types, &visible);
+                    return declared(&name, targs, attrs, kind, &h.types, &visible, deadline);
                 }
                 None => {}
             }
@@ -567,6 +696,7 @@ fn declared(
     kind: &ItemKind,
     types: &Rc<Types>,
     visible: &dyn Fn(Vis) -> bool,
+    deadline: Option<std::time::Instant>,
 ) -> R<Value> {
     // A `Nat` argument is the handle of its literal, so `params` lines up with the declaration's.
     let params = || {
@@ -638,7 +768,7 @@ fn declared(
                     ("params", params()),
                     ("fields", fields(&r.tparams, &seen)),
                     ("annotations", annotations(attrs)),
-                    ("layout", layout_info(&applied(), types)),
+                    ("layout", layout_info(&applied(), types, deadline)?),
                     ("hidden", Value::Int((r.fields.len() - seen.len()) as i128)),
                 ],
             )
@@ -673,7 +803,7 @@ fn declared(
                     ),
                 ),
                 ("annotations", annotations(attrs)),
-                ("layout", layout_info(&applied(), types)),
+                ("layout", layout_info(&applied(), types, deadline)?),
             ],
         ),
         ItemKind::Newtype(n) => wrap(
@@ -1016,7 +1146,7 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
 /// `std.meta.implements(p, tr)` (RFC 0107 D5): a bound of parameter `p` is `tr` or has it as a
 /// supertrait (RFC 0112), or
 /// `p` is a type of this module with an `impl` or `@derive` of `tr`.
-fn implements(args: &mut [Value]) -> R<Value> {
+fn implements(it: &mut crate::Interp, args: &mut [Value]) -> R<Value> {
     let [Value::Type(p), Value::Type(tr)] = args else {
         return unsupported("`std.meta.implements` without two types");
     };
@@ -1024,11 +1154,22 @@ fn implements(args: &mut [Value]) -> R<Value> {
         return unsupported("`std.meta.implements` of a trait that is not a named type");
     };
     if let Some(param) = p.types.param(&p.ty) {
-        return Ok(Value::Bool(param.bounds.iter().any(|b| {
-            p.types.implies(&b.path, &t.path) && (b.path != t.path || b.args == t.args)
-        })));
+        for b in &param.bounds {
+            if p.types.implies(&b.path, &t.path, it)? && (b.path != t.path || b.args == t.args) {
+                return Ok(Value::Bool(true));
+            }
+        }
+        return Ok(Value::Bool(false));
     }
-    match p.types.conforms(&p.ty, &t.path) {
+    match p.types.conforms(
+        &p.ty,
+        t,
+        &mut TraitChecks {
+            it,
+            cache: HashMap::new(),
+        },
+        0,
+    )? {
         Some(b) => Ok(Value::Bool(b)),
         None => unsupported("`std.meta.implements` of a type this module does not declare"),
     }
@@ -1102,4 +1243,119 @@ fn path_of(t: &yan_core::ast::Type) -> String {
         yan_core::ast::Type::Named(n) => n.path.join("."),
         _ => String::new(),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn trait_cache_remembers_complete_instantiations_and_meters_hits() {
+    let m = crate::selftest::checked_module(
+        "record R[T: Type] { pub x: T }\ntrait Flag {}\nimpl Flag for R[i64] {}\n",
+    );
+    let types = Types::of(&m, None);
+    let trait_ = Named {
+        path: vec!["Flag".into()],
+        args: vec![],
+    };
+    let ty = |s: &str| {
+        Type::Named(Named {
+            path: vec!["R".into()],
+            args: vec![TArg::Type(Type::Named(Named {
+                path: vec![s.into()],
+                args: vec![],
+            }))],
+        })
+    };
+    let mut out = std::io::sink();
+    let mut it = crate::Interp::new(&mut out);
+    let l = crate::Limits {
+        steps: 5,
+        ..crate::Limits::default()
+    };
+    it.limits = Some((l, 0, 0, yan_rt::heap::live()));
+    let mut cx = TraitChecks {
+        it: &mut it,
+        cache: HashMap::new(),
+    };
+    assert_eq!(
+        types.conforms(&ty("i64"), &trait_, &mut cx, 0).unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        types.conforms(&ty("bool"), &trait_, &mut cx, 0).unwrap(),
+        Some(false)
+    );
+    assert_eq!(
+        types.conforms(&ty("i64"), &trait_, &mut cx, 0).unwrap(),
+        Some(true)
+    );
+    assert!(matches!(
+        types.conforms(&ty("i64"), &trait_, &mut cx, 0),
+        Err(crate::Stop::Limit("steps"))
+    ));
+}
+
+#[cfg(test)]
+#[test]
+fn supertrait_edges_are_charged_before_expansion() {
+    let m = crate::selftest::checked_module("trait Ordish {}\ntrait Parent {}\n");
+    let mut types = Types::of(&m, None);
+    let (_, ItemKind::Trait(t)) = types.decls.get_mut("Parent").unwrap() else {
+        panic!("expected trait");
+    };
+    t.supers = (0..32)
+        .map(|_| Named {
+            path: vec!["Ordish".into()],
+            args: vec![],
+        })
+        .collect();
+    let mut out = std::io::sink();
+    let mut it = crate::Interp::new(&mut out);
+    it.limits = Some((
+        crate::Limits {
+            steps: 2,
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    assert!(matches!(
+        types.implies(&["Parent".into()], &["Ordish".into()], &mut it),
+        Err(crate::Stop::Limit("steps"))
+    ));
+}
+
+#[cfg(test)]
+#[test]
+fn trait_cache_refuses_a_large_key_even_with_no_impls() {
+    let m = crate::selftest::checked_module("record R[T: Type] { pub x: T }\ntrait Flag {}\n");
+    let types = Types::of(&m, None);
+    let tr = Named {
+        path: vec!["Flag".into()],
+        args: vec![],
+    };
+    let ty = Type::Named(Named {
+        path: vec!["R".into()],
+        args: vec![TArg::Type(Type::Tuple(vec![Type::Named(tr.clone()); 1024]))],
+    });
+    let mut out = std::io::sink();
+    let mut it = crate::Interp::new(&mut out);
+    it.limits = Some((
+        crate::Limits {
+            heap: 1024,
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    let mut cx = TraitChecks {
+        it: &mut it,
+        cache: HashMap::new(),
+    };
+    assert!(matches!(
+        types.conforms(&ty, &tr, &mut cx, 0),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(cx.cache.is_empty());
 }

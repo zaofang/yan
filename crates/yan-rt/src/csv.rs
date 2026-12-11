@@ -11,6 +11,9 @@ pub enum Reason {
     },
     /// The delimiter is a quote, CR or LF.
     Delimiter,
+    Limit,
+    /// The parser exceeded its decoded storage allowance.
+    Storage,
 }
 
 /// `line` and `col` start at 1 and `col` counts chars; `row` is the index of the record the
@@ -58,11 +61,47 @@ pub fn parse(s: &str, delim: char) -> Result<Vec<Vec<String>>, CsvError> {
 
 /// [`parse`] keeping, for each field, whether it was quoted and where it starts.
 pub fn parse_cells(s: &str, delim: char) -> Result<Vec<Vec<Cell>>, CsvError> {
+    parse_cells_bounded(s, delim, usize::MAX, usize::MAX)
+}
+
+/// Logical storage for a wire input: each byte can contribute at most one cell
+/// separator, and unescaping cannot lengthen a field. The final cell needs one
+/// extra slot. The wire input size and collection lengths are checked separately.
+pub fn wire_storage_bound(input_bytes: usize) -> usize {
+    input_bytes.saturating_add(
+        input_bytes
+            .saturating_add(1)
+            .saturating_mul(std::mem::size_of::<Cell>() + std::mem::size_of::<Vec<Cell>>()),
+    )
+}
+
+/// Parse with the wire decoder's length and storage bounds.
+pub fn parse_cells_bounded(
+    s: &str,
+    delim: char,
+    len: usize,
+    bytes: usize,
+) -> Result<Vec<Vec<Cell>>, CsvError> {
+    parse_cells_with_storage(s, delim, len, bytes).map_err(|mut e| {
+        if e.reason == Reason::Storage {
+            e.reason = Reason::Limit;
+        }
+        e
+    })
+}
+
+/// As above, with storage exhaustion reported separately from a wire length limit.
+pub fn parse_cells_with_storage(
+    s: &str,
+    delim: char,
+    len: usize,
+    bytes: usize,
+) -> Result<Vec<Vec<Cell>>, CsvError> {
     if matches!(delim, '"' | '\r' | '\n') {
         return Err(locate(s, 0, 0, Reason::Delimiter));
     }
     let mut out = Vec::new();
-    match rows(s, delim, &mut out) {
+    match rows(s, delim, &mut out, len, bytes) {
         Ok(()) => Ok(out),
         Err((at, r)) => Err(locate(s, at, out.len(), r)),
     }
@@ -74,19 +113,40 @@ pub fn line_col(s: &str, at: usize) -> (usize, usize) {
     (e.line, e.col)
 }
 
-fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>) -> R<()> {
+fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>, len: usize, mut bytes: usize) -> R<()> {
     let mut it = s.char_indices().peekable();
     let mut row: Vec<Cell> = Vec::new();
     let mut field = String::new();
     let mut quoted = false;
     let mut field_at = 0;
     let mut row_at = 0;
+    let charge = |bytes: &mut usize, n, at| {
+        *bytes = bytes.checked_sub(n).ok_or((at, Reason::Storage))?;
+        Ok(())
+    };
+    let push_char = |field: &mut String, c: char, bytes: &mut usize, at| {
+        if c.len_utf8() > len.saturating_sub(field.len()) {
+            return Err((at, Reason::Limit));
+        }
+        charge(bytes, c.len_utf8(), at)?;
+        field.push(c);
+        Ok(())
+    };
     let finish_row = |row: &mut Vec<Cell>,
                       field: &mut String,
                       quoted: &mut bool,
                       field_at: usize,
                       out: &mut Vec<Vec<Cell>>,
+                      bytes: &mut usize,
                       at| {
+        if out.len() >= len || row.len() >= len {
+            return Err((at, Reason::Limit));
+        }
+        charge(
+            bytes,
+            std::mem::size_of::<Cell>() + std::mem::size_of::<Vec<Cell>>(),
+            at,
+        )?;
         row.push(Cell {
             text: std::mem::take(field),
             quoted: std::mem::take(quoted),
@@ -107,6 +167,9 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>) -> R<()> {
         Ok(())
     };
     while let Some(&(at, c)) = it.peek() {
+        if out.len() >= len || row.len() >= len {
+            return Err((at, Reason::Limit));
+        }
         if field.is_empty() && c == '"' {
             it.next();
             quoted = true;
@@ -115,10 +178,10 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>) -> R<()> {
                     None => return Err((s.len(), Reason::Syntax("unterminated quoted field"))),
                     Some((_, '"')) if it.peek().is_some_and(|&(_, c)| c == '"') => {
                         it.next();
-                        field.push('"');
+                        push_char(&mut field, '"', &mut bytes, at)?;
                     }
                     Some((_, '"')) => break,
-                    Some((_, c)) => field.push(c),
+                    Some((_, c)) => push_char(&mut field, c, &mut bytes, at)?,
                 }
             }
             // a closing quote is followed by a delimiter, a line break or the end
@@ -128,13 +191,22 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>) -> R<()> {
                 Some(&(at, _)) => return Err((at, Reason::Syntax("text after a closing quote"))),
             }
             if it.peek().is_none() {
-                finish_row(&mut row, &mut field, &mut quoted, field_at, out, row_at)?;
+                finish_row(
+                    &mut row,
+                    &mut field,
+                    &mut quoted,
+                    field_at,
+                    out,
+                    &mut bytes,
+                    row_at,
+                )?;
             }
             continue;
         }
         it.next();
         match c {
             c if c == delim => {
+                charge(&mut bytes, std::mem::size_of::<Cell>(), at)?;
                 row.push(Cell {
                     text: std::mem::take(&mut field),
                     quoted: std::mem::take(&mut quoted),
@@ -145,21 +217,45 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>) -> R<()> {
             '"' => return Err((at, Reason::Syntax("quote inside an unquoted field"))),
             '\r' if it.peek().is_some_and(|&(_, c)| c == '\n') => {
                 it.next();
-                finish_row(&mut row, &mut field, &mut quoted, field_at, out, row_at)?;
+                finish_row(
+                    &mut row,
+                    &mut field,
+                    &mut quoted,
+                    field_at,
+                    out,
+                    &mut bytes,
+                    row_at,
+                )?;
                 row_at = it.peek().map_or(s.len(), |&(i, _)| i);
                 field_at = row_at;
             }
             '\r' => return Err((at, Reason::Syntax("bare CR"))),
             '\n' => {
-                finish_row(&mut row, &mut field, &mut quoted, field_at, out, row_at)?;
+                finish_row(
+                    &mut row,
+                    &mut field,
+                    &mut quoted,
+                    field_at,
+                    out,
+                    &mut bytes,
+                    row_at,
+                )?;
                 row_at = it.peek().map_or(s.len(), |&(i, _)| i);
                 field_at = row_at;
             }
             '\u{feff}' if at == 0 => return Err((at, Reason::Syntax("byte order mark"))),
-            c => field.push(c),
+            c => push_char(&mut field, c, &mut bytes, at)?,
         }
         if it.peek().is_none() && !(field.is_empty() && row.is_empty()) {
-            finish_row(&mut row, &mut field, &mut quoted, field_at, out, row_at)?;
+            finish_row(
+                &mut row,
+                &mut field,
+                &mut quoted,
+                field_at,
+                out,
+                &mut bytes,
+                row_at,
+            )?;
         }
     }
     Ok(())
@@ -387,4 +483,31 @@ mod tests {
         assert_eq!(parse_cells("a,b\n1,2\n3\n", ',').unwrap_err().row, 2);
         assert_eq!(parse_cells("a\n\"b\"c\n", ',').unwrap_err().row, 1);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn csv_checks_cells_rows_and_text_while_decoding() {
+    use std::mem::size_of;
+    let row = size_of::<Vec<Cell>>() + size_of::<Cell>() + 1;
+    assert_eq!(
+        parse_cells_bounded("a\nb", ',', 2, 2 * row).unwrap().len(),
+        2
+    );
+    assert_eq!(
+        parse_cells_bounded("a\nb", ',', 2, 2 * row - 1)
+            .unwrap_err()
+            .reason,
+        Reason::Limit
+    );
+    assert_eq!(
+        parse_cells_bounded("a\nb", ',', 1, 2 * row)
+            .unwrap_err()
+            .reason,
+        Reason::Limit
+    );
+    assert_eq!(
+        parse_cells_bounded("é", ',', 1, row).unwrap_err().reason,
+        Reason::Limit
+    );
 }

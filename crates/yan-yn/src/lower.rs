@@ -3,6 +3,7 @@
 //! subject a lambda, and non-`pub` functions get the capabilities their bodies use.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use yan_diag::{Diagnostic, Span};
 use yan_hir as h;
@@ -69,6 +70,8 @@ pub fn lower_in(
         doc: None,
         self_ty: named(&["Self"], Vec::new()),
         fresh: 0,
+        expansion_left: MAX_MATCH_EXPANSION,
+        work: 0,
         aliases: HashMap::new(),
         modules: HashMap::new(),
         ctors: ctor_fields(m),
@@ -99,6 +102,8 @@ pub fn lower_in(
             }
             continue;
         }
+        l.expansion_left = MAX_MATCH_EXPANSION;
+        l.work = 0;
         match l.item(it) {
             Ok(Some(i)) => items.push(i),
             Ok(None) => {}
@@ -123,6 +128,8 @@ pub fn lower_in(
     Ok((module, l.diags))
 }
 
+const MAX_MATCH_EXPANSION: usize = 8_192;
+
 struct Lower<'a> {
     file: &'a str,
     src: &'a str,
@@ -136,6 +143,8 @@ struct Lower<'a> {
     self_ty: h::Type,
     /// Names made up by desugaring, numbered.
     fresh: usize,
+    expansion_left: usize,
+    work: usize,
     /// `use std.m as a`: `a` to the std module `m` (15.2, aliases only).
     aliases: HashMap<String, String>,
     /// `use billing.invoice as inv`: `inv` to the package module's path.
@@ -1137,9 +1146,22 @@ impl Lower<'_> {
             PatKind::Or(ps) => ps.iter().collect(),
             _ => vec![&a.pattern],
         };
+        if alts.is_empty() {
+            return unsupported("a match arm with no alternatives").map_err(|u| u.at(span));
+        }
+        let start = (self.work, self.fresh);
+        let base_guard = a.guard.as_ref().map(|g| self.expr(g)).transpose()?;
+        let guard_cost = (self.work - start.0, self.fresh - start.1);
+        let mut shared: Option<(Arc<h::Block>, usize, usize)> = None;
         let mut out = Vec::new();
         for p in alts {
-            let mut guard = a.guard.as_ref().map(|g| self.expr(g)).transpose()?;
+            self.work = self.work.saturating_add(1);
+            if let Some((_, work, _)) = &shared {
+                self.charge_match(span, work.saturating_add(guard_cost.0).saturating_add(1))?;
+                self.work = self.work.saturating_add(guard_cost.0);
+                self.fresh += guard_cost.1;
+            }
+            let mut guard = base_guard.clone();
             let mut prefix = Vec::new();
             let pat = match &p.kind {
                 PatKind::Range { lo, hi, inclusive } => {
@@ -1159,14 +1181,31 @@ impl Lower<'_> {
                 }
                 PatKind::Slice(ps) => {
                     let t = self.fresh_name("s");
+                    let start = self.work;
                     let (check, binds) = self.slice(&t, ps, p.span)?;
+                    // A reuse also materializes this alternative's generated guard and bindings.
+                    self.work = self.work.saturating_add(usize::from(guard.is_some()));
+                    let work = self.work - start;
+                    if shared.is_some() {
+                        self.charge_match(span, work)?;
+                    }
                     guard = Some(and_all([Some(check), guard], p.span));
                     prefix = binds;
                     bind_pat(t)
                 }
                 _ => self.pattern(p)?,
             };
-            let mut body = self.arm_body(&a.body, a.span)?;
+            let mut body = if let Some((body, work, fresh)) = &shared {
+                // Preserve the generated-name sequence for the rest of the module.
+                self.fresh += fresh;
+                self.work = self.work.saturating_add(*work);
+                body.clone()
+            } else {
+                let start = (self.work, self.fresh);
+                let body = Arc::new(self.arm_body(&a.body, a.span)?);
+                shared = Some((body.clone(), self.work - start.0, self.fresh - start.1));
+                body
+            };
             if !prefix.is_empty() {
                 // The slice's names are bound by a one-case match, like any pattern's names.
                 let (names, values): (Vec<_>, Vec<_>) = prefix.into_iter().unzip();
@@ -1187,7 +1226,7 @@ impl Lower<'_> {
                     guard: None,
                     body,
                 };
-                body = h::Block {
+                body = Arc::new(h::Block {
                     inline: false,
                     stmts: vec![stmt(
                         h::StmtKind::Match {
@@ -1196,7 +1235,7 @@ impl Lower<'_> {
                         },
                         span,
                     )],
-                };
+                });
             }
             out.push(h::Case {
                 pat,
@@ -1208,6 +1247,18 @@ impl Lower<'_> {
         Ok(out)
     }
 
+    fn charge_match(&mut self, span: Span, work: usize) -> R<()> {
+        if let Some(left) = self.expansion_left.checked_sub(work) {
+            self.expansion_left = left;
+            Ok(())
+        } else {
+            unsupported(format!(
+                "match expansion exceeds {MAX_MATCH_EXPANSION} lowering steps"
+            ))
+            .map_err(|u| u.at(span))
+        }
+    }
+
     fn fresh_name(&mut self, base: &str) -> Name {
         self.fresh += 1;
         format!("_{base}{}", self.fresh)
@@ -1216,6 +1267,11 @@ impl Lower<'_> {
     /// `[a, b, ..rest, z]` against the list named `t`: the length test, and each name with
     /// the value it binds. Elements are names or `_`.
     fn slice(&mut self, t: &str, ps: &[SPat], at: Span) -> R<(h::Expr, Vec<(Name, h::Expr)>)> {
+        let generated = std::cell::Cell::new(0usize);
+        let mk = |kind, span| {
+            generated.set(generated.get().saturating_add(1));
+            mk(kind, span)
+        };
         let name = |n: &str| mk(h::ExprKind::Name(n.to_owned()), at);
         let int = |k: usize| mk(h::ExprKind::Lit(h::Lit::Int(k.to_string())), at);
         let len = || {
@@ -1245,14 +1301,16 @@ impl Lower<'_> {
         let mut assign = |target: &str, value: h::Expr| binds.push((target.to_owned(), value));
         for (k, p) in ps.iter().enumerate() {
             let after = rest.is_some_and(|r| k > r);
-            let index = if after {
-                // Counted from the end: `len(t) - (ps.len() - k)`.
-                mk(
-                    h::ExprKind::Binary("-", Box::new(len()), Box::new(int(ps.len() - k))),
-                    at,
-                )
-            } else {
-                int(k)
+            let index = || {
+                if after {
+                    // Counted from the end: `len(t) - (ps.len() - k)`.
+                    mk(
+                        h::ExprKind::Binary("-", Box::new(len()), Box::new(int(ps.len() - k))),
+                        at,
+                    )
+                } else {
+                    int(k)
+                }
             };
             match p {
                 SPat::Pat(Pattern {
@@ -1260,7 +1318,7 @@ impl Lower<'_> {
                     ..
                 }) => assign(
                     n,
-                    mk(h::ExprKind::Index(Box::new(name(t)), Box::new(index)), at),
+                    mk(h::ExprKind::Index(Box::new(name(t)), Box::new(index())), at),
                 ),
                 SPat::Pat(Pattern {
                     kind: PatKind::Wild,
@@ -1310,6 +1368,12 @@ impl Lower<'_> {
                 }
             }
         }
+        // The synthetic match and tuple around the binding values bypass stmt()/expr() as well.
+        let wrapper = usize::from(!binds.is_empty()) + usize::from(binds.len() > 1);
+        self.work = self
+            .work
+            .saturating_add(generated.get())
+            .saturating_add(wrapper);
         Ok((check, binds))
     }
 
@@ -1396,7 +1460,7 @@ impl Lower<'_> {
             };
             let mut cases = self.arm(&hit)?;
             for c in &mut cases {
-                c.body.stmts.push(flag(!negated, s.span));
+                c.body_mut().stmts.push(flag(!negated, s.span));
             }
             cases.push(h::Case {
                 pat: h::Pat::Wild,
@@ -1405,7 +1469,8 @@ impl Lower<'_> {
                 body: h::Block {
                     inline: false,
                     stmts: vec![flag(*negated, s.span)],
-                },
+                }
+                .into(),
             });
             let init = mk(h::ExprKind::Lit(h::Lit::Bool(false)), s.span);
             Ok(vec![
@@ -1431,6 +1496,7 @@ impl Lower<'_> {
     }
 
     fn stmt(&mut self, s: &Stmt) -> R<h::Stmt> {
+        self.work = self.work.saturating_add(1);
         self.stmt_inner(s).map_err(|u| u.at(s.span))
     }
 
@@ -1545,7 +1611,8 @@ impl Lower<'_> {
                             inline: false,
                             stmts: vec![stmt(K::Pass, cond.span)],
                         },
-                    },
+                    }
+                    .into(),
                 });
                 K::Match {
                     scrutinee: self.expr(value)?,
@@ -2014,6 +2081,7 @@ impl Lower<'_> {
     }
 
     pub fn expr(&mut self, e: &Expr) -> R<h::Expr> {
+        self.work = self.work.saturating_add(1);
         self.expr_inner(e).map_err(|u| u.at(e.span))
     }
 
@@ -2301,32 +2369,48 @@ fn continues(stmts: &[Stmt]) -> bool {
 
 /// Rewrites a body whose last statement is a value into one that returns it.
 fn tail_return(stmts: &mut [h::Stmt]) {
-    let Some(last) = stmts.last_mut() else {
-        return;
-    };
-    match &mut last.kind {
-        h::StmtKind::Expr(e) => {
-            let e = e.clone();
-            last.kind = h::StmtKind::Return(Some(e));
-        }
-        h::StmtKind::If { arms, els } => {
-            arms.iter_mut().for_each(|(_, b)| tail_return(&mut b.stmts));
-            if let Some(b) = els {
-                tail_return(&mut b.stmts);
+    type Cache = HashMap<*const h::Block, (Arc<h::Block>, Arc<h::Block>)>;
+
+    fn rewrite(stmts: &mut [h::Stmt], seen: &mut Cache) {
+        let Some(last) = stmts.last_mut() else {
+            return;
+        };
+        match &mut last.kind {
+            h::StmtKind::Expr(e) => {
+                let e = e.clone();
+                last.kind = h::StmtKind::Return(Some(e));
             }
+            h::StmtKind::If { arms, els } => {
+                arms.iter_mut()
+                    .for_each(|(_, b)| rewrite(&mut b.stmts, seen));
+                if let Some(b) = els {
+                    rewrite(&mut b.stmts, seen);
+                }
+            }
+            h::StmtKind::Match { cases, .. } => {
+                for case in cases {
+                    let key = Arc::as_ptr(&case.body);
+                    if let Some((_, rewritten)) = seen.get(&key) {
+                        case.body = rewritten.clone();
+                    } else if Arc::strong_count(&case.body) > 1 {
+                        let original = case.body.clone();
+                        rewrite(&mut case.body_mut().stmts, seen);
+                        seen.insert(key, (original, case.body.clone()));
+                    } else {
+                        rewrite(&mut case.body_mut().stmts, seen);
+                    }
+                }
+            }
+            h::StmtKind::Select(arms) => {
+                arms.iter_mut()
+                    .for_each(|a| rewrite(&mut a.body.stmts, seen));
+            }
+            h::StmtKind::With { body, .. } => rewrite(&mut body.stmts, seen),
+            h::StmtKind::Unsafe(body) => rewrite(body, seen),
+            _ => {}
         }
-        h::StmtKind::Match { cases, .. } => {
-            cases
-                .iter_mut()
-                .for_each(|c| tail_return(&mut c.body.stmts));
-        }
-        h::StmtKind::Select(arms) => {
-            arms.iter_mut().for_each(|a| tail_return(&mut a.body.stmts));
-        }
-        h::StmtKind::With { body, .. } => tail_return(&mut body.stmts),
-        h::StmtKind::Unsafe(body) => tail_return(body),
-        _ => {}
     }
+    rewrite(stmts, &mut HashMap::new());
 }
 
 /// Yan's built-in type `n` with `k` type arguments, as Yan Agent spells it (16.3).
@@ -2764,5 +2848,79 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn reused_match_bodies_account_for_generated_slice_bindings() {
+        for (count, expected) in [(2, false), (400, true)] {
+            let alts = (0..8)
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            let binds = (0..count)
+                .map(|i| format!("v{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let src = format!(
+                "f(x: int, xs: List[int]) -> int =\n  match x\n    {alts} ->\n      match xs\n        [{binds}] -> 1\n"
+            );
+            let (m, parse) = crate::parse("m.yn", &src);
+            assert!(parse.is_empty(), "{parse:?}");
+            let (_, diagnostics) = lower("m.yn", &src, &m).unwrap();
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.code == "E017" && d.message.contains("match expansion")),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn match_expansion_reports_a_diagnostic() {
+        // An ordinary small match stays below the budget; a wide match with a shared source
+        // arm body is rejected when lowering its copies would exceed the budget.
+        let program = |n: usize| {
+            format!(
+                "f(x: Int) -> Int =\n  match x\n    {} -> 1\n",
+                (0..n)
+                    .map(|i| i.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            )
+        };
+        for (n, exceeds) in [(3, false), (MAX_MATCH_EXPANSION / 2 + 2, true)] {
+            let src = program(n);
+            let (m, parse) = crate::parse("m.yn", &src);
+            assert!(parse.is_empty(), "{parse:?}");
+            let (hir, diagnostics) = lower("m.yn", &src, &m).unwrap();
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.code == "E017" && d.message.contains("match expansion")),
+                exceeds,
+                "{diagnostics:?}"
+            );
+            if !exceeds {
+                let h::ItemKind::Func(f) = &hir.items[0].kind else {
+                    panic!("expected a function");
+                };
+                let h::StmtKind::Match { cases, .. } = &f.body.as_ref().unwrap().stmts[0].kind
+                else {
+                    panic!("expected a match");
+                };
+                assert_eq!(cases.len(), n);
+                assert!(
+                    cases[1..]
+                        .iter()
+                        .all(|case| Arc::ptr_eq(&cases[0].body, &case.body))
+                );
+            }
+        }
     }
 }

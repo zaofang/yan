@@ -1,7 +1,7 @@
 //! `std.itertools` selections for native code: the index tuples of `permutations`,
 //! `combinations` and `combinations_with_replacement`, in Python's order.
 
-use crate::abi::{List, leak};
+use crate::abi::{List, leak_list};
 
 pub const PERMUTATIONS: i64 = 0;
 pub const COMBINATIONS: i64 = 1;
@@ -47,9 +47,9 @@ pub fn selections(kind: i64, n: i64, r: i64) -> Vec<u64> {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_select(kind: i64, n: i64, r: i64) -> *mut List {
-    leak(List {
+    leak_list(List {
         words: 1,
-        data: selections(kind, n, r),
+        data: selections(kind, n, r).into(),
         limit: -1,
     })
 }

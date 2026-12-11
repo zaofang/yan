@@ -4,6 +4,8 @@
 //! a test's snapshots (R302) are cached with its verdict and compared with the stored files on
 //! every run.
 
+use yan_core::discovery::kind;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -41,7 +43,7 @@ pub struct Record {
     /// What the test printed, shown when it fails.
     pub output: String,
     pub cached: bool,
-    /// Keys of the module's items the test reaches, itself included.
+    /// Review keys of the module's items the test reaches, itself included.
     pub reach: Vec<String>,
     /// The seed and fault plan hash of a failing simulated run (RFC 0070 D3).
     pub sim: Option<(i128, String)>,
@@ -248,17 +250,25 @@ const IO_TIMEOUT: Duration = Duration::from_secs(300);
 /// `root` when it has no `src/`, keyed by module path, then the black-box roots `tests/`,
 /// `examples/` and `benches/` keyed with the root's name leading (RFC 0084 D8).
 pub fn modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
-    let has_src = root.join("src").is_dir();
+    discover_modules(root, false)
+}
+
+pub(crate) fn confined_modules(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+    discover_modules(root, true)
+}
+
+fn discover_modules(root: &Path, confined: bool) -> Result<BTreeMap<String, PathBuf>, String> {
+    let has_src = kind(&root.join("src")).is_ok_and(|ty| ty.is_dir());
     let base = if has_src {
         root.join("src")
     } else {
         root.to_path_buf()
     };
     let mut out = BTreeMap::new();
-    collect(root, &base, "", &mut out)?;
+    collect(root, &base, "", confined, &mut out)?;
     if has_src {
         for black_box in ["tests", "examples", "benches"] {
-            collect(root, &root.join(black_box), black_box, &mut out)?;
+            collect(root, &root.join(black_box), black_box, confined, &mut out)?;
         }
     }
     Ok(out)
@@ -268,19 +278,38 @@ fn collect(
     root: &Path,
     base: &Path,
     lead: &str,
+    confined: bool,
     out: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), String> {
+    if !lead.is_empty() && !kind(base).is_ok_and(|ty| ty.is_dir()) {
+        return Ok(());
+    }
     let mut dirs = vec![base.to_path_buf()];
     while let Some(d) = dirs.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else {
-            if d == base && !lead.is_empty() {
+        let entries = if confined {
+            let rel = d.strip_prefix(root).expect("under the root");
+            yan_rt::beneath::list_regular_dir(root, rel)
+        } else {
+            std::fs::read_dir(&d)
+                .and_then(|entries| entries.map(|e| e.map(|e| e.file_name())).collect())
+        };
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(e)
+                if d == base
+                    && !lead.is_empty()
+                    && (!confined || e.kind() == std::io::ErrorKind::NotFound) =>
+            {
                 return Ok(());
             }
-            return Err(format!("{}: cannot read", d.display()));
+            Err(e) => return Err(format!("{}: {e}", d.display())),
         };
-        for e in entries {
-            let p = e.map_err(|e| e.to_string())?.path();
-            if p.is_dir() {
+        for entry in entries {
+            let p = d.join(entry);
+            let ty = kind(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            // Discovery skips links (#3211), but under a served root a link stays listed so that
+            // listing or reading it is refused rather than silently skipped.
+            if ty.is_dir() || (confined && ty.is_symlink() && p.is_dir()) {
                 if p.file_name().is_some_and(|n| n != ".yir") {
                     dirs.push(p);
                 }
@@ -289,7 +318,10 @@ fn collect(
             let Some(ext) = p.extension().and_then(|e| e.to_str()) else {
                 continue;
             };
-            if !matches!(ext, "yag" | "yn") || p == root.join(format!("package.{ext}")) {
+            if !(ty.is_file() || confined)
+                || !matches!(ext, "yag" | "yn")
+                || p == root.join(format!("package.{ext}"))
+            {
                 continue;
             }
             let rel = p
@@ -699,12 +731,26 @@ pub(crate) fn examples_file(root: &Path, test_hash: &str) -> PathBuf {
     root.join(".yan/examples").join(hex)
 }
 
-pub(crate) fn read_examples(file: &Path) -> Vec<Vec<u64>> {
-    std::fs::read_to_string(file)
-        .unwrap_or_default()
+const SEED_FILE_BYTES: u64 = 1 << 20;
+pub(crate) const SEED_BYTES: u64 = 16 << 20;
+
+pub(crate) fn read_examples(
+    root: &Path,
+    file: &Path,
+    remaining: &mut u64,
+) -> Result<Vec<Vec<u64>>, String> {
+    let rel = file.strip_prefix(root).map_err(|e| e.to_string())?;
+    let bytes = match yan_rt::beneath::read_regular(root, rel, SEED_FILE_BYTES.min(*remaining)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    *remaining -= bytes.len() as u64;
+    let text = String::from_utf8(bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(text
         .lines()
         .filter_map(|l| l.split_whitespace().map(|n| n.parse().ok()).collect())
-        .collect()
+        .collect())
 }
 
 /// Keep `choices` as the test's failing or best-target example, or drop the file.
@@ -724,6 +770,53 @@ pub(crate) fn write_examples(
 
 /// The sweep seeds of a test are a function of its hash and an index, the same on every
 /// machine (RFC 0070 D3).
+type PropertyResult = (Result<bool, Stop>, Vec<(String, u64)>, Option<String>);
+
+fn finish_property(
+    root: &Path,
+    file: &Path,
+    p: yan_interp::Prop,
+) -> Result<PropertyResult, String> {
+    if matches!(p.result, Err(Stop::Limit(_))) {
+        return Ok((p.result, p.fired, None));
+    }
+    if !matches!(p.result, Err(Stop::Unsupported(_))) {
+        let failed = !p.choices.is_empty() || p.gave_up;
+        let keep = if failed { &p.choices } else { &p.best };
+        let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
+        write_examples(root, file, keep)?;
+    }
+    if p.gave_up {
+        Ok((Ok(false), p.fired, None))
+    } else {
+        let witness = (!p.args.is_empty()).then(|| p.args.join(", "));
+        Ok((p.result, p.fired, witness))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn property_limits_preserve_saved_examples_and_budget_verdict() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = examples_file(temp.path(), "test");
+    write_examples(temp.path(), &file, Some(&[1])).unwrap();
+    for gave_up in [false, true] {
+        let p = yan_interp::Prop {
+            result: Err(Stop::Limit("steps")),
+            fired: vec![],
+            args: vec![],
+            choices: vec![],
+            cases: 0,
+            gave_up,
+            best: vec![],
+        };
+        let (result, _, witness) = finish_property(temp.path(), &file, p).unwrap();
+        assert!(matches!(result, Err(Stop::Limit("steps"))));
+        assert!(witness.is_none());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1\n");
+    }
+}
+
 fn derive_seed(test_hash: &str, index: u32) -> i128 {
     let mut h = blake3::Hasher::new();
     h.update(b"yan sim seed 1\0");
@@ -942,9 +1035,11 @@ fn ub_record(
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
-            return Ok((None, examples::remap(vec![d], exs)));
+            return Ok((None, examples::remap(shown, vec![d], exs)));
         }
-        Err(crate::ubtest::Refused::Diag(d)) => return Ok((None, examples::remap(vec![*d], exs))),
+        Err(crate::ubtest::Refused::Diag(d)) => {
+            return Ok((None, examples::remap(shown, vec![*d], exs)));
+        }
         Err(crate::ubtest::Refused::Fault(why)) => return Err(format!("{id}: {why}")),
     };
     let verdict = match ran.ub {
@@ -981,7 +1076,7 @@ fn ub_record(
         snapshots: Vec::new(),
         repro: Some(format!("yan test --ub --only {id}")),
     };
-    Ok((Some(record), examples::remap(leaks, exs)))
+    Ok((Some(record), examples::remap(shown, leaks, exs)))
 }
 
 /// The tests of the package at `root` whose current code has a verdict in the cache, with that
@@ -1036,6 +1131,7 @@ fn run_all(
     explore: Option<&crate::explore::Opts>,
     ub: bool,
 ) -> Result<Report, String> {
+    let mut seed_bytes = SEED_BYTES;
     let mut targets = Vec::new();
     let mut explored = Vec::new();
     let mut benched = Vec::new();
@@ -1048,14 +1144,20 @@ fn run_all(
     let mut updated = Vec::new();
     let fixtures = fixtures(root)?;
     let ceiling = crate::lock::manifest_at(root).and_then(|m| m.capabilities);
+    // A tool-supplied budget marks an MCP run; direct CLI tests keep their package lookup.
+    let confined = budget.is_some();
     let mut units = Vec::new();
-    for (name, file) in modules(root)? {
+    for (name, file) in discover_modules(root, confined)? {
         let shown = file
             .strip_prefix(root)
             .unwrap_or(&file)
             .display()
             .to_string();
-        let src = std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?;
+        let src = if confined {
+            yan_rt::beneath::read_source(root, &file)?
+        } else {
+            std::fs::read_to_string(&file).map_err(|e| format!("{shown}: {e}"))?
+        };
         let (text, mut exs) = examples::augment(&shown, &src, false);
         let (text, fenced, elsewhere) = examples::fences(
             &shown,
@@ -1106,6 +1208,9 @@ fn run_all(
             continue;
         }
         let mut db = Database::new(false, false);
+        if confined {
+            db = db.confined(root);
+        }
         for (id, why) in elsewhere
             .into_iter()
             .filter(|(id, _)| fuzz.is_none() && selected(id, filter))
@@ -1133,6 +1238,7 @@ fn run_all(
             d
         };
         let f = db.file(&file, &text);
+        let path = file.display().to_string();
         for d in db.graph_diagnostics() {
             if !diags.contains(&d) {
                 diags.push(d);
@@ -1142,7 +1248,7 @@ fn run_all(
         let mut holes = Vec::new();
         let m = match yan_db::load(&db, f) {
             Ok(Loaded::Ready(m, _, _)) => {
-                let d = examples::remap(yan_ide::diagnostics(&db, f)?, &exs);
+                let d = examples::remap(&path, yan_ide::diagnostics(&db, f)?, &exs);
                 for h in d.iter().filter(|d| d.code == "H701") {
                     let at = format!("{shown}:{}", h.span.line);
                     holes.push((h.item.clone(), h.span.line, at));
@@ -1160,7 +1266,7 @@ fn run_all(
                 m.clone()
             }
             Ok(Loaded::Stopped(d)) => {
-                for d in examples::remap(d.clone(), &exs) {
+                for d in examples::remap(&path, d.clone(), &exs) {
                     let d = named(d);
                     if d.severity == Severity::Error && !diags.contains(&d) {
                         diags.push(d);
@@ -1170,7 +1276,7 @@ fn run_all(
             }
             Err(msg) => return Err(msg.clone()),
         };
-        let hashes = yan_core::hash::hash_module(&m);
+        let hashes = yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?;
         let edition = crate::tracebuild::edition_of(&db, f);
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
@@ -1230,7 +1336,7 @@ fn run_all(
                     )),
                     output: String::new(),
                     cached: false,
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     sim: None,
                     counterexample: None,
                     instructions: None,
@@ -1244,7 +1350,7 @@ fn run_all(
                     ub_record(&m, (&fname, &id), (&shown, &text), ex, &exs, it.span)?;
                 diags.extend(ds.into_iter().map(&named));
                 tests.extend(record.map(|r| Record {
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     hash,
                     ..r
                 }));
@@ -1262,7 +1368,7 @@ fn run_all(
                         .params
                         .iter()
                         .any(|p| matches!(p, y::Param::Value { .. })),
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                 };
                 let (record, b) = crate::bench::run(root, target, opts)?;
                 tests.push(record);
@@ -1292,7 +1398,7 @@ fn run_all(
                 let o = crate::explore::run(root, &t, pinned, opts)?;
                 explored.push(o.explored);
                 tests.push(Record {
-                    reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     id,
                     hash,
                     approved: false,
@@ -1317,7 +1423,7 @@ fn run_all(
                         m: m.clone(),
                         shown: shown.clone(),
                         text: text.clone(),
-                        reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                        reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                     }),
                     None => not_prop.push(id),
                 }
@@ -1383,22 +1489,11 @@ fn run_all(
                                     seed,
                                     prop_seed(&hash),
                                     n,
-                                    &read_examples(&file),
+                                    &read_examples(root, &file, &mut seed_bytes)?,
                                 );
-                                if !matches!(p.result, Err(Stop::Unsupported(_))) {
-                                    let failed = !p.choices.is_empty() || p.gave_up;
-                                    let keep = if failed { &p.choices } else { &p.best };
-                                    let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
-                                    write_examples(root, &file, keep)?;
-                                }
-                                if p.gave_up {
-                                    counterexample = None;
-                                    (Ok(false), p.fired, Vec::new())
-                                } else {
-                                    counterexample =
-                                        (!p.args.is_empty()).then(|| p.args.join(", "));
-                                    (p.result, p.fired, Vec::new())
-                                }
+                                let (result, fired, witness) = finish_property(root, &file, p)?;
+                                counterexample = witness;
+                                (result, fired, Vec::new())
                             }
                             None => {
                                 let t = yan_interp::test_sim(
@@ -1477,7 +1572,7 @@ fn run_all(
                 verdict,
                 output,
                 cached,
-                reach: reached.iter().map(|&j| hashes[j].key.clone()).collect(),
+                reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
                 sim: sim_fail,
                 instructions,
                 snapshots: outcomes,
@@ -1486,7 +1581,7 @@ fn run_all(
         }
         if let (true, Some(c)) = (covered, collector.as_mut()) {
             let mut got = yan_interp::cov::collect_end();
-            got.merge(yan_interp::cov::baseline(&run_m));
+            got.merge(yan_interp::cov::baseline(&run_m).map_err(|e| e.to_string())?);
             let files = yan_db::module_files(&db, f);
             let unit = crate::coverage::Unit {
                 module: &name,
@@ -1720,6 +1815,42 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), src).unwrap();
         dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_discovery_skips_nested_and_top_level_aliases() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src/real")).unwrap();
+        std::fs::write(root.join("src/real/m.yag"), "").unwrap();
+        std::os::unix::fs::symlink("real", root.join("src/alias")).unwrap();
+        std::os::unix::fs::symlink("src", root.join("tests")).unwrap();
+        assert_eq!(
+            super::modules(root)
+                .unwrap()
+                .into_keys()
+                .collect::<Vec<_>>(),
+            ["real.m"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saved_seeds_reject_links_and_charge_actual_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let seed = root.join("seed");
+        std::fs::write(&seed, "1 2\n").unwrap();
+        std::os::unix::fs::symlink("seed", root.join("alias")).unwrap();
+        let mut left = 6;
+        assert!(super::read_examples(root, &root.join("alias"), &mut left).is_err());
+        assert_eq!(
+            super::read_examples(root, &seed, &mut left).unwrap(),
+            [vec![1, 2]]
+        );
+        assert_eq!(left, 2);
+        assert!(super::read_examples(root, &seed, &mut left).is_err());
     }
 
     #[cfg(unix)]

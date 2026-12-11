@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use crate::abi::{List, leak, str_block, str_list};
+use crate::abi::{List, leak, leak_list, str_block, str_list};
 use crate::actor::unsupported;
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
@@ -279,6 +279,12 @@ fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().expect("the replay state")
 }
 
+pub(crate) fn registered(h: i64) -> bool {
+    h.checked_sub(REPLAY_BASE)
+        .and_then(|i| usize::try_from(i).ok())
+        .is_some_and(|i| i < state().tables.len())
+}
+
 fn describe(capability: &str, op: &str, args: i128) -> String {
     format!("{capability}.{op}({args})")
 }
@@ -295,23 +301,26 @@ pub enum Run {
 
 /// The start of operation `capability.op` under handler `h` with `args`.
 pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
+    begin_checked(h, capability, op, args).unwrap_or_else(|message| unsupported(message))
+}
+
+fn begin_checked(h: i64, capability: &str, op: &str, args: &[Slot]) -> Result<Run, &'static str> {
     let mut st = state();
     if h < REPLAY_BASE {
-        return if st.recs.on() {
+        return Ok(if st.recs.on() {
             Run::Live(Some(digest(
                 capability,
                 args.iter().map(Slot::to_dyn).collect(),
             )))
         } else {
             Run::Live(None)
-        };
+        });
     }
     st.diverged = None;
     let args = digest(capability, args.iter().map(Slot::to_dyn).collect());
     let got = describe(capability, op, args);
-    let st = &mut *st;
     let Some(t) = st.tables.get_mut((h - REPLAY_BASE) as usize) else {
-        unsupported("replay of a handler that is not a trace");
+        return Err("replay of a handler that is not a trace");
     };
     let task = task_path();
     let index = *t.cursor.entry(task.clone()).or_default();
@@ -329,13 +338,12 @@ pub fn begin(h: i64, capability: &str, op: &str, args: &[Slot]) -> Run {
             expected,
             got,
         });
-        return Run::Diverged;
+        return Ok(Run::Diverged);
     }
     *t.cursor.entry(task.clone()).or_default() += 1;
-    match from_outcome(&t.streams[&task][index].result) {
-        Some((ok, v)) => Run::Replayed(ok, v),
-        None => unsupported("replay of a result that is not canonical Wire bytes"),
-    }
+    from_outcome(&t.streams[&task][index].result)
+        .map(|(ok, v)| Run::Replayed(ok, v))
+        .ok_or("replay of a result that is not canonical Wire bytes")
 }
 
 /// A live operation's end: logs it, in every recorder that is on, when `begin` said one is.
@@ -456,7 +464,7 @@ pub fn record_file() -> Vec<u8> {
 }
 
 fn strs(xs: &[String]) -> i64 {
-    let l = leak(List {
+    let l = leak_list(List {
         words: 1,
         data: xs.iter().map(|x| str_block(x) as u64).collect(),
         limit: -1,
@@ -478,9 +486,9 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         1 => strs(&crate::tracewire::build().roots),
         2 => str_block(&crate::tracewire::build().edition) as i64,
         3 => strs(rec.bound.bindings()),
-        4 => leak(List {
+        4 => leak_list(List {
             words: 1,
-            data: rec.bound.seeds(),
+            data: rec.bound.seeds().into(),
             limit: -1,
         }) as i64,
         _ => {
@@ -495,9 +503,9 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
                     leak(e.result.clone()) as u64,
                 ]);
             }
-            leak(List {
+            leak_list(List {
                 words: ENTRY_WORDS,
-                data,
+                data: data.into(),
                 limit: -1,
             }) as i64
         }
@@ -947,16 +955,28 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
         },
         (8, Val::Variant(DICT, f)) => match &f[..] {
             [Val::List(kv)] => {
+                let pairs: Vec<(&str, &str)> = kv
+                    .iter()
+                    .map(|e| {
+                        let Val::Tuple(p) = e else { bad() };
+                        let [k, v] = &p[..] else { bad() };
+                        (
+                            str_field(k).unwrap_or_else(bad),
+                            str_field(v).unwrap_or_else(bad),
+                        )
+                    })
+                    .collect();
+                // The map refuses a duplicate key as a program panic, so a trace that holds one
+                // is refused here, as a replay error, before any block is built.
+                let mut keys = std::collections::HashSet::new();
+                if !pairs.iter().all(|(k, _)| keys.insert(*k)) {
+                    unsupported("replay of a `dict` with a duplicate key");
+                }
                 let m = Map::new("s", 1, 1);
-                for e in kv {
-                    let Val::Tuple(p) = e else { bad() };
-                    let [k, v] = &p[..] else { bad() };
-                    let key = [str_block(str_field(k).unwrap_or_else(bad)) as u64];
+                for (k, v) in pairs {
+                    let key = [str_block(k) as u64];
                     // SAFETY: `m` is fresh; the value slot is valid until the next push.
-                    unsafe {
-                        *yan_rt_map_push(m, key.as_ptr()) =
-                            str_block(str_field(v).unwrap_or_else(bad)) as u64
-                    };
+                    unsafe { *yan_rt_map_push(m, key.as_ptr()) = str_block(v) as u64 };
                 }
                 m as i64
             }
@@ -1153,6 +1173,61 @@ mod tests {
     /// Nested recorders each log every operation from their start (#2497): the run's recorder
     /// keeps what came before a program's `record()`, and each program recorder indexes from 0.
     #[test]
+    fn malformed_outcome_releases_state_before_recording_shutdown() {
+        const CHILD: &str = "YAN_TEST_REPLAY_SHUTDOWN_PATH";
+        if let Some(path) = std::env::var_os(CHILD) {
+            record_run(path.into());
+            let h = {
+                let mut st = state();
+                let h = REPLAY_BASE + st.tables.len() as i64;
+                let entry = Entry {
+                    task: task_path(),
+                    index: 0,
+                    capability: "rand".into(),
+                    op: "next_u64".into(),
+                    args: digest("rand", vec![]),
+                    result: vec![],
+                };
+                st.tables.push(Table {
+                    streams: HashMap::from([(entry.task.clone(), vec![entry])]),
+                    cursor: HashMap::new(),
+                });
+                h
+            };
+            let _ = begin(h, "rand", "next_u64", &[]);
+            panic!("an invalid outcome must stop replay");
+        }
+
+        let file = std::env::temp_dir().join(format!("yan-replay-shutdown-{}", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "replay::tests::malformed_outcome_releases_state_before_recording_shutdown",
+            ])
+            .env(CHILD, &file)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("recording shutdown did not finish");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        let trace = std::fs::read(&file);
+        let _ = std::fs::remove_file(file);
+        assert_eq!(status.code(), Some(2));
+        assert!(!trace.expect("exit callback wrote the recording").is_empty());
+    }
+
+    #[test]
     fn nested_recorders_each_log_from_their_start() {
         let mut recs = Recs {
             run: Some(Rec::default()),
@@ -1180,17 +1255,51 @@ mod tests {
         assert_eq!(recs.made[1].bound.seeds(), [3]);
     }
 
+    #[test]
+    fn a_replayed_dict_with_a_duplicate_key_is_a_replay_error() {
+        const CHILD: &str = "YAN_TEST_REPLAY_DUPLICATE_DICT";
+        const NAME: &str = "replay::tests::a_replayed_dict_with_a_duplicate_key_is_a_replay_error";
+        if std::env::var_os(CHILD).is_some() {
+            let pair = |k, v| Val::Tuple(vec![Slot::Str(k).to_dyn(), Slot::Str(v).to_dyn()]);
+            let dict = Val::Variant(DICT, vec![Val::List(vec![pair("a", "1"), pair("a", "2")])]);
+            HOOK.with(|h| h.borrow_mut().out = Some(dict));
+            yan_rt_hook_out(8);
+            panic!("a duplicate key must stop replay");
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains("replay of a `dict` with a duplicate key"),
+            "{stderr}"
+        );
+    }
+
     /// A `replay` handler stands in for every branch of a `par`, and is no seeded handler, so
     /// a header never names it `Seeded` (#2495).
     #[test]
     fn a_replay_handler_splits_into_itself() {
-        let h = REPLAY_BASE + 2;
-        assert_eq!(crate::rand::branch(h, 0, 1), Some(h));
+        let h = {
+            let mut st = state();
+            let h = REPLAY_BASE + st.tables.len() as i64;
+            st.tables.push(Table {
+                streams: HashMap::new(),
+                cursor: HashMap::new(),
+            });
+            h
+        };
+        assert_eq!(crate::rand::branch(h, 0, 1), Ok(Some(h)));
         assert_eq!(binding(h, "rand"), "live");
         assert_eq!(binding(0, "rand"), "live");
         let s = crate::rand::seeded(u64::MAX, false);
         assert_eq!(binding(s, "rand"), "Seeded");
-        let b = crate::rand::branch(s, 0, 0).expect("ChaCha8 splits");
+        let b = crate::rand::branch(s, 0, 0)
+            .unwrap()
+            .expect("ChaCha8 splits");
         assert_ne!(b, s);
         assert_eq!(binding(b, "rand"), "Seeded");
     }
@@ -1230,12 +1339,12 @@ mod tests {
         HOOK.with(|k| k.borrow_mut().out = Some(Val::Variant(LIST, vec![p])));
         let mut l = List {
             words: 2,
-            data: vec![10, 11, 20, 21, 30, 31],
+            data: vec![10, 11, 20, 21, 30, 31].into(),
             limit: -1,
         };
         // SAFETY: `l` is a `List`.
         unsafe { yan_rt_hook_permute(&mut l) };
-        assert_eq!(l.data, [20, 21, 30, 31, 10, 11]);
+        assert_eq!(*l.data, [20, 21, 30, 31, 10, 11]);
     }
 
     #[test]

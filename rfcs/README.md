@@ -186,3 +186,14 @@ conformance case in the same PR set.
 | [0170](0170-ieee-sign-bit-and-canonical-nan.md) | IEEE 754 sign-bit operations, canonical NaN results and the conformance statement | accepted | R1386 to R1390 |
 | [0171](0171-float-remainder-and-floor-division.md) | Float remainder and floor division, and integer division by zero | accepted | R1391 to R1395 |
 | [0172](0172-ieee-remaining-operations.md) | The remaining IEEE 754 operations: integer conversions, classification, total order, minimum and maximum, bits, hexadecimal conversions, and the empty sum | accepted | rows land with the implementing PRs |
+| [0173](0173-review-follow-up-decisions.md) | Follow-ups from the review of the hardening fixes | accepted | rows land with the implementing PRs |
+| [0174](0174-records-sums-and-closures-that-hold-views.md) | Records, sums and closures that hold views | accepted | R1415, R1416 |
+| [0175](0175-str-index.md) | `StrIndex` and exact string slicing by byte offset | accepted | rows land with the implementing PRs |
+| [0176](0176-security-review-design-decisions.md) | Design follow-ups from the security review | accepted | rows land with the implementing PRs |
+| [0177](0177-clause-form-needs-a-parameter.md) | Clause form needs a parameter | accepted | R1424 |
+| [0178](0178-w806-on-guards-against-failing-checks.md) | W806 on guards against failing checks | accepted | R1431, R1432 |
+| [0179](0179-views-stored-through-a-parameter.md) | Views stored through a parameter | accepted | R1433 |
+| [0180](0180-parameters-that-pass-sources-through.md) | Parameters that pass sources through | accepted | R1435 |
+| [0181](0181-tuples-of-one-type-read-as-lists.md) | Tuples of one type read as lists for `in`, `len` and a non-literal index | accepted | R1437 |
+| [0185](0185-w852-tells-the-canonical-nan-from-others.md) | W852 tells the canonical NaN from others | accepted | R1438 |
+| [0187](0187-one-elaboration-per-package.md) | One elaboration per package | accepted | none |

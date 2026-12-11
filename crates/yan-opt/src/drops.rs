@@ -32,31 +32,39 @@ use yan_check::own;
 use yan_core::ast::*;
 use yan_diag::Span;
 
-use crate::Error;
-use crate::owned::{Facts, Key, addr, owned_params, pat_decls};
+use crate::owned::{Facts, Key, addr, owned_params};
+use crate::{Error, generated::Names};
 use yan_flow::Binding;
 /// A point in the scope stack: locals of scope `.0` from index `.1` on, and every deeper scope.
 type Pos = (usize, usize);
 
 pub fn elaborate(m: &Module) -> Result<Module, Error> {
+    elaborate_in("", m)
+}
+
+pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
     let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
+    let names = Names::new(m);
     let mut out = m.clone();
+    let mut joins = yan_core::budget::Work::new(1_000_000);
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(&obs, &copy, &f.params, b)?);
+                    f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(&obs, &copy, &f.params, b)?);
+                        f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
                     }
                 }
             }
-            ItemKind::Test(t) => t.body = settle(&obs, &copy, &[], &t.body)?,
+            ItemKind::Test(t) => {
+                t.body = settle(&names, &obs, &copy, &[], &t.body, &mut joins, file)?
+            }
             _ => {}
         }
     }
@@ -65,12 +73,16 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
 
 /// Run the pass over one body until the set of flagged locals stops growing.
 fn settle(
+    reserved: &Names,
     obs: &own::Observable,
     copy: &own::Ctors,
     params: &[Param],
     body: &Block,
+    joins: &mut yan_core::budget::Work,
+    file: &str,
 ) -> Result<Block, Error> {
-    let body = &crate::joins::split(body);
+    let mut reserved = reserved.clone();
+    let body = &crate::joins::split(copy, body, &mut reserved, joins, file)?;
     let facts = Facts::new(params, body, copy);
     let mut flags: HashMap<Name, Name> = HashMap::new();
     for _ in 0..8 {
@@ -79,9 +91,10 @@ fn settle(
             copy,
             facts: &facts,
             flags: flags.clone(),
-            inouts: inout_params(params),
+            inouts: inout_params(copy, params),
             need: Vec::new(),
             tmp: 0,
+            names: reserved.clone(),
             resumed: HashMap::new(),
             ends: HashSet::new(),
             unsupported: None,
@@ -96,13 +109,13 @@ fn settle(
         }
         for n in e.need {
             let k = flags.len();
-            flags.entry(n).or_insert(format!("_d{k}"));
+            flags.entry(n).or_insert_with(|| reserved.fresh("_d", k));
         }
     }
     Err(Error::Unsupported("drop flags that do not settle".into()))
 }
 
-fn inout_params(params: &[Param]) -> HashMap<Name, Type> {
+fn inout_params(copy: &own::Ctors, params: &[Param]) -> HashMap<Name, Type> {
     params
         .iter()
         .filter_map(|p| match p {
@@ -111,7 +124,7 @@ fn inout_params(params: &[Param]) -> HashMap<Name, Type> {
                 name,
                 ty,
                 ..
-            } if !own::is_copy(ty) => Some((name.clone(), ty.clone())),
+            } if !copy.is_copy(ty) => Some((name.clone(), ty.clone())),
             _ => None,
         })
         .collect()
@@ -200,6 +213,7 @@ struct Elab<'a> {
     /// Locals found to need a flag this run.
     need: Vec<Name>,
     tmp: usize,
+    names: Names,
     /// Blocks whose end is reached.
     ends: HashSet<usize>,
     /// Statements some jump inside them left for a falling-through join point of their block,
@@ -274,9 +288,8 @@ impl Elab<'_> {
         self.cx.scopes.push(Vec::new());
         let at = b.stmts.first().map(|s| s.span).unwrap_or_default();
         let mut out = Vec::new();
-        for (n, ty) in &owned {
-            self.declare(n, ty, addr(b), at, &mut out);
-        }
+        let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
+        self.declare_group(&group, addr(b), at, &mut out);
         let mut flow = Flow::Normal;
         let top = self.cx.scopes.len() - 1;
         self.cx.tops.truncate(top);
@@ -359,9 +372,9 @@ impl Elab<'_> {
                         },
                     );
                     let mut nb = Vec::new();
-                    for (n, ty) in owned_params(params) {
-                        self.declare(&n, &ty, addr(body), s.span, &mut nb);
-                    }
+                    let owned = owned_params(params);
+                    let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
+                    self.declare_group(&group, addr(body), s.span, &mut nb);
                     for s in &body.stmts {
                         self.stmt(s, &mut nb);
                     }
@@ -410,8 +423,30 @@ impl Elab<'_> {
         }
     }
 
+    /// Locals declared together, in order. A flag declared after them guards one of their last
+    /// names (`yan_check::drop_flags`), so every owned name after a flagged one needs a flag too.
+    fn declare_group(
+        &mut self,
+        group: &[(&Name, &Type)],
+        site: usize,
+        at: Span,
+        out: &mut Vec<Stmt>,
+    ) {
+        let owned: Vec<&Name> = group
+            .iter()
+            .filter(|(_, t)| !self.copy.is_copy(t))
+            .map(|(n, _)| *n)
+            .collect();
+        for x in yan_check::flag_suffix(&owned, |n| self.flags.contains_key(n)) {
+            self.flag_on(x);
+        }
+        for (n, t) in group {
+            self.declare(n, t, site, at, out);
+        }
+    }
+
     fn declare(&mut self, n: &Name, ty: &Type, site: usize, at: Span, out: &mut Vec<Stmt>) {
-        if own::is_copy(ty) {
+        if self.copy.is_copy(ty) {
             return;
         }
         self.declare_as(n, ty, self.facts.binding(site, n), None, at, out);
@@ -587,7 +622,7 @@ impl Elab<'_> {
                 .map(|(_, p)| p.clone())
                 .collect();
             self.tmp += 1;
-            let n = format!("_p{}", self.tmp);
+            let n = self.names.fresh("_p", self.tmp);
             let kind = StmtKind::Let {
                 mutable: false,
                 pat: Pat::Bind(n.clone()),
@@ -661,7 +696,7 @@ impl Elab<'_> {
                     }
                     Branch {
                         flow: self.flow_of(&nb),
-                        stmts: nb.stmts,
+                        stmts: nb.into_stmts(),
                         end: Key::End(addr(b)),
                     }
                 }
@@ -709,7 +744,7 @@ impl Elab<'_> {
                 out.push(new);
                 self.clear_flags(flagged, at, out);
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
-                    && !own::is_copy(ty)
+                    && !self.copy.is_copy(ty)
                 {
                     let v = own::proj_view(&self.cx.views, p);
                     self.cx.views.insert(x.clone(), v);
@@ -717,11 +752,8 @@ impl Elab<'_> {
                     self.cx.views.remove(x);
                 }
                 if !matches!(rhs, Rhs::Proj(_)) {
-                    let mut ds = Vec::new();
-                    pat_decls(pat, ty, &mut ds);
-                    for (n, t) in ds {
-                        self.declare(n, t, key, at, out);
-                    }
+                    let ds = yan_check::owned_binders(self.copy, pat, ty);
+                    self.declare_group(&ds, key, at, out);
                 }
                 Flow::Normal
             }
@@ -747,7 +779,7 @@ impl Elab<'_> {
                             out.push(new);
                         } else {
                             self.tmp += 1;
-                            let t = format!("_o{}", self.tmp);
+                            let t = self.names.fresh("_o", self.tmp);
                             let StmtKind::Assign {
                                 rhs: r, rhs_span, ..
                             } = new.kind
@@ -1139,6 +1171,79 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_names_do_not_reuse_source_names() {
+        let src = "module t
+            @linear
+            record Resource { n: i64 }
+            fn close(sink r: Resource) -> Unit { ret () }
+            fn f(let _d0: bool) -> Unit {
+                let r: Resource = Resource { n: 1 }
+                if _d0 { close(sink r) }
+                ret ()
+            }";
+        let text = elab(src);
+        assert!(text.contains("var _d1: bool = true"), "{text}");
+        assert!(text.contains("if _d1 {"), "{text}");
+    }
+
+    #[test]
+    fn each_flag_of_a_tuple_pattern_guards_its_own_binder() {
+        // RFC 0173 D3 review: two owned names declared together, the first moved on one path and
+        // the second kept to return. Each flag guards its own name, here, in the check after the
+        // optimiser and in `drop_flags`, which the backends read.
+        let guard = "module t\nrecord Guard { n: i64 }\nimpl Drop for Guard {\n fn drop(inout self: Guard) -> Unit {\n  ret ()\n }\n}\n\
+             fn take(sink g: Guard) -> Unit {\n ret ()\n}\n";
+        let tuple = format!(
+            "{guard}fn f(let c: bool, sink x: Guard, sink y: Str) -> Str {{\n\
+             let (a, b): Tuple(Guard, Str) = (x, y)\n if c {{\n  let u: Unit = take(sink a)\n }}\n ret b\n}}\n"
+        );
+        let params = format!(
+            "{guard}fn f(let c: bool, sink a: Guard, sink b: Str) -> Str {{\n\
+             if c {{\n  let u: Unit = take(sink a)\n }}\n ret b\n}}\n"
+        );
+        for src in [tuple, params] {
+            let t = elab(&src);
+            has(
+                &t,
+                &[
+                    "var _d0: bool = true",
+                    "var _d1: bool = true",
+                    "_d0 = false",
+                    "if _d0 {",
+                    "drop a",
+                ],
+            );
+            let (m, d) = yan_core::parse("t.yir", &t);
+            assert!(d.is_empty(), "{d:?}");
+            let m = m.expect("parses");
+            let f = m
+                .items
+                .iter()
+                .find_map(|it| match &it.kind {
+                    ItemKind::Fn(f) if f.path == ["f"] => Some(f),
+                    _ => None,
+                })
+                .expect("f");
+            let flags =
+                yan_check::drop_flags(&own::ctors(&m.items), &f.params, f.body.as_ref().unwrap());
+            assert_eq!(flags.get("a").map(String::as_str), Some("_d0"), "{t}");
+            assert_eq!(flags.get("b").map(String::as_str), Some("_d1"), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_declared_ref_record_is_dropped_like_any_record() {
+        let t = elab(
+            "module t\nrecord Ref[T: Type] { value: T }\nfn f() -> Unit {\n\
+             let k: Str = \"k\"\n let r: Ref[Str] = Ref { value: k }\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &["let r: Ref[Str] = Ref { value: k }", "drop r", "ret ()"],
+        );
+    }
+
+    #[test]
     fn the_rest_of_a_partly_moved_value_drops_where_the_whole_value_would() {
         let t = elab(
             "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {\n let a: Str = p._0\n let k: Str = \"k\"\n\
@@ -1200,6 +1305,25 @@ mod tests {
             ],
         );
         assert!(!t.contains("_d0"), "{t}");
+    }
+
+    #[test]
+    fn a_generated_flag_is_fresh_across_the_body() {
+        let t = elab(
+            "module t\nrecord Guard { n: i64 }\nimpl Drop for Guard {\n fn drop(inout self: Guard) -> Unit {\n  ret ()\n }\n}\n\
+             fn take(sink g: Guard) -> Unit {\n ret ()\n}\n\
+             fn f(sink g: Guard, let c: bool, let _d0: bool) -> Unit {\n if c {\n  let u: Unit = take(sink g)\n }\n var _d1: bool = true\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &[
+                "var _d2: bool = true",
+                "_d2 = false",
+                "var _d1: bool = true",
+                "if _d2 {",
+                "drop g",
+            ],
+        );
     }
 
     #[test]

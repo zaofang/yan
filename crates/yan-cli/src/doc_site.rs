@@ -2,6 +2,7 @@
 //! guide pages, an offline search index and `llms.txt`, all from the doc index.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 use std::path::Path;
 
 use pulldown_cmark::{
@@ -110,16 +111,7 @@ pub fn guides(dir: &Path) -> Result<Vec<Guide>, String> {
     Ok(pages)
 }
 
-/// The front matter of a guide page (R316): the lines between a first line `---` and the next
-/// `---` line, and the page after it.
-pub fn front_matter(page: &str) -> Option<(&str, &str)> {
-    let rest = page.strip_prefix("---\n")?;
-    let end = rest
-        .find("\n---\n")
-        .map(|e| (e, e + 5))
-        .or_else(|| rest.strip_suffix("\n---").map(|r| (r.len(), rest.len())))?;
-    Some((&rest[..end.0], &rest[end.1..]))
-}
+pub use yan_ide::examples::front_matter;
 
 /// The text of the first level-1 heading.
 fn title(text: &str) -> Option<String> {
@@ -157,11 +149,31 @@ fn linked(text: &str) -> Vec<String> {
 fn guide_stem(dest: &str) -> Option<String> {
     let path = dest.split('#').next()?;
     let stem = path.strip_suffix(".md")?;
-    let plain = !stem.is_empty() && !stem.contains(['/', ':', '\\']);
-    plain.then(|| stem.to_owned())
+    if stem.is_empty() || stem.contains(['/', ':', '\\', '?']) {
+        return None;
+    }
+    // Markdown destinations may already encode filename characters. Decode them
+    // before changing the filename, so page_url encodes them exactly once.
+    let mut decoded = Vec::with_capacity(stem.len());
+    let mut rest = stem.as_bytes();
+    while let [byte, tail @ ..] = rest {
+        if let [b'%', a, b, next @ ..] = rest
+            && a.is_ascii_hexdigit()
+            && b.is_ascii_hexdigit()
+        {
+            let digit = |c: u8| char::from(c).to_digit(16).unwrap() as u8;
+            decoded.push(digit(*a) * 16 + digit(*b));
+            rest = next;
+        } else {
+            decoded.push(*byte);
+            rest = tail;
+        }
+    }
+    let stem = String::from_utf8(decoded).ok()?;
+    (!stem.contains(['/', '\0'])).then_some(stem)
 }
 
-fn guide_page(stem: &str) -> String {
+fn guide_filename(stem: &str) -> String {
     if stem == "index" {
         "index.html".into()
     } else {
@@ -200,10 +212,13 @@ pub fn write(
     ];
     for g in guides.iter().filter(|g| g.stem != "index") {
         let body = markdown(g.body(), "", &targets, Some(&mut guide_marks(g, checks)));
-        files.push((guide_page(&g.stem), shell(&g.title, &body)));
+        files.push((guide_filename(&g.stem), shell(&g.title, &body)));
     }
     for m in &shown {
-        files.push((page(&m.module), module_page(m, &targets, &impls, checks)));
+        files.push((
+            module_filename(&m.module),
+            module_page(m, &targets, &impls, checks),
+        ));
     }
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for (name, text) in files {
@@ -213,8 +228,23 @@ pub fn write(
     Ok(())
 }
 
-fn page(module: &str) -> String {
+fn module_filename(module: &str) -> String {
     format!("{module}.html")
+}
+
+/// Encode each filename component as a URL path segment. The prefix makes even
+/// a filename containing a colon relative, including when opened from file://.
+fn page_url(filename: &str) -> String {
+    let mut url = String::from("./");
+    for byte in filename.bytes() {
+        match byte {
+            b'/' | b'-' | b'.' | b'_' | b'~' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' => {
+                url.push(char::from(byte));
+            }
+            _ => write!(url, "%{byte:02X}").unwrap(),
+        }
+    }
+    url
 }
 
 fn public(m: &ModuleDocs) -> impl Iterator<Item = &ItemDocs> {
@@ -225,13 +255,14 @@ fn public(m: &ModuleDocs) -> impl Iterator<Item = &ItemDocs> {
 fn targets(modules: &[&ModuleDocs]) -> HashMap<String, String> {
     let mut out = HashMap::new();
     for m in modules {
+        let url = page_url(&module_filename(&m.module));
         for i in public(m) {
             out.insert(
                 format!("{}.{}", m.module, i.name),
-                format!("{}#{}", page(&m.module), i.name),
+                format!("{url}#{}", i.name),
             );
         }
-        out.insert(m.module.clone(), page(&m.module));
+        out.insert(m.module.clone(), url);
     }
     out
 }
@@ -241,10 +272,11 @@ fn shell(title: &str, body: &str) -> String {
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <title>{}</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n\
-         <nav><a href=\"index.html\">Package</a><input id=\"q\" type=\"search\" \
+         <nav><a href=\"{}\">Package</a><input id=\"q\" type=\"search\" \
          placeholder=\"Search\" aria-label=\"Search\"><ul id=\"hits\"></ul></nav>\n\
          <main>\n{body}</main>\n<script src=\"search.js\"></script>\n</body>\n</html>\n",
-        escape(title)
+        escape(title),
+        escape(&page_url("index.html"))
     )
 }
 
@@ -274,7 +306,7 @@ fn package_page(
         for g in rest {
             body += &format!(
                 "<li><a href=\"{}\">{}</a></li>\n",
-                guide_page(&g.stem),
+                escape(&page_url(&guide_filename(&g.stem))),
                 escape(&g.title)
             );
         }
@@ -289,7 +321,7 @@ fn package_page(
         let summary = m.doc.as_ref().map_or("", |d| d.summary.as_str());
         body += &format!(
             "<tr><td><a href=\"{}\">{}</a></td><td>{}</td></tr>\n",
-            page(&m.module),
+            escape(&page_url(&module_filename(&m.module))),
             escape(&m.module),
             escape(summary)
         );
@@ -436,7 +468,11 @@ fn relations(
             .get(&format!("{at}.{base}"))
             .or_else(|| targets.get(base));
         match url {
-            Some(u) => format!("<a href=\"{u}\"><code>{}</code></a>", escape(path)),
+            Some(u) => format!(
+                "<a href=\"{}\"><code>{}</code></a>",
+                escape(u),
+                escape(path)
+            ),
             None => format!("<code>{}</code>", escape(path)),
         }
     };
@@ -469,6 +505,7 @@ fn relations(
 }
 
 fn badges(names: &[impl AsRef<str>], word: &str) -> String {
+    let word = escape(word);
     names
         .iter()
         .map(|n| {
@@ -480,8 +517,6 @@ fn badges(names: &[impl AsRef<str>], word: &str) -> String {
         .collect()
 }
 
-/// CommonMark with GFM tables (R310). Item links resolve against `targets`, first in the
-/// module's own scope; raw HTML is shown as text, since a doc is not trusted markup.
 fn guide_marks<'a>(g: &Guide, checks: &'a Checks) -> Marks<'a> {
     Marks {
         key: crate::examples::guide_key(&g.stem),
@@ -489,6 +524,21 @@ fn guide_marks<'a>(g: &Guide, checks: &'a Checks) -> Marks<'a> {
         cumulative: true,
         used: Vec::new(),
     }
+}
+
+/// Check the destination after the whitespace normalization browsers apply to URLs.
+fn allowed_markdown_link(dest: &str) -> bool {
+    let dest = dest.replace(['\t', '\n', '\r'], "");
+    let dest = dest.trim_start_matches(|c| c <= ' ');
+    if matches!(dest.as_bytes(), [b'/' | b'\\', b'/' | b'\\', ..]) {
+        return false;
+    }
+    let first = dest.split(['/', '\\', '?', '#']).next().unwrap_or("");
+    first.split_once(':').is_none_or(|(scheme, _)| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    })
 }
 
 /// `text` as HTML, with item links resolved and, given `marks`, each fence that `yan test` runs
@@ -507,35 +557,45 @@ fn markdown(
             .map(|url| (CowStr::from(url.clone()), CowStr::from(String::new())))
     };
     let parser =
-        Parser::new_with_broken_link_callback(text, Options::ENABLE_TABLES, Some(&mut resolve))
-            .map(|e| match e {
-                Event::Html(h) | Event::InlineHtml(h) => Event::Text(h),
+        Parser::new_with_broken_link_callback(text, Options::ENABLE_TABLES, Some(&mut resolve));
+    let mut events = Vec::new();
+    let mut links = Vec::new();
+    let mut code: Option<String> = None;
+    for e in parser {
+        let e = match e {
+            Event::Html(h) | Event::InlineHtml(h) => Event::Text(h),
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url,
+                title,
+                id,
+            }) => {
+                let allowed = allowed_markdown_link(&dest_url);
+                links.push(allowed);
+                if !allowed {
+                    continue;
+                }
+                let dest_url = match guide_stem(&dest_url) {
+                    Some(stem) => {
+                        let page = page_url(&guide_filename(&stem));
+                        if let Some((_, fragment)) = dest_url.split_once('#') {
+                            format!("{page}#{fragment}").into()
+                        } else {
+                            page.into()
+                        }
+                    }
+                    None => dest_url,
+                };
                 Event::Start(Tag::Link {
                     link_type,
                     dest_url,
                     title,
                     id,
-                }) => {
-                    let dest_url = match guide_stem(&dest_url) {
-                        Some(stem) => {
-                            let frag = dest_url.split_once('#').map(|(_, f)| f);
-                            let page = guide_page(&stem);
-                            frag.map_or(page.clone(), |f| format!("{page}#{f}")).into()
-                        }
-                        None => dest_url,
-                    };
-                    Event::Start(Tag::Link {
-                        link_type,
-                        dest_url,
-                        title,
-                        id,
-                    })
-                }
-                e => e,
-            });
-    let mut events = Vec::new();
-    let mut code: Option<String> = None;
-    for e in parser {
+                })
+            }
+            Event::End(TagEnd::Link) if links.pop() == Some(false) => continue,
+            e => e,
+        };
         match &e {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => code = Some(String::new()),
             Event::Text(t) => {
@@ -576,24 +636,25 @@ fn search_index(modules: &[&ModuleDocs], guides: &[Guide]) -> String {
             "name": g.title,
             "kind": "guide",
             "summary": "",
-            "url": guide_page(&g.stem),
+            "url": page_url(&guide_filename(&g.stem)),
         })
     });
     let entries: Vec<serde_json::Value> = modules
         .iter()
         .flat_map(|m| {
+            let url = page_url(&module_filename(&m.module));
             let module = serde_json::json!({
                 "name": m.module,
                 "kind": "module",
                 "summary": m.doc.as_ref().map_or("", |d| d.summary.as_str()),
-                "url": page(&m.module),
+                "url": url,
             });
-            std::iter::once(module).chain(public(m).map(|i| {
+            std::iter::once(module).chain(public(m).map(move |i| {
                 serde_json::json!({
                     "name": format!("{}.{}", m.module, i.name),
                     "kind": i.kind,
                     "summary": i.doc.as_ref().map_or("", |d| d.summary.as_str()),
-                    "url": format!("{}#{}", page(&m.module), i.name),
+                    "url": format!("{url}#{}", i.name),
                 })
             }))
         })
@@ -631,6 +692,87 @@ mod tests {
     use super::*;
 
     #[test]
+    fn search_uses_encoded_relative_page_urls() {
+        let module = ModuleDocs {
+            module: "custom:résumé #?%".into(),
+            file: String::new(),
+            doc: None,
+            items: Vec::new(),
+            examples: None,
+        };
+        let script = search_index(&[&module], &[]);
+        let json = script
+            .strip_prefix("const YAN_INDEX = ")
+            .unwrap()
+            .strip_suffix(";\n")
+            .unwrap();
+        let entries: serde_json::Value = serde_json::from_str(json).unwrap();
+        let url = "./custom%3Ar%C3%A9sum%C3%A9%20%23%3F%25.html";
+        assert_eq!(entries[0]["url"], url);
+        let html = package_page(&[&module], &[], &HashMap::new(), &Checks::default());
+        assert!(html.contains(&format!(r#"href="{url}""#)), "{html}");
+        assert_eq!(
+            page_url("nested/has space.html"),
+            "./nested/has%20space.html"
+        );
+    }
+
+    #[test]
+    fn guide_links_encode_filenames_and_escape_attributes() {
+        let guides = [
+            Guide {
+                stem: "index".into(),
+                title: "Index".into(),
+                text: r#"[Read](a%3A%20%22%26.md#x&y "A&B")"#.into(),
+            },
+            Guide {
+                stem: "a: \"&".into(),
+                title: "A \"&".into(),
+                text: String::new(),
+            },
+        ];
+        let html = package_page(&[], &guides, &HashMap::new(), &Checks::default());
+        assert!(
+            html.contains(r#"<a href="./guide-a%3A%20%22%26.html">A &quot;&amp;</a>"#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"href="./guide-a%3A%20%22%26.html#x&amp;y" title="A&amp;B""#),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn markdown_links_keep_only_allowed_destinations() {
+        let html = markdown(
+            "[**label**](custom:target) [local](file:///example) \
+             [obscured](<custom&#9;:target>) [reference][ref] \
+             [remote](//example.test/) [http](http://example.test/) \
+             <HTTPS://example.test/> [mail](mailto:user@example.test) \
+             [relative](../notes?q=a:b#part) [root](/notes) [fragment](#part)\n\n\
+             [ref]: data:,example",
+            "",
+            &HashMap::new(),
+            None,
+        );
+        assert!(
+            html.contains("<strong>label</strong> local obscured reference remote "),
+            "{html}"
+        );
+        assert_eq!(html.matches("<a ").count(), 6, "{html}");
+        for url in [
+            "http://example.test/",
+            "HTTPS://example.test/",
+            "mailto:user@example.test",
+            "../notes?q=a:b#part",
+            "/notes",
+            "#part",
+        ] {
+            assert!(html.contains(&format!(r#"href="{url}""#)), "{html}");
+        }
+    }
+
+    #[test]
     fn site_has_pages_search_and_llms_txt() {
         let dir = std::env::temp_dir().join(format!("yan-site-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -661,15 +803,18 @@ mod tests {
         write(&modules, &guides, &Checks::default(), &out).unwrap();
         let index = std::fs::read_to_string(out.join("index.html")).unwrap();
         assert!(index.contains("<h1>Points</h1>"), "{index}");
-        assert!(index.contains("href=\"guide-moving.html#back\""), "{index}");
-        assert!(index.contains("<a href=\"guide-moving.html\">Moving points</a>"));
+        assert!(
+            index.contains("href=\"./guide-moving.html#back\""),
+            "{index}"
+        );
+        assert!(index.contains("<a href=\"./guide-moving.html\">Moving points</a>"));
         let moving = std::fs::read_to_string(out.join("guide-moving.html")).unwrap();
-        assert!(moving.contains("href=\"pts.html#unshift\""), "{moving}");
+        assert!(moving.contains("href=\"./pts.html#unshift\""), "{moving}");
         let page = std::fs::read_to_string(out.join("pts.html")).unwrap();
         assert!(page.contains("<section class=\"item\" id=\"shift\">"));
         assert!(page.contains("<span class=\"badge\">pure</span>"));
         assert!(
-            page.contains("<a href=\"pts.html#unshift\">unshift</a>"),
+            page.contains("<a href=\"./pts.html#unshift\">unshift</a>"),
             "{page}"
         );
         assert!(page.contains("&lt;b&gt;x&lt;/b&gt;"), "{page}");
@@ -685,11 +830,11 @@ mod tests {
             "{page}"
         );
         assert!(
-            page.contains("<h3>Implements</h3>\n<p class=\"relations\"><a href=\"pts.html#Describe\"><code>Describe</code></a></p>"),
+            page.contains("<h3>Implements</h3>\n<p class=\"relations\"><a href=\"./pts.html#Describe\"><code>Describe</code></a></p>"),
             "{page}"
         );
         assert!(
-            page.contains("<h3>Implementors</h3>\n<p class=\"relations\"><a href=\"pts.html#Point\"><code>Point</code></a></p>"),
+            page.contains("<h3>Implementors</h3>\n<p class=\"relations\"><a href=\"./pts.html#Point\"><code>Point</code></a></p>"),
             "{page}"
         );
         assert!(!page.contains("hidden"));
@@ -703,7 +848,7 @@ mod tests {
         assert!(
             std::fs::read_to_string(out.join("index.html"))
                 .unwrap()
-                .contains("<a href=\"pts.html\">pts</a>")
+                .contains("<a href=\"./pts.html\">pts</a>")
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

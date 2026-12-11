@@ -101,7 +101,7 @@ pub struct Inst {
     pub def: FnDef,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Conv {
     Let,
     Inout,
@@ -305,19 +305,19 @@ pub enum Kind {
     Dim,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TArg {
     Type(Type),
     Nat(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Named {
     pub path: Path,
     pub args: Vec<TArg>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Type {
     Named(Named),
     Tuple(Vec<Type>),
@@ -332,7 +332,7 @@ pub enum Type {
     Union(Vec<Type>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FnType {
     /// `par Fn(..)`: a closure of this type may run in several tasks at once (R436).
     pub par: bool,
@@ -342,15 +342,77 @@ pub struct FnType {
     pub fail: Option<Box<Type>>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CapSet {
     None,
     Names(Vec<Name>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
+}
+
+impl Block {
+    pub fn into_stmts(mut self) -> Vec<Stmt> {
+        std::mem::take(&mut self.stmts)
+    }
+}
+
+impl Clone for Block {
+    fn clone(&self) -> Self {
+        let mut pending = Vec::new();
+        let mut block = self;
+        while let Some((
+            Stmt {
+                kind:
+                    StmtKind::If {
+                        cond,
+                        then,
+                        els: Some(next),
+                    },
+                span,
+            },
+            prefix,
+        )) = block.stmts.split_last()
+        {
+            pending.push((prefix.to_vec(), cond.clone(), then.clone(), *span));
+            block = next;
+        }
+        let mut result = Self {
+            stmts: block.stmts.clone(),
+        };
+        while let Some((mut stmts, cond, then, span)) = pending.pop() {
+            stmts.push(Stmt {
+                kind: StmtKind::If {
+                    cond,
+                    then,
+                    els: Some(result),
+                },
+                span,
+            });
+            result = Self { stmts };
+        }
+        result
+    }
+}
+
+impl Drop for Block {
+    fn drop(&mut self) {
+        // Lowering represents flat elif chains as tail if statements in successive else blocks.
+        // Dismantle that spine iteratively, including when dropping a canonicalized copy.
+        let mut stmts = std::mem::take(&mut self.stmts);
+        while let Some(Stmt {
+            kind: StmtKind::If {
+                els: Some(next), ..
+            },
+            ..
+        }) = stmts.last_mut()
+        {
+            let rest = std::mem::take(&mut next.stmts);
+            stmts = rest;
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -493,7 +555,7 @@ pub enum Rhs {
     Closure(Box<Closure>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Call {
     pub path: Path,
     pub span: Span,
@@ -501,7 +563,7 @@ pub struct Call {
     pub args: Vec<Arg>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 /// The span is the argument's first token.
 pub enum Arg {
     Value(Conv, Atom, Span),
@@ -561,7 +623,7 @@ pub enum Pat {
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Atom {
     Name(Name, Span),
     Lit(Literal, Span),
@@ -576,13 +638,13 @@ impl Atom {
 }
 
 /// Pure expressions, used only in contracts and predicates.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Expr {
     Atom(Atom),
     Call(Call),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Literal {
     Int(String),
     Float(String),

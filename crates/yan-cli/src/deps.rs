@@ -1,6 +1,7 @@
 //! `yan add` and `yan update` (19.4, R894, R896): choose a minimum from the index, write it into
 //! `package.yag`, then write `yan.lock`.
 
+use std::ops::Range;
 use std::path::Path;
 
 use yan_diag::Diagnostic;
@@ -15,123 +16,275 @@ pub enum Failure {
     Msg(String),
 }
 
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Msg(message)
+    }
+}
+
 impl From<Box<Diagnostic>> for Failure {
     fn from(d: Box<Diagnostic>) -> Self {
         Self::Diag(d)
     }
 }
 
+fn parse_manifest(src: &str) -> Result<yan_hir::Module, Failure> {
+    let (module, diagnostics) = yan_yag::parse("package.yag", src, false);
+    if let Some(d) = diagnostics
+        .into_iter()
+        .find(|d| d.severity == yan_diag::Severity::Error)
+    {
+        return Err(Box::new(d).into());
+    }
+    module.ok_or_else(|| fail("E018", yan_diag::message("E018.no_package", &[])).into())
+}
+
+fn manifest_data(module: &yan_hir::Module) -> Result<yan_elab::Manifest, Failure> {
+    yan_elab::manifest(module).ok_or_else(|| {
+        fail(
+            "E018",
+            "package.yag must contain a Package with no duplicate fields".into(),
+        )
+        .into()
+    })
+}
+
 fn manifest(root: &Path) -> Result<(String, yan_elab::Manifest), Failure> {
     let src = std::fs::read_to_string(root.join("package.yag"))
         .map_err(|e| Failure::Msg(format!("cannot read package.yag: {e}")))?;
-    let (m, _) = yan_yag::parse("package.yag", &src, false);
-    let m = m
-        .and_then(|m| yan_elab::manifest(&m))
-        .ok_or_else(|| fail("E018", yan_diag::message("E018.no_package", &[])))?;
-    Ok((src, m))
+    let data = manifest_data(&parse_manifest(&src)?)?;
+    Ok((src, data))
 }
 
-/// The byte range of the `[...]` or `{...}` after `dependencies=`, brackets included.
-fn deps_span(src: &str) -> Option<(usize, usize)> {
-    let mut from = 0;
-    while let Some(i) = src[from..].find("dependencies") {
-        let at = from + i;
-        from = at + "dependencies".len();
-        if src[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+fn offset(src: &str, line: u32, col: u32) -> usize {
+    src.split_inclusive('\n')
+        .take((line - 1) as usize)
+        .map(str::len)
+        .sum::<usize>()
+        + (col - 1) as usize
+}
+
+#[derive(Clone, Copy)]
+enum Edit<'a> {
+    Add {
+        local: &'a str,
+        requirement: &'a str,
+    },
+    Update {
+        old: &'a str,
+        new: &'a str,
+    },
+    Remove {
+        name: &'a str,
+    },
+}
+
+struct Entry {
+    item: Range<usize>,
+    comma: Option<Range<usize>>,
+}
+
+/// Use the collection's syntax children rather than expression spans, which omit grouping
+/// parentheses. Trivia between entries belongs to neither edit range.
+fn collection_entries(src: &str, open: usize, dict: bool) -> Result<Vec<Entry>, Failure> {
+    let opener = if dict { "{" } else { "[" };
+    let closer = if dict { "}" } else { "]" };
+    let syntax = yan_yag::syntax(src).syntax();
+    let invalid = || Failure::Msg("cannot locate dependency entries in package.yag".into());
+    let node = syntax
+        .descendants()
+        .find(|node| {
+            usize::from(node.text_range().start()) == open
+                && node.first_token().is_some_and(|t| t.text() == opener)
+                && node.last_token().is_some_and(|t| t.text() == closer)
+        })
+        .ok_or_else(invalid)?;
+    let mut elements = node
+        .children_with_tokens()
+        .filter(|e| !e.kind().is_trivia());
+    elements.next();
+    let mut entries = Vec::new();
+    let mut item: Option<Range<usize>> = None;
+    for element in elements {
+        let span = element.text_range();
+        let range = usize::from(span.start())..usize::from(span.end());
+        match element.as_token().map(|t| t.text()) {
+            Some(text) if text == closer => {
+                if let Some(item) = item {
+                    entries.push(Entry { item, comma: None });
+                }
+                return Ok(entries);
+            }
+            Some(",") => entries.push(Entry {
+                item: item.take().ok_or_else(invalid)?,
+                comma: Some(range),
+            }),
+            _ => match &mut item {
+                Some(item) => item.end = range.end,
+                None => item = Some(range),
+            },
+        }
+    }
+    Err(invalid())
+}
+
+/// Edit only literal entries in the root package's dependency collections.
+fn edit(src: &str, change: Edit<'_>) -> Result<String, Failure> {
+    use yan_hir::{ArgKind, ExprKind, Lit};
+    use yan_yag::str_lit;
+    let module = parse_manifest(src)?;
+    manifest_data(&module)?;
+    let (callee, args) = yan_elab::package_call(&module)
+        .ok_or_else(|| Failure::Msg("missing Package in package.yag".into()))?;
+    let start = |e: &yan_hir::Expr| offset(src, e.span.line, e.span.col);
+    let end = |e: &yan_hir::Expr| offset(src, e.span.end_line, e.span.end_col);
+    let replace = |range: std::ops::Range<usize>, text: &str| {
+        let mut out = src.to_owned();
+        out.replace_range(range, text);
+        out
+    };
+    let mut updated = Vec::new();
+    for arg in args {
+        let field = arg.name.as_deref().unwrap_or("");
+        if field != "dependencies"
+            && !(matches!(change, Edit::Update { .. })
+                && matches!(field, "dev_dependencies" | "tools"))
         {
             continue;
         }
-        let Some(rest) = src[from..].trim_start().strip_prefix('=') else {
-            continue;
+        let ArgKind::Expr(e) = &arg.kind else {
+            return Err(Failure::Msg(format!("{field} must be manifest data")));
         };
-        let start = src.len() - rest.trim_start().len();
-        let open = src[start..].chars().next()?;
-        let close = match open {
-            '[' => ']',
-            '{' => '}',
-            _ => return None,
+        let (dict, values): (bool, Vec<_>) = match &e.kind {
+            ExprKind::List(items) => (false, items.iter().collect()),
+            ExprKind::Dict(items) => (true, items.iter().map(|(_, v)| v).collect()),
+            _ => {
+                return Err(Failure::Msg(format!(
+                    "{field} must be a list or dictionary"
+                )));
+            }
         };
-        let (mut depth, mut in_str, mut escaped) = (0, false, false);
-        for (j, c) in src[start..].char_indices() {
-            match c {
-                _ if escaped => escaped = false,
-                '\\' if in_str => escaped = true,
-                '"' => in_str = !in_str,
-                _ if in_str => {}
-                c if c == open => depth += 1,
-                c if c == close => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some((start, start + j + 1));
+        let entries = if matches!(change, Edit::Update { .. }) {
+            Vec::new()
+        } else {
+            let entries = collection_entries(src, start(e), dict)?;
+            if entries.len() != values.len() {
+                return Err(Failure::Msg(format!("cannot locate all {field} entries")));
+            }
+            entries
+        };
+        if let Edit::Add { local, requirement } = change {
+            let new = if dict {
+                format!("{}: {}", str_lit(local), str_lit(requirement))
+            } else {
+                str_lit(requirement)
+            };
+            let (at, prefix) = match entries.last() {
+                None => (end(e), ""),
+                Some(Entry {
+                    comma: Some(comma), ..
+                }) => (comma.end, " "),
+                Some(entry) => (entry.item.end, ", "),
+            };
+            return Ok(replace(at..at, &format!("{prefix}{new}")));
+        }
+        let mut last_kept = None;
+        for (i, value) in values.into_iter().enumerate() {
+            let ExprKind::Lit(Lit::Str {
+                value: requirement, ..
+            }) = &value.kind
+            else {
+                return Err(Failure::Msg(format!(
+                    "{field} must contain literal requirements"
+                )));
+            };
+            match change {
+                Edit::Update { old, new } if requirement == old => {
+                    updated.push((start(value)..end(value), str_lit(new)));
+                }
+                Edit::Remove { name }
+                    if requirement.split_once(' ').is_some_and(|(n, _)| n == name) =>
+                {
+                    let entry = &entries[i];
+                    updated.push((entry.item.clone(), String::new()));
+                    if let Some(comma) = &entry.comma {
+                        updated.push((comma.clone(), String::new()));
                     }
                 }
-                _ => {}
+                _ => last_kept = Some(i),
             }
         }
-        return None;
+        // Removing an untrailed suffix also removes the separator before it. Keep any
+        // comments in that gap, including an inline comment on the last retained entry.
+        if let Some(i) = last_kept
+            && let Some(first_removed) = entries.get(i + 1)
+            && entries.last().is_some_and(|entry| entry.comma.is_none())
+            && let Some(comma) = &entries[i].comma
+        {
+            let end = if src[comma.end..first_removed.item.start].trim().is_empty() {
+                first_removed.item.start
+            } else {
+                comma.end
+            };
+            updated.push((comma.start..end, String::new()));
+        }
     }
-    None
-}
-
-/// `src` with the requirement `req` added to `dependencies`, which is created when absent.
-fn with_dependency(src: &str, local: &str, req: &str) -> Result<String, Failure> {
-    let Some((start, end)) = deps_span(src) else {
-        let at = src
-            .find("Package(")
-            .ok_or_else(|| Failure::Msg("package.yag has no `Package(`".into()))?
-            + "Package(".len();
-        let item = format!("dependencies={{\"{local}\": \"{req}\"}},");
-        return Ok(if src[at..].starts_with('\n') {
-            format!("{}\n    {item}{}", &src[..at], &src[at..])
+    if let Edit::Add { local, requirement } = change {
+        let after = &src[end(callee)..];
+        let inside = after
+            .trim_start()
+            .strip_prefix('(')
+            .ok_or_else(|| Failure::Msg("cannot locate opening parenthesis of Package".into()))?;
+        let at = src.len() - inside.len();
+        let new = format!(
+            "dependencies={{{}: {}}},",
+            str_lit(local),
+            str_lit(requirement)
+        );
+        let text = if inside.starts_with('\n') {
+            format!("\n    {new}")
         } else {
-            format!("{}{item} {}", &src[..at], &src[at..])
-        });
-    };
-    let (open, close) = (&src[start..=start], &src[end - 1..end]);
-    let item = if open == "{" {
-        format!("\"{local}\": \"{req}\"")
-    } else {
-        format!("\"{req}\"")
-    };
-    let body = src[start + 1..end - 1].trim().trim_end_matches(',');
-    let body = if body.is_empty() {
-        item
-    } else {
-        format!("{body}, {item}")
-    };
-    Ok(format!(
-        "{}{open}{body}{close}{}",
-        &src[..start],
-        &src[end..]
-    ))
+            format!("{new} ")
+        };
+        return Ok(replace(at..at, &text));
+    }
+    if updated.is_empty() {
+        return Err(Failure::Msg(
+            "requirement is not in the package's dependency fields".into(),
+        ));
+    }
+    updated.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    let mut out = src.to_owned();
+    for (range, text) in updated {
+        out.replace_range(range, &text);
+    }
+    Ok(out)
 }
 
-/// `src` without the `dependencies` entry that requires `name`.
-fn without_dependency(src: &str, name: &str) -> Option<String> {
-    let (start, end) = deps_span(src)?;
-    let needle = format!("\"{name} ");
-    let items: Vec<&str> = src[start + 1..end - 1]
-        .split(',')
-        .map(str::trim)
-        .filter(|i| !i.is_empty())
-        .collect();
-    let kept: Vec<&str> = items
-        .iter()
-        .copied()
-        .filter(|i| !i.contains(&needle))
-        .collect();
-    (kept.len() < items.len()).then(|| {
-        format!(
-            "{}{}{}{}",
-            &src[..=start],
-            kept.join(", "),
-            &src[end - 1..end],
-            &src[end..]
-        )
-    })
+fn commit(root: &Path, original: &str, src: &str, locked: &str) -> Result<(), Failure> {
+    let prepared_lock = lock::stage_lock(root, locked)?;
+    let path = root.join("package.yag");
+    let restore = if original == src {
+        None
+    } else {
+        let stage = |text| {
+            crate::replace_file::stage(root, &path, text)
+                .map_err(|e| Failure::Msg(format!("cannot stage package.yag: {e}")))
+        };
+        let restore = stage(original)?;
+        crate::replace_file::install(stage(src)?, &path)
+            .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
+        Some(restore)
+    };
+    if let Err(e) = lock::install_lock(root, prepared_lock) {
+        if let Some(restore) = restore {
+            crate::replace_file::install(restore, &path).map_err(|err| {
+                Failure::Msg(format!("{}; cannot restore package.yag: {err}", e.message))
+            })?;
+        }
+        return Err(e.into());
+    }
+    Ok(())
 }
 
 fn local_name(name: &str) -> &str {
@@ -163,13 +316,15 @@ pub enum Caller {
 /// `yan add @org/name[@text | @=x.y.z]`: the newest version outside the cool-off window that
 /// satisfies `text`, written as the requirement's minimum.
 pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, Failure> {
-    let (name, text) = match spec[1..].find('@') {
+    let (name, text) = match spec.strip_prefix('@').and_then(|s| s.find('@')) {
         Some(i) => (&spec[..=i], &spec[i + 2..]),
         None => (spec, ""),
     };
     let (exact, text) = text.strip_prefix('=').map_or((false, text), |t| (true, t));
+    let _guard = lock::project_write_guard(root)?;
     let (src, m) = manifest(root)?;
-    let index = Registries::load(root)?.index(name)?;
+    let registries = Registries::load(root)?;
+    let index = registries.index(name)?;
     let Some(versions) = index.versions(name)? else {
         let near = index.nearest(name);
         return Err(fail(
@@ -193,7 +348,7 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
     };
     let want = if text.is_empty() {
         let mut newest: Option<String> = None;
-        for v in &versions {
+        for v in versions.iter().filter(|v| !registry::is_prerelease(v)) {
             if let Some(i) = index.info(name, v)?
                 && newest
                     .as_ref()
@@ -237,17 +392,6 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         if let Some(advisory) = &info.malicious {
             return Err(lock::malicious(&index, name, &info, advisory).into());
         }
-        // No search snapshot exists yet, so nothing is established (R947).
-        if caller == Caller::Agent
-            && !lock::is_locked(root, name)
-            && crate::vendor::approvals_of(root, name, &info.version).is_empty()
-        {
-            return Err(fail(
-                "E004",
-                yan_diag::message("E004", &[("name", name), ("version", &info.version)]),
-            )
-            .into());
-        }
         let req = format!("{name} {}", info.version);
         if m.requirements.iter().any(|r| {
             r.split_once(' ')
@@ -257,14 +401,22 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
                 "`{name}` is already required; use `yan update`"
             )));
         }
-        std::fs::write(
-            root.join("package.yag"),
-            with_dependency(&src, local_name(name), &req)?,
-        )
-        .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-        // A failed add leaves the manifest as it was; a ceiling refusal tries the next version.
-        let e = match lock::write(root) {
-            Ok(_) => {
+        let trial = edit(
+            &src,
+            Edit::Add {
+                local: local_name(name),
+                requirement: &req,
+            },
+        )?;
+        let top = manifest_data(&parse_manifest(&trial)?)?;
+        let gate = if caller == Caller::Agent {
+            lock::Gate::Agent(name, &info.version)
+        } else {
+            lock::Gate::None
+        };
+        let e = match lock::prepare(root, &top, &registries).and_then(|plan| plan.finish(gate)) {
+            Ok(locked) => {
+                commit(root, &src, &trial, &locked)?;
                 let note = match (too_new(&info, &bound), &newest_above) {
                     (Some(y), _) => format!(" (requires yan {y}, above {bound})"),
                     (None, Some((v, y))) if lock::parts(v) > lock::parts(&info.version) => {
@@ -276,8 +428,6 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
             }
             Err(e) => e,
         };
-        std::fs::write(root.join("package.yag"), &src)
-            .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
         if e.code != "E314" {
             return Err(e.into());
         }
@@ -288,35 +438,46 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
 
 /// `yan remove @org/name`: drop the requirement from `dependencies` and rewrite the lock.
 pub fn remove(root: &Path, name: &str) -> Result<String, Failure> {
+    let _guard = lock::project_write_guard(root)?;
     let (src, _) = manifest(root)?;
-    let out = without_dependency(&src, name)
-        .ok_or_else(|| Failure::Msg(format!("`{name}` is not in `dependencies`")))?;
-    std::fs::write(root.join("package.yag"), out)
-        .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-    lock::write(root)?;
+    let out = edit(&src, Edit::Remove { name })?;
+    let top = manifest_data(&parse_manifest(&out)?)?;
+    let locked = lock::prepare(root, &top, &Registries::load(root)?)?.finish(lock::Gate::None)?;
+    commit(root, &src, &out, &locked)?;
     Ok(format!("removed {name}"))
 }
 
 /// `yan update [@org/name]`: move each registry requirement to the newest version outside the
 /// cool-off window in its major, unless the publisher changed (E005).
 pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, Failure> {
-    let (mut src, m) = manifest(root)?;
+    let _guard = lock::project_write_guard(root)?;
+    let (original, m) = manifest(root)?;
+    let mut src = original.clone();
+    let mut prepared = None;
     let registries = Registries::load(root)?;
     let mut moved = Vec::new();
     let mut seen = false;
+    let mut processed = std::collections::HashSet::new();
     for r in &m.requirements {
+        if !processed.insert(r) {
+            continue;
+        }
         let Some((name, current)) = r.split_once(' ') else {
             continue;
         };
         if only.is_some_and(|o| o != name) {
             continue;
         }
-        let Ok(index) = registries.index(name) else {
-            continue;
+        let index = match registries.index(name) {
+            Ok(index) => index,
+            Err(e) if e.code == "E021" => continue,
+            Err(e) => return Err(e.into()),
         };
         seen = true;
-        let locked = lock::locked_version(root, name, current)
-            .and_then(|v| index.info(name, &v).ok().flatten());
+        let locked = lock::locked_registry_version(root, name, current)?
+            .map(|v| index.info(name, &v))
+            .transpose()?
+            .flatten();
         let affected = locked.as_ref().map_or(&[][..], |l| &l.affects[..]);
         let newer: Vec<_> = registry::candidates(&index, name, current, false, affected, now)?
             .into_iter()
@@ -336,27 +497,16 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
             ));
         }
         for info in newer {
-            if lock::locked_publisher(root, name, current).is_some_and(|p| p != info.publisher) {
-                return Err(fail(
-                    "E005",
-                    yan_diag::message("E005", &[("name", name), ("version", &info.version)]),
-                )
-                .into());
-            }
             let new = format!("{name} {}", info.version);
-            let trial = base.replace(&format!("\"{r}\""), &format!("\"{new}\""));
-            std::fs::write(root.join("package.yag"), &trial)
-                .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-            match lock::resolves(root) {
-                Ok(()) => {}
+            let trial = edit(&base, Edit::Update { old: r, new: &new })?;
+            let top = manifest_data(&parse_manifest(&trial)?)?;
+            match lock::prepare(root, &top, &registries) {
+                Ok(locked) => prepared = Some(locked),
                 Err(e) if e.code == "E314" => {
                     held.push(format!("held back: {name} {}: {}", info.version, e.message));
                     continue;
                 }
-                Err(e) => {
-                    let _ = std::fs::write(root.join("package.yag"), &base);
-                    return Err(e.into());
-                }
+                Err(e) => return Err(e.into()),
             }
             src = trial;
             moved.push(format!("{name} {current} -> {}", info.version));
@@ -381,10 +531,6 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
             }
             break;
         }
-        if src == base {
-            std::fs::write(root.join("package.yag"), &base)
-                .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-        }
         moved.extend(held);
     }
     if let Some(o) = only
@@ -392,11 +538,11 @@ pub fn update(root: &Path, only: Option<&str>, now: i64) -> Result<Vec<String>, 
     {
         return Err(Failure::Msg(format!("`{o}` is not a registry requirement")));
     }
-    if !moved.is_empty() {
-        std::fs::write(root.join("package.yag"), src)
-            .map_err(|e| Failure::Msg(format!("cannot write package.yag: {e}")))?;
-    }
-    lock::write(root)?;
+    let locked = match prepared {
+        Some(locked) => locked,
+        None => lock::prepare(root, &m, &registries)?,
+    };
+    commit(root, &original, &src, &locked.finish(lock::Gate::Update)?)?;
     Ok(moved)
 }
 
@@ -409,28 +555,285 @@ mod tests {
         let dict =
             "package: Package = Package(name=\"@a/x\", dependencies={\"b\": \"@a/b 1.0.0\"})";
         assert!(
-            with_dependency(dict, "c", "@a/c 2.0.0")
-                .unwrap()
-                .contains("{\"b\": \"@a/b 1.0.0\", \"c\": \"@a/c 2.0.0\"}")
+            edit(
+                dict,
+                Edit::Add {
+                    local: "c",
+                    requirement: "@a/c 2.0.0"
+                }
+            )
+            .unwrap()
+            .contains("{\"b\": \"@a/b 1.0.0\", \"c\": \"@a/c 2.0.0\"}")
         );
         let list = "package: Package = Package(dependencies=[\"@a/b 1.0.0\",])";
         assert!(
-            with_dependency(list, "c", "@a/c 2.0.0")
-                .unwrap()
-                .contains("[\"@a/b 1.0.0\", \"@a/c 2.0.0\"]")
+            edit(
+                list,
+                Edit::Add {
+                    local: "c",
+                    requirement: "@a/c 2.0.0"
+                }
+            )
+            .unwrap()
+            .contains("[\"@a/b 1.0.0\", \"@a/c 2.0.0\"]")
         );
         let none = "package: Package = Package(\n    name=\"@a/x\",\n)";
         assert!(
-            with_dependency(none, "c", "@a/c 2.0.0")
+            edit(
+                none,
+                Edit::Add {
+                    local: "c",
+                    requirement: "@a/c 2.0.0"
+                }
+            )
+            .unwrap()
+            .contains("Package(\n    dependencies={\"c\": \"@a/c 2.0.0\"},\n    name")
+        );
+    }
+
+    #[test]
+    fn add_appends_after_the_complete_parenthesized_entry() {
+        let dir = world("append-parenthesized");
+        std::fs::write(
+            dir.join("package.yag"),
+            r#"package: Package = Package(dependencies=[(("@a/b 1.0.0"))])"#,
+        )
+        .unwrap();
+        put_info(
+            &dir.join("index/@a/c/@v"),
+            "1.0.0",
+            info("1.0.0", "2020-01-01T00:00:00Z", "pub", ""),
+        );
+        add(&dir, "@a/c@=1.0.0", registry::now(), Caller::Human).unwrap();
+        assert_eq!(
+            manifest(&dir).unwrap().1.requirements,
+            ["@a/b 1.0.0", "@a/c 1.0.0"]
+        );
+        assert!(lock::is_locked(&dir, "@a/b"));
+        assert!(lock::is_locked(&dir, "@a/c"));
+    }
+
+    #[test]
+    fn remove_preserves_comments_on_retained_dependencies() {
+        let src = r#"package: Package = Package(dependencies={
+    "b": "@a/b 1.0.0",
+    # Needed by the command.
+    "c": ("@a/c 1.0.0"), # Keep this too.
+})"#;
+        let out = edit(src, Edit::Remove { name: "@a/b" }).unwrap();
+        assert!(out.contains(
+            r#"# Needed by the command.
+    "c": ("@a/c 1.0.0"), # Keep this too."#
+        ));
+        assert_eq!(
+            manifest_data(&parse_manifest(&out).unwrap())
                 .unwrap()
-                .contains("Package(\n    dependencies={\"c\": \"@a/c 2.0.0\"},\n    name")
+                .requirements,
+            ["@a/c 1.0.0"]
+        );
+    }
+
+    #[test]
+    fn remove_clears_a_complete_parenthesized_entry() {
+        let dir = world("remove-parenthesized");
+        std::fs::write(
+            dir.join("package.yag"),
+            r#"package: Package = Package(dependencies=[(("@a/b 1.0.0")),])"#,
+        )
+        .unwrap();
+        lock::write(&dir).unwrap();
+        remove(&dir, "@a/b").unwrap();
+        assert!(manifest(&dir).unwrap().0.contains("dependencies=[]"));
+        assert!(!lock::is_locked(&dir, "@a/b"));
+    }
+
+    #[test]
+    fn dependency_writers_refuse_to_prepare_while_another_writer_holds_the_guard() {
+        let dir = world("contended-writers");
+        let original = manifest(&dir).unwrap().0;
+        let guard = lock::project_write_guard(&dir).unwrap();
+        let now = registry::now();
+        for result in [
+            add(&dir, "@a/b@=1.0.0", now, Caller::Human).map(drop),
+            remove(&dir, "@a/b").map(drop),
+            update(&dir, None, now).map(drop),
+            lock::write(&dir).map(drop).map_err(Failure::from),
+        ] {
+            assert!(matches!(result, Err(Failure::Diag(d)) if d.code == "E020"
+                && d.message.contains("another dependency command")));
+        }
+        assert_eq!(manifest(&dir).unwrap().0, original);
+        assert!(!dir.join("yan.lock").exists());
+        drop(guard);
+        add(&dir, "@a/b@=1.0.0", now, Caller::Human).unwrap();
+        assert_eq!(manifest(&dir).unwrap().1.requirements, ["@a/b 1.0.0"]);
+        assert!(lock::is_locked(&dir, "@a/b"));
+    }
+
+    #[test]
+    fn update_only_reads_locked_advisories_for_registry_records() {
+        let dir = world("local-advisory");
+        std::fs::create_dir(dir.join("fix")).unwrap();
+        std::fs::write(
+            dir.join("fix/package.yag"),
+            r#"package: Package = Package(name="@a/b", version="1.2.0")"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("package.yag"),
+            r#"package: Package = Package(dependencies=["@a/b 1.0.0"], overrides={"@a/b 1": "fix"})"#,
+        )
+        .unwrap();
+        lock::write(&dir).unwrap();
+        let index = dir.join("index/@a/b/@v");
+        std::fs::write(index.join("list"), "1.0.0\n").unwrap();
+        std::fs::write(index.join("1.2.0.info"), "malformed").unwrap();
+        let now = registry::now();
+        assert!(update(&dir, Some("@a/b"), now).unwrap().is_empty());
+        let path = dir.join("yan.lock");
+        let local = std::fs::read_to_string(&path).unwrap();
+        assert!(local.contains(r#"path = "fix""#));
+        std::fs::write(
+            &path,
+            r#"format = 1
+[[package]]
+name = "@a/b"
+version = "1.2.0"
+source = "index"
+digest = "sha256:abc"
+"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(update(&dir, Some("@a/b"), now), Err(Failure::Diag(d)) if d.code == "E017")
         );
     }
 
     #[test]
     fn dev_dependencies_are_not_dependencies() {
-        let src = "Package(dev_dependencies=[\"@a/b 1.0\"])";
-        assert!(deps_span(src).is_none());
+        let src = "package: Package = Package(dev_dependencies=[\"@a/b 1.0\"])";
+        assert!(edit(src, Edit::Remove { name: "@a/b" }).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_registry_versions_without_changing_permissions() {
+        let dir = world("invalid-registry-version");
+        let manifest = dir.join("package.yag");
+        let original = r#"package: Package = Package(name="@a/app", capabilities=["io"], allow_ffi=["@a/app"])"#;
+        std::fs::write(&manifest, original).unwrap();
+        let versions = dir.join("index/@a/b/@v/list");
+        std::fs::write(&versions, "1.0.0\n1.2.0 invalid\n").unwrap();
+        for result in [
+            add(&dir, "@a/b", registry::now(), Caller::Human).map(drop),
+            add(&dir, "@a/b@=1.2.0 invalid", registry::now(), Caller::Human).map(drop),
+        ] {
+            assert!(matches!(result, Err(Failure::Diag(d)) if d.code == "E017"));
+        }
+        assert_eq!(std::fs::read_to_string(manifest).unwrap(), original);
+        assert!(!dir.join("yan.lock").exists());
+    }
+
+    #[test]
+    fn edits_preserve_consent_and_reject_duplicate_manifest_fields() {
+        let dir = world("policy-fields");
+        let manifest = dir.join("package.yag");
+        let policy = r#"allow_ffi=["@a/app"], capabilities=["io"], trust=["@a/b 1.0.0"], approvers=["owner"]"#;
+        let original = format!("package: Package = Package({policy})");
+        std::fs::write(&manifest, &original).unwrap();
+        add(&dir, "@a/b@=1.0.0", registry::now(), Caller::Human).unwrap();
+        assert!(std::fs::read_to_string(&manifest).unwrap().contains(policy));
+        assert_eq!(
+            update(&dir, None, registry::now()).unwrap(),
+            ["@a/b 1.0.0 -> 1.2.0"]
+        );
+        let updated = std::fs::read_to_string(&manifest).unwrap();
+        assert!(updated.contains(policy));
+        let bad = updated.replacen("Package(", "Package(allow_ffi=[], ", 1);
+        std::fs::write(&manifest, &bad).unwrap();
+        assert!(
+            matches!(update(&dir, None, registry::now()), Err(Failure::Diag(d)) if d.code == "E018")
+        );
+        assert_eq!(std::fs::read_to_string(manifest).unwrap(), bad);
+    }
+
+    #[test]
+    fn rejects_transitive_publisher_change_before_writing() {
+        let dir = world("transitive-publisher");
+        let root = dir.join("package.yag");
+        let lockfile = dir.join("yan.lock");
+        let now = registry::now();
+        add(&dir, "@a/c", now, Caller::Human).unwrap();
+        let before = (
+            std::fs::read(&root).unwrap(),
+            std::fs::read(&lockfile).unwrap(),
+        );
+        let c = dir.join("index/@a/c/@v");
+        put_info(
+            &c,
+            "1.1.0",
+            info("1.1.0", "2020-01-01T00:00:00Z", "pub", "\"@a/b 1.3\""),
+        );
+        std::fs::write(c.join("list"), "1.0.0\n1.1.0\n").unwrap();
+        let b = dir.join("index/@a/b/@v");
+        put_info(
+            &b,
+            "1.3.0",
+            info("1.3.0", "2020-01-01T00:00:00Z", "replacement", ""),
+        );
+        assert!(
+            matches!(update(&dir, Some("@a/c"), now), Err(Failure::Diag(d)) if d.code == "E005" && d.message.contains("@a/b"))
+        );
+        assert_eq!(
+            (
+                std::fs::read(&root).unwrap(),
+                std::fs::read(&lockfile).unwrap()
+            ),
+            before
+        );
+    }
+
+    #[test]
+    fn stale_approvals_do_not_clear_an_agent_gate_or_survive_resolution() {
+        let dir = world("stale-approval");
+        let now = registry::now();
+        let p = dir.join("index/@a/b/@v");
+        let metadata = p.join("1.2.0.info");
+        let original = std::fs::read_to_string(&metadata).unwrap();
+        crate::vendor::approve(&dir, "@a/b@1.2.0").unwrap();
+        let replacement =
+            crate::store::tests::zip_of(&[("package.yag", b""), ("README", b"updated")]);
+        std::fs::write(p.join("1.2.0.zip"), &replacement).unwrap();
+        let digest = crate::store::sha256(&replacement);
+        let changes = [
+            original.replace(&crate::store::sha256(&archive()), &digest),
+            original.replace("\"pub\"", "\"new\""),
+            original.replacen('{', "{\"capability_digest\":\"sha256:new\",", 1),
+        ];
+        for (i, changed) in changes.iter().enumerate() {
+            if i == 1 {
+                std::fs::write(p.join("1.2.0.zip"), archive()).unwrap();
+            }
+            std::fs::write(&metadata, changed).unwrap();
+            assert!(
+                matches!(add(&dir, "@a/b", now, Caller::Agent), Err(Failure::Diag(d)) if d.code == "E004")
+            );
+            assert!(!dir.join("yan.lock").exists());
+        }
+        let lockfile = dir.join("yan.lock");
+        std::fs::write(&metadata, original).unwrap();
+        add(&dir, "@a/b", now, Caller::Agent).unwrap();
+        assert!(
+            std::fs::read_to_string(&lockfile)
+                .unwrap()
+                .contains("approvals =")
+        );
+        std::fs::write(&metadata, &changes[2]).unwrap();
+        lock::write(&dir).unwrap();
+        assert!(
+            !std::fs::read_to_string(lockfile)
+                .unwrap()
+                .contains("approvals =")
+        );
     }
 
     /// The one archive every fixture version carries: the lock check recomputes each foreign set
@@ -549,10 +952,10 @@ mod tests {
         assert!(lock.contains(&format!(
             "digest = \"sha256:{d}\"\ncapability_digest = \"sha256:cap\"\npublisher = \"pub\"\n"
         )));
-        let approved = lock.replace(
-            "publisher = \"pub\"\n",
-            "publisher = \"pub\"\napprovals = [\"sha256:ap\"]\nrebuilds = [\"sha256:rb\"]\n",
-        );
+        crate::vendor::approve(&dir, "@a/b@1.2.0").unwrap();
+        let lock = std::fs::read_to_string(dir.join("yan.lock")).unwrap();
+        assert!(lock.contains("approvals = ["));
+        let approved = lock.replacen("kinds = ", "rebuilds = [\"sha256:rb\"]\nkinds = ", 1);
         std::fs::write(dir.join("yan.lock"), &approved).unwrap();
         assert!(!crate::lock::write(&dir).ok().unwrap());
         assert_eq!(
@@ -867,6 +1270,23 @@ mod tests {
         );
     }
 
+    /// A lock that is there but not UTF-8 does not parse (E020) for the lock check and for
+    /// `yan vendor`, rather than being taken for missing, with or without `--locked`.
+    #[test]
+    fn a_lock_that_is_not_utf8_is_e020_not_missing() {
+        let dir = world("lock-utf8");
+        std::fs::write(dir.join("yan.lock"), [0xff, 0xfe]).unwrap();
+        for locked in [false, true] {
+            let e = lock::check(&dir, &[], locked, false).unwrap_err();
+            assert_eq!(e.code, "E020");
+            assert!(e.message.contains("does not parse"), "{}", e.message);
+        }
+        match crate::vendor::vendor(&dir) {
+            Err(Failure::Diag(d)) => assert!(d.message.contains("does not parse"), "{}", d.message),
+            _ => panic!("vendor read a lock that is not UTF-8"),
+        }
+    }
+
     #[test]
     fn offline_locked_needs_each_archive_in_the_store_or_vendor() {
         let dir = world("offline");
@@ -1092,7 +1512,7 @@ mod tests {
             .stdout;
         let digest = crate::store::sha256(&bytes);
         let at = repo.display().to_string();
-        let got = lock::fetch_git(&dir.join(".yan/store"), "k", &at, &commit, &digest).unwrap();
+        let got = lock::fetch_git(&dir, "k", &at, &commit, &digest).unwrap();
         assert!(got.join("package.yag").is_file());
         let wrong = "0".repeat(64);
         let err = lock::fetch_git(&dir.join("other"), "k", &at, &commit, &wrong).unwrap_err();

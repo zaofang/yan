@@ -169,7 +169,7 @@ impl<'m> Fn<'_, 'm> {
                 let last = self.scalar_op(ScalarOp::SubChecked, I64, vec![n, Operand::Int(1)]);
                 self.within(ok, i.clone(), Operand::Int(0), last, join);
                 self.some_if(Operand::Local(ok), &dst, &d.shape, |me| {
-                    let p = me.rt(RtFn::ListAt, Ty::Ptr, vec![list.clone(), i.clone()]);
+                    let p = me.list_at(list.clone(), i.clone(), &e);
                     let x = me.read(&At::Mem(p, 0), &e);
                     me.clone_value(x, &e)
                 })

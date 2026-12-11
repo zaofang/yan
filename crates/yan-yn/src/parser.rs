@@ -11,9 +11,24 @@ use crate::lexer::{LexPart, LexStr, StrKind, Tok, Token};
 
 type P<T> = Result<T, ()>;
 
+// A single counter for recursive syntax, including new parsers inside strings.
+pub(crate) const MAX_NESTING: usize = 32;
+
 const ASSIGN_OPS: [&str; 13] = [
     "=", "+=", "-=", "*=", "/=", "//=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>=",
 ];
+
+/// Whether a block body may be in clause form (15.3).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clauses {
+    No,
+    Allowed,
+    /// A function without parameters: clause form is E100, and a lambda line is the body's value
+    /// when the function returns a function.
+    NoParams {
+        returns_fn: bool,
+    },
+}
 
 pub struct Parser<'a> {
     toks: &'a [Token],
@@ -24,6 +39,7 @@ pub struct Parser<'a> {
     /// Layout depth before each token, for recovery.
     depth: Vec<u32>,
     subject_depth: u32,
+    nesting: usize,
     /// In an index: SIGN is a binary operator and SPLPAREN a call.
     sign_binary: bool,
     fn_kind: Option<FnKind>,
@@ -79,12 +95,28 @@ impl<'a> Parser<'a> {
             diags: Vec::new(),
             depth,
             subject_depth: 0,
+            nesting: 0,
             sign_binary: false,
             fn_kind: None,
             reported: HashSet::new(),
             let_value: false,
             nodes: Vec::new(),
         }
+    }
+
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> P<T>) -> P<T> {
+        if self.nesting >= MAX_NESTING {
+            self.report(
+                "E100",
+                self.span(),
+                &format!("Yan syntax nesting exceeds the limit of {MAX_NESTING}"),
+            );
+            return Err(());
+        }
+        self.nesting += 1;
+        let result = f(self);
+        self.nesting -= 1;
+        result
     }
 
     fn node<T>(&mut self, kind: Kind, f: impl FnOnce(&mut Self) -> P<T>) -> P<T> {
@@ -505,7 +537,20 @@ impl<'a> Parser<'a> {
         let sig = self.sig()?;
         self.expect_p("=")?;
         let outer = self.fn_kind.replace(kind);
-        let body = self.body(true);
+        let params = sig.params.iter().any(|p| matches!(p, Param::Value { .. }));
+        let body = self.body(if params {
+            Clauses::Allowed
+        } else {
+            Clauses::NoParams {
+                returns_fn: matches!(
+                    &sig.ret,
+                    Some(Type {
+                        kind: TypeKind::Fn { .. },
+                        ..
+                    })
+                ),
+            }
+        });
         self.fn_kind = outer;
         Ok(FnDef {
             unsafe_,
@@ -967,7 +1012,7 @@ impl<'a> Parser<'a> {
                 let unsafe_ = self.unsafe_method();
                 let sig = self.sig()?;
                 let default = if self.eat_p("=") {
-                    Some(self.body(false)?)
+                    Some(self.body(Clauses::No)?)
                 } else {
                     self.newline()?;
                     None
@@ -1196,11 +1241,11 @@ impl<'a> Parser<'a> {
 
     // ---- bodies and statements
 
-    fn body(&mut self, allow_clauses: bool) -> P<Body> {
-        self.node(Kind::Body, |p| p.body_(allow_clauses))
+    fn body(&mut self, clauses: Clauses) -> P<Body> {
+        self.node(Kind::Body, |p| p.body_(clauses))
     }
 
-    fn body_(&mut self, allow_clauses: bool) -> P<Body> {
+    fn body_(&mut self, clauses: Clauses) -> P<Body> {
         if !self.at_block() {
             let e = self.expr()?;
             self.end_stmt()?;
@@ -1208,7 +1253,7 @@ impl<'a> Parser<'a> {
         }
         self.open_block()?;
         let contracts = self.contracts(&["pre", "post", "ex", "decreases", "cost"])?;
-        let clause = allow_clauses
+        let clause = clauses != Clauses::No
             && self.line_has_arrow()
             && matches!(
                 self.peek(),
@@ -1227,10 +1272,38 @@ impl<'a> Parser<'a> {
                 arms.push(self.arm()?);
             }
             self.close_block()?;
+            if let Clauses::NoParams { returns_fn } = clauses {
+                self.clauses_without_params(&arms, returns_fn);
+            }
             return Ok(Body::Clauses { contracts, arms });
         }
         let stmts = self.stmts()?;
         Ok(Body::Block { contracts, stmts })
+    }
+
+    /// A function with no parameters has no clause form (15.3), so a body line with a top-level
+    /// `->` is E100; in a function that returns a function, a one-line lambda there is the body's
+    /// value, and the fix parenthesizes it.
+    fn clauses_without_params(&mut self, arms: &[Arm], returns_fn: bool) {
+        let span = arms[0].span;
+        let line = self.slice(span);
+        let mut d = Diagnostic::error(
+            "E100",
+            self.file,
+            span,
+            &line,
+            yan_diag::message("E100.clause_no_params", &[]),
+        );
+        if returns_fn && arms.len() == 1 && span.line == span.end_line {
+            d = d.with_fix(
+                yan_diag::Applicability::Auto,
+                yan_diag::message("E100.fix_parenthesize_lambda", &[]),
+                span,
+                &line,
+                &format!("({line})"),
+            );
+        }
+        self.diags.push(d);
     }
 
     fn contracts(&mut self, words: &[&str]) -> P<Vec<Contract>> {
@@ -1338,8 +1411,10 @@ impl<'a> Parser<'a> {
     }
 
     fn block(&mut self) -> P<Vec<Stmt>> {
-        self.open_block()?;
-        self.stmts()
+        self.nested(|p| {
+            p.open_block()?;
+            p.stmts()
+        })
     }
 
     fn arm(&mut self) -> P<Arm> {
@@ -1811,7 +1886,7 @@ impl<'a> Parser<'a> {
     }
 
     pub fn expr(&mut self) -> P<Expr> {
-        self.node(Kind::Expr, Self::expr_)
+        self.nested(|p| p.node(Kind::Expr, Self::expr_))
     }
 
     fn expr_(&mut self) -> P<Expr> {
@@ -1920,10 +1995,10 @@ impl<'a> Parser<'a> {
                 if self.at_line_end() || self.is_p(")") || self.is_p(",") || self.is_kw("else") {
                     None
                 } else {
-                    Some(self.cond()?)
+                    Some(self.nested(Self::cond)?)
                 },
             ),
-            Tok::Kw("fail") => StmtKind::Fail(self.cond()?),
+            Tok::Kw("fail") => StmtKind::Fail(self.nested(Self::cond)?),
             Tok::Kw("break") => StmtKind::Break(self.label()),
             Tok::Kw("continue") => StmtKind::Continue(self.label()),
             _ => StmtKind::Unreachable,
@@ -1952,7 +2027,7 @@ impl<'a> Parser<'a> {
         let otherwise = if self.at_diverge() {
             self.branch()?
         } else {
-            self.cond()?
+            self.nested(Self::cond)?
         };
         if matches!(then.kind, ExprKind::Diverge(_))
             && matches!(otherwise.kind, ExprKind::Diverge(_))
@@ -2010,7 +2085,7 @@ impl<'a> Parser<'a> {
     fn neg(&mut self) -> P<Expr> {
         if self.is_kw("not") {
             let start = self.bump().span;
-            let e = self.neg()?;
+            let e = self.nested(Self::neg)?;
             return Ok(self.mk(start, ExprKind::Unary(UnOp::Not, Box::new(e))));
         }
         self.comp()
@@ -2161,7 +2236,7 @@ impl<'a> Parser<'a> {
             _ => return self.power(),
         };
         let start = self.bump().span;
-        let e = self.unary()?;
+        let e = self.nested(Self::unary)?;
         let bad = op == UnOp::Neg && binop(&e) == Some(BinOp::Pow);
         let e = self.mk(start, ExprKind::Unary(op, Box::new(e)));
         if bad {
@@ -2174,7 +2249,7 @@ impl<'a> Parser<'a> {
         let start = self.span();
         let base = self.cast()?;
         if self.eat_p("**") {
-            let exp = self.unary()?;
+            let exp = self.nested(Self::unary)?;
             return Ok(self.mk(
                 start,
                 ExprKind::Binary(BinOp::Pow, Box::new(base), Box::new(exp)),
@@ -2402,6 +2477,7 @@ impl<'a> Parser<'a> {
                 LexPart::Text(t) => StrPart::Text(t.clone()),
                 LexPart::Interp { toks, spec } => {
                     let mut sub = Parser::new(toks, self.file, self.src);
+                    sub.nesting = self.nesting;
                     sub.reported = std::mem::take(&mut self.reported);
                     let r = sub.expr().and_then(|e| match sub.peek() {
                         Tok::Eof => Ok(e),
@@ -2721,7 +2797,7 @@ impl<'a> Parser<'a> {
     // ---- patterns
 
     pub fn pattern(&mut self) -> P<Pattern> {
-        self.node(Kind::Pattern, Self::pattern_)
+        self.nested(|p| p.node(Kind::Pattern, Self::pattern_))
     }
 
     fn pattern_(&mut self) -> P<Pattern> {
@@ -2921,7 +2997,7 @@ impl<'a> Parser<'a> {
     }
 
     pub fn ty(&mut self) -> P<Type> {
-        self.node(Kind::Type, Self::ty_)
+        self.nested(|p| p.node(Kind::Type, Self::ty_))
     }
 
     fn ty_(&mut self) -> P<Type> {
@@ -2938,7 +3014,7 @@ impl<'a> Parser<'a> {
         let params = self.types_until(")")?;
         self.expect_p("->")?;
         let (ret, fail, uses) = if self.at_fn_type() {
-            (self.fn_type()?, None, None)
+            (self.nested(Self::fn_type)?, None, None)
         } else {
             let ret = self.vtype()?;
             let fail = if self.eat_kw("fail") {
@@ -3165,5 +3241,37 @@ impl<'a> Parser<'a> {
             self.expect_p("]")?;
         }
         Ok(TypeKind::Path { path, args })
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn expression_type_pattern_and_interpolation_use_the_same_limit() {
+        let parens = |atom: &str| {
+            format!(
+                "{}{atom}{}",
+                "(".repeat(MAX_NESTING + 2),
+                ")".repeat(MAX_NESTING + 2)
+            )
+        };
+        let expr = parens("1");
+        for src in [
+            format!("f() -> Int = {expr}"),
+            format!("f() -> Int = {}1", "copy ".repeat(MAX_NESTING + 2)),
+            format!("f(x: {}) -> Int = 1", parens("Int")),
+            format!("f(x: Int) -> Bool = x is {}", parens("_")),
+            format!("f() -> Str = \"\\({expr})\""),
+        ] {
+            let (_, diagnostics) = crate::parse("test.yn", &format!("{src}\n"));
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.code == "E100" && d.message.contains("nesting")),
+                "{src}: {diagnostics:?}"
+            );
+        }
     }
 }

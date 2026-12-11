@@ -22,7 +22,9 @@ use yan_diag::Span;
 use crate::Value;
 use crate::compile::{Code, Reg};
 
-pub use query::{Answer, FrameView, Hit, Loc, Motion, Pos, Query, Session, diverge};
+pub use query::{
+    Answer, FrameView, Hit, Loc, Motion, Pos, Query, Session, diverge, diverge_with_heap,
+};
 
 /// One op the run executed.
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +74,7 @@ pub(crate) struct Def {
 #[derive(Clone, Debug)]
 pub(crate) enum Dep {
     Def(u32),
-    Const(Value),
+    Const(Rc<Value>),
 }
 
 /// A capability operation, as the trace names it (7.6).
@@ -201,8 +203,8 @@ impl Db {
         self.codes[c as usize]
             .names
             .iter()
-            .find(|(_, x)| *x == r)
-            .map(|(n, _)| n.as_str())
+            .find(|b| b.reg == r)
+            .map(|b| b.name.as_str())
             .filter(|n| !is_temp(n))
     }
 }
@@ -252,6 +254,31 @@ pub fn record(
     args: Vec<String>,
     run: Run,
 ) -> Result<Db, String> {
+    record_with_limits(m, f, test, args, run, None)
+}
+
+/// Record with the host's execution limits as well as the debugger's op limit.
+pub fn record_with_limits(
+    m: &yan_core::ast::Module,
+    f: &str,
+    test: bool,
+    args: Vec<String>,
+    run: Run,
+    limits: Option<crate::Limits>,
+) -> Result<Db, String> {
+    record_with_usage(m, f, test, args, run, limits, &mut 0)
+}
+
+/// Like [`record_with_limits`], also reports VM steps on a failed recording.
+pub fn record_with_usage(
+    m: &yan_core::ast::Module,
+    f: &str,
+    test: bool,
+    args: Vec<String>,
+    run: Run,
+    limits: Option<crate::Limits>,
+    spent: &mut u64,
+) -> Result<Db, String> {
     let replay = match run.trace {
         Some(t) => Some(crate::replay::from_file(t)?),
         None => None,
@@ -259,8 +286,12 @@ pub fn record(
     let mut out = Vec::new();
     let mut trace = Vec::new();
     let _mode = crate::cov::debug();
-    sink::begin(Db::default(), run.max_ops);
-    let limits = test.then(crate::Limits::default);
+    let limits = limits.or_else(|| test.then(crate::Limits::default));
+    sink::begin(
+        Db::default(),
+        run.max_ops,
+        limits.map_or(usize::MAX, |l| l.heap),
+    );
     let mut code = None;
     let r = crate::entry(
         m,
@@ -268,7 +299,7 @@ pub fn record(
         &mut out,
         limits,
         args,
-        &mut 0,
+        spent,
         crate::Mode::Debug(replay, &mut trace),
         &mut code,
     );
@@ -277,7 +308,10 @@ pub fn record(
         Ok(Err(v)) => End::Failed(crate::prelude::show(&v, false)),
         Err(crate::Stop::Panic(p)) => End::Panicked(format!("panic({}): {}", p.kind, p.message)),
         Err(crate::Stop::Limit("debug")) => End::Stopped(run.max_ops),
-        Err(crate::Stop::Limit(what)) => End::Unsupported(format!("the {what} budget ran out")),
+        Err(crate::Stop::Limit(what)) => {
+            let _ = sink::end(End::Unsupported(format!("the {what} budget ran out")));
+            return Err(format!("the {what} budget ran out"));
+        }
         Err(crate::Stop::Unsupported(w)) => End::Unsupported(w),
     };
     let mut db = sink::end(end).unwrap_or_default();

@@ -49,6 +49,7 @@ mod profile;
 mod reflect;
 mod refs;
 mod reify;
+mod rollback;
 mod s0caps;
 mod s0impls;
 mod s0mono;
@@ -78,9 +79,10 @@ use yan_hir as j;
 use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
 pub use config::{Config, config};
-pub use desugar::{DepKind, DepName, Manifest, manifest};
+pub use desugar::{DepKind, DepName, Manifest, manifest, package_call};
 pub use exports::export_symbols;
 pub use package::{DepScope, PULLED, PackageEnv, referenced};
+pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
 pub use stdsrc::{StdSrc, install_std_src};
@@ -327,7 +329,7 @@ pub(crate) struct Globals {
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
     pub records: HashMap<String, Vec<Field>>,
-    /// The records and sums that hold a view (4.5).
+    /// The records, sums and aliases that hold a view or a closure (4.5).
     pub views: views::Holders,
     /// Leading positional-only fields per record (R437).
     pub record_positional: HashMap<String, usize>,
@@ -357,6 +359,9 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The names of `instances` in the order they were made, so that a discarded lowering can
+    /// take back its own.
+    pub instance_order: RefCell<Vec<String>>,
     /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
     pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
@@ -456,6 +461,8 @@ pub(crate) struct Cx<'s> {
     pub untrusted: bool,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
+    pub(crate) unroll: yan_core::budget::Work,
+    pub(crate) unroll_depth: usize,
     pub diags: Vec<Diagnostic>,
     /// Spelling marks waiting for their node's path (RFC 0034 D1).
     pub marks: Vec<marks::Pending>,
@@ -975,6 +982,8 @@ pub fn elaborate_pkg(
         ffi: opts.ffi,
         library: opts.library,
         untrusted: opts.untrusted,
+        unroll: stage0::unroll_budget(),
+        unroll_depth: 0,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),
@@ -1350,9 +1359,14 @@ pub fn elaborate_pkg(
         path: vec![stem],
         items,
     };
-    let hashes = yan_core::hash::hash_module(&module);
+    let hashes = yan_core::hash::hash_module(&module).map_err(|e| Unsupported {
+        what: e.to_string(),
+        at: Some(e.0),
+        code: None,
+    })?;
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
+    let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();
         table.set_names(&key, h.names);
@@ -1370,9 +1384,7 @@ pub fn elaborate_pkg(
             || !cx.origins.is_empty()
             || !copied.is_empty()
         {
-            let mut origins = cx.origins.clone();
-            origins.extend(copied.iter().map(|s| (*s, yan_surface::Inserted::Copy)));
-            marks::place(&key, it, &cx.marks, &cx.lits, &origins, &mut table);
+            placer.place(&key, it, copied, &mut table);
         }
     }
     // A diagnostic about a copied item was reported by its own module's check, and a label at a
@@ -2617,6 +2629,15 @@ mod copy_closure_fail_selftest;
 
 #[cfg(test)]
 mod float_keys_selftest;
+
+#[cfg(test)]
+mod loan_join_selftest;
+#[cfg(test)]
+mod pass_through_selftest;
+#[cfg(test)]
+mod sink_escape_selftest;
+#[cfg(test)]
+mod view_copy_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

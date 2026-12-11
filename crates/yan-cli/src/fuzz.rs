@@ -103,16 +103,19 @@ fn line(choices: &[u64]) -> String {
 }
 
 /// The saved inputs of a test, replayed first: its examples, then its corpus by file name.
-fn seeds(root: &Path, test_hash: &str) -> Vec<Vec<u64>> {
-    let mut seeds = read_examples(&examples_file(root, test_hash));
-    let mut files: Vec<PathBuf> = std::fs::read_dir(corpus_dir(root, test_hash))
-        .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
-        .unwrap_or_default();
+fn seeds(root: &Path, test_hash: &str, remaining: &mut u64) -> Result<Vec<Vec<u64>>, String> {
+    let mut seeds = read_examples(root, &examples_file(root, test_hash), remaining)?;
+    let dir = corpus_dir(root, test_hash);
+    let mut files =
+        yan_rt::beneath::list_regular_dir(root, dir.strip_prefix(root).expect("corpus under root"))
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+    // Only published inputs: a staging file left by an interrupted save is not one.
+    files.retain(|f| f.len() == 16 && f.as_encoded_bytes().iter().all(u8::is_ascii_hexdigit));
     files.sort();
     for f in files {
-        seeds.extend(read_examples(&f));
+        seeds.extend(read_examples(root, &dir.join(f), remaining)?);
     }
-    seeds
+    Ok(seeds)
 }
 
 fn save_corpus(root: &Path, test_hash: &str, added: Vec<Vec<u64>>) -> Result<(), String> {
@@ -182,16 +185,17 @@ pub(crate) fn run(
     } else {
         DEFAULT_CASES
     };
+    let mut seed_bytes = crate::test::SEED_BYTES;
     let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>)> = targets
         .iter()
         .map(|t| {
-            (
-                Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash)),
+            Ok((
+                Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash, &mut seed_bytes)?),
                 None,
                 Vec::new(),
-            )
+            ))
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
     let over = || until.is_some_and(|t| Instant::now() >= t);
     loop {
         let mut turned = false;
@@ -226,9 +230,8 @@ pub(crate) fn run(
             }) => {
                 let v = verdict_of(result, None, None, &t.shown, &t.text, &t.id)?;
                 let why = match &v {
-                    Verdict::Pass => None,
+                    Verdict::Pass | Verdict::Budget => None,
                     Verdict::Fail(why) | Verdict::Incomplete(why) => Some(why.as_str()),
-                    Verdict::Budget => Some("ran out of its step budget"),
                 };
                 match why {
                     None => (v, None, None),
@@ -273,6 +276,20 @@ mod tests {
 
     use super::{DEFAULT_CASES, Opts, parse_duration};
     use crate::test::{Verdict, run_fuzz, run_sim};
+
+    /// A staging file that an interrupted save left in the corpus is not replayed.
+    #[cfg(unix)]
+    #[test]
+    fn seeds_skip_a_left_staging_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = super::corpus_dir(tmp.path(), "blake3:00ff");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("0123456789abcdef"), "1 2\n").unwrap();
+        std::fs::write(dir.join(".yan-0123456789abcdef.tmp"), "3 4\n").unwrap();
+        let mut remaining = 100;
+        let seeds = super::seeds(tmp.path(), "blake3:00ff", &mut remaining).unwrap();
+        assert_eq!(seeds, [vec![1, 2]]);
+    }
 
     /// Fails only when `a` lands in ten values and `b` in five out of the whole `int` range.
     const RARE: &str = "def test_rare(a: int, b: int, c: int):\n    \
@@ -335,6 +352,35 @@ mod tests {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn limited_fuzzing_does_not_publish_a_witness() {
+        let dir = package("limited", "def test_pass():\n    pass\n");
+        let (m, notes) =
+            yan_core::parse("test.yir", "module t\nfn check() -> Unit {\n ret ()\n}\n");
+        assert!(notes.is_empty(), "{notes:?}");
+        let target = super::Target {
+            id: "t.check".into(),
+            hash: "test".into(),
+            build: yan_rt::tracewire::build(),
+            fname: "check".into(),
+            m: std::rc::Rc::new(m.unwrap()),
+            shown: "test.yir".into(),
+            text: "".into(),
+            reach: vec![],
+        };
+        let example = super::examples_file(&dir, "test");
+        super::write_examples(&dir, &example, Some(&[1])).unwrap();
+        let limits = yan_interp::Limits {
+            steps: 0,
+            ..yan_interp::Limits::default()
+        };
+        let (records, stats) = super::run(&dir, vec![target], &opts("all"), limits, |_| 0).unwrap();
+        assert_eq!(records[0].verdict, Verdict::Budget);
+        assert!(stats[0].found.is_none());
+        assert!(!dir.join(".yan/found").exists());
+        assert_eq!(std::fs::read_to_string(example).unwrap(), "1\n");
     }
 
     #[test]

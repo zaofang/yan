@@ -72,6 +72,8 @@ pub mod pct;
 pub mod pool;
 #[allow(unsafe_code)]
 pub mod pq;
+#[allow(unsafe_code)]
+pub mod proc_io;
 pub mod rand;
 pub mod record_text;
 pub mod regex;
@@ -91,6 +93,8 @@ pub mod signal;
 pub mod slice;
 pub mod sort;
 #[allow(unsafe_code)]
+pub mod strindex;
+#[allow(unsafe_code)]
 pub mod strview;
 pub mod text;
 pub mod time;
@@ -102,3 +106,5 @@ pub mod wide;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;
+#[allow(unsafe_code)]
+pub mod words;

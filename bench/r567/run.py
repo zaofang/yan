@@ -26,9 +26,11 @@ import hard_py
 import hard_yn
 import model as models
 import tasks as taskset
+from python_worker import OutputOverflow, run_python
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCHEMA = 1
+CHECK_TIMEOUT = 120
 SPEC_REPAIRS, BODY_REPAIRS, MAX_TOKENS = 2, 3, 16000
 TOKENIZER = "provider"  # usage counts are the provider's own; see README for the caveat
 
@@ -70,7 +72,7 @@ def extract(text: str) -> str:
 
 
 def sh(
-    cmd: list[str], cwd: str, timeout: int = 120, env: dict | None = None
+    cmd: list[str], cwd: str, timeout: int = CHECK_TIMEOUT, env: dict | None = None
 ) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -107,36 +109,59 @@ def fence_python_grammar(path: str) -> str:
     return str(out)
 
 
+def py_tool(args: list[str], cwd: str, timeout: int = CHECK_TIMEOUT) -> subprocess.CompletedProcess:
+    try:
+        return run_python(sys.executable, args, cwd, timeout)
+    except OutputOverflow as e:
+        return subprocess.CompletedProcess(args, 1, "", str(e))
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, "", f"timeout after {timeout}s")
+
+
+def require_checkers() -> None:
+    with tempfile.TemporaryDirectory() as empty:
+        probe = run_python(sys.executable, ["-I", "-c", "import mypy.__main__, pytest"], empty, 30)
+    if probe.returncode:
+        raise RuntimeError(f"Python benchmark requires sandboxed mypy and pytest: {probe.stderr}")
+
+
 def py_check(src: str, spec_phase: bool) -> dict:
     with tempfile.TemporaryDirectory() as d:
         pathlib.Path(d, "test_task.py").write_text(src)
         flags = ["--disable-error-code", "empty-body"] if spec_phase else []
-        m = sh(
-            [sys.executable, "-m", "mypy", "--strict", "--no-incremental", *flags, "test_task.py"],
+        m = py_tool(
+            ["-m", "mypy", "--strict", "--no-incremental", *flags, "test_task.py"],
             d,
         )
-        report = [] if m.returncode == 0 else [m.stdout.strip()]
+        report = [] if m.returncode == 0 else [(m.stdout or m.stderr).strip()]
         if not spec_phase:
-            t = sh([sys.executable, "-m", "pytest", "-q", "-x", "test_task.py"], d)
+            t = py_tool(["-m", "pytest", "-q", "-x", "test_task.py"], d)
             if t.returncode:
-                report.append("\n".join(t.stdout.strip().splitlines()[-25:]))
+                report.append("\n".join((t.stdout or t.stderr).strip().splitlines()[-25:]))
         return {"ok": not report, "report": "\n\n".join(report)}
 
 
 def py_hidden(src: str, task: taskset.Task) -> dict:
     if task.py_tests:
-        return hard_py.run_hidden(
-            src, task.py_tests, task.forbid, task.category == "determinism", task.expect
-        )
+        try:
+            return hard_py.run_hidden(
+                src, task.py_tests, task.forbid, task.category == "determinism", task.expect
+            )
+        except OutputOverflow as e:
+            return {"passed": 0, "total": task.n_tests, "ok": False, "error": str(e)}
     with tempfile.TemporaryDirectory() as d:
         pathlib.Path(d, "test_hidden.py").write_text(src + taskset.python_tests(task))
-        p = sh([sys.executable, "-m", "pytest", "-q", "--tb=no", "-rf", "test_hidden.py"], d, 300)
+        p = py_tool(["-m", "pytest", "-q", "--tb=no", "-rf", "test_hidden.py"], d, 300)
     failed = set(re.findall(r"FAILED test_hidden\.py::test_hidden_(\d+)", p.stdout))
     total = len(task.cases)
     ran = re.search(r"(\d+) passed", p.stdout)
     passed = int(ran.group(1)) if ran else 0
     passed = min(passed, total - len(failed))
-    return {"passed": passed, "total": total, "ok": passed == total and not failed}
+    result = {"passed": passed, "total": total, "ok": passed == total and not failed}
+    if p.returncode and not ran and not failed:
+        result["ok"] = False
+        result["error"] = (p.stdout or p.stderr).strip()[:300] or f"pytest exited {p.returncode}"
+    return result
 
 
 def py_phase(chat, system, msgs, ask, spec_phase, repairs) -> list[dict]:
@@ -453,6 +478,9 @@ def main() -> None:
             f = pathlib.Path(a.out, tag, f"{t.id.replace('/', '_')}.{arm}.json")
             if not f.exists():
                 jobs.append((t, arm, f))
+
+    if any(arm == "py" for _, arm, _ in jobs):
+        require_checkers()
 
     def go(job):
         t, arm, f = job

@@ -6,7 +6,7 @@ Python has no ownership, capability or failure-type system, so the arm measures 
 - `forbid`: capabilities the task says the function may not use (fs, net, time, nondet). The
   hidden run installs `CONFTEST`, which raises inside the test call when the solution touches one.
   Calls outside the test call are not policed, so this is the Python analogue of a declared ceiling,
-  not a proof.
+  not a proof. Worker isolation applies independently throughout Python execution.
 - determinism tasks run the hidden cases once per entry of `WORKERS`: `os.cpu_count()` returns that
   number, PYTHONHASHSEED is set to it and the thread switch interval is shrunk to 1 microsecond.
 - ownership tasks keep the in-place and return-value semantics; Python cannot check that a consumed
@@ -15,7 +15,6 @@ Python has no ownership, capability or failure-type system, so the arm measures 
 usage: uv run python bench/r567/hard_py.py --validate
 """
 
-import os
 import pathlib
 import re
 import subprocess
@@ -24,6 +23,9 @@ import tempfile
 from dataclasses import dataclass
 
 import hard
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from python_worker import WORK, run_python  # noqa: E402
 
 WORKERS = (1, 2, 4, 8)
 
@@ -425,9 +427,13 @@ PY: dict[str, PyHard] = {
 def run_expect(src: str, driver: str, expect: tuple[str, ...]) -> dict:
     """Run-mode task: the program runs in the fixture tree and its stdout is compared with `expect`."""
     with tempfile.TemporaryDirectory() as d:
-        hard.make_fixture(d)
+        hard.make_fixture(d, root=WORK)
         pathlib.Path(d, "task.py").write_text(src + "\n\n" + driver)
-        return hard.run_expect([sys.executable, "task.py"], d, expect)
+        try:
+            p = run_python(sys.executable, ["task.py"], d, hard.FIXTURE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return {"passed": 0, "total": len(expect), "ok": False, "error": "timeout"}
+        return hard.fixture_result(p, expect)
 
 
 def run_hidden(
@@ -438,25 +444,27 @@ def run_hidden(
         return run_expect(src, tests, expect)
     total = tests.count("def test_hidden_")
     failed: set[str] = set()
-    text = ""
     for n in WORKERS if deterministic else (0,):
         with tempfile.TemporaryDirectory() as d:
             pathlib.Path(d, "conftest.py").write_text(CONFTEST)
             pathlib.Path(d, "test_hidden.py").write_text(src + "\n\n" + tests)
             env = {
-                **os.environ,
                 "R567_FORBID": ",".join(forbid),
                 "R567_CPUS": str(n),
                 "PYTHONHASHSEED": str(n),
             }
-            p = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", "--tb=line", "-rf", "-p", "no:cacheprovider", "test_hidden.py"],
-                cwd=d, env=env, capture_output=True, text=True, timeout=300,
+            p = run_python(
+                sys.executable, ["-m", "pytest", "-q", "--tb=line", "-rf", "-p", "no:cacheprovider", "test_hidden.py"],
+                d, 300, settings=env,
             )  # fmt: skip
-        text += p.stdout
         failed |= set(re.findall(r"FAILED test_hidden\.py::test_hidden_(\d+)", p.stdout))
         if p.returncode and not failed:  # collection error leaves the tests unrun
-            return {"passed": 0, "total": total, "ok": False, "error": p.stdout.strip()[:300]}
+            return {
+                "passed": 0,
+                "total": total,
+                "ok": False,
+                "error": (p.stdout or p.stderr).strip()[:300],
+            }
     return {"passed": total - len(failed), "total": total, "ok": not failed}
 
 

@@ -33,8 +33,11 @@ mod profile;
 mod publish;
 mod pyimport;
 mod registry;
+mod replace_file;
 mod review;
 mod schema;
+mod schema_footer;
+mod scratch;
 mod semver;
 mod serve;
 mod sig;
@@ -229,6 +232,11 @@ enum Command {
         /// `prose` when output is a terminal, `line` otherwise (18.2).
         #[arg(long, value_enum)]
         format: Option<Format>,
+        /// Rebuild a `yan.lock` that does not parse, keeping the records that still parse one by
+        /// one and printing to stderr each publisher record it drops; on a lock that parses, the
+        /// same as `yan lock` (R896).
+        #[arg(long)]
+        recover: bool,
     },
     /// Add a registry dependency: the newest version outside the cool-off window (19.4, R894).
     Add {
@@ -765,21 +773,15 @@ fn run(cli: Cli) -> ExitCode {
             }
             Err(msg) => tool_failure(&msg),
         },
-        Command::Lock { format } => match lock::write(Path::new(".")) {
-            Ok(_) if matches!(format, Some(Format::Json)) => emit_records(&[], format),
-            Ok(changed) => {
-                println!(
-                    "{}",
-                    if changed {
-                        "wrote yan.lock"
-                    } else {
-                        "yan.lock is up to date"
-                    }
-                );
-                ExitCode::SUCCESS
-            }
-            Err(d) => emit_records(&[*d], format),
-        },
+        Command::Lock { format, recover } => {
+            let root = Path::new(".");
+            let written = if recover {
+                lock::recover(root, &mut std::io::stderr())
+            } else {
+                lock::write(root)
+            };
+            lock_result(written, format)
+        }
         Command::Add { spec, agent } => {
             let caller = if agent {
                 deps::Caller::Agent
@@ -1119,7 +1121,8 @@ fn run(cli: Cli) -> ExitCode {
                 None,
                 None,
             ),
-            Err(msg) => tool_failure(&msg),
+            Err(deps::Failure::Diag(d)) => emit_records(&[*d], format),
+            Err(deps::Failure::Msg(msg)) => tool_failure(&msg),
         },
         Command::Debug { .. } if cli.backend != Backend::Interp => tool_failure(
             "not supported yet: `yan debug` on native code; fork checkpoints for native debug builds are M2a (R306), and the interpreter answers every query",
@@ -1265,7 +1268,9 @@ fn run(cli: Cli) -> ExitCode {
         }
         Command::Mcp {
             command: Some(McpCommand::Package { dir, allow, list }),
-        } => match serve::Package::open(&dir, allow, trust::is_trusted(&dir)) {
+        } => match trust::is_trusted(&dir)
+            .and_then(|trusted| serve::Package::open(&dir, allow, trusted))
+        {
             Ok(p) if list => {
                 println!(
                     "{}",
@@ -1294,6 +1299,27 @@ fn run(cli: Cli) -> ExitCode {
             }
             Err(msg) => tool_failure(&msg),
         },
+    }
+}
+
+/// Report `yan lock`: the recovery lines on stderr, then whether the file changed.
+fn lock_result(written: Result<bool, Box<Diagnostic>>, format: Option<Format>) -> ExitCode {
+    match written {
+        Ok(changed) => {
+            if matches!(format, Some(Format::Json)) {
+                return emit_records(&[], format);
+            }
+            println!(
+                "{}",
+                if changed {
+                    "wrote yan.lock"
+                } else {
+                    "yan.lock is up to date"
+                }
+            );
+            ExitCode::SUCCESS
+        }
+        Err(d) => emit_records(&[*d], format),
     }
 }
 
@@ -1524,7 +1550,7 @@ mod cases {
 /// `yan explain CODE`: the catalogue entry, then each surface's first `fail/` conformance
 /// case for the code, checked and rendered as prose, so its fixes show as diffs.
 fn explain(code: &str) -> ExitCode {
-    let Some((meaning, sections)) = yan_diag::catalogue(code) else {
+    let Some((meaning, sections)) = yan_diag::explanation(code) else {
         return tool_failure(&format!("`{code}` is not in the diagnostics catalogue"));
     };
     println!("{code}: {meaning}");
@@ -1766,6 +1792,10 @@ fn hash(file: &Path, reverse: bool, format: Format) -> ExitCode {
         }
         Err(msg) => return tool_failure(msg),
     };
+    let hashes = match hashes {
+        Ok(hashes) => hashes,
+        Err(e) => return tool_failure(&e.to_string()),
+    };
     match format {
         Format::Line | Format::Prose => {
             for h in hashes {
@@ -1810,16 +1840,11 @@ fn checked_or<'a>(
     let f = db.open(file).map_err(Err)?;
     match yan_db::load(db, f) {
         Ok(Loaded::Ready(m, _, _)) => {
-            let mut diags = yan_ide::diagnostics(db, f).expect("a ready module checks");
+            let mut diags = yan_ide::diagnostics(db, f).map_err(Err)?;
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
             for dep in yan_db::dependency_modules(db, f) {
-                diags.extend(
-                    yan_ide::diagnostics(db, dep)
-                        .into_iter()
-                        .flatten()
-                        .filter(|d| d.severity == Severity::Error),
-                );
+                diags.extend(dependency_errors(db, dep).map_err(Err)?);
             }
             let diags = finish(diags, DEFAULT_MAX_ERRORS);
             if diags.iter().any(|d| d.severity == Severity::Error) {
@@ -1833,6 +1858,17 @@ fn checked_or<'a>(
         Ok(Loaded::Stopped(_)) => Err(Err(format!("{} does not parse", file.display()))),
         Err(msg) => Err(Err(msg.to_string())),
     }
+}
+
+/// The errors of dependency module `dep`; a failure to check it names the dependency's file.
+fn dependency_errors(db: &Database, dep: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
+    yan_ide::diagnostics(db, dep)
+        .map(|d| {
+            d.into_iter()
+                .filter(|d| d.severity == Severity::Error)
+                .collect()
+        })
+        .map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1855,7 +1891,9 @@ fn run_program(
         Ok(m) => m,
         Err(code) => return code,
     };
-    tracebuild::set(edition, module, &["main"]);
+    if let Err(e) = tracebuild::set(edition, module, &["main"]) {
+        return tool_failure(&e);
+    }
     if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
         return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }
@@ -2016,11 +2054,17 @@ fn check(
     } else {
         files
     };
+    let mut budget = mcp::PER_CALL;
     for file in files {
         let d = db.open(file).and_then(|f| {
             texts.insert(file.display().to_string(), f.text(&db).clone());
             let d = yan_ide::diagnostics(&db, f)?;
-            Ok(w806::confirm(&file.display().to_string(), f.text(&db), d))
+            Ok(w806::confirm(
+                &file.display().to_string(),
+                f.text(&db),
+                d,
+                Some(&mut budget),
+            ))
         });
         match d {
             Ok(mut d) => diags.append(&mut d),
@@ -2050,12 +2094,20 @@ fn check(
             continue;
         }
         texts.insert(key, dep.text(&db).clone());
-        match yan_ide::diagnostics(&db, dep) {
-            Ok(d) => diags.extend(d.into_iter().filter(|d| d.severity == Severity::Error)),
+        match dependency_errors(&db, dep) {
+            Ok(d) => diags.extend(d),
             Err(msg) => return tool_failure(&msg),
         }
     }
     diags.extend(db.graph_diagnostics());
+    // `ex` lines are part of the header (R210).
+    for file in files {
+        let text = &texts[&file.display().to_string()];
+        match examples::ex_errors(&mut db, file, text) {
+            Ok(d) => diags.extend(d),
+            Err(msg) => return tool_failure(&msg),
+        }
+    }
     let diags = finish(diags, max_errors);
     let format = format.unwrap_or(if std::io::stdout().is_terminal() {
         Format::Prose
@@ -2102,13 +2154,8 @@ fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {
         let f = db.file(p, src);
         yan_ide::diagnostics(&*db, f)
     };
-    let mut report = Vec::new();
-    for file in files {
-        match fix::run(file, dry_run, &diagnose) {
-            Ok(r) => report.push((file, r)),
-            Err(msg) => return tool_failure(&msg),
-        }
-    }
+    // A failure stops the run, but the files fixed before it are written and logged: report them.
+    let (report, done) = fix::run_all(files, dry_run, &diagnose);
     if json {
         let rows: Vec<_> = report
             .iter()
@@ -2120,7 +2167,10 @@ fn fix(files: &[PathBuf], dry_run: bool, json: bool) -> ExitCode {
             println!("{}: {} fixes", f.display(), r.applied);
         }
     }
-    ExitCode::SUCCESS
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => tool_failure(&msg),
+    }
 }
 
 /// `yan fix --doc [ITEM]`: insert the doc skeletons of R1319.
@@ -2376,6 +2426,92 @@ fn tool_failure(msg: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dependency_check_failure_names_the_dependency() {
+        // Each unread parameter carries a verified fix; more than the verification budget fail.
+        let params: Vec<_> = (0..65).map(|i| format!("a{i}: int")).collect();
+        let src = format!("def f({}) -> int:\n    return 0\n", params.join(", "));
+        let mut db = Database::new(false, false);
+        let dep = db.file(Path::new("vendor/dep/m.yag"), &src);
+        let err = dependency_errors(&db, dep).unwrap_err();
+        assert_eq!(
+            err,
+            "dependency vendor/dep/m.yag: automatic fix verification exceeded its work budget"
+        );
+    }
+
+    #[test]
+    fn selfhost_reader_distinguishes_projection_from_generic_call() {
+        let src = concat!(
+            include_str!("../../../selfhost/s0/core_lex.yn"),
+            include_str!("../../../selfhost/s0/core_parse.yn"),
+            include_str!("../../../selfhost/s0/core_print.yn"),
+            r#"
+main() uses io =
+  let parsed = parse("module m\nfn f() -> Unit {\n    a[\"x\"]\n    ()\n    f[i64]()\n}\n")
+  match parsed.module
+    Some(m) -> io.print(print_module(m))
+    None -> io.print("parse failed")
+"#,
+        );
+        let mut db = yan_db::Database::new(false, false);
+        let input = db.file(std::path::Path::new("core_reader.yn"), src);
+        let yan_db::Loaded::Ready(module, _, _) = yan_db::load(&db, input).as_ref().unwrap() else {
+            panic!(
+                "selfhost reader did not load: {:?}",
+                yan_db::load(&db, input).as_ref().err()
+            );
+        };
+        let mut output = Vec::new();
+        assert_eq!(yan_interp::run(module, &mut output).unwrap(), 0);
+        let output = String::from_utf8(output).unwrap();
+        assert!(
+            output.contains("a[\"x\"]\n    ()\n    f[i64]()"),
+            "{output}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn selfhost_core_reader_skips_directory_aliases() {
+        let root = tempfile::tempdir().unwrap();
+        let corpus = root.path().join("corpus");
+        std::fs::create_dir_all(corpus.join("real")).unwrap();
+        std::fs::write(corpus.join("real/t.yir"), "").unwrap();
+        std::os::unix::fs::symlink("real", corpus.join("alias")).unwrap();
+        // Exercise the real driver with small parser and printer stubs. The corpus
+        // parity script checks the full reader on both backends.
+        let src = concat!(
+            include_str!("../../../selfhost/s0/core_main.yn"),
+            r#"
+type StubSpan = { line: int, col: int }
+type StubDiag = { code: str, span: StubSpan }
+type StubParse = { diags: List[StubDiag], module: Option[str] }
+parse(src: str) -> StubParse uses none =
+  StubParse(diags: [], module: None)
+print_module(m: str) -> str uses none =
+  m.copy()
+"#,
+        );
+        let mut db = yan_db::Database::new(false, false);
+        let input = db.file(std::path::Path::new("core_main.yn"), src);
+        let yan_db::Loaded::Ready(module, _, _) = yan_db::load(&db, input).as_ref().unwrap() else {
+            panic!("selfhost reader did not load");
+        };
+        let mut out = Vec::new();
+        let (code, _) =
+            yan_interp::run_reporting(module, &mut out, vec![corpus.display().to_string()])
+                .unwrap();
+        assert_eq!(code, 0);
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(
+            out.lines()
+                .filter(|l| l.starts_with("file "))
+                .collect::<Vec<_>>(),
+            [format!("file {}", corpus.join("real/t.yir").display())]
+        );
+    }
 
     #[test]
     fn the_skill_is_the_primer_and_its_examples() {

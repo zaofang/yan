@@ -1,5 +1,74 @@
 use super::*;
 
+use yan_core::budget::Work;
+
+fn pattern_limit<T>() -> R<T> {
+    unsupported("pattern decision exceeding its work budget")
+}
+
+/// Walk alternatives using one scratch row. Only completed rows are copied.
+fn normalize<'p>(rows: Vec<Row<'p>>, cols: &[Occ], work: &mut Work) -> R<Vec<Row<'p>>> {
+    fn count(p: &y::Pat) -> usize {
+        match p {
+            y::Pat::Or(ps) => ps.iter().map(count).fold(0, usize::saturating_add),
+            _ => 1,
+        }
+    }
+    fn expand<'p>(row: &mut Row<'p>, cols: &[Occ], mut i: usize, out: &mut Vec<Row<'p>>) {
+        let old_binds = row.binds.len();
+        while let Some(c) = cols.get(i) {
+            match row.pats[i] {
+                y::Pat::Or(ps) => {
+                    let original = row.pats[i];
+                    for p in ps {
+                        row.pats[i] = p;
+                        expand(row, cols, i, out);
+                    }
+                    row.pats[i] = original;
+                    row.binds.truncate(old_binds);
+                    return;
+                }
+                y::Pat::Bind(n) if c.shape.variant(n).is_none() => {
+                    row.binds.push((n, c.clone()));
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        let mut result = row.clone();
+        for (p, c) in result.pats.iter_mut().zip(cols) {
+            if let y::Pat::Bind(n) = p
+                && c.shape.variant(n).is_none()
+            {
+                *p = &WILD;
+            }
+        }
+        out.push(result);
+        row.binds.truncate(old_binds);
+    }
+    let mut out = Vec::new();
+    for mut row in rows {
+        let alternatives = row
+            .pats
+            .iter()
+            .map(|p| count(p))
+            .fold(1, usize::saturating_mul);
+        if !work.product(
+            alternatives.max(1),
+            cols.len().saturating_add(row.binds.len()).max(1),
+        ) {
+            return pattern_limit();
+        }
+        expand(&mut row, cols, 0, &mut out);
+    }
+    Ok(out)
+}
+
+struct Decision<'a> {
+    leaves: &'a mut [Vec<Leaf>],
+    work: Work,
+}
+
 impl<'a, 'm> Fn<'a, 'm> {
     /// Test `v` against `p`, binding names, and continue in `fail` when it does not match.
     pub(super) fn pat(&mut self, p: &y::Pat, v: &[Operand], s: &Shape, fail: BlockId) -> R<()> {
@@ -124,11 +193,29 @@ impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn tree(
         &mut self,
         v: &[Operand],
-        mut cols: Vec<Occ>,
+        cols: Vec<Occ>,
         rows: Vec<Row<'m>>,
         leaves: &mut [Vec<Leaf>],
     ) -> R<()> {
-        let mut rows = normalize(rows, &cols);
+        self.decide(
+            v,
+            cols,
+            rows,
+            &mut Decision {
+                leaves,
+                work: Work::new(1_000_000),
+            },
+        )
+    }
+
+    fn decide(
+        &mut self,
+        v: &[Operand],
+        mut cols: Vec<Occ>,
+        rows: Vec<Row<'m>>,
+        decision: &mut Decision<'_>,
+    ) -> R<()> {
+        let mut rows = normalize(rows, &cols, &mut decision.work)?;
         let Some(first) = rows.first() else {
             self.finish(Term::Panic("unreachable"));
             return Ok(());
@@ -143,14 +230,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             })
         else {
             let first = rows.swap_remove(0);
-            return self.leaf(v, &first, leaves);
+            return self.leaf(v, &first, decision.leaves);
         };
         let occ = cols[col].clone();
         match &occ.shape {
             // An `int128` or `uint128` is two words but one value: its literal patterns test
             // both words at once below (#2937).
             Shape::Rec(n, _) if matches!(n.as_str(), "i128" | "u128") => {
-                self.test_column(v, &occ, col, cols, rows, leaves)
+                self.test_column(v, &occ, col, cols, rows, decision)
             }
             Shape::Tuple(_) | Shape::Rec(..) => {
                 let fs = occ.shape.fields().expect("a record or tuple");
@@ -160,12 +247,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                     at: occ.at + at,
                     shape: (*s).clone(),
                 }));
+                if !decision.work.product(rows.len(), names.len()) {
+                    return pattern_limit();
+                }
                 for r in &mut rows {
                     let h = r.pats.remove(col);
                     r.pats.extend(sub_pats(h, &names)?);
                 }
                 let (v, cols) = self.unbox_cols(v, cols);
-                self.tree(&v, cols, rows, leaves)
+                self.decide(&v, cols, rows, decision)
             }
             Shape::Sum(_, vs) => {
                 cols.remove(col);
@@ -209,6 +299,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                         continue;
                     }
                     let (_, mut at, _) = occ.shape.variant(name).expect("a variant");
+                    if !decision
+                        .work
+                        .product(rows.len(), cols.len().saturating_add(fs.len()).max(1))
+                    {
+                        return pattern_limit();
+                    }
                     let mut c = cols.clone();
                     for (_, s) in fs {
                         c.push(Occ {
@@ -234,11 +330,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 for (b, c, sub) in subs {
                     self.cur = b;
                     let (v, c) = self.unbox_cols(v, c);
-                    self.tree(&v, c, sub, leaves)?;
+                    self.decide(&v, c, sub, decision)?;
                 }
                 Ok(())
             }
-            _ => self.test_column(v, &occ, col, cols, rows, leaves),
+            _ => self.test_column(v, &occ, col, cols, rows, decision),
         }
     }
 
@@ -252,8 +348,14 @@ impl<'a, 'm> Fn<'a, 'm> {
         col: usize,
         cols: Vec<Occ>,
         rows: Vec<Row<'m>>,
-        leaves: &mut [Vec<Leaf>],
+        decision: &mut Decision<'_>,
     ) -> R<()> {
+        if !decision
+            .work
+            .product(rows.len().saturating_mul(2), cols.len().max(1))
+        {
+            return pattern_limit();
+        }
         let s = &occ.shape;
         let h = rows[0].pats[col];
         let w = s.width();
@@ -278,9 +380,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 no_rows.push(r);
             }
         }
-        self.tree(v, cols.clone(), yes_rows, leaves)?;
+        self.decide(v, cols.clone(), yes_rows, decision)?;
         self.cur = no;
-        self.tree(v, cols, no_rows, leaves)
+        self.decide(v, cols, no_rows, decision)
     }
 
     /// `v` and `cols` with each boxed column's value loaded into new slots after `v`, in the
@@ -355,4 +457,32 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.names = outer;
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn reserves_the_alternative_product_before_copying_rows() {
+    let pat = y::Pat::Or(vec![
+        y::Pat::Lit(y::Literal::Bool(true)),
+        y::Pat::Lit(y::Literal::Bool(false)),
+    ]);
+    let row = Row {
+        pats: vec![&pat, &pat],
+        arm: 0,
+        binds: Vec::new(),
+    };
+    let cols = vec![
+        Occ {
+            at: 0,
+            shape: Shape::Scalar(Ty::Bool)
+        };
+        2
+    ];
+    assert!(normalize(vec![row.clone()], &cols, &mut Work::new(7)).is_err());
+    assert_eq!(
+        normalize(vec![row], &cols, &mut Work::new(8))
+            .unwrap()
+            .len(),
+        4
+    );
 }

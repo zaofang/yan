@@ -2,6 +2,19 @@
 
 use super::*;
 
+#[derive(Default)]
+pub(super) struct Ensures {
+    pub(super) clauses: Vec<(y::Expr, i128)>,
+    /// Each `old_p` snapshot, and whether it owns its slots (a copy dropped on every exit).
+    olds: Vec<(String, Var, bool)>,
+}
+
+impl Ensures {
+    pub(super) fn is_empty(&self) -> bool {
+        self.clauses.is_empty()
+    }
+}
+
 impl Fn<'_, '_> {
     /// Panic with kind `contract` unless predicate `e`, clause `clause` of the item, holds.
     pub(super) fn check_clause(&mut self, e: &y::Expr, clause: i128) -> R<()> {
@@ -21,40 +34,145 @@ impl Fn<'_, '_> {
     }
 
     /// Snapshot each parameter `p` that an `ensures` reads as `old_p`, the entry value.
-    pub(super) fn bind_olds(&mut self) {
+    pub(super) fn bind_olds(&mut self) -> R<()> {
         let mut olds = Vec::new();
-        for (e, _) in &self.ensures {
+        for (e, _) in &self.ensures.clauses {
             for n in free_names(e) {
                 if let Some(p) = n.strip_prefix("old_")
                     && !self.names.contains_key(&n)
+                    && !olds.iter().any(|(name, _)| *name == n)
                     && let Some(v) = self.names.get(p)
                 {
-                    olds.push((n.clone(), v.clone()));
+                    olds.push((n, v.clone()));
                 }
             }
         }
         for (n, v) in olds {
+            if matches!(v.shape, Shape::Fn(..)) && self.is_let_param(&v) {
+                // A `let` parameter keeps its entry value and outlives every postcondition, so
+                // its snapshot reads the parameter's slots and owns nothing; any other closure
+                // is snapshotted by a copy (`copy_closure`).
+                self.ensures.olds.push((n, v, false));
+                continue;
+            }
             let var = self.var(v.shape.clone());
-            self.copy_to(
-                &var.locals.clone(),
-                v.locals.iter().map(|l| Operand::Local(*l)).collect(),
-            );
-            self.names.insert(n, var);
+            let value = self.clone_value(Self::ops(&v), &v.shape)?;
+            self.copy_to(&var.locals, value);
+            self.ensures.olds.push((n, var, true));
+        }
+        Ok(())
+    }
+
+    /// Whether `v` holds exactly the slots of a `let` parameter of this function.
+    fn is_let_param(&self, v: &Var) -> bool {
+        let mut at: Local = 0;
+        for (conv, shape) in self.sig(self.me as FuncId).params {
+            let w = shape.tys().len() as Local;
+            if w > 0 && v.locals.first() == Some(&at) {
+                return conv == y::Conv::Let && v.locals.len() as Local == w;
+            }
+            at += w;
+        }
+        false
+    }
+
+    pub(super) fn drop_olds(&mut self) {
+        for (_, v, owned) in self.ensures.olds.clone().into_iter().rev() {
+            if owned {
+                self.glue(&v.shape, &Self::ops(&v));
+            }
         }
     }
 
-    /// Check every `ensures` with `out` bound to the returned value `v` of shape `ok`.
-    pub(super) fn check_ensures(&mut self, v: &[Operand], ok: &Shape) -> R<()> {
+    pub(super) fn check_return_at(&mut self, b: &y::Block, i: usize) -> R<()> {
+        if !self.ensures.is_empty()
+            && let Some(a) = yan_check::return_check_at(b, i, &self.flags)
+        {
+            self.line = b.stmts[i].span.line;
+            let ok = self.sig(self.me as FuncId).ok;
+            let v = self.atom(a, &ok)?;
+            self.check_ensures(&v, &ok)?;
+        }
+        Ok(())
+    }
+
+    /// Bind `out` to the returned value `v` at the return itself, as before the postconditions
+    /// moved ahead of the return's cleanup (`check_return_at`), so that the MIR of a function
+    /// without `ensures` is unchanged.
+    pub(super) fn bind_out(&mut self, v: &[Operand], ok: &Shape) {
         let out = self.var(ok.clone());
         self.copy_to(&out.locals.clone(), v.to_vec());
-        let shadowed = self.names.insert("out".to_owned(), out);
-        for (e, clause) in self.ensures.clone() {
+    }
+
+    /// Check every `ensures` with `out` bound to the returned value `v` of shape `ok`.
+    fn check_ensures(&mut self, v: &[Operand], ok: &Shape) -> R<()> {
+        let out = self.var(ok.clone());
+        self.copy_to(&out.locals.clone(), v.to_vec());
+        let mut bindings: Vec<_> = self
+            .ensures
+            .olds
+            .iter()
+            .map(|(n, v, _)| (n.clone(), v.clone()))
+            .collect();
+        bindings.push(("out".to_owned(), out));
+        let shadowed: Vec<_> = bindings
+            .into_iter()
+            .map(|(n, v)| {
+                let old = self.names.insert(n.clone(), v);
+                (n, old)
+            })
+            .collect();
+        for (e, clause) in self.ensures.clauses.clone() {
             self.check_clause(&e, clause)?;
         }
-        match shadowed {
-            Some(s) => self.names.insert("out".to_owned(), s),
-            None => self.names.remove("out"),
-        };
+        for (n, old) in shadowed {
+            if let Some(old) = old {
+                self.names.insert(n, old);
+            } else {
+                self.names.remove(&n);
+            }
+        }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn lower(conv: &str) -> Result<crate::Program, String> {
+        let src = format!(
+            "module t\nfn yes(let g: Fn() -> i64) -> bool {{\n ret true\n}}\n\
+             fn check({conv} f: Fn() -> i64) -> i64 ensures yes(let old_f) {{\n let r: i64 = f()\n ret r\n}}\n\
+             fn main() -> Unit {{\n let f: Fn() -> i64 = fn []() -> i64 {{\n ret 1\n }}\n\
+             let n: i64 = check({conv} f)\n assert eq_i64(let n, let 1)\n ret ()\n}}\n"
+        );
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        crate::lower(&m.unwrap())
+    }
+
+    #[test]
+    fn a_let_closure_parameter_snapshot_reads_the_parameter() {
+        lower("let").expect("the snapshot of a `let` closure parameter lowers");
+    }
+
+    /// Any other closure parameter is snapshotted by a copy of its environment (RFC 0173 D4).
+    #[test]
+    fn a_sink_closure_parameter_snapshot_is_a_copy() {
+        let p = lower("sink").expect("the snapshot of a `sink` closure parameter lowers");
+        let copies = p
+            .funcs
+            .iter()
+            .flat_map(|f| &f.blocks)
+            .flat_map(|b| &b.insts)
+            .any(|i| {
+                matches!(
+                    i,
+                    crate::Inst::Rt {
+                        f: crate::RtFn::ClosureCopy,
+                        ..
+                    }
+                )
+            });
+        assert!(copies, "the snapshot copies the closure's environment");
     }
 }

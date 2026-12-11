@@ -252,7 +252,8 @@ const MANIFEST_FIELDS: &[&str] = &[
 
 /// E018: a `Package(...)` field outside the manifest table (R891).
 pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
-    let args = package_args(m).unwrap_or_default();
+    let args = package_call(m).map(|(_, args)| args).unwrap_or_default();
+    let mut names = std::collections::HashSet::new();
     let manifest_file = std::path::Path::new(cx.file)
         .file_name()
         .is_some_and(|n| n == "package.yag");
@@ -278,6 +279,14 @@ pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
     }
     for a in args {
         let Some(n) = &a.name else { continue };
+        if !names.insert(n) {
+            cx.err(
+                "E018",
+                a.span,
+                "package",
+                format!("duplicate package.yag field `{n}`"),
+            );
+        }
         if !MANIFEST_FIELDS.contains(&n.as_str()) {
             cx.err(
                 "E018",
@@ -463,6 +472,15 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
 
 /// The arguments of the `Package(...)` constant a module declares.
 fn package_args(m: &j::Module) -> Option<&[j::Arg]> {
+    let (_, args) = package_call(m)?;
+    let mut names = std::collections::HashSet::new();
+    args.iter()
+        .all(|a| a.name.as_ref().is_none_or(|n| names.insert(n)))
+        .then_some(args)
+}
+
+/// The callee and arguments of the manifest constant, for source-preserving edits.
+pub fn package_call(m: &j::Module) -> Option<(&j::Expr, &[j::Arg])> {
     let value = m.items.iter().find_map(|it| match &it.kind {
         j::ItemKind::Const { name, value, .. } if name == "package" => Some(value),
         _ => None,
@@ -473,7 +491,7 @@ fn package_args(m: &j::Module) -> Option<&[j::Arg]> {
     if !matches!(&f.kind, j::ExprKind::Name(n) if n == "Package") {
         return None;
     }
-    Some(args)
+    Some((f, args))
 }
 
 /// The module without its manifest constant, which is package data rather than an item.

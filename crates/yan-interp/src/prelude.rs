@@ -35,15 +35,41 @@ fn s(x: String) -> Value {
     Str(x.into())
 }
 
+/// Checks a new text of `count` pieces of `width` bytes against `remaining`: the `String` built
+/// and its copy into `Rc<str>` (with the `Rc` header) are both live at the peak.
+pub(crate) fn text_allocation(count: usize, width: usize, remaining: usize) -> R<usize> {
+    let header = 2 * mem::size_of::<usize>();
+    crate::allocation(count, width, remaining.saturating_sub(header) / 2)
+}
+
+/// `x` then `y` in one allocation of their exact length, the size the heap check before the
+/// call budgets (`Vm::check_allocation`); `format!` would grow a buffer past it.
+fn concat(x: &str, y: &str) -> String {
+    let mut text = String::with_capacity(x.len() + y.len());
+    text.push_str(x);
+    text.push_str(y);
+    text
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_FMT_SHOW, |a| { [v] => s(show(v, false)) }),
     f!(STD_FMT_SHOW_FIXED, |a| { [Float(x), Int(p)] => s(yan_rt::fmt::float_fixed(*x, count(*p)?)) }),
     f!(STD_FMT_SHOW_FLOAT, |a| {
         [Float(x), Int(p), Int(f)] => s(yan_rt::fmt::float_form(*x, *p as i64, *f as i64))
     }),
-    f!(STD_TEXT_CONCAT, |a| { [Str(x), Str(y)] => s(format!("{x}{y}")) }),
+    f!(STD_TEXT_CONCAT, |a| { [Str(x), Str(y)] => s(concat(x, y)) }),
     // A count of 0 or less repeats nothing (R660).
-    f!(STD_TEXT_REPEAT, |a| { [Str(x), Int(n)] => s(x.repeat(count(*n)?)) }),
+    (
+        STD_TEXT_REPEAT,
+        Bind::Cap(|it, a| match a {
+            [Str(x), Int(n)] => {
+                let n = count(*n)?;
+                text_allocation(x.len(), n, it.remaining_heap())?;
+                Ok(s(x.repeat(n)))
+            }
+            _ => bad_args(STD_TEXT_REPEAT),
+        }),
+    ),
     f!(STD_TEXT_BYTE_LEN, |a| { [Str(x)] => Int(x.len() as i128) }),
     f!(STD_TEXT_CHAR_COUNT, |a| { [Str(x)] => Int(x.chars().count() as i128) }),
     f!(STD_TEXT_CHAR_AT, |a| {
@@ -142,12 +168,27 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_LIST_CONCAT, |a| {
         [List(x), List(y)] => List(x.iter().chain(y.iter()).cloned().collect())
     }),
-    f!(STD_LIST_REPEAT, |a| {
-        [List(x), Int(n)] => {
-            let n = count(*n)?;
-            List(std::iter::repeat_n(x.iter(), n).flatten().cloned().collect())
-        }
-    }),
+    (
+        STD_LIST_REPEAT,
+        Bind::Cap(|it, a| match a {
+            [List(x), Int(n)] => {
+                let n = count(*n)?;
+                if n == 0 || x.is_empty() {
+                    return Ok(List(Vec::new()));
+                }
+                let mut left = it.remaining_heap();
+                let bytes = crate::value_storage::slice(x, &mut left)?;
+                let capacity = crate::allocation(x.len(), n, isize::MAX as usize)?;
+                crate::allocation(bytes, n, it.remaining_heap())?;
+                let mut result = Vec::with_capacity(capacity);
+                for _ in 0..n {
+                    result.extend(x.iter().cloned());
+                }
+                Ok(List(result))
+            }
+            _ => bad_args(STD_LIST_REPEAT),
+        }),
+    ),
     f!(STD_LIST_CONTAINS, |a| { [List(xs), v] => Bool(xs.contains(v)) }),
     f!(STD_LIST_INSERT, |a| {
         [List(xs), Int(i), v] => {
@@ -389,4 +430,50 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         Arena(_) => "Arena".into(),
         Dyn(_, v) => show(v, nested),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn repeat_uses_the_same_heap_guard_for_text_and_lists() {
+    let mut out = std::io::sink();
+    let mut it = super::Interp::new(&mut out);
+    it.limits = Some((
+        crate::Limits {
+            heap: 16 + 2 * mem::size_of::<usize>(),
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    let repeat = |it: &mut super::Interp, id, mut a: [Value; 2]| {
+        let Some(Bind::Cap(f)) = crate::bind::get(id) else {
+            panic!("expected a budget-aware bind")
+        };
+        f(it, &mut a)
+    };
+    assert_eq!(
+        repeat(&mut it, STD_TEXT_REPEAT, [Str("ab".into()), Int(4)]).unwrap(),
+        Str("abababab".into())
+    );
+    for (id, v) in [
+        (STD_TEXT_REPEAT, Str("ab".into())),
+        (STD_LIST_REPEAT, List(vec![Int(1)])),
+    ] {
+        assert!(matches!(
+            repeat(&mut it, id, [v, Int(5)]),
+            Err(crate::Stop::Limit("heap"))
+        ));
+    }
+}
+
+/// Concatenation allocates exactly the length the heap check budgets, also when the left
+/// operand is the longer.
+#[cfg(test)]
+#[test]
+fn concat_allocates_its_exact_length() {
+    let text = concat("abcdefghi", "j");
+    assert_eq!(text, "abcdefghij");
+    assert_eq!(text.capacity(), 10);
+    assert_eq!(concat("", "").capacity(), 0);
 }

@@ -1,0 +1,61 @@
+# spec: 4.5
+# rows: R1415
+# note: a class or sum with a view field is second-class without a marker; a function returns one, an optional one or a list of them `from` its sources, and one built from two views borrows both
+# stdout:
+# [1, 2] 1
+# [1, 2]
+# [1, 2] 1
+# [3, 4] 2
+# word [2, 3]
+# [9] 0
+
+class Tok:
+    text: View[int]
+    kind: int
+
+class Word:
+    v: View[int]
+
+class Num:
+    n: int
+
+type Shape = Word | Num
+
+def first(s: View[int]) -> Tok from s:
+    return Tok(text=s[0:2], kind=1)
+
+def maybe(s: View[int]) -> Tok | None from s:
+    if len(s) == 0:
+        return None
+    return first(s)
+
+def toks(s: View[int]) -> list[Tok] from s:
+    out: list[Tok] = []
+    out.append(first(s))
+    out.append(Tok(text=s[2:4], kind=2))
+    return out
+
+def shape(s: View[int]) -> Shape from s:
+    return Word(v=s[1:3])
+
+def pair(a: View[int], b: View[int]) -> Tok from a, b:
+    if len(a) < len(b):
+        return Tok(text=a, kind=0)
+    return Tok(text=b, kind=0)
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4, 5]
+    t = first(xs)
+    io.print(f"{t.text} {t.kind}")
+    m = maybe(xs)
+    if m is not None:
+        io.print(f"{m.text}")
+    for k in toks(xs):
+        io.print(f"{k.text} {k.kind}")
+    match shape(xs):
+        case Word(v=w):
+            io.print(f"word {w}")
+        case Num(n=n):
+            io.print(f"num {n}")
+    ys = [9]
+    io.print(f"{pair(xs, ys).text} {pair(xs, ys).kind}")

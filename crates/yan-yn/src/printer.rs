@@ -682,9 +682,10 @@ fn expr_tail(e: &Expr) -> (String, Option<&Vec<Stmt>>) {
 fn sig_ret(s: &Sig) -> String {
     let mut out = String::new();
     if let Some(r) = &s.ret {
-        // `fail` and `uses` after a function type belong to it (R464), so a function's own
-        // clauses after a function-typed result need the result parenthesized.
-        let own = s.fail.is_some() || s.uses.is_some();
+        // `fail` and `uses` after a function type belong to it (R464), and `from` cannot follow
+        // one, so a function's own clauses after a function-typed result need the result
+        // parenthesized.
+        let own = s.fail.is_some() || s.uses.is_some() || !s.from.is_empty();
         out.push_str(&format!(" -> {}", fn_operand(r, own)));
         if !s.from.is_empty() {
             out.push_str(&format!(" from {}", s.from.join(", ")));
@@ -1036,9 +1037,26 @@ fn e101(op: BinOp, child: &Expr) -> bool {
 }
 
 fn str_lit(s: &StrLit) -> String {
+    if s.kind == StrKind::Raw {
+        // Choose the spelling for the entire value, including boundaries between text parts.
+        let value: Option<String> = s
+            .parts
+            .iter()
+            .map(|part| match part {
+                StrPart::Text(text) => Some(text.as_str()),
+                StrPart::Interp { .. } => None,
+            })
+            .collect();
+        if let Some(value) = value {
+            return if yan_core::escape::fits_raw(&value, '"', yan_core::escape::Surface::Yan) {
+                format!("r\"{value}\"")
+            } else {
+                quoted(&value)
+            };
+        }
+    }
     let prefix = match s.kind {
-        StrKind::Plain => "",
-        StrKind::Raw => "r",
+        StrKind::Plain | StrKind::Raw => "",
         StrKind::Bytes => "b",
         StrKind::C => "c",
         StrKind::Template => "t",
@@ -1046,7 +1064,6 @@ fn str_lit(s: &StrLit) -> String {
     let mut out = format!("{prefix}\"");
     for part in &s.parts {
         match part {
-            StrPart::Text(t) if s.kind == StrKind::Raw => out.push_str(t),
             StrPart::Text(t) if s.kind == StrKind::Bytes => {
                 out.extend(t.chars().map(|c| yan_hir::byte_escape(c, '"')));
             }
@@ -1307,5 +1324,55 @@ fn asm_reg(r: &AsmReg) -> String {
     match r {
         AsmReg::Class(n) => n.clone(),
         AsmReg::Explicit(s) => quoted(s),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::{LexPart, Tok, lex};
+
+    #[test]
+    fn raw_fallback_interpolation_hint_requires_a_choice() {
+        let value = "\t${name}";
+        let text = str_lit(&StrLit {
+            kind: StrKind::Raw,
+            parts: vec![StrPart::Text(value.into())],
+        });
+        let (lexed, diags) = lex("t.yn", &text);
+        let Tok::Str(lit) = &lexed.tokens[0].tok else {
+            panic!("expected string");
+        };
+        assert_eq!(lit.parts, [LexPart::Text(value.into())]);
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "W854");
+        assert_eq!(diags[0].fixes[0]["applicability"], "choice");
+    }
+
+    #[test]
+    fn raw_string_prints_as_one_literal_with_the_same_value() {
+        for (parts, kind) in [
+            (&["a\\"][..], StrKind::Raw),
+            (&["a", "\"b"][..], StrKind::Plain),
+            (&["\"\"", "\"end"][..], StrKind::Plain),
+            (&["a\nb"][..], StrKind::Plain),
+        ] {
+            let text = str_lit(&StrLit {
+                kind: StrKind::Raw,
+                parts: parts.iter().map(|s| StrPart::Text((*s).into())).collect(),
+            });
+            let (lexed, diags) = lex("t.yn", &text);
+            assert!(diags.is_empty(), "{text}");
+            let Tok::Str(lit) = &lexed.tokens[0].tok else {
+                panic!("expected a string: {text}");
+            };
+            assert_eq!(lit.kind, kind);
+            assert_eq!(lit.parts, [LexPart::Text(parts.concat())]);
+            assert!(
+                lexed.tokens[1..]
+                    .iter()
+                    .all(|t| matches!(t.tok, Tok::Eof | Tok::Newline))
+            );
+        }
     }
 }

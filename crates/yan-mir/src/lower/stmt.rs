@@ -19,7 +19,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             })
             .collect();
         if decls.is_empty() {
-            return b.stmts.iter().try_for_each(|s| self.stmt(s));
+            return b.stmts.iter().enumerate().try_for_each(|(i, s)| {
+                self.check_return_at(b, i)?;
+                self.stmt(s)
+            });
         }
         let cont = self.local(I64);
         let first = self.blocks.len();
@@ -49,7 +52,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut resume = Vec::new();
         // A join point's body sees the names declared before it, and its parameters.
         let mut seen = Vec::new();
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
             if matches!(s.kind, y::StmtKind::Jp { .. }) {
                 seen.push(self.names.clone());
                 continue;
@@ -57,6 +60,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             if let Some(Scope::Jps { at, .. }) = self.scopes.last_mut() {
                 *at = Some(resume.len() as i128);
             }
+            self.check_return_at(b, i)?;
             self.stmt(s)?;
             let next = self.block_new();
             self.goto(next);
@@ -241,7 +245,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).
-        if self.flagged_drop(&s.kind).is_none()
+        if yan_check::flagged_drop(&s.kind, &self.flags).is_none()
             && !matches!(
                 s.kind,
                 y::StmtKind::Drop(_)
@@ -261,7 +265,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     fn lower_stmt(&mut self, s: &'m y::Stmt) -> R<()> {
         use y::StmtKind as K;
         self.line = s.span.line;
-        if let Some(n) = self.flagged_drop(&s.kind) {
+        if let Some(n) = yan_check::flagged_drop(&s.kind, &self.flags) {
             self.drop_stmt(n);
             return Ok(());
         }
@@ -340,7 +344,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         return Ok(());
                     }
                 }
-                let (at, shape) = self.place(place)?;
+                let (at, shape) = self.place_to_write(place)?;
                 let v = self.value(rhs, &shape)?;
                 // A field or element holds a value until it is overwritten (a move out of one
                 // consumes its root), so the old value is dropped after the new one is built.
@@ -415,7 +419,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let sig = &self.sig(self.me as FuncId);
                 let (ok, ret, fails) = (sig.ok.clone(), sig.ret.clone(), sig.fails);
                 let v = self.atom(a, &ok)?;
-                self.check_ensures(&v, &ok)?;
+                self.bind_out(&v, &ok);
                 let v = if fails {
                     Self::variant_value(&ret, "Ok", v)
                 } else {

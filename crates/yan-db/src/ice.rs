@@ -3,6 +3,7 @@
 //! of a crash. The CLI exits 70 (`EX_SOFTWARE`); the servers drop the request and keep serving.
 
 use std::cell::{Cell, RefCell};
+use std::io::Write;
 use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
 use std::path::{Path, PathBuf};
 use std::sync::{Once, OnceLock};
@@ -113,14 +114,22 @@ impl Ice {
     /// written, which the diagnostic then says.
     pub fn write(&self, root: &Path) -> Option<PathBuf> {
         let text = self.json();
-        let dir = root.join(".yan").join("ice");
+        let dir = Path::new(".yan/ice");
         let path = dir.join(format!(
             "{}.json",
             &blake3::hash(text.as_bytes()).to_hex()[..16]
         ));
-        std::fs::create_dir_all(&dir).ok()?;
-        std::fs::write(&path, text).ok()?;
-        Some(path)
+        match yan_rt::beneath::publish_new(root, &path, |f| f.write_all(text.as_bytes())) {
+            Ok(()) => Some(root.join(path)),
+            // The name is the record's hash: an earlier report of the same panic is this record,
+            // read back without following a symlink and never past this record's length.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let limit = text.len() as u64;
+                (yan_rt::beneath::read_artifact_within(root, &path, limit).ok()? == text.as_bytes())
+                    .then(|| root.join(path))
+            }
+            Err(_) => None,
+        }
     }
 
     /// Writes the record under `root` and returns the I002 diagnostic that points to it.
@@ -162,6 +171,71 @@ pub fn probe(db: &dyn crate::Db, file: crate::SourceFile) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{CODE, catch};
+
+    #[cfg(unix)]
+    #[test]
+    fn reports_are_exclusive_and_refuse_links() {
+        let temp = tempfile::tempdir().unwrap();
+        let ice = catch(|| panic!("boom")).unwrap_err();
+        let path = ice.write(temp.path()).unwrap();
+        // A repeat of the same panic points at the record already written.
+        assert_eq!(ice.write(temp.path()).as_deref(), Some(path.as_path()));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), ice.json());
+        std::fs::write(&path, "{").unwrap();
+        assert!(ice.write(temp.path()).is_none());
+        std::fs::remove_file(&path).unwrap();
+        let outside = tempfile::NamedTempFile::new().unwrap();
+        std::os::unix::fs::symlink(outside.path(), &path).unwrap();
+        assert!(ice.write(temp.path()).is_none());
+        assert_eq!(outside.as_file().metadata().unwrap().len(), 0);
+    }
+
+    /// An existing record is read no further than the new record's length: an enlarged one is
+    /// refused from its size without being read into memory.
+    #[cfg(unix)]
+    #[test]
+    fn an_enlarged_record_is_refused_without_reading_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let ice = catch(|| panic!("grown")).unwrap_err();
+        let path = ice.write(temp.path()).unwrap();
+        let text = ice.json();
+        let rel = path.strip_prefix(temp.path()).unwrap();
+        let within = |limit| yan_rt::beneath::read_artifact_within(temp.path(), rel, limit);
+        assert_eq!(within(text.len() as u64).unwrap(), text.as_bytes());
+        assert!(within(text.len() as u64 - 1).is_err());
+        // Sparse: a read to the end would allocate 16 GiB.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(1 << 34)
+            .unwrap();
+        assert!(within(text.len() as u64).is_err());
+        assert!(ice.write(temp.path()).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn partial_report_does_not_reserve_the_final_name() {
+        use std::io::{self, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let ice = catch(|| panic!("retry")).unwrap_err();
+        let text = ice.json();
+        let relative = std::path::PathBuf::from(format!(
+            ".yan/ice/{}.json",
+            &blake3::hash(text.as_bytes()).to_hex()[..16]
+        ));
+        let result = yan_rt::beneath::publish_new(dir.path(), &relative, |f| {
+            f.write_all(b"{")?;
+            Err(io::Error::other("interrupted write"))
+        });
+        assert!(result.is_err());
+        assert!(!dir.path().join(&relative).exists());
+        assert_eq!(
+            std::fs::read_to_string(ice.write(dir.path()).unwrap()).unwrap(),
+            text
+        );
+    }
 
     #[test]
     fn a_panic_inside_catch_becomes_an_ice() {

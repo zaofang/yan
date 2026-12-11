@@ -24,6 +24,9 @@ mod arith;
 mod array;
 mod assign;
 pub(crate) mod bits;
+mod blocks;
+pub(crate) use blocks::{fallback_blocks, sub_blocks};
+use reach::{continues, reaches_end};
 mod borrows;
 mod builtin;
 mod call_expr;
@@ -53,6 +56,7 @@ mod narrow;
 mod propagate;
 mod ptr;
 mod pyfid;
+mod reach;
 pub(crate) mod reentrant;
 mod replay;
 mod rhs;
@@ -61,7 +65,9 @@ mod sched;
 pub(crate) mod signature;
 mod std_calls;
 mod stmt_form;
+mod str_index;
 pub(crate) mod subscript;
+mod tuple_seq;
 mod view;
 mod widen;
 
@@ -100,6 +106,7 @@ struct Lower<'a, 'c, 's> {
     item: String,
     out: Vec<y::Stmt>,
     joins: Vec<Vec<Join>>,
+    /// Each block's bindings, with the binding each hid.
     scopes: Vec<Vec<(String, Option<Local>)>>,
     locals: HashMap<String, Local>,
     /// Names bound to a non-copy element of a list or array: a view, not an owner (E413 on a sink).
@@ -108,8 +115,9 @@ struct Lower<'a, 'c, 's> {
     /// Names whose block has ended; a later use needs function-level scope.
     gone: HashMap<String, Ty>,
     mutable: HashSet<String>,
-    /// Each enclosing loop's label, with the name the source gave it.
-    loops: Vec<(String, Option<String>)>,
+    /// Each enclosing loop's label, with the name the source gave it and the depth of `scopes`
+    /// it opened at.
+    loops: Vec<(String, Option<String>, usize)>,
     /// Each enclosing `#for` body, with the `loops` and `scopes` depth it opened at (RFC 0117 D4).
     stage_loops: Vec<(usize, usize)>,
     /// The `break` (true) or `continue` a `#for` body reached, until its unrolling takes it.
@@ -193,6 +201,19 @@ struct Lower<'a, 'c, 's> {
     /// Each local bound from a view or `Ref` (`let v = r.get()`, `let r = arena.alloc(x)`), with
     /// every local and parameter it borrows from, transitively (4.5, R1002).
     borrows: HashMap<String, Vec<String>>,
+    /// What [`Self::borrows`] holds at each `break` or `continue` of the loop with that label,
+    /// joined: the loop's exit sees each (#3361).
+    jumped: HashMap<String, HashMap<String, Vec<String>>>,
+    /// What [`Self::borrows`] holds at each `continue` of the loop with that label, joined: the
+    /// top of the next iteration sees each (#3407).
+    continued: HashMap<String, HashMap<String, Vec<String>>>,
+    /// Whether the loop body just lowered reaches its end, set by the body's lowering (#3407).
+    body_ends: bool,
+    /// Loans carried around each loop's back edge, shared by every lowering of the function.
+    back_edges: BackEdges,
+    /// How many times this lowering has reached each loop, and the key of each open loop.
+    loops_seen: HashMap<Span, usize>,
+    loop_keys: Vec<(Span, usize)>,
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
@@ -434,32 +455,6 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
                 _ => None,
             })
             .collect(),
-        _ => Vec::new(),
-    }
-}
-
-pub(crate) fn sub_blocks(s: &j::Stmt) -> Vec<&[j::Stmt]> {
-    use j::StmtKind as K;
-    match &s.kind {
-        K::If { arms, els } => arms
-            .iter()
-            .map(|(_, b)| b.stmts.as_slice())
-            .chain(els.iter().map(|b| b.stmts.as_slice()))
-            .collect(),
-        K::While { body, .. }
-        | K::For { body, .. }
-        | K::Unsafe(body)
-        | K::StageFor { body, .. } => vec![body],
-        K::StageIf { then, els, .. } => std::iter::once(then.as_slice())
-            .chain(els.iter().map(Vec::as_slice))
-            .collect(),
-        K::Match { cases, .. } => cases.iter().map(|c| c.body.stmts.as_slice()).collect(),
-        K::With { body, .. } => vec![&body.stmts],
-        K::Par { body, .. } => match body {
-            j::ParBody::Block(b) => vec![b],
-            j::ParBody::For { body, .. } => vec![body],
-        },
-        K::Select(arms) => arms.iter().map(|a| a.body.stmts.as_slice()).collect(),
         _ => Vec::new(),
     }
 }
@@ -751,21 +746,41 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
         Some(K::Select(arms)) => arms.iter().any(|a| falls_through(&a.body.stmts)),
         Some(K::With { body, .. }) => falls_through(&body.stmts),
         Some(K::Unsafe(b)) => falls_through(b),
-        Some(K::While { cond, body, .. }) => {
-            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true))) || breaks(body)
+        Some(K::While {
+            label, cond, body, ..
+        }) => {
+            !matches!(cond.kind, j::ExprKind::Lit(j::Lit::Bool(true)))
+                || breaks(body, label.as_deref(), true)
         }
         _ => true,
     }
 }
 
-/// Whether a loop body has a `break` that leaves this loop.
-fn breaks(stmts: &[j::Stmt]) -> bool {
+/// Whether a loop body has a `break` that leaves the loop labelled `label`: a bare one at this
+/// loop's level (`here`) or a labelled one at any depth (#3361).
+fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
     use j::StmtKind as K;
-    stmts.iter().any(|s| match &s.kind {
-        K::Break | K::BreakTo(_) => true,
-        K::While { .. } | K::For { .. } => false,
-        _ => sub_blocks(s).into_iter().any(breaks),
-    })
+    for s in stmts {
+        let hit = match &s.kind {
+            K::Break => here,
+            K::BreakTo(n) => label == Some(n.as_str()),
+            // A nested loop with the same label shadows it: its `break label` stays inside.
+            K::While { label: inner, .. } | K::For { label: inner, .. } => {
+                label.is_some()
+                    && inner.as_deref() != label
+                    && sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+            }
+            _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
+        };
+        if hit {
+            return true;
+        }
+        // Statements after one that cannot continue are dead (#3424).
+        if !continues(s) {
+            return false;
+        }
+    }
+    false
 }
 
 /// `...` or `return ...` as a statement.
@@ -791,9 +806,14 @@ pub(crate) fn function(
 
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
 type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
+/// What each loop lends back to the top of its body, and how many times that grew. A loop is
+/// its span and how many times the lowering reached that span before it.
+type BackEdges = Rc<RefCell<(HashMap<(Span, usize), HashMap<String, Vec<String>>>, usize)>>;
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
-/// those types, so `xs = []` then `xs.append(1)` needs no annotation.
+/// those types, so `xs = []` then `xs.append(1)` needs no annotation. When the end of a loop body
+/// lends more than the loop's entry holds, lowers again with that loan at the top of the body,
+/// until no loop's loans grow (#3407).
 fn function_body(
     g: &Globals,
     f: &j::FuncDef,
@@ -802,19 +822,24 @@ fn function_body(
     stage: Vec<(String, Sv)>,
     cx: &mut Cx,
 ) -> R<y::FnDef> {
-    let first = cx.diags.len();
     let hints = Rc::default();
     let hoists: Hoists = Rc::default();
-    let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, (&hints, &hoists));
-    let mut seen = (0, 0);
+    let back: BackEdges = Rc::default();
+    let shared = (&hints, &hoists, &back);
+    // A retry replaces the pass before it, so it starts from the module state before that pass:
+    // the same stage-0 allowance and expansion counters (#3450), and its own template instances
+    // and their diagnostics.
+    let before = crate::rollback::Pass::take(g, cx);
+    let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
+    let mut seen = (0, 0, 0);
     loop {
-        let now = (hints.borrow().len(), hoists.borrow().len());
-        if now == seen || now == (0, 0) {
+        let now = (hints.borrow().len(), hoists.borrow().len(), back.borrow().1);
+        if now == seen || now == (0, 0, 0) {
             return r;
         }
         seen = now;
-        cx.diags.truncate(first);
-        r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, (&hints, &hoists));
+        before.restore(g, cx);
+        r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
     }
 }
 
@@ -825,7 +850,7 @@ fn function_body_with(
     is_pub: bool,
     stage: Vec<(String, Sv)>,
     cx: &mut Cx,
-    (hints, hoists): (&Hints, &Hoists),
+    (hints, hoists, back): (&Hints, &Hoists, &BackEdges),
 ) -> R<y::FnDef> {
     let Some(body) = &f.body else {
         return unsupported(yan_diag::message("E017.functions_without_bodies", &[]));
@@ -902,8 +927,14 @@ fn function_body_with(
             .as_ref()
             .is_some_and(|r| !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| g.views.holds(t))),
         borrows: HashMap::new(),
+        jumped: HashMap::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
+        back_edges: Rc::clone(back),
+        loops_seen: HashMap::new(),
+        loop_keys: Vec::new(),
+        continued: HashMap::new(),
+        body_ends: true,
         open: HashMap::new(),
     };
     indexed_names(&body.stmts, &mut l.indexed);
@@ -1541,6 +1572,12 @@ impl Lower<'_, '_, '_> {
         let id = self.bindings;
         self.bindings += 1;
         let prev = self.locals.insert(name.to_owned(), Local { ty, id });
+        if self.scopes.is_empty() {
+            return;
+        }
+        if prev.is_some() {
+            borrows::hide(&mut self.borrows, name);
+        }
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.to_owned(), prev));
         }
@@ -1627,9 +1664,11 @@ impl Lower<'_, '_, '_> {
         for (name, prev) in scope.into_iter().rev() {
             match prev {
                 Some(p) => {
+                    borrows::unhide(&mut self.borrows, &name, true);
                     self.locals.insert(name, p);
                 }
                 None => {
+                    borrows::unhide(&mut self.borrows, &name, false);
                     if let Some(l) = self.locals.remove(&name) {
                         self.gone.insert(name, l.ty);
                     }
@@ -1702,41 +1741,6 @@ impl Lower<'_, '_, '_> {
             },
             at,
         );
-    }
-
-    fn stmts(&mut self, stmts: &[j::Stmt]) -> R<()> {
-        for (k, s) in stmts.iter().enumerate() {
-            if k > 0
-                && let Some(v) = guard_after_binding(&stmts[k - 1], s)
-                && matches!(
-                    self.locals.get(v),
-                    Some(Local {
-                        ty: Ty::Option(_),
-                        ..
-                    })
-                )
-            {
-                let item = self.item.clone();
-                self.cx.warn(
-                    "W824",
-                    s.span,
-                    &item,
-                    yan_diag::message("W824", &[("v", v)]),
-                );
-            }
-            self.hoist(s)?;
-            let start = self.writeback.len();
-            self.stmt(s)?;
-            if self.stage_jump.is_some() {
-                return Ok(());
-            }
-            // Each lent place is stored back by the call that took it (`copyback`); one left
-            // is a call no statement made, as a tail call (`become`).
-            if self.writeback.len() > start {
-                return unsupported(yan_diag::message("E017.field_element_statement", &[]));
-            }
-        }
-        Ok(())
     }
 
     fn label(&mut self) -> String {

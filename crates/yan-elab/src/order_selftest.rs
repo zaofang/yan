@@ -23,6 +23,7 @@ fn yn(src: &str) -> y::Module {
 
 fn hashes(m: &y::Module) -> Vec<(String, String)> {
     yan_core::hash::hash_module(m)
+        .unwrap()
         .into_iter()
         .map(|h| (h.key, format!("{:?} {:?}", h.salted, h.identity)))
         .collect()

@@ -52,10 +52,13 @@ pub fn panic_exit(kind: &str) -> i32 {
 /// set before the call give, exit status [`panic_exit`]. A `diverged` panic after a replayed
 /// operation diverged names that divergence (R1202), which only the runtime holds.
 ///
+/// In a pool arm this unwinds to the worker boundary. Runtime entry points that can
+/// raise a Yan panic use `C-unwind` for the same reason.
+///
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
+pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
     // SAFETY: forwarded.
     let key = unsafe { text(ptr, len) };
     if key == "diverged"
@@ -81,7 +84,11 @@ pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
 /// Set the operand fields (R796) of the panic about to be raised with [`panic_with`], for a
 /// site whose message names a value the fields leave out, such as text.
 pub(crate) fn set_panic_fields(fields: Vec<(&'static str, PanicOperand)>) {
-    *PANIC_FIELDS.lock().expect("not poisoned") = fields;
+    if crate::pool::on_worker() {
+        WORKER_PANIC_FIELDS.with(|slot| *slot.borrow_mut() = fields);
+    } else {
+        *PANIC_FIELDS.lock().expect("not poisoned") = fields;
+    }
 }
 
 /// A panic operand, as in the interpreter's `Operand`: an integer or a type name.
@@ -100,9 +107,19 @@ pub enum PanicOperand {
 
 static PANIC_FIELDS: Mutex<Vec<(&'static str, PanicOperand)>> = Mutex::new(Vec::new());
 
-/// The operand fields of the panic being reported (R796, R883), valid until the process exits.
+thread_local! {
+    // A sibling must not overwrite these between decoding the operands and formatting the panic.
+    static WORKER_PANIC_FIELDS: std::cell::RefCell<Vec<(&'static str, PanicOperand)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The operand fields of the panic being reported (R796, R883).
 pub fn panic_fields() -> Vec<(&'static str, PanicOperand)> {
-    PANIC_FIELDS.lock().expect("not poisoned").clone()
+    if crate::pool::on_worker() {
+        WORKER_PANIC_FIELDS.with(|slot| slot.borrow().clone())
+    } else {
+        PANIC_FIELDS.lock().expect("not poisoned").clone()
+    }
 }
 
 fn ops_fields(
@@ -147,7 +164,7 @@ fn ops_fields(
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_panic_ops(
+pub unsafe extern "C-unwind" fn yan_rt_panic_ops(
     ptr: *const u8,
     len: usize,
     bits: u64,
@@ -159,7 +176,7 @@ pub unsafe extern "C" fn yan_rt_panic_ops(
     let key = unsafe { text(ptr, len) };
     let kind = crate::panic_text::kind_of(key).unwrap_or(key);
     let f = ops_fields(kind, bits, signed, a, b);
-    *PANIC_FIELDS.lock().expect("not poisoned") = f;
+    set_panic_fields(f);
     // SAFETY: forwarded.
     unsafe { yan_rt_panic(ptr, len) }
 }
@@ -170,7 +187,7 @@ pub unsafe extern "C" fn yan_rt_panic_ops(
 /// # Safety
 /// `ptr`, `ty` point to `len`, `ty_len` bytes of UTF-8; `enc` to `enc_len` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_panic_key(
+pub unsafe extern "C-unwind" fn yan_rt_panic_key(
     ptr: *const u8,
     len: usize,
     enc: *const u8,
@@ -181,7 +198,7 @@ pub unsafe extern "C" fn yan_rt_panic_key(
     // SAFETY: the caller's contract.
     let (encoded, ty) = unsafe { (std::slice::from_raw_parts(enc, enc_len), text(ty, ty_len)) };
     let f = key_fields(encoded, ty);
-    *PANIC_FIELDS.lock().expect("not poisoned") = f;
+    set_panic_fields(f);
     // SAFETY: forwarded.
     unsafe { yan_rt_panic(ptr, len) }
 }
@@ -238,7 +255,7 @@ fn unhex(s: &str) -> [u8; 32] {
 /// `ptr` points to `len` bytes of UTF-8; `rec` to `3 * n` words whose first of each triple is a
 /// live `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_panic_fields(
+pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
     ptr: *const u8,
     len: usize,
     n: u64,
@@ -246,24 +263,37 @@ pub unsafe extern "C" fn yan_rt_panic_fields(
 ) -> ! {
     // SAFETY: the caller's contract.
     let f = unsafe { decode_fields(n, rec) };
-    *PANIC_FIELDS.lock().expect("not poisoned") = f;
+    set_panic_fields(f);
     // SAFETY: forwarded.
     unsafe { yan_rt_panic(ptr, len) }
 }
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
 
-/// A list of `words`-slot elements.
+/// A list of `words`-slot elements. Native code reads `data`'s pointer and length in place at
+/// [`LIST_PTR`] and [`LIST_LEN`] (decision #3178 item 2); it knows `words` from the element type
+/// (#3345).
+#[repr(C)]
 pub struct List {
+    pub(crate) data: crate::words::Words,
     pub(crate) words: usize,
-    pub(crate) data: Vec<u64>,
     /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
     pub(crate) limit: i64,
 }
 
+pub const LIST_PTR: usize = std::mem::offset_of!(List, data) + crate::words::PTR;
+pub const LIST_LEN: usize = std::mem::offset_of!(List, data) + crate::words::LEN;
+
 pub(crate) fn leak<T>(x: T) -> *mut T {
     let p = Box::into_raw(Box::new(x));
     crate::heap::block_taken(p as usize, crate::heap::release_box::<T>);
+    p
+}
+
+pub(crate) fn leak_list(list: List) -> *mut List {
+    let p = leak(list);
+    // SAFETY: a freshly allocated runtime list, untracked by block_freed before being freed.
+    unsafe { crate::pool::track_container(p as usize, crate::pool::Container::List) };
     p
 }
 
@@ -672,7 +702,7 @@ pub unsafe extern "C" fn yan_rt_byte_len(s: *const String) -> i64 {
 /// # Safety
 /// `s` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_int_of(s: *const String) -> i64 {
+pub unsafe extern "C-unwind" fn yan_rt_int_of(s: *const String) -> i64 {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
     match crate::text::parse_int(s.trim()) {
@@ -686,7 +716,7 @@ pub unsafe extern "C" fn yan_rt_int_of(s: *const String) -> i64 {
 /// # Safety
 /// `s` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_float_of(s: *const String) -> f64 {
+pub unsafe extern "C-unwind" fn yan_rt_float_of(s: *const String) -> f64 {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
     match crate::text::parse_float(s.trim()) {
@@ -696,12 +726,12 @@ pub unsafe extern "C" fn yan_rt_float_of(s: *const String) -> f64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_trunc_f64(x: f64) -> i64 {
+pub extern "C-unwind" fn yan_rt_trunc_f64(x: f64) -> i64 {
     crate::num::trunc_i64(x).unwrap_or_else(|| panic(crate::num::FLOAT_TO_INT))
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_round_f64(x: f64) -> i64 {
+pub extern "C-unwind" fn yan_rt_round_f64(x: f64) -> i64 {
     crate::num::round_i64(x).unwrap_or_else(|| panic(crate::num::FLOAT_TO_INT))
 }
 
@@ -711,7 +741,7 @@ pub extern "C" fn yan_rt_int_to_f64(i: i64) -> f64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_abs_i64(i: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_abs_i64(i: i64) -> i64 {
     i.checked_abs().unwrap_or_else(|| panic("overflow"))
 }
 
@@ -870,11 +900,13 @@ pub unsafe extern "C" fn yan_rt_str_splitlines(s: *const String) -> *mut List {
 /// `l` is a `List` block that nothing else borrows.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
+    // SAFETY: the caller supplies a live list; its slots may retain new blocks.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let n = l.data.len().checked_div(l.words).unwrap_or(0);
     let at = crate::list::insert_at(i.into(), n) * l.words;
-    l.data.splice(at..at, std::iter::repeat_n(0, l.words));
+    l.data.vec().splice(at..at, std::iter::repeat_n(0, l.words));
     l.data[at..].as_mut_ptr()
 }
 
@@ -887,7 +919,7 @@ pub unsafe extern "C" fn yan_rt_list_remove(l: *mut List, i: i64) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let at = i as usize * l.words;
-    l.data.drain(at..at + l.words);
+    l.data.vec().drain(at..at + l.words);
 }
 
 /// A new list of elements `i..j`, shallow-copied; panics when out of range.
@@ -895,7 +927,11 @@ pub unsafe extern "C" fn yan_rt_list_remove(l: *mut List, i: i64) {
 /// # Safety
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_list_slice_exact(l: *const List, i: i64, j: i64) -> *mut List {
+pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
+    l: *const List,
+    i: i64,
+    j: i64,
+) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
     let w = l.words;
@@ -912,9 +948,9 @@ pub unsafe extern "C" fn yan_rt_list_slice_exact(l: *const List, i: i64, j: i64)
             &crate::panic_text::slice(i.into(), j.into(), n as i128),
         );
     }
-    leak(List {
+    leak_list(List {
         words: w,
-        data: l.data[x * w..y * w].to_vec(),
+        data: l.data[x * w..y * w].to_vec().into(),
         limit: -1,
     })
 }
@@ -985,7 +1021,11 @@ pub extern "C" fn yan_rt_math2(op: i64, x: f64, y: f64) -> f64 {
 /// # Safety
 /// `xs` is a `List` block of floats; `ys` is one too, or null for a plain sum.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_dot_exact(xs: *const List, ys: *const List, mode: i64) -> f64 {
+pub unsafe extern "C-unwind" fn yan_rt_dot_exact(
+    xs: *const List,
+    ys: *const List,
+    mode: i64,
+) -> f64 {
     let floats = |l: *const List| -> Vec<f64> {
         // SAFETY: the caller's contract.
         unsafe { &*l }
@@ -1035,9 +1075,12 @@ pub extern "C" fn yan_rt_copysign(x: f64, y: f64) -> f64 {
 /// # Safety
 /// `s` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_str_repeat(s: *const String, n: i64) -> *mut String {
+pub unsafe extern "C-unwind" fn yan_rt_str_repeat(s: *const String, n: i64) -> *mut String {
     // SAFETY: the caller's contract.
-    str_block(&unsafe { &*s }.repeat(n.max(0) as usize))
+    let s = unsafe { &*s };
+    let n = usize::try_from(n.max(0)).unwrap_or_else(|_| panic("alloc"));
+    crate::heap::checked_size(s.len(), n, usize::MAX).unwrap_or_else(|| panic("alloc"));
+    leak(s.repeat(n))
 }
 
 /// # Safety
@@ -1139,9 +1182,9 @@ pub unsafe extern "C" fn yan_rt_str_eq(a: *const String, b: *const String) -> u8
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_list_new(words: u64) -> *mut List {
-    leak(List {
+    leak_list(List {
         words: words as usize,
-        data: Vec::new(),
+        data: Vec::new().into(),
         limit: -1,
     })
 }
@@ -1152,11 +1195,14 @@ pub extern "C" fn yan_rt_list_new(words: u64) -> *mut List {
 /// `l` is a `List` block that nothing else borrows.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
+    // SAFETY: the caller supplies a live list; its slots may retain new blocks.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let at = l.data.len();
-    l.data.resize(at + l.words, 0);
-    l.data[at..].as_mut_ptr()
+    l.data.extend_zeroed(l.words);
+    // SAFETY: `extend_zeroed` made `words` slots from `at`.
+    unsafe { l.data.as_mut_ptr().add(at) }
 }
 
 /// # Safety
@@ -1176,6 +1222,8 @@ pub unsafe extern "C" fn yan_rt_list_len(l: *const List) -> i64 {
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_data(l: *mut List) -> *mut u64 {
+    // SAFETY: the caller supplies a live list; its slots may retain new blocks.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     unsafe { &mut *l }.data.as_mut_ptr()
 }
@@ -1197,12 +1245,39 @@ fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
 }
 
 /// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
-/// native code comes here.
+/// native code comes here, except an element in range with no arm running, which Cranelift
+/// inlines from the header and the element's width (`yan-cg-cranelift` `listat`, #3178 item 2,
+/// #3345).
 ///
 /// # Safety
 /// `l` is a `List` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_list_at(l: *mut List, i: i64) -> *mut u64 {
+pub unsafe extern "C-unwind" fn yan_rt_list_at(l: *mut List, i: i64) -> *mut u64 {
+    if crate::pool::arms_ran() {
+        // SAFETY: the caller's contract.
+        return unsafe { list_at_tracked(l, i) };
+    }
+    // SAFETY: the caller's contract.
+    unsafe { list_at(l, i) }
+}
+
+/// `yan_rt_list_at` on a thread that may be running an arm. Kept apart so the common path makes
+/// no call and saves no registers (#3262).
+///
+/// # Safety
+/// `l` is a `List` block.
+#[inline(never)]
+unsafe fn list_at_tracked(l: *mut List, i: i64) -> *mut u64 {
+    // SAFETY: the caller supplies a live list; its slots may retain new blocks.
+    unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
+    // SAFETY: the caller's contract.
+    unsafe { list_at(l, i) }
+}
+
+/// # Safety
+/// `l` is a `List` block.
+#[inline(always)]
+unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let (w, len) = (l.words, l.data.len());
@@ -1222,7 +1297,7 @@ pub unsafe extern "C" fn yan_rt_list_at(l: *mut List, i: i64) -> *mut u64 {
 pub unsafe extern "C" fn yan_rt_list_copy(l: *const List) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
-    leak(List {
+    leak_list(List {
         words: l.words,
         data: l.data.clone(),
         limit: l.limit,
@@ -1264,12 +1339,49 @@ pub extern "C" fn yan_rt_exit(code: i64) -> ! {
 /// `words` zeroed words: a closure's captures. A header word before them holds the count.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_alloc(words: u64) -> *mut u64 {
-    let mut b = vec![0u64; words as usize + 1];
-    b[0] = words;
-    // SAFETY: the block has the header word.
-    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(1) };
+    yan_rt_closure_alloc(words, 0, 0)
+}
+
+/// Words before an environment's first capture: its copy thunk, its drop thunk and its count.
+const ENV_HEAD: usize = 3;
+
+/// Allocate an environment whose heap captures are destroyed by `drop` and copied by `copy`
+/// (compiled thunks over the environment, 0 for none). Before the captures the block holds
+/// `copy`, `drop` and `words`, so the word before the first capture is always the count.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64, copy: u64) -> *mut u64 {
+    let mut b = vec![0u64; words as usize + ENV_HEAD];
+    b[0] = copy;
+    b[1] = drop;
+    b[2] = words;
+    // SAFETY: the block has the header words.
+    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(ENV_HEAD) };
     crate::heap::block_taken(p as usize, release_env);
     p
+}
+
+/// A copy of the environment `p` that owns its own captures (RFC 0173 D4): the same thunks
+/// and count, the words copied, then the copy thunk run on the new block so each owned capture
+/// is replaced by its own copy. Null (a closure without captures) copies to null.
+///
+/// # Safety
+/// `p` is null or a live block from [`yan_rt_closure_alloc`] or [`yan_rt_alloc`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_closure_copy(p: *const u64) -> *mut u64 {
+    if p.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: both allocation entry points write the header before `p`; `words` words follow.
+    unsafe {
+        let (copy, drop, words) = (*p.sub(3), *p.sub(2), *p.sub(1));
+        let q = yan_rt_closure_alloc(words, drop, copy);
+        std::ptr::copy_nonoverlapping(p, q, words as usize);
+        if copy != 0 {
+            let copy: extern "C" fn(u64, u64, u64) = std::mem::transmute(copy as usize);
+            copy(0, 0, q as u64);
+        }
+        q
+    }
 }
 
 /// Free a block from [`yan_rt_alloc`]; null (a closure without captures) is ignored.
@@ -1282,8 +1394,15 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
         return;
     }
     crate::heap::block_freed(p as usize);
-    // SAFETY: the caller's contract.
-    unsafe { release_env(p as usize) };
+    // SAFETY: both allocation entry points set the header; a nonzero thunk destroys these slots.
+    unsafe {
+        let drop = *p.sub(2);
+        if drop != 0 {
+            let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(drop as usize);
+            drop(0, 0, p as u64);
+        }
+        release_env(p as usize);
+    }
 }
 
 /// Free the block at `p` from [`yan_rt_alloc`] without counting it.
@@ -1291,10 +1410,10 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
 /// # Safety
 /// `p` is from `yan_rt_alloc` and nothing uses it afterwards.
 unsafe fn release_env(p: usize) {
-    // SAFETY: the header is one word before.
+    // SAFETY: the header is `ENV_HEAD` words before.
     unsafe {
-        let head = (p as *mut u64).sub(1);
-        let n = *head as usize + 1;
+        let head = (p as *mut u64).sub(ENV_HEAD);
+        let n = *head.add(ENV_HEAD - 1) as usize + ENV_HEAD;
         drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(head, n)));
     }
 }
@@ -1305,15 +1424,18 @@ unsafe fn release_env(p: usize) {
 /// `out` has room for the slots.
 pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slot>) {
     use crate::jsonslots::Slot;
+    if !crate::jsonslots::unique_map_keys(&slots) {
+        panic_with("value", "duplicate map key");
+    }
     fn flat(slots: Vec<Slot>) -> Vec<u64> {
         slots
             .into_iter()
             .map(|s| match s {
                 Slot::Word(w) => w,
                 Slot::Str(s) => str_block(&s) as u64,
-                Slot::List(words, xs) => leak(List {
+                Slot::List(words, xs) => leak_list(List {
                     words,
-                    data: flat(xs),
+                    data: flat(xs).into(),
                     limit: -1,
                 }) as u64,
                 Slot::Map {
@@ -1361,7 +1483,7 @@ unsafe fn store_codec_result(out: *mut u64, slots: Vec<crate::jsonslots::Slot>) 
 /// # Safety
 /// `src` and `schema` are `Str` blocks; `out` is a writable block from [`yan_rt_alloc`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_json_parse(
+pub unsafe extern "C-unwind" fn yan_rt_json_parse(
     out: *mut u64,
     src: *const String,
     schema: *const String,
@@ -1375,7 +1497,10 @@ pub unsafe extern "C" fn yan_rt_json_parse(
 /// # Safety
 /// `v` holds the schema's root type; `schema` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_json_dump(v: *const u64, schema: *const String) -> *mut String {
+pub unsafe extern "C-unwind" fn yan_rt_json_dump(
+    v: *const u64,
+    schema: *const String,
+) -> *mut String {
     // SAFETY: the caller's contract.
     let schema = unsafe { &*schema };
     let w = unsafe { std::slice::from_raw_parts(v, crate::jsonslots::root_width(schema)) };
@@ -1414,7 +1539,7 @@ pub unsafe extern "C" fn yan_rt_json_parse_value(
 /// # Safety
 /// `v` holds a `Value`'s slots.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_json_dump_value(
+pub unsafe extern "C-unwind" fn yan_rt_json_dump_value(
     v: *const u64,
     has_indent: i64,
     indent: i64,
@@ -1424,8 +1549,9 @@ pub unsafe extern "C" fn yan_rt_json_dump_value(
     let w = unsafe { std::slice::from_raw_parts(v, crate::jsonslots::VALUE_WIDTH) };
     // SAFETY: as above.
     match unsafe { crate::jsonslots::dump_value(w, indent) } {
-        Some(s) => str_block(&s),
-        None => panic("value"),
+        Ok(s) => str_block(&s),
+        Err(crate::json::DumpError::NonFinite) => panic("value"),
+        Err(crate::json::DumpError::Limit) => panic("alloc"),
     }
 }
 
@@ -1482,7 +1608,7 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
 /// # Safety
 /// `src`, `delim` and `schema` are `Str` blocks; `out` is a writable block from [`yan_rt_alloc`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_csv_parse(
+pub unsafe extern "C-unwind" fn yan_rt_csv_parse(
     out: *mut u64,
     src: *const String,
     delim: *const String,
@@ -1497,7 +1623,7 @@ pub unsafe extern "C" fn yan_rt_csv_parse(
 /// # Safety
 /// `rows` is a `List` of the schema's row type; `delim` and `schema` are `Str` blocks.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_csv_dump(
+pub unsafe extern "C-unwind" fn yan_rt_csv_dump(
     rows: *const List,
     delim: *const String,
     schema: *const String,
@@ -1687,15 +1813,15 @@ pub extern "C" fn yan_rt_rand_seeded(seed: i64, algorithm: i64) -> i64 {
 /// `seeded(seed, algorithm, at)` (R823): the `value` panic for an `at` that is negative or not a
 /// multiple of 8.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_seeded_at(seed: i64, algorithm: i64, at: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_seeded_at(seed: i64, algorithm: i64, at: i64) -> i64 {
     crate::rand::seeded_at(seed as u64, algorithm == 1, at).unwrap_or_else(|| panic("value"))
 }
 
 /// `rand.state()` under `h` (R823): the `RandState` bytes of a `seeded` handler, or null for
 /// `None`.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
-    crate::rand::state_of(h).map_or(std::ptr::null_mut(), leak)
+pub extern "C-unwind" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
+    rand_result(crate::rand::state_of(h)).map_or(std::ptr::null_mut(), leak)
 }
 
 /// `seeded(state)` (R823): the `value` panic for bytes that are not a `RandState`.
@@ -1703,15 +1829,19 @@ pub extern "C" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
 /// # Safety
 /// `b` is a `bytes` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_rand_restore(b: *const Vec<u8>) -> i64 {
+pub unsafe extern "C-unwind" fn yan_rt_rand_restore(b: *const Vec<u8>) -> i64 {
     // SAFETY: the caller's contract.
     crate::rand::restored(unsafe { &*b }).unwrap_or_else(|| panic("value"))
 }
 
+fn rand_result<T>(r: Result<T, crate::rand::InvalidHandler>) -> T {
+    r.unwrap_or_else(|e| panic_with("value", &e.to_string()))
+}
+
 /// A split handler, or the end of the program for a handler that cannot split (E402 at run time,
 /// as the interpreter does).
-fn split_or_exit(b: Option<i64>) -> i64 {
-    match b {
+fn split_or_exit(b: Result<Option<i64>, crate::rand::InvalidHandler>) -> i64 {
+    match rand_result(b) {
         Some(b) => b,
         None => {
             let report = "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)";
@@ -1724,35 +1854,35 @@ fn split_or_exit(b: Option<i64>) -> i64 {
 
 /// `rand.split(k)` under `h`: a split of its own, which takes the next split counter (R685).
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
     split_or_exit(crate::rand::split_op(h, k as u64))
 }
 
 /// The split counter a `par` under `h` takes before its branches start; it advances (R685).
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_take(h: i64) -> i64 {
-    crate::rand::take_split(h) as i64
+pub extern "C-unwind" fn yan_rt_rand_take(h: i64) -> i64 {
+    rand_result(crate::rand::take_split(h)) as i64
 }
 
 /// The handler for branch `k` of the `par` under `h` that took split counter `c` (R685).
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_branch(h: i64, c: i64, k: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_branch(h: i64, c: i64, k: i64) -> i64 {
     split_or_exit(crate::rand::branch(h, c as u64, k as u64))
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_next(h: i64) -> i64 {
-    crate::rand::next(h) as i64
+pub extern "C-unwind" fn yan_rt_rand_next(h: i64) -> i64 {
+    rand_result(crate::rand::next(h)) as i64
 }
 
 /// `next_u64` as a hooked operation (R305): recorded live, or the recorded draw under `replay`.
 /// A divergence is read with `yan_rt_replay_div(4)`; the draw is then 0.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
+pub extern "C-unwind" fn yan_rt_rand_next_op(h: i64) -> i64 {
     use crate::replay::{Run, Slot, begin, binding, end, uint_of};
     match begin(h, "rand", "next_u64", &[]) {
         Run::Live(digest) => {
-            let x = crate::rand::next(h) as i64;
+            let x = rand_result(crate::rand::next(h)) as i64;
             // The OS generator is `live`, as every other operation and the interpreter name it.
             end(
                 h,
@@ -1773,8 +1903,8 @@ pub extern "C" fn yan_rt_rand_next_op(h: i64) -> i64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_f64(h: i64) -> f64 {
-    crate::rand::f64_from(crate::rand::next(h))
+pub extern "C-unwind" fn yan_rt_rand_f64(h: i64) -> f64 {
+    crate::rand::f64_from(rand_result(crate::rand::next(h)))
 }
 
 thread_local! {
@@ -1799,6 +1929,6 @@ pub extern "C" fn yan_rt_ptr_exposed(addr: i64) -> i64 {
 
 /// Uniform in `[0, n)`, `n > 0`.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rand_below(h: i64, n: i64) -> i64 {
-    crate::rand::below(n as u64, || crate::rand::next(h)) as i64
+pub extern "C-unwind" fn yan_rt_rand_below(h: i64, n: i64) -> i64 {
+    rand_result(crate::rand::below_from(h, n as u64)) as i64
 }

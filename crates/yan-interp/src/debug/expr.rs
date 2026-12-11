@@ -126,9 +126,20 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
 struct Parser {
     toks: Vec<Tok>,
     at: usize,
+    depth: usize,
 }
 
+const MAX_NESTING: usize = 128;
+
 impl Parser {
+    fn nested(&mut self, f: fn(&mut Self) -> Result<Expr, String>) -> Result<Expr, String> {
+        check_nesting(self.depth + 1)?;
+        self.depth += 1;
+        let result = f(self);
+        self.depth -= 1;
+        result
+    }
+
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.at)
     }
@@ -155,7 +166,10 @@ impl Parser {
 
     fn or(&mut self) -> Result<Expr, String> {
         let mut e = self.and()?;
+        let mut chain = self.depth;
         while self.eat("or") {
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin("or", Box::new(e), Box::new(self.and()?));
         }
         Ok(e)
@@ -163,7 +177,10 @@ impl Parser {
 
     fn and(&mut self) -> Result<Expr, String> {
         let mut e = self.not()?;
+        let mut chain = self.depth;
         while self.eat("and") {
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin("and", Box::new(e), Box::new(self.not()?));
         }
         Ok(e)
@@ -171,7 +188,7 @@ impl Parser {
 
     fn not(&mut self) -> Result<Expr, String> {
         if self.eat("not") {
-            return Ok(Expr::Not(Box::new(self.not()?)));
+            return Ok(Expr::Not(Box::new(self.nested(Self::not)?)));
         }
         self.cmp()
     }
@@ -188,6 +205,7 @@ impl Parser {
 
     fn sum(&mut self) -> Result<Expr, String> {
         let mut e = self.product()?;
+        let mut chain = self.depth;
         loop {
             let op = if self.eat("+") {
                 "+"
@@ -196,29 +214,37 @@ impl Parser {
             } else {
                 return Ok(e);
             };
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin(op, Box::new(e), Box::new(self.product()?));
         }
     }
 
     fn product(&mut self) -> Result<Expr, String> {
         let mut e = self.unary()?;
+        let mut chain = self.depth;
         loop {
             let op = ["*", "//", "/", "%"].into_iter().find(|op| self.eat(op));
             let Some(op) = op else { return Ok(e) };
+            chain += 1;
+            check_nesting(chain)?;
             e = Expr::Bin(op, Box::new(e), Box::new(self.unary()?));
         }
     }
 
     fn unary(&mut self) -> Result<Expr, String> {
         if self.eat("-") {
-            return Ok(Expr::Neg(Box::new(self.unary()?)));
+            return Ok(Expr::Neg(Box::new(self.nested(Self::unary)?)));
         }
         self.postfix()
     }
 
     fn postfix(&mut self) -> Result<Expr, String> {
         let mut e = self.primary()?;
+        let mut chain = self.depth;
         loop {
+            chain += 1;
+            check_nesting(chain)?;
             if self.eat(".") {
                 match self.toks.get(self.at).cloned() {
                     Some(Tok::Name(n)) => e = Expr::Field(Box::new(e), n),
@@ -227,7 +253,7 @@ impl Parser {
                 }
                 self.at += 1;
             } else if self.eat("[") {
-                let i = self.or()?;
+                let i = self.nested(Self::or)?;
                 self.expect("]")?;
                 e = Expr::Index(Box::new(e), Box::new(i));
             } else {
@@ -253,14 +279,14 @@ impl Parser {
                             "not supported yet: calling `{n}` in a debugger expression; only `len` is evaluated (R306)"
                         ));
                     }
-                    let a = self.or()?;
+                    let a = self.nested(Self::or)?;
                     self.expect(")")?;
                     Expr::Len(Box::new(a))
                 }
                 _ => Expr::Name(n),
             },
             Some(Tok::Sym("(")) => {
-                let e = self.or()?;
+                let e = self.nested(Self::or)?;
                 self.expect(")")?;
                 e
             }
@@ -270,11 +296,33 @@ impl Parser {
     }
 }
 
+fn check_nesting(depth: usize) -> Result<(), String> {
+    if depth > MAX_NESTING {
+        return Err("debugger expression nesting limit exceeded".into());
+    }
+    Ok(())
+}
+
+/// A bound on the heap `parse` holds for a source of `len` bytes, to charge before parsing.
+/// Each token and each node takes at least one source byte, so per byte: its char, a token
+/// slot (twice over for the buffer's growth), a boxed node, the text a token, a node, a
+/// literal and an escape's lookahead copy hold, and a share of a literal's `Rc` header (a
+/// literal spans at least its two quotes).
+pub(super) fn parse_bytes(len: usize) -> usize {
+    let per = std::mem::size_of::<char>()
+        + 2 * std::mem::size_of::<Tok>()
+        + std::mem::size_of::<Expr>()
+        + 4
+        + std::mem::size_of::<usize>();
+    len.saturating_mul(per)
+}
+
 /// Parse a debugger expression.
 pub(crate) fn parse(s: &str) -> Result<Expr, String> {
     let mut p = Parser {
         toks: lex(s)?,
         at: 0,
+        depth: 0,
     };
     let e = p.or()?;
     match p.peek() {
@@ -300,27 +348,50 @@ pub(crate) fn names(e: &Expr, out: &mut Vec<String>) {
     }
 }
 
+pub(super) const HEAP_LIMIT: &str = "the debugger query exceeded its heap allowance";
+
+pub(super) fn charge(left: &mut usize, n: usize) -> Result<(), String> {
+    crate::value_storage::take(left, n, 1).map_err(|_| HEAP_LIMIT.to_owned())
+}
+
+fn copy(v: &Value, left: &mut usize) -> Result<Value, String> {
+    crate::value_storage::value(v, left, false).map_err(|_| HEAP_LIMIT.to_owned())?;
+    Ok(v.clone())
+}
+
 /// Evaluate `e`, reading variables through `var`.
-pub(crate) fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<Value>) -> Result<Value, String> {
+pub(crate) fn eval<'a>(
+    e: &Expr,
+    var: &dyn Fn(&str) -> Option<&'a Value>,
+    left: &mut usize,
+) -> Result<Value, String> {
     Ok(match e {
-        Expr::Lit(v) => v.clone(),
-        Expr::Name(n) => var(n).ok_or_else(|| format!("`{n}` has no value here"))?,
+        Expr::Lit(v) => copy(v, left)?,
+        Expr::Name(n) => copy(
+            var(n).ok_or_else(|| format!("`{n}` has no value here"))?,
+            left,
+        )?,
         Expr::Field(a, f) => {
-            let v = eval(a, var)?;
-            field(&v, f).ok_or_else(|| format!("no field `{f}`"))?
+            let v = eval(a, var, left)?;
+            if matches!(v, Value::Secret(_)) {
+                charge(left, 32)?;
+                Value::Str("***".into())
+            } else {
+                copy(field(&v, f).ok_or_else(|| format!("no field `{f}`"))?, left)?
+            }
         }
-        Expr::Index(a, i) => index(&eval(a, var)?, &eval(i, var)?)?,
-        Expr::Neg(a) => match eval(a, var)? {
+        Expr::Index(a, i) => index(&eval(a, var, left)?, &eval(i, var, left)?, left)?,
+        Expr::Neg(a) => match eval(a, var, left)? {
             Value::Int(n) => Value::Int(n.checked_neg().ok_or("overflow")?),
             Value::Float(x) => Value::Float(-x),
             Value::F32(x) => Value::F32(-x),
             v => return Err(format!("cannot negate {}", kind(&v))),
         },
-        Expr::Not(a) => match eval(a, var)? {
+        Expr::Not(a) => match eval(a, var, left)? {
             Value::Bool(b) => Value::Bool(!b),
             v => return Err(format!("`not` of {}", kind(&v))),
         },
-        Expr::Len(a) => Value::Int(match eval(a, var)? {
+        Expr::Len(a) => Value::Int(match eval(a, var, left)? {
             Value::List(xs) | Value::Tuple(xs) => xs.len(),
             Value::Str(s) => s.chars().count(),
             Value::Dict(d) => d.len(),
@@ -331,18 +402,18 @@ pub(crate) fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<Value>) -> Result<Valu
             v => return Err(format!("`len` of {}", kind(&v))),
         } as i128),
         Expr::Bin(op @ ("and" | "or"), a, b) => {
-            let Value::Bool(x) = eval(a, var)? else {
+            let Value::Bool(x) = eval(a, var, left)? else {
                 return Err(format!("`{op}` of a value that is not a bool"));
             };
             if (*op == "and") != x {
                 return Ok(Value::Bool(x));
             }
-            match eval(b, var)? {
+            match eval(b, var, left)? {
                 Value::Bool(y) => Value::Bool(y),
                 _ => return Err(format!("`{op}` of a value that is not a bool")),
             }
         }
-        Expr::Bin(op, a, b) => binary(op, eval(a, var)?, eval(b, var)?)?,
+        Expr::Bin(op, a, b) => binary(op, eval(a, var, left)?, eval(b, var, left)?, left)?,
     })
 }
 
@@ -360,19 +431,15 @@ fn kind(v: &Value) -> &'static str {
     }
 }
 
-pub(crate) fn field(v: &Value, f: &str) -> Option<Value> {
+fn field<'a>(v: &'a Value, f: &str) -> Option<&'a Value> {
     match v {
-        Value::Data { fields, .. } => fields
-            .iter()
-            .find(|(n, _)| &**n == f)
-            .map(|(_, v)| v.clone()),
-        Value::Tuple(xs) => xs.get(f.parse::<usize>().ok()?).cloned(),
-        Value::Secret(_) => Some(Value::Str("***".into())),
+        Value::Data { fields, .. } => fields.iter().find(|(n, _)| &**n == f).map(|(_, v)| v),
+        Value::Tuple(xs) => xs.get(f.parse::<usize>().ok()?),
         _ => None,
     }
 }
 
-pub(crate) fn index(v: &Value, i: &Value) -> Result<Value, String> {
+fn index(v: &Value, i: &Value, left: &mut usize) -> Result<Value, String> {
     let at = |len: usize| -> Result<usize, String> {
         let Value::Int(n) = i else {
             return Err("an index that is not an int".into());
@@ -384,20 +451,20 @@ pub(crate) fn index(v: &Value, i: &Value) -> Result<Value, String> {
             .ok_or_else(|| format!("index {n} is out of range for length {len}"))
     };
     Ok(match v {
-        Value::List(xs) | Value::Tuple(xs) => xs[at(xs.len())?].clone(),
+        Value::List(xs) | Value::Tuple(xs) => copy(&xs[at(xs.len())?], left)?,
         Value::Str(s) => {
-            let cs: Vec<char> = s.chars().collect();
-            Value::Char(cs[at(cs.len())?])
+            let i = at(s.chars().count())?;
+            Value::Char(s.chars().nth(i).expect("checked index"))
         }
-        Value::Dict(d) => d
-            .get(&Key(i.clone()))
-            .cloned()
-            .ok_or_else(|| "no such key".to_owned())?,
+        Value::Dict(d) => {
+            let key = Key(copy(i, left)?);
+            copy(d.get(&key).ok_or("no such key")?, left)?
+        }
         v => return Err(format!("cannot index {}", kind(v))),
     })
 }
 
-fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
+fn binary(op: &str, a: Value, b: Value, left: &mut usize) -> Result<Value, String> {
     use Value::*;
     let float = |v: &Value| match v {
         Int(n) => Some(*n as f64),
@@ -428,8 +495,27 @@ fn binary(op: &str, a: Value, b: Value) -> Result<Value, String> {
             }),
             None => return Err(format!("cannot compare {} and {}", kind(&a), kind(&b))),
         },
-        ("+", Str(x), Str(y)) => Str(Rc::from(format!("{x}{y}"))),
-        ("+", List(x), List(y)) => List(x.iter().chain(y).cloned().collect()),
+        ("+", Str(x), Str(y)) => {
+            let n = x.len().saturating_add(y.len());
+            charge(
+                left,
+                n.saturating_mul(2)
+                    .saturating_add(2 * std::mem::size_of::<usize>()),
+            )?;
+            let mut out = String::with_capacity(n);
+            out.push_str(x);
+            out.push_str(y);
+            Str(Rc::from(out))
+        }
+        ("+", List(x), List(y)) => {
+            let n = x.len().saturating_add(y.len());
+            charge(left, n.saturating_mul(std::mem::size_of::<Value>()))?;
+            let mut out = Vec::with_capacity(n);
+            for v in x.iter().chain(y) {
+                out.push(copy(v, left)?);
+            }
+            List(out)
+        }
         (_, Int(x), Int(y)) => {
             let r = match op {
                 "+" => x.checked_add(*y),
@@ -507,11 +593,16 @@ mod tests {
 
     fn run(s: &str) -> Result<Value, String> {
         let xs = Value::List(vec![Value::Int(3), Value::Int(4)]);
-        eval(&parse(s)?, &|n| match n {
-            "x" => Some(Value::Int(7)),
-            "xs" => Some(xs.clone()),
-            _ => None,
-        })
+        let x = Value::Int(7);
+        eval(
+            &parse(s)?,
+            &|n| match n {
+                "x" => Some(&x),
+                "xs" => Some(&xs),
+                _ => None,
+            },
+            &mut { usize::MAX },
+        )
     }
 
     #[test]
@@ -535,7 +626,7 @@ mod tests {
     /// (#2894 item 10).
     #[test]
     fn float_widths_do_not_mix() {
-        let at = |a: Value, op: &str, b: Value| binary(op, a, b);
+        let at = |a: Value, op: &str, b: Value| binary(op, a, b, &mut { usize::MAX });
         let tenth = Value::F32(0.1);
         assert_eq!(at(tenth.clone(), "+", Value::Int(1)), Ok(Value::F32(1.1)));
         assert_eq!(at(Value::Int(1), "-", tenth.clone()), Ok(Value::F32(0.9)));
@@ -570,4 +661,26 @@ mod tests {
         names(&parse("xs[x] + x").unwrap(), &mut ns);
         assert_eq!(ns, ["xs", "x"]);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn parser_caps_expression_nesting() {
+    assert!(parse("len((x[0]))").is_ok());
+    let input = format!(
+        "{}x{}",
+        "(".repeat(MAX_NESTING + 1),
+        ")".repeat(MAX_NESTING + 1)
+    );
+    assert!(matches!(parse(&input), Err(e) if e.contains("nesting limit")));
+}
+
+#[cfg(test)]
+#[test]
+fn hidden_expression_intermediates_consume_heap() {
+    let text = Value::Str("a".repeat(100).into());
+    let lookup = |_: &str| Some(&text);
+    let e = parse("len(s + s + s)").unwrap();
+    assert_eq!(eval(&e, &lookup, &mut 350), Err(HEAP_LIMIT.into()));
+    assert_eq!(eval(&e, &lookup, &mut 2048), Ok(Value::Int(300)));
 }

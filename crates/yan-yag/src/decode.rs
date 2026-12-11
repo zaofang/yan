@@ -12,6 +12,7 @@ use crate::lexer::{
 };
 use crate::parser::AUGOPS;
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
@@ -108,8 +109,7 @@ pub struct State<'a> {
     strict: bool,
     /// Inside an interpolation, where canonical strings are single-quoted.
     inner: bool,
-    /// Interpolations checked, by text and whether it is whole.
-    interpolations: Map<(String, bool), bool>,
+    budget: Rc<Cell<Result<usize, DecodeLimit>>>,
     /// The open interpolation at the end of the text, and its expression so far, so that a mask
     /// inside it probes each entry from there.
     open: Option<(String, Box<State<'a>>)>,
@@ -235,13 +235,23 @@ fn layout(t: Term) -> Class {
     }
 }
 
+/// Why a decoder stopped accepting input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecodeLimit {
+    UnsettledBytes,
+    Work,
+}
+
+const MAX_UNSETTLED_BYTES: usize = 64 * 1024;
+const MAX_WORK: usize = 256 * 1024 * 1024;
+
 impl<'a> State<'a> {
     fn new(decoder: &'a Decoder, table: &'a Table, inner: bool) -> State<'a> {
         State {
             decoder,
             strict: decoder.strict,
             inner,
-            interpolations: Map::default(),
+            budget: Rc::new(Cell::new(Ok(MAX_WORK))),
             open: None,
             chart: table.chart(),
             base: 0,
@@ -255,6 +265,35 @@ impl<'a> State<'a> {
             contract: Contract::new(),
             tail: String::new(),
         }
+    }
+
+    /// A terminal resource refusal, distinct from an ordinary invalid candidate.
+    pub fn limit(&self) -> Option<DecodeLimit> {
+        self.budget.get().err()
+    }
+
+    fn charge(&self, extra: usize, passes: usize) -> bool {
+        let bytes = self.tail.len().saturating_add(extra);
+        self.charge_work(bytes.max(1).saturating_mul(passes)) && bytes <= MAX_UNSETTLED_BYTES
+    }
+
+    fn charge_work(&self, work: usize) -> bool {
+        let Ok(left) = self.budget.get() else {
+            return false;
+        };
+        let Some(left) = left.checked_sub(work) else {
+            self.budget.set(Err(DecodeLimit::Work));
+            return false;
+        };
+        self.budget.set(Ok(left));
+        true
+    }
+
+    fn interpolation_state(&self) -> State<'a> {
+        let d = self.decoder;
+        let mut state = State::new(d, &d.interpolation, true);
+        state.budget = self.budget.clone();
+        state
     }
 
     /// Whether `src` starts, or when `whole` is, the expression of an f-string interpolation.
@@ -277,19 +316,12 @@ impl<'a> State<'a> {
         {
             return s.probe(rest).is_some() && (!whole || s.complete_after(rest));
         }
-        let key = (src.to_owned(), whole);
-        if let Some(ok) = self.interpolations.get(&key) {
-            return *ok;
-        }
-        let d = self.decoder;
-        let mut s = State::new(d, &d.interpolation, true);
-        let ok = if whole {
-            s.advance(src).is_some() && s.complete()
+        let mut state = self.interpolation_state();
+        if whole {
+            state.advance(src).is_some() && state.complete()
         } else {
-            s.probe(src).is_some()
-        };
-        self.interpolations.insert(key, ok);
-        ok
+            state.probe(src).is_some()
+        }
     }
 
     /// Keeps `open` at the interpolation the text ends in, if any.
@@ -313,8 +345,7 @@ impl<'a> State<'a> {
             }
             return;
         }
-        let d = self.decoder;
-        let mut s = Box::new(State::new(d, &d.interpolation, true));
+        let mut s = Box::new(self.interpolation_state());
         if s.advance(src).is_some() {
             self.open = Some((src.to_owned(), s));
         } else {
@@ -410,8 +441,16 @@ impl<'a> State<'a> {
         let at = self.chart.len();
         let mut levels = vec![(self.chart.expects_text(), self.chart.complete())];
         let dedent = self.tk(&layout(Term::Dedent));
-        while self.chart.push(&dedent) {
-            levels.push((self.chart.expects_text(), self.chart.complete()));
+        loop {
+            match self.chart.try_push(&dedent) {
+                Ok(true) => levels.push((self.chart.expects_text(), self.chart.complete())),
+                Ok(false) => break,
+                Err(_) => {
+                    self.chart.truncate(at);
+                    self.cache.insert(toks.to_vec(), None);
+                    return None;
+                }
+            }
         }
         self.chart.truncate(at);
         let s = Rc::new(Summary {
@@ -426,6 +465,9 @@ impl<'a> State<'a> {
 
     /// Whether the settled text followed by `text` starts some module, and what may follow it.
     pub fn probe(&mut self, text: &str) -> Option<Probe> {
+        if !self.charge(text.len(), 1) {
+            return None;
+        }
         let buf = [self.tail.as_str(), text].concat();
         let p = lex_prefix(&buf, &self.resume, false);
         if p.error || self.strict && (p.loose || p.single && !self.inner || !tidy(&buf, &p)) {
@@ -592,17 +634,33 @@ impl<'a> State<'a> {
 
     /// Extends the text. None, with nothing changed, when no module starts with the result.
     pub fn advance(&mut self, text: &str) -> Option<Probe> {
+        if self.tail.len().saturating_add(text.len()) > MAX_UNSETTLED_BYTES {
+            if self.limit().is_none() {
+                self.budget.set(Err(DecodeLimit::UnsettledBytes));
+            }
+            return None;
+        }
         let probe = self.probe(text)?;
+        if !self.charge(text.len(), 2) {
+            return None;
+        }
+        let old_tail_len = self.tail.len();
         self.tail.push_str(text);
         let p = lex_prefix(&self.tail, &self.resume, true);
+        self.follow_interpolation(&p);
         if let Some(cut) = p.marks.len().checked_sub(UNSETTLED).map(|i| &p.marks[i]) {
             self.chart.truncate(self.base);
             let mut c = self.contract;
             for (i, t) in p.tokens[..cut.tokens].iter().enumerate() {
                 let keyword = c.step(&t.tok, p.tokens.get(i + 1).map(|t| &t.tok));
                 let tk = self.tk(&self.shaped(&t.tok, keyword));
-                let pushed = self.chart.push(&tk);
-                debug_assert!(pushed, "a settled token the probe did not take");
+                if self.chart.try_push(&tk) != Ok(true) {
+                    self.chart.truncate(self.base);
+                    self.pushed.clear();
+                    self.cache.clear();
+                    self.tail.truncate(old_tail_len);
+                    return None;
+                }
             }
             self.contract = c;
             self.resume = cut.resume.clone();
@@ -621,6 +679,9 @@ impl<'a> State<'a> {
 
     /// Whether the text so far followed by `text` is a whole module.
     fn complete_after(&mut self, text: &str) -> bool {
+        if !self.charge(text.len(), 1) {
+            return false;
+        }
         let buf = [self.tail.as_str(), text].concat();
         let p = lex_prefix(&buf, &self.resume, false);
         if p.error
@@ -645,9 +706,11 @@ impl<'a> State<'a> {
 
     /// As `mask`, after `pending`, the bytes of a character cut short at the end of the text.
     fn mask_after(&mut self, vocab: &Vocab, pending: &[u8]) -> Vec<bool> {
+        if !self.charge(pending.len(), 1) {
+            return vec![false; vocab.entries.len()];
+        }
         // Inside a comment or a string, an entry that cannot end it continues it.
         let p = lex_prefix(&self.tail, &self.resume, false);
-        self.follow_interpolation(&p);
         let inert: Box<dyn Fn(&str) -> bool> = match p.tail {
             Tail::Comment => Box::new(|t| !t.contains(|c| c == '\n' || forbidden(c))),
             Tail::Str(s) if !(s.prefix == "c" && s.quote == '\'') => {
@@ -679,6 +742,9 @@ impl<'a> State<'a> {
         let mut out = vec![false; vocab.entries.len()];
         for &i in &vocab.order {
             let e = &vocab.entries[i];
+            if !self.charge_work(e.len().saturating_add(pending.len()).max(1)) {
+                break;
+            }
             let t = match pending {
                 [] => text_of(e),
                 _ if e.is_empty() => None,
@@ -688,12 +754,21 @@ impl<'a> State<'a> {
                 continue;
             };
             let t = t.as_deref().unwrap_or_default();
+            if self.tail.len().saturating_add(t.len()) > MAX_UNSETTLED_BYTES {
+                continue;
+            }
             out[i] = inert(t)
                 || vocab.prefix[i].is_none_or(|p| out[p])
                     && *first
                         .entry(c)
                         .or_insert_with(|| self.probe(c.encode_utf8(&mut [0; 4])).is_some())
                     && (t.len() == c.len_utf8() || self.probe(t).is_some());
+            if self.limit().is_some() {
+                break;
+            }
+        }
+        if self.limit().is_some() {
+            out.fill(false);
         }
         out
     }
@@ -788,28 +863,76 @@ pub struct Vocab {
     order: Vec<usize>,
 }
 
+/// An entry is too long for the decoder's unfinished token limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VocabEntryTooLong {
+    pub id: usize,
+    pub bytes: usize,
+}
+
+impl std::fmt::Display for VocabEntryTooLong {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "vocabulary entry {} has {} bytes; the limit is {MAX_UNSETTLED_BYTES}",
+            self.id, self.bytes
+        )
+    }
+}
+
+impl std::error::Error for VocabEntryTooLong {}
+
 impl Vocab {
-    pub fn new(entries: Vec<Vec<u8>>) -> Vocab {
-        let ids: HashMap<&[u8], usize> = entries
-            .iter()
-            .enumerate()
-            .map(|(i, t)| (t.as_slice(), i))
-            .collect();
+    pub fn new(entries: Vec<Vec<u8>>) -> Result<Self, VocabEntryTooLong> {
+        for (id, entry) in entries.iter().enumerate() {
+            if entry.len() > MAX_UNSETTLED_BYTES {
+                return Err(VocabEntryTooLong {
+                    id,
+                    bytes: entry.len(),
+                });
+            }
+        }
+        let mut edges = HashMap::new();
+        let mut terminal = vec![None];
+        let mut finish = Vec::with_capacity(entries.len());
+        // Create all paths first so a prefix can use the final id even when entries repeat.
+        for (i, entry) in entries.iter().enumerate() {
+            let mut node = 0;
+            for &byte in entry {
+                node = *edges.entry((node, byte)).or_insert_with(|| {
+                    let node = terminal.len();
+                    terminal.push(None);
+                    node
+                });
+            }
+            terminal[node] = Some(i);
+            finish.push(node);
+        }
         let prefix = entries
             .iter()
-            .map(|t| (1..t.len()).rev().find_map(|i| ids.get(&t[..i]).copied()))
+            .zip(finish)
+            .map(|(entry, end)| {
+                let (mut node, mut prefix) = (0, None);
+                for &byte in entry {
+                    node = edges[&(node, byte)];
+                    if node != end && terminal[node].is_some() {
+                        prefix = terminal[node];
+                    }
+                }
+                prefix
+            })
             .collect();
         let mut order: Vec<usize> = (0..entries.len()).collect();
         order.sort_by_key(|i| entries[*i].len());
-        Vocab {
+        Ok(Vocab {
             entries,
             prefix,
             order,
-        }
+        })
     }
 
     /// A vocabulary of whole texts.
-    pub fn of_text(entries: Vec<String>) -> Vocab {
+    pub fn of_text(entries: Vec<String>) -> Result<Self, VocabEntryTooLong> {
         Vocab::new(entries.into_iter().map(String::into_bytes).collect())
     }
 
@@ -846,12 +969,20 @@ impl<'a> Fenced<'a> {
         }
     }
 
+    /// A terminal resource refusal, distinct from a reply that cannot continue grammatically.
+    pub fn limit(&self) -> Option<DecodeLimit> {
+        self.state.limit()
+    }
+
     /// The closing fence is written; only the end of the reply may follow.
     pub fn done(&self) -> bool {
         self.closed >= 3
     }
 
     fn step(&mut self, text: &str, commit: bool) -> bool {
+        if self.limit().is_some() {
+            return false;
+        }
         let mut next = (self.opened, self.closed, self.ready);
         let mut body = text;
         if next.0 < OPEN.len() {
@@ -885,8 +1016,8 @@ impl<'a> Fenced<'a> {
                 if !ready {
                     return false;
                 }
-                if commit {
-                    self.state.advance(head);
+                if commit && !head.is_empty() && self.state.advance(head).is_none() {
+                    return false;
                 }
                 body = &body[tick..];
             }
@@ -905,6 +1036,12 @@ impl<'a> Fenced<'a> {
 
     /// Whether the reply may continue with `bytes`, which may end inside a character.
     pub fn viable(&mut self, bytes: &[u8]) -> bool {
+        if !self
+            .state
+            .charge(self.pending.len().saturating_add(bytes.len()), 1)
+        {
+            return false;
+        }
         let all = [self.pending.as_slice(), bytes].concat();
         text_of(&all).is_some_and(|t| self.step(&t, false))
     }
@@ -939,7 +1076,18 @@ impl<'a> Fenced<'a> {
         }
         let mut out = self.state.mask_after(vocab, &self.pending);
         for (ok, t) in out.iter_mut().zip(&vocab.entries) {
-            *ok = *ok || t.contains(&b'`') && self.viable(t);
+            if self.limit().is_some() {
+                break;
+            }
+            if !*ok {
+                if !self.state.charge_work(t.len().max(1)) {
+                    break;
+                }
+                *ok = t.contains(&b'`') && self.viable(t);
+            }
+        }
+        if self.limit().is_some() {
+            out.fill(false);
         }
         out
     }
@@ -950,6 +1098,19 @@ mod tests {
     use super::*;
     use crate::grammar::grammar;
     use std::path::Path;
+
+    #[test]
+    fn inert_vocabulary_entries_consume_the_work_budget() {
+        let decoder = Decoder::new(false);
+        let mut fenced = Fenced::new(decoder.start());
+        let head = b"```yag\ndef f() -> str:\n    return \"";
+        assert_eq!(fenced.feed(head), head.len());
+        let vocab = Vocab::new(vec![vec![b'a'; 16]; 2]).unwrap();
+        assert_eq!(fenced.mask(&vocab), vec![true, true]);
+        fenced.state.budget.set(Ok(fenced.state.tail.len() + 16));
+        assert_eq!(fenced.mask(&vocab), vec![false, false]);
+        assert_eq!(fenced.limit(), Some(DecodeLimit::Work));
+    }
 
     fn corpus() -> Vec<(String, String)> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1410,7 +1571,8 @@ mod tests {
     #[test]
     fn no_dead_ends() {
         let d = Decoder::new(true);
-        let alphabet = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
+        let alphabet =
+            Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect()).unwrap();
         let g = grammar();
         let files: Vec<_> = corpus()
             .into_iter()
@@ -1452,7 +1614,8 @@ mod tests {
     #[test]
     fn an_open_escape_masks_only_what_it_takes() {
         let d = Decoder::new(true);
-        let alphabet = Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect());
+        let alphabet =
+            Vocab::of_text((' '..='~').chain(['\n']).map(String::from).collect()).unwrap();
         for prefix in [
             "def f():\n    x = \"a\\",
             "def f():\n    x = f\"a\\",
@@ -1492,7 +1655,7 @@ mod tests {
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
-        let vocab = Vocab::of_text(vocab);
+        let vocab = Vocab::of_text(vocab).unwrap();
         let mut s = d.start();
         s.advance("def f(x: int) -> int:\n").unwrap();
         let allowed: Vec<&str> = vocab
@@ -1531,7 +1694,8 @@ mod tests {
             vec![0x41],
             vec![0xFF],
             "😀".as_bytes()[..2].to_vec(),
-        ]);
+        ])
+        .unwrap();
         assert_eq!(f.mask(&vocab), [true, true, false, false, false]);
         // A comment takes any character but the E105 ones, such as a bidirectional override.
         let mut f = Fenced::new(d.start());
@@ -1558,5 +1722,53 @@ mod tests {
         assert_eq!(Fenced::new(d.start()).feed(b"Here is"), 0);
         let mut f = Fenced::new(d.start());
         assert!(f.viable(b"```yag\ndef") && !f.viable(b"```py") && !f.viable(b"```yag\n  def"));
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+
+    #[test]
+    fn vocabulary_keeps_longest_prefix_and_last_duplicate() {
+        let vocab = Vocab::new(vec![
+            b"abc".to_vec(),
+            b"a".to_vec(),
+            b"ab".to_vec(),
+            b"ab".to_vec(),
+            vec![],
+        ])
+        .unwrap();
+        assert_eq!(vocab.prefix, [Some(3), None, Some(1), Some(1), None]);
+        assert_eq!(
+            Vocab::new(vec![vec![0; MAX_UNSETTLED_BYTES + 1]])
+                .err()
+                .unwrap()
+                .id,
+            0
+        );
+    }
+
+    #[test]
+    fn feed_tracks_open_interpolation_and_reports_exhaustion() {
+        let d = Decoder::new(true);
+        let mut f = Fenced::new(d.start());
+        let head = b"```yag\ndef f(x: int) -> str:\n    return f\"{x";
+        assert_eq!(f.feed(head), head.len());
+        assert_eq!(
+            f.state.open.as_ref().map(|(src, _)| src.as_str()),
+            Some("x")
+        );
+        f.state.budget.set(Ok(1));
+        assert_eq!(f.feed(b"+"), 0);
+        assert_eq!(f.limit(), Some(DecodeLimit::Work));
+
+        let mut state = d.start();
+        assert!(
+            state
+                .advance(&"x".repeat(MAX_UNSETTLED_BYTES + 1))
+                .is_none()
+        );
+        assert_eq!(state.limit(), Some(DecodeLimit::UnsettledBytes));
     }
 }

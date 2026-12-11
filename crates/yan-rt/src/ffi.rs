@@ -51,13 +51,13 @@ pub fn last_code() -> i32 {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn errno_slot() -> *mut i32 {
+pub(crate) fn errno_slot() -> *mut i32 {
     // SAFETY: returns the calling thread's `errno`.
     unsafe { libc::__errno_location() }
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd"))]
-fn errno_slot() -> *mut i32 {
+pub(crate) fn errno_slot() -> *mut i32 {
     // SAFETY: as above.
     unsafe { libc::__error() }
 }
@@ -391,7 +391,7 @@ pub unsafe extern "C" fn yan_rt_ffi_call_views(
                 l.words, elem.words
             ));
         }
-        owned.push(l.data.clone());
+        owned.push(l.data.to_vec());
     }
     let mut data: Vec<&mut [u64]> = owned.iter_mut().map(|d| &mut d[..]).collect();
     let r = match views::call(
@@ -411,7 +411,7 @@ pub unsafe extern "C" fn yan_rt_ffi_call_views(
     for ((l, mutable), d) in lists.into_iter().zip(owned) {
         if mutable {
             // SAFETY: the caller's contract: nothing else borrows the block during the call.
-            unsafe { &mut *l }.data = d;
+            unsafe { &mut *l }.data = d.into();
         }
     }
     r

@@ -7,7 +7,7 @@
 //! stores the arguments in their slots and state 0 loads them. A suspension stores the locals
 //! live at its resume point, and resuming loads them back.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::tasks::{Walk, walk};
 use crate::*;
@@ -57,16 +57,45 @@ pub fn run(p: &mut Program) {
     }
     p.funcs.extend(cos);
 
-    // The frame sizes are known once every variant is built.
-    for (f, b, i, h) in std::mem::take(&mut cx.patches) {
+    // The frame sizes are known once every variant is built. Match by the fresh destination
+    // local: task splitting, pin rewriting and entry dispatch can all move the allocation.
+    let mut by_func = vec![HashMap::new(); p.funcs.len()];
+    for (f, dst, h) in cx.patches {
         let size = p.funcs[cx.co_id[h].expect("a variant") as usize]
             .locals
             .len()
             + cx.nret[h];
-        let Inst::Rt { args, .. } = &mut p.funcs[f].blocks[b as usize].insts[i] else {
-            unreachable!("a frame allocation")
-        };
-        args[0] = Operand::Int(size as i128);
+        assert!(
+            by_func[f].insert(dst, size).is_none(),
+            "unique frame destination"
+        );
+    }
+    for (f, mut patches) in p
+        .funcs
+        .iter_mut()
+        .zip(by_func)
+        .filter(|(_, p)| !p.is_empty())
+    {
+        for i in f.blocks.iter_mut().flat_map(|b| &mut b.insts) {
+            if let Inst::Rt {
+                dst: Some(dst),
+                f: RtFn::Alloc,
+                args,
+            } = i
+                && let Some(size) = patches.remove(dst)
+            {
+                assert_eq!(
+                    args.as_slice(),
+                    [Operand::Int(0)],
+                    "the expected frame allocation"
+                );
+                args[0] = Operand::Int(size as i128);
+            }
+        }
+        assert!(
+            patches.is_empty(),
+            "every coroutine frame allocation must be patched"
+        );
     }
     for f in &mut p.funcs[..n] {
         let ret = f.ret.clone();
@@ -120,8 +149,8 @@ fn may_suspend(p: &Program, walks: &[Walk]) -> Vec<bool> {
 struct Cx {
     co_id: Vec<Option<FuncId>>,
     nret: Vec<usize>,
-    /// Frame allocations to size: (function, block, instruction, callee).
-    patches: Vec<(usize, BlockId, usize, usize)>,
+    /// Frame allocations to size: (function, fresh destination local, callee).
+    patches: Vec<(usize, Local, usize)>,
 }
 
 pub(crate) fn new_local(f: &mut Func, t: Ty) -> Local {
@@ -215,7 +244,7 @@ impl Cx {
                 });
             }
             let blk = &mut f.blocks[b as usize];
-            self.patches.push((me, b, blk.insts.len(), h));
+            self.patches.push((me, fr, h));
             blk.lines.extend(std::iter::repeat_n(line, pre.len()));
             blk.insts.extend(pre);
 
@@ -502,12 +531,6 @@ impl Cx {
         for b in &mut f.blocks {
             swap_targets(&mut b.term, 0, old);
         }
-        // Frame allocations recorded in the old entry moved with it.
-        for patch in &mut self.patches {
-            if patch.0 == at && patch.1 == 0 {
-                patch.1 = old;
-            }
-        }
         f
     }
 }
@@ -776,6 +799,68 @@ pub(crate) fn live_sets(f: &Func) -> Vec<Vec<Local>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_size_patch_follows_a_pinned_store() {
+        let base = |name: &str, locals: Vec<Ty>| Func {
+            name: name.into(),
+            unsafe_fn: false,
+            params: 0,
+            inout: vec![],
+            ret: vec![],
+            locals,
+            pinned: vec![],
+            blocks: vec![],
+        };
+        let mut outer = base("outer", vec![I64]);
+        outer.pinned = vec![vec![0]];
+        new_block(
+            &mut outer,
+            vec![
+                Inst::Copy {
+                    dst: 0,
+                    src: Operand::Int(7),
+                },
+                Inst::Call {
+                    dst: vec![],
+                    func: 1,
+                    args: vec![],
+                },
+            ],
+            Term::Return(vec![]),
+        );
+        let mut inner = base("inner", vec![I64]);
+        new_block(
+            &mut inner,
+            vec![Inst::Rt {
+                dst: Some(0),
+                f: RtFn::FutexWait,
+                args: vec![Operand::Int(0); 2],
+            }],
+            Term::Return(vec![]),
+        );
+        let mut program = Program {
+            funcs: vec![outer, inner],
+            main: 0,
+            strings: vec![],
+        };
+        run(&mut program);
+        let size = program.funcs[3].locals.len() as i128;
+        let allocations: Vec<_> = program.funcs[2]
+            .blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .filter_map(|i| match i {
+                Inst::Rt {
+                    f: RtFn::Alloc,
+                    args,
+                    ..
+                } => Some(args.as_slice()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(allocations, [&[Operand::Int(size)]]);
+    }
 
     #[test]
     fn move_marker_uses_its_locals_and_word_pointers() {

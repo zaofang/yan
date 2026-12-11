@@ -8,6 +8,7 @@ use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestI
 use pos::Encoding;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::Arc;
 use yan_diag::{Diagnostic, Severity, Span};
 use yan_ide::{Database, SourceFile, SymbolKind};
 
@@ -35,6 +36,7 @@ pub fn run() -> Result<(), String> {
 
 struct Doc {
     file: SourceFile,
+    lines: Arc<pos::LineOffsets>,
 }
 
 /// Session state: the query database and the open documents, keyed by URI.
@@ -53,7 +55,7 @@ impl Default for Server {
 impl Server {
     pub fn new() -> Self {
         Self {
-            db: Database::new(false, false),
+            db: Database::new(false, false).with_analysis(yan_ide::Analysis::Editor),
             docs: HashMap::new(),
             encoding: Encoding::Utf16,
         }
@@ -133,8 +135,17 @@ impl Server {
     fn update(&mut self, uri: &str, text: &str) -> Vec<Message> {
         let path = pos::uri_to_path(uri);
         let file = self.db.file(&path, text);
-        self.docs.insert(uri.to_owned(), Doc { file });
-        let diags = match yan_ide::diagnostics(&self.db, file) {
+        let lines = Arc::new(pos::LineOffsets::new(text));
+        for doc in self.docs.values_mut().filter(|doc| doc.file == file) {
+            doc.lines = lines.clone();
+        }
+        self.docs.insert(uri.to_owned(), Doc { file, lines });
+        // `ex` lines are part of the header (R210), checked as `yan check` checks them.
+        let found = yan_ide::diagnostics(&self.db, file).and_then(|mut d| {
+            d.extend(yan_ide::examples::ex_errors(&mut self.db, &path, text)?);
+            Ok(d)
+        });
+        let diags = match found {
             Ok(d) => d
                 .iter()
                 .map(|d| diagnostic(d, uri, text, self.encoding))
@@ -332,16 +343,23 @@ impl Server {
     }
 
     fn symbols(&self, params: &Value) -> Result<Value, String> {
-        let (_, file) = self.doc(params)?;
+        let (uri, file) = self.doc(params)?;
         let text = file.text(&self.db);
+        let lines = &self.docs[&uri].lines;
+        let indexed_range = |s: Span| {
+            json!({
+                "start": lines.to_lsp(text, s.line, s.col, self.encoding),
+                "end": lines.to_lsp(text, s.end_line, s.end_col, self.encoding),
+            })
+        };
         let out: Vec<Value> = yan_ide::symbols(&self.db, file)
             .iter()
             .map(|s| {
                 json!({
                     "name": s.name,
                     "kind": symbol_kind(s.kind),
-                    "range": range(s.span, text, self.encoding),
-                    "selectionRange": range(s.name_span, text, self.encoding),
+                    "range": indexed_range(s.span),
+                    "selectionRange": indexed_range(s.name_span),
                 })
             })
             .collect();
@@ -453,6 +471,43 @@ fn publish(uri: &str, diagnostics: Vec<Value>) -> Message {
         "textDocument/publishDiagnostics".to_owned(),
         json!({ "uri": uri, "diagnostics": diagnostics }),
     ))
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::*;
+
+    #[test]
+    fn symbols_use_current_offsets_for_every_uri_of_a_file() {
+        let mut server = Server::new();
+        let uri = "file:///tmp/alias.yn";
+        let alias = "file:///tmp/%61lias.yn";
+        server.update(uri, &format!("-- {}\n", "x".repeat(80)));
+        server.update(alias, "add(a: int, b: int) -> int = a + b\n");
+        let symbols = |uri: &str| json!({ "textDocument": { "uri": uri } });
+        let got = server.symbols(&symbols(uri)).unwrap();
+        assert_eq!(got[0]["name"], "add");
+        assert_eq!(got, server.symbols(&symbols(alias)).unwrap());
+    }
+
+    #[test]
+    fn ex_line_errors_are_published_on_the_written_line() {
+        let mut server = Server::new();
+        let uri = "file:///tmp/ex_lsp.yag";
+        let src = "def f(n: int) -> int:\n    ex f(1) == \"a\"\n    return n\n";
+        let out = server.update(uri, src);
+        let [Message::Notification(n)] = out.as_slice() else {
+            panic!("one publish")
+        };
+        let diags = n.params["diagnostics"].as_array().unwrap();
+        let e = diags.iter().find(|d| d["code"] == "E201").expect("E201");
+        assert_eq!(e["range"]["start"]["line"], 1, "{e}");
+        // The open buffer keeps its written text, not the appended `ex` functions.
+        let got = server
+            .symbols(&json!({ "textDocument": { "uri": uri } }))
+            .unwrap();
+        assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
+    }
 }
 
 #[cfg(test)]

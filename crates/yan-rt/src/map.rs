@@ -133,9 +133,11 @@ impl Key {
         blk: &B,
     ) -> Result<std::cmp::Ordering, B::Err> {
         use std::cmp::Ordering::Equal;
-        let (x, y) = (a[*at], b[*at]);
+        // Read lazily: an empty tuple or record has no slot, so `*at` may be past the end.
+        let words = || (a[*at], b[*at]);
         let ord = match self {
             Key::Int(bits, signed) => {
+                let (x, y) = words();
                 let sh = 64 - bits;
                 let n = |v: u64| {
                     if *signed {
@@ -146,21 +148,35 @@ impl Key {
                 };
                 n(x).cmp(&n(y))
             }
-            Key::Float => crate::num::float_cmp(f64::from_bits(x), f64::from_bits(y)),
-            Key::Bool => (x as u8 != 0).cmp(&(y as u8 != 0)),
+            Key::Float => {
+                let (x, y) = words();
+                crate::num::float_cmp(f64::from_bits(x), f64::from_bits(y))
+            }
+            Key::Bool => {
+                let (x, y) = words();
+                (x as u8 != 0).cmp(&(y as u8 != 0))
+            }
             Key::Unit => Equal,
-            Key::Str => blk.text(x)?.cmp(&blk.text(y)?),
+            Key::Str => {
+                let (x, y) = words();
+                blk.text(x)?.cmp(&blk.text(y)?)
+            }
             Key::Path => {
+                let (x, y) = words();
                 let (x, y) = (blk.text(x)?, blk.text(y)?);
                 let parts = |p: &str| crate::path::Parsed::posix(p).parts();
                 parts(&x).cmp(&parts(&y))
             }
             Key::WinPath => {
+                let (x, y) = words();
                 let (x, y) = (blk.text(x)?, blk.text(y)?);
                 let parts = |p: &str| crate::path::Parsed::windows(p).folded_parts();
                 parts(&x).cmp(&parts(&y))
             }
-            Key::Bytes => blk.bytes(x)?.cmp(&blk.bytes(y)?),
+            Key::Bytes => {
+                let (x, y) = words();
+                blk.bytes(x)?.cmp(&blk.bytes(y)?)
+            }
             Key::Tuple(ks) | Key::Rec(_, ks) => {
                 for k in ks {
                     let o = k.cmp_in(a, b, at, blk)?;
@@ -171,6 +187,7 @@ impl Key {
                 return Ok(Equal);
             }
             Key::Sum(vs) => {
+                let (x, y) = words();
                 if x != y {
                     return Ok(x.cmp(&y));
                 }
@@ -202,9 +219,11 @@ impl Key {
         out: &mut Enc,
         b: &B,
     ) -> Result<(), B::Err> {
-        let x = w[*at];
+        // Read lazily: an empty tuple or record has no slot, so `*at` may be past the end.
+        let word = || w[*at];
         match self {
             Key::Int(bits, signed) => {
+                let x = word();
                 let sh = 64 - bits;
                 let n = if *signed {
                     i128::from(((x << sh) as i64) >> sh)
@@ -213,12 +232,12 @@ impl Key {
                 };
                 out.int(n);
             }
-            Key::Float => out.float(f64::from_bits(x)),
-            Key::Bool => out.bool(x as u8 != 0),
+            Key::Float => out.float(f64::from_bits(word())),
+            Key::Bool => out.bool(word() as u8 != 0),
             Key::Unit => out.unit(),
-            Key::Str | Key::Path => out.text(&b.text(x)?),
-            Key::WinPath => out.win_path(&b.text(x)?.to_lowercase()),
-            Key::Bytes => out.bytes(&b.bytes(x)?),
+            Key::Str | Key::Path => out.text(&b.text(word())?),
+            Key::WinPath => out.win_path(&b.text(word())?.to_lowercase()),
+            Key::Bytes => out.bytes(&b.bytes(word())?),
             Key::Tuple(ks) => {
                 out.seq(ks.len());
                 for k in ks {
@@ -234,6 +253,7 @@ impl Key {
                 return Ok(());
             }
             Key::Sum(vs) => {
+                let x = word();
                 *at += 1;
                 for (i, (name, ks)) in vs.iter().enumerate() {
                     if i as u64 == x {
@@ -411,11 +431,16 @@ impl KeyIndex {
         self.0.get(enc).copied()
     }
 
-    /// Adds `enc` as the last entry and returns its position.
-    pub fn push(&mut self, enc: Vec<u8>) -> usize {
+    /// Adds an absent key as the last entry, returning its position.
+    pub fn push(&mut self, enc: Vec<u8>) -> Option<usize> {
         let i = self.0.len();
-        self.0.insert(enc, i);
-        i
+        match self.0.entry(enc) {
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(i);
+                Some(i)
+            }
+            std::collections::hash_map::Entry::Occupied(_) => None,
+        }
     }
 
     /// Removes `enc`, returning its former position.
@@ -466,6 +491,8 @@ impl Map {
             index: KeyIndex::default(),
         }));
         crate::heap::block_taken(m as usize, crate::heap::release_box::<Map>);
+        // SAFETY: this is a fresh runtime map with a matching free path.
+        unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
         m
     }
 
@@ -523,6 +550,8 @@ pub unsafe extern "C" fn yan_rt_map_new(kw: u64, vw: u64, schema: *const String)
 /// `m` is a `Map` block; `key` points to its key slots.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
@@ -538,7 +567,7 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
 /// # Safety
 /// As [`yan_rt_map_find`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut u64 {
+pub unsafe extern "C-unwind" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut u64 {
     // SAFETY: the caller's contract.
     let p = unsafe { yan_rt_map_find(m, key) };
     if p.is_null() {
@@ -568,11 +597,15 @@ pub unsafe extern "C" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut 
 /// dict owns from now on.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_push(m: *mut Map, key: *const u64) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
     let enc = unsafe { m.encode(key) };
-    let i = m.index.push(enc);
+    let Some(i) = m.index.push(enc) else {
+        crate::abi::panic_with("value", "duplicate map key");
+    };
     // SAFETY: as above.
     m.data
         .extend_from_slice(unsafe { std::slice::from_raw_parts(key, m.kw) });
@@ -625,6 +658,8 @@ pub unsafe extern "C" fn yan_rt_map_len(m: *const Map) -> i64 {
 /// `m` is a `Map` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_map_at(m: *mut Map, i: i64) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
     // SAFETY: the caller's contract.
     unsafe { (*m).entry(i as usize) }
 }
@@ -645,6 +680,8 @@ pub unsafe extern "C" fn yan_rt_map_copy(m: *const Map) -> *mut Map {
         index: m.index.clone(),
     }));
     crate::heap::block_taken(c as usize, crate::heap::release_box::<Map>);
+    // SAFETY: this is a fresh runtime map with a matching free path.
+    unsafe { crate::pool::track_container(c as usize, crate::pool::Container::Map) };
     c
 }
 

@@ -71,6 +71,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_SIM_SIM,
         Bind::Cap(|it, a| match a {
             [Value::Int(n), Value::Int(seed), faults] if *n >= 1 => {
+                if let Err(message) = crate::simfault::validate(it, faults)? {
+                    return crate::panic_with("contract", message);
+                }
                 let seed = &super::fault::seed(*seed);
                 let sim = Value::Data {
                     name: "Sim".into(),
@@ -84,7 +87,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                         ("epoch".into(), Value::Int(crate::time::mono_now(it))),
                     ],
                 };
-                it.sim = Some(sim.clone());
+                it.sim = Some(std::rc::Rc::new(crate::simfault::Faults::of(&sim, it)?));
                 it.seq.clear();
                 Ok(sim)
             }
@@ -122,7 +125,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let c = it.chans.len() - 1;
             it.monitors.push((id, c, owner));
             deliver(it, id);
-            crate::simfault::sweep(it);
+            crate::simfault::sweep(it)?;
             Ok(crate::sync::end("Receiver", c))
         }),
     ),
@@ -143,7 +146,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let me = vm.task_path.clone();
             let from = current(&vm.it, &me);
             let to = vm.it.actors[crate::sync::chan(&a[0])].home;
-            crate::simfault::request(&mut vm.it, &me, from, to);
+            crate::simfault::request(&mut vm.it, &me, from, to)?;
             Ok(a[0].clone())
         }),
     ),
@@ -153,7 +156,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Vm(|vm: &mut Vm, _, a| {
             let me = vm.task_path.clone();
             let outcome = std::mem::take(&mut a[0]);
-            Ok(crate::simfault::reply(&mut vm.it, &me, outcome))
+            crate::simfault::reply(&mut vm.it, &me, outcome)
         }),
     ),
     // An argument that cannot be encoded fails the call `SchemaMismatch` before the handler runs.
@@ -206,7 +209,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let me = vm.task_path.clone();
             let from = current(&vm.it, &me);
             let to = vm.it.actors[crate::sync::chan(&a[0])].home;
-            crate::simfault::request_send(&mut vm.it, &me, from, to);
+            crate::simfault::request_send(&mut vm.it, &me, from, to)?;
             Ok(Value::Unit)
         }),
     ),
@@ -362,7 +365,7 @@ fn to_val(sc: &Schemas, t: &Schema, v: &Value) -> Result<Val, String> {
 fn fields_val(
     sc: &Schemas,
     fs: &[(String, Schema)],
-    vs: &[(super::Name, Value)],
+    vs: &[(super::Sym, Value)],
 ) -> Result<Vec<Val>, String> {
     fs.iter()
         .zip(vs)
@@ -425,7 +428,7 @@ fn from_val(sc: &Schemas, t: &Schema, v: Val) -> Value {
     }
 }
 
-fn named(sc: &Schemas, fs: &[(String, Schema)], xs: Vec<Val>) -> Vec<(super::Name, Value)> {
+fn named(sc: &Schemas, fs: &[(String, Schema)], xs: Vec<Val>) -> Vec<(super::Sym, Value)> {
     fs.iter()
         .zip(xs)
         .map(|((n, t), x)| (n.as_str().into(), from_val(sc, t, x)))

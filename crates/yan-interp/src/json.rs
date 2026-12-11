@@ -5,7 +5,7 @@ use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::native::opt;
-use super::{Key, Value, panic};
+use super::{Key, R, Value, panic};
 use Value::*;
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
@@ -40,30 +40,47 @@ fn to_value(j: Json) -> Value {
     }
 }
 
-/// `None` when `v` is not a `Value` the writer can take: an `Int` beyond `i64`.
-fn from_value(v: &Value) -> Option<Json> {
+/// Convert a JSON value, reserving its owned strings and collection slots before copying.
+fn from_value(v: &Value, heap: &mut usize) -> super::R<Json> {
+    use crate::value_storage::take;
+    use std::mem::size_of;
     let Data { name, fields } = v else {
         unreachable!("a json.Value")
     };
-    Some(match (name.as_str(), fields.as_slice()) {
+    Ok(match (name.as_str(), fields.as_slice()) {
         ("Null", []) => Json::Null,
         ("Bool", [(_, Bool(b))]) => Json::Bool(*b),
-        ("Int", [(_, Int(i))]) => Json::Int(i64::try_from(*i).ok()?),
+        ("Int", [(_, Int(i))]) => match i64::try_from(*i) {
+            Ok(i) => Json::Int(i),
+            Err(_) => return panic("value"),
+        },
         ("Float", [(_, Float(f))]) => Json::Float(*f),
-        ("Str", [(_, Str(s))]) => Json::Str(s.to_string()),
-        ("Array", [(_, List(xs))]) => {
-            Json::Array(xs.iter().map(from_value).collect::<Option<_>>()?)
+        ("Str", [(_, Str(s))]) => {
+            take(heap, s.len(), 1)?;
+            Json::Str(s.to_string())
         }
-        ("Object", [(_, Dict(d))]) => Json::Object(
-            d.iter()
-                .map(|(k, v)| {
-                    let Str(k) = &k.0 else {
-                        unreachable!("a str key")
-                    };
-                    Some((k.to_string(), from_value(v)?))
-                })
-                .collect::<Option<_>>()?,
-        ),
+        ("Array", [(_, List(xs))]) => {
+            take(heap, xs.len(), size_of::<Json>())?;
+            Json::Array(
+                xs.iter()
+                    .map(|v| from_value(v, heap))
+                    .collect::<super::R<_>>()?,
+            )
+        }
+        ("Object", [(_, Dict(d))]) => {
+            take(heap, d.len(), size_of::<(String, Json)>())?;
+            Json::Object(
+                d.iter()
+                    .map(|(k, v)| {
+                        let Str(k) = &k.0 else {
+                            unreachable!("a str key")
+                        };
+                        take(heap, k.len(), 1)?;
+                        Ok((k.to_string(), from_value(v, heap)?))
+                    })
+                    .collect::<super::R<_>>()?,
+            )
+        }
         _ => unreachable!("a json.Value"),
     })
 }
@@ -87,7 +104,7 @@ pub(super) fn error(e: JsonError) -> Value {
 }
 
 /// `line L, col C: reason` (R573).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [
         (_, Int(line)),
         (_, Int(col)),
@@ -123,6 +140,19 @@ fn field<'a>(v: &'a Value, want: &str) -> Option<&'a Value> {
     }
 }
 
+fn dump_value(j: &json::Json, indent: Option<usize>, heap: usize) -> R<Value> {
+    // The writer and its Rc copy overlap. The writer's capacity is also capped by this limit.
+    let limit = heap
+        .checked_sub(2 * std::mem::size_of::<usize>())
+        .ok_or(crate::Stop::Limit("heap"))?
+        / 2;
+    match json::dump_bounded(j, indent, limit) {
+        Ok(s) => Ok(Str(s.into())),
+        Err(json::DumpError::NonFinite) => panic("value"),
+        Err(json::DumpError::Limit) => Err(crate::Stop::Limit("heap")),
+    }
+}
+
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_JSON_PARSE_VALUE,
@@ -140,7 +170,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_JSON_DUMP_VALUE,
-        Bind::Plain(|a| {
+        Bind::Cap(|it, a| {
             let (v, indent) = match a {
                 [v, Data { name, .. }] if name == "None" => (v, None),
                 [v, Data { fields, .. }] => match fields.as_slice() {
@@ -149,13 +179,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 },
                 _ => return bad_args(STD_JSON_DUMP_VALUE),
             };
-            let Some(j) = from_value(v) else {
-                return panic("value");
-            };
-            match json::dump(&j, indent) {
-                Ok(s) => Ok(Str(s.into())),
-                Err(json::NonFinite) => panic("value"),
-            }
+            let mut remaining = it.remaining_heap();
+            let j = from_value(v, &mut remaining)?;
+            dump_value(&j, indent, remaining.min(it.remaining_heap()))
         }),
     ),
     (
@@ -221,3 +247,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
 ];
+
+#[cfg(test)]
+#[test]
+fn dump_budget_includes_writer_and_rc_copy() {
+    let j = Json::Array(vec![Json::Int(1)]);
+    assert!(matches!(
+        dump_value(&j, Some(1024), 2048),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(matches!(dump_value(&j, Some(1024), 4096), Ok(Str(s)) if s.len() > 1024));
+}

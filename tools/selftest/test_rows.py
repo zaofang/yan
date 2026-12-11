@@ -106,3 +106,100 @@ def test_added_rows_are_head_rows_missing_from_base(monkeypatch) -> None:  # typ
         rows, "load", lambda: [{"rows": "R1", "topic": "a"}, {"rows": "R2 to R3", "topic": "b"}]
     )
     assert rows.added_rows("main") == {"R2", "R3"}
+
+
+def test_rewrite_targets_refuse_symlink_components(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from tools import rows
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.setattr(rows, "ROOT", checkout)
+    (checkout / "leaf").symlink_to(elsewhere / "missing")
+    (checkout / "parent").symlink_to(elsewhere, target_is_directory=True)
+    for path in (checkout / "leaf", checkout / "parent" / "manifest.json"):
+        with pytest.raises(ValueError, match="symlink"):
+            rows.rewrite_target(path)
+    with pytest.raises(ValueError):
+        rows.rewrite_target(elsewhere / "manifest.json")
+    assert rows.rewrite_target(checkout / "regular") == checkout / "regular"
+
+
+def test_refused_manifest_leaves_row_mapping_retryable(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from tools import rows
+
+    spec = tmp_path / "spec"
+    spec.mkdir()
+    cases = tmp_path / "conformance"
+    cases.mkdir()
+    registry = spec / "rows.toml"
+    case = cases / "case.yag"
+    for path in (registry, case, tmp_path / "SPEC_QUESTIONS.md"):
+        path.write_text("R12")
+    (cases / "manifest.json").symlink_to(tmp_path / "absent")
+    for key, value in dict(
+        ROOT=tmp_path, SPEC=spec, APPENDIX=spec / "a.md", REGISTRY=registry
+    ).items():
+        monkeypatch.setattr(rows, key, value)
+    monkeypatch.setattr(rows, "new_case_files", lambda _: [case])
+    with pytest.raises(ValueError, match="symlink"):
+        rows.apply_renumbering({"R12": "R13"}, "main")
+    assert registry.read_text() == case.read_text() == "R12"
+
+
+def test_renumbering_skips_a_binary_file_in_a_new_case(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from tools import conform, rows
+
+    spec = tmp_path / "spec"
+    spec.mkdir()
+    cases = tmp_path / "conformance"
+    cases.mkdir()
+    registry = spec / "rows.toml"
+    case = cases / "expect.toml"
+    archive = cases / "archive.zip"
+    for path in (registry, case, tmp_path / "SPEC_QUESTIONS.md"):
+        path.write_text("R12")
+    archive.write_bytes(b"PK\x03\x04\xff\xfe R12")
+    (cases / "manifest.json").write_text("{}")
+    for key, value in dict(
+        ROOT=tmp_path, SPEC=spec, APPENDIX=spec / "a.md", REGISTRY=registry
+    ).items():
+        monkeypatch.setattr(rows, key, value)
+    monkeypatch.setattr(rows, "new_case_files", lambda _: [archive, case])
+    monkeypatch.setattr(conform, "discover", lambda root: [])
+    monkeypatch.setattr(conform, "manifest", lambda found, root: {})
+    rows.apply_renumbering({"R12": "R13"}, "main")
+    assert registry.read_text() == case.read_text() == "R13"
+    assert archive.read_bytes() == b"PK\x03\x04\xff\xfe R12"
+
+
+def test_unreadable_case_stops_renumbering_before_any_write(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import pytest
+
+    from tools import rows
+
+    spec = tmp_path / "spec"
+    spec.mkdir()
+    cases = tmp_path / "conformance"
+    (cases / "yn" / "run").mkdir(parents=True)
+    registry = spec / "rows.toml"
+    case = cases / "yn" / "run" / "cited.yn"
+    unreadable = cases / "yn" / "run" / "unreadable.yn"
+    for path in (registry, case, tmp_path / "SPEC_QUESTIONS.md"):
+        path.write_text("# rows: R12\n")
+    unreadable.write_bytes(b"# rows: R12\n\xff\xfe\n")
+    (cases / "manifest.json").write_text("{}")
+    for key, value in dict(
+        ROOT=tmp_path, SPEC=spec, APPENDIX=spec / "a.md", REGISTRY=registry
+    ).items():
+        monkeypatch.setattr(rows, key, value)
+    monkeypatch.setattr(rows, "new_case_files", lambda _: [case, unreadable])
+    with pytest.raises(UnicodeDecodeError):
+        rows.apply_renumbering({"R12": "R13"}, "main")
+    assert registry.read_text() == case.read_text() == "# rows: R12\n"
+    assert (cases / "manifest.json").read_text() == "{}"
