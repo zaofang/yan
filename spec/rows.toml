@@ -3737,3 +3737,8 @@ sections = "22.4, 25.12"
 rows = "R1435"
 topic = "an argument at a bare closure parameter or a type-parameter parameter lends the sources it already carries to the call's result and to each `var` argument that can hold them, decided at the caller from the signature (parametricity); std callees keep their own signatures (RFC 0180 D1, D2, #3299)"
 sections = "4.5, 4.6"
+
+[[entry]]
+rows = "R1436"
+topic = "each store root is resolved once: a root that is itself a symbolic link to a directory is followed, every link below it is still refused by the store reader, and a root that links to nothing is E020 naming that link (#3371, #3372)"
+sections = "19.3"

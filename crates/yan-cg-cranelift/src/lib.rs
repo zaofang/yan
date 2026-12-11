@@ -4759,3 +4759,31 @@ bb2:
         }
     }
 }
+
+/// The operands of a call of `f` that native code reads while compiling instead of passing to
+/// yan-rt: the constant element width of `rt.list_at`, which it inlines (#3345).
+#[cfg(test)]
+fn compile_time_operands(f: RtFn) -> usize {
+    match f {
+        RtFn::ListAt => 1,
+        _ => 0,
+    }
+}
+
+/// The signature table agrees with the arity and results `yan-mir` gives every runtime function,
+/// which the validator checks calls against (I104), so the two cannot drift (#3292 items 21, 28).
+#[cfg(test)]
+#[test]
+fn every_runtime_function_is_declared_with_its_mir_arity() {
+    assert_eq!(RT.len(), RtFn::MNEMONICS.len());
+    for &(name, f) in RtFn::MNEMONICS {
+        assert!(RT.contains(&f), "rt.{name} is not in RT");
+        let (_, _, params, ret) = rt_fn(f);
+        assert_eq!(
+            params.len() + compile_time_operands(f),
+            f.arity(),
+            "rt.{name}"
+        );
+        assert_eq!(usize::from(ret.is_some()), f.results(), "rt.{name} results");
+    }
+}

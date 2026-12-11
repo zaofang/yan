@@ -13989,6 +13989,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/sum_sized_int_exact.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1409"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-100 18446744073709551615 32766 4294967295 0 66\n-100 -100 18446744073709551615\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/trunc_as_bigint_infinity.yag",
    "kind": "run",
    "milestone": "M1",
@@ -38652,6 +38667,33 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/store-root-link-is-followed",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "19.3"
+   ],
+   "rows": [
+    "R1436"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.3",
+    "rows": [
+     "R1436"
+    ],
+    "note": "a store root that is itself a symbolic link (here `vendor/`) is followed: `yan lock` reads the pinned archive through it; links below the root stay refused (R1436, #3371)",
+    "command": [
+     "lock"
+    ],
+    "files": [
+     "yan.lock"
+    ],
+    "milestone": "M2a"
    }
   },
   {

@@ -165,3 +165,24 @@ fn a_pending_lambda_lends_only_what_its_body_reads() {
     let src = "def wrap(s: View[int]) -> Callable[[int], int]:\n    plain: Callable[[int], int] = lambda i: i\n    discard = lambda x: plain\n    return discard(s)\n";
     assert!(codes(src).is_empty(), "{:?}", codes(src));
 }
+
+#[test]
+fn a_return_sees_a_store_made_while_it_runs() {
+    // `put` stores the closure that borrows `s` into `hs` before `hs[0]` is read (#3368).
+    let src = "def put(var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> int:\n    hs.append(f)\n    return 0\n\n\
+               def pick[T](_: int, x: T) -> T:\n    return x\n\n\
+               def wrap(s: View[int]) -> Callable[[int], int]:\n    hs: list[Callable[[int], int]] = []\n    KW pick(put(&hs, adder(s)), hs[0])\n";
+    for kw in ["return", "become"] {
+        assert!(
+            codes(&src.replace("KW", kw)).contains(&"E414".to_string()),
+            "{kw}"
+        );
+    }
+    assert!(
+        codes(
+            &src.replace("KW", "return")
+                .replace("adder(s)", "lambda i: i")
+        )
+        .is_empty()
+    );
+}
