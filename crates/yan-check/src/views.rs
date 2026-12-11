@@ -49,6 +49,51 @@ fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |t| matches!(t, Type::Fn(_)))
 }
 
+/// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
+/// follows; a binder deeper in a wider tuple holds the whole value.
+const TUPLE_FIELDS: [&str; 16] = [
+    "_0", "_1", "_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9", "_10", "_11", "_12", "_13", "_14",
+    "_15",
+];
+
+/// The fields, outermost first, that pattern `p` passes through to bind `n`: a tuple's by
+/// position, a record's or variant's by name. `None` where `n` is bound under an or-pattern or a
+/// slice, or deeper in a tuple wider than [`TUPLE_FIELDS`], which hold no single field.
+fn field_trail<'a>(p: &'a Pat, n: &str) -> Option<Vec<&'a str>> {
+    fn find<'a>(p: &'a Pat, n: &str, trail: &mut Vec<&'a str>) -> Option<bool> {
+        match p {
+            Pat::Bind(m) => Some(m == n),
+            Pat::Tuple(ps) => {
+                for (i, p) in ps.iter().enumerate() {
+                    trail.push(TUPLE_FIELDS.get(i)?);
+                    if find(p, n, trail)? {
+                        return Some(true);
+                    }
+                    trail.pop();
+                }
+                Some(false)
+            }
+            Pat::Ctor {
+                fields: Some((fs, _)),
+                ..
+            } => {
+                for (f, p) in fs {
+                    trail.push(f.as_str());
+                    if find(p, n, trail)? {
+                        return Some(true);
+                    }
+                    trail.pop();
+                }
+                Some(false)
+            }
+            Pat::Or(_) | Pat::Slice { .. } => binders(p).iter().all(|m| m != n).then_some(false),
+            _ => Some(false),
+        }
+    }
+    let mut trail = Vec::new();
+    find(p, n, &mut trail)?.then_some(trail)
+}
+
 /// A type whose values own storage a view can point into: one holding, outside any view or
 /// closure, a value of a type that is neither a copy type nor declared here, such as a `List` or
 /// a `Str`. A view only points at what another value owns, and a closure's captures are out of
@@ -806,7 +851,11 @@ impl<'g, 'a> Fx<'g, 'a> {
                             let from: Vec<_> = atom_name(a).into_iter().collect();
                             walk(g, p, t, None, &from, None, out);
                         } else {
-                            walk(g, p, t, None, inputs, None, out);
+                            let trail = trail.clone().and_then(|mut p| {
+                                p.push(TUPLE_FIELDS.get(i)?);
+                                Some(p)
+                            });
+                            walk(g, p, t, None, inputs, trail, out);
                         }
                     }
                 }
@@ -1724,9 +1773,15 @@ impl<'g, 'a> Fx<'g, 'a> {
                     scrutinee: Atom::Name(x, _),
                     arms,
                 } => {
+                    // Each binder holds the field of the scrutinee it binds, where the
+                    // scrutinee's constructor is known, as a `let` pattern's binder does.
                     for (p, _) in arms {
                         for n in self.pat_names(p) {
-                            binds.push((n, None, vec![x.as_str()], at));
+                            let input = match field_trail(p, n) {
+                                Some(path) => Self::projected_input(x, &[], &path, &ctors),
+                                None => Some(x.as_str()),
+                            };
+                            binds.push((n, None, input.into_iter().collect(), at));
                         }
                     }
                 }
@@ -2622,7 +2677,9 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
         assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
         // An owned member of an aggregate that also holds a view is not a borrow of storage:
         // taking it back out and returning it needs no `from` naming it.
-        let pair = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> List[Fn(let i64) -> i64] from s {
+        // Each binder of a pattern holds only its own field's sources: taking the owned list
+        // back out, by `match` or by `let`, and returning it needs no `from` naming the view.
+        let pair = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> List[Fn(let i64) -> i64] {
     let pair: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
     match pair {
         (out, t) => {
@@ -2630,8 +2687,25 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
         }
     }
 }
+
+fn take(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> List[Fn(let i64) -> i64] {
+    let pair: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
+    let (out, t): Tuple(List[Fn(let i64) -> i64], StrView) = pair
+    ret out
+}
 ";
         assert!(codes(pair).is_empty(), "{:?}", codes(pair));
+        // The view beside it is still followed to its own source when it is the one returned.
+        let other = "fn pass(sink fs: List[Fn(let i64) -> i64], let s: StrView, let u: StrView) -> StrView from u {
+    let pair: Tuple(List[Fn(let i64) -> i64], StrView) = (fs, s)
+    match pair {
+        (out, t) => {
+            ret t
+        }
+    }
+}
+";
+        assert_eq!(codes(other), [("E414".to_owned(), 7)]);
         // A call's result views the owned storage its `from` arguments hold, however it is
         // bound and whatever views they hold beside it: a returned closure that captures it
         // needs `from` naming that storage's parameter (E406).
