@@ -203,18 +203,16 @@ impl Lower<'_, '_, '_> {
             }
             j::ExprKind::Call(f, args) => match &f.kind {
                 j::ExprKind::Attr(recv, m, _) => {
+                    // The user method the call lowers to: one of the receiver's type, or a
+                    // function of this module, as `method_sig` resolves it, at any receiver.
+                    if let Some(sig) = self.user_method_sig(recv, m) {
+                        let out = self.passed_through(&sig, Some(recv), args, None);
+                        return (!out.is_empty()).then_some(out);
+                    }
                     let j::ExprKind::Name(y) = &recv.kind else {
                         return None;
                     };
-                    let module = self.ty_of_local(recv).as_ref().and_then(Ty::module);
-                    // A method of this module that the receiver's type does not have in std.
-                    let std = module
-                        .is_some_and(|md| crate::stdlib::decl(&format!("std.{md}.{m}")).is_some());
-                    if !std && self.g.fns.contains_key(m.as_str()) {
-                        let out = self.passed_through(m, Some(recv), args, None);
-                        return (!out.is_empty()).then_some(out);
-                    }
-                    let module = module?;
+                    let module = self.ty_of_local(recv).as_ref().and_then(Ty::module)?;
                     let d = crate::stdlib::decl(&format!("std.{module}.{m}"))?;
                     let from_self = d
                         .def
@@ -234,8 +232,37 @@ impl Lower<'_, '_, '_> {
                         .flatten()
                         .collect()
                 }
+                // A callable local is called before any function of this module, and its type
+                // has no type parameters: a closure argument passes into a result that can hold it.
+                j::ExprKind::Name(callee)
+                    if matches!(self.locals.get(callee), Some(Local { ty: Ty::Fn(..), .. })) =>
+                {
+                    let Ty::Fn(_, ps, ret) = &self.locals[callee].ty else {
+                        return None;
+                    };
+                    let mut out = Vec::new();
+                    if self.g.views.carries(ret) {
+                        for (a, p) in args.iter().zip(ps) {
+                            if let j::ArgKind::Expr(x) = &a.kind
+                                && bare_fn(p)
+                            {
+                                for s in self.sources(x).unwrap_or_default() {
+                                    if !out.contains(&s) {
+                                        out.push(s);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    out
+                }
                 j::ExprKind::Name(callee) => {
-                    let mut out = self.passed_through(callee, None, args, None);
+                    let mut out = match self.g.fns.get(callee) {
+                        Some(sig) if !self.g.std_fns.contains(callee) => {
+                            self.passed_through(sig, None, args, None)
+                        }
+                        _ => Vec::new(),
+                    };
                     let Some(lent) = self.lent_params(callee) else {
                         return (!out.is_empty()).then_some(out);
                     };
@@ -381,24 +408,18 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    /// What a call of the user function `callee` passes on of what its arguments borrow, to its
-    /// result or, with `into`, to its `var` parameter of that name: the sources of each argument
-    /// at a parameter whose type does not show what it holds and that can reach that value
-    /// ([`passes_into`]). The callee is checked by its types alone, so what such an argument
+    /// What a call of a user function or method with signature `sig` passes on of what its
+    /// arguments borrow, to its result or, with `into`, to its `var` parameter of that name: the
+    /// sources of each argument at a parameter whose type does not show what it holds and that
+    /// can reach that value ([`passes_into`]). The callee is checked by its types alone, so what such an argument
     /// carries through it is kept by the caller, without a `from` clause (4.5, 4.6, #3299).
     pub(super) fn passed_through(
         &self,
-        callee: &str,
+        sig: &Sig,
         recv: Option<&j::Expr>,
         args: &[j::Arg],
         into: Option<&str>,
     ) -> Vec<String> {
-        let Some(sig) = self.g.fns.get(callee) else {
-            return Vec::new();
-        };
-        if callee.starts_with("std.") || self.g.std_fns.contains(callee) {
-            return Vec::new();
-        }
         let to = match into {
             Some(q) => match sig.params.iter().find(|p| p.name == q) {
                 Some(p) => &p.ty,
@@ -420,18 +441,11 @@ impl Lower<'_, '_, '_> {
         out
     }
 
-    /// A call of the user function `callee` stores into each of its `var` arguments what its
-    /// other arguments pass through to that parameter ([`Self::passed_through`]), as a std method
-    /// that stores its argument does ([`Self::note_store`], R1415).
-    pub(super) fn note_call_store(
-        &mut self,
-        callee: &str,
-        recv: Option<&j::Expr>,
-        args: &[j::Arg],
-    ) {
-        let Some(sig) = self.g.fns.get(callee) else {
-            return;
-        };
+    /// A call of a user function or method with signature `sig` stores into each of its `var`
+    /// arguments what its other arguments pass through to that parameter
+    /// ([`Self::passed_through`]), as a std method that stores its argument does
+    /// ([`Self::note_store`], R1415).
+    pub(super) fn note_call_store(&mut self, sig: &Sig, recv: Option<&j::Expr>, args: &[j::Arg]) {
         let targets: Vec<(String, String, Span)> = call_pairs(sig, recv, args)
             .into_iter()
             .filter(|(p, _)| p.conv == Conv::Inout)
@@ -441,7 +455,7 @@ impl Lower<'_, '_, '_> {
             })
             .collect();
         for (q, n, at) in targets {
-            let from = self.passed_through(callee, recv, args, Some(&q));
+            let from = self.passed_through(sig, recv, args, Some(&q));
             if from.is_empty() {
                 continue;
             }
@@ -1321,6 +1335,16 @@ impl Lower<'_, '_, '_> {
             .and_then(Ty::module)
             .is_some_and(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
         (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
+    }
+
+    /// The signature of the user method or function that `b.m(..)` calls ([`Self::method_sig`]),
+    /// but not a std function of the prelude, which keeps its own signature (R1434).
+    fn user_method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        let own = self
+            .ty_of_local(b)
+            .is_some_and(|t| self.trait_method(&t, m).is_some());
+        self.method_sig(b, m)
+            .filter(|_| own || !self.g.std_fns.contains(m))
     }
 
     /// How a call uses each of `args`, given the callee's parameters (or a constructor's

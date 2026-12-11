@@ -381,10 +381,11 @@ impl Lower<'_, '_, '_> {
             &kept[..]
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
-        if !std {
-            self.note_call_store(path, recv, args);
-        }
         let vals = self.args(&sig.params, recv, args, std, at);
+        // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
+        if !std {
+            self.note_call_store(sig, recv, args);
+        }
         let got = mem::replace(&mut self.arg_tys, outer);
         let Some(vals) = vals? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));

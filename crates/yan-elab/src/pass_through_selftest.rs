@@ -54,3 +54,64 @@ fn a_become_is_checked_as_the_value_it_returns() {
     assert_eq!(codes(&src.replace("FROM", "")), ["E414", "E414"]);
     assert!(codes(&src.replace("FROM", " from s")).is_empty());
 }
+
+/// `main` makes `h` from `CALL`, changes `xs` (or not) and calls `h`.
+fn through(decls: &str, call: &str) -> (Vec<String>, Vec<String>) {
+    let src = format!(
+        "{decls}pub def main() uses io:\n    xs = [1, 2, 3]\n    b = Box(n=1)\n    h = {call}\n    CHANGE\n    io.print(f\"{{h(1)}}\")\n"
+    );
+    (
+        codes(&src.replace("CHANGE", "xs.clear()")),
+        codes(&src.replace("CHANGE", "k = 1")),
+    )
+}
+
+const BOX: &str = "class Box:\n    n: int\n\n";
+
+#[test]
+fn a_callable_local_lends_its_closure_argument() {
+    let src = "pub def main() uses io:\n    xs = [1, 2, 3]\n    \
+               id: Callable[[Callable[[int], int]], Callable[[int], int]] = lambda f: f\n    \
+               h = id(adder(xs))\n    CHANGE\n    io.print(f\"{h(1)}\")\n";
+    assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
+    assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
+}
+
+#[test]
+fn a_method_lends_through_a_projected_receiver_and_an_impl() {
+    let free = format!(
+        "{BOX}class Outer:\n    inner: Box\n\n\
+         def identity(self: Box, f: Callable[[int], int]) -> Callable[[int], int]:\n    return f\n\n"
+    );
+    let (bad, ok) = through(&free, "Outer(inner=b).inner.identity(adder(xs))");
+    assert_eq!(bad, ["E402"]);
+    assert!(ok.is_empty(), "{ok:?}");
+    let own = format!(
+        "{BOX}trait Id:\n    def identity(self: Self, f: Callable[[int], int]) -> Callable[[int], int]: ...\n\n\
+         impl Id for Box:\n    def identity(self: Self, f: Callable[[int], int]) -> Callable[[int], int]:\n        return f\n\n"
+    );
+    let (bad, ok) = through(&own, "b.identity(adder(xs))");
+    assert_eq!(bad, ["E402"]);
+    assert!(ok.is_empty(), "{ok:?}");
+}
+
+#[test]
+fn an_impl_method_stores_into_its_var_argument() {
+    let src = format!(
+        "{BOX}trait Reg:\n    def register(self: Self, var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> None: ...\n\n\
+         impl Reg for Box:\n    def register(self: Self, var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> None:\n        hs.append(f)\n\n\
+         pub def main() uses io:\n    xs = [1, 2, 3]\n    b = Box(n=1)\n    hs: list[Callable[[int], int]] = []\n    b.register(&hs, adder(xs))\n    CHANGE\n    for g in hs:\n        io.print(f\"{{g(1)}}\")\n"
+    );
+    assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
+    assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
+}
+
+#[test]
+fn a_store_is_recorded_after_the_arguments_run() {
+    // `reset(&xs)` changes `xs` before `register` stores what `adder(xs)` borrows.
+    let src = "def register(var hs: list[Callable[[int], int]], n: int, f: Callable[[int], int]):\n    hs.append(f)\n    hs.append(lambda i: i + n)\n\n\
+               def reset(var xs: list[int]) -> int:\n    xs.append(4)\n    return 0\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    hs: list[Callable[[int], int]] = []\n    register(&hs, reset(&xs), adder(xs))\n    CHANGE\n    for g in hs:\n        io.print(f\"{g(1)}\")\n";
+    assert!(codes(&src.replace("CHANGE", "k = 1")).is_empty());
+    assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
+}
