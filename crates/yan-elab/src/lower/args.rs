@@ -3,7 +3,24 @@ use super::*;
 impl Lower<'_, '_, '_> {
     /// Match arguments to parameters (14.1 Calls) and lower them in parameter order.
     /// `None` when an arity error was reported. `std` says the callee is a std function.
+    /// A call that is not made stores nothing back, so its arguments' copy-backs are dropped.
     pub(super) fn args(
+        &mut self,
+        ps: &[crate::P],
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        std: bool,
+        at: Span,
+    ) -> R<Option<Vec<Arg>>> {
+        let lent = self.writeback.len();
+        let r = self.match_args(ps, recv, args, std, at);
+        if !matches!(r, Ok(Some(_))) {
+            self.writeback.truncate(lent);
+        }
+        r
+    }
+
+    fn match_args(
         &mut self,
         ps: &[crate::P],
         recv: Option<&j::Expr>,
@@ -182,6 +199,26 @@ impl Lower<'_, '_, '_> {
                     }
                     let (pl, t) = self.place(e)?;
                     self.expect(&t, &p.ty, sp);
+                    // The callee writes a whole `p.ty` back, so the place must hold one: a
+                    // later write keeps a binding's type (R214), and `Some` is not added to a
+                    // place (#3168).
+                    if matches!(p.ty, Ty::Option(_))
+                        && !matches!(t, Ty::Option(_) | Ty::Err | Ty::Never)
+                        && t.fits(&p.ty)
+                    {
+                        let (want, got) = (
+                            self.ty_text(&p.ty).to_string(),
+                            self.ty_text(&t).to_string(),
+                        );
+                        self.err(
+                            "E201",
+                            sp,
+                            yan_diag::message(
+                                "E201.inout_widens",
+                                &[("want", &want), ("got", &got)],
+                            ),
+                        );
+                    }
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     // E402: `&q` and `&q.a` overlap, since one place is a prefix of the other.
                     let fields: Vec<&str> = pl

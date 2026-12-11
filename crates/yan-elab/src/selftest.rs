@@ -3291,15 +3291,16 @@ def change(var x: int) -> int fail str:
 
 def h() -> int fail str:
     p: int | None = 1
+    n = 0
     if p is not None:
-        p: Result[int, str] = change(&p)
-        return p?
-    return 0
+        r: Result[int, str] = change(&p)
+        n = r?
+    return n * 10 + (p else 0)
 
 pub def main() uses io:
     print(h() else 0)
 ";
-    assert_eq!(run(src), "9\n");
+    assert_eq!(run(src), "92\n");
 }
 
 /// `src` lowered without errors, notes and warnings allowed, and run on the interpreter.
@@ -3691,6 +3692,109 @@ def f(s: str) -> bool:
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| d.code != "N62"), "{d:?}");
+    assert!(
+        d.iter().any(|d| d.code == "E201" && d.span.line == 2),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn an_inline_continue_in_an_inner_while_condition_keeps_the_outer_narrowing() {
+    let src = "\
+def probe(b: bool) -> bool | None:
+    return b
+
+def f(n0: int | None, b: bool) -> int:
+    n = n0
+    if n is not None:
+        while True:
+            result = n + 1
+            n = None
+            while probe(b) else continue:
+                break
+            return result
+    return 0
+
+pub def main() uses io:
+    print(f(4, False))
+";
+    assert_eq!(run(src), "5\n");
+}
+
+#[test]
+fn a_call_with_a_missing_argument_stores_nothing_back() {
+    let src = "\
+def g(var x: int, y: int) -> int:
+    x = x + y
+    return x
+
+def f() -> int:
+    p: int | None = 3
+    if p is not None:
+        g(&p)
+    xs = [1]
+    g(&xs[0])
+    return 0
+";
+    let codes: Vec<(String, u32)> = lower(src)
+        .1
+        .iter()
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    assert_eq!(
+        codes,
+        [("E202".to_owned(), 8), ("E202".to_owned(), 10)],
+        "{codes:?}"
+    );
+}
+
+#[test]
+fn a_probe_drops_the_copy_back_it_queues() {
+    let src = "\
+def g(var x: int, y: int) -> int:
+    return x + y
+
+def f(v: StrView) -> StrView:
+    xs = [1]
+    return v[:g(&xs[0]):1]
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| d.code != "E017"), "{d:?}");
+    assert!(d.iter().any(|d| d.code == "E201"), "{d:?}");
+}
+
+#[test]
+fn an_optional_inout_parameter_takes_only_an_optional_place() {
+    let src = "\
+def clear(var p: int | None) -> bool:
+    p = None
+    return p is None
+
+def clear_at(var p: StrIndex | None) -> bool:
+    p = None
+    return p is None
+
+def f(s: str) -> bool:
+    x = 3
+    _ = clear(&x)
+    p: int | None = 3
+    if p is not None:
+        _ = clear(&p)
+    q = s.find(\"l\")
+    return q is not None and clear_at(&q)
+";
+    let d = lower(src).1;
+    let want = yan_diag::message(
+        "E201.inout_widens",
+        &[("want", "int | None"), ("got", "int")],
+    );
+    let lines: Vec<u32> = d
+        .iter()
+        .filter(|d| d.code == "E201")
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(lines, [11, 14, 16], "{d:?}");
+    assert!(d.iter().any(|d| d.message.contains(&want)), "{d:?}");
 }
 
 #[test]

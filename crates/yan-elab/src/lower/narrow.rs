@@ -351,7 +351,10 @@ impl Scan {
         let mut reach = carried.clone();
         for s in stmts {
             rebound_in(stmt_exprs(s), &shadow, &mut reach);
-            if !nested && stmt_exprs(s).into_iter().any(continues) {
+            // A `while`'s condition is lowered inside its loop, so an inline `continue` there
+            // is that loop's own.
+            let own = !matches!(&s.kind, K::While { .. });
+            if !nested && own && stmt_exprs(s).into_iter().any(continues) {
                 out.extend(reach.iter().cloned());
             }
             let exports = matches!(
