@@ -1941,7 +1941,9 @@ impl<'o> Vm<'o> {
                         format!("call of `extern` function `{}`", s.name),
                     );
                 }
-                if self.it.replays.first().is_some_and(|r| !r.made) {
+                // A `uses none` function is pure (12.2), so it runs live; a capability's results
+                // are trace results (7.1), which are not recorded yet.
+                if e.capability.is_some() && self.it.replays.first().is_some_and(|r| !r.made) {
                     return unsupported(format!(
                         "foreign call of `{}` during trace-file replay",
                         s.name
