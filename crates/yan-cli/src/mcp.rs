@@ -258,13 +258,13 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
             };
             // `check_patch` and `apply_patch` apply `auto` fixes before they answer, so the model
             // sees only diagnostics that need judgment (R295).
-            let settle = |p: &Path, src: &str| {
+            let settle = |p: &Path, src: &str, allow: patch::Guard| {
                 let diagnose = |p: &Path, src: &str| {
                     let mut db = db.borrow_mut();
                     let f = db.file(p, src);
                     yan_ide::diagnostics(&*db, f)
                 };
-                crate::fix::settle(p, src, &diagnose)
+                crate::fix::settle(p, src, &diagnose, allow)
             };
             let plan = patch::plan(root, ops, Some(&settle), Some(&gate));
             server.settle(given, left.into_inner());
@@ -1582,6 +1582,34 @@ mod tests {
         assert_eq!(r["content"][0]["text"], "the patch applied", "{r}");
         let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
         assert!(written.contains("    bump(v)\n"), "{written}");
+    }
+
+    #[test]
+    fn a_fix_in_a_frozen_test_leaves_the_others_taken() {
+        // #3408: the `.copy()` fixes in `pick` are taken though the fix `bump(&v)` in the
+        // frozen test is not.
+        let test = "def test_bump():\n    v = [1]\n    bump(v)\n    assert v == [2]\n";
+        let bump = "def bump(var xs: list[int]) -> None:\n    \"\"\"Add one to each.\"\"\"\n";
+        let pick =
+            "pub def pick(xs: list[str]) -> list[str]:\n    \"\"\"The first of xs, twice.\"\"\"\n";
+        let dir = package(
+            "frozen-and-free",
+            &format!("{bump}    ...\n\n{pick}    ...\n\n{test}"),
+        );
+        let s = Server::new(&dir, true);
+        let body = format!(
+            "{bump}    for i in range(xs.len()):\n        xs[i] += 1\n\n\
+             {pick}    first = xs[0]\n    return [first, first]\n"
+        );
+        let r = tool(&s, "apply_patch", json!({"module": "m", "patch": body}));
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert_eq!(text, "the patch applied with 2 automatic fix(es)", "{r}");
+        let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert!(written.contains("    bump(v)\n"), "{written}");
+        assert!(
+            written.contains("[first.copy(), first.copy()]"),
+            "{written}"
+        );
     }
 
     fn tool(s: &Server, name: &str, args: Value) -> Value {
