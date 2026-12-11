@@ -197,7 +197,10 @@ impl<'s, 'a> Later<'s, 'a> {
 /// A source of a view a function returns (E414).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Src<'a> {
+    /// A parameter passed on as itself.
     Param(&'a str),
+    /// A view of a parameter's storage, which only `from` lends.
+    Viewed(&'a str),
     Local(&'a str),
     /// Not known here: a call through a closure or of a function this module does not declare.
     Unknown,
@@ -1737,6 +1740,17 @@ impl<'g, 'a> Fx<'g, 'a> {
                         .collect(),
                     _ => inputs.iter().flat_map(|y| src(y)).collect(),
                 };
+                // A view bound from a parameter views its storage, whatever carries it later.
+                let new: BTreeSet<_> = if self.ty.get(x).is_some_and(|t| holds_view(self.g, t)) {
+                    (new.into_iter())
+                        .map(|src| match src {
+                            Src::Param(p) if !self.is_fn_param(p) => Src::Viewed(p),
+                            other => other,
+                        })
+                        .collect()
+                } else {
+                    new
+                };
                 let old = srcs.get_mut(x).expect("all carriers initialized");
                 let n = old.len();
                 old.extend(new);
@@ -1773,8 +1787,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                             .iter()
                             .any(|src| match src {
                                 Src::Local(_) => true,
-                                Src::Param(p) => !self.lends(p),
-                                Src::Unknown => false,
+                                src => self.unlent(src).is_some(),
                             })
                 });
                 if let Some((_, n, sp)) = bad {
@@ -1791,11 +1804,16 @@ impl<'g, 'a> Fx<'g, 'a> {
                         self.err414(s.span, "E414.value_borrows_from", &[("root", n)]);
                         break;
                     }
-                    Src::Param(n) if !self.lends(n) => {
-                        self.err414(s.span, "E414.returns_unnamed_source", &[("v", x), ("n", n)]);
-                        break;
+                    src => {
+                        if let Some(n) = self.unlent(&src) {
+                            self.err414(
+                                s.span,
+                                "E414.returns_unnamed_source",
+                                &[("v", x), ("n", n)],
+                            );
+                            break;
+                        }
                     }
-                    _ => {}
                 }
             }
         }
@@ -1808,13 +1826,33 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// parameter's argument carries is not followed through it (#3299).
     fn lends(&self, p: &str) -> bool {
         let ret_views = holds_view(self.g, &self.def.ret);
-        self.def.from.iter().any(|f| f == p)
+        self.names_from(p)
             || self.def.params.iter().any(|q| match q {
                 Param::Value { name, ty, .. } if name == p => {
                     matches!(ty, Type::Fn(_)) || !(ret_views || holds_view(self.g, ty))
                 }
                 _ => false,
             })
+    }
+
+    /// The parameter a returned value borrows from that the function does not lend.
+    fn unlent(&self, src: &Src<'a>) -> Option<&'a str> {
+        match *src {
+            Src::Param(p) if !self.lends(p) => Some(p),
+            Src::Viewed(p) if !self.names_from(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Whether the `from` clause names parameter `p`.
+    fn names_from(&self, p: &str) -> bool {
+        self.def.from.iter().any(|f| f == p)
+    }
+
+    /// Whether `p` is a closure parameter.
+    fn is_fn_param(&self, p: &str) -> bool {
+        (self.def.params.iter())
+            .any(|q| matches!(q, Param::Value { name, ty: Type::Fn(_), .. } if name == p))
     }
 
     /// What reading `x` at statement `at` borrows: what [`Fx::src_of`] says, and, for a
@@ -2511,6 +2549,28 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
 }
 ";
         assert!(codes(owned).is_empty(), "{:?}", codes(owned));
+        // A view of a parameter that holds none still borrows it: a returned closure that
+        // captures that view, directly or through another closure, needs `from` (E406).
+        let viewed = |from: &str| {
+            format!(
+                "fn adder(let xs: List[i64]) -> Fn(let i64) -> i64{from} {{
+    let v: View[i64] = std.list.view[i64](let xs)
+    let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {{
+        let a: i64 = v[i]
+        ret a
+    }}
+    let f: Fn(let i64) -> i64 = fn [let g](let i: i64) -> i64 {{
+        let a: i64 = g(let i)
+        ret a
+    }}
+    ret f
+}}
+"
+            )
+        };
+        assert_eq!(codes(&viewed("")), [("E406".to_owned(), 9)]);
+        let fine = viewed(" from xs");
+        assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
     }
 
     #[test]
