@@ -286,6 +286,9 @@ fn operand_of(tok: &str) -> Option<Operand> {
     if let Some(r) = tok.strip_prefix("fn") {
         return id(r).map(Operand::Func);
     }
+    if let Some(r) = tok.strip_prefix("cfn") {
+        return id(r).map(Operand::CFunc);
+    }
     if let Some(r) = tok.strip_prefix('s') {
         return id(r).map(Operand::Str);
     }
@@ -959,6 +962,7 @@ mod tests {
             ("true", Operand::Bool(true)),
             ("s3", Operand::Str(3)),
             ("fn2", Operand::Func(2)),
+            ("cfn4", Operand::CFunc(4)),
             ("%9", Operand::Local(9)),
         ] {
             assert_eq!(operand_of(text), Some(want), "{text}");

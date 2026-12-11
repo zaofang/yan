@@ -382,6 +382,10 @@ impl Lower<'_, '_, '_> {
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
         let vals = self.args(&sig.params, recv, args, std, at);
+        // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
+        if !std {
+            self.note_call_store(sig, recv, args);
+        }
         let got = mem::replace(&mut self.arg_tys, outer);
         let Some(vals) = vals? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
@@ -691,6 +695,15 @@ impl Lower<'_, '_, '_> {
                     yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
                 ),
             }
+        }
+    }
+
+    /// [`Self::view_escape`] again once the returned value `e` has run, when the first check
+    /// found nothing: a call inside it can store a borrower where a later part reads it,
+    /// `return pick(put(&hs, adder(s)), hs[0])` (R1415, #3368).
+    pub(super) fn escape_after_call(&mut self, e: &j::Expr, checked: bool) {
+        if !checked && !matches!(e.kind, j::ExprKind::Lambda(..)) && super::borrows::has_call(e) {
+            self.view_escape(e);
         }
     }
 

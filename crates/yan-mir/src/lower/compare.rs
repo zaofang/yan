@@ -364,7 +364,7 @@ impl Fn<'_, '_> {
 
     /// Element `i` of the list block `l`, which keeps it.
     fn borrowed_element(&mut self, src: &[Operand], i: Operand, e: &Shape) -> Vec<Operand> {
-        let at = self.run_at(src, i);
+        let at = self.run_at(src, i, e);
         self.read(&at, e)
     }
 }

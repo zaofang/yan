@@ -1,6 +1,7 @@
 //! Debug code generation (M1b): yan-mir to machine code with Cranelift, run in process. Std
 //! calls go to yan-rt's C-ABI symbols (R561); scalar intrinsics are lowered inline. Every
-//! function uses the tail calling convention so `become` is a `return_call` (3.5).
+//! function uses the tail calling convention so `become` is a `return_call` (3.5); yan-rt calls
+//! drop thunks and pool arms through C-ABI entries that call them (#3298).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -21,6 +22,8 @@ use cranelift_module::{
 };
 use cranelift_object::{ObjectBuilder, ObjectModule};
 
+#[cfg(test)]
+mod c_entry_tests;
 mod debug;
 mod jit_unwind;
 mod listat;
@@ -103,6 +106,8 @@ struct State<M: Module> {
     program: Program,
     sigs: Vec<Signature>,
     ids: Vec<CFuncId>,
+    /// Each function's C-ABI entry, for those an [`Operand::CFunc`] names (#3298).
+    c_entries: Vec<Option<CFuncId>>,
     rt_ids: Vec<CFuncId>,
     /// `yan_rt_panic`, `yan_rt_panic_ops` and `yan_rt_panic_fields`.
     panic: [CFuncId; 3],
@@ -114,7 +119,12 @@ struct State<M: Module> {
     ctx: cranelift_codegen::Context,
     /// Each defined function's code size and `(offset, line)` rows, in definition order.
     lines: Vec<(u64, Vec<(u32, u32)>)>,
+    /// The symbol and Cranelift IR of each function defined, when asked for (tests).
+    clif: Option<Clif>,
 }
+
+/// The symbol and Cranelift IR of each function defined, in definition order.
+type Clif = Vec<(String, String)>;
 
 /// Owns the module; its address is baked into the stubs, so it is boxed.
 struct Lazy {
@@ -144,6 +154,7 @@ impl<M: Module> State<M> {
             program,
             sigs,
             ids,
+            c_entries,
             rt_ids,
             panic,
             arms,
@@ -151,6 +162,7 @@ impl<M: Module> State<M> {
             fctx,
             ctx,
             lines,
+            clif,
         } = self;
         let ptr = module.target_config().pointer_type();
         ctx.func.signature = sigs[i].clone();
@@ -166,6 +178,10 @@ impl<M: Module> State<M> {
                 sigs: sigs.iter().map(|s| b.import_signature(s.clone())).collect(),
             },
         };
+        let entries = c_entries
+            .iter()
+            .map(|e| e.map(|id| module.declare_func_in_func(id, b.func)))
+            .collect();
         let rt = Rt {
             pool_workers: *pool_workers,
             fns: rt_ids
@@ -199,12 +215,17 @@ impl<M: Module> State<M> {
             deferred: Vec::new(),
             blocks: Vec::new(),
             calls,
+            c_entries: entries,
             rt,
             strings,
             kinds: HashMap::new(),
         }
         .func();
         b.finalize(module.target_config());
+        if let Some(clif) = clif {
+            let name = symbol(i, &program.funcs[i]);
+            clif.push((name, ctx.func.display().to_string()));
+        }
         module.define_function(ids[i], ctx).map_err(err)?;
         unwind.define(ctx, module.isa(), ids[i])?;
         if let Some(code) = ctx.compiled_code() {
@@ -218,6 +239,60 @@ impl<M: Module> State<M> {
             lines.push((u64::from(code.code_info().total_size), rows));
         }
         module.clear_context(ctx);
+        Ok(())
+    }
+
+    /// Define the C-ABI entry of each function yan-rt calls (#3298): it takes the function's
+    /// parameters, return area first if any, in the host's C convention, calls the function in
+    /// the tail convention, directly or through the jump table at `table` so that a reloaded
+    /// function is the one called, and returns its results.
+    fn define_c_entries(&mut self, table: Option<i64>) -> R<()> {
+        let State {
+            unwind,
+            module,
+            program,
+            sigs,
+            ids,
+            c_entries,
+            fctx,
+            ctx,
+            clif,
+            ..
+        } = self;
+        for (i, entry) in c_entries.iter().enumerate() {
+            let Some(entry) = *entry else { continue };
+            ctx.func.signature = c_signature(&sigs[i], module);
+            let mut b = FunctionBuilder::new(&mut ctx.func, fctx);
+            let blk = b.create_block();
+            b.append_block_params_for_function_params(blk);
+            b.switch_to_block(blk);
+            b.seal_block(blk);
+            let args = b.block_params(blk).to_vec();
+            let c = match table {
+                None => {
+                    let f = module.declare_func_in_func(ids[i], b.func);
+                    b.ins().call(f, &args)
+                }
+                Some(table) => {
+                    let sig = b.import_signature(sigs[i].clone());
+                    let base = b.ins().iconst(types::I64, table);
+                    let code =
+                        b.ins()
+                            .load(types::I64, MemFlagsData::trusted(), base, i as i32 * 8);
+                    b.ins().call_indirect(sig, code, &args)
+                }
+            };
+            let rs = b.inst_results(c).to_vec();
+            b.ins().return_(&rs);
+            b.finalize(module.target_config());
+            if let Some(clif) = clif {
+                let name = c_symbol(i, &program.funcs[i]);
+                clif.push((name, ctx.func.display().to_string()));
+            }
+            module.define_function(entry, ctx).map_err(err)?;
+            unwind.define(ctx, module.isa(), entry)?;
+            module.clear_context(ctx);
+        }
         Ok(())
     }
 }
@@ -371,6 +446,16 @@ fn object_for(
     source: Option<Source>,
     isa: std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>,
 ) -> R<Vec<u8>> {
+    object_with(p, source, isa, false).map(|(bytes, _)| bytes)
+}
+
+/// The object for `isa`, and with `clif` the Cranelift IR of each function it defines.
+fn object_with(
+    p: &Program,
+    source: Option<Source>,
+    isa: std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>,
+    clif: bool,
+) -> R<(Vec<u8>, Option<Clif>)> {
     // The object backend cannot encode the unwind relocations in Mach-O. Such objects
     // must also select the inline arm path, even when linked with a threaded runtime.
     let pool_workers = !isa.triple().operating_system.is_like_darwin() && pool_unwinds(p);
@@ -380,7 +465,7 @@ fn object_for(
     let ptr = module.target_config().pointer_type();
     let (panic, exit, rt_ids) = declare_rt(&mut module)?;
     let arms = declare_arms(&mut module, p)?;
-    let (sigs, ids) = declare_funcs(&mut module, p)?;
+    let (sigs, ids, c_entries) = declare_funcs(&mut module, p)?;
 
     // Each literal is its bytes plus a zeroed slot that `main` fills with the block address.
     let mut lits = Vec::new();
@@ -427,6 +512,7 @@ fn object_for(
         program: p.clone(),
         sigs,
         ids,
+        c_entries,
         rt_ids,
         panic,
         arms,
@@ -437,10 +523,12 @@ fn object_for(
         fctx: FunctionBuilderContext::new(),
         ctx: cranelift_codegen::Context::new(),
         lines: Vec::new(),
+        clif: clif.then(Vec::new),
     };
     for i in 0..p.funcs.len() {
         st.define(i, None)?;
     }
+    st.define_c_entries(None)?;
 
     let State {
         mut module,
@@ -448,6 +536,7 @@ fn object_for(
         mut ctx,
         ids,
         lines,
+        clif,
         ..
     } = st;
     let mut lit_sig = module.make_signature();
@@ -510,7 +599,7 @@ fn object_for(
             .collect();
         debug::add(&mut product.object, source, &funcs)?;
     }
-    product.emit().map_err(err)
+    Ok((product.emit().map_err(err)?, clif))
 }
 
 /// Compile `p` for the host.
@@ -543,7 +632,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let resolve = module
         .declare_function("yan_jit_resolve", Linkage::Import, &resolve_sig)
         .map_err(err)?;
-    let (sigs, ids) = declare_funcs(&mut module, p)?;
+    let (sigs, ids, c_entries) = declare_funcs(&mut module, p)?;
     let ctx = module.make_context();
     let n = p.funcs.len();
     let pool_workers = pool_unwinds(p);
@@ -555,6 +644,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
             program: p.clone(),
             sigs,
             ids,
+            c_entries,
             rt_ids,
             panic,
             arms,
@@ -567,6 +657,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
             fctx: FunctionBuilderContext::new(),
             ctx,
             lines: Vec::new(),
+            clif: None,
         }),
         table: (0..if jit == Jit::Lazy { n } else { 0 })
             .map(|_| Cell::new(0))
@@ -580,10 +671,12 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
                 for i in 0..n {
                     st.define(i, None)?;
                 }
+                st.define_c_entries(None)?;
                 st.ids[p.main as usize]
             }
             Jit::Lazy => {
                 let stubs = stubs(&mut st, &lazy, resolve)?;
+                st.define_c_entries(Some(lazy.table_addr()))?;
                 st.module.finalize_definitions().map_err(err)?;
                 for (slot, id) in lazy.table.iter().zip(&stubs) {
                     slot.set(st.module.get_finalized_function(*id) as usize);
@@ -677,7 +770,20 @@ fn declare_rt<M: Module>(module: &mut M) -> R<([CFuncId; 3], CFuncId, Vec<CFuncI
     Ok(([panic, panic_ops, panic_fields], exit, rt_ids))
 }
 
-fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<(Vec<Signature>, Vec<CFuncId>)> {
+/// The symbol of function `i`.
+fn symbol(i: usize, f: &Func) -> String {
+    format!("yan.{i}.{}", f.name)
+}
+
+/// The symbol of function `i`'s C-ABI entry.
+fn c_symbol(i: usize, f: &Func) -> String {
+    format!("yan.c.{i}.{}", f.name)
+}
+
+type Declared = (Vec<Signature>, Vec<CFuncId>, Vec<Option<CFuncId>>);
+
+/// Declare the program's functions and the C-ABI entries of those yan-rt calls.
+fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<Declared> {
     let sigs: Vec<Signature> = p.funcs.iter().map(|f| signature(f, module)).collect();
     let ids = p
         .funcs
@@ -686,11 +792,26 @@ fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<(Vec<Signature>, V
         .enumerate()
         .map(|(i, (f, s))| {
             module
-                .declare_function(&format!("yan.{i}.{}", f.name), Linkage::Local, s)
+                .declare_function(&symbol(i, f), Linkage::Local, s)
                 .map_err(err)
         })
         .collect::<R<_>>()?;
-    Ok((sigs, ids))
+    let c_entries = p
+        .c_entries()
+        .into_iter()
+        .zip(&p.funcs)
+        .zip(&sigs)
+        .enumerate()
+        .map(|(i, ((c, f), s))| {
+            c.then(|| {
+                module
+                    .declare_function(&c_symbol(i, f), Linkage::Local, &c_signature(s, module))
+                    .map_err(err)
+            })
+            .transpose()
+        })
+        .collect::<R<_>>()?;
+    Ok((sigs, ids, c_entries))
 }
 
 /// One stub per function, with its signature: resolve the function, then tail-call it with
@@ -784,6 +905,14 @@ fn signature(f: &Func, m: &impl Module) -> Signature {
             s.params.push(AbiParam::new(t));
         }
     }
+    s
+}
+
+/// The C-ABI signature of a function with tail-convention signature `tail`: the same parameters
+/// and results in the host's C convention, the one yan-rt declares its callbacks with.
+fn c_signature(tail: &Signature, m: &impl Module) -> Signature {
+    let mut s = tail.clone();
+    s.call_conv = m.target_config().default_call_conv;
     s
 }
 
@@ -2888,7 +3017,7 @@ fn rt_fn(
         RtFn::ActorSend => (
             "yan_rt_actor_send",
             actor::yan_rt_actor_send as *const u8,
-            &[I64, I64, I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ActorArg => (
@@ -3201,6 +3330,8 @@ struct Gen<'a, 'b> {
     deferred: Vec<bool>,
     blocks: Vec<CBlock>,
     calls: Calls,
+    /// The C-ABI entry of each function an [`Operand::CFunc`] names.
+    c_entries: Vec<Option<FuncRef>>,
     rt: Rt,
     strings: Strs<'a>,
     /// One panic block per kind.
@@ -3397,6 +3528,10 @@ impl Gen<'_, '_> {
                 Calls::Direct(fs) => self.b.ins().func_addr(types::I64, fs[*f as usize]),
                 Calls::Table { table, .. } => self.slot(*table, *f),
             },
+            Operand::CFunc(f) => {
+                let entry = self.c_entries[*f as usize].expect("declared for each CFunc");
+                self.b.ins().func_addr(types::I64, entry)
+            }
         })
     }
 
@@ -3495,8 +3630,12 @@ impl Gen<'_, '_> {
                 f: RtFn::ListAt,
                 args,
             } => {
-                let a = self.vals(args);
-                let r = self.list_at(a[0], a[1]);
+                let a = self.vals(&args[..2]);
+                let Operand::Int(words) = args[2] else {
+                    panic!("rt.list_at's element width is a constant")
+                };
+                let words = i64::try_from(words).expect("an element width is small");
+                let r = self.list_at(a[0], a[1], words);
                 self.set(*dst, Some(r));
             }
             Inst::Rt { dst, f, args } => {
@@ -3881,6 +4020,15 @@ impl Gen<'_, '_> {
                 Ty::Int(t),
             ) => self.bits(op, t, a[0]),
             (AddChecked | SubChecked | MulChecked, Ty::Int(t)) => self.checked(op, t, a[0], a[1]),
+            // Modular, as yan-machine's: for a sum yan-mir has shown cannot overflow.
+            (Add | Sub | Mul, Ty::Int(t)) => {
+                let r = match op {
+                    Add => self.b.ins().iadd(a[0], a[1]),
+                    Sub => self.b.ins().isub(a[0], a[1]),
+                    _ => self.b.ins().imul(a[0], a[1]),
+                };
+                self.wrap(t, r)
+            }
             (FloorDiv | Mod, Ty::Int(t)) => self.floor(op, t, a[0], a[1]),
             _ => unreachable!("yan-mir decoded {op:?} on {ty:?}"),
         })
@@ -4616,5 +4764,32 @@ bb2:
                 }
             }
         }
+    }
+}
+
+/// The operands of a call of `f` that native code reads while compiling instead of passing to
+/// yan-rt: the constant element width of `rt.list_at`, which it inlines (#3345).
+#[cfg(test)]
+fn compile_time_operands(f: RtFn) -> usize {
+    match f {
+        RtFn::ListAt => 1,
+        _ => 0,
+    }
+}
+
+/// The signature table agrees with the arity `yan-mir` gives every runtime function, which the
+/// validator checks calls against (I104), so the two cannot drift (#3292 item 21).
+#[cfg(test)]
+#[test]
+fn every_runtime_function_is_declared_with_its_mir_arity() {
+    assert_eq!(RT.len(), RtFn::MNEMONICS.len());
+    for &(name, f) in RtFn::MNEMONICS {
+        assert!(RT.contains(&f), "rt.{name} is not in RT");
+        let (_, _, params, _) = rt_fn(f);
+        assert_eq!(
+            params.len() + compile_time_operands(f),
+            f.arity(),
+            "rt.{name}"
+        );
     }
 }

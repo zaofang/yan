@@ -218,10 +218,7 @@ pub(crate) fn member_package(top: &Path, member: &str) -> Option<Package> {
 /// The packages `yan.lock` pins whose source is on disk. Beneath a served root a `yan.lock` the
 /// confined reader refuses is that refusal (RFC 0173 D1, R1414).
 fn locked(top: &Path, served: Option<&Path>) -> Result<Vec<Package>, Refused> {
-    let roots = served.is_none().then(|| {
-        let store = crate::registry::configured_store(top);
-        crate::store::roots(top, store.as_deref())
-    });
+    let roots = served.is_none().then(|| crate::store::workspace_roots(top));
     let records = match served {
         Some(root) => {
             read_served(root, &top.join("yan.lock"))?.map_or_else(Vec::new, |s| parse_records(&s))

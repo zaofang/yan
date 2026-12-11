@@ -25,7 +25,7 @@ impl Fn<'_, '_> {
         self.rt(
             RtFn::ClosureAlloc,
             Ty::Ptr,
-            vec![size, Operand::Func(drop), Operand::Func(copy)],
+            vec![size, Operand::CFunc(drop), Operand::CFunc(copy)],
         )
     }
 

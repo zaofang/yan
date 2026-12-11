@@ -729,7 +729,8 @@ def _judge_cli(case: Case, ex: Executor) -> Result:
     if not (case.path / "root").is_dir():
         return Result(name, ex.name, "fail", "no root/")
     with tempfile.TemporaryDirectory() as tmp:
-        shutil.copytree(case.path, tmp, dirs_exist_ok=True)
+        # Links are copied as links: a case may hold a store root that is one (R1436).
+        shutil.copytree(case.path, tmp, symlinks=True, dirs_exist_ok=True)
         root = Path(tmp) / "root"
         for i, args in enumerate(commands):
             stdout, stderr, code = ex.cli(root, [str(a) for a in args])
