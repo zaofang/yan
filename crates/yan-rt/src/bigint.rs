@@ -158,7 +158,7 @@ pub fn to_f64(a: &[u8]) -> f64 {
 
 /// [`of_f64_trunc`] as a block; the panic site on NaN or an infinity.
 /// `int(x)` of a `bigint`: the value when it fits `int`, else the panic kind `overflow`, as
-/// `checked_as` has (R1442).
+/// `checked_as` has (R1443).
 pub fn to_i64(a: &[u8]) -> Result<i64, &'static str> {
     get(a).to_i64().ok_or("overflow")
 }

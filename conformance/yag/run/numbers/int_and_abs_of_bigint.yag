@@ -1,5 +1,5 @@
 # spec: 11.1, 14.1
-# rows: R1442
+# rows: R1443
 # note: int(x) of a bigint is the value when it fits int, and abs(x) of a bigint is exact, past int's range too (#3202)
 # stdout:
 # 35

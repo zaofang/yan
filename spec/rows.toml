@@ -3769,6 +3769,6 @@ topic = "`Recorder` is opaque: its one field is private to `std.test`, so a prog
 sections = "17"
 
 [[entry]]
-rows = "R1442"
+rows = "R1443"
 topic = "`int(x)` of any integer type, `bigint` included, is `checked_as[int](x)`: the value when it fits `int`, else a panic with kind `overflow` (R1112); `abs(x)` of a `bigint` is its exact magnitude and never panics; both on every backend (RFC 0182 D1, D2, #3202)"
 sections = "11.1, 14.1"

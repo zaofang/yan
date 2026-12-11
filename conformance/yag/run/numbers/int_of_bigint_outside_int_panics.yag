@@ -1,5 +1,5 @@
 # spec: 11.1, 14.1
-# rows: R1442
+# rows: R1443
 # note: int(x) of a bigint outside int panics with kind overflow, as checked_as[int] does (#3202)
 # stdout:
 # 9223372036854775807

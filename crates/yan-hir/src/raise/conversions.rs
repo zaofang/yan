@@ -4,7 +4,7 @@
 //! `to_f64_<f>(x)` as `float(x)` (R1396) and `trunc_f64_<t>(x)` as `trunc_as[T](x)` (R1397).
 //! `int(x)` of a sized integer lowers to `checked_as_<f>_i64` and raises as `checked_as[int](x)`,
 //! the conversion it is, since nothing records which of the two was written; `int(x)` of a
-//! `bigint` lowers to `to_i64_bigint` and raises as `int(x)` (R1442).
+//! `bigint` lowers to `to_i64_bigint` and raises as `int(x)` (R1443).
 
 use super::*;
 
@@ -33,7 +33,7 @@ fn source_form(p: &str, x: Expr) -> Option<Expr> {
         type_name(from)?;
         return Some(call(name("float"), vec![arg(x)]));
     }
-    // Only `int(x)` of a `bigint` lowers to it (R1442).
+    // Only `int(x)` of a `bigint` lowers to it (R1443).
     if p == "to_i64_bigint" {
         return Some(call(name("int"), vec![arg(x)]));
     }
