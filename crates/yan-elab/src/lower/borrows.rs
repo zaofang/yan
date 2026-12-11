@@ -170,6 +170,9 @@ impl Lower<'_, '_, '_> {
     /// What a view-holding `e` borrows from, transitively; `None` if it borrows nothing known.
     pub(super) fn sources(&self, e: &j::Expr) -> Option<Vec<String>> {
         let out = match &e.kind {
+            // A copy of a read-only view local is another view of the same place: it borrows what
+            // the local borrows, not the local, so rebinding the local frees nothing (#3357).
+            j::ExprKind::Name(y) if self.is_view_copy(y) => return self.borrows.get(y).cloned(),
             j::ExprKind::Name(y) => {
                 let borrowing =
                     self.borrows.contains_key(y) || self.views.contains(y) || self.is_ref_local(y);
@@ -872,6 +875,15 @@ impl Lower<'_, '_, '_> {
         let mut out = vec![x.to_owned()];
         out.extend(self.borrows.get(x).into_iter().flatten().cloned());
         out
+    }
+
+    /// `n` is a local of a read-only view type (`View[T]`, `StrView`) whose sources are known.
+    fn is_view_copy(&self, n: &str) -> bool {
+        self.borrows.contains_key(n)
+            && self
+                .locals
+                .get(n)
+                .is_some_and(|l| matches!(l.ty, Ty::View(_) | Ty::StrView))
     }
 
     fn is_ref_local(&self, n: &str) -> bool {
