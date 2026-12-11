@@ -1387,6 +1387,11 @@ mod tests {
         let at = |f: &Path| vec![f.display().to_string()];
         assert_eq!(e027(&s), at(&yag));
         assert_eq!(e027(&s), at(&yag), "the refusal still holds");
+        // A link whose target is gone is still refused: the package keeps its E027 rather than
+        // dropping out of the graph, so its module is not checked as if it had no package.
+        std::fs::remove_file(&outside).unwrap();
+        assert_eq!(e027(&s), at(&yag), "a dangling link is still refused");
+        assert_eq!(e027(&s), at(&yag), "and stays refused");
         std::fs::remove_file(&yag).unwrap();
         std::fs::write(&yag, manifest).unwrap();
         assert_eq!(e027(&s), Vec::<String>::new());
@@ -1401,6 +1406,52 @@ mod tests {
         std::fs::write(&lock, "").unwrap();
         assert_eq!(e027(&s), Vec::<String>::new());
         assert_eq!(e027(&s), Vec::<String>::new());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A member whose `package.yag` is refused keeps its E027 after the root stops listing it:
+    /// the rebuilt workspace finds it again as a nested package (R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_member_the_root_drops_is_still_e027() {
+        crate::graph::install();
+        let dir = std::env::temp_dir().join(format!("yan-mcp-member-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("sub/src")).unwrap();
+        let fields = "version=\"0.1.0\", yan=\"1.x\", platform=\"cli\"";
+        let top = |members: &str| {
+            format!("package: Package = Package(name=\"@t/top\", {fields}{members})\n")
+        };
+        std::fs::write(root.join("package.yag"), top(", members=[\"sub\"]")).unwrap();
+        let outside = dir.join("outside.yag");
+        std::fs::write(
+            &outside,
+            format!("package: Package = Package(name=\"@t/sub\", {fields})\n"),
+        )
+        .unwrap();
+        let yag = root.join("sub/package.yag");
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        std::fs::write(
+            root.join("sub/src/m.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let e027 = |s: &Server| -> Vec<String> {
+            let r = tool(s, "check", json!({"name": "sub.src.m"}));
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{r}"))
+                .iter()
+                .filter(|d| d["code"] == "E027")
+                .map(|d| d["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let s = Server::new(&root, false);
+        let at = vec![yag.display().to_string()];
+        assert_eq!(e027(&s), at);
+        std::fs::write(root.join("package.yag"), top("")).unwrap();
+        assert_eq!(e027(&s), at, "no longer a member, still refused");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

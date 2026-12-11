@@ -311,15 +311,18 @@ impl Database {
     }
 
     /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
-    /// from its root, which brings its members and what its lock pins, and from each nested
-    /// package already known, as covering their directories found them.
+    /// from its root, which brings its members and what its lock pins, and from each package
+    /// already known there, so one the root no longer lists is found again as nested where its
+    /// directory still holds a `package.yag`. A refused package the builder no longer finds while
+    /// its `package.yag` is still there, as a link whose target is gone, is kept with its E027:
+    /// only a read the confined reader accepts ends a refusal (R1414).
     fn rebuild_workspace(&mut self, top: &Path, served: &Path) {
         let old = PackageGraph::get(self).packages(self).clone();
         let (was, mut packages): (Vec<Package>, Vec<Package>) =
             old.into_iter().partition(|p| p.workspace == top);
         let seeds = std::iter::once(top.to_owned()).chain(
             was.iter()
-                .filter(|p| p.role == Role::Nested)
+                .filter(|p| p.role != Role::Locked)
                 .map(|p| p.root.clone()),
         );
         let mut now: Vec<Package> = Vec::new();
@@ -329,6 +332,12 @@ impl Database {
                 if !now.iter().any(known) && !packages.iter().any(known) {
                     now.push(p);
                 }
+            }
+        }
+        for p in &was {
+            let still_there = std::fs::symlink_metadata(p.root.join("package.yag")).is_ok();
+            if !p.refused.is_empty() && still_there && !now.iter().any(|q| q.root == p.root) {
+                now.push(p.clone());
             }
         }
         if now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
