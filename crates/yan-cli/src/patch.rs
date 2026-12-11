@@ -16,6 +16,9 @@ pub type Diagnose<'a> = &'a dyn Fn(&Path, &str) -> Result<Vec<Diagnostic>, Strin
 /// the patch introduces (P003).
 pub type Gate<'a> = &'a dyn Fn(&Path, &str, &str) -> Result<Vec<Diagnostic>, String>;
 
+/// A fixer: the module's text with its `auto` fixes applied, and how many were applied (R295).
+pub type Settle<'a> = &'a dyn Fn(&Path, &str) -> Result<(String, usize), String>;
+
 /// The errors of `now` whose code and item no diagnostic of `was` has.
 pub fn introduced(was: &[Diagnostic], now: Vec<Diagnostic>) -> Vec<Diagnostic> {
     now.into_iter()
@@ -31,6 +34,8 @@ pub struct Applied {
     pub before: String,
     pub after: String,
     pub hashes: Vec<(String, Option<String>)>,
+    /// The `auto` fixes applied to the patched text before it was checked (R295).
+    pub fixes: usize,
 }
 
 /// The patch in file `patch`, applied to its module (written unless refused).
@@ -58,7 +63,7 @@ pub fn apply_file(
         let was = diagnose(p, before)?;
         Ok(introduced(&was, diagnose(p, after)?))
     };
-    let r = plan(dir, ops, check.then_some(&gate as Gate))?;
+    let r = plan(dir, ops, None, check.then_some(&gate as Gate))?;
     if let Ok(a) = &r {
         commit(dir, a)?;
     }
@@ -149,9 +154,15 @@ pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))
 }
 
-/// Checks `ops` against the module under `dir` without writing anything; with a `gate`, a
-/// patch that introduces errors is refused.
-pub fn plan(dir: &Path, ops: Ops, gate: Option<Gate>) -> Result<Result<Applied, Refusal>, String> {
+/// Checks `ops` against the module under `dir` without writing anything; with `settle`, the
+/// patched text takes its `auto` fixes first (R295), and with a `gate`, a patch that still
+/// introduces errors is refused.
+pub fn plan(
+    dir: &Path,
+    ops: Ops,
+    settle: Option<Settle>,
+    gate: Option<Gate>,
+) -> Result<Result<Applied, Refusal>, String> {
     let target = match &ops {
         Ops::Json(v) => module_name_path(
             dir,
@@ -306,8 +317,22 @@ pub fn plan(dir: &Path, ops: Ops, gate: Option<Gate>) -> Result<Result<Applied, 
             );
         }
     }
-    let after = yan_yag::print(&Module { items, ..m });
+    let mut after = yan_yag::print(&Module { items, ..m });
     fits(&target, &after)?;
+    let mut fixes = 0;
+    if let Some(settle) = settle {
+        let (fixed, n) = settle(&target, &after)?;
+        // An `auto` fix that would touch a test or a contract clause is not taken: the patch is
+        // judged as written (21.1).
+        let kept = parse(&file, &fixed).is_ok_and(|f| {
+            m.items
+                .iter()
+                .all(|old| protected(Some(old), find(&f.items, old.kind.name())).is_none())
+        });
+        if kept {
+            (after, fixes) = (fixed, n);
+        }
+    }
     if let Some(gate) = gate {
         let introduced = gate(&target, &before, &after)?;
         if !introduced.is_empty() {
@@ -335,6 +360,7 @@ pub fn plan(dir: &Path, ops: Ops, gate: Option<Gate>) -> Result<Result<Applied, 
         before,
         after,
         hashes,
+        fixes,
     }))
 }
 
@@ -703,6 +729,7 @@ mod tests {
             before: "before".into(),
             after: "after".into(),
             hashes: vec![],
+            fixes: 0,
         };
         assert!(commit(dir, &edit).is_err());
         assert_eq!(std::fs::read_to_string(target).unwrap(), "before");
@@ -715,7 +742,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), before).unwrap();
         let ops = Ops::Plain(dir.join("m.yag"), patch.to_owned());
-        match plan(&dir, ops, None).unwrap() {
+        match plan(&dir, ops, None, None).unwrap() {
             Ok(_) => None,
             Err(d) => Some(d[0].message.clone()),
         }
@@ -728,7 +755,7 @@ mod tests {
         let big = "x".repeat(MODULE_BYTES as usize + 1);
         let item = format!("def g() -> str:\n    return \"{big}\"\n");
         let ops = Ops::Plain(tmp.path().join("m.yag"), item);
-        let err = plan(tmp.path(), ops, None).err().expect("refused");
+        let err = plan(tmp.path(), ops, None, None).err().expect("refused");
         assert!(err.contains("exceeds"), "{err}");
         let path = tmp.path().join("n.yag");
         assert!(write_agent_module(tmp.path(), &path, &big).is_err());
@@ -788,6 +815,7 @@ mod tests {
             before: "before".into(),
             after: "after".into(),
             hashes: vec![],
+            fixes: 0,
         };
         assert!(commit(&root, &edit(root.join("link/m.yag"))).is_err());
         assert_eq!(
