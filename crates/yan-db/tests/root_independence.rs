@@ -251,3 +251,29 @@ fn a_capability_error_reached_from_another_root() {
         ),
     ]);
 }
+
+#[test]
+fn a_free_subscript_used_by_a_copied_item() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(b.first(3))\n",
+        ),
+        (
+            "a.yn",
+            "--- A.\n\n--- A box.\npub type Box = { v: int }\n\n--- Make.\npub mk(n: int) -> Box =\n  \
+             ex mk(1).v == 1\n  Box(v: n)\n\nsub at(self: Box, k: int) -> int =\n  yield self.v\n\n\
+             --- Get.\npub get(bx: Box) -> int =\n  ex get(mk(2)) == 2\n  bx.at(0)\n\n\
+             lemma quiet(n: int) =\n  post n + 0 == n\n  assert n + 0 == n\n\n\
+             lonely(n: int) -> int =\n  let y = 1\n  n\n",
+        ),
+        (
+            "b.yn",
+            "--- B.\n\n--- First.\npub first(n: int) -> int =\n  ex first(1) == 1\n  a.get(a.mk(n))\n",
+        ),
+        (
+            "c.yag",
+            "\"\"\"C.\"\"\"\n\ndef lonely(n: int) -> int:\n    \"\"\"Lonely.\"\"\"\n    io.print(n)\n    return n\n",
+        ),
+    ]);
+}

@@ -372,7 +372,11 @@ fn ty_name(t: &j::Type) -> String {
 }
 
 /// A module's own value names and type names, shared by every item copied from it.
-type OwnNames = (Rc<HashSet<String>>, Rc<HashSet<String>>);
+type OwnNames = (
+    Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
+);
 
 struct Linker<'a> {
     env: &'a PackageEnv<'a>,
@@ -392,7 +396,11 @@ struct Linker<'a> {
     at: Option<String>,
     own: Rc<HashSet<String>>,
     own_types: Rc<HashSet<String>>,
-    /// The own value and type names of each loaded module, computed once per module.
+    /// The free subscripts (R1006) of the module an item is copied from: a use `x.at(k)` names
+    /// no item, so the copy is told which `at` is its module's.
+    own_subs: Rc<HashSet<String>>,
+    /// The own value names, type names and free subscripts of each loaded module, computed
+    /// once per module.
     owns: HashMap<String, OwnNames>,
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
@@ -440,6 +448,7 @@ impl<'a> Linker<'a> {
             at: None,
             own: Rc::default(),
             own_types: Rc::default(),
+            own_subs: Rc::default(),
             owns: HashMap::new(),
             own_items: Vec::new(),
             own_reexports: Vec::new(),
@@ -488,7 +497,15 @@ impl<'a> Linker<'a> {
             .module(module)
             .expect("a module an item is copied from is loaded");
         let (own, own_types) = modinfo::own_names(&m.items);
-        let o = (Rc::new(own), Rc::new(own_types));
+        let subs = m
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                j::ItemKind::Sub(f) => Some(f.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let o = (Rc::new(own), Rc::new(own_types), Rc::new(subs));
         self.owns.insert(module.to_owned(), o.clone());
         o
     }
@@ -759,6 +776,7 @@ impl<'a> Linker<'a> {
                 matches!(
                     &it.kind,
                     j::ItemKind::Func(_)
+                        | j::ItemKind::Sub(_)
                         | j::ItemKind::Record(_)
                         | j::ItemKind::Type(_)
                         | j::ItemKind::Const { .. }
@@ -804,7 +822,7 @@ impl<'a> Linker<'a> {
         self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
-            j::ItemKind::Func(f) => {
+            j::ItemKind::Func(f) | j::ItemKind::Sub(f) => {
                 f.name = q;
                 if let Some(b) = &mut f.body {
                     b.contracts.retain(|c| !matches!(c, j::Contract::Ex { .. }));
@@ -838,10 +856,11 @@ impl<'a> Linker<'a> {
     /// Rewrite `it`, an item of `module`, to the names it has in the linked module.
     fn rewrite_in(&mut self, module: &str, it: &mut j::Item) {
         self.pulled_from.insert(module.to_owned());
-        let (own, own_types) = self.own_names_of(module);
+        let (own, own_types, own_subs) = self.own_names_of(module);
         self.at = Some(module.to_owned());
         self.own = own;
         self.own_types = own_types;
+        self.own_subs = own_subs;
         self.shift = true;
         let outer = self.enter(module);
         self.items(std::slice::from_mut(it));
@@ -904,7 +923,7 @@ impl<'a> Linker<'a> {
         match path {
             [] => None,
             [n] => {
-                let (own, own_types) = self.own_names_of(module);
+                let (own, own_types, _) = self.own_names_of(module);
                 (own.contains(n) || own_types.contains(n)).then(|| format!("{module}.{n}"))
             }
             _ => {
@@ -1538,6 +1557,24 @@ impl<'a> Linker<'a> {
         }
     }
 
+    /// `x.at(...)` in a copy, where `at` is a free subscript of the copy's module: the copied
+    /// subscript, by its copied name.
+    fn own_sub(&mut self, f: &mut j::Expr) {
+        let Some(m) = self.at.clone() else {
+            return;
+        };
+        if Self::spelled(f).is_some_and(|p| self.split(&p).is_some()) {
+            return;
+        }
+        if let j::ExprKind::Attr(_, n, _) = &mut f.kind
+            && self.own_subs.contains(n.as_str())
+        {
+            let sub = std::mem::take(n);
+            self.need(&m, &sub);
+            *n = format!("{m}.{sub}");
+        }
+    }
+
     fn ty(&mut self, t: &mut j::Type) {
         match t {
             j::Type::Named { path, args } => {
@@ -1690,6 +1727,7 @@ impl<'a> Linker<'a> {
                 self.expr(inner);
             }
             K::Call(f, args) => {
+                self.own_sub(f);
                 self.expr(f);
                 args.iter_mut().for_each(|a| self.arg(a));
             }
