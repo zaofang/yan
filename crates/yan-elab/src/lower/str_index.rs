@@ -51,7 +51,7 @@ impl Lower<'_, '_, '_> {
             let mut exact = false;
             let tb = l.block_with(|l| {
                 let (a, t) = l.str_key(then, want)?;
-                exact = t == str_index();
+                exact = l.optional_arm(&t, then.span) || t == str_index();
                 if !exact {
                     l.expect(&t, &Ty::Int, then.span);
                 }
@@ -61,7 +61,9 @@ impl Lower<'_, '_, '_> {
             let want = if exact { str_index() } else { Ty::Int };
             let eb = l.block_with(|l| {
                 let (a, t) = l.str_key(els, &want)?;
-                l.expect(&t, &want, els.span);
+                if !l.optional_arm(&t, els.span) {
+                    l.expect(&t, &want, els.span);
+                }
                 l.jump(k, a, els.span);
                 Ok(())
             })?;
@@ -111,7 +113,7 @@ impl Lower<'_, '_, '_> {
             let mut exact = false;
             let tb = l.block_with(|l| {
                 let (a, t) = l.str_end(then, want)?;
-                exact = t == str_index();
+                exact = l.optional_arm(&t, then.span) || t == str_index();
                 if !exact {
                     l.expect(&t, &opt, then.span);
                 }
@@ -121,7 +123,9 @@ impl Lower<'_, '_, '_> {
             let want = if exact { str_index() } else { opt.clone() };
             let eb = l.block_with(|l| {
                 let (a, t) = l.str_end(els, &want)?;
-                l.expect(&t, &want, els.span);
+                if !l.optional_arm(&t, els.span) {
+                    l.expect(&t, &want, els.span);
+                }
                 l.jump(k, a, els.span);
                 Ok(())
             })?;
@@ -154,14 +158,22 @@ impl Lower<'_, '_, '_> {
         Ok(ends)
     }
 
+    /// An arm of a conditional index or end that is a `StrIndex | None` is that E201, before
+    /// the arms are joined: true if it was reported, and the other arm is then a `StrIndex`.
+    fn optional_arm(&mut self, t: &Ty, at: Span) -> bool {
+        if found(t) {
+            self.err("E201", at, yan_diag::message("E201.str_index_none", &[]));
+        }
+        found(t)
+    }
+
     /// E201 at the first index or slice end that is a `StrIndex | None`, as `find` returns,
     /// before any reading of it as an `int`: it is tested for `None` or given a fallback first.
     fn optional_end(&mut self, ends: &[Option<(Atom, Ty, Span)>]) -> bool {
-        let Some((_, _, at)) = ends.iter().flatten().find(|(_, t, _)| found(t)) else {
-            return false;
-        };
-        self.err("E201", *at, yan_diag::message("E201.str_index_none", &[]));
-        true
+        ends.iter()
+            .flatten()
+            .find(|(_, t, _)| found(t))
+            .is_some_and(|(_, t, at)| self.optional_arm(t, *at))
     }
 
     /// `s[a:b]` (or `s[a:b:c]`) of the `str` `s`, the atom of `b`.
@@ -235,8 +247,13 @@ impl Lower<'_, '_, '_> {
                 .flatten()
                 .map(|e| self.probe(e))
                 .collect();
-            let exact = tys.iter().any(|t| *t == Some(str_index()));
-            if !exact && !self.cx.strict && tys.iter().all(Option::is_some) {
+            // N50 only for ends that are integer slice bounds, never a search position.
+            let int = |t: &Option<Ty>| match t {
+                Some(Ty::Option(i)) => is_integer(i),
+                Some(t) => is_integer(t),
+                None => false,
+            };
+            if !self.cx.strict && tys.iter().all(int) {
                 self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
                 self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
             }
@@ -437,6 +454,10 @@ impl Lower<'_, '_, '_> {
         match (a, b) {
             (Ty::Str | Ty::List(_), t) | (t, Ty::Str | Ty::List(_)) if op == "*" => {
                 self.str_index_int_note(t, &Ty::Int)
+            }
+            // Both a shift's operands are integers.
+            (t, u) if matches!(op, "<<" | ">>") => {
+                self.str_index_int_note(if is_integer(t) { u } else { t }, &Ty::Int)
             }
             _ => self.str_index_int_note(a, b),
         }

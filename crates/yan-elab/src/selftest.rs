@@ -2829,9 +2829,16 @@ def b(s: str) -> float:
 
 def c(s: str) -> int:
     return widen(s.start())
+
+def d(s: str) -> int:
+    return abs(s.start())
+
+def e(s: str) -> int:
+    i = s.start()
+    return i << i
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 18, "{d:?}");
+    assert_eq!(d.len(), 20, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201", "{d:?}");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
@@ -3059,7 +3066,6 @@ def f(s: str, c: bool) -> str:
     if i >= 0:
         while c:
             _ = [bump(&i) for i in range(1)]
-            break
         return s[i:]
     return \"\"
 ";
@@ -3080,7 +3086,6 @@ def f(s: str, c: bool) -> str:
     if i >= 0:
         while c:
             _ = [0 for j in range(bump(&i))]
-            break
         return s[i:]
     return \"\"
 ";
@@ -3089,7 +3094,7 @@ def f(s: str, c: bool) -> str:
         .iter()
         .map(|d| (d.code.clone(), d.span.line))
         .collect();
-    assert!(e.contains(&("E201".to_owned(), 11)), "{e:?}");
+    assert!(e.contains(&("E201".to_owned(), 10)), "{e:?}");
 }
 
 #[test]
@@ -3158,6 +3163,62 @@ def f(o: int | None) -> int:
 }
 
 #[test]
+fn a_loop_write_that_cannot_reach_the_next_iteration_keeps_the_narrowing() {
+    let errs = |src: &str| -> Vec<(String, u32)> {
+        lower(src)
+            .1
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.clone(), d.span.line))
+            .collect()
+    };
+    let src = "\
+def f(n0: int | None, go: bool) -> int:
+    n = n0
+    if n is not None:
+        while go:
+            result = n + 1
+            n = None
+            return result
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+    // Through its `continue` the write reaches the next iteration.
+    let src = "\
+def f(n0: int | None, go: bool) -> int:
+    n = n0
+    if n is not None:
+        while go:
+            result = n + 1
+            if go:
+                n = None
+                continue
+            return result
+    return 0
+";
+    assert_eq!(errs(src), [("E201".into(), 5)], "{:?}", lower(src).1);
+    // A `case` binds its pattern's names anew in its arm.
+    let src = "\
+def bump(var x: int):
+    x += 1
+
+def f(o: int | None, q: int | None, c: bool) -> int:
+    p = o
+    if p is not None:
+        while c:
+            match q:
+                case Some(p):
+                    bump(&p)
+                case None:
+                    pass
+            break
+        return p
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+}
+
+#[test]
 fn an_unread_lending_result_is_still_e311() {
     let src = "\
 def change(var n: int) -> int fail str:
@@ -3210,13 +3271,23 @@ def f(s: str) -> bool:
 #[test]
 fn an_index_or_slice_end_that_may_be_none_is_e201_in_either_mode() {
     let src = "\
-def f(s: str) -> str:
+def f(s: str, c: bool) -> str:
     v = s.view()
     _ = s[s.find(\"x\")]
     _ = v[:v.find(\"x\")]
+    _ = s[:(s.end() if c else s.find(\"x\"))]
+    _ = s[:(s.find(\"x\") if c else s.end())]
+    _ = s[(s.start() if c else s.find(\"x\"))]
     return s[s.find(\"x\"):]
 ";
-    let want = [("E201", 3), ("E201", 4), ("E201", 5)];
+    let want = [
+        ("E201", 3),
+        ("E201", 4),
+        ("E201", 5),
+        ("E201", 6),
+        ("E201", 7),
+        ("E201", 8),
+    ];
     let key = "E201.str_index_none";
     for strict in [false, true] {
         let (m, _) = yan_yag::parse("t.yag", src, true);
@@ -3272,6 +3343,24 @@ def f(v: StrView) -> StrView:
     let d = lower(src).1;
     let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
     assert_eq!(codes, ["E201", "N50"], "{d:?}");
+    // A search position is no integer end, so no N50.
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[:v.find(\"x\"):1]
+";
+    let d = lower(src).1;
+    let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["E201"], "{d:?}");
+}
+
+#[test]
+fn a_str_method_reads_a_view_from_any_expression() {
+    let src = "\
+def f(v: StrView) -> str:
+    return v[v.start():].upper()
+";
+    let d = lower(src).1;
+    assert!(!d.iter().any(|d| d.code.starts_with('E')), "{d:?}");
 }
 
 #[test]

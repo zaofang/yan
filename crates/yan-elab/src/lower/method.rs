@@ -189,6 +189,32 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|t| self.g.std_bound(&t, m, &self.sig.tparams).is_some())
     }
 
+    /// `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads that
+    /// copy, whatever expression the view `a` came from.
+    #[allow(clippy::too_many_arguments)]
+    fn view_text_method(
+        &mut self,
+        a: Atom,
+        t: Ty,
+        span: Span,
+        m: &str,
+        name_at: Span,
+        args: &[j::Arg],
+        at: Span,
+    ) -> R<(Rhs, Ty, Option<Ty>)> {
+        let (a, t) = self.str_of_view(&Ty::Str, a, t, span);
+        if m == "copy" && args.is_empty() {
+            return Ok((Rhs::Atom(a), t, None));
+        }
+        let n = self.fresh("t");
+        self.bind(&n, false, &t, Rhs::Atom(a), span, span);
+        let recv = j::Expr {
+            kind: j::ExprKind::Name(n),
+            span,
+            paren: false,
+        };
+        self.method(&recv, m, name_at, args, at)
+    }
     pub(super) fn method(
         &mut self,
         b: &j::Expr,
@@ -217,21 +243,8 @@ impl Lower<'_, '_, '_> {
             && crate::stdlib::decl(&format!("std.str_slices.{m}")).is_none()
             && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
         {
-            // `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads
-            // that copy.
             let (a, t) = self.atom(b, None)?;
-            let (a, t) = self.str_of_view(&Ty::Str, a, t, b.span);
-            if m == "copy" && args.is_empty() {
-                return Ok((Rhs::Atom(a), t, None));
-            }
-            let n = self.fresh("t");
-            self.bind(&n, false, &t, Rhs::Atom(a), b.span, b.span);
-            let recv = j::Expr {
-                kind: j::ExprKind::Name(n),
-                span: b.span,
-                paren: false,
-            };
-            return self.method(&recv, m, name_at, args, at);
+            return self.view_text_method(a, t, b.span, m, name_at, args, at);
         }
         if m == "copy" && args.is_empty() {
             let (p, t) = self.place(b)?;
@@ -512,6 +525,16 @@ impl Lower<'_, '_, '_> {
             self.ref_set_exclusive(b, at);
         }
         let Some(d) = crate::stdlib::decl(&path) else {
+            if t == Ty::StrView
+                && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
+            {
+                let a = if p.projs.is_empty() {
+                    Atom::Name(p.root, p.root_span)
+                } else {
+                    self.tmp(&t, Rhs::Proj(p), b.span)
+                };
+                return self.view_text_method(a, t, b.span, m, name_at, args, at);
+            }
             let names = crate::stdlib::members(module);
             if matches!(t, Ty::Coll("iter", _)) && m == "len" {
                 self.err(
