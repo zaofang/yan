@@ -1801,14 +1801,18 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// Whether a returned value may borrow parameter `p`: its `from` clause names it, or it is a
-    /// closure parameter, which is passed on as itself, never viewed. A container of closures is
-    /// storage a view borrows, so it needs `from`. What a closure parameter's argument carries is
-    /// not followed through it (#3299).
+    /// Whether a returned value may borrow parameter `p`: its `from` clause names it, or it is
+    /// passed on as itself, never viewed. A closure parameter is; so is any parameter that holds
+    /// no view when the return type holds none, since no view of its storage can be in the
+    /// result. A view of a container of closures borrows it and needs `from`. What a closure
+    /// parameter's argument carries is not followed through it (#3299).
     fn lends(&self, p: &str) -> bool {
+        let ret_views = holds_view(self.g, &self.def.ret);
         self.def.from.iter().any(|f| f == p)
             || self.def.params.iter().any(|q| match q {
-                Param::Value { name, ty, .. } if name == p => matches!(ty, Type::Fn(_)),
+                Param::Value { name, ty, .. } if name == p => {
+                    matches!(ty, Type::Fn(_)) || !(ret_views || holds_view(self.g, ty))
+                }
                 _ => false,
             })
     }
@@ -2502,6 +2506,11 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
             codes(list),
             [("E402".to_owned(), 6), ("E414".to_owned(), 13)]
         );
+        let owned = "fn pass(sink fs: List[Fn(let i64) -> i64]) -> List[Fn(let i64) -> i64] {
+    ret fs
+}
+";
+        assert!(codes(owned).is_empty(), "{:?}", codes(owned));
     }
 
     #[test]
