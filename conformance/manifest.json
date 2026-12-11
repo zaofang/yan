@@ -17988,7 +17988,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "h\u00e9llo\nh\u00e9llo w\u00f6rld,\n\u00f6 3 w\u00f6rld,|ld,\n\u00e9\n",
+   "stdout": "h\u00e9llo\nh\u00e9llo w\u00f6rld,\n\u00f6 3 w\u00f6rld,|ld,\n\u00e9\n0 1 6 3\n\u20ac \u20ac|True|False\n0a 1\u00e9 3\u20ac\n",
    "exit": 0
   },
   {

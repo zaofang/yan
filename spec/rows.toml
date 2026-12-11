@@ -3710,5 +3710,5 @@ sections = "14.4"
 
 [[entry]]
 rows = "R1429"
-topic = "`v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; legal under `--strict` (RFC 0175 D3 and D4, #3168)"
+topic = "`v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; `start`, `end`, `after`, `before`, `index_at_byte`, `index_at_char`, `char_indices` and `is_char_boundary` on a view count from its first byte too; legal under `--strict` (RFC 0175 D2, D3 and D4, #3168)"
 sections = "4.5"

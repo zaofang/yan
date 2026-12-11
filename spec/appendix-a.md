@@ -748,7 +748,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1426 | `char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168) | 17.3 |
 | R1427 | `find(part)` and `rfind(part)` on `str` return the `StrIndex` where the first or last occurrence of `part` starts, or `None`; an empty `part` is found at `start()` and at `end()`; `s.index(part)` stays the char index as `int \| None` (RFC 0175 D7, #3168) | 3.3, 14.4, 17.3 |
 | R1428 | N62: Yan Agent's lenient reader reads `x == -1` and `x < 0` on a `StrIndex \| None` (what `find` and `rfind` return) as `x is None`, and `x != -1` and `x >= 0` as `x is not None`, narrowing `x` as those do; any other `int` use of a `StrIndex` is E201 with a note naming `byte_offset()` and `index_at_char(k)`; `--strict` and Yan keep the E201 (RFC 0175 D7, #3168) | 14.4 |
-| R1429 | `v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; legal under `--strict` (RFC 0175 D3 and D4, #3168) | 4.5 |
+| R1429 | `v[i:j]` and `v[i]` of a `StrView` with `StrIndex` ends or index are exact as on `str`, the offsets counted from the view's first byte, as its `find` returns them; `v.slice_bytes(a, b)` slices a view by byte offsets; `start`, `end`, `after`, `before`, `index_at_byte`, `index_at_char`, `char_indices` and `is_char_boundary` on a view count from its first byte too; legal under `--strict` (RFC 0175 D2, D3 and D4, #3168) | 4.5 |
 
 <!-- /rows -->
 
