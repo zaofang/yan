@@ -28,9 +28,16 @@ fn part_source(at: Span, k: usize) -> String {
     format!("{PART}{}:{}:{k}", at.line, at.col)
 }
 
-/// The mark that starts an outer binding a lambda parameter of the same name hides: a capture's
-/// view of it is of another value than the parameter (4.6).
+/// The mark that starts a binding a block's binding of the same name hides, once for each
+/// binding of the name between them: a view of it is of another value than the name's, and its
+/// own record stays under the marked name, so a write to what it borrows still sees it while
+/// the block runs (4.5, 4.6, #3171 items 6 and 8).
 const SHADOWED: char = '\u{3}';
+
+/// The name that the marked binding `s` has in the source.
+pub(super) fn plain(s: &str) -> &str {
+    s.trim_start_matches(SHADOWED)
+}
 
 /// The mark that starts a part of an outer unpacked tuple value that a nested unpacking was
 /// made within (`a, b = halves(&xs, 4)` then `c, d = halves(&a, 1)`): `c` lies in part 0 of
@@ -789,16 +796,14 @@ impl Lower<'_, '_, '_> {
                     t => self.g.views.holds_ty(t),
                 }
         });
-        let param = from
-            .iter()
-            .find(|s| holds && *s != n && self.sig.params.iter().any(|q| q.name == **s));
+        let param = from.iter().find(|s| holds && *s != n && self.is_param(s));
         if let Some(q) = param {
             self.err(
                 "E414",
                 at,
                 yan_diag::message(
                     "E414.stored_parameter_through_parameter",
-                    &[("p", n), ("q", q)],
+                    &[("p", n), ("q", plain(q))],
                 ),
             );
         }
@@ -844,10 +849,7 @@ impl Lower<'_, '_, '_> {
             .filter(|(v, from)| {
                 *v != n
                     && from.iter().any(|s| s == n)
-                    && self
-                        .locals
-                        .get(*v)
-                        .is_some_and(|l| self.g.views.carries(&l.ty))
+                    && self.holder_ty(v).is_some_and(|t| self.g.views.carries(t))
             })
             .map(|(v, _)| v.clone())
             .collect();
@@ -859,7 +861,11 @@ impl Lower<'_, '_, '_> {
                     Access::Write => "E402.source_written",
                     Access::Move => "E402.source_moved",
                 };
-                self.err("E402", at, yan_diag::message(key, &[("n", n), ("v", &v)]));
+                self.err(
+                    "E402",
+                    at,
+                    yan_diag::message(key, &[("n", n), ("v", plain(&v))]),
+                );
                 self.cx
                     .label(later, &yan_diag::message("E402.label_view_used_here", &[]));
                 return;
@@ -921,29 +927,26 @@ impl Lower<'_, '_, '_> {
     }
 
     fn is_ref_local(&self, n: &str) -> bool {
-        self.locals
-            .get(n)
-            .is_some_and(|l| matches!(l.ty, Ty::Coll("Ref", _)))
+        self.holder_ty(n)
+            .is_some_and(|t| matches!(t, Ty::Coll("Ref", _)))
     }
 
     /// Everything `n` borrows is a parameter the `from` clause names, so a returned closure may
     /// capture it (4.6).
     pub(super) fn lent_from(&self, n: &str) -> bool {
-        self.chain(n)
-            .iter()
-            .all(|x| is_part_mark(x) || self.borrows.contains_key(x) || self.sig.from.contains(x))
+        self.chain(n).iter().all(|x| {
+            is_part_mark(x)
+                || self.borrows.contains_key(x)
+                || self.sig.from.iter().any(|f| f == plain(x))
+        })
     }
 
     /// The first of `sources` that is a local ending with the function, not a parameter.
     pub(super) fn root_of(&self, sources: &[String]) -> Option<String> {
         sources
             .iter()
-            .find(|n| {
-                !self.borrows.contains_key(*n)
-                    && !self.sig.params.iter().any(|q| q.name == **n)
-                    && !is_part_mark(n)
-            })
-            .cloned()
+            .find(|n| !self.borrows.contains_key(*n) && !self.is_param(n) && !is_part_mark(n))
+            .map(|n| plain(n).to_owned())
     }
 
     /// E402: `r.set(v)` writes the target while a view from `r.get()` (through any alias of `r`)
@@ -955,7 +958,7 @@ impl Lower<'_, '_, '_> {
         let refs = |x: &str| -> Vec<String> {
             self.chain(x)
                 .into_iter()
-                .filter(|n| self.is_ref_local(n) || self.sig.params.iter().any(|q| q.name == *n))
+                .filter(|n| self.is_ref_local(n) || self.is_param(n))
                 .collect()
         };
         let mine = refs(r);
@@ -974,7 +977,7 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E402",
                 at,
-                yan_diag::message("E402.set_writes_target", &[("r", r), ("v", &v)]),
+                yan_diag::message("E402.set_writes_target", &[("r", r), ("v", plain(&v))]),
             );
             self.cx
                 .label(later, &yan_diag::message("E402.label_view_used_here", &[]));
@@ -986,7 +989,7 @@ impl Lower<'_, '_, '_> {
         let inside = |s: Span| self::within(s, within);
         let mut seen = HashSet::new();
         let mut at = from;
-        while let Some(u) = self.next_use(v, at) {
+        while let Some(u) = self.next_use(plain(v), at) {
             if !inside(u) {
                 return Some(u);
             }
@@ -1157,17 +1160,31 @@ impl Lower<'_, '_, '_> {
         self.units(vec![(body, Use::Read)])
     }
 
-    /// A new binding of `n` hides the one in scope until its block ends: what the hidden
-    /// binding borrows is set aside, and a view of the hidden binding no longer lends from the
-    /// name, whose writes now reach the new binding (#3171 items 6 and 8). Returns what
-    /// [`Self::unhide`] restores.
-    pub(super) fn hide(&mut self, n: &str) -> Option<Vec<String>> {
-        for s in self.borrows.values_mut().flatten() {
-            if s == n {
-                s.insert(0, SHADOWED);
-            }
+    /// The binding that the marked name `s` stands for, if a block's binding hides it.
+    fn hidden_local(&self, s: &str) -> Option<&Local> {
+        let k = s.len() - plain(s).len();
+        if k == 0 {
+            return None;
         }
-        self.borrows.remove(n)
+        self.scopes
+            .iter()
+            .rev()
+            .flat_map(|b| b.iter().rev())
+            .filter_map(|(n, p)| p.as_ref().filter(|_| n == plain(s)))
+            .nth(k - 1)
+    }
+
+    /// The type of the binding `n`, a hidden one by its marked name included.
+    fn holder_ty(&self, n: &str) -> Option<&Ty> {
+        match self.hidden_local(n) {
+            Some(l) => Some(&l.ty),
+            None => self.locals.get(n).map(|l| &l.ty),
+        }
+    }
+
+    /// Whether `s` is a parameter, the hidden one included.
+    fn is_param(&self, s: &str) -> bool {
+        self.sig.params.iter().any(|q| q.name == plain(s))
     }
 
     /// The loans as they stand once the blocks opened deeper than `depth` end, as a jump out of
@@ -1179,7 +1196,7 @@ impl Lower<'_, '_, '_> {
             .rev()
             .flat_map(|s| s.iter().rev())
         {
-            unhide(&mut out, n, prev.as_ref().map(|(_, h)| h.clone()));
+            unhide(&mut out, n, prev.is_some());
         }
         out
     }
@@ -1759,26 +1776,43 @@ pub(super) fn join_loans(
     }
 }
 
+/// Every binding of `n` and what it borrows, with the record of each, steps one hiding deeper:
+/// a new binding of `n` hides the one in scope until its block ends, and a view of the hidden
+/// binding no longer lends from the name, whose writes now reach the new binding (#3171 items 6
+/// and 8). [`unhide`] undoes it.
+pub(super) fn hide(loans: &mut HashMap<String, Vec<String>>, n: &str) {
+    shift(loans, n, |s| s.insert(0, SHADOWED));
+}
+
 /// The binding of `n` that a block's binding hid is in scope again in `loans`, with what it
-/// borrowed; `hidden` is `None` when the block's binding hid none, and its record ends with it.
-pub(super) fn unhide(
-    loans: &mut HashMap<String, Vec<String>>,
-    n: &str,
-    hidden: Option<Option<Vec<String>>>,
-) {
-    let Some(hidden) = hidden else {
-        loans.remove(n);
-        return;
-    };
+/// borrowed; the block's binding's record ends with it. `hid` is whether it hid one.
+pub(super) fn unhide(loans: &mut HashMap<String, Vec<String>>, n: &str, hid: bool) {
+    loans.remove(n);
+    if hid {
+        shift(loans, n, |s| {
+            if s.starts_with(SHADOWED) {
+                s.remove(0);
+            }
+        });
+    }
+}
+
+/// Applies `f` to each name of a binding of `n` in `loans`, as a holder and as a source.
+fn shift(loans: &mut HashMap<String, Vec<String>>, n: &str, f: impl Fn(&mut String)) {
     for s in loans.values_mut().flatten() {
-        if s.strip_prefix(SHADOWED) == Some(n) {
-            *s = n.to_owned();
+        if plain(s) == n {
+            f(s);
         }
     }
-    match hidden {
-        Some(v) => loans.insert(n.to_owned(), v),
-        None => loans.remove(n),
-    };
+    let keys: Vec<String> = loans.keys().filter(|k| plain(k) == n).cloned().collect();
+    let moved: Vec<(String, Vec<String>)> = keys
+        .into_iter()
+        .filter_map(|k| loans.remove_entry(&k))
+        .collect();
+    for (mut k, v) in moved {
+        f(&mut k);
+        loans.insert(k, v);
+    }
 }
 
 /// Adds each of `more` to `from`, once.

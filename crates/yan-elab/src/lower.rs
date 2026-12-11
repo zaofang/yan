@@ -81,9 +81,6 @@ struct Local {
     id: u32,
 }
 
-/// A binding a block made: its name, and the binding it hid with what that one borrowed.
-type Scoped = (String, Option<(Local, Option<Vec<String>>)>);
-
 struct Join {
     before: Vec<y::Stmt>,
     jp: y::Stmt,
@@ -107,8 +104,8 @@ struct Lower<'a, 'c, 's> {
     item: String,
     out: Vec<y::Stmt>,
     joins: Vec<Vec<Join>>,
-    /// Each block's bindings, with the binding each hid and what that one borrowed.
-    scopes: Vec<Vec<Scoped>>,
+    /// Each block's bindings, with the binding each hid.
+    scopes: Vec<Vec<(String, Option<Local>)>>,
     locals: HashMap<String, Local>,
     /// Names bound to a non-copy element of a list or array: a view, not an owner (E413 on a sink).
     /// Names bound to an element of a list, with where they were bound.
@@ -1561,7 +1558,9 @@ impl Lower<'_, '_, '_> {
         if self.scopes.is_empty() {
             return;
         }
-        let prev = prev.map(|p| (p, self.hide(name)));
+        if prev.is_some() {
+            borrows::hide(&mut self.borrows, name);
+        }
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.to_owned(), prev));
         }
@@ -1647,12 +1646,12 @@ impl Lower<'_, '_, '_> {
         }
         for (name, prev) in scope.into_iter().rev() {
             match prev {
-                Some((p, b)) => {
-                    borrows::unhide(&mut self.borrows, &name, Some(b));
+                Some(p) => {
+                    borrows::unhide(&mut self.borrows, &name, true);
                     self.locals.insert(name, p);
                 }
                 None => {
-                    borrows::unhide(&mut self.borrows, &name, None);
+                    borrows::unhide(&mut self.borrows, &name, false);
                     if let Some(l) = self.locals.remove(&name) {
                         self.gone.insert(name, l.ty);
                     }

@@ -730,8 +730,12 @@ impl Lower<'_, '_, '_> {
         }
         let unnamed = sources
             .iter()
-            .find(|s| self.sig.params.iter().any(|q| q.name == **s) && !self.sig.from.contains(s))
-            .cloned();
+            .map(|s| super::borrows::plain(s))
+            .find(|s| {
+                self.sig.params.iter().any(|q| q.name == *s)
+                    && !self.sig.from.iter().any(|f| f == s)
+            })
+            .map(str::to_owned);
         if let Some(n) = unnamed {
             self.err(
                 "E414",
