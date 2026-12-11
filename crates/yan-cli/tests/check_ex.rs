@@ -146,7 +146,24 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
             "{cmd}: {out}"
         );
         assert_eq!(spans(&d[0]), [(2, 12)], "{cmd}: {out}");
-        let src = "def double(n: int) -> int:\n    ex 1 + doubel( 2 ) == 5\n    return n * 2\n";
+        // A comment or a clause after the expression is not part of its spelling (#3264).
+        for (i, ex) in [
+            "1 + doubel(2) == 5  # five",
+            "1 + doubel(2) == 5#five",
+            "1 + doubel(2) panics overflow",
+            "1 + doubel(m) == 5 with m = 2",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let src = format!("def double(n: int) -> int:\n    ex {ex}\n    return n * 2\n");
+            let (_, out) = run(&format!("tail-{i}-{cmd}"), "m.yag", &src, &args);
+            let d = json_diags(&out, "E200");
+            assert_eq!(d.len(), 1, "{cmd} {ex}: {out}");
+            assert_eq!(spans(&d[0]), [(2, 12)], "{cmd} {ex}: {out}");
+        }
+        let src =
+            "def double(n: int) -> int:\n    ex 1 + doubel( 2 ) == 5  # five\n    return n * 2\n";
         let (_, out) = run(&format!("nofix-{cmd}"), "m.yag", src, &args);
         let d = json_diags(&out, "E200");
         assert_eq!(d.len(), 1, "{cmd}: {out}");
@@ -157,6 +174,16 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
         );
         assert!(spans(&d[0]).is_empty(), "{cmd}: {out}");
     }
+    let src = "double(n: int) -> int =\n  ex 1 + doubel(2) == 5 -- five\n  return n * 2\n";
+    let (_, out) = run(
+        "tail-yn",
+        "m.yn",
+        src,
+        &["check", "--format", "json", "m.yn"],
+    );
+    let d = json_diags(&out, "E200");
+    assert_eq!(d.len(), 1, "{out}");
+    assert_eq!(spans(&d[0]), [(2, 10)], "{out}");
 }
 
 /// A written function named as an appended one would be does not clash with it.
