@@ -502,6 +502,26 @@ mod tests {
     }
 
     #[test]
+    fn a_rebinding_that_ends_with_its_block_is_not_read_after_it() {
+        let p = program(
+            "shadow",
+            "def f(c: bool) -> int:\n    p = 3\n    if c:\n        for p in [5, 6]:\n            _ = p\n    return p\n\npub def main() uses io:\n    io.print(f(True))\n",
+        );
+        let t = target(&p);
+        let db = record(&t).unwrap();
+        let inside = text(&db, &t, "at(5, p)");
+        assert!(
+            inside.contains("p = 5") && inside.contains("p = 6"),
+            "{inside}"
+        );
+        let after = text(&db, &t, "at(6, p)");
+        assert!(
+            after.contains("p = 3") && !after.contains("p = 6"),
+            "{after}"
+        );
+    }
+
+    #[test]
     fn steps_forward_and_back_through_calls() {
         let p = program("m", SRC);
         let t = target(&p);
