@@ -1,4 +1,5 @@
 use super::str_index::{found, sentinel};
+use super::subexprs::walk_scoped;
 use super::*;
 
 impl Lower<'_, '_, '_> {
@@ -354,9 +355,13 @@ fn rebound_in<'e>(
     out: &mut HashSet<String>,
 ) {
     for e in es {
-        walk(e, &mut |x| {
+        // A comprehension's, lambda's or fallback's own name is another binding (R962).
+        walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
             if let j::ExprKind::Call(_, args) = &x.kind {
-                out.extend(borrows::args_written(args).filter(|n| !shadow.contains(n)));
+                out.extend(
+                    borrows::args_written(args)
+                        .filter(|n| !shadow.contains(n) && !bound.contains(&n.as_str())),
+                );
             }
         });
     }

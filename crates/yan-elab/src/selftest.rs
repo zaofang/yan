@@ -3048,6 +3048,71 @@ def g(p: int | None, c: bool) -> int:
 }
 
 #[test]
+fn a_comprehension_or_lambda_name_lent_in_a_loop_keeps_the_outer_narrowing() {
+    let src = "\
+def bump(var n: int) -> int:
+    n += 1
+    return n
+
+def f(s: str, c: bool) -> str:
+    i = s.find(\":\")
+    if i >= 0:
+        while c:
+            _ = [bump(&i) for i in range(1)]
+            break
+        return s[i:]
+    return \"\"
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .collect();
+    assert!(e.is_empty(), "{e:?}");
+    // The comprehension's iterable is in the outer scope: a write there ends the narrowing.
+    let src = "\
+def bump(var n: int) -> int:
+    n += 1
+    return n
+
+def f(s: str, c: bool) -> str:
+    i = s.find(\":\")
+    if i >= 0:
+        while c:
+            _ = [0 for j in range(bump(&i))]
+            break
+        return s[i:]
+    return \"\"
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .iter()
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    assert!(e.contains(&("E201".to_owned(), 11)), "{e:?}");
+}
+
+#[test]
+fn a_lending_failing_call_stored_as_a_result_copies_back_first() {
+    let src = "\
+def change(var x: int) -> int fail str:
+    x = x + 1
+    return 9
+
+def h() -> int fail str:
+    p: int | None = 1
+    if p is not None:
+        p: Result[int, str] = change(&p)
+        return p?
+    return 0
+
+pub def main() uses io:
+    print(h() else 0)
+";
+    assert_eq!(run(src), "9\n");
+}
+
+#[test]
 fn a_truth_test_of_a_str_index_is_e201_with_the_note() {
     let src = "\
 def h(s: str) -> bool:

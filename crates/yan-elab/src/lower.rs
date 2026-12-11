@@ -65,6 +65,8 @@ pub(crate) mod signature;
 mod std_calls;
 mod stmt_form;
 mod str_index;
+mod subexprs;
+pub(crate) use subexprs::walk;
 pub(crate) mod subscript;
 mod view;
 mod widen;
@@ -317,78 +319,6 @@ fn int_text(s: &str) -> R<String> {
     match i128::from_str_radix(digits, radix) {
         Ok(v) => Ok(v.to_string()),
         Err(_) => unsupported(yan_diag::message("E017.integer_literal_out", &[])),
-    }
-}
-
-pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
-    f(e);
-    use j::ExprKind as K;
-    match &e.kind {
-        K::Tuple(xs) | K::List(xs) | K::Set(xs) => xs.iter().for_each(|x| walk(x, f)),
-        K::Dict(kvs) => kvs.iter().for_each(|(k, v)| {
-            walk(k, f);
-            walk(v, f);
-        }),
-        K::Comp {
-            elem,
-            value,
-            iter,
-            cond,
-            ..
-        } => {
-            walk(elem, f);
-            value.iter().for_each(|v| walk(v, f));
-            walk(iter, f);
-            cond.iter().for_each(|c| walk(c, f));
-        }
-        K::Attr(b, ..)
-        | K::Reflect(b, _)
-        | K::Try(b)
-        | K::Unary(_, b)
-        | K::Not(b)
-        | K::Lambda(_, b)
-        | K::Reify(b)
-        | K::Stage(b)
-        | K::Cast(b, _) => walk(b, f),
-        K::Call(c, args) => {
-            walk(c, f);
-            for a in args {
-                match &a.kind {
-                    j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => walk(x, f),
-                }
-            }
-        }
-        K::Index(a, b) | K::Binary(_, a, b) | K::Compare(_, a, b) => {
-            walk(a, f);
-            walk(b, f);
-        }
-        K::Slice(a, parts, _) => {
-            walk(a, f);
-            parts.iter().flatten().for_each(|p| walk(p, f));
-        }
-        K::Cond { then, cond, els } => {
-            walk(then, f);
-            walk(cond, f);
-            walk(els, f);
-        }
-        K::Fallback(a, fb) => {
-            walk(a, f);
-            match &**fb {
-                j::Fallback::Value(x) | j::Fallback::Bind(_, x) | j::Fallback::Fail(x) => {
-                    walk(x, f)
-                }
-                j::Fallback::Return(x) => x.iter().for_each(|x| walk(x, f)),
-                j::Fallback::Break | j::Fallback::Continue | j::Fallback::Block(..) => {}
-            }
-        }
-        K::FStr { pieces, .. } => {
-            for p in pieces {
-                if let j::FPiece::Expr(x, _) = p {
-                    walk(x, f);
-                }
-            }
-        }
-        K::Name(_) | K::Lit(_) | K::Hole | K::Wild => {}
     }
 }
 

@@ -222,9 +222,14 @@ impl Lower<'_, '_, '_> {
         }
         // A call that lends a place stores it back before its result is stored, so
         // `p = f(&p)` leaves `p` holding the result, the later write.
-        let r = match r {
-            Rhs::Call(c) if self.lends(&c) => Rhs::Atom(self.tmp(&t, Rhs::Call(c), at)),
-            r => r,
+        let lent = match &r {
+            Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
+            _ => false,
+        };
+        let r = if lent {
+            Rhs::Atom(self.tmp(&t, r, at))
+        } else {
+            r
         };
         // A list stored where a view is expected is borrowed, not consumed (4.5).
         let declared = match &target.kind {
