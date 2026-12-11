@@ -3772,3 +3772,13 @@ sections = "17"
 rows = "R1442"
 topic = "a schema written at a call of `json.parse`, `csv.parse` or `cli.parse_args` names every field of each record it reaches, through fields, variants and collections; a field not visible at the call is E290 there; a record deriving `Wire`, and a CLI schema equal to its record's derived one, names none (#3205)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1443"
+topic = "a log field key, including one a span carries, and the `name` of a `metrics` record are one token: ASCII letters, digits and `_.:-` stay, every other UTF-8 byte is `%HH` in upper-case hex, the empty name is a lone `%`; every backend writes the same bytes (#3198)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1444"
+topic = "the line and prose renderings print a control character, U+2028 or U+2029 in a diagnostic's text, file name, excerpt, labels, notes and fixes as its escape; the underline is placed and sized on the escaped text, a fix adding several lines prints one `+` line each; JSON, SARIF and LSP keep the raw text (#3198)"
+sections = "18.2"

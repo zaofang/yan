@@ -761,6 +761,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1439 | `record(caps)` takes the capability handles it records, as `live` does (R1150): each element is a capability the function holds, from its `uses` or an enclosing `with`, and any other element, or a list not written out, is E201; a recorder logs only the operations of the capabilities it names, under whichever handler of that capability performs them while it records (an attenuation included), on both backends; a whole run is recorded by `yan run --record` (RFC 0176 D3, #3282) | 7.6, 17 |
 | R1440 | `Recorder` is opaque: its one field is private to `std.test`, so a program neither reads it (E290) nor builds one (R1160), and `trace(r)` is the only reader (RFC 0176 D3, #3282) | 17 |
 | R1442 | a schema written at a call of `json.parse`, `csv.parse` or `cli.parse_args` names every field of each record it reaches, through fields, variants and collections; a field not visible at the call is E290 there; a record deriving `Wire`, and a CLI schema equal to its record's derived one, names none (#3205) | 3.5 |
+| R1443 | a log field key, including one a span carries, and the `name` of a `metrics` record are one token: ASCII letters, digits and `_.:-` stay, every other UTF-8 byte is `%HH` in upper-case hex, the empty name is a lone `%`; every backend writes the same bytes (#3198) | 17.3 |
+| R1444 | the line and prose renderings print a control character, U+2028 or U+2029 in a diagnostic's text, file name, excerpt, labels, notes and fixes as its escape; the underline is placed and sized on the escaped text, a fix adding several lines prints one `+` line each; JSON, SARIF and LSP keep the raw text (#3198) | 18.2 |
 
 <!-- /rows -->
 

@@ -16790,6 +16790,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/metrics_names_encoded.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1443"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "metric=counter name=jobs.done:ok-1 value=1\nmetric=counter name=two%20words value=2\nmetric=gauge name=a%3Db%0Ac value=1.5\nmetric=histogram name=caf%C3%A9%25 value=0.25\nmetric=counter name=% value=3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/metrics_records.yag",
    "kind": "run",
    "milestone": "M1",
@@ -38065,6 +38080,35 @@
     ],
     "exit": 0,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/prose-escapes-control-characters",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1444"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1444"
+    ],
+    "note": "the prose rendering prints a control character in the source excerpt as its escape, and the underline is measured on the escaped text",
+    "command": [
+     "check",
+     "--format",
+     "prose",
+     "--color=never",
+     "m.yag"
+    ],
+    "exit": 1,
+    "milestone": "M2b"
    }
   },
   {
