@@ -1,0 +1,5 @@
+spec = "19.1"
+rows = ["R1418"]
+note = "`yan lock --recover` rebuilds a yan.lock that does not parse from the records that parse alone and prints on stderr each publisher record the new lock does not carry and each unreadable record, in file order"
+command = ["lock", "--recover"]
+files = ["yan.lock"]

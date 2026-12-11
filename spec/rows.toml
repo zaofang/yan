@@ -3659,6 +3659,11 @@ topic = "a function returns a closure that captures views when everything each c
 sections = "4.5, 4.6"
 
 [[entry]]
+rows = "R1418"
+topic = "`yan lock` refuses a `yan.lock` that does not parse (E020, naming `--recover`); `yan lock --recover` rebuilds it from the records that parse one by one and prints on stderr each publisher record the new lock does not carry and each unreadable record; a newer `format` stays E019 and a lock that parses is written as by `yan lock` (RFC 0173 D5, #3246)"
+sections = "19.1"
+
+[[entry]]
 rows = "R1420"
 topic = "a store copy of a pinned archive that is present but unreadable or refused by the store reader (symbolic link, not a regular file, over the size limit) is E020 naming that store and ends the search; no later store, network fetch or fresh `git archive` of an override is tried in its place (RFC 0173 D6, #3247)"
 sections = "19.3"
