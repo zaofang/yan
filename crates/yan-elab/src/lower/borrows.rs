@@ -1186,6 +1186,27 @@ impl Lower<'_, '_, '_> {
     /// the receiver's type, or else a function of this module, as the call lowering finds them
     /// (17.2).
     fn method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        // A capability, sum type or std module is not a value: the call lowering resolves
+        // `io.m(..)`, `S.v(..)` and `list.m(..)` before any function of this module (#3314).
+        if let j::ExprKind::Name(n) = &b.kind
+            && !self.value_bound(n)
+        {
+            let module = match n.as_str() {
+                "re" => "regex",
+                n => yan_hir::raise::TYPE_STATICS
+                    .iter()
+                    .find(|(t, _)| *t == n)
+                    .map_or(n, |(_, m)| *m),
+            };
+            if self.sig.caps.contains(n)
+                || self.handlers.contains(n)
+                || n == "io"
+                || self.g.qualified_variant(n, m).is_some()
+                || self.std_module_names(module).is_some()
+            {
+                return None;
+            }
+        }
         let t = self.ty_of_local(b);
         if let Some(s) = t.as_ref().and_then(|t| self.trait_method(t, m)) {
             return Some(s);

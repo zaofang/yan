@@ -3712,3 +3712,13 @@ sections = "3.3"
 rows = "R1427"
 topic = "`char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1431"
+topic = "W806 on an `if` branch is dropped when, with the condition replaced by `False`, the function's `ex` lines hold or stop at a safety check of the body (panic kinds `overflow`, `div_zero`, `bounds`, `shape`, `value`, `conversion`, `contract`): a validity guard; a body `assert` does not count (RFC 0178 D1, #3204)"
+sections = "21.1"
+
+[[entry]]
+rows = "R1432"
+topic = "an `ex` line that does not hold with the branch in place is no evidence for W806 on that branch: the warning is confirmed only by an example that holds with the branch and fails without it (RFC 0178 D2, #3204)"
+sections = "21.1"

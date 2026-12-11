@@ -33,12 +33,18 @@ const MAX_SOLVE: usize = 64;
 /// The stream of the mutation generator, apart from the random seed cases' streams.
 const HAVOC: u64 = u64::MAX;
 
-/// One corpus entry: the choices a case drew, the bound of each, and its compare operands as
-/// choice-sized magnitudes.
+/// One compare's operands as choice-sized magnitudes, and whether their signs differ.
+///
+/// An integer draws a sign choice (bound 1) and then its magnitude (`prop::Gen::int`), so
+/// writing one operand's magnitude where the other's stands reaches it only with the sign
+/// choice before it turned over too.
+type Pair = (u64, u64, bool);
+
+/// One corpus entry: the choices a case drew, the bound of each, and its compare operands.
 struct Entry {
     choices: Vec<u64>,
     bounds: Vec<u64>,
-    pairs: Vec<(u64, u64)>,
+    pairs: Vec<Pair>,
 }
 
 /// The state of one property test's fuzzing, kept across slices so `--fuzz all` can round-robin.
@@ -102,16 +108,17 @@ impl Fuzz {
 
     /// Add a case that reached new coverage, and queue its input-to-state candidates: for each
     /// compare operand that stands as a choice, the input with the other operand (and one either
-    /// side of it, for an ordering compare) written there, where the choice's bound allows.
-    fn add(&mut self, choices: Vec<u64>, bounds: Vec<u64>, pairs: Vec<(u64, u64)>) {
+    /// side of it, for an ordering compare) written there, where the choice's bound allows, and
+    /// the sign before it turned over when the operands' signs differ.
+    fn add(&mut self, choices: Vec<u64>, bounds: Vec<u64>, pairs: Vec<Pair>) {
         let mut queued = 0;
-        'pairs: for &(a, b) in &pairs {
+        'pairs: for &(a, b, flip) in &pairs {
             for (from, to) in [(a, b), (b, a)] {
                 for j in (0..choices.len()).filter(|&j| choices[j] == from) {
                     for v in [Some(to), to.checked_add(1), to.checked_sub(1)] {
-                        let Some(v) =
-                            v.filter(|&v| v != from && bounds.get(j).is_some_and(|&b| v <= b))
-                        else {
+                        let Some(v) = v.filter(|&v| {
+                            (v != from || flip) && bounds.get(j).is_some_and(|&b| v <= b)
+                        }) else {
                             continue;
                         };
                         if queued == MAX_SOLVE {
@@ -119,6 +126,9 @@ impl Fuzz {
                         }
                         let mut c = choices.clone();
                         c[j] = v;
+                        if flip {
+                            flip_sign(&mut c, &bounds, j);
+                        }
                         self.solve.push_back(c);
                         queued += 1;
                     }
@@ -193,7 +203,8 @@ impl Fuzz {
                 2 => c[i] = [0, 1, bound(&c, i)][self.below(3) as usize],
                 // Input to state: where a compare's operand stands, write the other operand.
                 3 => {
-                    if let Some(&(a, b)) = pairs.get(self.below(pairs.len().max(1) as u64) as usize)
+                    if let Some(&(a, b, flip)) =
+                        pairs.get(self.below(pairs.len().max(1) as u64) as usize)
                     {
                         let (from, to) = if self.below(2) == 0 { (a, b) } else { (b, a) };
                         let to = match self.below(4) {
@@ -209,6 +220,9 @@ impl Fuzz {
                             n => at[self.below(n as u64) as usize],
                         };
                         c[j] = to;
+                        if flip {
+                            flip_sign(&mut c, &bounds, j);
+                        }
                     } else if !self.dict.is_empty() {
                         let d = self.below(self.dict.len() as u64) as usize;
                         c[i] = self.dict[d];
@@ -249,7 +263,7 @@ impl Fuzz {
 
     /// Fold a case's trace into the coverage reached so far: whether it reached a new edge or
     /// bucket, and its compare operands as choice-sized pairs.
-    fn merge(&mut self, t: &cov::Trace) -> (bool, Vec<(u64, u64)>) {
+    fn merge(&mut self, t: &cov::Trace) -> (bool, Vec<Pair>) {
         let mut new = false;
         for (vs, hs) in self.virgin.chunks_exact_mut(8).zip(t.hits.chunks_exact(8)) {
             if hs == [0; 8] {
@@ -266,8 +280,8 @@ impl Fuzz {
         }
         let mag = |x: i128| u64::try_from(x.unsigned_abs()).ok();
         let mut pairs = Vec::new();
-        for &(a, b) in &t.cmps {
-            let (Some(a), Some(b)) = (mag(a), mag(b)) else {
+        for &(x, y) in &t.cmps {
+            let (Some(a), Some(b)) = (mag(x), mag(y)) else {
                 continue;
             };
             for v in [a, b] {
@@ -275,11 +289,23 @@ impl Fuzz {
                     self.dict.insert(v);
                 }
             }
-            if a != b && pairs.len() < MAX_PAIRS && !pairs.contains(&(a, b)) {
-                pairs.push((a, b));
+            let p = (a, b, (x < 0) != (y < 0));
+            if (a != b || p.2) && pairs.len() < MAX_PAIRS && !pairs.contains(&p) {
+                pairs.push(p);
             }
         }
         (new, pairs)
+    }
+}
+
+/// Turn over the sign choice of the integer whose magnitude is choice `j`: the choice before it,
+/// when that one has bound 1 (`prop::Gen::int` draws a sign, then a magnitude).
+fn flip_sign(c: &mut [u64], bounds: &[u64], j: usize) {
+    if let Some(s) = j.checked_sub(1)
+        && bounds.get(s) == Some(&1)
+        && let Some(v) = c.get_mut(s)
+    {
+        *v ^= 1;
     }
 }
 
@@ -401,6 +427,51 @@ mod tests {
             assert_eq!(f.edges(), 4, "seed {seed}");
             assert!(f.execs() < 100, "seed {seed}: {} cases", f.execs());
         }
+    }
+
+    /// Fails only when `a` and `b` fall in narrow ranges and `c` hits one value, as
+    /// `conformance/cli/test-fuzz-rare` has it: each ordering compare starts from the sign and
+    /// magnitude the random cases drew, often a negative one.
+    const RANGED: &str = "module t\n\
+\n\
+fn test_rare(let a: i64, let b: i64, let c: i64) -> Unit {\n\
+let _t1: bool = ge_i64(let a, let 1000)\n\
+jp _k2(sink _v3: bool) {\n\
+if _v3 {\n\
+let _t5: bool = ge_i64(let b, let 5000)\n\
+jp _k6(sink _v7: bool) {\n\
+if _v7 {\n\
+let _t9: bool = ne_i64(let c, let 4321)\n\
+assert _t9\n\
+}\n\
+}\n\
+if _t5 {\n\
+let _t8: bool = lt_i64(let b, let 5005)\n\
+jump _k6(_t8)\n\
+} else {\n\
+jump _k6(false)\n\
+}\n\
+}\n\
+ret ()\n\
+}\n\
+if _t1 {\n\
+let _t4: bool = lt_i64(let a, let 1010)\n\
+jump _k2(_t4)\n\
+} else {\n\
+jump _k2(false)\n\
+}\n\
+}\n";
+
+    #[test]
+    fn input_to_state_fixes_the_sign_of_a_negative_operand() {
+        let m = module(RANGED);
+        let missed: Vec<u64> = (0..256)
+            .filter(|&seed| fuzz(&m, seed, 10_000).0.is_none())
+            .collect();
+        assert!(
+            missed.is_empty(),
+            "no failure in 10,000 cases for seeds {missed:?}"
+        );
     }
 
     #[test]
