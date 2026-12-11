@@ -3069,6 +3069,17 @@ def q4(p: int | None) -> int:
                 p = None
                 break
     return p
+
+def q5(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while c:
+            par:
+                return 1
+                p = None
+                break
+    return p
 ";
     let d = lower(src).1;
     let e: Vec<_> = d

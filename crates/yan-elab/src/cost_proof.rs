@@ -746,6 +746,11 @@ fn written_in(
             } else {
                 through || falls
             };
+            // Past a branch that leaves, a sequential `par` runs no more of them; a pooled one
+            // has no jumps to record and does not fall through.
+            if all && !falls {
+                break;
+            }
         }
         // A jump out of `s` follows only the writes before `s`, and, out of a loop, those of
         // the iterations that went back to its head.
