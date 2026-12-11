@@ -48,73 +48,73 @@
 #   4611686018427387904
 
 pub def main() uses io:
-    x: int8 = -128
-    io.print(f"int8 -128: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 13)} shl {bits.wrapping_shl(x, 7)} shr {x >> 7}")
-    x: int8 = 22
-    io.print(f"int8 22: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 13)} shl {bits.wrapping_shl(x, 7)} shr {x >> 7}")
-    x: int8 = 127
-    io.print(f"int8 127: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 13)} shl {bits.wrapping_shl(x, 7)} shr {x >> 7}")
-    one: int8 = 1
-    io.print(f"  {one << 6}")
-    x: uint8 = 0
-    io.print(f"uint8 0: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 13)} shl {bits.wrapping_shl(x, 7)} shr {x >> 7}")
-    x: uint8 = 22
-    io.print(f"uint8 22: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 13)} shl {bits.wrapping_shl(x, 7)} shr {x >> 7}")
-    x: uint8 = 255
-    io.print(f"uint8 255: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 13)} shl {bits.wrapping_shl(x, 7)} shr {x >> 7}")
-    one: uint8 = 1
-    io.print(f"  {one << 6}")
-    x: int16 = -5
-    io.print(f"int16 -5: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 21)} shl {bits.wrapping_shl(x, 15)} shr {x >> 15}")
-    x: int16 = 300
-    io.print(f"int16 300: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 21)} shl {bits.wrapping_shl(x, 15)} shr {x >> 15}")
-    one: int16 = 1
-    io.print(f"  {one << 14}")
-    x: uint16 = 300
-    io.print(f"uint16 300: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 21)} shl {bits.wrapping_shl(x, 15)} shr {x >> 15}")
-    x: uint16 = 65535
-    io.print(f"uint16 65535: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 21)} shl {bits.wrapping_shl(x, 15)} shr {x >> 15}")
-    one: uint16 = 1
-    io.print(f"  {one << 14}")
-    x: int32 = -2147483648
-    io.print(f"int32 -2147483648: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 37)} shl {bits.wrapping_shl(x, 31)} shr {x >> 31}")
-    x: int32 = 305419896
-    io.print(f"int32 305419896: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 37)} shl {bits.wrapping_shl(x, 31)} shr {x >> 31}")
-    one: int32 = 1
-    io.print(f"  {one << 30}")
-    x: uint32 = 1
-    io.print(f"uint32 1: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 37)} shl {bits.wrapping_shl(x, 31)} shr {x >> 31}")
-    x: uint32 = 4294967295
-    io.print(f"uint32 4294967295: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 37)} shl {bits.wrapping_shl(x, 31)} shr {x >> 31}")
-    one: uint32 = 1
-    io.print(f"  {one << 30}")
-    x: int64 = -9223372036854775808
-    io.print(f"int64 -9223372036854775808: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 69)} shl {bits.wrapping_shl(x, 63)} shr {x >> 63}")
-    x: int64 = 3
-    io.print(f"int64 3: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 69)} shl {bits.wrapping_shl(x, 63)} shr {x >> 63}")
-    one: int64 = 1
-    io.print(f"  {one << 62}")
-    x: uint64 = 3
-    io.print(f"uint64 3: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 69)} shl {bits.wrapping_shl(x, 63)} shr {x >> 63}")
-    x: uint64 = 18446744073709551615
-    io.print(f"uint64 18446744073709551615: {bits.count_ones(x)} {bits.leading_zeros(x)} {bits.trailing_zeros(x)} {bits.bit_width(x)} {bits.swap_bytes(x)} {bits.reverse_bits(x)} {bits.is_power_of_two(x)}")
-    io.print(f"  rot {bits.rotate_left(x, 3)} {bits.rotate_right(x, 3)} {bits.rotate_left(x, -1)} {bits.rotate_left(x, 69)} shl {bits.wrapping_shl(x, 63)} shr {x >> 63}")
-    one: uint64 = 1
-    io.print(f"  {one << 62}")
+    xi8: int8 = -128
+    io.print(f"int8 -128: {bits.count_ones(xi8)} {bits.leading_zeros(xi8)} {bits.trailing_zeros(xi8)} {bits.bit_width(xi8)} {bits.swap_bytes(xi8)} {bits.reverse_bits(xi8)} {bits.is_power_of_two(xi8)}")
+    io.print(f"  rot {bits.rotate_left(xi8, 3)} {bits.rotate_right(xi8, 3)} {bits.rotate_left(xi8, -1)} {bits.rotate_left(xi8, 13)} shl {bits.wrapping_shl(xi8, 7)} shr {xi8 >> 7}")
+    xi8: int8 = 22
+    io.print(f"int8 22: {bits.count_ones(xi8)} {bits.leading_zeros(xi8)} {bits.trailing_zeros(xi8)} {bits.bit_width(xi8)} {bits.swap_bytes(xi8)} {bits.reverse_bits(xi8)} {bits.is_power_of_two(xi8)}")
+    io.print(f"  rot {bits.rotate_left(xi8, 3)} {bits.rotate_right(xi8, 3)} {bits.rotate_left(xi8, -1)} {bits.rotate_left(xi8, 13)} shl {bits.wrapping_shl(xi8, 7)} shr {xi8 >> 7}")
+    xi8: int8 = 127
+    io.print(f"int8 127: {bits.count_ones(xi8)} {bits.leading_zeros(xi8)} {bits.trailing_zeros(xi8)} {bits.bit_width(xi8)} {bits.swap_bytes(xi8)} {bits.reverse_bits(xi8)} {bits.is_power_of_two(xi8)}")
+    io.print(f"  rot {bits.rotate_left(xi8, 3)} {bits.rotate_right(xi8, 3)} {bits.rotate_left(xi8, -1)} {bits.rotate_left(xi8, 13)} shl {bits.wrapping_shl(xi8, 7)} shr {xi8 >> 7}")
+    onei8: int8 = 1
+    io.print(f"  {onei8 << 6}")
+    xu8: uint8 = 0
+    io.print(f"uint8 0: {bits.count_ones(xu8)} {bits.leading_zeros(xu8)} {bits.trailing_zeros(xu8)} {bits.bit_width(xu8)} {bits.swap_bytes(xu8)} {bits.reverse_bits(xu8)} {bits.is_power_of_two(xu8)}")
+    io.print(f"  rot {bits.rotate_left(xu8, 3)} {bits.rotate_right(xu8, 3)} {bits.rotate_left(xu8, -1)} {bits.rotate_left(xu8, 13)} shl {bits.wrapping_shl(xu8, 7)} shr {xu8 >> 7}")
+    xu8: uint8 = 22
+    io.print(f"uint8 22: {bits.count_ones(xu8)} {bits.leading_zeros(xu8)} {bits.trailing_zeros(xu8)} {bits.bit_width(xu8)} {bits.swap_bytes(xu8)} {bits.reverse_bits(xu8)} {bits.is_power_of_two(xu8)}")
+    io.print(f"  rot {bits.rotate_left(xu8, 3)} {bits.rotate_right(xu8, 3)} {bits.rotate_left(xu8, -1)} {bits.rotate_left(xu8, 13)} shl {bits.wrapping_shl(xu8, 7)} shr {xu8 >> 7}")
+    xu8: uint8 = 255
+    io.print(f"uint8 255: {bits.count_ones(xu8)} {bits.leading_zeros(xu8)} {bits.trailing_zeros(xu8)} {bits.bit_width(xu8)} {bits.swap_bytes(xu8)} {bits.reverse_bits(xu8)} {bits.is_power_of_two(xu8)}")
+    io.print(f"  rot {bits.rotate_left(xu8, 3)} {bits.rotate_right(xu8, 3)} {bits.rotate_left(xu8, -1)} {bits.rotate_left(xu8, 13)} shl {bits.wrapping_shl(xu8, 7)} shr {xu8 >> 7}")
+    oneu8: uint8 = 1
+    io.print(f"  {oneu8 << 6}")
+    xi16: int16 = -5
+    io.print(f"int16 -5: {bits.count_ones(xi16)} {bits.leading_zeros(xi16)} {bits.trailing_zeros(xi16)} {bits.bit_width(xi16)} {bits.swap_bytes(xi16)} {bits.reverse_bits(xi16)} {bits.is_power_of_two(xi16)}")
+    io.print(f"  rot {bits.rotate_left(xi16, 3)} {bits.rotate_right(xi16, 3)} {bits.rotate_left(xi16, -1)} {bits.rotate_left(xi16, 21)} shl {bits.wrapping_shl(xi16, 15)} shr {xi16 >> 15}")
+    xi16: int16 = 300
+    io.print(f"int16 300: {bits.count_ones(xi16)} {bits.leading_zeros(xi16)} {bits.trailing_zeros(xi16)} {bits.bit_width(xi16)} {bits.swap_bytes(xi16)} {bits.reverse_bits(xi16)} {bits.is_power_of_two(xi16)}")
+    io.print(f"  rot {bits.rotate_left(xi16, 3)} {bits.rotate_right(xi16, 3)} {bits.rotate_left(xi16, -1)} {bits.rotate_left(xi16, 21)} shl {bits.wrapping_shl(xi16, 15)} shr {xi16 >> 15}")
+    onei16: int16 = 1
+    io.print(f"  {onei16 << 14}")
+    xu16: uint16 = 300
+    io.print(f"uint16 300: {bits.count_ones(xu16)} {bits.leading_zeros(xu16)} {bits.trailing_zeros(xu16)} {bits.bit_width(xu16)} {bits.swap_bytes(xu16)} {bits.reverse_bits(xu16)} {bits.is_power_of_two(xu16)}")
+    io.print(f"  rot {bits.rotate_left(xu16, 3)} {bits.rotate_right(xu16, 3)} {bits.rotate_left(xu16, -1)} {bits.rotate_left(xu16, 21)} shl {bits.wrapping_shl(xu16, 15)} shr {xu16 >> 15}")
+    xu16: uint16 = 65535
+    io.print(f"uint16 65535: {bits.count_ones(xu16)} {bits.leading_zeros(xu16)} {bits.trailing_zeros(xu16)} {bits.bit_width(xu16)} {bits.swap_bytes(xu16)} {bits.reverse_bits(xu16)} {bits.is_power_of_two(xu16)}")
+    io.print(f"  rot {bits.rotate_left(xu16, 3)} {bits.rotate_right(xu16, 3)} {bits.rotate_left(xu16, -1)} {bits.rotate_left(xu16, 21)} shl {bits.wrapping_shl(xu16, 15)} shr {xu16 >> 15}")
+    oneu16: uint16 = 1
+    io.print(f"  {oneu16 << 14}")
+    xi32: int32 = -2147483648
+    io.print(f"int32 -2147483648: {bits.count_ones(xi32)} {bits.leading_zeros(xi32)} {bits.trailing_zeros(xi32)} {bits.bit_width(xi32)} {bits.swap_bytes(xi32)} {bits.reverse_bits(xi32)} {bits.is_power_of_two(xi32)}")
+    io.print(f"  rot {bits.rotate_left(xi32, 3)} {bits.rotate_right(xi32, 3)} {bits.rotate_left(xi32, -1)} {bits.rotate_left(xi32, 37)} shl {bits.wrapping_shl(xi32, 31)} shr {xi32 >> 31}")
+    xi32: int32 = 305419896
+    io.print(f"int32 305419896: {bits.count_ones(xi32)} {bits.leading_zeros(xi32)} {bits.trailing_zeros(xi32)} {bits.bit_width(xi32)} {bits.swap_bytes(xi32)} {bits.reverse_bits(xi32)} {bits.is_power_of_two(xi32)}")
+    io.print(f"  rot {bits.rotate_left(xi32, 3)} {bits.rotate_right(xi32, 3)} {bits.rotate_left(xi32, -1)} {bits.rotate_left(xi32, 37)} shl {bits.wrapping_shl(xi32, 31)} shr {xi32 >> 31}")
+    onei32: int32 = 1
+    io.print(f"  {onei32 << 30}")
+    xu32: uint32 = 1
+    io.print(f"uint32 1: {bits.count_ones(xu32)} {bits.leading_zeros(xu32)} {bits.trailing_zeros(xu32)} {bits.bit_width(xu32)} {bits.swap_bytes(xu32)} {bits.reverse_bits(xu32)} {bits.is_power_of_two(xu32)}")
+    io.print(f"  rot {bits.rotate_left(xu32, 3)} {bits.rotate_right(xu32, 3)} {bits.rotate_left(xu32, -1)} {bits.rotate_left(xu32, 37)} shl {bits.wrapping_shl(xu32, 31)} shr {xu32 >> 31}")
+    xu32: uint32 = 4294967295
+    io.print(f"uint32 4294967295: {bits.count_ones(xu32)} {bits.leading_zeros(xu32)} {bits.trailing_zeros(xu32)} {bits.bit_width(xu32)} {bits.swap_bytes(xu32)} {bits.reverse_bits(xu32)} {bits.is_power_of_two(xu32)}")
+    io.print(f"  rot {bits.rotate_left(xu32, 3)} {bits.rotate_right(xu32, 3)} {bits.rotate_left(xu32, -1)} {bits.rotate_left(xu32, 37)} shl {bits.wrapping_shl(xu32, 31)} shr {xu32 >> 31}")
+    oneu32: uint32 = 1
+    io.print(f"  {oneu32 << 30}")
+    xi64: int64 = -9223372036854775808
+    io.print(f"int64 -9223372036854775808: {bits.count_ones(xi64)} {bits.leading_zeros(xi64)} {bits.trailing_zeros(xi64)} {bits.bit_width(xi64)} {bits.swap_bytes(xi64)} {bits.reverse_bits(xi64)} {bits.is_power_of_two(xi64)}")
+    io.print(f"  rot {bits.rotate_left(xi64, 3)} {bits.rotate_right(xi64, 3)} {bits.rotate_left(xi64, -1)} {bits.rotate_left(xi64, 69)} shl {bits.wrapping_shl(xi64, 63)} shr {xi64 >> 63}")
+    xi64: int64 = 3
+    io.print(f"int64 3: {bits.count_ones(xi64)} {bits.leading_zeros(xi64)} {bits.trailing_zeros(xi64)} {bits.bit_width(xi64)} {bits.swap_bytes(xi64)} {bits.reverse_bits(xi64)} {bits.is_power_of_two(xi64)}")
+    io.print(f"  rot {bits.rotate_left(xi64, 3)} {bits.rotate_right(xi64, 3)} {bits.rotate_left(xi64, -1)} {bits.rotate_left(xi64, 69)} shl {bits.wrapping_shl(xi64, 63)} shr {xi64 >> 63}")
+    onei64: int64 = 1
+    io.print(f"  {onei64 << 62}")
+    xu64: uint64 = 3
+    io.print(f"uint64 3: {bits.count_ones(xu64)} {bits.leading_zeros(xu64)} {bits.trailing_zeros(xu64)} {bits.bit_width(xu64)} {bits.swap_bytes(xu64)} {bits.reverse_bits(xu64)} {bits.is_power_of_two(xu64)}")
+    io.print(f"  rot {bits.rotate_left(xu64, 3)} {bits.rotate_right(xu64, 3)} {bits.rotate_left(xu64, -1)} {bits.rotate_left(xu64, 69)} shl {bits.wrapping_shl(xu64, 63)} shr {xu64 >> 63}")
+    xu64: uint64 = 18446744073709551615
+    io.print(f"uint64 18446744073709551615: {bits.count_ones(xu64)} {bits.leading_zeros(xu64)} {bits.trailing_zeros(xu64)} {bits.bit_width(xu64)} {bits.swap_bytes(xu64)} {bits.reverse_bits(xu64)} {bits.is_power_of_two(xu64)}")
+    io.print(f"  rot {bits.rotate_left(xu64, 3)} {bits.rotate_right(xu64, 3)} {bits.rotate_left(xu64, -1)} {bits.rotate_left(xu64, 69)} shl {bits.wrapping_shl(xu64, 63)} shr {xu64 >> 63}")
+    oneu64: uint64 = 1
+    io.print(f"  {oneu64 << 62}")
