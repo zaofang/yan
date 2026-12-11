@@ -3952,6 +3952,16 @@ theorem jpsNoWrite_lookup : ∀ {jps : List (String × (List String × Block))},
     · cases h; exact hn.1
     · exact jpsNoWrite_lookup h hn.2
 
+theorem jpsKeepSrc_lookup : ∀ {jps : List (String × (List String × Block))},
+    jps.lookup k = some (ps, b) → jpsKeepSrc x jps = true → (Block.noWrite x b && Block.noMove x b) = true
+  | [], h, _ => by simp [List.lookup] at h
+  | (k', j) :: jps, h, hn => by
+    simp only [jpsKeepSrc, List.all_cons, Bool.and_eq_true] at hn
+    rw [lookup_cons'] at h
+    split at h
+    · cases h; simp only [hn.1.1.2, hn.1.2, Bool.and_self]
+    · exact jpsKeepSrc_lookup h (by simpa only [jpsKeepSrc] using hn.2)
+
 def MBlock (p : Prog) (st : St) (b : Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names b ++ later) ρ st G → Kept p ρ G (fun x => Block.noWrite x b) →
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true) →
@@ -3963,7 +3973,7 @@ of `y`: the check from a group `C` of views that holds `w`, and the join points 
 view of `C` is still to be read. -/
 def QSeq (p : Prog) (jps : List (String × (List String × Block))) (later : List String) (ss : List Stmt) :
     String → String → Prop := fun w y => ∃ C, w ∈ C ∧ Block.vkeeps p (jpsNames jps ++ later) C y ss = true ∧
-      ((∀ u ∈ C, u ∉ Block.names ss ++ jpsNames jps ++ later) ∨ jpsNoWrite y jps = true)
+      ((∀ u ∈ C, u ∉ Block.names ss ++ jpsNames jps ++ later) ∨ jpsKeepSrc y jps = true)
 
 def MSeq (p : Prog) (jps : List (String × (List String × Block))) (st : St) (ss : List Stmt)
     (r : Res Unit) : Prop :=
@@ -3977,7 +3987,7 @@ def MSeq (p : Prog) (jps : List (String × (List String × Block))) (st : St) (s
 def MJp (p : Prog) (jps : List (String × (List String × Block))) (st : St) (k : String)
     (args : List Value) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ jpsNames jps ++ later) ρ st G → Kept p ρ G (fun x => jpsNoWrite x jps) →
-    VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsNoWrite y jps) → JpsOk p io jps →
+    VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsKeepSrc y jps) → JpsOk p io jps →
     ∃ r', Ref.RunJp p (jpsRen p ρ jps) G k args r' ∧ Sim p (· ∈ jpsNames jps ++ later) ρ G r r' ∧
       BecOk p io (NoEnt p ρ G) r
 
@@ -3989,14 +3999,14 @@ def MStmt (p : Prog) (st : St) (s : Stmt) (r : Res Unit) : Prop :=
 
 def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWrite x body) →
-    VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body) →
+    VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
     Block.clean p io body = true → Block.vlets p body = [] →
     ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def MPar (p : Prog) (st : St) (bs : List Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Stmt.namesBranches bs ++ later) ρ st G →
     Kept p ρ G (fun x => Stmt.noWriteBranches x bs) →
-    VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs) →
+    VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) →
     Stmt.cleanBranches p io bs = true → Stmt.vletsBranches p bs = [] →
     ∃ r', Ref.ExecPar p G (Stmt.renBranches p ρ bs) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
@@ -5341,8 +5351,8 @@ theorem QSeq.head (h : QSeq p jps later (s :: ss) w y) :
   exact ⟨C, hw, by rw [List.append_assoc]; exact h.1⟩
 
 /-- A group no later code reads stays so past a statement, with what the statement carries. -/
-theorem QSeq.stepJ (hj : (∀ u ∈ C, u ∉ Block.names (s :: ss) ++ jpsNames jps ++ later) ∨ jpsNoWrite y jps = true) :
-    (∀ u ∈ C ++ Stmt.vcar p C s, u ∉ Block.names ss ++ jpsNames jps ++ later) ∨ jpsNoWrite y jps = true := by
+theorem QSeq.stepJ (hj : (∀ u ∈ C, u ∉ Block.names (s :: ss) ++ jpsNames jps ++ later) ∨ jpsKeepSrc y jps = true) :
+    (∀ u ∈ C ++ Stmt.vcar p C s, u ∉ Block.names ss ++ jpsNames jps ++ later) ∨ jpsKeepSrc y jps = true := by
   refine hj.imp (fun h' => ?_) id
   rw [vcar_nil fun u hu hm => h' u hu (by simp only [Block.names, List.mem_append, or_assoc]; exact .inl hm),
     List.append_nil]
@@ -5389,7 +5399,7 @@ theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true)
 
 /-- Where the run jumps: the join points keep each source of a view still to be read. -/
 theorem QSeq.jpsKeep (h : QSeq p jps later ss w y) (hw : w ∈ Block.names ss ++ jpsNames jps ++ later) :
-    jpsNoWrite y jps = true := by
+    jpsKeepSrc y jps = true := by
   obtain ⟨C, hwC, -, hj⟩ := h
   exact hj.resolve_left fun h' => h' w hwC hw
 
@@ -5541,22 +5551,25 @@ theorem bind_rel {ps : List String} (hp : Good p) (h : Rel p L ρ st G) (hn : �
   rw [← renB_zip]
   exact ⟨h.bindEnv hp _ hb he, Mono.bindEnv _ h.inv hb he⟩
 
-theorem Kept.jp (hk : Kept p ρ G (fun x => jpsNoWrite x jps)) (hq : VKept p ρ G (QLive N fun y => jpsNoWrite y jps))
+theorem Kept.jp (hk : Kept p ρ G (fun x => jpsNoWrite x jps)) (hq : VKept p ρ G (QLive N fun y => jpsKeepSrc y jps))
     (hL : ∀ w, L w → w ∈ N) (h1 : jps.lookup k = some (ps, body)) (hn : ∀ x ∈ ps, p.nul x = false) :
     (∀ x ∈ ps, Free p L ρ G x) ∧ Kept p ρ G (fun x => Block.noWrite x body) := by
   refine ⟨fun x hx => ?_, hk.imp fun x hx => (jpsNoWrite_lookup h1 hx).2⟩
   cases e : jpsNoWrite x jps
-  · exact hk.freeLive hq (hn x hx) e e hL
+  · exact hk.freeLive hq (hn x hx) e (by
+      cases e' : jpsKeepSrc x jps
+      · rfl
+      · rw [jpsNoWrite_of_keepSrc e'] at e; cases e) hL
   · have := (jpsNoWrite_lookup h1 e).1
     simp only [List.all_eq_true, bne_iff_ne, ne_eq] at this
     exact (this x hx rfl).elim
 
 /-- A join point body, run where the join points keep each source of a view still to be read. -/
-theorem VKept.jp (hq : VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsNoWrite y jps))
+theorem VKept.jp (hq : VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsKeepSrc y jps))
     (h1 : jps.lookup k = some (ps, body)) :
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p (jpsNames jps ++ later) C y body = true) :=
   hq.imp fun w _ _ hQ => ⟨[w], List.mem_singleton_self _, vkeepsB_of fun hw => by
-    refine (jpsNoWrite_lookup h1 (hQ ?_)).2
+    refine jpsKeepSrc_lookup h1 (hQ ?_)
     rcases List.mem_append.1 hw with hw | hw
     · exact List.mem_append_left _ (jpsNames_lookup h1 hw)
     · exact hw⟩
@@ -5774,7 +5787,7 @@ theorem sim_execStmt_let (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     (hk.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
-      · simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
+      · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
       · exact (vleaf_let h' ha).1) hc.1
   exact ⟨_, .let_ h1, let_sim hp h (fun y hy => by simp [Stmt.names, hy]) hk hq (fun _ hw => hw) hc.2 h1
     (hs.monoL msub) hro, BecOk.of_err (hn.andThen fun a s => letTail_noBec pat a s)⟩
@@ -5785,7 +5798,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
     (hk.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
-      · simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
+      · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
       · exact vleaf_assign h' ha) hc
   exact ⟨_, .assign h1, (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTail_sim hp hr pl a fun hx =>
     have hv : VCall G t' := by have := views_evalRhs h1 hp; rw [he] at this; exact this
@@ -5798,7 +5811,7 @@ theorem sim_execStmt_assert (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
   obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
-      · simpa only [Stmt.noWrite] using h'
+      · replace h' := keepsSrc_noWrite h'; simpa only [Stmt.noWrite] using h'
       · exact vleaf_assert h' ha) hc
   exact ⟨_, .assert h1, hs.andThen fun a _ _ hr _ => assertTail_sim hr a,
     BecOk.of_err (hn.andThen fun a s => assertTail_noBec a s)⟩
@@ -5808,7 +5821,7 @@ theorem sim_execStmt_rhs (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
   obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
-      · simpa only [Stmt.noWrite] using h'
+      · replace h' := keepsSrc_noWrite h'; simpa only [Stmt.noWrite] using h'
       · exact vleaf_rhs h' ha) hc
   exact ⟨_, .rhs h1, hs.andThen fun _ _ _ hr _ => Sim.ok hr Mono.refl,
     BecOk.of_err (hn.andThen fun _ _ => noBec_ok)⟩
@@ -5935,7 +5948,7 @@ theorem sim_execStmt_loop (_ : YanCore.LoopIter p st l body r) (ih : MLoop p st 
   obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
-      · simpa only [Stmt.noWrite] using h'
+      · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_loop h' ha)
     hc.1 hc.2
   exact ⟨r', .loop h1, hs, hb⟩
@@ -5946,7 +5959,7 @@ theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
   obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
-      · simpa only [Stmt.noWrite] using h'
+      · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_par h' ha)
     hc.1 hc.2
   exact ⟨r', .par h1, hs, hb⟩
@@ -5960,22 +5973,23 @@ theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io K (.err e s : Res 
     BecOk p io K (.err e s : Res β) := fun g gargs t e' => h g gargs t (by cases e'; rfl)
 
 /-- A loop body, run where each view still to be read keeps its source through the body. -/
-theorem VKept.loopBody (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body)) :
+theorem VKept.loopBody (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body)) :
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p (Block.names body ++ later) C y body = true) :=
   hq.imp fun w _ _ hQ => ⟨[w], List.mem_singleton_self _, vkeepsB_of fun hw => hQ (by mmem hw)⟩
 
 theorem VKept.parHead (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++ later) fun y =>
-      Stmt.noWriteBranches y (b :: bs))) :
+      Stmt.noWriteBranches y (b :: bs) && Stmt.noMoveBranches y (b :: bs))) :
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p (Stmt.namesBranches bs ++ later) C y b = true) :=
   hq.imp fun w _ _ hQ => ⟨[w], List.mem_singleton_self _, vkeepsB_of fun hw => by
     have := hQ (by mmem hw)
-    simp only [Stmt.noWriteBranches, Bool.and_eq_true] at this; exact this.1⟩
+    simp only [Stmt.noWriteBranches, Stmt.noMoveBranches, Bool.and_eq_true] at this ⊢
+    exact ⟨this.1.1, this.2.1⟩⟩
 
 theorem VKept.parTail (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++ later) fun y =>
-      Stmt.noWriteBranches y (b :: bs))) :
-    VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs) :=
+      Stmt.noWriteBranches y (b :: bs) && Stmt.noMoveBranches y (b :: bs))) :
+    VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) :=
   hq.live (fun w hw => by mmem hw) fun y hy => by
-    simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hy; exact hy.2
+    simp only [Stmt.noWriteBranches, Stmt.noMoveBranches, Bool.and_eq_true] at hy ⊢; exact ⟨hy.1.2, hy.2.2⟩
 
 theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : YanCore.LoopIter p s l body r) (ih1 : MBlock p st body r1) (ih2 : MLoop p s l body r) :

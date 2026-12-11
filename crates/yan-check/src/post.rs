@@ -3,7 +3,8 @@
 //!
 //! A local is `Live` until consumed or dropped, `Gone` after, `Both` where paths disagree. A
 //! flagged local (a `var _dN: bool = true` right after its declaration) stays `Live` when moved,
-//! provided `_dN = false` follows; only `if _dN { drop x }` makes it `Gone`.
+//! provided `_dN = false` follows; only `if _dN { drop x }`, or an exit that moves it, makes it
+//! `Gone`. A run of flags after locals declared together guards their last names (`drop_flags`).
 
 use std::collections::{HashMap, HashSet};
 use std::mem;
@@ -11,7 +12,7 @@ use std::mem;
 use yan_core::ast::*;
 use yan_diag::{Diagnostic, Span};
 
-use crate::flags::{is_flag_init, owned_params};
+use crate::flags::{drop_flags, is_flag_init, owned_binders, owned_params};
 use crate::own;
 
 const CODE: &str = "I001";
@@ -63,7 +64,8 @@ struct V {
     st: Option<St>,
     loops: Vec<Loop>,
     jps: HashMap<Name, Jp>,
-    last_decl: Option<Name>,
+    /// Each drop flag of the body to the local it guards, as [`drop_flags`] reads them.
+    guards: HashMap<Name, Name>,
     /// Names bound by projections and `match` patterns, to what they view.
     views: own::Views,
     /// The remainders `rest` made, to the local whose fields they own what is left of.
@@ -125,12 +127,7 @@ impl V {
     fn func(&mut self, path: &Path, f: &FnDef) {
         self.item = format!("{}.{}", path.join("."), f.path.join("."));
         if let Some(b) = &f.body {
-            let owned = owned_params(&f.params);
-            self.run(
-                &owned.into_iter().cloned().collect::<Vec<_>>(),
-                param_tys(&f.params),
-                b,
-            );
+            self.run(&f.params, param_tys(&f.params), b);
         }
     }
 
@@ -140,14 +137,22 @@ impl V {
     }
 
     /// `tys` seeds the declared types: a function's parameters, or a closure's and its captures'.
-    fn run(&mut self, owned: &[Name], tys: HashMap<Name, Type>, b: &Block) {
+    fn run(&mut self, params: &[Param], tys: HashMap<Name, Type>, b: &Block) {
         let saved = mem::take(self);
         self.copy = saved.copy.clone();
+        self.guards = drop_flags(&self.copy, params, b)
+            .into_iter()
+            .map(|(x, f)| (f, x))
+            .collect();
+        let owned: Vec<Name> = owned_params(&self.copy, params)
+            .into_iter()
+            .cloned()
+            .collect();
         self.file = saved.file.clone();
         self.item = saved.item.clone();
         self.tys = tys;
         self.st = Some(St::new());
-        self.block(b, owned);
+        self.block(b, &owned);
         let mut diags = saved.diags;
         diags.append(&mut self.diags);
         *self = V { diags, ..saved };
@@ -191,22 +196,10 @@ impl V {
         if let Some(st) = &mut self.st {
             st.insert(n.clone(), S::Live);
         }
-        self.last_decl = Some(n.clone());
-    }
-
-    fn declare_pat(&mut self, p: &Pat, ty: &Type) {
-        match (p, ty) {
-            (Pat::Bind(n), _) if !own::is_copy(ty) => self.declare(n),
-            (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
-                ps.iter().zip(ts).for_each(|(p, t)| self.declare_pat(p, t));
-            }
-            _ => {}
-        }
     }
 
     fn block(&mut self, b: &Block, owned: &[Name]) {
         self.scopes.push(Vec::new());
-        self.last_decl = None;
         owned.iter().for_each(|n| self.declare(n));
         let (pending, prev) = self.seq(&b.stmts, true);
         self.jp_bodies(pending, false);
@@ -289,7 +282,10 @@ impl V {
         };
         let jp = self.jps[name].clone();
         self.st = Some(jp.entry.unwrap_or(jp.decl));
-        let owned: Vec<Name> = owned_params(params).into_iter().cloned().collect();
+        let owned: Vec<Name> = owned_params(&self.copy, params)
+            .into_iter()
+            .cloned()
+            .collect();
         self.tys.extend(param_tys(params));
         // The body sees only what was declared before the join point.
         let after = self.scopes[jp.pos.0].split_off(jp.pos.1);
@@ -334,7 +330,10 @@ impl V {
             };
             let jp = self.jps[name].clone();
             self.st = Some(jp.entry.unwrap_or(jp.decl));
-            let owned: Vec<Name> = owned_params(params).into_iter().cloned().collect();
+            let owned: Vec<Name> = owned_params(&self.copy, params)
+                .into_iter()
+                .cloned()
+                .collect();
             self.tys.extend(param_tys(params));
             // The body sees only what was declared before the join point.
             let _after = self.scopes[jp.pos.0].split_off(jp.pos.1);
@@ -411,7 +410,12 @@ impl V {
                         at,
                         yan_diag::message("I001.flag", &[("name", n), ("flag", &f)]),
                     );
-                } else if !exits && !sets_flag(next, &f, false) {
+                } else if exits {
+                    // The value leaves with the function: nothing is left for the flag to guard.
+                    if let Some(st) = &mut self.st {
+                        st.insert(n.clone(), S::Gone);
+                    }
+                } else if !sets_flag(next, &f, false) {
                     self.err(
                         at,
                         yan_diag::message("I001.flag_clear", &[("flag", &f), ("name", n)]),
@@ -435,14 +439,13 @@ impl V {
 
     fn closure(&mut self, r: &Rhs) {
         if let Rhs::Closure(c) = r {
-            let owned: Vec<Name> = owned_params(&c.params).into_iter().cloned().collect();
             let mut tys: HashMap<Name, Type> = c
                 .captures
                 .iter()
                 .filter_map(|(_, n, _)| Some((n.clone(), self.tys.get(n)?.clone())))
                 .collect();
             tys.extend(param_tys(&c.params));
-            self.run(&owned, tys, &c.body);
+            self.run(&c.params, tys, &c.body);
         }
     }
 
@@ -485,7 +488,6 @@ impl V {
 
     fn stmt(&mut self, s: &Stmt, next: Option<&Stmt>) {
         let at = s.span;
-        let decl = self.last_decl.take();
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &s.kind
         {
@@ -496,7 +498,9 @@ impl V {
                 if let Pat::Bind(x) = pat {
                     self.tys.insert(x.clone(), ty.clone());
                 }
-                if let (Some(f), Some(x)) = (is_flag_init(s), decl) {
+                if let Some(f) = is_flag_init(s)
+                    && let Some(x) = self.guards.get(f).cloned()
+                {
                     if let Some(l) = self
                         .scopes
                         .last_mut()
@@ -509,7 +513,7 @@ impl V {
                 self.closure(rhs);
                 self.consume(&s.kind, next, at, false);
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
-                    && !own::is_copy(ty)
+                    && !self.copy.is_copy(ty)
                 {
                     let v = own::proj_view(&self.views, p);
                     self.views.insert(x.clone(), v);
@@ -517,7 +521,9 @@ impl V {
                     self.views.remove(x);
                 }
                 if !matches!(rhs, Rhs::Proj(_)) {
-                    self.declare_pat(pat, ty);
+                    for (n, _) in owned_binders(&self.copy, pat, ty) {
+                        self.declare(n);
+                    }
                 }
                 if let (Rhs::Rest { root, .. }, Pat::Bind(x)) = (rhs, pat) {
                     let origin = self.origin.get(root).unwrap_or(root).clone();

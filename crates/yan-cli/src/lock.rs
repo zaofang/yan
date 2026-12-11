@@ -41,27 +41,12 @@ pub fn check(
             Ok(())
         };
     };
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
-        fail(
-            "E020",
-            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
-        )
-    })?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| malformed(&e.to_string()))?;
     let format = table.get("format").and_then(toml::Value::as_integer);
     match format {
-        Some(f) if f > FORMAT => {
-            return Err(fail(
-                "E019",
-                yan_diag::message(
-                    "E019",
-                    &[
-                        ("format", &f.to_string()),
-                        ("version", env!("CARGO_PKG_VERSION")),
-                        ("max", &FORMAT.to_string()),
-                    ],
-                ),
-            ));
-        }
+        Some(f) if f > FORMAT => return Err(newer_format(f)),
         Some(_) => {}
         None => return Err(fail("E020", yan_diag::message("E020.lock_format", &[]))),
     }
@@ -322,27 +307,65 @@ fn verify_identity(record: &toml::Value, dir: &Path) -> Result<(), Box<Diagnosti
     Ok(())
 }
 
-/// The `[[package]]` records of an existing lock, with errors kept for security gates.
-pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
-    match std::fs::read_to_string(root.join("yan.lock")) {
-        Ok(text) => checked_records(&text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+/// E019: the lock's `format` is newer than this toolchain reads.
+fn newer_format(format: i64) -> Box<Diagnostic> {
+    fail(
+        "E019",
+        yan_diag::message(
+            "E019",
+            &[
+                ("format", &format.to_string()),
+                ("version", env!("CARGO_PKG_VERSION")),
+                ("max", &FORMAT.to_string()),
+            ],
+        ),
+    )
+}
+
+/// E020 for a `yan.lock` that does not parse, with the way out: `yan lock --recover` (R896).
+pub(crate) fn malformed(error: &str) -> Box<Diagnostic> {
+    Box::new(
+        Diagnostic::error(
+            "E020",
+            "yan.lock",
+            Span::default(),
+            "",
+            yan_diag::message("E020.lock_parse", &[("error", error)]),
+        )
+        .with_note(yan_diag::message("E020.note_recover", &[])),
+    )
+}
+
+/// The bytes of `yan.lock`, or none when there is no lock.
+fn lock_bytes(root: &Path) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
+    match std::fs::read(root.join("yan.lock")) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(fail("E020", format!("cannot read yan.lock: {e}"))),
     }
 }
 
+/// The `[[package]]` records of an existing lock, with errors kept for security gates.
+pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
+    lock_bytes(root)?.map_or(Ok(Vec::new()), |bytes| bytes_records(&bytes))
+}
+
+/// The `[[package]]` records of lock bytes; text that is not UTF-8 does not parse.
+fn bytes_records(bytes: &[u8]) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
+    checked_records(std::str::from_utf8(bytes).map_err(|e| malformed(&e.to_string()))?)
+}
+
 /// The `[[package]]` records of lock text, with errors kept for security gates.
 fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
-    let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| {
-        fail(
-            "E020",
-            yan_diag::message("E020.lock_parse", &[("error", &e.to_string())]),
-        )
-    })?;
+    let mut table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| malformed(&e.to_string()))?;
     match table.remove("package") {
         Some(toml::Value::Array(records)) => Ok(records),
         None => Ok(Vec::new()),
-        _ => Err(fail("E020", "expected package records in yan.lock".into())),
+        _ => Err(malformed(
+            "`package` is not an array of `[[package]]` records",
+        )),
     }
 }
 
@@ -689,28 +712,13 @@ fn resolve(
     }
     for (key, (source, info)) in chosen {
         // Approvals bind to the final artifact; rebuild attestations are preserved as before.
-        let kept = |field: &str| {
-            previous
-                .iter()
-                .find(|p| {
-                    p.get("name").and_then(toml::Value::as_str) == Some(&key.0)
-                        && p.get("version").and_then(toml::Value::as_str) == Some(&info.version)
-                })
-                .and_then(|p| p.get(field)?.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_owned))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
         out.push(Locked {
             approvals: if source == "override" {
                 Vec::new()
             } else {
                 crate::vendor::approvals_of(root, &key.0, &info)
             },
-            rebuilds: kept("rebuilds"),
+            rebuilds: kept(previous, &key.0, &info.version, "rebuilds"),
             capability_digest: info.capability_digest,
             ffi: info.ffi,
             libs: info.libs,
@@ -1137,7 +1145,16 @@ pub(crate) fn prepare(
     top: &yan_elab::Manifest,
     registries: &Registries,
 ) -> Result<Prepared, Box<Diagnostic>> {
-    let previous = read_records(root)?;
+    prepare_from(root, top, registries, read_records(root)?)
+}
+
+/// Resolve against `previous`, the records already read from the lock.
+fn prepare_from(
+    root: &Path,
+    top: &yan_elab::Manifest,
+    registries: &Registries,
+    previous: Vec<toml::Value>,
+) -> Result<Prepared, Box<Diagnostic>> {
     let packages = resolve(root, top, registries, &previous)?;
     Ok(Prepared {
         packages,
@@ -1227,13 +1244,188 @@ pub(crate) fn project_write_guard(root: &Path) -> Result<std::fs::File, Box<Diag
     }
 }
 
-/// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed.
+/// `yan lock`: write `yan.lock` for the package at `root`. Returns whether the file changed. A
+/// lock that does not parse is refused, so its publisher records are never dropped unseen.
 pub fn write(root: &Path) -> Result<bool, Box<Diagnostic>> {
+    write_lock(root, false).map(|(changed, _)| changed)
+}
+
+/// `yan lock --recover`: as `yan lock`, but a lock that does not parse is rebuilt from the records
+/// that still parse one by one (R896). Returns whether the file changed and, when the lock did not
+/// parse, the lines to print: a summary, then each record the new lock no longer carries.
+pub fn recover(root: &Path) -> Result<(bool, Option<Vec<String>>), Box<Diagnostic>> {
+    write_lock(root, true)
+}
+
+fn write_lock(root: &Path, recover: bool) -> Result<(bool, Option<Vec<String>>), Box<Diagnostic>> {
     let _guard = project_write_guard(root)?;
     let top =
         manifest_at(root).ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
-    let text = prepare(root, &top, &Registries::load(root)?)?.finish(Gate::None)?;
-    install_lock(root, stage_lock(root, &text)?)
+    let registries = Registries::load(root)?;
+    let (previous, salvaged) = match lock_bytes(root)? {
+        None => (Vec::new(), None),
+        Some(bytes) => match refuse_newer_format(&bytes).and_then(|()| bytes_records(&bytes)) {
+            Ok(records) => (records, None),
+            Err(d) if d.code == "E019" => return Err(d),
+            Err(_) if recover => {
+                let salvaged = Salvage::of(&bytes);
+                let records = salvaged.records.iter().map(|(_, r)| r.clone()).collect();
+                (records, Some(salvaged))
+            }
+            Err(d) => return Err(d),
+        },
+    };
+    let prepared = prepare_from(root, &top, &registries, previous)?;
+    let report = salvaged.map(|s| s.report(&prepared.packages));
+    let text = prepared.finish(Gate::None)?;
+    Ok((install_lock(root, stage_lock(root, &text)?)?, report))
+}
+
+/// The strings of `field` across every earlier record of `name` at `version`, in file order and
+/// without repeats, so a duplicate record's attestations are not lost.
+fn kept(previous: &[toml::Value], name: &str, version: &str, field: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let values = previous
+        .iter()
+        .filter(|p| {
+            p.get("name").and_then(toml::Value::as_str) == Some(name)
+                && p.get("version").and_then(toml::Value::as_str) == Some(version)
+        })
+        .filter_map(|p| p.get(field)?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str);
+    for v in values {
+        if !out.iter().any(|o| o == v) {
+            out.push(v.to_owned());
+        }
+    }
+    out
+}
+
+/// E019 when the lock states a `format` newer than this toolchain reads, whether or not the rest
+/// parses: rewriting such a lock would drop what this toolchain cannot read (19.1). The preamble
+/// before the first `[[package]]` header is read whole, or line by line when it does not parse.
+fn refuse_newer_format(bytes: &[u8]) -> Result<(), Box<Diagnostic>> {
+    let lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+    let head = &lines[..package_headers(&lines)
+        .first()
+        .copied()
+        .unwrap_or(lines.len())];
+    let format = |t: toml::Table| t.get("format")?.as_integer();
+    let stated = Salvage::table(head).map_or_else(
+        || {
+            head.iter()
+                .find_map(|l| Salvage::table(std::slice::from_ref(l)).and_then(format))
+        },
+        format,
+    );
+    match stated {
+        Some(f) if f > FORMAT => Err(newer_format(f)),
+        _ => Ok(()),
+    }
+}
+
+/// The indices of the `[[package]]` header lines, spacing and a trailing comment allowed.
+fn package_headers(lines: &[&[u8]]) -> Vec<usize> {
+    (0..lines.len())
+        .filter(|&i| {
+            let line = lines[i];
+            let code = line
+                .split(|b| *b == b'#')
+                .next()
+                .unwrap_or(line)
+                .trim_ascii();
+            code.strip_prefix(b"[[")
+                .and_then(|c| c.strip_suffix(b"]]"))
+                .is_some_and(|key| key.trim_ascii() == b"package")
+        })
+        .collect()
+}
+
+/// What can be read of a `yan.lock` that does not parse as a whole. Each `[[package]]` record is
+/// parsed alone, from its header line to the next, as the canonical text writes them; a record
+/// that does not parse, or lacks a string `name` or `version`, is unreadable and nothing of it is
+/// guessed.
+struct Salvage {
+    /// Each readable record with the line of its header.
+    records: Vec<(usize, toml::Value)>,
+    /// The header line of each unreadable record.
+    unreadable: Vec<usize>,
+}
+
+impl Salvage {
+    fn of(bytes: &[u8]) -> Salvage {
+        let lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+        let headers = package_headers(&lines);
+        let mut out = Salvage {
+            records: Vec::new(),
+            unreadable: Vec::new(),
+        };
+        for (k, &h) in headers.iter().enumerate() {
+            let body = &lines[h + 1..headers.get(k + 1).copied().unwrap_or(lines.len())];
+            let record = Self::table(body).filter(|t| {
+                t.get("name").is_some_and(toml::Value::is_str)
+                    && t.get("version").is_some_and(toml::Value::is_str)
+            });
+            match record {
+                Some(t) => out.records.push((h + 1, toml::Value::Table(t))),
+                None => out.unreadable.push(h + 1),
+            }
+        }
+        out
+    }
+
+    fn table(lines: &[&[u8]]) -> Option<toml::Table> {
+        std::str::from_utf8(&lines.join(&b'\n')).ok()?.parse().ok()
+    }
+
+    /// A summary line, then one line per record of the old lock that `packages` does not carry
+    /// with the same name, version and publisher, in file order.
+    fn report(&self, packages: &[Locked]) -> Vec<String> {
+        let read = self.records.len();
+        let mut out = vec![if read == 0 {
+            "yan.lock does not parse and no record in it could be read; rebuilt it from the manifest"
+                .to_owned()
+        } else {
+            format!(
+                "yan.lock does not parse; rebuilt it from the manifest and the {read} record{} that could be read",
+                if read == 1 { "" } else { "s" }
+            )
+        }];
+        let mut dropped: Vec<(usize, String)> = self
+            .unreadable
+            .iter()
+            .map(|&line| {
+                (
+                    line,
+                    format!("yan.lock:{line}: dropped a record that does not parse"),
+                )
+            })
+            .collect();
+        for (line, r) in &self.records {
+            let field = |f: &str| r.get(f).and_then(toml::Value::as_str);
+            let (name, version, publisher) = (
+                field("name").unwrap_or_default(),
+                field("version").unwrap_or_default(),
+                field("publisher"),
+            );
+            let carried = packages.iter().any(|p| {
+                p.name == name && p.version == version && p.publisher.as_deref() == publisher
+            });
+            if !carried {
+                let publisher = publisher.map_or("no publisher".to_owned(), |p| {
+                    format!("publisher {}", quoted(p))
+                });
+                dropped.push((
+                    *line,
+                    format!("yan.lock:{line}: dropped {name} {version}, {publisher}"),
+                ));
+            }
+        }
+        dropped.sort();
+        out.extend(dropped.into_iter().map(|(_, l)| l));
+        out
+    }
 }
 
 pub(crate) fn stage_lock(
@@ -1399,6 +1591,117 @@ mod tests {
         );
         assert!(!write(&dir).unwrap());
         assert!(check(&dir, &["@a/b 1.0".into()], true, false).is_ok());
+    }
+
+    /// A malformed lock: a member record that is still carried, a record with a publisher that
+    /// is not, and a truncated record (R896, RFC 0173 D5).
+    const BROKEN: &str = "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nsource = \"b\"\n\n[[package]]\nname = \"@r/old\"\nversion = \"2.0.0\"\nsource = \"index\"\npublisher = \"o\"\n\n[[package]]\nname = \"@r/gone\n";
+
+    #[test]
+    fn plain_lock_refuses_a_malformed_lock_and_names_recover() {
+        let dir = workspace("rf", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
+        std::fs::write(dir.join("yan.lock"), BROKEN).unwrap();
+        let d = write(&dir).unwrap_err();
+        assert_eq!(d.code, "E020");
+        assert!(d.notes.iter().any(|n| n.contains("yan lock --recover")));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
+            BROKEN
+        );
+    }
+
+    #[test]
+    fn recover_rebuilds_a_malformed_lock_and_lists_what_it_drops() {
+        let dir = workspace("rc", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
+        std::fs::write(dir.join("yan.lock"), BROKEN).unwrap();
+        let (changed, report) = recover(&dir).unwrap();
+        assert!(changed);
+        assert_eq!(
+            report.unwrap(),
+            [
+                "yan.lock does not parse; rebuilt it from the manifest and the 2 records that could be read",
+                "yan.lock:8: dropped @r/old 2.0.0, publisher \"o\"",
+                "yan.lock:14: dropped a record that does not parse",
+            ]
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
+            "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nsource = \"b\"\n"
+        );
+        // On a lock that parses, `--recover` is `yan lock`.
+        assert_eq!(recover(&dir).unwrap(), (false, None));
+    }
+
+    #[test]
+    fn recover_says_when_nothing_could_be_read() {
+        let dir = workspace("rn", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
+        std::fs::write(dir.join("yan.lock"), [0xff, b'\n', b'=']).unwrap();
+        assert_eq!(write(&dir).unwrap_err().code, "E020");
+        let (changed, report) = recover(&dir).unwrap();
+        assert!(changed);
+        assert_eq!(
+            report.unwrap(),
+            [
+                "yan.lock does not parse and no record in it could be read; rebuilt it from the manifest"
+            ]
+        );
+    }
+
+    #[test]
+    fn recover_keeps_e019_for_a_newer_format() {
+        let dir = workspace("r9", "\"@a/b 1.4\"", "name=\"@a/b\", version=\"1.4.2\"");
+        let newer = "format = 9\n\n[[package]]\nname = \"@a/b\n";
+        std::fs::write(dir.join("yan.lock"), newer).unwrap();
+        assert_eq!(recover(&dir).unwrap_err().code, "E019");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
+            newer
+        );
+    }
+
+    #[test]
+    fn a_newer_format_is_kept_when_the_lock_parses_or_its_preamble_does_not() {
+        for (tag, newer) in [
+            ("parses", "format = 9\n"),
+            (
+                "preamble",
+                "format = 999\nbroken =\n\n[[package]]\nname = \"@a/b\"\n",
+            ),
+        ] {
+            let dir = workspace(
+                &format!("r9{tag}"),
+                "\"@a/b 1.4\"",
+                "name=\"@a/b\", version=\"1.4.2\"",
+            );
+            std::fs::write(dir.join("yan.lock"), newer).unwrap();
+            assert_eq!(write(&dir).unwrap_err().code, "E019", "{tag}");
+            assert_eq!(recover(&dir).unwrap_err().code, "E019", "{tag}");
+            assert_eq!(
+                std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
+                newer
+            );
+        }
+    }
+
+    #[test]
+    fn package_headers_allow_spacing_and_a_trailing_comment() {
+        let lines: Vec<&[u8]> = vec![
+            b"[[package]]",
+            b"[[package]] # kept",
+            b"  [[ package ]]\t",
+            b"[package]",
+            b"[[packages]]",
+            b"# [[package]]",
+        ];
+        assert_eq!(package_headers(&lines), [0, 1, 2]);
+    }
+
+    #[test]
+    fn kept_rebuilds_join_every_duplicate_record() {
+        let previous = parse_records(
+            "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nrebuilds = [\"x\"]\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nrebuilds = [\"y\", \"x\"]\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.5.0\"\nrebuilds = [\"z\"]\n",
+        );
+        assert_eq!(kept(&previous, "@a/b", "1.4.2", "rebuilds"), ["x", "y"]);
     }
 
     #[test]

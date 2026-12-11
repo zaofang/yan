@@ -9426,6 +9426,63 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_str_index_arithmetic.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1421"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_str_index_slice_mixed_ends.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1425"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e201_str_index_slice_step.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1425"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_uint128_negative_literal.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -17684,6 +17741,131 @@
    "exit": 0
   },
   {
+   "path": "yag/run/strings/str_after_end_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1422"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/strings/str_char_at_end_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1426"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "x\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/strings/str_char_indices.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1427"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 a a\u00e9\u20acx\n1 \u00e9 \u00e9\u20acx\n3 \u20ac \u20acx\n6 x x\n0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_index_byte_offsets.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "17.3"
+   ],
+   "rows": [
+    "R1421",
+    "R1422"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 1 3 7 3\nTrue True 7 6\nb [0, 3, 7]\nNone 0 1 None 3 None None 6 7 None\nNone 0 1 3 6 7 None\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_slice_by_str_index.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "4.5"
+   ],
+   "rows": [
+    "R1425",
+    "R1426"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "\u00e9 1 \u20acx a||\na\u00e9 3\na \u00e9 \u20ac x\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_slice_by_str_index_backwards_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1425"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "\u00e9\u20ac\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/strings/str_slice_bytes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3",
+    "17.3"
+   ],
+   "rows": [
+    "R1423"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "\u00e9\u20ac 5 2\nFalse True True False True False False True True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/strings/str_slice_bytes_inside_char_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.3"
+   ],
+   "rows": [
+    "R1423"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/strings/str_views_count_chars.yag",
    "kind": "run",
    "milestone": "M1",
@@ -21360,6 +21542,26 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e413_declared_ref_moves.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 10,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e413_implicit_copy.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -22491,6 +22693,26 @@
      "code": "E423",
      "line": 10,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/syntax/e100_clause_form_without_params.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R1424"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 7,
+     "col": 3
     }
    ]
   },
@@ -24734,6 +24956,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/lambda_ends_a_block_body.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.2",
+    "15.3"
+   ],
+   "rows": [
+    "R1424"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/attribute_arguments.yn",
    "kind": "run",
    "milestone": "M3",
@@ -26156,6 +26394,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/strings/str_index_slices.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.3",
+    "15"
+   ],
+   "rows": [
+    "R1425",
+    "R1426"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "\u00e9 a\u00e9 \u20acx \u20ac\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/subscripts/free_sub_keyword_ref_args.yn",
    "kind": "run",
    "milestone": "M3",
@@ -27288,6 +27543,31 @@
    ]
   },
   {
+   "path": "yir/fail/e401_declared_ref_record.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 23,
+     "col": 28
+    },
+    {
+     "code": "E401",
+     "line": 29,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e401_move_in_loop.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -28062,6 +28342,55 @@
    "flags": [],
    "expect": [],
    "stdout": "34\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/declared_ref_record_moves.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\na\na\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/declared_ref_sum_recursive.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/declared_view_tuple_flags.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.5",
+    "5.3"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\n",
    "exit": 0
   },
   {
@@ -36150,6 +36479,60 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/lock-recover-rebuilds-malformed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1418"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1418"
+    ],
+    "note": "`yan lock --recover` rebuilds a yan.lock that does not parse from the records that parse alone and prints on stderr each publisher record the new lock does not carry and each unreadable record, in file order",
+    "command": [
+     "lock",
+     "--recover"
+    ],
+    "files": [
+     "yan.lock"
+    ]
+   }
+  },
+  {
+   "path": "cli/lock-refuses-malformed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1418"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1418"
+    ],
+    "note": "plain `yan lock` refuses a yan.lock that does not parse with E020 and leaves the file as it is",
+    "command": [
+     "lock"
+    ],
+    "code": "E020",
+    "files": [
+     "yan.lock"
+    ]
    }
   },
   {

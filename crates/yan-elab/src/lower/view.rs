@@ -62,14 +62,6 @@ impl Lower<'_, '_, '_> {
             return Ok(None);
         }
         match (want, t) {
-            // Strict code keeps E504 for `s[a:b]` (the `Ty::Str` arm of the caller).
-            (Some(Ty::StrView), Ty::Str) if !self.cx.strict => {
-                self.lenient("N50", at, &yan_diag::message("N50.str_as_view", &[]));
-                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-                let c = call("std.text.view", vec![], vec![let_arg(xs.clone())], at);
-                let v = self.tmp(&Ty::StrView, Rhs::Call(c), at);
-                self.str_view_slice(v, bounds, at).map(Some)
-            }
             (Some(Ty::View(we)), Ty::Coll("bytes", _)) if Ty::Fixed("u8").fits(we) => {
                 let u8 = Ty::Fixed("u8");
                 let c = call("std.encoding.view", vec![], vec![let_arg(xs.clone())], at);
@@ -130,20 +122,50 @@ impl Lower<'_, '_, '_> {
             );
             return Ok(None);
         }
+        let ends = self.slice_ends(&bounds[..2])?;
+        Ok(Some(self.int_end_args(xs, ends, at)))
+    }
+
+    /// The ends of a slice, each lowered where an `int | None` is expected but not yet checked
+    /// against it, so a `StrIndex` end (RFC 0175 D3) can still be told from an `int` one.
+    pub(super) fn slice_ends(
+        &mut self,
+        bounds: &[Option<Box<j::Expr>>],
+    ) -> R<Vec<Option<(Atom, Ty, Span)>>> {
         let opt = Ty::Option(Box::new(Ty::Int));
-        let mut args = vec![let_arg(xs)];
-        for x in bounds.iter().take(2) {
-            let a = match x {
+        let mut ends = Vec::new();
+        for x in bounds {
+            ends.push(match x {
                 Some(x) => {
                     let (a, xt) = self.atom(x, Some(&opt))?;
-                    self.expect(&xt, &opt, x.span);
+                    Some((a, xt, x.span))
+                }
+                None => None,
+            });
+        }
+        Ok(ends)
+    }
+
+    /// The arguments of a `slice_clamped`: `xs`, then each end checked as an `int | None`.
+    pub(super) fn int_end_args(
+        &mut self,
+        xs: Atom,
+        ends: Vec<Option<(Atom, Ty, Span)>>,
+        at: Span,
+    ) -> Vec<Arg> {
+        let opt = Ty::Option(Box::new(Ty::Int));
+        let mut args = vec![let_arg(xs)];
+        for end in ends {
+            let a = match end {
+                Some((a, xt, sp)) => {
+                    self.expect(&xt, &opt, sp);
                     a
                 }
                 None => Atom::Name("None".into(), at),
             };
             args.push(let_arg(a));
         }
-        Ok(Some(args))
+        args
     }
 
     /// A view `a` passed to a std function where a `list[T]` is expected (`sum`, `enumerate`,

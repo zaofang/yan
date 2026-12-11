@@ -61,6 +61,7 @@ mod sched;
 pub(crate) mod signature;
 mod std_calls;
 mod stmt_form;
+mod str_index;
 pub(crate) mod subscript;
 mod view;
 mod widen;

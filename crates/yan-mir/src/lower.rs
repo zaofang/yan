@@ -52,6 +52,7 @@ mod show;
 mod site;
 mod sorted;
 mod stmt;
+mod strindex;
 mod strview;
 mod switch;
 mod sync;
@@ -795,7 +796,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 .map(|(n, _)| n.to_owned())
                 .collect();
         }
-        self.flags = yan_check::drop_flags(&f.params, body);
+        self.flags = yan_check::drop_flags(&self.types.ctors, &f.params, body);
         let mut out = self.body(&f.path.join("."), &names, &f.contracts, body, Vec::new())?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
@@ -811,7 +812,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             names.push(name);
         }
-        self.flags = yan_check::drop_flags(&c.params, &c.body);
+        self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
         self.body("closure", &names, &[], &c.body, caps)
     }
 

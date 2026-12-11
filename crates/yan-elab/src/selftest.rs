@@ -1812,6 +1812,15 @@ fn run_yn(src: &str) -> String {
 }
 
 #[test]
+fn a_declared_ref_record_returned_through_a_local_holds_no_view() {
+    // RFC 0173 D3: a module's own `Ref` hides the arena reference, so it is no view to escape.
+    let src = "type Ref[T] = { value: T }\n\n\
+               hold(x: str) -> Ref[str] =\n  b = Ref(value: x)\n  c = b\n  c\n\n\
+               main() uses io =\n  io.print(hold(\"a\").value)\n";
+    assert_eq!(run_yn(src), "a\n");
+}
+
+#[test]
 fn a_let_in_a_sibling_branch_leaves_a_var_mutable() {
     // #1744: mutability is the declaration's, not the name's.
     let src = "f(n: int) -> str =\n  if n == 0\n    var s = \"\"\n    s = s + \"a\"\n    return s\n\
@@ -2079,6 +2088,24 @@ fn yn_view_codes(src: &str) -> Vec<String> {
     let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
     let codes = d.into_iter().map(|d| d.code);
     codes.filter(|c| c == "E402" || c == "E414").collect()
+}
+
+#[test]
+fn a_generic_wrapper_of_the_arena_ref_lends_the_arena() {
+    // RFC 0173 D3 review: only a module's own `Ref` hides the arena reference. Without one, a
+    // generic record with a `Ref[T]` field holds a view at every argument and its value lends
+    // the arena, so assigning the arena while it is live is E402 and returning it is E414
+    // (4.5, 4.7, R1415).
+    let wrap = "type Wrap[T] = { r: Ref[T] }\n\n";
+    let assign = format!(
+        "{wrap}main() uses io =\n  var arena = Arena()\n  let r = arena.alloc(1)\n  \
+         let w = Wrap(r: r)\n  arena = Arena()\n  io.print(\"\\(w.r.get())\")\n"
+    );
+    assert_eq!(yn_view_codes(&assign), ["E402"], "{assign}");
+    let escape = format!(
+        "{wrap}f() -> Wrap[int] =\n  let arena = Arena()\n  let r = arena.alloc(1)\n  Wrap(r: r)\n"
+    );
+    assert_eq!(yn_view_codes(&escape), ["E414"], "{escape}");
 }
 
 #[test]
@@ -2590,4 +2617,35 @@ fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
     let mut out = Vec::new();
     yan_interp::run(&m, &mut out).expect("runs");
     assert_eq!(String::from_utf8(out).unwrap(), "pz nz other 1\n");
+}
+
+#[test]
+fn a_call_argument_diagnostic_spans_the_whole_argument() {
+    let src = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
+               def f() -> int:\n    xs = [1, 2, 3, 4]\n    return both(&xs[0:2], &xs[1:3])\n";
+    let (_, d) = lower(src);
+    let e402: Vec<_> = d.iter().filter(|d| d.code == "E402").collect();
+    assert_eq!(e402.len(), 1, "{d:?}");
+    let s = e402[0].span;
+    assert_eq!((s.line, s.col, s.end_line, s.end_col), (6, 27, 6, 35));
+}
+
+#[test]
+fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
+    // Each iteration of `[tail(&xs) for ...]` keeps a `MutView` of `xs` in the list, so the
+    // elements overlap (4.5, #3164); an element that keeps no view, or only reads, does not.
+    let fns = "def tail(xs: MutView[int]) -> MutView[int] from xs:\n    return xs[1:]\n\n\
+               def peek(xs: View[int]) -> View[int] from xs:\n    return xs[1:]\n\n";
+    let src = format!(
+        "{fns}def f(var xs: List[int]) -> int:\n\
+         \x20   vs = [tail(&xs) for _ in range(2)]\n    return len(vs)\n"
+    );
+    assert_eq!(view_codes(&src), ["E402"], "{src}");
+    for elem in ["len(tail(&xs))", "peek(xs)"] {
+        let src = format!(
+            "{fns}def f(var xs: List[int]) -> int:\n\
+             \x20   vs = [{elem} for _ in range(2)]\n    return len(vs)\n"
+        );
+        assert!(view_codes(&src).is_empty(), "{src}");
+    }
 }

@@ -1,0 +1,11 @@
+-- spec: 15.2, 15.3
+-- rows: R1424
+-- note: a function with no parameters has no clause form, so a first body line with a top-level `->` is E100 at the line; the fix parenthesizes the lambda as the body's value (#3255)
+-- expect: E100 at 7:3
+
+mk() -> ((int) -> int) =
+  (i) -> i + 1
+
+main() uses io =
+  let f = mk()
+  io.print("\(f(1))")

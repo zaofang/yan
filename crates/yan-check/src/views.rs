@@ -41,12 +41,12 @@ use super::{Globals, error, own};
 
 /// A view, or a type containing one, including fields of a declared record or sum.
 fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
-    holds_decl(g, t, own::is_view)
+    holds_decl(g, t, |g, t| g.ctors.is_view(t))
 }
 
 /// A closure, or a type containing one, including fields of a declared record or sum.
 fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
-    holds_decl(g, t, |t| matches!(t, Type::Fn(_)))
+    holds_decl(g, t, |_, t| matches!(t, Type::Fn(_)))
 }
 
 /// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
@@ -102,14 +102,14 @@ fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
     use yan_core::facts::Body;
     fn visit(g: &Globals<'_>, t: &Type, seen: &mut HashSet<Name>) -> bool {
         match t {
-            _ if own::is_view(t) => false,
+            _ if g.ctors.is_view(t) => false,
             Type::Fn(_) | Type::Dyn(_) => false,
             Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen)),
             Type::Refined { ty, .. } => visit(g, ty, seen),
             Type::Named(n) => {
                 let name = n.path.join(".");
                 let Some(d) = g.decl(&name) else {
-                    return !own::is_copy(t);
+                    return !g.ctors.is_copy(t);
                 };
                 if !seen.insert(name.clone()) {
                     return false;
@@ -131,7 +131,7 @@ fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
 }
 
 /// A type `leaf` holds, or a type containing one, including fields of a declared record or sum.
-fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Type) -> bool) -> bool {
+fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Globals<'_>, &Type) -> bool) -> bool {
     use yan_core::facts::Body;
     /// `seen` holds the declarations on the path being followed, which ends a cycle; `done`
     /// the answer for each named type followed to its end, so a declaration reached along
@@ -140,12 +140,12 @@ fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Type) -> bool) -> bool {
     fn visit(
         g: &Globals<'_>,
         t: &Type,
-        leaf: fn(&Type) -> bool,
+        leaf: fn(&Globals<'_>, &Type) -> bool,
         seen: &mut HashSet<Name>,
         done: &mut HashMap<Type, bool>,
     ) -> bool {
         match t {
-            _ if leaf(t) => true,
+            _ if leaf(g, t) => true,
             Type::Named(n) => {
                 if let Some(&r) = done.get(t) {
                     return r;
@@ -191,21 +191,18 @@ fn carries_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_view(g, t) || holds_fn(g, t)
 }
 
-fn holds(t: &Type, test: fn(&Type) -> bool) -> bool {
-    test(t)
+/// The built-in arena reference, or a type whose arguments hold one.
+pub(crate) fn holds_ref(c: &own::Ctors, t: &Type) -> bool {
+    c.is_arena_ref(t)
         || match t {
             Type::Named(n) => n
                 .args
                 .iter()
-                .any(|a| matches!(a, TArg::Type(t) if holds(t, test))),
-            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| holds(t, test)),
-            Type::Refined { ty, .. } => holds(ty, test),
+                .any(|a| matches!(a, TArg::Type(t) if holds_ref(c, t))),
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| holds_ref(c, t)),
+            Type::Refined { ty, .. } => holds_ref(c, ty),
             Type::Dyn(_) | Type::Fn(_) => false,
         }
-}
-
-pub(crate) fn holds_ref(t: &Type) -> bool {
-    holds(t, own::is_arena_ref)
 }
 
 /// What a statement names, writes and moves, nested blocks included (`Stmt.names`,
@@ -775,7 +772,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let id = yan_std::registry::id(&path)?;
         if id == yan_std::registry::id::STD_ARENA_REF_GET
-            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(t))
+            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(&self.g.ctors, t))
         {
             return Some(vec![0]);
         }
@@ -806,7 +803,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         };
         names
             .into_iter()
-            .filter(|n| self.ty.get(n).is_some_and(|t| holds_ref(t)))
+            .filter(|n| self.ty.get(n).is_some_and(|t| holds_ref(&self.g.ctors, t)))
             .collect()
     }
 
@@ -1610,7 +1607,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             };
             // A value of a copy type that is no view owns nothing a view could point into, and a
             // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
-            let data = holds_view(self.g, ty) || !own::is_copy(ty);
+            let data = holds_view(self.g, ty) || !self.g.ctors.is_copy(ty);
             if conv == Conv::Sink || !data {
                 self.err414(at, "E414.from_not_lent", &[("n", n)]);
             }

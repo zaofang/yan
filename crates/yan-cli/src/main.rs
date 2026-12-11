@@ -232,6 +232,11 @@ enum Command {
         /// `prose` when output is a terminal, `line` otherwise (18.2).
         #[arg(long, value_enum)]
         format: Option<Format>,
+        /// Rebuild a `yan.lock` that does not parse, keeping the records that still parse one by
+        /// one and printing to stderr each publisher record it drops; on a lock that parses, the
+        /// same as `yan lock` (R896).
+        #[arg(long)]
+        recover: bool,
     },
     /// Add a registry dependency: the newest version outside the cool-off window (19.4, R894).
     Add {
@@ -768,21 +773,15 @@ fn run(cli: Cli) -> ExitCode {
             }
             Err(msg) => tool_failure(&msg),
         },
-        Command::Lock { format } => match lock::write(Path::new(".")) {
-            Ok(_) if matches!(format, Some(Format::Json)) => emit_records(&[], format),
-            Ok(changed) => {
-                println!(
-                    "{}",
-                    if changed {
-                        "wrote yan.lock"
-                    } else {
-                        "yan.lock is up to date"
-                    }
-                );
-                ExitCode::SUCCESS
-            }
-            Err(d) => emit_records(&[*d], format),
-        },
+        Command::Lock { format, recover } => {
+            let root = Path::new(".");
+            let written = if recover {
+                lock::recover(root)
+            } else {
+                lock::write(root).map(|changed| (changed, None))
+            };
+            lock_result(written, format)
+        }
         Command::Add { spec, agent } => {
             let caller = if agent {
                 deps::Caller::Agent
@@ -1300,6 +1299,33 @@ fn run(cli: Cli) -> ExitCode {
             }
             Err(msg) => tool_failure(&msg),
         },
+    }
+}
+
+/// Report `yan lock`: the recovery lines on stderr, then whether the file changed.
+fn lock_result(
+    written: Result<(bool, Option<Vec<String>>), Box<Diagnostic>>,
+    format: Option<Format>,
+) -> ExitCode {
+    match written {
+        Ok((changed, report)) => {
+            for line in report.into_iter().flatten() {
+                eprintln!("{line}");
+            }
+            if matches!(format, Some(Format::Json)) {
+                return emit_records(&[], format);
+            }
+            println!(
+                "{}",
+                if changed {
+                    "wrote yan.lock"
+                } else {
+                    "yan.lock is up to date"
+                }
+            );
+            ExitCode::SUCCESS
+        }
+        Err(d) => emit_records(&[*d], format),
     }
 }
 

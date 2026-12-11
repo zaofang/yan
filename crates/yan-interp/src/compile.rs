@@ -484,6 +484,8 @@ struct Globals<'m> {
     decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
     /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
     generics: Map<usize, Rc<crate::fails::Generic>>,
+    /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`).
+    ctors: yan_check::own::Ctors,
 }
 
 fn const_value(c: &ConstVal) -> Option<Value> {
@@ -547,6 +549,7 @@ pub(crate) fn compile_for(
         traits: yan_core::trait_call::Traits::of(m),
         decls: None,
         generics: Map::default(),
+        ctors: yan_check::own::ctors(&m.items),
     };
     for (ix, item) in m.items.iter().enumerate() {
         let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
@@ -835,6 +838,9 @@ struct FnC<'g, 'm> {
     /// The declared type of each local bound so far.
     tys: Map<Name, Type>,
     scopes: Vec<Scope>,
+    /// Per open block, the unit-variant names a `let` there bound to a local, with the register
+    /// each name had before, so the variant is read again once the block ends.
+    unit_lets: Vec<Vec<(Name, Option<Reg>)>>,
     /// The last pc taken as a jump target; ops before it cannot fuse with ops after.
     barrier: u32,
     /// The statement being compiled.
@@ -870,17 +876,20 @@ impl<'g, 'm> FnC<'g, 'm> {
         body: Option<&Block>,
         extra: &[Name],
     ) -> Self {
+        let empty = Block { stmts: Vec::new() };
+        let flags = yan_check::drop_flags(&g.ctors, params, body.unwrap_or(&empty));
         let mut c = FnC {
             g,
             code: Code::default(),
             regs: Map::default(),
             tys: Map::default(),
             scopes: Vec::new(),
+            unit_lets: Vec::new(),
             barrier: 0,
             at: Span::default(),
             cmps: Map::default(),
             ensures: Vec::new(),
-            flags: yan_check::drop_flags(params, body.unwrap_or(&Block { stmts: Vec::new() })),
+            flags,
             item: None,
             task_binds: Vec::new(),
             senders: Vec::new(),
@@ -1333,6 +1342,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             cont,
             sets: None,
         });
+        self.unit_lets.push(Vec::new());
         let top = self.scopes.len() - 1;
         for (i, s) in b.stmts.iter().enumerate() {
             if let StmtKind::Jp { name, params, body } = &s.kind {
@@ -1375,6 +1385,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         }
+        for (n, old) in self.unit_lets.pop().unwrap_or_default().into_iter().rev() {
+            match old {
+                Some(r) => self.regs.insert(n, r),
+                None => self.regs.remove(&n),
+            };
+        }
         self.scopes.pop();
     }
 
@@ -1387,7 +1403,17 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn stmt_ops(&mut self, s: &Stmt) {
         match &s.kind {
             StmtKind::Let { pat, rhs, ty, .. } => match pat {
-                Pat::Bind(n) if !self.g.nullary.contains(n) => {
+                Pat::Bind(n) => {
+                    // A `let`'s whole name binds even where a unit variant shares it
+                    // (`bindings::Site::Let`); the variant is read again after the block.
+                    if self.g.nullary.contains(n) {
+                        let r = self.temp();
+                        self.code.names.push((n.clone(), r));
+                        let old = self.regs.insert(n.clone(), r);
+                        if let Some(scope) = self.unit_lets.last_mut() {
+                            scope.push((n.clone(), old));
+                        }
+                    }
                     self.tys.insert(n.clone(), ty.clone());
                     if is_sender(ty) {
                         self.senders.push(n.clone());

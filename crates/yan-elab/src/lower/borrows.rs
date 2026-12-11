@@ -712,6 +712,7 @@ impl Lower<'_, '_, '_> {
 /// The views of one evaluation, and the body of the lambda it is, if it is one.
 pub(super) type Unit = (Option<Span>, Vec<Loan>);
 
+#[derive(Clone)]
 pub(super) struct Loan {
     from: Vec<String>,
     write: bool,
@@ -724,11 +725,13 @@ pub(super) struct Loan {
     /// The part of one unpacked tuple value it lies in, when that part is all it can reach
     /// (`Lower::part_lent`).
     part: Option<String>,
+    /// A comprehension element's loan as an earlier iteration made it.
+    again: bool,
 }
 
 /// A slice `b[lo:hi]` of the place `b` (a name and fields), with each bound written as a name
 /// or a literal, `None` where it is left out.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Cut {
     base: String,
     lo: Option<String>,
@@ -925,6 +928,14 @@ impl Lower<'_, '_, '_> {
                 if seen {
                     continue;
                 }
+                if b.again {
+                    self.err(
+                        "E402",
+                        b.at,
+                        yan_diag::message("E402.comp_elements_overlap", &[("n", &n)]),
+                    );
+                    continue;
+                }
                 self.err(
                     "E402",
                     b.at,
@@ -958,6 +969,7 @@ impl Lower<'_, '_, '_> {
                     arms: arms.to_vec(),
                     cut: cut(e),
                     part: part.clone(),
+                    again: false,
                 });
             }
         };
@@ -1010,18 +1022,21 @@ impl Lower<'_, '_, '_> {
                     match &a.kind {
                         j::ArgKind::Ref(x) if k == Use::Write => {
                             let at = super::args::arg_span(a, x, true);
+                            let end = (x.span.end_line, x.span.end_col)
+                                .max((a.span.end_line, a.span.end_col));
                             out.push(Loan {
                                 from: self.lent_by(x),
                                 write: true,
                                 at,
                                 whole: Span {
-                                    end_line: x.span.end_line,
-                                    end_col: x.span.end_col,
+                                    end_line: end.0,
+                                    end_col: end.1,
                                     ..at
                                 },
                                 arms: arms.clone(),
                                 cut: cut(x),
                                 part: self.part_lent(x),
+                                again: false,
                             });
                             self.subscripts(x, arms, out, units);
                         }
@@ -1053,9 +1068,22 @@ impl Lower<'_, '_, '_> {
                 if let Some(c) = cond {
                     self.loans(c, Use::Read, arms, out, units);
                 }
-                self.loans(elem, Use::Keep, arms, out, units);
-                if let Some(v) = value {
-                    self.loans(v, Use::Keep, arms, out, units);
+                // Each element the result keeps a view in was made on another iteration, so
+                // its loans stand twice: an element that lends its source for writing clashes
+                // with the elements before it (#3164).
+                for x in std::iter::once(&**elem).chain(value.as_deref()) {
+                    let at = out.len();
+                    self.loans(x, Use::Keep, arms, out, units);
+                    let kept = self.sources(x).unwrap_or_default();
+                    let again: Vec<Loan> = out[at..]
+                        .iter()
+                        .filter(|l| l.from.iter().any(|s| kept.contains(s)))
+                        .map(|l| Loan {
+                            again: true,
+                            ..l.clone()
+                        })
+                        .collect();
+                    out.extend(again);
                 }
             }
             E::Cond { then, cond, els } => {

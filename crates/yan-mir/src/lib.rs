@@ -742,6 +742,19 @@ pub enum RtFn {
     StrViewByte,
     /// `(Str, i64 start, i64 len) -> Str`: a new `Str` of a `StrView`'s bytes (`copy v`).
     StrViewCopy,
+    /// `(Str, i64 n) -> i64`: `n` when it is a char boundary of the `Str`, else -1 (RFC 0175).
+    StrIndexAtByte,
+    /// `(Str, i64 k) -> i64`: the byte offset of char `k`, the byte length at the char count,
+    /// else -1.
+    StrIndexAtChar,
+    /// `(Str, i64 n) -> i64`: the boundary one char after `n`; panics `bounds`.
+    StrAfter,
+    /// `(Str, i64 n) -> i64`: the boundary one char before `n`; panics `bounds`.
+    StrBefore,
+    /// `(Str, i64 a, i64 b) -> i64`: `b - a` when `a..b` is an exact byte slice; panics `bounds`.
+    StrBytes,
+    /// `(Str, i64 n) -> char`: the char that starts at byte `n`; panics `bounds`.
+    StrCharAtIndex,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -1023,6 +1036,12 @@ impl RtFn {
                 | CharCount
                 | StrViewCount
                 | StrViewByte
+                | StrIndexAtByte
+                | StrIndexAtChar
+                | StrAfter
+                | StrBefore
+                | StrBytes
+                | StrCharAtIndex
                 | StrViewCopy
                 | ByteLen
                 | IntOf
