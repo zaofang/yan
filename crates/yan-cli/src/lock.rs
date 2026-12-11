@@ -744,7 +744,22 @@ fn resolve(
             kinds: kinds.get(&key).cloned().unwrap_or_default(),
             path: overrides.get(&key).map(|(p, ..)| p.clone()),
             digest: Some(info.digest).filter(|d| !d.is_empty()),
-            publisher: Some(info.publisher).filter(|p| !p.is_empty()),
+            // An override keeps the publisher its (name, major) was pinned to, so returning to the
+            // registry is still checked against that identity (E005, 19.4).
+            publisher: if overrides.contains_key(&key) {
+                previous
+                    .iter()
+                    .find(|p| {
+                        p.get("name")
+                            .and_then(toml::Value::as_str)
+                            .zip(p.get("version").and_then(toml::Value::as_str))
+                            .is_some_and(|(n, v)| identity(n, v) == key)
+                    })
+                    .and_then(|p| p.get("publisher")?.as_str())
+                    .map(str::to_owned)
+            } else {
+                Some(info.publisher).filter(|p| !p.is_empty())
+            },
             key,
         });
     }
@@ -1216,9 +1231,9 @@ impl Prepared {
                 for (key, publisher, was_override) in prior {
                     if let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) {
                         let p = &self.packages[i];
-                        let restoring_registry =
-                            was_override && p.path.is_none() && p.publisher.is_some();
-                        if !restoring_registry
+                        // An override that never had a pinned publisher pins none to compare.
+                        let unpinned_override = was_override && publisher.is_none();
+                        if !unpinned_override
                             && publisher != p.publisher.as_deref()
                             && p.approvals.is_empty()
                         {

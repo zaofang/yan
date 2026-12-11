@@ -1067,6 +1067,43 @@ digest = "sha256:abc"
     }
 
     #[test]
+    fn an_override_keeps_the_pinned_publisher_for_the_return_to_the_registry() {
+        let dir = world("override-keeps-publisher");
+        let manifest = dir.join("package.yag");
+        std::fs::write(
+            &manifest,
+            r#"package: Package = Package(dependencies=["@a/b 1.2.0"])"#,
+        )
+        .unwrap();
+        lock::write(&dir).unwrap();
+        std::fs::create_dir(dir.join("local")).unwrap();
+        std::fs::write(
+            dir.join("local/package.yag"),
+            r#"package: Package = Package(name="@a/b", version="1.2.0")"#,
+        )
+        .unwrap();
+        std::fs::write(&manifest, r#"package: Package = Package(dependencies=["@a/b 1.2.0"], overrides={"@a/b 1":"local"})"#).unwrap();
+        assert!(update(&dir, None, registry::now()).unwrap().is_empty());
+        let records = lock::read_records(&dir).unwrap();
+        assert_eq!(records[0]["path"].as_str(), Some("local"));
+        assert_eq!(records[0]["publisher"].as_str(), Some("pub"));
+        // The registry's publisher changes while the override is in place.
+        put_info(
+            &dir.join("index/@a/b/@v"),
+            "1.2.0",
+            info("1.2.0", "2020-02-01T00:00:00Z", "other", ""),
+        );
+        std::fs::write(
+            &manifest,
+            r#"package: Package = Package(dependencies=["@a/b 1.2.0"])"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(update(&dir, None, registry::now()), Err(Failure::Diag(d)) if d.code == "E005")
+        );
+    }
+
+    #[test]
     fn config_fields_are_checked_and_the_workspace_may_only_raise_the_cool_off() {
         let dir = world("config-fields");
         let write = |body: &str| {
