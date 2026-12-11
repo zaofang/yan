@@ -46,8 +46,9 @@ view draws them. Re-estimate when a date is more than a week off.
 4. File every new issue with a priority label (P2 unless the work says otherwise).
 5. Priorities change only on Antonio's word, his own or relayed with his message. Record it in a
    comment on the issue with the date.
-6. Don't start audit sweeps, gap hunts or research-radar filing to fill idle time. File new
-   issues only for real bugs of medium severity or higher found while working.
+6. Don't start audit sweeps, gap hunts or research-radar filing to fill idle time. While
+   working, file a bug issue only for a real bug of medium severity or higher. File every
+   decision, to-do or follow-up found while working, as CLAUDE.md requires.
 
 The queue files kept outside the repository until 2026-12-11 are history; this page replaces them.
 
