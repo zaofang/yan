@@ -2327,6 +2327,19 @@ fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
 }
 
 #[test]
+fn a_hidden_binding_still_lends_while_its_block_runs() {
+    // A write to what the hidden `out` borrows is E402 while `out` is read after the loop.
+    let src = "def f() -> int:\n    ys = [1, 2]\n    out: list[View[int]] = [ys]\n\
+               \x20   items: list[list[View[int]]] = [[]]\n    for out in items:\n\
+               \x20       ys.append(3)\n    return len(out[0])\n";
+    assert_eq!(view_codes(src), ["E402"]);
+    // A view of a hidden parameter still lends from the parameter, not a local (4.6).
+    let src = "def f(xs: View[int]) -> View[int] from xs:\n    a = xs\n\
+               \x20   for xs in [[3]]:\n        return a\n    return a\n";
+    assert!(view_codes(src).is_empty(), "{:?}", view_codes(src));
+}
+
+#[test]
 fn an_annotated_binding_ends_the_narrowing_of_the_name_it_hides() {
     // The new `out` is read, not the narrowed old one (4.6).
     let src = "def f(p: int | None) -> int:\n    out = p\n    if out is not None:\n\
