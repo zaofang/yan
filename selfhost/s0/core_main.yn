@@ -40,11 +40,28 @@ check_file(path: str) -> bool uses io, fs =
       roundtrip_ok(printed)
     None -> True
 
+-- The argument itself must be read under its own grant. One the grant refuses (such as one that climbs with `..`)
+-- or that is missing fails the run; only its descendants are skipped by the no-follow policy in check_file.
+root_readable(path: str) -> bool uses io, fs =
+  if path.endswith(".yir")
+    let src = fs.read(path) else err ->
+      io.print("cannot read \(path): \(err.reason)")
+      return False
+    let _ = src
+    return True
+  let names = fs.list_dir(path) else err ->
+    io.print("cannot read \(path): \(err.reason)")
+    return False
+  let _ = names
+  True
+
 main() fail Mismatch uses io, fs, env =
   var bad: List[str] = []
   for a in env.args()
     -- Use the same no-follow policy as Rust discovery for descendants of the input root.
     with fs = fs.only(read: [a.copy()])
+      if not root_readable(a)
+        bad.append(a.copy())
       for path in walk(a)
         if not check_file(path)
           bad.append(path.copy())

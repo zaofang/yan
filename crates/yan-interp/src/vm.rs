@@ -1253,10 +1253,20 @@ impl<'o> Vm<'o> {
                     _ => unreachable!("join point continuation is set before the jump"),
                 },
                 Op::Ret(o) => return Ok(Ok(dup(self.val(code, base, o)))),
-                Op::Fail(o) => return Ok(Err(dup(self.val(code, base, o)))),
+                Op::Fail(o) => {
+                    let e = dup(self.val(code, base, o));
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
+                }
                 Op::FailShield(o) => {
                     let e = dup(self.val(code, base, o));
-                    return Ok(Err(self.leave_shield(e)));
+                    let e = self.leave_shield(e);
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
                 }
                 Op::Par(i) => {
                     let (entries, join) = code.pars[i as usize].clone();
@@ -1875,15 +1885,20 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
+                    Bind::Process => {
+                        let grants = crate::proc::scoped_ceiling(
+                            &self.it.ceiling,
+                            s.fs_grants.iter().map(|r| &self.stack[base + *r as usize]),
+                        );
+                        crate::proc::run_scoped(&self.it, &self.stack[new_base..], &grants)?
+                    }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::Site(f) => {
-                        // A closure reflects with the access of the item it is written in.
-                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
-                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, &code.declaring_item, a))?)
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };
@@ -1933,6 +1948,14 @@ impl<'o> Vm<'o> {
                         crate::STAGE0_EXTERN,
                         format!("call of `extern` function `{}`", s.name),
                     );
+                }
+                // A `uses none` function is pure (12.2), so it runs live; a capability's results
+                // are trace results (7.1), which are not recorded yet.
+                if e.capability.is_some() && self.it.replays.first().is_some_and(|r| !r.made) {
+                    return unsupported(format!(
+                        "foreign call of `{}` during trace-file replay",
+                        s.name
+                    ));
                 }
                 let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
                 // A `MutView` argument comes back written (12.5).

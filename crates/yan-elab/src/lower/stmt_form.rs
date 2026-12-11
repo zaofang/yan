@@ -1,6 +1,66 @@
 use super::*;
 
 impl Lower<'_, '_, '_> {
+    /// `e` with its indexes lowered once, left to right, into temporaries when one of them
+    /// calls anything, so a target that is both read and written evaluates its indexes once
+    /// and in order (R457, #3489).
+    fn pinned_place(&mut self, e: &j::Expr) -> R<j::Expr> {
+        fn calls(e: &j::Expr) -> bool {
+            match &e.kind {
+                j::ExprKind::Index(b, k) => calls(b) || super::borrows::has_call(k),
+                j::ExprKind::Attr(b, ..) => calls(b),
+                _ => false,
+            }
+        }
+        if calls(e) {
+            self.pinned(e)
+        } else {
+            Ok(e.clone())
+        }
+    }
+
+    fn pinned(&mut self, e: &j::Expr) -> R<j::Expr> {
+        let kind = match &e.kind {
+            j::ExprKind::Index(b, k) => {
+                let b = self.pinned(b)?;
+                // The parts of an array's tuple index are pinned each, so it stays a tuple.
+                let k = match &k.kind {
+                    j::ExprKind::Tuple(xs) => j::Expr {
+                        kind: j::ExprKind::Tuple(
+                            xs.iter().map(|x| self.pinned_index(x)).collect::<R<_>>()?,
+                        ),
+                        ..(**k).clone()
+                    },
+                    _ => self.pinned_index(k)?,
+                };
+                j::ExprKind::Index(Box::new(b), Box::new(k))
+            }
+            j::ExprKind::Attr(b, n, at) => {
+                j::ExprKind::Attr(Box::new(self.pinned(b)?), n.clone(), *at)
+            }
+            _ => return Ok(e.clone()),
+        };
+        Ok(j::Expr { kind, ..e.clone() })
+    }
+
+    /// An index read before a later index's call: a name of a copy type is copied too, since
+    /// the call can change it through `&`.
+    fn pinned_index(&mut self, k: &j::Expr) -> R<j::Expr> {
+        if let j::ExprKind::Name(n) = &k.kind
+            && self.locals.get(n).is_some_and(|l| l.ty.is_copy())
+        {
+            let (a, t) = self.atom(k, None)?;
+            let v = self.fresh("t");
+            self.bind(&v, false, &t, Rhs::Atom(a), k.span, k.span);
+            return Ok(j::Expr {
+                kind: j::ExprKind::Name(v),
+                span: k.span,
+                paren: false,
+            });
+        }
+        self.reusable(k)
+    }
+
     /// Lowers `s`; the views its expressions make are found before it lowers, against the
     /// borrows that stand before it, and checked after, beside what its calls report (E402).
     pub(super) fn stmt_inner(&mut self, s: &j::Stmt) -> R<()> {
@@ -186,6 +246,8 @@ impl Lower<'_, '_, '_> {
                 if !["+", "-", "*", "/", "//", "%"].contains(&op) {
                     return unsupported(yan_diag::message("E017.message_2", &[("op", op)]));
                 }
+                // The target is read and written, so its place is chosen once (R457, #3489).
+                let target = &self.pinned_place(target)?;
                 let bin = j::Expr {
                     kind: j::ExprKind::Binary(
                         op,
@@ -306,6 +368,7 @@ impl Lower<'_, '_, '_> {
                 body,
                 ..
             } => {
+                self.unnarrow_loop(name.as_deref(), Some(cond), &[], body);
                 let label = self.label();
                 self.loops
                     .push((label.clone(), name.clone(), self.scopes.len()));
@@ -356,6 +419,7 @@ impl Lower<'_, '_, '_> {
                 body,
                 ..
             } => self.for_(label.as_deref(), target, iter, at, |l| {
+                l.unnarrow_loop(label.as_deref(), None, target, body);
                 l.stmts(body)?;
                 l.body_ends = super::reaches_end(body, &l.stage);
                 Ok(())
@@ -820,15 +884,29 @@ impl Lower<'_, '_, '_> {
             Some(t) => super::borrows::join_loans(&mut self.borrows, &t),
             None => {}
         }
-        self.emit(StmtKind::If { cond: c, then, els }, at);
-        // A branch that exits narrows the rest of the block by the other branch's test.
-        if ends(&body.stmts) && arms.len() == 1 {
-            narrow_else(self);
-        }
-        if els_exits {
-            for (x, inner) in yes {
-                self.narrow_to(&x, inner, cond.span);
+        // A branch that exits narrows the rest of the block by the other branch's test, except
+        // a name the branch that falls through assigns on a path that reaches its end: it may hold
+        // `None` again. A `let` there binds a new name, which the branch's end unbinds.
+        let variants = self.variant_names();
+        let kept = |v: Vec<(String, Ty)>, b: Option<&y::Block>| {
+            let mut w = HashSet::new();
+            if let Some(b) = b {
+                crate::cost_proof::written_reaching(&b.stmts, &variants, &mut w);
             }
+            v.into_iter()
+                .filter(|(x, _)| !w.contains(x))
+                .collect::<Vec<_>>()
+        };
+        let after = if ends(&body.stmts) && arms.len() == 1 {
+            kept(no, els.as_ref())
+        } else if els_exits {
+            kept(yes, Some(&then))
+        } else {
+            Vec::new()
+        };
+        self.emit(StmtKind::If { cond: c, then, els }, at);
+        for (x, inner) in after {
+            self.narrow_to(&x, inner, cond.span);
         }
         Ok(())
     }

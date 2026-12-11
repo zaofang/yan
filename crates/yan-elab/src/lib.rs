@@ -110,6 +110,9 @@ pub struct Options {
     pub library: bool,
 }
 
+/// A conditional's span and the narrowed names around it, with their versions.
+pub(crate) type CondKey = (Span, Vec<(String, Option<u32>)>);
+
 /// A construct the elaborator does not lower yet, at the innermost statement or expression
 /// that was being lowered when it was found (E017, R649), or, with `code`, a construct no
 /// toolchain accepts, which stops the item the same way.
@@ -463,6 +466,12 @@ pub(crate) struct Cx<'s> {
     pub previews: Vec<String>,
     pub(crate) unroll: yan_core::budget::Work,
     pub(crate) unroll_depth: usize,
+    /// The expected type each conditional joined at its span, under the narrowed names
+    /// around it, was lowered with once tried, `None` for its narrowed type, and whether a
+    /// lowering replays those choices instead of trying again, which keeps a nested
+    /// conditional's retries linear.
+    pub(crate) cond_tries: HashMap<CondKey, Option<Ty>>,
+    pub(crate) cond_replay: bool,
     pub diags: Vec<Diagnostic>,
     /// Spelling marks waiting for their node's path (RFC 0034 D1).
     pub marks: Vec<marks::Pending>,
@@ -983,6 +992,19 @@ pub fn elaborate_pkg(
             code: e.code,
         })?;
     }
+    elaborate_linked(file, src, linked, opts, manifest, &mut links)
+}
+
+/// Elaborate an already linked module, retaining declaration homes across stage-zero passes.
+fn elaborate_linked(
+    file: &str,
+    src: &str,
+    mut linked: j::Module,
+    opts: Options,
+    manifest: Option<Manifest>,
+    links: &mut package::Linked,
+) -> R<(y::Module, TriviaTable, Vec<Diagnostic>)> {
+    package::declare_local(&mut links.homes, &linked);
     stdsrc::include(&mut linked, &mut links.homes);
     let m = &linked;
     let mut cx = Cx {
@@ -1002,13 +1024,15 @@ pub fn elaborate_pkg(
         untrusted: opts.untrusted,
         unroll: stage0::unroll_budget(),
         unroll_depth: 0,
+        cond_tries: HashMap::new(),
+        cond_replay: false,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
-        links,
+        links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),
         field_sites: Default::default(),
@@ -1026,18 +1050,18 @@ pub fn elaborate_pkg(
     let mut m = desugar::module(m, &mut cx);
     desugar::without_manifest(&mut m);
     reify::surface(&m, &mut cx);
-    tyapp::hoist(&mut m);
+    tyapp::hoist(&mut m, &mut cx.links.homes);
     let reified_broken = reify::expand(&mut m, &mut cx)?;
     let mut expanded = typefn::expand(&mut m, &mut cx)?;
     expanded.broken.extend(reified_broken);
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
     derived::expand(&mut m, &mut cx);
-    impls::check(&mut m, &mut cx);
-    reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }
+    impls::check(&mut m, &mut cx);
+    reflect::expand(&m, &mut cx)?;
     if manifest.as_ref().is_some_and(|p| p.ffi_unconsented)
         && (cx.ffi
             || m.items
@@ -1411,6 +1435,7 @@ pub fn elaborate_pkg(
     for d in &mut cx.diags {
         d.labels.retain(|l| !l.span.is_pulled());
     }
+    *links = cx.links;
     Ok((module, table, cx.diags))
 }
 
@@ -2552,7 +2577,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 ..f.clone()
             };
             let at = cx.diags.len();
-            let def = lower::function(g, &f, &g.fns[&name], false, cx)?;
+            let def = package::method_body(cx, i, &f, name.clone(), |cx| {
+                lower::function(g, &f, &g.fns[&name], false, cx)
+            })?;
             cx.method_ranges.push(at..cx.diags.len());
             y::ItemKind::Fn(def)
         }
@@ -2568,8 +2595,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 let spelled = defaults::Spelled::of(cx);
                 self_param::mark(f, s, cx);
                 tybounds::signature(g, s, f, cx);
-                fns.push(with_prove(decs, cx, |cx| {
-                    lower::function(g, f, s, false, cx)
+                let name = format!("{}.{}", yan_core::type_text(&for_ty.core()), f.name);
+                fns.push(package::method_body(cx, i, f, name, |cx| {
+                    with_prove(decs, cx, |cx| lower::function(g, f, s, false, cx))
                 }));
                 defaults::once(cx, at);
                 spelled.specialized(cx, it.span, &f.name);
@@ -2598,6 +2626,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
 
 #[cfg(test)]
 mod actor_selftest;
+#[cfg(test)]
+mod aug_assign_selftest;
 #[cfg(test)]
 mod auto_traits_selftest;
 #[cfg(test)]
