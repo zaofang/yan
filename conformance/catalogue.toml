@@ -312,7 +312,7 @@ I104 = { section = "25.12", status = "active", meaning = "a MIR call, tail call 
 I105 = { section = "25.12", status = "active", meaning = "a MIR argument, result or returned value of a type the callee or function does not have (R1119)" }
 I106 = { section = "25.12", status = "active", meaning = "a MIR `Par`, `Suspend`, `TaskEnd` or `Unwind` terminator in the backend form (R1120)" }
 I107 = { section = "25.12", status = "active", meaning = "a MIR `AddrOf` of a local no pinned group holds, or a local in two pinned groups (R1121)" }
-I108 = { section = "25.12", status = "active", meaning = "a MIR function whose definedness check needs more than its budget of reachable blocks times locals read before written (R1421)" }
+I108 = { section = "25.12", status = "active", meaning = "a MIR function whose definedness check needs more than its budget of reachable blocks times locals read before written (R1425)" }
 
 [sections]
 "3.1" = "Kinds"
