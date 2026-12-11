@@ -39560,7 +39560,7 @@
     ],
     "exit": 1,
     "files": [
-     ".yan/found/38f1d20179b012a35313aec46f5200c19f7c9503a29b7dcc965ff81bfe0ba277-dc29475d83cd7df0.toml"
+     ".yan/found/365e8766e8e245a79d97183e23f223aa220ba3c6f48082f6e567d70330e67031-dc29475d83cd7df0.toml"
     ],
     "milestone": "M1"
    }
@@ -39582,7 +39582,7 @@
     "rows": [
      "R304"
     ],
-    "note": "a bare `@explore` estimates first (32 probes, Knuth's estimator), the estimate 84 fits the default budget of 100,000, so `explore` runs and visits every schedule (90); a pinned `explore(50)` skips the estimate; the report names the handler that ran; a test without `@explore` runs once as before",
+    "note": "a bare `@explore` estimates first (32 probes, Knuth's estimator), the estimate 96 fits the default budget of 100,000, so `explore` runs and visits every schedule (90); a pinned `explore(50)` skips the estimate; the report names the handler that ran; a test without `@explore` runs once as before",
     "commands": [
      [
       "test",
@@ -39625,7 +39625,7 @@
     ],
     "exit": 1,
     "files": [
-     ".yan/found/00d3254c1856470ad3116d58c463b689a1f1fb74bada749008463e850e6715f0-dc29475d83cd7df0.toml"
+     ".yan/found/6677d6063db7af757ff8fcd113208f55a31d9d3a148f3afc33d6af9ca0e8962c-dc29475d83cd7df0.toml"
     ],
     "milestone": "M1"
    }
@@ -39649,7 +39649,7 @@
      "R304",
      "R300"
     ],
-    "note": "`@explore(pct(2, 200))` pins the sched handler `pct(depth, runs)`: no estimate, the step count from the default schedule, then seeded PCT runs until one fails (its third); the shrunk schedule goes to .yan/found/ with the handler that found it",
+    "note": "`@explore(pct(2, 200))` pins the sched handler `pct(depth, runs)`: no estimate, the step count from the default schedule, then seeded PCT runs until one fails (its seventh); the shrunk schedule goes to .yan/found/ with the handler that found it",
     "commands": [
      [
       "test",
@@ -39658,7 +39658,7 @@
     ],
     "exit": 1,
     "files": [
-     ".yan/found/bb88b836454ee54911cbce5d931b68464c4e8bf5fe152b14ab255e5712751c1d-dc29475d83cd7df0.toml"
+     ".yan/found/c886bb05e1d89eaa803619d10c0a7b6d8e53d8e4750ffd6d692d3c8f451e512f-4d8a3eb1849b9fef.toml"
     ],
     "milestone": "M1"
    }
