@@ -1556,7 +1556,7 @@ mod cases {
 /// `yan explain CODE`: the catalogue entry, then each surface's first `fail/` conformance
 /// case for the code, checked and rendered as prose, so its fixes show as diffs.
 fn explain(code: &str) -> ExitCode {
-    let Some((meaning, sections)) = yan_diag::catalogue(code) else {
+    let Some((meaning, sections)) = yan_diag::explanation(code) else {
         return tool_failure(&format!("`{code}` is not in the diagnostics catalogue"));
     };
     println!("{code}: {meaning}");

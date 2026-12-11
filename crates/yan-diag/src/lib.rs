@@ -265,6 +265,49 @@ pub fn catalogue(code: &str) -> Option<(String, &'static str)> {
     })
 }
 
+const LENIENT: &str =
+    include_str!("../../../spec/14-agent-semantics-canonical-form-and-lenient-reader.md");
+
+/// What `yan explain` prints for `code`: its section 25 entry; for a lenient-reader note listed
+/// there only in a range, its 14.4 row; else the range row of section 25 that covers it.
+pub fn explanation(code: &str) -> Option<(String, &'static str)> {
+    catalogue(code)
+        .or_else(|| {
+            rows(LENIENT).find_map(|r| match r.as_slice() {
+                [c, input, output, ..] if c == code => Some((
+                    format!("the lenient reader reads {input} as {output}"),
+                    "14.4",
+                )),
+                _ => None,
+            })
+        })
+        .or_else(|| {
+            rows(CATALOGUE).find_map(|r| {
+                let (lo, hi) = r.first()?.split_once(" to ")?;
+                let num = |c: &str| {
+                    let n = c.strip_prefix(&lo[..1])?;
+                    (n.len() == lo.len() - 1).then(|| n.parse::<u32>().ok())?
+                };
+                let (a, b, n) = (num(lo)?, num(hi)?, num(code)?);
+                (a..=b)
+                    .contains(&n)
+                    .then(|| (r[1].replace("*new*", "").trim().to_owned(), ""))
+            })
+        })
+}
+
+/// The cells of each table row in `doc`, an escaped `\|` kept as `|`.
+fn rows(doc: &'static str) -> impl Iterator<Item = Vec<String>> {
+    doc.lines().filter_map(|l| {
+        let l = l.strip_prefix('|')?.replace("\\|", "\u{0}");
+        Some(
+            l.split('|')
+                .map(|c| c.trim().replace('\u{0}', "|"))
+                .collect(),
+        )
+    })
+}
+
 impl Diagnostic {
     /// The prose rendering for people (R296): header, location, excerpt with the primary span
     /// and labels, notes, each fix as a diff, and the `yan explain` pointer. `src` is the
@@ -585,6 +628,29 @@ mod selftest {
             end_line: line,
             end_col: col + 1,
         }
+    }
+
+    #[test]
+    fn explanation_reads_a_lenient_note_from_14_4_and_a_ranged_code_from_its_range() {
+        let (m, s) = explanation("N12").expect("N12");
+        assert_eq!(s, "14.4");
+        assert!(
+            m.contains("`s[i]` on a `str`") && m.contains("char_at"),
+            "{m}"
+        );
+        let (m, _) = explanation("N10").expect("N10");
+        assert!(m.contains("`x is None`"), "{m}");
+        assert!(
+            explanation("I998")
+                .expect("I998")
+                .0
+                .starts_with("internal errors")
+        );
+        assert!(explanation("I002").expect("I002").0.contains("panic"));
+        assert!(explanation("N99").is_none());
+        assert!(explanation("E0001").is_none());
+        let r: Vec<_> = rows("| N1 | `T \\| None` | x |").collect();
+        assert_eq!(r, [vec!["N1", "`T | None`", "x", ""]]);
     }
 
     #[test]
