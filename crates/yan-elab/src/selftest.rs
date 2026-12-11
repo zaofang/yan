@@ -31,6 +31,17 @@ fn run(src: &str) -> String {
 }
 
 #[test]
+fn an_io_operation_needs_a_grant() {
+    assert_eq!(codes("def f() uses none:\n    io.read_all()\n"), ["E301"]);
+}
+
+#[test]
+fn a_same_named_binding_with_another_trait_cannot_supply_a_grant() {
+    let src = "def show_line() uses io:\n    io.print(\"hello\")\n\ndef f() uses Rand as io:\n    show_line()\n";
+    assert_eq!(codes(src), ["E301"]);
+}
+
+#[test]
 fn aliased_std_capability_dispatches_by_trait() {
     // The binding's name can match a different standard capability.
     let src = r#"pub def main() uses Io as rand:

@@ -26,6 +26,7 @@ mod env;
 mod error;
 mod extern_call;
 mod fault;
+mod handler_id;
 mod hook;
 mod int_sum;
 mod iter;
@@ -317,17 +318,15 @@ struct Mono<'m> {
     traits: yan_core::trait_call::Traits,
 }
 
+/// A closure capture carries the identity of any handler in its slots.
+type Capture = (String, Shape, Option<&'static str>);
+
 #[derive(Clone)]
 enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
     /// parameter, and the captures' declared types where known.
-    Closure(
-        &'m y::Closure,
-        Vec<(String, Shape)>,
-        Tys<'m>,
-        authority::Bindings,
-    ),
+    Closure(&'m y::Closure, Vec<Capture>, Tys<'m>, authority::Bindings),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -603,6 +602,7 @@ fn same_test(h: &y::Pat, p: &y::Pat) -> Option<bool> {
 struct Var {
     locals: Vec<Local>,
     shape: Shape,
+    handler: Option<&'static str>,
 }
 
 /// Where a place's slots are.
@@ -688,8 +688,8 @@ struct Fn<'a, 'm> {
     deadline_depth: Option<Local>,
     /// The `shield` blocks open at this point of the function (R812).
     shields: u32,
-    /// `main`'s `Rand` capabilities, bound to the OS generator.
-    os_rand: Vec<String>,
+    /// The host handlers bound at entry to `main`, by name and capability trait.
+    host_handlers: Vec<(String, &'static str)>,
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
@@ -741,7 +741,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             sup_depth: None,
             deadline_depth: None,
             shields: 0,
-            os_rand: Vec::new(),
+            host_handlers: Vec::new(),
             rands: Vec::new(),
             hooking: false,
             mismatch: None,
@@ -785,15 +785,22 @@ impl<'a, 'm> Fn<'a, 'm> {
             .map(str::to_owned)
             .collect();
         if f.path == ["main"] {
-            self.os_rand = f
+            self.host_handlers = f
                 .params
                 .iter()
                 .filter_map(handler_cap)
-                .map(|(n, _)| n.to_owned())
+                .map(|(n, kind)| (n.to_owned(), kind))
                 .collect();
         }
         self.flags = yan_check::drop_flags(&self.types.ctors, &f.params, body);
-        let mut out = self.body(&f.path.join("."), &names, &f.contracts, body, Vec::new())?;
+        let mut out = self.body(
+            &f.path.join("."),
+            &names,
+            &f.params,
+            &f.contracts,
+            body,
+            Vec::new(),
+        )?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
     }
@@ -801,7 +808,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     fn closure(
         mut self,
         c: &'m y::Closure,
-        caps: Vec<(String, Shape)>,
+        caps: Vec<Capture>,
         tys: Tys<'m>,
         grants: authority::Bindings,
     ) -> R<Func> {
@@ -816,7 +823,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             names.push(name);
         }
         self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
-        self.body("closure", &names, &[], &c.body, caps)
+        self.body("closure", &names, &c.params, &[], &c.body, caps)
     }
 
     /// With `caps`, the first parameter is the captures' block.
@@ -824,14 +831,16 @@ impl<'a, 'm> Fn<'a, 'm> {
         mut self,
         name: &str,
         param_names: &[&str],
+        params: &[y::Param],
         contracts: &[y::Contract],
         body: &'m y::Block,
-        caps: Vec<(String, Shape)>,
+        caps: Vec<Capture>,
     ) -> R<Func> {
         let sig = self.sig(self.me as FuncId);
         let mut env = None;
         for (name, (conv, shape)) in param_names.iter().zip(&sig.params) {
-            let v = self.var(shape.clone());
+            let mut v = self.var(shape.clone());
+            v.handler = handler_id::param_handler(params, name);
             if *conv == y::Conv::Inout {
                 self.inout.extend(&v.locals);
             }
@@ -846,17 +855,19 @@ impl<'a, 'm> Fn<'a, 'm> {
         ret.extend(sig.inout());
         self.cur = self.block_new();
         self.bind_consts()?;
-        for n in std::mem::take(&mut self.os_rand) {
-            let var = self.var(Shape::Scalar(I64));
+        for (n, kind) in std::mem::take(&mut self.host_handlers) {
+            let mut var = self.var(Shape::Scalar(I64));
+            var.handler = Some(kind);
             self.copy_to(&var.locals.clone(), vec![Operand::Int(0)]);
             self.names.insert(n, var);
         }
         if let Some(env) = env {
             let mut word = 0;
-            for (n, shape) in caps {
+            for (n, shape, handler) in caps {
                 let v = self.read(&At::Mem(env.clone(), word), &shape);
                 word += v.len() as u32;
-                let var = self.var(shape);
+                let mut var = self.var(shape);
+                var.handler = handler;
                 self.copy_to(&var.locals.clone(), v);
                 self.names.insert(n, var);
             }
@@ -915,7 +926,11 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     fn var(&mut self, shape: Shape) -> Var {
         let locals = shape.tys().into_iter().map(|t| self.local(t)).collect();
-        Var { locals, shape }
+        Var {
+            locals,
+            shape,
+            handler: None,
+        }
     }
 
     fn block_new(&mut self) -> BlockId {
@@ -1241,6 +1256,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Some(Var {
                         locals: vec![t],
                         shape: Shape::Scalar(ty),
+                        handler: None,
                     }),
                 )?;
                 Ok(Operand::Local(t))

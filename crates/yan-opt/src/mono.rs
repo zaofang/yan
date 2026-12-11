@@ -51,13 +51,23 @@ pub(crate) struct Found {
 }
 
 pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
-    mono_with_budget(file, m, crate::budget::Instances::new())
+    monomorphize_with_origins(file, m, |_, _, _| {})
+}
+
+/// Track the source item and optional source method index of each emitted instance.
+pub fn monomorphize_with_origins(
+    file: &str,
+    m: &Module,
+    instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
+) -> Result<Module, Error> {
+    mono_with_budget(file, m, crate::budget::Instances::new(), instance)
 }
 
 fn mono_with_budget(
     file: &str,
     m: &Module,
     budget: crate::budget::Instances,
+    mut instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
 ) -> Result<Module, Error> {
     let hashes = hash::hash_module(m).map_err(|e| Error::Unsupported(e.to_string()))?;
     let generic: HashMap<String, usize> = m
@@ -173,6 +183,7 @@ fn mono_with_budget(
         w.item(&mut kind);
         w.finish()?;
         mono.add(w.found, depth + 1, &hashes)?;
+        instance(&it.kind, method, &kind);
         items.push(Item {
             attrs: it.attrs.clone(),
             kind,
@@ -794,7 +805,8 @@ mod tests {
             instances: yan_core::budget::Work::new(0),
             nodes: yan_core::budget::Work::new(100),
         };
-        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget) else {
+        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget, |_, _, _| {})
+        else {
             panic!("expected an instance budget diagnostic");
         };
         assert!(d.message.contains("instance or node budget"));

@@ -136,12 +136,16 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (cap, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
         let (cap, op) = (self.lit(cap), self.lit(op));
         // An unbound handler is the ambient one (0).
-        let h = match c.args.iter().find_map(|a| match a {
-            y::Arg::Cap(n, _) => self.names.get(n),
-            y::Arg::Value(..) => None,
-        }) {
-            Some(v) => Self::ops(v)[0].clone(),
-            None => Operand::Int(0),
+        let h = if registry::entry(id).capability == Some("Fs") {
+            self.fs_handler(c)?
+        } else {
+            match c.args.iter().find_map(|a| match a {
+                y::Arg::Cap(n, _) => self.names.get(n),
+                y::Arg::Value(..) => None,
+            }) {
+                Some(v) => Self::ops(v)[0].clone(),
+                None => Operand::Int(0),
+            }
         };
         let args = Self::value_args(c)?;
         // `rand.choice` and `rand.shuffle` record their list, and `choice` its element, by shape.

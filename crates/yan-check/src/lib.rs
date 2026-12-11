@@ -474,8 +474,8 @@ struct Globals<'m> {
     ctors: own::Ctors,
     /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
     /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
-    extern_caps: HashMap<String, Named>,
     other_fns: HashSet<String>,
+    foreign: HashMap<String, Option<Named>>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
     /// for a trait's signatures, whichever module declares it.
@@ -523,8 +523,8 @@ impl<'m> Globals<'m> {
             linear: HashSet::new(),
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
-            extern_caps: HashMap::new(),
             other_fns: HashSet::new(),
+            foreign: HashMap::new(),
             traits: HashMap::new(),
             std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
@@ -592,14 +592,9 @@ impl<'m> Globals<'m> {
                             name, uses_none, ..
                         } = xi
                         {
-                            if let Some(ty) =
-                                yan_core::facts::foreign_capability(&x.lib, *uses_none)
-                            {
-                                g.extern_caps.insert(name.clone(), ty.clone());
-                                g.extern_caps.insert(format!("{}.{name}", x.lib), ty);
-                            }
-                            g.other_fns.insert(name.clone());
-                            g.other_fns.insert(format!("{}.{name}", x.lib));
+                            let cap = yan_core::facts::foreign_capability(&x.lib, *uses_none);
+                            g.foreign.insert(name.clone(), cap.clone());
+                            g.foreign.insert(format!("{}.{name}", x.lib), cap);
                         }
                     }
                 }
@@ -2296,14 +2291,15 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn carried_captures(&self, rhs: &Rhs) -> Vec<(&'static str, Span)> {
-        match rhs {
-            Rhs::Atom(Atom::Name(n, _)) => self
-                .env
-                .get(n)
-                .map(|b| b.bad_captures.clone())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        }
+        let name = match rhs {
+            Rhs::Atom(Atom::Name(n, _)) => n,
+            Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => &p.root,
+            _ => return Vec::new(),
+        };
+        self.env
+            .get(name)
+            .map(|b| b.bad_captures.clone())
+            .unwrap_or_default()
     }
 
     /// The type text of `rhs` when it is known.
@@ -2563,12 +2559,29 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
-        if let Some(ty) = self.g.extern_caps.get(&name) {
-            self.cap_arg(c.args.first(), ty, c.span);
-        }
-        if let Some(capability) =
-            yan_std::registry::id(&name).and_then(|id| yan_std::registry::entry(id).capability)
+        if let Some(entry) = yan_std::registry::id(&name).map(yan_std::registry::entry)
+            && let Some(capability) = entry.capability
         {
+            // The registry includes the receiver. Core passes it as a leading `cap`
+            // argument, with the rest of the signature supplied as value arguments.
+            let supplied =
+                c.args.len() + usize::from(!matches!(c.args.first(), Some(Arg::Cap(..))));
+            if !(entry.min_args..=entry.max_args).contains(&supplied) {
+                let expected = supplied.clamp(entry.min_args, entry.max_args);
+                self.arity_given(c, expected);
+            }
+            for arg in c.args.iter().skip(1) {
+                if let Arg::Cap(_, at) = arg {
+                    self.err(
+                        "E201",
+                        *at,
+                        yan_diag::message(
+                            "E201.expected_found_2",
+                            &[("d", "value argument"), ("got", "capability argument")],
+                        ),
+                    );
+                }
+            }
             self.cap_arg(
                 c.args.first(),
                 &Named {
@@ -2627,6 +2640,24 @@ impl<'g, 'm> Cx<'g, 'm> {
                 (!generic).then(|| value_text(&f.ret)),
                 Some(Cow::Borrowed(f)),
             );
+        }
+        if let Some(cap) = self.g.foreign.get(&name).cloned() {
+            if let Some(ty) = cap.as_ref() {
+                self.cap_arg(c.args.first(), ty, c.span);
+            }
+            if let Some(Arg::Cap(n, at)) = c
+                .args
+                .iter()
+                .skip(usize::from(cap.is_some()))
+                .find(|a| matches!(a, Arg::Cap(..)))
+            {
+                self.err(
+                    "E301",
+                    *at,
+                    yan_diag::message("E301.capability_scope", &[("n", n)]),
+                );
+            }
+            return (None, None);
         }
         if let Some(id) = arena_id(c) {
             return (self.arena_call(id, c), None);
@@ -2834,20 +2865,24 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     fn arity(&mut self, c: &Call, expected: usize) {
         if c.args.len() != expected {
-            let name = c.path.join(".");
-            self.err(
-                "E202",
-                c.span,
-                yan_diag::message(
-                    "E202.takes_arguments_given",
-                    &[
-                        ("name", &name.to_string()),
-                        ("expected", &expected.to_string()),
-                        ("args", &c.args.len().to_string()),
-                    ],
-                ),
-            );
+            self.arity_given(c, expected);
         }
+    }
+
+    fn arity_given(&mut self, c: &Call, expected: usize) {
+        let name = c.path.join(".");
+        self.err(
+            "E202",
+            c.span,
+            yan_diag::message(
+                "E202.takes_arguments_given",
+                &[
+                    ("name", &name.to_string()),
+                    ("expected", &expected.to_string()),
+                    ("args", &c.args.len().to_string()),
+                ],
+            ),
+        );
     }
 
     /// E402: a place passed `inout` may not be passed again in the same call.
@@ -3111,6 +3146,86 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn closure_aliases_keep_restricted_captures() {
+        for op in ["copy", "move"] {
+            let src = format!(
+                "fn f(cap fs: Fs) -> Fn() -> Unit {{
+    let read: Fn() -> Unit = fn [let fs]() -> Unit {{
+        ret ()
+    }}
+    let alias: Fn() -> Unit = {op} read
+    ret alias
+}}
+"
+            );
+            assert!(
+                codes(&src)
+                    .iter()
+                    .any(|(code, line, _)| code == "E306" && *line == 3)
+            );
+        }
+    }
+
+    #[test]
+    fn leaving_a_handler_restores_the_capability_binding() {
+        let src = "fn f(cap io: Io) -> Unit {
+    with io = io {
+        std.io.print(cap io, let \"inside\")
+    }
+    std.io.print(cap io, let \"after\")
+    ret ()
+}
+";
+        assert!(codes(src).is_empty(), "{:?}", codes(src));
+    }
+
+    #[test]
+    fn filesystem_calls_require_the_receiver_and_value_arguments() {
+        let src = "fn f(cap fs: Fs) -> Unit {
+    std.fs.read(let \"fixture\")
+    std.fs.read(cap fs)
+    ret ()
+}
+";
+        let got = codes(src);
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E301" && *l == 3),
+            "{got:?}"
+        );
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E202" && *l == 4),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn foreign_calls_require_the_declared_library_capability() {
+        let src = "unsafe extern \"C\" lib fixture link \"fixture\" {
+    unsafe fn f(x: i32) -> i32
+}
+fn caller(cap lib: Fixture, cap other: Io) -> Unit {
+    f(cap lib, let 1)
+    f(cap other, let 1)
+    f(let 1)
+    ret ()
+}
+";
+        let got = codes(src);
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E201" && *l == 7),
+            "{got:?}"
+        );
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E301" && *l == 8),
+            "{got:?}"
+        );
+        assert!(
+            !got.iter().any(|(c, l, _)| c == "E201" && *l == 6),
+            "{got:?}"
+        );
     }
 
     #[test]

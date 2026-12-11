@@ -99,8 +99,19 @@ impl Fn<'_, '_> {
             .params
             .iter()
             .filter(|p| matches!(p, y::Param::Cap { .. }));
-        for (p, n) in caps.zip(given) {
+        for (i, p) in caps.enumerate() {
+            if matches!(handler_cap(p), Some((_, "Fs"))) {
+                let given = given.get(i).map(|n| n.as_str());
+                out.extend(self.fs_handler_arg(given, def.path == ["main"])?);
+                continue;
+            }
+            let Some(n) = given.get(i) else { continue };
             match handler_cap(p) {
+                // These capabilities keep their existing ambient handlers.
+                Some((
+                    _,
+                    "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand" | "Fault",
+                )) if !self.names.contains_key(*n) => out.push(Operand::Int(0)),
                 Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
                 _ => {}
             }
