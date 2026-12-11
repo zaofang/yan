@@ -390,16 +390,26 @@ impl Lower<'_, '_, '_> {
 
     /// What each name of the tuple target `target` borrows once `value` is unpacked into it:
     /// an element of a tuple display lends what that element does, and any other value lends
-    /// all it borrows to every name (#3079). Taken before the statement runs, as `borrowed_by`.
+    /// all it borrows to every name (#3079). Either way each part is marked as that part of
+    /// the value. Taken before the statement runs, as `borrowed_by`.
     pub(super) fn unpacked(&self, target: &j::Expr, value: &j::Expr) -> Vec<Unpacked> {
         let j::ExprKind::Tuple(ts) = &target.kind else {
             return Vec::new();
         };
         let parts: Vec<Option<Vec<String>>> = match &value.kind {
+            // The display's elements are checked as views of one statement (E402 below), so
+            // elements that may overlap with one lent for writing are already rejected, and
+            // the parts are apart as the slices were (#3169).
             j::ExprKind::Tuple(xs) if xs.len() == ts.len() => xs
                 .iter()
                 .zip(ts)
-                .map(|(x, t)| self.assigned_by(t, x, None))
+                .enumerate()
+                .map(|(k, (x, t))| {
+                    self.assigned_by(t, x, None).map(|mut from| {
+                        from.push(part_source(value.span, k));
+                        from
+                    })
+                })
                 .collect(),
             // Each part of one tuple value borrows all it does, and is marked as that part:
             // the value was made by a statement that kept no two overlapping views of it, one
@@ -1268,19 +1278,21 @@ impl Lower<'_, '_, '_> {
 
     /// The part of one unpacked tuple value that the place `e` reaches, when the local at its
     /// root holds that part and nothing else: bound by the unpacking itself (`a, b =
-    /// halves(&xs, k)`), not through a local that holds a part (`c = a if f else b` may be
-    /// either), and not stored into since (`holds_sources` drops the mark).
+    /// halves(&xs, k)`) or an alias of a local that still holds only that part (`c = a`,
+    /// #3171), not through a local that holds another part (`c = a if f else b` may be either;
+    /// after `c = a` and `a = b`, `a` is another part), and not stored into since
+    /// (`holds_sources` drops the mark).
     fn part_lent(&self, e: &j::Expr) -> Option<String> {
         let (n, _) = root_name(e)?;
         let from = self.borrows.get(&n)?;
         let mut marks = from.iter().filter(|s| part_of(s).is_some());
         let mark = marks.next()?;
-        let carried = |s: &String| {
+        let other = |s: &String| {
             self.borrows
                 .get(s)
-                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some()))
+                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some() && x != mark))
         };
-        (marks.next().is_none() && !from.iter().any(carried)).then(|| mark.clone())
+        (marks.next().is_none() && !from.iter().any(other)).then(|| mark.clone())
     }
 
     /// Whether the place `e` is or holds a view, and if so whether a write can go through it:
