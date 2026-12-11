@@ -3,7 +3,8 @@
 Labels on issues hold the order of work. The `yan` project board in the zaofang org (the
 repository's Projects tab) shows them; `tools/board_sync.py`, run by `.github/workflows/board.yml`
 on every issue and PR event and nightly, keeps it in step. Edit labels, never the board: the next
-sync overwrites board edits.
+sync overwrites board edits. Until that workflow and its token are installed from the Mac
+(#3511), the board changes only when someone runs the sync by hand; the labels stay current.
 
 ## Labels
 
@@ -47,12 +48,14 @@ The queue files kept outside the repository until 2026-12-11 are history; this p
 ## Next item
 
 ```
-for p in P0 P1 P2 none P3; do
+for p in P0 P1 P2 P3; do
   f="label:priority:$p"
-  [ "$p" = none ] && f="-label:priority:P0 -label:priority:P1 -label:priority:P2 -label:priority:P3"
-  gh api -X GET search/issues -f per_page=100 -f q="repo:zaofang/yan is:issue is:open $f \
+  # No priority label counts as P2, so the P2 pass takes those too.
+  [ "$p" = P2 ] && f="-label:priority:P0 -label:priority:P1 -label:priority:P3"
+  gh api -X GET search/issues --paginate -f per_page=100 -f q="repo:zaofang/yan is:issue is:open $f \
 -label:status:in-progress -label:blocked:needs-mac -label:blocked:freeze -label:blocked:github \
 -label:blocked:full-pack -label:blocked:antonio -label:blocked:other" \
-    --jq '.items | sort_by(.milestone.number // 999, .number) | .[:5][] | "\(.number) \(.milestone.title) \(.title)"'
+    --jq '.items[] | "\(.milestone.number // 999)\t\(.number)\t\(.milestone.title)\t\(.title)"' |
+    sort -n -k1,1 -k2,2 | head -5 | cut -f2-
 done
 ```

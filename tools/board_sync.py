@@ -84,7 +84,12 @@ def desired(item: Item, dates: Schedule) -> dict[str, str | None]:
     """Field values the board should show for one issue or PR."""
     if not item.open:
         return {"Status": "Done", "Blocked reason": None}
-    reasons = sorted(BLOCKED[label] for label in item.labels if label in BLOCKED)
+    # An unknown blocked:* label still blocks; the issue's last comment says why.
+    reasons = sorted(
+        BLOCKED.get(label, BLOCKED["blocked:other"])
+        for label in item.labels
+        if label.startswith("blocked:")
+    )
     if reasons:
         status = "Blocked"
     elif item.is_pr or IN_PROGRESS_LABEL in item.labels:
@@ -92,7 +97,8 @@ def desired(item: Item, dates: Schedule) -> dict[str, str | None]:
     else:
         status = "Ready"
     priorities = sorted(
-        label.split(":")[1] for label in item.labels if label.startswith("priority:P")
+        {label.removeprefix("priority:") for label in item.labels if label.startswith("priority:")}
+        & set(PRIORITY)
     )
     start, target = dates.get(item.milestone or 0, (None, None))
     return {
@@ -164,10 +170,16 @@ class GitHub:
             page += 1
 
     def milestones(self, repo: str) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = self.request(
-            "GET", f"/repos/{repo}/milestones?state=open&per_page=100"
-        )
-        return out
+        out: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            batch = self.request(
+                "GET", f"/repos/{repo}/milestones?state=open&per_page=100&page={page}"
+            )
+            out += batch
+            if len(batch) < 100:
+                return out
+            page += 1
 
     def one_item(self, repo: str, number: int) -> Item:
         return item_from_rest(self.request("GET", f"/repos/{repo}/issues/{number}"))
@@ -230,13 +242,21 @@ mutation($project: ID!, $item: ID!, $field: ID!) {
 
 
 def project_number(gh: GitHub, owner: str, title: str) -> int | None:
-    org = gh.graphql(
-        """query($owner: String!) { organization(login: $owner) {
-             projectsV2(first: 100) { nodes { number title } } } }""",
-        owner=owner,
-    )["organization"]
-    found = [p["number"] for p in org["projectsV2"]["nodes"] if p["title"] == title]
-    return int(found[0]) if found else None
+    after: str | None = None
+    while True:
+        page = gh.graphql(
+            """query($owner: String!, $after: String) { organization(login: $owner) {
+                 projectsV2(first: 100, after: $after) {
+                   pageInfo { hasNextPage endCursor } nodes { number title } } } }""",
+            owner=owner,
+            after=after,
+        )["organization"]["projectsV2"]
+        found = [p["number"] for p in page["nodes"] if p["title"] == title]
+        if found:
+            return int(found[0])
+        if not page["pageInfo"]["hasNextPage"]:
+            return None
+        after = page["pageInfo"]["endCursor"]
 
 
 class Board:
@@ -267,7 +287,10 @@ class Board:
                 raise SystemExit(f"no date field {name!r}; run setup")
 
     def items(self, repo: str) -> dict[int, tuple[str, dict[str, str]]]:
-        """Board items of one repository: number -> (item id, current single-select values)."""
+        """Board items of one repository: number -> (item id, current field values).
+
+        The values carry the issue or PR state under the key "state" (OPEN, CLOSED, MERGED).
+        """
         out: dict[int, tuple[str, dict[str, str]]] = {}
         after: str | None = None
         while True:
@@ -281,6 +304,7 @@ class Board:
                     for v in node["fieldValues"]["nodes"]
                     if v and v.get("field")
                 }
+                values["state"] = content["state"]
                 out[content["number"]] = (node["id"], values)
             if not page["pageInfo"]["hasNextPage"]:
                 return out
@@ -332,11 +356,22 @@ def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> in
             added += 1
         item_id, have = on_board[n]
         writes += board.apply(item_id, have, desired(item, dates))
+    # Every closed item, Done or not, so a half-finished earlier write is retried; apply()
+    # skips fields that already match. Open items absent from open_items are outside PRs
+    # someone added by hand: not ours to manage.
     for n, (item_id, have) in on_board.items():
-        if n not in open_items and have.get("Status") != "Done":
+        if n not in open_items and have.get("state") != "OPEN":
             writes += board.apply(item_id, have, {"Status": "Done", "Blocked reason": None})
     print(f"{board.url}: {len(open_items)} open, {added} added, {writes} field writes")
     return 0
+
+
+def option_ids_supported(gh: GitHub) -> bool:
+    """Whether updateProjectV2Field can keep existing options by id (and so their item values)."""
+    t = gh.graphql(
+        """{ __type(name: "ProjectV2SingleSelectFieldOptionInput") { inputFields { name } } }"""
+    )["__type"]
+    return any(f["name"] == "id" for f in (t or {}).get("inputFields") or [])
 
 
 def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
@@ -359,6 +394,10 @@ def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
         r=repo_id,
     )
     existing = {f["name"]: f for f in project["fields"]["nodes"] if f}
+    for field in DATE_FIELDS:
+        if field in existing and existing[field].get("dataType") != "DATE":
+            raise SystemExit(f"field {field!r} exists but is not a date field; rename it first")
+    keeps_ids = option_ids_supported(gh)
     for field, options in FIELDS.items():
         opts = [{"name": o, "color": "GRAY", "description": ""} for o in options]
         if field in existing:
@@ -366,10 +405,21 @@ def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
             names = {o["name"] for o in have}
             if set(options) <= names:
                 continue
-            # Keeps the board's own options and appends ours. GitHub rebuilds the option list,
-            # which can clear item values; the first sync writes them all again.
+            missing = [o for o in options if o not in names]
+            if not keeps_ids:
+                # Without option ids GitHub rebuilds every option and clears item values,
+                # including board-only ones sync cannot restore. The UI keeps them.
+                raise SystemExit(
+                    f"field {field!r} lacks options {missing}; add them in the board's field "
+                    "settings, then run setup again"
+                )
             kept = [
-                {"name": o["name"], "color": o["color"], "description": o["description"]}
+                {
+                    "id": o["id"],
+                    "name": o["name"],
+                    "color": o["color"],
+                    "description": o["description"],
+                }
                 for o in have
             ]
             extra = sorted(names - set(options))

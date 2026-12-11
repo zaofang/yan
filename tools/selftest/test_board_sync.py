@@ -62,3 +62,70 @@ def test_outside_prs_stay_off_the_board() -> None:
 
 def test_every_blocked_label_maps_to_a_field_option() -> None:
     assert set(bs.BLOCKED.values()) == set(bs.FIELDS["Blocked reason"])
+
+
+def test_unknown_blocked_label_still_blocks_as_other() -> None:
+    want = bs.desired(item("blocked:vendor"), DATES)
+    assert want["Status"] == "Blocked" and want["Blocked reason"] == "other"
+
+
+def test_out_of_range_priority_falls_back_to_default() -> None:
+    assert bs.desired(item("priority:P4"), DATES)["Priority"] == "P2"
+
+
+class FakeGitHub:
+    """Answers setup's queries for a board whose Status lacks Blocked."""
+
+    def __init__(self, option_ids: bool) -> None:
+        self.option_ids = option_ids
+        self.updates: list[Any] = []
+
+    def graphql(self, query: str, **variables: Any) -> Any:
+        if "projectsV2(" in query:
+            page = {"pageInfo": {"hasNextPage": False}, "nodes": [{"number": 7, "title": "B"}]}
+            return {"organization": {"projectsV2": page}}
+        if "projectV2(number" in query:
+            have = [
+                {"id": f"S{i}", "name": n, "color": "BLUE", "description": ""}
+                for i, n in enumerate(["Ready", "In progress", "Review", "Done"])
+            ]
+            fields = [
+                {"id": "F1", "name": "Status", "options": have},
+                {"id": "F2", "name": "Priority", "options": [{"name": p} for p in bs.PRIORITY]},
+                {
+                    "id": "F3",
+                    "name": "Blocked reason",
+                    "options": [{"name": r} for r in bs.BLOCKED.values()],
+                },
+                {"id": "F4", "name": "Start date", "dataType": "DATE"},
+                {"id": "F5", "name": "Target date", "dataType": "DATE"},
+            ]
+            project = {"id": "P", "url": "u", "fields": {"nodes": fields}}
+            return {"organization": {"projectV2": project}}
+        if "repository(owner" in query:
+            return {"repository": {"id": "R"}}
+        if "__type" in query:
+            names = ["name", "color", "description"] + (["id"] if self.option_ids else [])
+            return {"__type": {"inputFields": [{"name": n} for n in names]}}
+        if "updateProjectV2Field" in query:
+            self.updates.append(variables)
+        return {}
+
+
+def test_setup_keeps_existing_option_ids_when_appending() -> None:
+    gh = FakeGitHub(option_ids=True)
+    bs.setup(gh, "o", "B", "o/r")  # type: ignore[arg-type]
+    [update] = gh.updates
+    assert [o.get("id") for o in update["o"]] == ["S0", "S1", "S2", "S3", None]
+    assert update["o"][-1]["name"] == "Blocked"
+
+
+def test_setup_refuses_to_rebuild_options_without_ids() -> None:
+    gh = FakeGitHub(option_ids=False)
+    try:
+        bs.setup(gh, "o", "B", "o/r")  # type: ignore[arg-type]
+    except SystemExit as err:
+        assert "Blocked" in str(err)
+    else:
+        raise AssertionError("setup rebuilt options it could not keep")
+    assert gh.updates == []
