@@ -1,5 +1,5 @@
 # spec: 14.4
-# rows: R1428
+# rows: R1429
 # note: Python's -1 sentinel tests of a find read as tests for None and narrow the index, so the Python idiom slices exactly (RFC 0175 D7, N62)
 # stdout:
 # key|value

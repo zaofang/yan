@@ -1,5 +1,5 @@
 # spec: 4.5
-# rows: R1429
+# rows: R1430
 # note: a StrView sliced or indexed by StrIndex is exact as a str is, its offsets counted from the view's first byte as its find and the other producers return them; slice_bytes slices a view by bytes; a conditional of two StrIndex indexes and slices as one does (RFC 0175 D2, D3, D4)
 # stdout:
 # héllo

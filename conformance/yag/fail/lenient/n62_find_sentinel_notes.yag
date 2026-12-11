@@ -1,5 +1,5 @@
 # spec: 14.4
-# rows: R1428
+# rows: R1429
 # note: each -1 or 0 sentinel test of a StrIndex | None is one N62 note at the start of the comparison; a test of an int gets none
 # expect: N62 at 10:8
 # expect: N62 at 12:8

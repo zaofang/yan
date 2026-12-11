@@ -1,5 +1,5 @@
 # spec: 14.4
-# rows: R1428
+# rows: R1429
 # note: under --strict a -1 sentinel test of a find is E201: only the lenient reader reads it as a test for None (RFC 0175 D7)
 # flags: --strict
 # expect: E201 at 8:27

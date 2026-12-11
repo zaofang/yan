@@ -1,5 +1,5 @@
 # spec: 3.3, 17.3
-# rows: R1427
+# rows: R1428
 # note: find and rfind return the StrIndex where the first or last occurrence starts, or None; an empty part is found at start() and end(); index stays the char index (RFC 0175 D7)
 # stdout:
 # 1 7 None None
