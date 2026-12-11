@@ -178,7 +178,7 @@ query($owner: String!, $number: Int!) {
   organization(login: $owner) { projectV2(number: $number) {
     id url
     fields(first: 50) { nodes {
-      ... on ProjectV2SingleSelectField { id name options { id name } }
+      ... on ProjectV2SingleSelectField { id name options { id name color description } }
       ... on ProjectV2Field { id name dataType }
     } }
   } }
@@ -342,16 +342,8 @@ def sync(gh: GitHub, owner: str, title: str, repo: str, issue: int | None) -> in
 def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
     number = project_number(gh, owner, title)
     if number is None:
-        org_id = gh.graphql(
-            "query($owner: String!) { organization(login: $owner) { id } }", owner=owner
-        )["organization"]["id"]
-        number = gh.graphql(
-            """mutation($owner: ID!, $title: String!) {
-                 createProjectV2(input: {ownerId: $owner, title: $title}) {
-                   projectV2 { number } } }""",
-            owner=org_id,
-            title=title,
-        )["createProjectV2"]["projectV2"]["number"]
+        # The boards already exist; never create a second one under a mistyped title.
+        raise SystemExit(f"no project {title!r} in {owner}; pass the existing board's exact title")
     project = gh.graphql(PROJECT_Q, owner=owner, number=number)["organization"]["projectV2"]
     name, repo_name = repo.split("/")
     repo_id = gh.graphql(
@@ -370,16 +362,25 @@ def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
     for field, options in FIELDS.items():
         opts = [{"name": o, "color": "GRAY", "description": ""} for o in options]
         if field in existing:
-            if {o["name"] for o in existing[field]["options"]} == set(options):
+            have = existing[field]["options"]
+            names = {o["name"] for o in have}
+            if set(options) <= names:
                 continue
-            # Replaces the options (the built-in Status has Todo/In Progress/Done); values on
-            # items that used a dropped option are cleared, so run setup before the first sync.
+            # Keeps the board's own options and appends ours. GitHub rebuilds the option list,
+            # which can clear item values; the first sync writes them all again.
+            kept = [
+                {"name": o["name"], "color": o["color"], "description": o["description"]}
+                for o in have
+            ]
+            extra = sorted(names - set(options))
+            if extra:
+                print(f"{field}: kept options {extra}; sync never sets them")
             gh.graphql(
                 """mutation($f: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) {
                      updateProjectV2Field(input: {fieldId: $f, singleSelectOptions: $o}) {
                        projectV2Field { ... on ProjectV2SingleSelectField { id } } } }""",
                 f=existing[field]["id"],
-                o=opts,
+                o=kept + [o for o in opts if o["name"] not in names],
             )
         else:
             gh.graphql(
