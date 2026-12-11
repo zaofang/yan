@@ -2616,6 +2616,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
 #[cfg(test)]
 mod actor_selftest;
 #[cfg(test)]
+mod aug_assign_selftest;
+#[cfg(test)]
 mod auto_traits_selftest;
 #[cfg(test)]
 mod bound_calls_selftest;

@@ -761,20 +761,31 @@ impl Lower<'_, '_, '_> {
     }
 
     /// `e` as an expression that can be lowered twice: a name or a literal as written, anything
-    /// else bound to a temporary first.
+    /// else bound to a temporary first. A call that lowers to a literal is bound too, so it is
+    /// not run again.
     pub(super) fn reusable(&mut self, e: &j::Expr) -> R<j::Expr> {
         if matches!(&e.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_))
             || matches!(&e.kind, j::ExprKind::Unary("-", x) if matches!(x.kind, j::ExprKind::Lit(_)))
         {
             return Ok(e.clone());
         }
-        Ok(match self.atom(e, None)?.0 {
-            Atom::Name(n, span) => j::Expr {
-                kind: j::ExprKind::Name(n),
-                span,
-                paren: false,
-            },
-            Atom::Lit(..) => e.clone(),
+        let (a, t) = self.atom(e, None)?;
+        let a = match a {
+            Atom::Lit(..) if !super::borrows::has_call(e) => return Ok(e.clone()),
+            Atom::Lit(..) => {
+                let n = self.fresh("t");
+                self.bind(&n, false, &t, Rhs::Atom(a), e.span, e.span);
+                Atom::Name(n, e.span)
+            }
+            a => a,
+        };
+        let Atom::Name(n, span) = a else {
+            unreachable!("a temporary is a name")
+        };
+        Ok(j::Expr {
+            kind: j::ExprKind::Name(n),
+            span,
+            paren: false,
         })
     }
 
