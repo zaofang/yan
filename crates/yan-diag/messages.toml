@@ -444,6 +444,7 @@
 "E201.actor_spawn_takes" = "`actor.spawn` takes a state and an optional `capacity`"
 "E201.actor_start_takes" = "`actor.start` takes `ChildSpec(start, (args...), restart=permanent)` and an optional `capacity`; `restart` is `permanent`, `transient` or `temporary`"
 "E201.always_none_annotate" = "this is always `None`; annotate the binding with its type, as `x: int | None = None`"
+"E201.annotated_bound" = "`{n}` is already bound as `{t}`, and an assignment keeps its type; give the `{a}` a new name"
 "E201.between" = "`{op}` between `{tx}` and `{ty}`"
 "E201.bigint_of_float" = "`bigint` does not take a `float`; `trunc_as[bigint](x)` converts it toward zero"
 "E201.floored" = "`{op}` on `{t}`: `%`, `//` and `divmod` are integer operations; the floored result on floats is `math.{f}`"

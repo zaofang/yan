@@ -9466,6 +9466,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_annotated_rebind_changes_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R214"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_bigint_of_float.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -10978,6 +10997,21 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n-1\nStopped(reason=Crashed(error='negative'))\nUndelivered(reason=Stopped(reason=Crashed(error='negative')), args=(5,)) 5 Stopped(reason=Crashed(error='negative'))\nStopped(reason=Shutdown())\nUndelivered(reason=Stopped(reason=Shutdown()), args=(5,))\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/bindings/annotated_assignment_assigns.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R214"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9 7\n",
    "exit": 0
   },
   {
