@@ -18,6 +18,18 @@ const ASSIGN_OPS: [&str; 13] = [
     "=", "+=", "-=", "*=", "/=", "//=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>=",
 ];
 
+/// Whether a block body may be in clause form (15.3).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clauses {
+    No,
+    Allowed,
+    /// A function without parameters: clause form is E100, and a lambda line is the body's value
+    /// when the function returns a function.
+    NoParams {
+        returns_fn: bool,
+    },
+}
+
 pub struct Parser<'a> {
     toks: &'a [Token],
     pos: usize,
@@ -525,7 +537,20 @@ impl<'a> Parser<'a> {
         let sig = self.sig()?;
         self.expect_p("=")?;
         let outer = self.fn_kind.replace(kind);
-        let body = self.body(true);
+        let params = sig.params.iter().any(|p| matches!(p, Param::Value { .. }));
+        let body = self.body(if params {
+            Clauses::Allowed
+        } else {
+            Clauses::NoParams {
+                returns_fn: matches!(
+                    &sig.ret,
+                    Some(Type {
+                        kind: TypeKind::Fn { .. },
+                        ..
+                    })
+                ),
+            }
+        });
         self.fn_kind = outer;
         Ok(FnDef {
             unsafe_,
@@ -987,7 +1012,7 @@ impl<'a> Parser<'a> {
                 let unsafe_ = self.unsafe_method();
                 let sig = self.sig()?;
                 let default = if self.eat_p("=") {
-                    Some(self.body(false)?)
+                    Some(self.body(Clauses::No)?)
                 } else {
                     self.newline()?;
                     None
@@ -1216,11 +1241,11 @@ impl<'a> Parser<'a> {
 
     // ---- bodies and statements
 
-    fn body(&mut self, allow_clauses: bool) -> P<Body> {
-        self.node(Kind::Body, |p| p.body_(allow_clauses))
+    fn body(&mut self, clauses: Clauses) -> P<Body> {
+        self.node(Kind::Body, |p| p.body_(clauses))
     }
 
-    fn body_(&mut self, allow_clauses: bool) -> P<Body> {
+    fn body_(&mut self, clauses: Clauses) -> P<Body> {
         if !self.at_block() {
             let e = self.expr()?;
             self.end_stmt()?;
@@ -1228,7 +1253,7 @@ impl<'a> Parser<'a> {
         }
         self.open_block()?;
         let contracts = self.contracts(&["pre", "post", "ex", "decreases", "cost"])?;
-        let clause = allow_clauses
+        let clause = clauses != Clauses::No
             && self.line_has_arrow()
             && matches!(
                 self.peek(),
@@ -1247,10 +1272,38 @@ impl<'a> Parser<'a> {
                 arms.push(self.arm()?);
             }
             self.close_block()?;
+            if let Clauses::NoParams { returns_fn } = clauses {
+                self.clauses_without_params(&arms, returns_fn);
+            }
             return Ok(Body::Clauses { contracts, arms });
         }
         let stmts = self.stmts()?;
         Ok(Body::Block { contracts, stmts })
+    }
+
+    /// A function with no parameters has no clause form (15.3), so a body line with a top-level
+    /// `->` is E100; in a function that returns a function, a one-line lambda there is the body's
+    /// value, and the fix parenthesizes it.
+    fn clauses_without_params(&mut self, arms: &[Arm], returns_fn: bool) {
+        let span = arms[0].span;
+        let line = self.slice(span);
+        let mut d = Diagnostic::error(
+            "E100",
+            self.file,
+            span,
+            &line,
+            yan_diag::message("E100.clause_no_params", &[]),
+        );
+        if returns_fn && arms.len() == 1 && span.line == span.end_line {
+            d = d.with_fix(
+                yan_diag::Applicability::Auto,
+                yan_diag::message("E100.fix_parenthesize_lambda", &[]),
+                span,
+                &line,
+                &format!("({line})"),
+            );
+        }
+        self.diags.push(d);
     }
 
     fn contracts(&mut self, words: &[&str]) -> P<Vec<Contract>> {

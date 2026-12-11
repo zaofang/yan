@@ -21,6 +21,20 @@ pub enum Analysis {
 
 thread_local! {
     static HOST: std::cell::Cell<Option<Limits>> = const { std::cell::Cell::new(None) };
+    static SERVED: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Confines compile-time file reads (`#embed`) to the served root for `f`, including any nested
+/// elaboration it performs; `None` keeps the ordinary package-root rule.
+pub fn with_served_root<T>(root: Option<&Path>, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SERVED.set(self.0.take());
+        }
+    }
+    let _restore = Restore(SERVED.replace(root.map(Path::to_owned)));
+    f()
 }
 
 /// Installs a host ceiling for an analysis, including any nested elaboration it performs.
@@ -245,8 +259,10 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
+    let served = SERVED.with_borrow(Clone::clone);
     let root = dir
         .ancestors()
+        .take_while(|d| served.as_deref().is_none_or(|s| d.starts_with(s)))
         .find(|d| d.join("yan.toml").is_file())
         .unwrap_or(dir);
     let outside_root = |cx: &mut Cx| {
@@ -262,6 +278,22 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
     if path.starts_with("..") || !path.starts_with(normalize(root)) {
         return outside_root(cx);
     }
+    let failed = |e: &dyn std::fmt::Display| {
+        unsupported(yan_diag::message(
+            "E017.embedding",
+            &[("path", &path.display().to_string()), ("e", &e.to_string())],
+        ))
+    };
+    // Beneath a served root the file is read from that root without following a symlink.
+    if let Some(served) = &served {
+        if !path.starts_with(served) {
+            return outside_root(cx);
+        }
+        return match yan_rt::beneath::read_source(served, &path) {
+            Ok(text) => Ok(Some(y::ConstVal::Lit(y::Literal::Str(text)))),
+            Err(e) => failed(&e),
+        };
+    }
     // Resolve the normalized path, and only open the resolved target after checking it.
     let target = match (path.canonicalize(), root.canonicalize()) {
         (Ok(target), Ok(root)) if target.starts_with(&root) => Ok(target),
@@ -270,10 +302,7 @@ fn embed(name: &str, args: &[j::Arg], cx: &mut Cx) -> R<Option<y::ConstVal>> {
     };
     match target.and_then(std::fs::read_to_string) {
         Ok(text) => Ok(Some(y::ConstVal::Lit(y::Literal::Str(text)))),
-        Err(e) => unsupported(yan_diag::message(
-            "E017.embedding",
-            &[("path", &path.display().to_string()), ("e", &e.to_string())],
-        )),
+        Err(e) => failed(&e),
     }
 }
 

@@ -1,0 +1,27 @@
+# spec: 21.1
+# rows: R1431, R1432
+# note: a guard against a failing check, or a branch under examples false either way, is no special case
+# expect: W806 at 25:8
+
+pub def ratio(a: int, b: int) -> int:
+    """a over b, or 0 when b is 0."""
+    ex ratio(10, 2) == 5
+    ex ratio(10, 0) == 0
+    if b == 0:
+        return 0
+    return a // b
+
+pub def triple(n: int) -> int:
+    """Three times n."""
+    ex triple(0) == 0
+    ex triple(4) == 13
+    if n == 0:
+        return 0
+    return 3 * n
+
+pub def double(x: int) -> int:
+    """Twice x."""
+    ex double(3) == 6
+    if x == 3:
+        return 6
+    return x

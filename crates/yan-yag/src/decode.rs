@@ -274,16 +274,19 @@ impl<'a> State<'a> {
 
     fn charge(&self, extra: usize, passes: usize) -> bool {
         let bytes = self.tail.len().saturating_add(extra);
+        self.charge_work(bytes.max(1).saturating_mul(passes)) && bytes <= MAX_UNSETTLED_BYTES
+    }
+
+    fn charge_work(&self, work: usize) -> bool {
         let Ok(left) = self.budget.get() else {
             return false;
         };
-        // Charge every probe, including unsuccessful speculative candidates.
-        let Some(left) = left.checked_sub(bytes.max(1).saturating_mul(passes)) else {
+        let Some(left) = left.checked_sub(work) else {
             self.budget.set(Err(DecodeLimit::Work));
             return false;
         };
         self.budget.set(Ok(left));
-        bytes <= MAX_UNSETTLED_BYTES
+        true
     }
 
     fn interpolation_state(&self) -> State<'a> {
@@ -739,6 +742,9 @@ impl<'a> State<'a> {
         let mut out = vec![false; vocab.entries.len()];
         for &i in &vocab.order {
             let e = &vocab.entries[i];
+            if !self.charge_work(e.len().saturating_add(pending.len()).max(1)) {
+                break;
+            }
             let t = match pending {
                 [] => text_of(e),
                 _ if e.is_empty() => None,
@@ -757,6 +763,9 @@ impl<'a> State<'a> {
                         .entry(c)
                         .or_insert_with(|| self.probe(c.encode_utf8(&mut [0; 4])).is_some())
                     && (t.len() == c.len_utf8() || self.probe(t).is_some());
+            if self.limit().is_some() {
+                break;
+            }
         }
         if self.limit().is_some() {
             out.fill(false);
@@ -1067,7 +1076,18 @@ impl<'a> Fenced<'a> {
         }
         let mut out = self.state.mask_after(vocab, &self.pending);
         for (ok, t) in out.iter_mut().zip(&vocab.entries) {
-            *ok = *ok || t.contains(&b'`') && self.viable(t);
+            if self.limit().is_some() {
+                break;
+            }
+            if !*ok {
+                if !self.state.charge_work(t.len().max(1)) {
+                    break;
+                }
+                *ok = t.contains(&b'`') && self.viable(t);
+            }
+        }
+        if self.limit().is_some() {
+            out.fill(false);
         }
         out
     }
@@ -1078,6 +1098,19 @@ mod tests {
     use super::*;
     use crate::grammar::grammar;
     use std::path::Path;
+
+    #[test]
+    fn inert_vocabulary_entries_consume_the_work_budget() {
+        let decoder = Decoder::new(false);
+        let mut fenced = Fenced::new(decoder.start());
+        let head = b"```yag\ndef f() -> str:\n    return \"";
+        assert_eq!(fenced.feed(head), head.len());
+        let vocab = Vocab::new(vec![vec![b'a'; 16]; 2]).unwrap();
+        assert_eq!(fenced.mask(&vocab), vec![true, true]);
+        fenced.state.budget.set(Ok(fenced.state.tail.len() + 16));
+        assert_eq!(fenced.mask(&vocab), vec![false, false]);
+        assert_eq!(fenced.limit(), Some(DecodeLimit::Work));
+    }
 
     fn corpus() -> Vec<(String, String)> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

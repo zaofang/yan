@@ -348,9 +348,71 @@ pub enum CapSet {
     Names(Vec<Name>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
+}
+
+impl Block {
+    pub fn into_stmts(mut self) -> Vec<Stmt> {
+        std::mem::take(&mut self.stmts)
+    }
+}
+
+impl Clone for Block {
+    fn clone(&self) -> Self {
+        let mut pending = Vec::new();
+        let mut block = self;
+        while let Some((
+            Stmt {
+                kind:
+                    StmtKind::If {
+                        cond,
+                        then,
+                        els: Some(next),
+                    },
+                span,
+            },
+            prefix,
+        )) = block.stmts.split_last()
+        {
+            pending.push((prefix.to_vec(), cond.clone(), then.clone(), *span));
+            block = next;
+        }
+        let mut result = Self {
+            stmts: block.stmts.clone(),
+        };
+        while let Some((mut stmts, cond, then, span)) = pending.pop() {
+            stmts.push(Stmt {
+                kind: StmtKind::If {
+                    cond,
+                    then,
+                    els: Some(result),
+                },
+                span,
+            });
+            result = Self { stmts };
+        }
+        result
+    }
+}
+
+impl Drop for Block {
+    fn drop(&mut self) {
+        // Lowering represents flat elif chains as tail if statements in successive else blocks.
+        // Dismantle that spine iteratively, including when dropping a canonicalized copy.
+        let mut stmts = std::mem::take(&mut self.stmts);
+        while let Some(Stmt {
+            kind: StmtKind::If {
+                els: Some(next), ..
+            },
+            ..
+        }) = stmts.last_mut()
+        {
+            let rest = std::mem::take(&mut next.stmts);
+            stmts = rest;
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

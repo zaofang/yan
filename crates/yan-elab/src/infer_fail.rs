@@ -12,6 +12,7 @@
 //! on a `Result` value; such a raise stays E310 (#2729).
 
 use super::*;
+use crate::rollback::Pass;
 
 /// The function whose `fail` is being inferred, and what its body raises where the failure
 /// passes up.
@@ -81,7 +82,7 @@ pub(crate) fn run(g: &mut Globals, m: &j::Module, cx: &mut Cx) {
 fn raised(g: &Globals, it: &j::Item, f: &j::FuncDef, module_ffi: bool, cx: &mut Cx) -> Option<Ty> {
     let mut sig = g.fns[&f.name].clone();
     sig.fail = None;
-    let saved = Saved::take(g, cx);
+    let saved = Pass::take(g, cx);
     cx.ffi = module_ffi || cx.links.copied_from_ffi(it) || f.unsafe_at.is_some();
     cx.inferring = Some(Inferring {
         item: f.name.clone(),
@@ -110,54 +111,5 @@ fn raised(g: &Globals, it: &j::Item, f: &j::FuncDef, module_ffi: bool, cx: &mut 
         0 => None,
         1 => members.pop(),
         _ => Some(Ty::Union(members)),
-    }
-}
-
-/// What a lowering adds to the module's state, to take back after an inference lowering.
-struct Saved {
-    diags: usize,
-    marks: usize,
-    lits: usize,
-    origins: usize,
-    nondet_ops: usize,
-    generated: usize,
-    instances: HashSet<String>,
-    sub_n: u32,
-    reflected: HashMap<(Span, Option<derived::Site>), Vec<reflect::Field>>,
-    sequences: HashMap<(Span, Option<derived::Site>), Vec<i128>>,
-    field_sites: HashSet<Span>,
-}
-
-impl Saved {
-    fn take(g: &Globals, cx: &Cx) -> Self {
-        Saved {
-            diags: cx.diags.len(),
-            marks: cx.marks.len(),
-            lits: cx.lits.len(),
-            origins: cx.origins.len(),
-            nondet_ops: cx.nondet_ops,
-            generated: g.generated.borrow().len(),
-            instances: g.instances.borrow().keys().cloned().collect(),
-            sub_n: g.sub_n.get(),
-            reflected: cx.reflected.clone(),
-            sequences: cx.sequences.clone(),
-            field_sites: cx.field_sites.clone(),
-        }
-    }
-
-    fn restore(self, g: &Globals, cx: &mut Cx) {
-        cx.diags.truncate(self.diags);
-        cx.marks.truncate(self.marks);
-        cx.lits.truncate(self.lits);
-        cx.origins.truncate(self.origins);
-        cx.nondet_ops = self.nondet_ops;
-        g.generated.borrow_mut().truncate(self.generated);
-        g.instances
-            .borrow_mut()
-            .retain(|k, _| self.instances.contains(k));
-        g.sub_n.set(self.sub_n);
-        cx.reflected = self.reflected;
-        cx.sequences = self.sequences;
-        cx.field_sites = self.field_sites;
     }
 }

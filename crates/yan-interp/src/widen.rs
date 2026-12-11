@@ -160,7 +160,7 @@ pub(crate) fn apply(v: Value, p: &Widen) -> Value {
             Value::Tuple(xs.into_iter().zip(ps).map(|(x, p)| apply(x, p)).collect())
         }
         (Widen::Fields(m), Value::Data { name, fields }) => {
-            let fields = match m.get(&name) {
+            let fields = match m.get(name.as_str()) {
                 Some(ps) => fields
                     .into_iter()
                     .zip(ps)

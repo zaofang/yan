@@ -5,17 +5,50 @@
 use crate::ast::*;
 use crate::subst;
 
-/// Calls `out` with each name `p` binds and its type, when the matched value has type `t`.
-pub fn bind(m: &Module, p: &Pat, t: &Type, out: &mut dyn FnMut(&Name, &Type)) {
+/// Where a pattern stands, which decides what a bare name in it means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Site {
+    /// The whole pattern of a `let`: a name there always binds, so `let A: S = s` declares a
+    /// local `A` even where a variant without fields is named `A`, as the checker binds it.
+    Let,
+    /// A `match` arm's pattern, or a part of any pattern: a name of a variant without fields
+    /// there tests for that variant and binds nothing.
+    Test,
+}
+
+impl Site {
+    /// Whether a bare name at this site binds, where `unit` says whether it names a variant
+    /// without fields. The one rule every pass that renames or types binders follows.
+    pub fn binds(self, unit: impl FnOnce() -> bool) -> bool {
+        self == Site::Let || !unit()
+    }
+}
+
+/// Calls `out` with each name `p` binds and its type, when the matched value has type `t` and
+/// `p` stands at `site`. A refinement binds as its base type does, and its binder keeps it.
+pub fn bind<'p>(
+    m: &Module,
+    p: &'p Pat,
+    t: &Type,
+    site: Site,
+    out: &mut dyn FnMut(&'p Name, &Type),
+) {
+    let part = Site::Test;
     match (p, t) {
-        (Pat::Bind(n), _) => out(n, t),
-        (Pat::Tuple(ps), Type::Tuple(ts)) => {
-            ps.iter().zip(ts).for_each(|(p, t)| bind(m, p, t, out))
+        (Pat::Bind(n), _) => {
+            if site.binds(|| matches!(t, Type::Named(sum) if is_unit(m, sum, n))) {
+                out(n, t)
+            }
         }
-        (Pat::Or(ps), _) => ps.iter().for_each(|p| bind(m, p, t, out)),
+        (_, Type::Refined { ty, .. }) => bind(m, p, ty, site, out),
+        (Pat::Tuple(ps), Type::Tuple(ts)) => ps
+            .iter()
+            .zip(ts)
+            .for_each(|(p, t)| bind(m, p, t, part, out)),
+        (Pat::Or(ps), _) => ps.iter().for_each(|p| bind(m, p, t, part, out)),
         (Pat::Slice { elems, rest }, Type::Named(n)) => {
             if let Some(TArg::Type(e)) = n.args.first() {
-                elems.iter().for_each(|p| bind(m, p, e, out));
+                elems.iter().for_each(|p| bind(m, p, e, part, out));
             }
             if let Some(Some(r)) = rest {
                 out(r, t);
@@ -31,7 +64,7 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, out: &mut dyn FnMut(&Name, &Type)) {
             let ctor = path.last().expect("paths are non-empty");
             for (f, sub) in fs {
                 if let Some(ft) = field(m, n, ctor, f) {
-                    bind(m, sub, &ft, out);
+                    bind(m, sub, &ft, part, out);
                 }
             }
         }
@@ -39,18 +72,96 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, out: &mut dyn FnMut(&Name, &Type)) {
     }
 }
 
+/// Whether `name` is a variant without fields of the sum type `n`.
+fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
+    match item(m, n) {
+        Some(ItemKind::Sum(s)) => (s.variants.iter())
+            .any(|v| v.name == name && v.fields.as_deref().is_none_or(<[Field]>::is_empty)),
+        _ => false,
+    }
+}
+
+/// The record or sum `n` names: the one declared at its whole path, else one whose last segment
+/// is its last, as a name the module refers to unqualified.
+fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
+    let head = n.path.last()?;
+    let path = |k: &'m ItemKind| match k {
+        ItemKind::Record(r) => Some(&r.path),
+        ItemKind::Sum(s) => Some(&s.path),
+        _ => None,
+    };
+    let items = || (crate::prelude::items().iter().chain(&m.items)).map(|it| &it.kind);
+    (items().find(|k| path(k) == Some(&n.path)))
+        .or_else(|| items().find(|k| path(k).and_then(|p| p.last()) == Some(head)))
+}
+
 /// The type of field `f` of constructor `ctor` in a value of type `n`.
 fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
-    let head = n.path.last()?;
-    let mut items = crate::prelude::items().iter().chain(&m.items);
-    let (tparams, fields) = items.find_map(|it| match &it.kind {
-        ItemKind::Record(r) if r.path.last() == Some(head) => Some((&r.tparams, &r.fields)),
-        ItemKind::Sum(s) if s.path.last() == Some(head) => {
+    let (tparams, fields) = match item(m, n)? {
+        ItemKind::Record(r) => (&r.tparams, &r.fields),
+        ItemKind::Sum(s) => {
             let v = s.variants.iter().find(|v| v.name == ctor)?;
-            Some((&s.tparams, v.fields.as_ref()?))
+            (&s.tparams, v.fields.as_ref()?)
         }
-        _ => None,
-    })?;
+        _ => return None,
+    };
     let field = fields.iter().find(|x| x.name == f)?;
     Some(subst::apply(&field.ty, tparams, &n.args))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_variant_without_fields_binds_nothing() {
+        let (m, d) = crate::parse(
+            "t.yir",
+            "module t\nsum S { A, B { x: i64 } }\nfn f() -> Unit {\n    ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let s = Type::Named(Named {
+            path: vec!["S".into()],
+            args: Vec::new(),
+        });
+        let names = |p: &Pat| {
+            let mut out = Vec::new();
+            bind(&m, p, &s, Site::Test, &mut |n, _| out.push(n.clone()));
+            out
+        };
+        assert!(names(&Pat::Bind("A".into())).is_empty());
+        assert_eq!(names(&Pat::Bind("a".into())), ["a"]);
+        // `B` has a field, so a name `B` is a binder.
+        assert_eq!(names(&Pat::Bind("B".into())), ["B"]);
+    }
+
+    #[test]
+    fn a_let_binds_its_name_even_where_a_variant_has_it() {
+        let (m, d) = crate::parse("t.yir", "module t\nsum S { A, B }\n");
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let s = Type::Named(Named {
+            path: vec!["S".into()],
+            args: Vec::new(),
+        });
+        let names = |p: &Pat, site| {
+            let mut out = Vec::new();
+            bind(&m, p, &s, site, &mut |n, t| {
+                out.push((n.clone(), t.clone()))
+            });
+            out
+        };
+        assert_eq!(
+            names(&Pat::Bind("A".into()), Site::Let),
+            [("A".into(), s.clone())]
+        );
+        assert!(names(&Pat::Bind("A".into()), Site::Test).is_empty());
+        // Only the whole pattern of a `let` is a binder whatever its name: a part tests.
+        let pair = Type::Tuple(vec![s.clone(), s.clone()]);
+        let mut out = Vec::new();
+        let p = Pat::Tuple(vec![Pat::Bind("A".into()), Pat::Bind("x".into())]);
+        bind(&m, &p, &pair, Site::Let, &mut |n, _| out.push(n.clone()));
+        assert_eq!(out, ["x"]);
+    }
 }

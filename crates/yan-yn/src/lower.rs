@@ -1181,7 +1181,14 @@ impl Lower<'_> {
                 }
                 PatKind::Slice(ps) => {
                     let t = self.fresh_name("s");
+                    let start = self.work;
                     let (check, binds) = self.slice(&t, ps, p.span)?;
+                    // A reuse also materializes this alternative's generated guard and bindings.
+                    self.work = self.work.saturating_add(usize::from(guard.is_some()));
+                    let work = self.work - start;
+                    if shared.is_some() {
+                        self.charge_match(span, work)?;
+                    }
                     guard = Some(and_all([Some(check), guard], p.span));
                     prefix = binds;
                     bind_pat(t)
@@ -1260,6 +1267,11 @@ impl Lower<'_> {
     /// `[a, b, ..rest, z]` against the list named `t`: the length test, and each name with
     /// the value it binds. Elements are names or `_`.
     fn slice(&mut self, t: &str, ps: &[SPat], at: Span) -> R<(h::Expr, Vec<(Name, h::Expr)>)> {
+        let generated = std::cell::Cell::new(0usize);
+        let mk = |kind, span| {
+            generated.set(generated.get().saturating_add(1));
+            mk(kind, span)
+        };
         let name = |n: &str| mk(h::ExprKind::Name(n.to_owned()), at);
         let int = |k: usize| mk(h::ExprKind::Lit(h::Lit::Int(k.to_string())), at);
         let len = || {
@@ -1289,14 +1301,16 @@ impl Lower<'_> {
         let mut assign = |target: &str, value: h::Expr| binds.push((target.to_owned(), value));
         for (k, p) in ps.iter().enumerate() {
             let after = rest.is_some_and(|r| k > r);
-            let index = if after {
-                // Counted from the end: `len(t) - (ps.len() - k)`.
-                mk(
-                    h::ExprKind::Binary("-", Box::new(len()), Box::new(int(ps.len() - k))),
-                    at,
-                )
-            } else {
-                int(k)
+            let index = || {
+                if after {
+                    // Counted from the end: `len(t) - (ps.len() - k)`.
+                    mk(
+                        h::ExprKind::Binary("-", Box::new(len()), Box::new(int(ps.len() - k))),
+                        at,
+                    )
+                } else {
+                    int(k)
+                }
             };
             match p {
                 SPat::Pat(Pattern {
@@ -1304,7 +1318,7 @@ impl Lower<'_> {
                     ..
                 }) => assign(
                     n,
-                    mk(h::ExprKind::Index(Box::new(name(t)), Box::new(index)), at),
+                    mk(h::ExprKind::Index(Box::new(name(t)), Box::new(index())), at),
                 ),
                 SPat::Pat(Pattern {
                     kind: PatKind::Wild,
@@ -1354,6 +1368,12 @@ impl Lower<'_> {
                 }
             }
         }
+        // The synthetic match and tuple around the binding values bypass stmt()/expr() as well.
+        let wrapper = usize::from(!binds.is_empty()) + usize::from(binds.len() > 1);
+        self.work = self
+            .work
+            .saturating_add(generated.get())
+            .saturating_add(wrapper);
         Ok((check, binds))
     }
 
@@ -2834,6 +2854,32 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
 #[cfg(test)]
 mod resource_tests {
     use super::*;
+
+    #[test]
+    fn reused_match_bodies_account_for_generated_slice_bindings() {
+        for (count, expected) in [(2, false), (400, true)] {
+            let alts = (0..8)
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            let binds = (0..count)
+                .map(|i| format!("v{i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let src = format!(
+                "f(x: int, xs: List[int]) -> int =\n  match x\n    {alts} ->\n      match xs\n        [{binds}] -> 1\n"
+            );
+            let (m, parse) = crate::parse("m.yn", &src);
+            assert!(parse.is_empty(), "{parse:?}");
+            let (_, diagnostics) = lower("m.yn", &src, &m).unwrap();
+            assert_eq!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.code == "E017" && d.message.contains("match expansion")),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn match_expansion_reports_a_diagnostic() {

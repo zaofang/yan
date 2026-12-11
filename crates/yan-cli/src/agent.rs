@@ -304,7 +304,11 @@ pub fn run(o: &Options) -> Result<(Value, bool), String> {
         Some(d) => {
             let existed = d.exists();
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-            (d.clone(), !existed || crate::trust::is_trusted(d)?)
+            // The selected directory is resolved once, as trust resolves it; paths below it
+            // are still opened without following symlinks.
+            let d = std::fs::canonicalize(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            let trusted = !existed || crate::trust::is_trusted(&d)?;
+            (d, trusted)
         }
         None => (fresh_dir(&id)?, true),
     };
@@ -611,6 +615,15 @@ mod tests {
 
     /// Runs the stub `replies` in a fresh directory.
     fn go(name: &str, replies: Vec<Value>) -> (Value, bool) {
+        go_in(name, replies, |dir| dir.join("work"))
+    }
+
+    /// Runs the stub `replies` with the work directory `work` picks under a fresh directory.
+    fn go_in(
+        name: &str,
+        replies: Vec<Value>,
+        work: impl FnOnce(&Path) -> PathBuf,
+    ) -> (Value, bool) {
         let dir =
             std::env::temp_dir().join(format!("yan-agent-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -624,7 +637,7 @@ mod tests {
             model: format!("stub:{}", stub.display()),
             primer: None,
             shots: None,
-            dir: Some(dir.join("work")),
+            dir: Some(work(&dir)),
             module: "task".into(),
             spec_repairs: 2,
             body_repairs: 3,
@@ -689,6 +702,23 @@ mod tests {
             json!(["task.clamp_all#ex1"])
         );
         assert!(rec["final"].as_str().unwrap().contains("out.append"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_work_directory_given_as_a_symlink_takes_the_spec() {
+        let stop = json!("STOP: the ex line is wrong");
+        let (rec, green) = go_in(
+            "linked",
+            vec![json!(SPEC), stop.clone(), json!(SPEC), stop],
+            |dir| {
+                std::fs::create_dir_all(dir.join("real")).unwrap();
+                std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
+                dir.join("link")
+            },
+        );
+        assert!(!green);
+        assert_eq!(rec["status"], "stopped");
     }
 
     #[test]

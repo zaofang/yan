@@ -1,6 +1,7 @@
 //! `std.meta` (10.4, RFC 0051 D1, D2): `Type` handles and `info`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use yan_core::ast::*;
@@ -87,40 +88,68 @@ pub(crate) struct Types {
     impls: Vec<(Path, Vec<TParam>, Type)>,
 }
 
-// The display form is just a bucket key. Structural equality keeps arguments and
-// refinements distinct even when they have the same display form.
+// A fingerprint selects a bucket. Structural equality still decides cache hits.
 type CachedCheck = (Type, Named, Option<Option<bool>>);
 struct TraitChecks<'a, 'o> {
     it: &'a mut crate::Interp<'o>,
-    cache: HashMap<(String, String), Vec<CachedCheck>>,
+    cache: HashMap<u64, Vec<CachedCheck>>,
+}
+
+// The derived AST hash visits node discriminants, collection lengths and string bytes.
+// Allow a full inline AST node plus a bucket/growth margin for every hash write.
+struct CacheKey {
+    hash: DefaultHasher,
+    bytes: usize,
+}
+
+impl Hasher for CacheKey {
+    fn finish(&self) -> u64 {
+        self.hash.finish()
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.hash.write(bytes);
+        self.bytes = self
+            .bytes
+            .saturating_add(bytes.len().saturating_add(4 * std::mem::size_of::<Expr>()));
+    }
 }
 
 impl Types {
     /// A bound on trait `have` satisfies trait `want`: the same trait, or one `have` requires
     /// through its supertraits (RFC 0112).
     fn implies(&self, have: &[Name], want: &[Name], it: &mut crate::Interp) -> R<bool> {
-        let mut seen = vec![have.to_vec()];
+        // Borrow paths from the declarations and charge each edge, including duplicates.
+        let eq = ["Eq".to_owned()];
+        let mut left = it.remaining_heap();
+        crate::value_storage::take(&mut left, 1, 4 * std::mem::size_of::<&[Name]>())?;
+        let mut seen = HashSet::from([have]);
+        let mut queue = vec![have];
         let mut k = 0;
-        while k < seen.len() {
+        while k < queue.len() {
             it.budget_step()?;
-            // Every std `Ord` type is `TotalOrd` (7.7, RFC 0169 D3).
-            let std_ord = seen[k] == ["Ord"] && !self.decls.contains_key("Ord");
-            if seen[k] == want || (std_ord && want == ["TotalOrd"]) {
+            let path = queue[k];
+            k += 1;
+            let std_ord = path == ["Ord"] && !self.decls.contains_key("Ord");
+            if path == want || (std_ord && want == ["TotalOrd"]) {
                 return Ok(true);
             }
-            // The std `Ord` has no declaration; its supertrait is `Eq` (R1217).
-            let std_ord = [vec!["Eq".to_owned()]];
-            let supers: Vec<Path> = match self.decls.get(&seen[k].join(".")) {
-                Some((_, ItemKind::Trait(t))) => t.supers.iter().map(|s| s.path.clone()).collect(),
-                None if seen[k] == ["Ord"] => std_ord.to_vec(),
-                _ => Vec::new(),
+            let supers = match self.decls.get(&path.join(".")) {
+                Some((_, ItemKind::Trait(t))) => t.supers.as_slice(),
+                _ => &[],
             };
-            for s in supers {
-                if !seen.contains(&s) {
-                    seen.push(s);
+            for s in supers
+                .iter()
+                .map(|s| s.path.as_slice())
+                .chain(std_ord.then_some(eq.as_slice()))
+            {
+                it.budget_step()?;
+                if !seen.contains(s) {
+                    crate::value_storage::take(&mut left, 1, 4 * std::mem::size_of::<&[Name]>())?;
+                    seen.insert(s);
+                    queue.push(s);
                 }
             }
-            k += 1;
         }
         Ok(false)
     }
@@ -144,10 +173,12 @@ impl Types {
         {
             return Err(crate::Stop::Limit("depth"));
         }
-        let key = (
-            yan_core::type_text(ty),
-            yan_core::type_text(&Type::Named(tr.clone())),
-        );
+        let mut size = CacheKey {
+            hash: DefaultHasher::new(),
+            bytes: 0,
+        };
+        (ty, tr).hash(&mut size);
+        let key = size.finish();
         if let Some((_, _, ready)) = cx
             .cache
             .get(&key)
@@ -157,11 +188,14 @@ impl Types {
                 crate::Stop::Unsupported("cyclic trait implementation check".into())
             });
         }
-        let entries = cx.cache.entry(key.clone()).or_default();
+        // Account for cloned AST nodes and the bucket before any cache allocation.
+        crate::allocation(1, size.bytes, cx.it.remaining_heap())?;
+        let entries = cx.cache.entry(key).or_default();
         let slot = entries.len();
         entries.push((ty.clone(), tr.clone(), None));
         let result = self.conforms_uncached(ty, &tr.path, cx, depth)?;
         cx.cache.get_mut(&key).expect("inserted above")[slot].2 = Some(result);
+        cx.it.check_heap()?;
         Ok(result)
     }
 
@@ -1258,4 +1292,70 @@ fn trait_cache_remembers_complete_instantiations_and_meters_hits() {
         types.conforms(&ty("i64"), &trait_, &mut cx, 0),
         Err(crate::Stop::Limit("steps"))
     ));
+}
+
+#[cfg(test)]
+#[test]
+fn supertrait_edges_are_charged_before_expansion() {
+    let m = crate::selftest::checked_module("trait Ordish {}\ntrait Parent {}\n");
+    let mut types = Types::of(&m, None);
+    let (_, ItemKind::Trait(t)) = types.decls.get_mut("Parent").unwrap() else {
+        panic!("expected trait");
+    };
+    t.supers = (0..32)
+        .map(|_| Named {
+            path: vec!["Ordish".into()],
+            args: vec![],
+        })
+        .collect();
+    let mut out = std::io::sink();
+    let mut it = crate::Interp::new(&mut out);
+    it.limits = Some((
+        crate::Limits {
+            steps: 2,
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    assert!(matches!(
+        types.implies(&["Parent".into()], &["Ordish".into()], &mut it),
+        Err(crate::Stop::Limit("steps"))
+    ));
+}
+
+#[cfg(test)]
+#[test]
+fn trait_cache_refuses_a_large_key_even_with_no_impls() {
+    let m = crate::selftest::checked_module("record R[T: Type] { pub x: T }\ntrait Flag {}\n");
+    let types = Types::of(&m, None);
+    let tr = Named {
+        path: vec!["Flag".into()],
+        args: vec![],
+    };
+    let ty = Type::Named(Named {
+        path: vec!["R".into()],
+        args: vec![TArg::Type(Type::Tuple(vec![Type::Named(tr.clone()); 1024]))],
+    });
+    let mut out = std::io::sink();
+    let mut it = crate::Interp::new(&mut out);
+    it.limits = Some((
+        crate::Limits {
+            heap: 1024,
+            ..crate::Limits::default()
+        },
+        0,
+        0,
+        yan_rt::heap::live(),
+    ));
+    let mut cx = TraitChecks {
+        it: &mut it,
+        cache: HashMap::new(),
+    };
+    assert!(matches!(
+        types.conforms(&ty, &tr, &mut cx, 0),
+        Err(crate::Stop::Limit("heap"))
+    ));
+    assert!(cx.cache.is_empty());
 }

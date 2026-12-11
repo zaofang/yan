@@ -900,6 +900,19 @@ mod tests {
     }
 
     #[test]
+    fn empty_record_and_tuple_keys_are_duplicates_not_panics() {
+        let sc = r#"{"root":{"dict":[{"named":"E"},"int"]},"defs":{"E":{"rec":[]}}}"#;
+        assert!(
+            matches!(&parse("[[{},1]]", sc)[1], Slot::Map { entries, .. }
+            if entries.len() == 1 && entries[0].0.is_empty())
+        );
+        let dup = parse("[[{},1],[{},2]]", sc);
+        assert_eq!(dup[0], Slot::Word(1), "a duplicate key is a parse error");
+        let sc = r#"{"root":{"dict":[{"tuple":[]},"int"]}}"#;
+        assert_eq!(parse("[[[],1],[[],2]]", sc)[0], Slot::Word(1));
+    }
+
+    #[test]
     fn parse_lays_out_a_result() {
         let r = parse(r#"{"a":7}"#, SCHEMA);
         // Ok tag, a, b's tag and payload, then 14 zero Err slots

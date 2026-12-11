@@ -1,0 +1,30 @@
+-- spec: 4.2, 4.7
+-- rows: R1417
+-- note: a sum the module declares as `Ref` is an ordinary sum, so a `Ref[T]` field of its own variant recurs and is laid out boxed like any recursive sum, on every backend (RFC 0173 D3, #3244)
+-- stdout:
+-- 3
+
+module conf.declared_ref_sum_recursive
+
+sum Ref[T: Type] { End, Next { value: T, tail: Ref[T] } }
+
+fn total(let r: Ref[i64]) -> i64 {
+    match r {
+        End => { ret 0 }
+        Next { value: v, tail: t } => {
+            let rest: i64 = total(let t)
+            let s: i64 = add_checked_i64(let v, let rest)
+            ret s
+        }
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let e: Ref[i64] = End
+    let b: Ref[i64] = Next { value: 2, tail: e }
+    let a: Ref[i64] = Next { value: 1, tail: b }
+    let n: i64 = total(let a)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

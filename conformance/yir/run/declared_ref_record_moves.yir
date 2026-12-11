@@ -1,0 +1,29 @@
+-- spec: 4.2, 4.7
+-- rows: R1417
+-- note: a record the module declares as `Ref` is an ordinary record: binding it to a new name moves it, and each one built in the loop is dropped with its owned field, on every backend (RFC 0173 D3, #3244)
+-- stdout:
+-- a
+-- a
+-- a
+
+module conf.declared_ref_record_moves
+
+record Ref[T: Type] { value: T }
+
+fn main(cap io: Io) -> Unit {
+    var i: i64 = 0
+    loop 'l {
+        let more: bool = lt_i64(let i, let 3)
+        if more {
+            let a: Str = std.text.concat(let "a", let "")
+            let r: Ref[Str] = Ref { value: a }
+            let s: Ref[Str] = move r
+            let v: Str = copy s.value
+            std.io.print(cap io, let v)
+            i = add_checked_i64(let i, let 1)
+        } else {
+            break 'l
+        }
+    }
+    ret ()
+}

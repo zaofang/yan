@@ -1,0 +1,10 @@
+format = 1
+
+[[package]]
+name = "@r/lib"
+version = "1.0.0"
+source = "index"
+digest = "sha256:5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae"
+publisher = "p"
+ffi = ["ffi/native.yn"]
+kinds = ["dep"]
