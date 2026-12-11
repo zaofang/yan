@@ -969,6 +969,7 @@ const RT: &[RtFn] = &[
     RtFn::StrAfter,
     RtFn::StrBefore,
     RtFn::StrBytes,
+    RtFn::StrCharAtIndex,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -2424,6 +2425,12 @@ fn rt_fn(
             "yan_rt_str_bytes",
             strindex::yan_rt_str_bytes as *const u8,
             &[I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrCharAtIndex => (
+            "yan_rt_str_char_at_index",
+            strindex::yan_rt_str_char_at_index as *const u8,
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::ListSlice => (

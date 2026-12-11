@@ -1,0 +1,13 @@
+# spec: 3.3
+# rows: R1425
+# note: a slice by StrIndex whose end is before its start panics bounds and names both, never clamping to empty (RFC 0175 D3)
+# stdout:
+# é€
+# exit: 101
+
+pub def main() uses io:
+    s = "aé€x"
+    b = s.after(s.start())
+    c = s.after(s.after(b))
+    io.print(s[b:c])
+    io.print(s[c:b])

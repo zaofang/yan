@@ -712,6 +712,7 @@ impl Lower<'_, '_, '_> {
 /// The views of one evaluation, and the body of the lambda it is, if it is one.
 pub(super) type Unit = (Option<Span>, Vec<Loan>);
 
+#[derive(Clone)]
 pub(super) struct Loan {
     from: Vec<String>,
     write: bool,
@@ -724,11 +725,13 @@ pub(super) struct Loan {
     /// The part of one unpacked tuple value it lies in, when that part is all it can reach
     /// (`Lower::part_lent`).
     part: Option<String>,
+    /// A comprehension element's loan as an earlier iteration made it.
+    again: bool,
 }
 
 /// A slice `b[lo:hi]` of the place `b` (a name and fields), with each bound written as a name
 /// or a literal, `None` where it is left out.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Cut {
     base: String,
     lo: Option<String>,
@@ -925,6 +928,14 @@ impl Lower<'_, '_, '_> {
                 if seen {
                     continue;
                 }
+                if b.again {
+                    self.err(
+                        "E402",
+                        b.at,
+                        yan_diag::message("E402.comp_elements_overlap", &[("n", &n)]),
+                    );
+                    continue;
+                }
                 self.err(
                     "E402",
                     b.at,
@@ -958,6 +969,7 @@ impl Lower<'_, '_, '_> {
                     arms: arms.to_vec(),
                     cut: cut(e),
                     part: part.clone(),
+                    again: false,
                 });
             }
         };
@@ -1001,6 +1013,15 @@ impl Lower<'_, '_, '_> {
                         vec![k; args.len()]
                     }
                     E::Name(n) => self.arg_uses(n, args),
+                    E::Attr(b, m, _) if let Some(sig) = self.method_sig(b, m) => {
+                        self.loans(b, Use::Read, arms, out, units);
+                        let params = sig.params.iter().skip(1);
+                        self.uses(
+                            params.map(|p| (p.name.as_str(), &p.ty)).collect(),
+                            false,
+                            args,
+                        )
+                    }
                     _ => {
                         self.loans(f, Use::Read, arms, out, units);
                         vec![Use::Read; args.len()]
@@ -1024,6 +1045,7 @@ impl Lower<'_, '_, '_> {
                                 arms: arms.clone(),
                                 cut: cut(x),
                                 part: self.part_lent(x),
+                                again: false,
                             });
                             self.subscripts(x, arms, out, units);
                         }
@@ -1055,9 +1077,22 @@ impl Lower<'_, '_, '_> {
                 if let Some(c) = cond {
                     self.loans(c, Use::Read, arms, out, units);
                 }
-                self.loans(elem, Use::Keep, arms, out, units);
-                if let Some(v) = value {
-                    self.loans(v, Use::Keep, arms, out, units);
+                // Each element the result keeps a view in was made on another iteration, so
+                // its loans stand twice: an element that lends its source for writing clashes
+                // with the elements before it (#3164).
+                for x in std::iter::once(&**elem).chain(value.as_deref()) {
+                    let at = out.len();
+                    self.loans(x, Use::Keep, arms, out, units);
+                    let kept = self.sources(x).unwrap_or_default();
+                    let again: Vec<Loan> = out[at..]
+                        .iter()
+                        .filter(|l| l.from.iter().any(|s| kept.contains(s)))
+                        .map(|l| Loan {
+                            again: true,
+                            ..l.clone()
+                        })
+                        .collect();
+                    out.extend(again);
                 }
             }
             E::Cond { then, cond, els } => {
@@ -1144,6 +1179,27 @@ impl Lower<'_, '_, '_> {
             (None, Some(s)) => s.params.iter().map(|p| (p.name.as_str(), &p.ty)).collect(),
             (None, None) => return vec![Use::Read; args.len()],
         };
+        self.uses(params, ctor.is_some(), args)
+    }
+
+    /// The signature of the user method `m` that `b.m(..)` calls, its receiver first: one of
+    /// the receiver's type, or else a function of this module, as the call lowering finds them
+    /// (17.2).
+    fn method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        let t = self.ty_of_local(b);
+        if let Some(s) = t.as_ref().and_then(|t| self.trait_method(t, m)) {
+            return Some(s);
+        }
+        let std_method = t
+            .as_ref()
+            .and_then(Ty::module)
+            .is_some_and(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
+        (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
+    }
+
+    /// How a call uses each of `args`, given the callee's parameters (or a constructor's
+    /// fields, when `ctor`) in order.
+    fn uses(&self, params: Vec<(&str, &Ty)>, ctor: bool, args: &[j::Arg]) -> Vec<Use> {
         let mut next = 0;
         args.iter()
             .map(|a| {
@@ -1157,7 +1213,7 @@ impl Lower<'_, '_, '_> {
                 match ty {
                     Some(Ty::MutView(_)) => Use::Write,
                     Some(Ty::View(_) | Ty::StrView) => Use::View,
-                    Some(t) if ctor.is_some() || self.g.views.holds_ty(t) => Use::Keep,
+                    Some(t) if ctor || self.g.views.holds_ty(t) => Use::Keep,
                     _ => Use::Read,
                 }
             })

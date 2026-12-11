@@ -32,6 +32,11 @@ pub fn before(s: &str, n: i64) -> Option<i64> {
     Some((i - s[..i].chars().next_back()?.len_utf8()) as i64)
 }
 
+/// The char that starts at byte `n` of `s`: `None` at the end, inside a char or out of range.
+pub fn char_at(s: &str, n: i64) -> Option<char> {
+    at_byte(s, n).and_then(|n| s[n as usize..].chars().next())
+}
+
 /// The byte slice `a..b` of `s` is exact: `Ok(b - a)`, or `Err` of the end that is not a
 /// boundary of `s` or is out of order, and which end it is.
 pub fn bytes(s: &str, a: i64, b: i64) -> Result<i64, (i64, Op)> {
@@ -44,6 +49,7 @@ pub fn bytes(s: &str, a: i64, b: i64) -> Result<i64, (i64, Op)> {
 /// (an end carries its start).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Op {
+    At,
     After,
     Before,
     Start,
@@ -58,10 +64,10 @@ pub fn refusal(s: &str, i: i64, op: Op) -> String {
     let end = match op {
         Op::Start => "slice start",
         Op::End(_) => "slice end",
-        Op::After | Op::Before => "byte index",
+        Op::At | Op::After | Op::Before => "byte index",
     };
     match usize::try_from(i).ok().filter(|&n| n <= len) {
-        None if matches!(op, Op::After | Op::Before) => {
+        None if matches!(op, Op::At | Op::After | Op::Before) => {
             crate::panic_text::index(i.into(), len as i128)
         }
         None => format!("{end} {i} is out of range for length {len}"),
@@ -71,6 +77,7 @@ pub fn refusal(s: &str, i: i64, op: Op) -> String {
             format!("{end} {i} is inside the char at bytes {a}..{b}")
         }
         _ => match op {
+            Op::At => format!("no char at byte index {i}, the end of a str of {len} bytes"),
             Op::After => format!("no char after byte index {i}, the end of a str of {len} bytes"),
             Op::Before => format!("no char before byte index {i}, the start of the str"),
             Op::End(a) => format!("slice end {i} is before its start {a}"),
@@ -131,6 +138,17 @@ pub unsafe extern "C-unwind" fn yan_rt_str_before(s: *const String, n: i64) -> i
     before(s, n).unwrap_or_else(|| bounds(s, n, Op::Before))
 }
 
+/// [`char_at`] as a scalar value; panics `bounds` for `None`.
+///
+/// # Safety
+/// `s` is a `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn yan_rt_str_char_at_index(s: *const String, n: i64) -> i64 {
+    // SAFETY: the caller's contract.
+    let s = unsafe { &*s };
+    char_at(s, n).map_or_else(|| bounds(s, n, Op::At), |c| i64::from(u32::from(c)))
+}
+
 /// [`bytes`]: the slice's length; panics `bounds` at the offending end.
 ///
 /// # Safety
@@ -177,6 +195,10 @@ mod tests {
             (before(s, 7), before(s, 3), before(s, 0), before(s, 4)),
             (Some(6), Some(1), None, None)
         );
+        assert_eq!(
+            (char_at(s, 3), char_at(s, 4), char_at(s, 7)),
+            (Some('€'), None, None)
+        );
         assert_eq!((bytes(s, 1, 6), bytes(s, 7, 7)), (Ok(5), Ok(0)));
         assert_eq!(
             (
@@ -204,6 +226,10 @@ mod tests {
         assert_eq!(
             refusal(s, 4, Op::End(1)),
             "slice end 4 is inside the char at bytes 3..6"
+        );
+        assert_eq!(
+            refusal(s, 7, Op::At),
+            "no char at byte index 7, the end of a str of 7 bytes"
         );
         assert_eq!(
             refusal(s, 7, Op::After),

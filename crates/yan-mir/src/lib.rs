@@ -753,6 +753,8 @@ pub enum RtFn {
     StrBefore,
     /// `(Str, i64 a, i64 b) -> i64`: `b - a` when `a..b` is an exact byte slice; panics `bounds`.
     StrBytes,
+    /// `(Str, i64 n) -> char`: the char that starts at byte `n`; panics `bounds`.
+    StrCharAtIndex,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -1042,6 +1044,7 @@ impl RtFn {
                 | StrAfter
                 | StrBefore
                 | StrBytes
+                | StrCharAtIndex
                 | StrViewCopy
                 | ByteLen
                 | IntOf
