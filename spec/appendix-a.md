@@ -748,7 +748,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1425 | `s[i:j]` of a `str` (Yan `s[i..j]`) with `StrIndex` ends is exact: an omitted end is `start()` or `end()`; a `StrView` of `s` where one is expected, a new `str` elsewhere; panics `bounds` unless `i <= j <= byte_len()` on char boundaries, naming the refused end; a step or an end of another type is E201; legal under `--strict` and in Yan (RFC 0175 D3, #3168) | 3.3 |
 | R1426 | `s[i]` of a `str` with a `StrIndex` is the `char` starting at `i`; panics `bounds` at `end()` or inside a char; legal under `--strict` and in Yan (RFC 0175 D4, #3168) | 3.3 |
 | R1427 | `char_indices() -> iter[tuple[StrIndex, char]]` on `str` pairs each char, in order, with the `StrIndex` where it starts (RFC 0175 D2, #3168) | 17.3 |
-| R1428 | `record_type`, `sum_type` and `newtype` check each declared name with the 13.1 rule for its kind: a record, sum, newtype or variant name that is not a type name is E112, a field name that is not a value name is E110, at the reifier application; `yan export --python` refuses, as a tool failure, a name that is not a Python 3.12 identifier after keyword escaping, and never escapes one (RFC 0176 D4, #3283) | 17.3, 17.8 |
+| R1435 | `record_type`, `sum_type` and `newtype` check each declared name with the 13.1 rule for its kind: a record, sum, newtype or variant name that is not a type name is E112, a field name that is not a value name is E110, at the reifier application; `yan export --python` refuses, as a tool failure, a name that is not a Python 3.12 identifier after keyword escaping, and never escapes one (RFC 0176 D4, #3283) | 17.3, 17.8 |
 
 <!-- /rows -->
 

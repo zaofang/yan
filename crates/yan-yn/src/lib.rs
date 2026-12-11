@@ -139,7 +139,7 @@ mod selftest {
         let mut failures = Vec::new();
         for path in &paths {
             let src = std::fs::read_to_string(path).unwrap();
-            // A stage-0 case's E110 and E112 are a reifier's name check (R1428), not the lexer's.
+            // A stage-0 case's E110 and E112 are a reifier's name check (R1435), not the lexer's.
             let stage0 = path.components().any(|c| c.as_os_str() == "stage0");
             let want: Vec<_> = expected(&src)
                 .into_iter()
