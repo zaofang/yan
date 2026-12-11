@@ -2635,6 +2635,8 @@ mod loan_join_selftest;
 #[cfg(test)]
 mod pass_through_selftest;
 #[cfg(test)]
+mod sink_escape_selftest;
+#[cfg(test)]
 mod view_copy_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.

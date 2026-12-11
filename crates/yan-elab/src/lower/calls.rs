@@ -650,27 +650,8 @@ impl Lower<'_, '_, '_> {
     /// parameter the `from` clause names, else E406; a returned value that holds a view must
     /// borrow from parameters only, not a local (E414, 4.5).
     pub(super) fn view_escape(&mut self, e: &j::Expr) {
-        if let j::ExprKind::Lambda(ps, body) = &e.kind {
-            let mut hit = None;
-            walk(body, &mut |x| {
-                if let j::ExprKind::Name(n) = &x.kind
-                    && hit.is_none()
-                    && ((self.views.contains(n)
-                        || self.borrows.contains_key(n)
-                        || self
-                            .ty_of_local(x)
-                            .is_some_and(|t| self.g.views.holds_ty(&t)))
-                        && !self.lent_from(n)
-                        || self.mutable.contains(n) && self.locals.contains_key(n)
-                        || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
-                    && !ps.contains(n)
-                {
-                    hit = Some((n.clone(), x.span));
-                }
-            });
-            if let Some((n, sp)) = hit {
-                self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
-            }
+        if let j::ExprKind::Lambda(..) = &e.kind {
+            self.lambda_escape(e, true);
             return;
         }
         if holds_fn(&self.sig.ret) {
@@ -696,6 +677,36 @@ impl Lower<'_, '_, '_> {
                     yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
                 ),
             }
+        }
+    }
+
+    /// E406 at the first name the escaping lambda `e` captures that it may not: a view, a
+    /// guard or a `var` binding (4.6). A returned lambda may capture a view whose sources are
+    /// all parameters the `from` clause names (`from_ok`, R1416); one passed to a `sink`
+    /// parameter may not (#3333).
+    pub(super) fn lambda_escape(&mut self, e: &j::Expr, from_ok: bool) {
+        let j::ExprKind::Lambda(ps, body) = &e.kind else {
+            return;
+        };
+        let mut hit = None;
+        walk(body, &mut |x| {
+            if let j::ExprKind::Name(n) = &x.kind
+                && hit.is_none()
+                && ((self.views.contains(n)
+                    || self.borrows.contains_key(n)
+                    || self
+                        .ty_of_local(x)
+                        .is_some_and(|t| self.g.views.holds_ty(&t)))
+                    && !(from_ok && self.lent_from(n))
+                    || self.mutable.contains(n) && self.locals.contains_key(n)
+                    || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
+                && !ps.contains(n)
+            {
+                hit = Some((n.clone(), x.span));
+            }
+        });
+        if let Some((n, sp)) = hit {
+            self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
         }
     }
 
@@ -804,7 +815,7 @@ impl Lower<'_, '_, '_> {
 }
 
 /// Whether a value of type `t` is or holds a closure.
-fn holds_fn(t: &Ty) -> bool {
+pub(super) fn holds_fn(t: &Ty) -> bool {
     match t {
         Ty::Fn(..) => true,
         Ty::Option(x) | Ty::List(x) | Ty::Set(x) => holds_fn(x),
