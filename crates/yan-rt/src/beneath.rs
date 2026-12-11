@@ -368,16 +368,16 @@ mod unix {
         let mode = if existing.is_some() { 0o600 } else { 0o666 };
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW;
         let mut file = File::from(open_at_mode(&parent, &temp, flags, mode)?);
-        if let Some(m) = &existing {
-            use std::os::unix::fs::PermissionsExt;
-            if let Err(e) = file.set_permissions(std::fs::Permissions::from_mode(m.mode() & 0o7777))
-            {
-                // SAFETY: unlink only the staging entry in the held directory.
-                unsafe { libc::unlinkat(parent.as_raw_fd(), temp.as_ptr(), 0) };
-                return Err(e);
-            }
-        }
+        // The bits are set after the write, because a write by an unprivileged process clears
+        // set-user-ID and set-group-ID.
         let result = write(&mut file)
+            .and_then(|()| match &existing {
+                Some(m) => {
+                    use std::os::unix::fs::PermissionsExt;
+                    file.set_permissions(std::fs::Permissions::from_mode(m.mode() & 0o7777))
+                }
+                None => Ok(()),
+            })
             .and_then(|()| file.sync_all())
             .and_then(|()| {
                 // SAFETY: both names are NUL-terminated and parent stays open. The rename
@@ -819,6 +819,9 @@ mod tests {
         std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o640)).unwrap();
         super::replace_artifact(&base, rel, |f| f.write_all(b"newer")).unwrap();
         assert_eq!(mode("private"), 0o640);
+        std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o4750)).unwrap();
+        super::replace_artifact(&base, rel, |f| f.write_all(b"newer")).unwrap();
+        assert_eq!(mode("private"), 0o4750);
 
         // Root may write any file, so the refusal shows only where an open for writing fails.
         std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o444)).unwrap();
