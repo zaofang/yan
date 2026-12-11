@@ -96,10 +96,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// Entry `i` of `l`, removed; the value is the caller's to drop.
     pub(super) fn take_at(&mut self, l: &Operand, i: &Operand, e: &Shape) -> Vec<Operand> {
-        let at = At::Mem(
-            self.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i.clone()]),
-            0,
-        );
+        let at = At::Mem(self.list_at(l.clone(), i.clone(), e), 0);
         let v = self.read(&at, e);
         self.emit(Inst::Rt {
             dst: None,
@@ -281,8 +278,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.copy_to(&out.as_ref().expect("out").locals.clone(), cur);
                         self.glue(v, vx);
                     } else {
-                        let slot =
-                            self.rt(RtFn::ListAt, Ty::Ptr, vec![parts[1].clone(), at.clone()]);
+                        let slot = self.list_at(parts[1].clone(), at.clone(), v);
                         let old = self.read(&At::Mem(slot.clone(), 0), v);
                         self.glue(v, &old);
                         self.write(&At::Mem(slot, 0), vx.clone());
@@ -548,17 +544,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             let r = me.concat2(Operand::Local(out), comma);
             me.emit(Inst::Copy { dst: out, src: r });
             me.goto(skip);
-            let at = At::Mem(
-                me.rt(RtFn::ListAt, Ty::Ptr, vec![keys.clone(), i.clone()]),
-                0,
-            );
+            let at = At::Mem(me.list_at(keys.clone(), i.clone(), &k), 0);
             let kv = me.read(&at, &k);
             let ks = me.show(&kv, &k, true)?;
             let r = me.concat2(Operand::Local(out), ks);
             me.emit(Inst::Copy { dst: out, src: r });
             if let (Some(vals), Some(e)) = (&vals, &e) {
                 let colon = me.lit(": ");
-                let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![vals.clone(), i]), 0);
+                let at = At::Mem(me.list_at(vals.clone(), i, e), 0);
                 let ev = me.read(&at, e);
                 let es = me.show(&ev, e, true)?;
                 let r = me.concat(vec![Operand::Local(out), colon, es]);

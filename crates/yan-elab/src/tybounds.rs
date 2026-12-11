@@ -188,6 +188,8 @@ impl Globals {
             Ty::Str | Ty::Coll("Path", _) if b == "AsPath" => true,
             Ty::Coll("Duration" | "Instant", _) => matches!(b, "Eq" | "Ord" | "Hash"),
             Ty::Coll("MonoInstant", _) => matches!(b, "Eq" | "Ord"),
+            // RFC 0175 D1: no `Num`, so no arithmetic.
+            Ty::Coll("StrIndex", _) => matches!(b, "Eq" | "Ord" | "Hash"),
             Ty::Coll("PlainDate" | "PlainTime" | "PlainDateTime", _) => {
                 matches!(b, "Eq" | "Ord" | "Hash")
             }

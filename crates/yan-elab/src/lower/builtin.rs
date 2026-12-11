@@ -30,6 +30,11 @@ impl Lower<'_, '_, '_> {
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
+                    // The length of a tuple of one type is its arity (R1437).
+                    ("len", Ty::Tuple(ts)) if tuple_seq::one_type(&t).is_some() => {
+                        let n = Literal::Int(ts.len().to_string());
+                        return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int));
+                    }
                     ("len", Ty::View(e)) => ("std.slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::MutView(e)) => ("std.mut_slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
@@ -226,7 +231,7 @@ impl Lower<'_, '_, '_> {
             }
             // The free form of `io.print` and `io.eprint` (R655), which prints as written (R420).
             "print" | "eprint" => {
-                let (r, t, _) = self.cap_call("io", n, args, at)?;
+                let (r, t, _) = self.cap_call("io", n, at, args, at)?;
                 self.mark_call(at, yan_surface::Mark::Function);
                 Ok((r, t))
             }

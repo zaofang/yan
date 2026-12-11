@@ -3,13 +3,14 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::deps::Failure;
 use crate::{graph, lock, registry};
 
 /// The source file of the module that `TOOL` names in `PKG`'s `bins`.
-pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
+pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, Failure> {
     let top = graph::workspace_root(dir)
         .ok_or_else(|| format!("no package.yag at or above {}", dir.display()))?;
-    let root = lock::manifest_at(top).ok_or("invalid root package.yag")?;
+    let root = lock::manifest_at(top).ok_or_else(|| "invalid root package.yag".to_owned())?;
     let declared: Vec<_> = root
         .tools
         .iter()
@@ -27,7 +28,9 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
         )
     })?;
     if wanted.next().is_some() {
-        return Err(format!("ambiguous `tools` requirements for `{pkg}`"));
+        return Err(Failure::Msg(format!(
+            "ambiguous `tools` requirements for `{pkg}`"
+        )));
     }
     let (_, minimum) = req
         .split_once(' ')
@@ -41,7 +44,7 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
         })?,
         None => {
             let (record, version) = locked_tool(&records, pkg, versions)?;
-            graph::locked_source(top, record)
+            graph::locked_source(top, record)?
                 .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked, None))
                 .filter(|p| {
                     p.name.as_deref() == Some(pkg) && p.manifest.version.as_deref() == Some(version)
@@ -71,7 +74,11 @@ pub fn resolve(dir: &Path, pkg: &str, tool: &str) -> Result<PathBuf, String> {
         .iter()
         .find(|m| m.path.join(".") == *module)
         .map(|m| m.file.clone())
-        .ok_or_else(|| format!("`bins` of `{pkg}` names module `{module}`, which does not exist"))
+        .ok_or_else(|| {
+            Failure::Msg(format!(
+                "`bins` of `{pkg}` names module `{module}`, which does not exist"
+            ))
+        })
 }
 
 /// The workspace member that provides tool `pkg` at `minimum`, by the rule `yan lock` resolves
@@ -160,6 +167,57 @@ fn list(names: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_lookup_reports_invalid_store_configuration() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join(".yan")).unwrap();
+        std::fs::write(
+            root.join("package.yag"),
+            r#"package: Package = Package(tools=["@a/tool 1.0.0"])"#,
+        )
+        .unwrap();
+        let archive = crate::store::tests::zip_of(&[
+            ("package.yag", br#"package: Package = Package(name="@a/tool", version="1.0.0", bins={"run": "entry"})"#),
+            ("src/entry.yag", b"def main() -> int:
+    return 0
+"),
+        ]);
+        let digest = crate::store::sha256(&archive);
+        let archives = root.join("cache/archives");
+        std::fs::create_dir_all(&archives).unwrap();
+        std::fs::write(archives.join(format!("{digest}.zip")), archive).unwrap();
+        std::fs::write(
+            root.join("yan.lock"),
+            format!(
+                "format = 1
+[[package]]
+name = '@a/tool'
+version = '1.0.0'
+kinds = ['tool']
+digest = 'sha256:{digest}'
+"
+            ),
+        )
+        .unwrap();
+        let config = root.join(".yan/config.yag");
+        std::fs::write(&config, r#"config: Config = Config(store="cache")"#).unwrap();
+        assert!(
+            resolve(root, "@a/tool", "run")
+                .unwrap()
+                .starts_with(root.join("cache"))
+        );
+        std::fs::write(
+            config,
+            r#"config: Config = Config(store="cache", min_release_age=-1)"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(resolve(root, "@a/tool", "run"), Err(Failure::Diag(d))
+            if d.code == "E018" && d.message.contains("min_release_age"))
+        );
+    }
 
     #[test]
     fn tools_require_one_matching_record_in_the_tool_subgraph() {

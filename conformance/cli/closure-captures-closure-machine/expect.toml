@@ -1,0 +1,5 @@
+spec = "4.6, 5.1"
+rows = ["R1419"]
+note = "on the machine backend a closure that captures another closure, captured again two levels deep, copies each closure's environment with its own list and string, and prints what the interpreter prints (RFC 0173 D4, #3245)"
+commands = [["run", "--backend", "machine", "m.yag"]]
+milestone = "M1"

@@ -8,26 +8,41 @@ type Pending<'a> = Vec<(&'a dyn Children, usize)>;
 
 pub(crate) trait Children {
     fn children<'a>(&'a self, pending: &mut Pending<'a>, depth: usize);
+
+    fn hash_children<'a>(&'a self, pending: &mut Pending<'a>, depth: usize) {
+        self.children(pending, depth);
+    }
 }
 
 pub(crate) fn within_limit(root: &dyn Children) -> bool {
-    walk(
-        root,
-        0,
-        |depth| if depth < MAX_DEPTH { Ok(()) } else { Err(()) },
-    )
+    walk_with(root, 0, true, |depth| {
+        if depth < MAX_DEPTH { Ok(()) } else { Err(()) }
+    })
     .is_ok()
 }
 
 pub(crate) fn walk<E>(
     root: &dyn Children,
     depth: usize,
+    visit: impl FnMut(usize) -> Result<(), E>,
+) -> Result<(), E> {
+    walk_with(root, depth, false, visit)
+}
+
+fn walk_with<E>(
+    root: &dyn Children,
+    depth: usize,
+    hash: bool,
     mut visit: impl FnMut(usize) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut pending = vec![(root, depth)];
     while let Some((node, depth)) = pending.pop() {
         visit(depth)?;
-        node.children(&mut pending, depth + 1);
+        if hash {
+            node.hash_children(&mut pending, depth + 1);
+        } else {
+            node.children(&mut pending, depth + 1);
+        }
     }
     Ok(())
 }
@@ -294,6 +309,33 @@ impl Children for FnType {
 impl Children for Block {
     fn children<'a>(&'a self, pending: &mut Pending<'a>, depth: usize) {
         self.stmts.children(pending, depth);
+    }
+
+    fn hash_children<'a>(&'a self, pending: &mut Pending<'a>, depth: usize) {
+        let mut block = self;
+        let mut links = 0;
+        while let Some((
+            Stmt {
+                kind:
+                    StmtKind::If {
+                        then,
+                        els: Some(next),
+                        ..
+                    },
+                ..
+            },
+            prefix,
+        )) = block.stmts.split_last()
+        {
+            // A tail if's else spine takes no recursive frames in the canonicalizer. Still
+            // charge for its increasing indentation, and check each prefix and then branch.
+            let level = depth + links / 2;
+            pending.extend(prefix.iter().map(|stmt| (stmt as &dyn Children, level)));
+            pending.push((then, level + 2));
+            links += 1;
+            block = next;
+        }
+        block.stmts.children(pending, depth + links / 2);
     }
 }
 

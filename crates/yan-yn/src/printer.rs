@@ -682,9 +682,10 @@ fn expr_tail(e: &Expr) -> (String, Option<&Vec<Stmt>>) {
 fn sig_ret(s: &Sig) -> String {
     let mut out = String::new();
     if let Some(r) = &s.ret {
-        // `fail` and `uses` after a function type belong to it (R464), so a function's own
-        // clauses after a function-typed result need the result parenthesized.
-        let own = s.fail.is_some() || s.uses.is_some();
+        // `fail` and `uses` after a function type belong to it (R464), and `from` cannot follow
+        // one, so a function's own clauses after a function-typed result need the result
+        // parenthesized.
+        let own = s.fail.is_some() || s.uses.is_some() || !s.from.is_empty();
         out.push_str(&format!(" -> {}", fn_operand(r, own)));
         if !s.from.is_empty() {
             out.push_str(&format!(" from {}", s.from.join(", ")));
@@ -1330,6 +1331,23 @@ fn asm_reg(r: &AsmReg) -> String {
 mod tests {
     use super::*;
     use crate::lexer::{LexPart, Tok, lex};
+
+    #[test]
+    fn raw_fallback_interpolation_hint_requires_a_choice() {
+        let value = "\t${name}";
+        let text = str_lit(&StrLit {
+            kind: StrKind::Raw,
+            parts: vec![StrPart::Text(value.into())],
+        });
+        let (lexed, diags) = lex("t.yn", &text);
+        let Tok::Str(lit) = &lexed.tokens[0].tok else {
+            panic!("expected string");
+        };
+        assert_eq!(lit.parts, [LexPart::Text(value.into())]);
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "W854");
+        assert_eq!(diags[0].fixes[0]["applicability"], "choice");
+    }
 
     #[test]
     fn raw_string_prints_as_one_literal_with_the_same_value() {

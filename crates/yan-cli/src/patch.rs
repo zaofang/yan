@@ -12,6 +12,26 @@ pub type Refusal = Vec<Diagnostic>;
 /// A source checker: the diagnostics of `src` as the module at `path`.
 pub type Diagnose<'a> = &'a dyn Fn(&Path, &str) -> Result<Vec<Diagnostic>, String>;
 
+/// A patch gate: given the module's path and its text before and after the patch, the errors
+/// the patch introduces (P003).
+pub type Gate<'a> = &'a dyn Fn(&Path, &str, &str) -> Result<Vec<Diagnostic>, String>;
+
+/// A fixer: the module's text with its `auto` fixes applied, and how many were applied (R295).
+/// It takes only the fixes whose edits the guard allows: the guard gets the text and an edit's
+/// byte range.
+pub type Settle<'a> = &'a dyn Fn(&Path, &str, Guard) -> Result<(String, usize), String>;
+
+/// Whether an `auto` fix may edit bytes `from..to` of `src`.
+pub type Guard<'a> = &'a dyn Fn(&str, usize, usize) -> bool;
+
+/// The errors of `now` whose code and item no diagnostic of `was` has.
+pub fn introduced(was: &[Diagnostic], now: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    now.into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .filter(|d| !was.iter().any(|w| w.code == d.code && w.item == d.item))
+        .collect()
+}
+
 /// A patch that applies: the module, its text before and after, and each touched item's new
 /// hash (none when it was deleted).
 pub struct Applied {
@@ -19,6 +39,8 @@ pub struct Applied {
     pub before: String,
     pub after: String,
     pub hashes: Vec<(String, Option<String>)>,
+    /// The `auto` fixes applied to the patched text before it was checked (R295).
+    pub fixes: usize,
 }
 
 /// The patch in file `patch`, applied to its module (written unless refused).
@@ -42,7 +64,11 @@ pub fn apply_file(
         };
         Ops::Plain(target, text)
     };
-    let r = plan(dir, ops, check, diagnose)?;
+    let gate = |p: &Path, before: &str, after: &str| {
+        let was = diagnose(p, before)?;
+        Ok(introduced(&was, diagnose(p, after)?))
+    };
+    let r = plan(dir, ops, None, check.then_some(&gate as Gate))?;
     if let Ok(a) = &r {
         commit(dir, a)?;
     }
@@ -86,17 +112,33 @@ pub(crate) fn module_create_path(dir: &Path, module: &str) -> Result<PathBuf, St
 pub(crate) fn write_agent_module(root: &Path, path: &Path, text: &str) -> Result<(), String> {
     use std::io::Write;
 
+    fits(path, text)?;
     yan_rt::beneath::open_output(root, relative(root, path)?, false, false)
         .and_then(|mut file| file.write_all(text.as_bytes()))
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// `path` below `root`, compared by components; a leading `.` on either side is ignored, so
+/// `m.yag` lies under `.` as `./m.yag` does.
 fn relative<'a>(root: &Path, path: &'a Path) -> Result<&'a Path, String> {
-    path.strip_prefix(root)
+    let dot = |p: &'a Path| p.strip_prefix(".").unwrap_or(p);
+    dot(path)
+        .strip_prefix(root.strip_prefix(".").unwrap_or(root))
         .map_err(|_| format!("{} is outside {}", path.display(), root.display()))
 }
 
 pub(crate) const MODULE_BYTES: u64 = 4 << 20;
+
+/// A module written for an agent must stay within the limit it is read back under.
+fn fits(path: &Path, text: &str) -> Result<(), String> {
+    if text.len() as u64 > MODULE_BYTES {
+        return Err(format!(
+            "{}: file exceeds {MODULE_BYTES} bytes",
+            path.display()
+        ));
+    }
+    Ok(())
+}
 
 pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String, String> {
     let raw = yan_rt::beneath::read_regular(root, relative(root, path)?, limit)
@@ -104,18 +146,28 @@ pub(crate) fn read_module(root: &Path, path: &Path, limit: u64) -> Result<String
     String::from_utf8(raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Writes an applied patch and appends it to the oplog (18.3 rule 7).
+/// Writes an applied patch and appends it to the oplog (18.3 rule 7). The module is written
+/// through the confined root, as `plan` read it and as `yan undo` restores it, so a written patch
+/// is always one its own log entry can revert.
 pub fn commit(dir: &Path, a: &Applied) -> Result<(), String> {
-    std::fs::write(&a.target, &a.after).map_err(|e| format!("{}: {e}", a.target.display()))?;
-    oplog(dir, &a.target.display().to_string(), &a.before, &a.after)
+    use std::io::Write;
+    let _guard = oplog_guard(dir)?;
+    let mut log = yan_rt::beneath::open_artifact(dir, Path::new(OPLOG), true)
+        .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))?;
+    write_agent_module(dir, &a.target, &a.after)?;
+    let op = Op::edit(&a.target.display().to_string(), &a.before, &a.after);
+    log.write_all(format!("{}\n", op.json()).as_bytes())
+        .map_err(|e| format!("{}: {e}", dir.join(OPLOG).display()))
 }
 
-/// Checks `ops` against the module under `dir` without writing anything.
+/// Checks `ops` against the module under `dir` without writing anything; with `settle`, the
+/// patched text takes its `auto` fixes first (R295), and with a `gate`, a patch that still
+/// introduces errors is refused.
 pub fn plan(
     dir: &Path,
     ops: Ops,
-    check: bool,
-    diagnose: Diagnose,
+    settle: Option<Settle>,
+    gate: Option<Gate>,
 ) -> Result<Result<Applied, Refusal>, String> {
     let target = match &ops {
         Ops::Json(v) => module_name_path(
@@ -271,14 +323,27 @@ pub fn plan(
             );
         }
     }
-    let after = yan_yag::print(&Module { items, ..m });
-    if check {
-        let was = diagnose(&target, &before)?;
-        let introduced: Vec<Diagnostic> = diagnose(&target, &after)?
-            .into_iter()
-            .filter(|d| d.severity == Severity::Error)
-            .filter(|d| !was.iter().any(|w| w.code == d.code && w.item == d.item))
-            .collect();
+    let mut after = yan_yag::print(&Module { items, ..m });
+    fits(&target, &after)?;
+    let mut fixes = 0;
+    if let Some(settle) = settle {
+        // An `auto` fix that would touch a test or a contract clause is not taken, and the
+        // others still are (21.1, #3408).
+        let allow = |src: &str, from: usize, to: usize| unguarded(&file, &m.items, src, from, to);
+        let (fixed, n) = settle(&target, &after, &allow)?;
+        // The fixed text is what is written, so it is judged by the same rules as the patch: a
+        // fixed module that changes a protected item or outgrows the limit is judged as written.
+        let kept = parse(&file, &fixed).is_ok_and(|f| {
+            m.items
+                .iter()
+                .all(|old| protected(Some(old), find(&f.items, old.kind.name())).is_none())
+        }) && fits(&target, &fixed).is_ok();
+        if kept {
+            (after, fixes) = (fixed, n);
+        }
+    }
+    if let Some(gate) = gate {
+        let introduced = gate(&target, &before, &after)?;
         if !introduced.is_empty() {
             let mut out = vec![Diagnostic::error(
                 "P003",
@@ -304,6 +369,7 @@ pub fn plan(
         before,
         after,
         hashes,
+        fixes,
     }))
 }
 
@@ -334,32 +400,70 @@ fn plain_target(patch: &Path, dir: &Path) -> Result<PathBuf, String> {
 fn protected(old: Option<&Item>, new: Option<&Item>) -> Option<&'static str> {
     if let Some(o) = old
         && new.is_none_or(|n| item_text(n) != item_text(o))
+        && let Some(why) = frozen_item(o)
     {
-        if o.kind.name().starts_with("test_") {
-            return Some("it changes a test function");
-        }
-        if o.decorators
-            .iter()
-            .any(|d| d.path.last().is_some_and(|n| n == "test_support"))
-        {
-            return Some("it changes a `@test_support` item");
-        }
+        return Some(why);
     }
     let contracts = |it: Option<&Item>| it.map(contract_lines).unwrap_or_default();
     (old.is_some() && contracts(old) != contracts(new)).then_some("it changes a contract clause")
+}
+
+/// Why item `it` is frozen whole: a test function or a `@test_support` item.
+fn frozen_item(it: &Item) -> Option<&'static str> {
+    if it.kind.name().starts_with("test_") {
+        return Some("it changes a test function");
+    }
+    it.decorators
+        .iter()
+        .any(|d| d.path.last().is_some_and(|n| n == "test_support"))
+        .then_some("it changes a `@test_support` item")
+}
+
+/// Whether the trimmed line `l` is a contract clause.
+fn is_contract(l: &str) -> bool {
+    ["pre ", "post ", "ex ", "invariant ", "decreases ", "cost "]
+        .iter()
+        .any(|k| l.starts_with(k))
 }
 
 fn contract_lines(it: &Item) -> Vec<String> {
     item_text(it)
         .lines()
         .map(str::trim)
-        .filter(|l| {
-            ["pre ", "post ", "ex ", "invariant ", "decreases ", "cost "]
-                .iter()
-                .any(|k| l.starts_with(k))
-        })
+        .filter(|l| is_contract(l))
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether an `auto` fix may edit bytes `from..to` of `src`: not inside a test or
+/// `@test_support` item of `old`, the module before the patch, nor on a contract clause of one
+/// of its items. A text that does not parse takes no fix.
+fn unguarded(file: &str, old: &[Item], src: &str, from: usize, to: usize) -> bool {
+    let Ok(f) = parse(file, src) else {
+        return false;
+    };
+    let line_of = |b: usize| src.get(..b).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
+    let (lo, hi) = (line_of(from), line_of(to));
+    let lines: Vec<&str> = src.lines().collect();
+    // An item's span is its header; it runs to the line before the next item's.
+    let mut starts: Vec<u32> = f.items.iter().map(|it| it.span.line).collect();
+    starts.sort_unstable();
+    f.items.iter().all(|it| {
+        let Some(o) = find(old, it.kind.name()) else {
+            return true;
+        };
+        let last = starts
+            .iter()
+            .find(|&&l| l > it.span.line)
+            .map_or(u32::MAX, |l| l - 1);
+        let overlaps = it.span.line <= hi && lo <= last;
+        let on_contract = (lo..=hi).any(|l| {
+            lines
+                .get(l as usize - 1)
+                .is_some_and(|t| is_contract(t.trim()))
+        });
+        !overlaps || (frozen_item(o).is_none() && !on_contract)
+    })
 }
 
 /// The identifiers a contract clause of `it` mentions: an item added beside a frozen clause
@@ -430,13 +534,22 @@ fn whole() -> Span {
 
 const OPLOG: &str = ".yan/oplog.jsonl";
 
-/// 18.3 rule 7: every applied patch is appended to `.yan/oplog.jsonl`.
-fn oplog(dir: &Path, file: &str, before: &str, after: &str) -> Result<(), String> {
-    append(dir, &Op::edit(file, before, after))
+/// Holds the oplog of `dir` against other writers until dropped. A change and its log record are
+/// written under one hold, and `yan undo` reads and rewrites the log under one, so a record is
+/// never appended to a log that an undo is replacing. Never take it twice in one process: the
+/// second hold waits for the first.
+pub fn oplog_guard(dir: &Path) -> Result<std::fs::File, String> {
+    let path = Path::new(".yan/oplog.lock");
+    let file = yan_rt::beneath::open_artifact(dir, path, true)
+        .map_err(|e| format!("{}: {e}", dir.join(path).display()))?;
+    file.lock()
+        .map_err(|e| format!("{}: {e}", dir.join(path).display()))?;
+    Ok(file)
 }
 
 /// Logs the change of `file` from `before` to `after`, either `None` where the file is absent,
-/// as one operation that `yan undo` reverts (18.3 rule 7).
+/// as one operation that `yan undo` reverts (18.3 rule 7). The caller holds [`oplog_guard`] from
+/// the change through this record.
 pub fn log_change(
     dir: &Path,
     file: &Path,
@@ -539,7 +652,7 @@ pub fn log(dir: &Path) -> Result<Vec<Op>, String> {
 /// Existing records contain the displayed target path. Accept an absolute target under the
 /// selected project, a target prefixed by the original relative project path, or a bare path
 /// relative to the selected project. Never resolve an untrusted component through the filesystem.
-fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a Path, String> {
+fn undo_path(dir: &Path, absolute: &Path, recorded: &Path) -> Result<PathBuf, String> {
     use std::path::Component;
 
     let invalid = || {
@@ -549,15 +662,27 @@ fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a 
             dir.display()
         )
     };
-    if recorded.components().any(|c| c == Component::ParentDir) {
+    let relative = if recorded.starts_with(Component::ParentDir) {
+        // A project path spelled from the working directory, as `../project/m.yag` from inside
+        // `project`: only its leading `..` are resolved, against the canonical working directory.
+        let cwd = std::env::current_dir()
+            .and_then(|c| c.canonicalize())
+            .map_err(|e| format!("{}: {e}", recorded.display()))?;
+        let root = dir
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        beneath_parent(&cwd, &root, recorded).ok_or_else(invalid)?
+    } else if recorded.components().any(|c| c == Component::ParentDir) {
         return Err(invalid());
-    }
-    let relative = if recorded.is_absolute() {
-        recorded.strip_prefix(absolute).map_err(|_| invalid())?
+    } else if recorded.is_absolute() {
+        recorded
+            .strip_prefix(absolute)
+            .map_err(|_| invalid())?
+            .to_path_buf()
     } else {
         let recorded = recorded.strip_prefix(".").unwrap_or(recorded);
         let dir = dir.strip_prefix(".").unwrap_or(dir);
-        recorded.strip_prefix(dir).unwrap_or(recorded)
+        recorded.strip_prefix(dir).unwrap_or(recorded).to_path_buf()
     };
     if relative.as_os_str().is_empty()
         || relative == Path::new(OPLOG)
@@ -570,36 +695,94 @@ fn undo_path<'a>(dir: &Path, absolute: &Path, recorded: &'a Path) -> Result<&'a 
     Ok(relative)
 }
 
+/// `recorded`, a run of leading `..` then plain names, taken from the canonical directory `cwd`,
+/// as a path under the canonical project `root`; `None` when it names no such path. The names are
+/// compared, never resolved, so a symlink among them cannot lead out of `root`.
+fn beneath_parent(cwd: &Path, root: &Path, recorded: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+
+    let mut parts = recorded.components().peekable();
+    let mut base = cwd.to_path_buf();
+    while parts.next_if_eq(&Component::ParentDir).is_some() {
+        if !base.pop() {
+            return None;
+        }
+    }
+    let rest: PathBuf = parts.collect();
+    if rest
+        .components()
+        .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return None;
+    }
+    base.join(rest)
+        .strip_prefix(root)
+        .ok()
+        .map(Path::to_path_buf)
+}
+
+/// Gives each file of `state` its new text with `set`, in order. When one cannot be written, puts
+/// back the files already written, and the failing one too unless it is seen not to hold its new
+/// text: a write can fail after it changed the file, as when the directory sync fails after the
+/// rename. A refused undo so leaves the files and the log as they were and can be run again.
+fn apply_undo(
+    dir: &Path,
+    state: &[(PathBuf, Option<String>, Option<String>)],
+    set: impl Fn(&Path, &Option<String>) -> Result<(), String>,
+) -> Result<(), String> {
+    for (k, (path, _, to)) in state.iter().enumerate() {
+        let Err(e) = set(path, to) else { continue };
+        let unchanged = matches!(crate::artifact::read_text(dir, path), Ok(now) if now != *to);
+        let written = if unchanged { &state[..k] } else { &state[..=k] };
+        let failed: Vec<String> = written
+            .iter()
+            .filter_map(|(path, held, _)| set(path, held).err())
+            .collect();
+        return Err(match failed.is_empty() {
+            true => e,
+            false => format!("{e}; and could not put back: {}", failed.join("; ")),
+        });
+    }
+    Ok(())
+}
+
 /// Reverts the last `n` operations, newest first, and drops them from the log. Refuses, changing
 /// nothing, when a file no longer holds what the operation wrote.
 pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
+    let _guard = oplog_guard(dir)?;
     let mut ops = log(dir)?;
     if n == 0 || n > ops.len() {
         return Err(format!("cannot undo {n}: the log holds {}", ops.len()));
     }
     let undone = ops.split_off(ops.len() - n);
     let absolute = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let mut state: Vec<(PathBuf, Option<String>)> = Vec::new();
+    // Each file with the text it holds now and the text the undo gives it.
+    let mut state: Vec<(PathBuf, Option<String>, Option<String>)> = Vec::new();
     for op in undone.iter().rev() {
         let path = dir.join(undo_path(dir, &absolute, Path::new(&op.file))?);
-        let now = match state.iter().find(|(p, _)| *p == path) {
-            Some((_, t)) => t.clone(),
+        let now = match state.iter().find(|(p, ..)| *p == path) {
+            Some((_, _, t)) => t.clone(),
             None => crate::artifact::read_text(dir, &path)?,
         };
         if now.as_deref() != op.is() {
             return Err(format!("{}: changed since the operation", op.file));
         }
-        state.retain(|(p, _)| *p != path);
-        state.push((path, op.was().map(str::to_owned)));
+        let held = match state.iter().position(|(p, ..)| *p == path) {
+            Some(k) => state.remove(k).1,
+            None => now,
+        };
+        state.push((path, held, op.was().map(str::to_owned)));
     }
-    for (path, text) in &state {
-        match text {
-            Some(text) => crate::artifact::write(dir, path, text)?,
-            None => crate::artifact::remove(dir, path, true)?,
-        }
-    }
+    // The log is rewritten last, after the files, and is put back with them.
+    let log_path = dir.join(OPLOG);
+    let history = crate::artifact::read_text(dir, &log_path)?;
     let kept: String = ops.iter().map(|o| format!("{}\n", o.json())).collect();
-    crate::artifact::write(dir, &dir.join(OPLOG), &kept)?;
+    state.push((log_path, history, Some(kept)));
+    let set = |path: &Path, text: &Option<String>| match text {
+        Some(text) => crate::artifact::write(dir, path, text),
+        None => crate::artifact::remove(dir, path, true),
+    };
+    apply_undo(dir, &state, set)?;
     Ok(undone)
 }
 
@@ -625,17 +808,51 @@ mod tests {
 
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn refused_oplog_leaves_module_unchanged() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let target = dir.join("m.yag");
+        std::fs::write(&target, "before").unwrap();
+        std::fs::create_dir(dir.join(".yan")).unwrap();
+        std::os::unix::fs::symlink(dir.join("absent"), dir.join(OPLOG)).unwrap();
+        let edit = Applied {
+            target: target.clone(),
+            before: "before".into(),
+            after: "after".into(),
+            hashes: vec![],
+            fixes: 0,
+        };
+        assert!(commit(dir, &edit).is_err());
+        assert_eq!(std::fs::read_to_string(target).unwrap(), "before");
+        assert!(!dir.join("absent").exists());
+    }
+
     /// The P006 refusal message of applying `patch` to a module holding `before`, if any.
     fn refused(name: &str, before: &str, patch: &str) -> Option<String> {
         let dir = std::env::temp_dir().join(format!("yan-patch-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("m.yag"), before).unwrap();
-        let none = |_: &Path, _: &str| Ok(Vec::new());
         let ops = Ops::Plain(dir.join("m.yag"), patch.to_owned());
-        match plan(&dir, ops, false, &none).unwrap() {
+        match plan(&dir, ops, None, None).unwrap() {
             Ok(_) => None,
             Err(d) => Some(d[0].message.clone()),
         }
+    }
+
+    #[test]
+    fn a_patch_may_not_grow_a_module_past_the_read_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("m.yag"), "def f() -> int:\n    return 1\n").unwrap();
+        let big = "x".repeat(MODULE_BYTES as usize + 1);
+        let item = format!("def g() -> str:\n    return \"{big}\"\n");
+        let ops = Ops::Plain(tmp.path().join("m.yag"), item);
+        let err = plan(tmp.path(), ops, None, None).err().expect("refused");
+        assert!(err.contains("exceeds"), "{err}");
+        let path = tmp.path().join("n.yag");
+        assert!(write_agent_module(tmp.path(), &path, &big).is_err());
+        assert!(!path.exists());
     }
 
     const SPEC: &str =
@@ -674,6 +891,179 @@ mod tests {
         log_change(&root, &dest, Some("before"), None).unwrap();
         undo(&root, 1).unwrap();
         assert_eq!(fs::read_to_string(dest).unwrap(), "before");
+    }
+
+    /// An undo whose log cannot be rewritten puts the files back as they were, so it can be run
+    /// again once the log can be written.
+    #[cfg(unix)]
+    #[test]
+    fn undo_that_cannot_rewrite_the_log_leaves_the_files() {
+        use std::fs;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::write(root.join("a"), "a1").unwrap();
+        log_change(root, &root.join("a"), Some("a0"), Some("a1")).unwrap();
+        fs::write(root.join("b"), "b1").unwrap();
+        log_change(root, &root.join("b"), None, Some("b1")).unwrap();
+        let history = fs::read_to_string(root.join(OPLOG)).unwrap();
+        // A second link to the log makes its replacement refused.
+        fs::hard_link(root.join(OPLOG), root.join("second")).unwrap();
+        assert!(undo(root, 2).is_err());
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a1");
+        assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "b1");
+        assert_eq!(fs::read_to_string(root.join(OPLOG)).unwrap(), history);
+        fs::remove_file(root.join("second")).unwrap();
+        undo(root, 2).unwrap();
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a0");
+        assert!(!root.join("b").exists());
+        assert!(log(root).unwrap().is_empty());
+    }
+
+    /// A write that fails after it changed its file, as when the directory sync fails after the
+    /// rename, is put back with the files before it; so is the log when its own write does that.
+    #[cfg(unix)]
+    #[test]
+    fn undo_puts_back_a_write_that_failed_after_changing_its_file() {
+        use std::fs;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::write(root.join("a"), "a1").unwrap();
+        log_change(root, &root.join("a"), Some("a0"), Some("a1")).unwrap();
+        fs::write(root.join("b"), "b1").unwrap();
+        log_change(root, &root.join("b"), Some("b0"), Some("b1")).unwrap();
+        let history = fs::read_to_string(root.join(OPLOG)).unwrap();
+        let state = |root: &Path| {
+            vec![
+                (root.join("b"), Some("b1".into()), Some("b0".into())),
+                (root.join("a"), Some("a1".into()), Some("a0".into())),
+                (root.join(OPLOG), Some(history.clone()), Some(String::new())),
+            ]
+        };
+        for failing in ["a", OPLOG] {
+            let set = |path: &Path, text: &Option<String>| {
+                let text = text.as_deref().unwrap();
+                crate::artifact::write(root, path, text)?;
+                match path == root.join(failing) && !text.ends_with('1') && text != history {
+                    true => Err("sync failed".to_owned()),
+                    false => Ok(()),
+                }
+            };
+            assert_eq!(
+                apply_undo(root, &state(root), set),
+                Err("sync failed".into())
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("a")).unwrap(),
+                "a1",
+                "{failing}"
+            );
+            assert_eq!(
+                fs::read_to_string(root.join("b")).unwrap(),
+                "b1",
+                "{failing}"
+            );
+            assert_eq!(fs::read_to_string(root.join(OPLOG)).unwrap(), history);
+        }
+        undo(root, 2).unwrap();
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "a0");
+        assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "b0");
+        assert!(log(root).unwrap().is_empty());
+    }
+
+    /// An undo waits while a change and its record are being written, so the record lands in
+    /// the log the undo then reads.
+    #[cfg(unix)]
+    #[test]
+    fn undo_waits_for_a_held_oplog() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
+        std::fs::write(root.join("a"), "a1").unwrap();
+        let guard = oplog_guard(&root).unwrap();
+        let waiting = {
+            let root = root.clone();
+            std::thread::spawn(move || undo(&root, 1).map(|ops| ops.len()))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!waiting.is_finished());
+        log_change(&root, &root.join("a"), Some("a0"), Some("a1")).unwrap();
+        drop(guard);
+        assert_eq!(waiting.join().unwrap(), Ok(1));
+        assert_eq!(std::fs::read_to_string(root.join("a")).unwrap(), "a0");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn commit_writes_only_through_the_confined_root() {
+        use std::{fs, os::unix::fs::symlink};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("project");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/m.yag"), "before").unwrap();
+        symlink("sub", root.join("link")).unwrap();
+        let edit = |target: PathBuf| Applied {
+            target,
+            before: "before".into(),
+            after: "after".into(),
+            hashes: vec![],
+            fixes: 0,
+        };
+        assert!(commit(&root, &edit(root.join("link/m.yag"))).is_err());
+        assert_eq!(
+            fs::read_to_string(root.join("sub/m.yag")).unwrap(),
+            "before"
+        );
+        assert!(log(&root).unwrap().is_empty());
+
+        commit(&root, &edit(root.join("sub/m.yag"))).unwrap();
+        assert_eq!(fs::read_to_string(root.join("sub/m.yag")).unwrap(), "after");
+        undo(&root, 1).unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join("sub/m.yag")).unwrap(),
+            "before"
+        );
+        assert_eq!(
+            relative(Path::new("."), Path::new("m.yag")),
+            Ok(Path::new("m.yag"))
+        );
+    }
+
+    #[test]
+    fn a_leading_parent_run_resolves_by_name_under_the_project() {
+        let at = |recorded: &str| {
+            beneath_parent(
+                Path::new("/w/project"),
+                Path::new("/w/project"),
+                Path::new(recorded),
+            )
+        };
+        assert_eq!(at("../project/m.yag"), Some(PathBuf::from("m.yag")));
+        assert_eq!(at("../project/sub/m.yag"), Some(PathBuf::from("sub/m.yag")));
+        assert_eq!(at("../other/m.yag"), None);
+        assert_eq!(at("../project/../other/m.yag"), None);
+        assert_eq!(at("../../../../m.yag"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_restores_a_legacy_record_spelled_through_the_parent() {
+        use std::fs;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap().join("project");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("m.yag"), "after").unwrap();
+        // The project as spelled from the working directory: up to `/`, then down again.
+        let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let mut recorded = PathBuf::new();
+        for _ in cwd.components().skip(1) {
+            recorded.push("..");
+        }
+        recorded.push(root.strip_prefix("/").unwrap());
+        let op = Op::edit(recorded.join("m.yag").to_str().unwrap(), "before", "after");
+        crate::artifact::write(&root, &root.join(OPLOG), &format!("{}\n", op.json())).unwrap();
+        undo(&root, 1).unwrap();
+        assert_eq!(fs::read_to_string(root.join("m.yag")).unwrap(), "before");
     }
 
     #[test]

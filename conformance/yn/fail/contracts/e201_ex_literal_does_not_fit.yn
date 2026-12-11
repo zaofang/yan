@@ -1,0 +1,13 @@
+-- spec: 14.1, 14.2
+-- rows: R210
+-- note: `yan check` types an `ex` line of plain Yan as `yan test` does: an integer literal that does not fit `int` there is E201 (#3183)
+-- expect: E201 at 7:6
+
+fact(n: int) -> bigint =
+  ex fact(25) == bigint(15511210043330985984000000)
+  var acc = bigint(1)
+  var i = 2
+  while i <= n
+    acc *= bigint(i)
+    i += 1
+  return acc

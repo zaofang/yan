@@ -4,6 +4,9 @@
 //! state machine whose states are the endpoint types of R634.
 
 use std::collections::HashMap;
+use std::rc::Rc;
+
+use yan_core::budget::Work;
 
 use yan_diag::Span;
 use yan_hir as j;
@@ -20,14 +23,14 @@ enum G {
         to: usize,
         label: String,
         payload: Option<j::Type>,
-        next: Box<G>,
+        next: Rc<G>,
     },
     Choice {
         by: usize,
         at: At,
-        branches: Vec<(At, G)>,
+        branches: Vec<(At, Rc<G>)>,
     },
-    Rec(String, Box<G>),
+    Rec(String, Rc<G>),
     Var(String),
     End,
 }
@@ -35,8 +38,8 @@ enum G {
 /// A step of a sequence, before the sequence is folded into a [`G`].
 enum Step {
     Msg(usize, usize, String, Option<j::Type>),
-    Choice(usize, At, Vec<(At, G)>),
-    Rec(String, G),
+    Choice(usize, At, Vec<(At, Rc<G>)>),
+    Rec(String, Rc<G>),
     Var(String),
     End,
 }
@@ -80,9 +83,23 @@ struct Parser<'a> {
     roles: Vec<String>,
     recs: Vec<String>,
     yn: bool,
+    nodes: Work,
+}
+
+const LIMIT: &str = "protocol expansion";
+
+fn exhausted(at: At) -> Fail {
+    (LIMIT.into(), at, Vec::new())
 }
 
 impl Parser<'_> {
+    fn node(&mut self) -> Result<(), Fail> {
+        self.nodes
+            .charge(1)
+            .then_some(())
+            .ok_or_else(|| exhausted(self.here()))
+    }
+
     fn ws(&mut self) {
         while self.s[self.i..].starts_with(char::is_whitespace) {
             self.i += self.s[self.i..].chars().next().map_or(1, char::len_utf8);
@@ -142,7 +159,8 @@ impl Parser<'_> {
     }
 
     /// Steps separated by `;`, up to `|`, `}` or the end of the string.
-    fn seq(&mut self) -> Result<G, Fail> {
+    fn seq(&mut self) -> Result<Rc<G>, Fail> {
+        self.node()?;
         let mut steps = Vec::new();
         loop {
             self.ws();
@@ -153,33 +171,34 @@ impl Parser<'_> {
                 return self.fail(yan_diag::message("session.nothing_follow_end", &[]));
             }
             let at = self.here();
+            self.node()?;
             steps.push((self.step()?, at));
             if !self.eat(";") {
                 break;
             }
         }
-        let mut g = G::End;
-        for (step, _) in steps.into_iter().rev() {
-            g = match step {
+        let mut g = Rc::new(G::End);
+        for (step, at) in steps.into_iter().rev() {
+            g = Rc::new(match step {
                 Step::Msg(from, to, label, payload) => G::Msg {
                     from,
                     to,
                     label,
                     payload,
-                    next: Box::new(g),
+                    next: g,
                 },
                 Step::Choice(by, at, branches) => G::Choice {
                     by,
                     at,
                     branches: branches
                         .into_iter()
-                        .map(|(at, b)| (at, then(b, &g)))
-                        .collect(),
+                        .map(|(at, b)| Ok((at, then(&b, &g, &mut self.nodes, at)?)))
+                        .collect::<Result<_, Fail>>()?,
                 },
-                Step::Rec(x, body) => G::Rec(x, Box::new(then(body, &g))),
+                Step::Rec(x, body) => G::Rec(x, then(&body, &g, &mut self.nodes, at)?),
                 Step::Var(x) => G::Var(x),
                 Step::End => G::End,
-            };
+            });
         }
         Ok(g)
     }
@@ -268,6 +287,7 @@ impl Parser<'_> {
 
     /// A payload type, `int` or `list[tuple[str, int]]`, as the module's surface spells it.
     fn ty(&mut self) -> Result<j::Type, Fail> {
+        self.node()?;
         let (first, _) = self.ident()?;
         let mut path = vec![first];
         while self.eat(".") {
@@ -298,9 +318,15 @@ impl Parser<'_> {
 }
 
 /// `g` with `k` in place of each `end`.
-fn then(g: G, k: &G) -> G {
-    match g {
-        G::End => k.clone(),
+fn then(g: &Rc<G>, k: &Rc<G>, work: &mut Work, at: At) -> Result<Rc<G>, Fail> {
+    if matches!(**k, G::End) {
+        return Ok(Rc::clone(g));
+    }
+    if !work.charge(1) {
+        return Err(exhausted(at));
+    }
+    Ok(Rc::new(match &**g {
+        G::End => return Ok(Rc::clone(k)),
         G::Msg {
             from,
             to,
@@ -308,23 +334,34 @@ fn then(g: G, k: &G) -> G {
             payload,
             next,
         } => G::Msg {
-            from,
-            to,
-            label,
-            payload,
-            next: Box::new(then(*next, k)),
+            from: *from,
+            to: *to,
+            label: label.clone(),
+            payload: payload.clone(),
+            next: then(next, k, work, at)?,
         },
         G::Choice { by, at, branches } => G::Choice {
-            by,
-            at,
+            by: *by,
+            at: *at,
             branches: branches
-                .into_iter()
-                .map(|(at, b)| (at, then(b, k)))
-                .collect(),
+                .iter()
+                .map(|(at, b)| Ok((*at, then(b, k, work, *at)?)))
+                .collect::<Result<_, Fail>>()?,
         },
-        G::Rec(x, body) => G::Rec(x, Box::new(then(*body, k))),
-        G::Var(x) => G::Var(x),
-    }
+        G::Rec(x, body) => G::Rec(x.clone(), then(body, k, work, at)?),
+        G::Var(_) => return Ok(Rc::clone(g)),
+    }))
+}
+
+// The existing projection gives each occurrence its own endpoint state. Count occurrences
+// before it starts so a shared suffix cannot cause unbounded projection or output.
+fn projection_size(g: &G, work: &mut Work) -> bool {
+    work.charge(1)
+        && match g {
+            G::Msg { next, .. } | G::Rec(_, next) => projection_size(next, work),
+            G::Choice { branches, .. } => branches.iter().all(|(_, g)| projection_size(g, work)),
+            G::Var(_) | G::End => true,
+        }
 }
 
 /// Every path through `g` sends a message before it repeats.
@@ -617,6 +654,7 @@ pub(crate) fn protocol(name: &str, spec: &str, span: Span, cx: &mut Cx) -> Optio
         roles: Vec::new(),
         recs: Vec::new(),
         yn: cx.yn,
+        nodes: Work::new(768),
     };
     let parsed = p.seq().and_then(|g| {
         p.ws();
@@ -636,7 +674,19 @@ pub(crate) fn protocol(name: &str, spec: &str, span: Span, cx: &mut Cx) -> Optio
     let global = match parsed {
         Ok(g) => g,
         Err(f) => {
-            report("E270", f, cx);
+            if f.0 == LIMIT {
+                report(
+                    "E261",
+                    (
+                        yan_diag::message("stage0.stage_evaluation_exceeded", &[("what", LIMIT)]),
+                        f.1,
+                        f.2,
+                    ),
+                    cx,
+                );
+            } else {
+                report("E270", f, cx);
+            }
             return None;
         }
     };
@@ -646,6 +696,20 @@ pub(crate) fn protocol(name: &str, spec: &str, span: Span, cx: &mut Cx) -> Optio
             "E270",
             (
                 yan_diag::message("session.protocol_two_more", &[]),
+                (0, spec.len()),
+                Vec::new(),
+            ),
+            cx,
+        );
+        return None;
+    }
+    // Reserve a share of the work allowance for each role and for choice checking.
+    let mut work = Work::new(32_768 / (roles.len() + 1));
+    if !projection_size(&global, &mut work) {
+        report(
+            "E261",
+            (
+                yan_diag::message("stage0.stage_evaluation_exceeded", &[("what", LIMIT)]),
                 (0, spec.len()),
                 Vec::new(),
             ),
@@ -1319,4 +1383,22 @@ pub(crate) fn items(p: &Protocol, vis: j::Vis, at: Span) -> Vec<j::Item> {
         false,
     ));
     out
+}
+
+#[cfg(test)]
+#[test]
+fn choice_branches_share_the_suffix() {
+    let suffix = Rc::new(G::Var("suffix".into()));
+    let end = Rc::new(G::End);
+    let choice = Rc::new(G::Choice {
+        by: 0,
+        at: (0, 0),
+        branches: vec![((0, 0), Rc::clone(&end)), ((0, 0), end)],
+    });
+    let g = then(&choice, &suffix, &mut Work::new(3), (0, 0)).expect("fits");
+    let G::Choice { branches, .. } = &*g else {
+        panic!("expected a choice")
+    };
+    assert!(Rc::ptr_eq(&branches[0].1, &branches[1].1));
+    assert!(!projection_size(&g, &mut Work::new(2)));
 }

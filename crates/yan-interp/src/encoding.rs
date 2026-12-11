@@ -32,7 +32,7 @@ fn error(at: usize, kind: &str) -> Value {
 }
 
 /// `invalid <kind> at <at>` (R583).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [(_, Int(at)), (_, Data { name, .. })] = fields else {
         unreachable!("an EncodingError")
     };

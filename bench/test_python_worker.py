@@ -7,12 +7,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from python_worker import OUTPUT_LIMIT, run_python
+from python_worker import OUTPUT_LIMIT, TMP_LIMIT, OutputOverflow, run_python, runtime_paths
 
 BENCH = Path(__file__).resolve().parent
 sys.path[:0] = [str(BENCH / "r567"), str(BENCH / "s4")]
+import constrain  # noqa: E402
 import hard_py  # noqa: E402
 from r567 import run as r567  # noqa: E402
 
@@ -21,6 +22,60 @@ from r567 import run as r567  # noqa: E402
 with patch("subprocess.run") as find:
     find.return_value.stdout = sys.executable
     from s4 import run as s4  # noqa: E402
+
+
+class DriverTests(unittest.TestCase):
+    def test_overflow_produces_failed_verdicts(self):
+        error = OutputOverflow("stdout exceeded limit")
+        with patch.object(r567, "run_python", side_effect=error):
+            self.assertEqual(r567.py_check("", True), {"ok": False, "report": str(error)})
+            task = r567.taskset.Task("empty", "suite", "f", "", [], [], "int", [])
+            self.assertEqual(
+                r567.py_hidden("", task),
+                {"passed": 0, "total": 0, "ok": False, "error": str(error)},
+            )
+        with patch.object(s4, "run_python", side_effect=error):
+            self.assertEqual(s4.check("F649", "", ""), (False, False, str(error)))
+
+    def test_selected_venv_is_mounted(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", work], check=True)
+            python = str(root / "bin/python")
+            purelib = subprocess.check_output(
+                [python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+                text=True,
+            ).strip()
+            paths = runtime_paths(python)
+            self.assertIn(root / "pyvenv.cfg", paths)
+            self.assertIn(Path(purelib), paths)
+            self.assertNotIn(root, paths)
+
+    def test_missing_sandbox_checker_is_a_runner_error(self):
+        with (
+            patch.object(
+                r567,
+                "run_python",
+                return_value=subprocess.CompletedProcess([], 1, "", "No module named pytest"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "requires sandboxed mypy and pytest"),
+        ):
+            r567.require_checkers()
+
+    def test_short_feed_stops_before_updating_model_history(self):
+        engine = Mock()
+        engine.viable.return_value = True
+        engine.feed.return_value = (1, False)
+        history = []
+
+        def stream(ids, banned):
+            history.append(ids)
+            yield 7, b"abc", []
+            self.fail("sampler continued after a partial token")
+
+        with self.assertRaisesRegex(RuntimeError, "1 of 3"):
+            constrain.guided(engine, stream, 2)
+        self.assertEqual(history, [[]])
 
 
 class WorkerTests(unittest.TestCase):
@@ -75,6 +130,25 @@ with socket.socket() as client:
             self.assertRaisesRegex(RuntimeError, "stdout exceeded"),
         ):
             run_python(sys.executable, ["-c", f"print('x' * {OUTPUT_LIMIT})"], work, 10)
+
+    def test_writable_mounts_are_size_limited(self):
+        probe = f"""
+import os
+for path in ("/dev/shm", "/tmp", "/work"):
+    st = os.statvfs(path)
+    assert st.f_blocks * st.f_frsize <= {TMP_LIMIT}, path
+    open(os.path.join(path, "probe"), "wb").close()
+for path in ("/", "/dev"):
+    try:
+        open(os.path.join(path, "probe"), "wb").close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError(path + " is writable")
+"""
+        with tempfile.TemporaryDirectory() as work:
+            result = run_python(sys.executable, ["-c", probe], work, 20)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_worker_timeout_is_reported(self):
         with tempfile.TemporaryDirectory() as work, self.assertRaises(subprocess.TimeoutExpired):

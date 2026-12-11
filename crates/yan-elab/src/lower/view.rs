@@ -62,14 +62,6 @@ impl Lower<'_, '_, '_> {
             return Ok(None);
         }
         match (want, t) {
-            // Strict code keeps E504 for `s[a:b]` (the `Ty::Str` arm of the caller).
-            (Some(Ty::StrView), Ty::Str) if !self.cx.strict => {
-                self.lenient("N50", at, &yan_diag::message("N50.str_as_view", &[]));
-                self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-                let c = call("std.text.view", vec![], vec![let_arg(xs.clone())], at);
-                let v = self.tmp(&Ty::StrView, Rhs::Call(c), at);
-                self.str_view_slice(v, bounds, at).map(Some)
-            }
             (Some(Ty::View(we)), Ty::Coll("bytes", _)) if Ty::Fixed("u8").fits(we) => {
                 let u8 = Ty::Fixed("u8");
                 let c = call("std.encoding.view", vec![], vec![let_arg(xs.clone())], at);
@@ -130,20 +122,50 @@ impl Lower<'_, '_, '_> {
             );
             return Ok(None);
         }
+        let ends = self.slice_ends(&bounds[..2])?;
+        Ok(Some(self.int_end_args(xs, ends, at)))
+    }
+
+    /// The ends of a slice, each lowered where an `int | None` is expected but not yet checked
+    /// against it, so a `StrIndex` end (RFC 0175 D3) can still be told from an `int` one.
+    pub(super) fn slice_ends(
+        &mut self,
+        bounds: &[Option<Box<j::Expr>>],
+    ) -> R<Vec<Option<(Atom, Ty, Span)>>> {
         let opt = Ty::Option(Box::new(Ty::Int));
-        let mut args = vec![let_arg(xs)];
-        for x in bounds.iter().take(2) {
-            let a = match x {
+        let mut ends = Vec::new();
+        for x in bounds {
+            ends.push(match x {
                 Some(x) => {
                     let (a, xt) = self.atom(x, Some(&opt))?;
-                    self.expect(&xt, &opt, x.span);
+                    Some((a, xt, x.span))
+                }
+                None => None,
+            });
+        }
+        Ok(ends)
+    }
+
+    /// The arguments of a `slice_clamped`: `xs`, then each end checked as an `int | None`.
+    pub(super) fn int_end_args(
+        &mut self,
+        xs: Atom,
+        ends: Vec<Option<(Atom, Ty, Span)>>,
+        at: Span,
+    ) -> Vec<Arg> {
+        let opt = Ty::Option(Box::new(Ty::Int));
+        let mut args = vec![let_arg(xs)];
+        for end in ends {
+            let a = match end {
+                Some((a, xt, sp)) => {
+                    self.expect(&xt, &opt, sp);
                     a
                 }
                 None => Atom::Name("None".into(), at),
             };
             args.push(let_arg(a));
         }
-        Ok(Some(args))
+        args
     }
 
     /// A view `a` passed to a std function where a `list[T]` is expected (`sum`, `enumerate`,
@@ -203,11 +225,14 @@ impl Lower<'_, '_, '_> {
     /// `&e` where the parameter type `want` is a `MutView[T]` (4.5): the list `xs` becomes
     /// `std.list.mut_view(inout xs)`, a view of every element that writes them in place, and
     /// `&xs[a:b]` that view's slice; a `MutView` passes as itself. Also the source the view
-    /// borrows, for E402. A list's field or element as the source is E017 (#2446 gap).
+    /// borrows, for E402. A list's field or element as the source is E017 (#2446 gap). A list
+    /// already in `lent` is not lent again: each slice of one call's list takes the one view, so
+    /// Yan Core sees one loan of the list, as for slices of a `MutView` parameter.
     pub(super) fn mut_view_arg(
         &mut self,
         e: &j::Expr,
         want: &Ty,
+        lent: &mut Vec<(String, Atom)>,
         sp: Span,
     ) -> R<(Atom, Ty, Option<String>)> {
         let (base, bounds) = match &e.kind {
@@ -222,15 +247,21 @@ impl Lower<'_, '_, '_> {
                 if !pl.projs.is_empty() {
                     return unsupported(yan_diag::message("E017.mut_view_of_place", &[]));
                 }
-                let xs = Atom::Name(pl.root, pl.root_span);
-                let c = call(
-                    "std.list.mut_view",
-                    vec![el.targ()],
-                    vec![Arg::Value(Conv::Inout, xs, sp)],
-                    sp,
-                );
                 let mt = Ty::MutView(el.clone());
-                (self.tmp(&mt, Rhs::Call(c), sp), mt)
+                if let Some((_, a)) = lent.iter().find(|(r, _)| *r == pl.root) {
+                    (a.clone(), mt)
+                } else {
+                    let xs = Atom::Name(pl.root.clone(), pl.root_span);
+                    let c = call(
+                        "std.list.mut_view",
+                        vec![el.targ()],
+                        vec![Arg::Value(Conv::Inout, xs, sp)],
+                        sp,
+                    );
+                    let a = self.tmp(&mt, Rhs::Call(c), sp);
+                    lent.push((pl.root, a.clone()));
+                    (a, mt)
+                }
             }
             _ => {
                 self.expect(&t, want, sp);

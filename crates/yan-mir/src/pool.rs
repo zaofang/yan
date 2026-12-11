@@ -457,7 +457,7 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Res
         let c = new_local(f, Ty::Ptr);
         run_insts.push(Inst::Copy {
             dst: c,
-            src: Operand::Func(*id),
+            src: Operand::CFunc(*id),
         });
         run_insts.push(Inst::Store {
             ptr: Operand::Local(fr),

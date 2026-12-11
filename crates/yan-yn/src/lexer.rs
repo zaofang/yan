@@ -825,7 +825,7 @@ impl<'a> Lexer<'a> {
         };
         let mut d = Diagnostic::error("W854", self.file, span, old, yan_diag::message("W854", &[]))
             .with_fix(
-                yan_diag::Applicability::Auto,
+                yan_diag::Applicability::Choice,
                 "interpolate",
                 span,
                 old,

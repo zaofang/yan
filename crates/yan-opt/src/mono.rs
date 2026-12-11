@@ -8,9 +8,10 @@
 //! receiver's type, whose arguments come first: `inst fn Pair.join[Tag, Other]`. Its calls are
 //! renamed to match.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use yan_core::ast::*;
+use yan_core::bindings;
 use yan_core::hash::{self, ItemHash};
 use yan_diag::{Diagnostic, Span};
 
@@ -57,6 +58,15 @@ pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
 pub fn monomorphize_with_origins(
     file: &str,
     m: &Module,
+    instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
+) -> Result<Module, Error> {
+    mono_with_budget(file, m, crate::budget::Instances::new(), instance)
+}
+
+fn mono_with_budget(
+    file: &str,
+    m: &Module,
+    budget: crate::budget::Instances,
     mut instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
 ) -> Result<Module, Error> {
     let hashes = hash::hash_module(m).map_err(|e| Error::Unsupported(e.to_string()))?;
@@ -84,9 +94,11 @@ pub fn monomorphize_with_origins(
         m,
         keys: HashMap::new(),
         insts: Vec::new(),
+        budget,
     };
     let mut items = Vec::new();
     let mut names = Names::new(m);
+    let ctors = yan_check::own::ctors(&m.items);
     let none = HashMap::new();
     for it in &m.items {
         if matches!(&it.kind, ItemKind::Fn(f) if is_generic(f))
@@ -128,6 +140,7 @@ pub fn monomorphize_with_origins(
                     specs,
                     it.span,
                     &mut names,
+                    ctors.units(),
                 );
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
@@ -214,6 +227,7 @@ fn bind_comptime_values(
     specs: Vec<Spec>,
     span: Span,
     names: &mut Names,
+    units: &HashSet<Name>,
 ) {
     let mut binds = Vec::new();
     let mut vals = values.iter();
@@ -238,7 +252,7 @@ fn bind_comptime_values(
                     let fresh = names.fresh("_capture", cap_params.len() + renames.len());
                     renames.insert(std::mem::replace(n, fresh.clone()), fresh);
                 }
-                hash::rename_captures(&mut spec.closure, renames);
+                hash::rename_captures(&mut spec.closure, renames, units);
                 cap_params.extend(spec.caps.iter().map(|(n, t)| Param::Value {
                     comptime: false,
                     conv: Conv::Let,
@@ -329,6 +343,7 @@ struct Mono<'a> {
     keys: HashMap<Key, usize>,
     /// Each instance and its nesting depth.
     insts: Vec<(Found, usize)>,
+    budget: crate::budget::Instances,
 }
 
 impl Mono<'_> {
@@ -388,7 +403,7 @@ impl Mono<'_> {
                     TArg::Nat(n) => n.clone(),
                 }))
                 .collect();
-            let key = (hashes[def].identity, text);
+            let key: Key = (hashes[def].identity, text);
             if self.keys.contains_key(&key) {
                 continue;
             }
@@ -405,6 +420,27 @@ impl Mono<'_> {
                 )
                 .with_item(name);
                 return Err(Error::Diag(Box::new(d)));
+            }
+            let prototype = &self.m.items[def].kind;
+            let nodes = match (prototype, method) {
+                (ItemKind::Fn(f), _) => crate::budget::fn_nodes(f),
+                (ItemKind::Impl(i), Some(k)) => crate::budget::fn_nodes(&i.fns[k]),
+                (ItemKind::Impl(i), None) => i
+                    .fns
+                    .iter()
+                    .map(crate::budget::fn_nodes)
+                    .fold(1, usize::saturating_add),
+                _ => unreachable!(),
+            };
+            let ty_nodes = crate::budget::arg_nodes(args).max(1);
+            if !self.budget.admit(nodes.saturating_mul(ty_nodes)) {
+                return Err(crate::budget_error(
+                    self.file,
+                    at,
+                    &format!(
+                        "generic specialization of `{name}` exceeding its instance or node budget"
+                    ),
+                ));
             }
             self.keys.insert(key, self.insts.len());
             self.insts.push((f, depth));
@@ -654,7 +690,8 @@ impl<'a> Walk<'a> {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 self.ty(ty);
                 self.rhs(rhs);
-                self.impls.bind(pat, ty, &mut self.locals);
+                self.impls
+                    .bind(pat, ty, bindings::Site::Let, &mut self.locals);
                 if let Pat::Bind(n) = pat {
                     self.closures.remove(n);
                     if let Rhs::Closure(c) = rhs {
@@ -676,7 +713,8 @@ impl<'a> Walk<'a> {
                 };
                 for (p, b) in arms {
                     if let Some(t) = &ty {
-                        self.impls.bind(p, t, &mut self.locals);
+                        self.impls
+                            .bind(p, t, bindings::Site::Test, &mut self.locals);
                     }
                     self.block(b);
                 }
@@ -756,6 +794,21 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.expect("parses");
         monomorphize("t.yir", &m)
+    }
+
+    #[test]
+    fn rejects_before_admitting_a_new_generic_instance() {
+        let src = "module t\nfn id[T: Type](let x: T) -> T {\n ret x\n}\nfn main() -> Unit {\n let x: i64 = id[i64](let 1)\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let budget = crate::budget::Instances {
+            instances: yan_core::budget::Work::new(0),
+            nodes: yan_core::budget::Work::new(100),
+        };
+        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget, |_, _, _| {}) else {
+            panic!("expected an instance budget diagnostic");
+        };
+        assert!(d.message.contains("instance or node budget"));
     }
 
     #[test]
@@ -956,6 +1009,63 @@ mod tests {
         assert!(text.contains("fn [let _capture0](let n: i64)"), "{text}");
         assert!(text.contains("if _capture0 {"), "{text}");
         assert!(text.contains("let r: i64 = f(let x)"), "{text}");
+    }
+
+    #[test]
+    fn a_nullary_variant_pattern_does_not_hide_a_lifted_capture() {
+        // `A` in the arm's pattern is the variant, not a binder: the `A` the arm reads is still
+        // the capture.
+        let src = format!(
+            "{APPLY}
+            sum S {{ A, B }}
+            fn g(let s: S) -> Unit {{
+                let A: bool = true
+                let f: Fn(let i64) -> i64 = fn [let A let s](let n: i64) -> i64 {{
+                    match s {{
+                        A => {{
+                            if A {{ ret n }}
+                            ret 1
+                        }}
+                        B => {{
+                            ret 0
+                        }}
+                    }}
+                }}
+                let y: i64 = apply(let f, let 42)
+                ret ()
+            }}"
+        );
+        let text = yan_core::print(&opt(&src).expect("specializes"));
+        let inst = &text[text.find("inst fn").expect("an instance")..];
+        assert!(inst.contains("A => {"), "{text}");
+        assert!(!inst.contains("if A {"), "{text}");
+        assert!(inst.contains("if _capture0 {"), "{text}");
+        // The capture keeps its own type: the pattern binds no `A` of the sum.
+        assert!(
+            inst.contains("let _capture0: bool, let _capture1: S"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_let_of_a_variant_name_gives_its_capture_a_type() {
+        // `let A: S` binds a local `A` though a variant of `S` is named `A`, so a closure that
+        // captures it is lifted with the local's type.
+        let src = format!(
+            "{APPLY}
+            sum S {{ A, B }}
+            fn g(let s: S) -> Unit {{
+                let A: S = s
+                let f: Fn(let i64) -> i64 = fn [let A](let n: i64) -> i64 {{
+                    ret n
+                }}
+                let y: i64 = apply(let f, let 42)
+                ret ()
+            }}"
+        );
+        let text = yan_core::print(&opt(&src).expect("specializes"));
+        let inst = &text[text.find("inst fn").expect("an instance")..];
+        assert!(inst.contains("let _capture0: S"), "{text}");
     }
 
     #[test]

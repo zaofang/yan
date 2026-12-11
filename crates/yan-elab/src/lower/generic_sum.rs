@@ -46,8 +46,14 @@ impl Lower<'_, '_, '_> {
             // A parameter of a callee still being inferred is no type: the fields decide it.
             let scope = self.g.scope.borrow();
             let known = |t: &Ty| !matches!(t, Ty::Param(q) if !scope.contains(q));
-            found.retain(|(p, t)| known(t) && !map.iter().any(|(m, _)| m == p));
-            map.extend(found);
+            for (p, t) in found.into_iter().filter(|(_, t)| known(t)) {
+                match map.iter_mut().find(|(m, _)| *m == p) {
+                    None => map.push((p, t)),
+                    // A field already reported as an error gives way to one of a real type.
+                    Some((_, b)) if *b == Ty::Err => *b = t,
+                    Some(_) => {}
+                }
+            }
         }
         let Some(targs) = params
             .iter()

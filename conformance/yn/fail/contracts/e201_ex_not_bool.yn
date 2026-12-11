@@ -1,0 +1,8 @@
+-- spec: 14.1
+-- rows: R210
+-- note: `yan check` types an `ex` line of plain Yan as `yan test` does: an `ex` expression that is not a `bool` is E201 (#3183)
+-- expect: E201 at 7:6
+
+double(n: int) -> int =
+  ex double(2)
+  return n * 2

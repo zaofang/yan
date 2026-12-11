@@ -1,0 +1,18 @@
+# A clamped slice of a View and of a StrView with bounds at the ends of int: a bound past the end
+# clamps to the length and one before the start to 0 (R286), with no overflow. Native code
+# panicked with `overflow` on a bound near the maximum (#3260).
+
+def show(w: View[int]) -> str:
+    return f"{len(w)}:{list(w)}"
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    w: View[int] = xs
+    s = "héllo"
+    v: StrView = s
+    big = 9223372036854775807
+    low = -9223372036854775807 - 1
+    io.print(f"{show(w[big:])} {show(w[1:big])} {show(w[:big])} {show(w[low:])}")
+    io.print(f"{show(w[low:big])} {show(w[big:low])} {show(w[-2:big])} {show(w[low:-1])}")
+    io.print(f"[{v[big:]}] [{v[2:big]}] [{v[low:2]}] [{v[-3:big]}] [{v[low:big]}]")
+    io.print(f"{len(v[big:low])} {len(v[:big])} {len(v[low:])}")

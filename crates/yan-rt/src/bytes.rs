@@ -160,7 +160,7 @@ pub unsafe extern "C" fn yan_rt_bytes_copy(b: *const Vec<u8>) -> *mut Vec<u8> {
 /// # Safety
 /// `b` is a `bytearray` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_bytes_set(b: *mut Vec<u8>, i: i64, x: i64) {
+pub unsafe extern "C-unwind" fn yan_rt_bytes_set(b: *mut Vec<u8>, i: i64, x: i64) {
     // SAFETY: the caller's contract.
     let b = unsafe { &mut *b };
     match index_of(i, b.len()) {
@@ -278,24 +278,18 @@ fn out_of_range(i: i64, n: usize) -> ! {
     unsafe { crate::abi::yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n as i64) }
 }
 
-/// A word holding `b[i]`, counting from the end when `i` is negative.
+/// `b[i]`, counting from the end when `i` is negative; out of range panics with `bounds`.
 ///
 /// # Safety
 /// `b` is a `bytes` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_bytes_index(b: *const Vec<u8>, i: i64) -> *mut u64 {
-    thread_local!(static WORD: std::cell::UnsafeCell<u64> = const { std::cell::UnsafeCell::new(0) });
+pub unsafe extern "C-unwind" fn yan_rt_bytes_index(b: *const Vec<u8>, i: i64) -> i64 {
     // SAFETY: the caller's contract.
     let b = unsafe { &*b };
     let Some(at) = index_of(i, b.len()) else {
         out_of_range(i, b.len())
     };
-    let c = b[at];
-    WORD.with(|w| {
-        // SAFETY: the word is thread-local and only read right after this call.
-        unsafe { *w.get() = c.into() };
-        w.get()
-    })
+    b[at].into()
 }
 
 /// # Safety
@@ -317,7 +311,11 @@ pub unsafe extern "C" fn yan_rt_bytes_find(b: *const Vec<u8>, sub: *const Vec<u8
 /// # Safety
 /// `b` is a `bytes` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_bytes_slice(b: *const Vec<u8>, i: i64, j: i64) -> *mut Vec<u8> {
+pub unsafe extern "C-unwind" fn yan_rt_bytes_slice(
+    b: *const Vec<u8>,
+    i: i64,
+    j: i64,
+) -> *mut Vec<u8> {
     // SAFETY: the caller's contract.
     let b = unsafe { &*b };
     match slice(b, i, j) {

@@ -20,6 +20,66 @@ pub def char_count(self: str) -> int: ...
 @since("1.0")
 pub def char_at(self: str, i: int) -> char: ...
 
+# `StrIndex` (RFC 0175): a byte offset of a `str` on a char boundary, made only by the functions
+# below and never by arithmetic. None rounds or clamps: a bad index panics with kind `bounds`.
+@intrinsic
+@since("1.0")
+pub def start(self: str) -> StrIndex: ...
+
+@intrinsic
+@since("1.0")
+pub def end(self: str) -> StrIndex: ...
+
+# One char forward; panics `bounds` at `end()` or when `i` is not a boundary of `self`.
+@intrinsic
+@since("1.0")
+pub def after(self: str, i: StrIndex) -> StrIndex: ...
+
+# One char back; panics `bounds` at `start()` or when `i` is not a boundary of `self`.
+@intrinsic
+@since("1.0")
+pub def before(self: str, i: StrIndex) -> StrIndex: ...
+
+# O(1): None when `n` is outside `0..=byte_len()` or inside a char.
+@intrinsic
+@since("1.0")
+pub def index_at_byte(self: str, n: int) -> StrIndex | None: ...
+
+# O(k): None when `k` is outside `0..=char_count()`.
+@intrinsic
+@since("1.0")
+pub def index_at_char(self: str, k: int) -> StrIndex | None: ...
+
+@intrinsic
+@since("1.0")
+pub def byte_offset(self: StrIndex) -> int: ...
+
+# O(1): True at `0` and `byte_len()`, False outside them.
+@intrinsic
+@since("1.0")
+pub def is_char_boundary(self: str, n: int) -> bool: ...
+
+# The bytes `a..b`, exact: panics `bounds` unless `0 <= a <= b <= byte_len()` on char boundaries.
+@intrinsic
+@since("1.0")
+pub def slice_bytes(self: str, a: int, b: int) -> StrView from self: ...
+
+# Each char with the `StrIndex` where it starts, in order.
+@since("1.0")
+pub def char_indices(self: str) -> iter[tuple[StrIndex, char]]:
+    out: list[tuple[StrIndex, char]] = []
+    i = self.start()
+    for c in self.chars():
+        out.append((i, c))
+        i = self.after(i)
+    return out.iter()
+
+# What `s[i]` by a `StrIndex` lowers to: the char that starts at `i`; panics `bounds` at
+# `end()` or inside a char.
+@intrinsic
+@since("1.0")
+pub def char_at_index(self: str, i: StrIndex) -> char: ...
+
 # What `s[start:stop:step]` lowers to: Python's slice over chars.
 @intrinsic
 @since("1.0")

@@ -4,6 +4,7 @@
 //! `DeclInfo` an attribute function receives, built by the same code.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use yan_diag::Span;
 use yan_hir as j;
@@ -161,8 +162,8 @@ impl Linker<'_> {
         let this = module == self.env.this;
         let saved = (
             std::mem::replace(&mut self.at, (!this).then(|| module.to_owned())),
-            std::mem::replace(&mut self.own, own),
-            std::mem::replace(&mut self.own_types, own_types),
+            std::mem::replace(&mut self.own, Rc::new(own)),
+            std::mem::replace(&mut self.own_types, Rc::new(own_types)),
             std::mem::take(&mut self.locals),
             std::mem::replace(&mut self.shift, false),
             std::mem::replace(&mut self.names, names),

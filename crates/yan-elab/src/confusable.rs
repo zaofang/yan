@@ -18,9 +18,10 @@ fn skeleton(name: &str) -> String {
 
 type Scope = HashMap<String, String>;
 
-fn declare(scope: &mut Scope, name: &str, at: Span, item: &str, cx: &mut Cx) {
+/// Declares `name` in `scope`, whose enclosing scope is `outer`.
+fn declare(scope: &mut Scope, outer: &Scope, name: &str, at: Span, item: &str, cx: &mut Cx) {
     let key = skeleton(name);
-    match scope.get(&key) {
+    match scope.get(&key).or_else(|| outer.get(&key)) {
         Some(first) if first != name => cx.warn(
             "W801",
             at,
@@ -34,7 +35,7 @@ fn declare(scope: &mut Scope, name: &str, at: Span, item: &str, cx: &mut Cx) {
     }
 }
 
-fn binds(stmts: &[j::Stmt], scope: &mut Scope, item: &str, cx: &mut Cx) {
+fn binds(stmts: &[j::Stmt], scope: &mut Scope, outer: &Scope, item: &str, cx: &mut Cx) {
     for s in stmts {
         if let j::StmtKind::Bind {
             target,
@@ -42,10 +43,10 @@ fn binds(stmts: &[j::Stmt], scope: &mut Scope, item: &str, cx: &mut Cx) {
             ..
         } = &s.kind
         {
-            declare(scope, target, *target_span, item, cx);
+            declare(scope, outer, target, *target_span, item, cx);
         }
         for b in blocks::children(s) {
-            binds(b, scope, item, cx);
+            binds(b, scope, outer, item, cx);
         }
     }
 }
@@ -56,17 +57,26 @@ pub(crate) fn check(items: &[j::Item], cx: &mut Cx) {
         if matches!(it.kind, j::ItemKind::Impl(_) | j::ItemKind::Verbatim(_)) {
             continue;
         }
-        declare(&mut module, it.kind.name(), it.name_span, "", cx);
+        declare(
+            &mut module,
+            &Scope::new(),
+            it.kind.name(),
+            it.name_span,
+            "",
+            cx,
+        );
     }
+    // A function's own names go in a scope of their own over the module's, not in a copy of it,
+    // so the check is linear in the module's size.
     for f in blocks::funcs(items) {
-        let mut scope = module.clone();
+        let mut scope = Scope::new();
         for p in &f.params {
             if let j::Param::Value { name, span, .. } = p {
-                declare(&mut scope, name, *span, &f.name, cx);
+                declare(&mut scope, &module, name, *span, &f.name, cx);
             }
         }
         if let Some(b) = &f.body {
-            binds(&b.stmts, &mut scope, &f.name, cx);
+            binds(&b.stmts, &mut scope, &module, &f.name, cx);
         }
     }
 }

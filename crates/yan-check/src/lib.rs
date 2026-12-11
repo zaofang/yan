@@ -19,8 +19,9 @@ mod release_tests;
 mod views;
 mod widen;
 
-pub use flags::{drop_flags, flagged_drop, return_check_at};
+pub use flags::{drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at};
 pub use post::check_optimized;
+pub use views::par_exports;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -157,6 +158,19 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 graph.add_fn(&key, c, caps(f));
             }
             ItemKind::Impl(imp) => {
+                if let (_, Some(a)) = methods::assoc_env(imp) {
+                    let what = format!(
+                        "associated type `{a}`, which grows past the instantiation bound (R772)"
+                    );
+                    diags.push(error(
+                        file,
+                        src,
+                        &format!("{module}.{}", imp.trait_.path.join(".")),
+                        "E017",
+                        it.span,
+                        yan_diag::message("E017.unsupported", &[("what", &what)]),
+                    ));
+                }
                 let is_drop = imp.trait_.path.last().is_some_and(|n| n == "Drop");
                 for f in &imp.fns {
                     let item = format!("{module}.{}", f.path.join("."));
@@ -233,20 +247,51 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     // Facts about type parameters are decided where the type arguments are known (#2775).
+    let mut analysis = inst::Analysis::new();
     let (generic_calls, dispatches, deep) =
-        inst::resolved(&g, dispatches.take(), generic_calls.take());
-    let sent = inst::forwarded(&g, sent.take(), &generic_calls, |t, ()| {
-        inst::not_send(&g, t)
-    });
-    let through = inst::forwarded(&g, bound_calls.take(), &generic_calls, |_, _| false);
+        inst::resolved(&g, dispatches.take(), generic_calls.take(), &mut analysis);
+    let sent = inst::forwarded(
+        &g,
+        sent.take(),
+        &generic_calls,
+        |t, ()| inst::not_send(&g, t),
+        &mut analysis,
+    );
+    let through = inst::forwarded(
+        &g,
+        bound_calls.take(),
+        &generic_calls,
+        |_, _| false,
+        &mut analysis,
+    );
     let facts: Vec<(&String, &Type)> = (sent.iter())
         .flat_map(|(k, f)| f.values().map(move |t| (k, t)))
         .chain((through.iter()).flat_map(|(k, f)| f.values().map(move |t| (k, t))))
         .chain((dispatches.iter()).flat_map(|(k, d)| d.values().map(move |d| (k, d.receiver()))))
         .collect();
-    inst::undecided(&g, file, src, &generic_calls, &facts, deep, &mut diags);
-    inst::generic_sends(&g, file, src, &sent, &generic_calls, &mut diags);
-    generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
+    inst::undecided(
+        &g,
+        (file, src),
+        &generic_calls,
+        &facts,
+        deep,
+        &mut diags,
+        &mut analysis,
+    );
+    inst::generic_sends(
+        &g,
+        file,
+        src,
+        &sent,
+        &generic_calls,
+        &mut diags,
+        &mut analysis,
+    );
+    if let Some(d) = analysis.diagnostic(file, src) {
+        diags.push(d);
+    } else {
+        generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
+    }
     if release {
         // The platform binds a default handler for each capability `main` reaches (7.3).
         let users = graph.users(g.fns.contains_key("main").then_some("main"), |c| {
@@ -383,10 +428,6 @@ fn base(t: &Type) -> Option<&str> {
     }
 }
 
-fn is_copy(t: Option<&Type>) -> bool {
-    t.is_some_and(own::is_copy)
-}
-
 fn conv_text(c: Conv) -> &'static str {
     match c {
         Conv::Let => "let",
@@ -414,6 +455,8 @@ fn signature(f: &FnDef) -> String {
 }
 
 struct Globals<'m> {
+    /// The module itself, for the shared facts that read its items (`yan_core::bindings`).
+    ast: &'m Module,
     module: String,
     fns: HashMap<String, &'m FnDef>,
     gens: HashSet<String>,
@@ -468,6 +511,7 @@ impl<'m> Globals<'m> {
 
     fn new(m: &'m Module) -> Self {
         let mut g = Globals {
+            ast: m,
             module: m.path.join("."),
             fns: HashMap::new(),
             gens: HashSet::new(),
@@ -786,6 +830,11 @@ fn pat_names(p: &Pat, out: &mut Vec<Name>, variants: &HashMap<String, String>) {
 }
 
 impl<'g, 'm> Cx<'g, 'm> {
+    /// A local of type `t`, when known, is copy (4.2 rule 2).
+    fn is_copy(&self, t: Option<&Type>) -> bool {
+        t.is_some_and(|t| self.g.ctors.is_copy(t))
+    }
+
     fn new(
         g: &'g Globals<'m>,
         file: &'g str,
@@ -1063,7 +1112,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// `own::consumed` has it. A borrowed parameter or a view already left by `copy` (R769).
     fn owns(&self, n: &Name) -> bool {
         self.env.get(n).is_some_and(|b| {
-            !is_copy(b.ty.as_ref())
+            !self.is_copy(b.ty.as_ref())
                 && matches!(b.kind, Kind::Let | Kind::Var | Kind::Param(Conv::Sink))
         })
     }
@@ -1125,7 +1174,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             return;
         }
         let field = self.field_ty(&ty, path);
-        let hint = if field.as_ref().is_some_and(own::is_copy) {
+        let hint = if field.as_ref().is_some_and(|t| self.g.ctors.is_copy(t)) {
             ""
         } else {
             &yan_diag::message("E413.use_copy", &[])
@@ -1489,7 +1538,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                                         .env
                                         .get(n)
                                         .and_then(|b| b.ty.as_ref())
-                                        .is_some_and(views::holds_ref))
+                                        .is_some_and(|t| views::holds_ref(&self.g.ctors, t)))
                                 .then_some(("E406", *sp))
                             }
                         })
@@ -1542,7 +1591,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 self.consume(&s.kind, s.span);
                 match (rhs, pat) {
-                    (Rhs::Proj(p), Pat::Bind(n)) if !own::is_copy(ty) => {
+                    (Rhs::Proj(p), Pat::Bind(n)) if !self.g.ctors.is_copy(ty) => {
                         let v = own::proj_view(&self.views, p);
                         self.views.insert(n.clone(), v);
                     }
@@ -2083,7 +2132,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         Literal::Float(..) => matches!(d.as_str(), "f64" | "f32" | "dec128"),
                         Literal::Bool(..) => d == "bool",
                         Literal::Unit => d == "Unit",
-                        Literal::Str(..) => d == "Str",
+                        // As `compatible` says: one string literal, a `CStr` where one is declared.
+                        Literal::Str(..) => d == "Str" || d == "CStr",
                         Literal::Char(..) => d == "char",
                     };
                     if !valid {
@@ -2505,7 +2555,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         for a in &c.args {
             if let Arg::Value(Conv::Sink, Atom::Name(n, at), _) = a
                 && let Some(b) = self.env.get(n)
-                && !is_copy(b.ty.as_ref())
+                && !self.is_copy(b.ty.as_ref())
             {
                 self.flow.moved(b.id, *at);
             }
@@ -2905,7 +2955,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             if let Arg::Value(Conv::Let | Conv::Inout, Atom::Name(n, _), sp) = a
                 && let Some(b) = self.env.get(n)
                 && b.local
-                && !is_copy(b.ty.as_ref())
+                && !self.is_copy(b.ty.as_ref())
             {
                 self.err(
                     "E420",
@@ -3025,6 +3075,47 @@ mod selftest {
         assert_eq!(
             got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
             ["E414"]
+        );
+    }
+
+    #[test]
+    fn a_reference_stored_through_ref_set_cannot_outlive_its_arena() {
+        let src = "fn f(let a: Arena) -> i64 {
+            let z: Ref[i64] = std.arena.alloc[i64](let a, sink 0)
+            let cell: Ref[Ref[i64]] = std.arena.alloc[Ref[i64]](let a, sink z)
+            let c: bool = true
+            if c {
+                let b: Arena = std.arena.Arena()
+                let r: Ref[i64] = std.arena.alloc[i64](let ARENA, sink 1)
+                std.arena.ref.set[Ref[i64]](let cell, sink r)
+            }
+            let x: Ref[i64] = std.arena.ref.get[Ref[i64]](let cell)
+            let n: i64 = std.arena.ref.get[i64](let x)
+            ret n
+        }";
+        let got = codes(&src.replace("ARENA", "b"));
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 8)]
+        );
+        // A reference into the destination's own arena may be stored.
+        assert!(codes(&src.replace("ARENA", "a")).is_empty());
+    }
+
+    #[test]
+    fn an_arena_call_takes_a_string_literal_at_cstr() {
+        let got = codes(
+            "fn f(let a: Arena) -> Unit {
+            let r: Ref[CStr] = std.arena.alloc[CStr](let a, sink \"abc\")
+            let s: CStr = \"abc\"
+            let q: Ref[CStr] = std.arena.alloc[CStr](let a, sink s)
+            let n: Ref[i64] = std.arena.alloc[i64](let a, sink \"abc\")
+            ret ()
+        }",
+        );
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E201", 6)]
         );
     }
 
@@ -3278,6 +3369,26 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(
             got.iter()
                 .map(|(code, ..)| code.as_str())
+                .collect::<Vec<_>>(),
+            ["E401"]
+        );
+    }
+
+    #[test]
+    fn a_copy_bound_from_a_tuple_is_no_partial_move() {
+        // A `bool` bound out of an owned tuple is a value: using it twice moves nothing. A
+        // `Str` bound the same way is a part of the tuple, so moving it twice is E401.
+        let src = "fn f(sink p: Tuple(Str, bool)) -> Tuple(bool, bool) {\n    match p {\n\
+                   \x20       (s, n) => {\n            let q: Tuple(bool, bool) = (n, n)\n\
+                   \x20           ret q\n        }\n    }\n}\n";
+        assert_eq!(codes(src), []);
+        let moved = "fn f(sink p: Tuple(Str, bool)) -> Tuple(Str, Str) {\n    match p {\n\
+                   \x20       (s, n) => {\n            let q: Tuple(Str, Str) = (s, s)\n\
+                   \x20           ret q\n        }\n    }\n}\n";
+        assert_eq!(
+            codes(moved)
+                .iter()
+                .map(|d| d.0.as_str())
                 .collect::<Vec<_>>(),
             ["E401"]
         );

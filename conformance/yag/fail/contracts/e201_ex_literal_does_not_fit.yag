@@ -1,0 +1,12 @@
+# spec: 14.1, 14.2
+# rows: R210
+# note: an `ex` line is part of the header, so `yan check` types it as `yan test` does: an integer literal that does not fit `int` there is E201 (#3183)
+# expect: E201 at 8:8
+
+def fact(n: int) -> bigint:
+    ex fact(0) == bigint(1)
+    ex fact(25) == bigint(15511210043330985984000000)
+    acc = bigint(1)
+    for i in range(2, n + 1):
+        acc = acc * bigint(i)
+    return acc

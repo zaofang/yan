@@ -5,7 +5,8 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Ensures {
     pub(super) clauses: Vec<(y::Expr, i128)>,
-    olds: Vec<(String, Var)>,
+    /// Each `old_p` snapshot, and whether it owns its slots (a copy dropped on every exit).
+    olds: Vec<(String, Var, bool)>,
 }
 
 impl Ensures {
@@ -47,17 +48,39 @@ impl Fn<'_, '_> {
             }
         }
         for (n, v) in olds {
+            if matches!(v.shape, Shape::Fn(..)) && self.is_let_param(&v) {
+                // A `let` parameter keeps its entry value and outlives every postcondition, so
+                // its snapshot reads the parameter's slots and owns nothing; any other closure
+                // is snapshotted by a copy (`copy_closure`).
+                self.ensures.olds.push((n, v, false));
+                continue;
+            }
             let var = self.var(v.shape.clone());
             let value = self.clone_value(Self::ops(&v), &v.shape)?;
             self.copy_to(&var.locals, value);
-            self.ensures.olds.push((n, var));
+            self.ensures.olds.push((n, var, true));
         }
         Ok(())
     }
 
+    /// Whether `v` holds exactly the slots of a `let` parameter of this function.
+    fn is_let_param(&self, v: &Var) -> bool {
+        let mut at: Local = 0;
+        for (conv, shape) in self.sig(self.me as FuncId).params {
+            let w = shape.tys().len() as Local;
+            if w > 0 && v.locals.first() == Some(&at) {
+                return conv == y::Conv::Let && v.locals.len() as Local == w;
+            }
+            at += w;
+        }
+        false
+    }
+
     pub(super) fn drop_olds(&mut self) {
-        for (_, v) in self.ensures.olds.clone().into_iter().rev() {
-            self.glue(&v.shape, &Self::ops(&v));
+        for (_, v, owned) in self.ensures.olds.clone().into_iter().rev() {
+            if owned {
+                self.glue(&v.shape, &Self::ops(&v));
+            }
         }
     }
 
@@ -85,7 +108,12 @@ impl Fn<'_, '_> {
     fn check_ensures(&mut self, v: &[Operand], ok: &Shape) -> R<()> {
         let out = self.var(ok.clone());
         self.copy_to(&out.locals.clone(), v.to_vec());
-        let mut bindings = self.ensures.olds.clone();
+        let mut bindings: Vec<_> = self
+            .ensures
+            .olds
+            .iter()
+            .map(|(n, v, _)| (n.clone(), v.clone()))
+            .collect();
         bindings.push(("out".to_owned(), out));
         let shadowed: Vec<_> = bindings
             .into_iter()
@@ -105,5 +133,46 @@ impl Fn<'_, '_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn lower(conv: &str) -> Result<crate::Program, String> {
+        let src = format!(
+            "module t\nfn yes(let g: Fn() -> i64) -> bool {{\n ret true\n}}\n\
+             fn check({conv} f: Fn() -> i64) -> i64 ensures yes(let old_f) {{\n let r: i64 = f()\n ret r\n}}\n\
+             fn main() -> Unit {{\n let f: Fn() -> i64 = fn []() -> i64 {{\n ret 1\n }}\n\
+             let n: i64 = check({conv} f)\n assert eq_i64(let n, let 1)\n ret ()\n}}\n"
+        );
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        crate::lower(&m.unwrap())
+    }
+
+    #[test]
+    fn a_let_closure_parameter_snapshot_reads_the_parameter() {
+        lower("let").expect("the snapshot of a `let` closure parameter lowers");
+    }
+
+    /// Any other closure parameter is snapshotted by a copy of its environment (RFC 0173 D4).
+    #[test]
+    fn a_sink_closure_parameter_snapshot_is_a_copy() {
+        let p = lower("sink").expect("the snapshot of a `sink` closure parameter lowers");
+        let copies = p
+            .funcs
+            .iter()
+            .flat_map(|f| &f.blocks)
+            .flat_map(|b| &b.insts)
+            .any(|i| {
+                matches!(
+                    i,
+                    crate::Inst::Rt {
+                        f: crate::RtFn::ClosureCopy,
+                        ..
+                    }
+                )
+            });
+        assert!(copies, "the snapshot copies the closure's environment");
     }
 }
