@@ -210,7 +210,7 @@ impl Lower<'_, '_, '_> {
                         self.expect(&t, &want, lowered.span);
                         self.guard_escape(&t, lowered.span);
                         self.implicit_copy(&a, &t, lowered.span);
-                        self.escape_after_call(e, checked);
+                        self.escape_after_call(lowered, checked);
                         a
                     }
                 };
