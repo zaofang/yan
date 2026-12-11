@@ -39,7 +39,7 @@ pub(super) fn error(at: usize, kind: &str) -> Value {
 }
 
 /// `invalid time at N` and the rest (R596, R604).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [(_, Int(at)), (_, Data { name, .. })] = fields else {
         unreachable!("a TimeError")
     };
@@ -300,7 +300,7 @@ pub(crate) fn timeout(it: &Interp) -> Value {
     let drain = drain_cut(it);
     it.shield_hit.set(it.shielded && !drain);
     Data {
-        name: if drain { "Cancelled" } else { "Timeout" }.to_owned(),
+        name: if drain { "Cancelled" } else { "Timeout" }.into(),
         fields: Vec::new(),
     }
 }

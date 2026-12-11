@@ -11,7 +11,7 @@ use yan_core::ast::*;
 use yan_diag::Span;
 use yan_std::registry::{self, Id};
 
-use crate::{Fnv, Map, Value, int_range, literal};
+use crate::{Fnv, Map, Sym, Value, int_range, literal};
 
 pub(crate) type Reg = u32;
 
@@ -387,8 +387,8 @@ pub(crate) enum CPat {
 
 #[derive(Debug)]
 pub(crate) struct CtorC {
-    pub name: Name,
-    pub fields: Vec<(Name, Opnd)>,
+    pub name: Sym,
+    pub fields: Vec<(Sym, Opnd)>,
 }
 
 #[derive(Debug)]
@@ -501,11 +501,11 @@ fn const_value(c: &ConstVal) -> Option<Value> {
         ConstVal::List(xs) => Value::List(xs.iter().map(const_value).collect::<Option<_>>()?),
         ConstVal::Tuple(xs) => Value::Tuple(xs.iter().map(const_value).collect::<Option<_>>()?),
         ConstVal::Path { path, fields } => Value::Data {
-            name: path.join("."),
+            name: path.join(".").into(),
             fields: fields
                 .iter()
                 .flatten()
-                .map(|(n, v)| Some((n.clone(), const_value(v)?)))
+                .map(|(n, v)| Some((n.into(), const_value(v)?)))
                 .collect::<Option<_>>()?,
         },
     })
@@ -1285,7 +1285,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
         if self.g.nullary.contains(n) {
             return Ok(self.konst(Value::Data {
-                name: n.clone(),
+                name: n.into(),
                 fields: Vec::new(),
             }));
         }
@@ -2108,12 +2108,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let ty = |n: &Name| tys.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone());
                 let fs: Result<Vec<_>, String> = fields
                     .iter()
-                    .map(|(n, a)| Ok((n.clone(), self.typed_atom(a, ty(n).as_ref())?)))
+                    .map(|(n, a)| Ok((Sym::from(n), self.typed_atom(a, ty(n).as_ref())?)))
                     .collect();
                 match fs {
                     Ok(fields) => {
                         self.code.ctors.push(CtorC {
-                            name: path.last().expect("paths are non-empty").clone(),
+                            name: path.last().expect("paths are non-empty").into(),
                             fields,
                         });
                         let ctor = self.code.ctors.len() as u32 - 1;
