@@ -8,7 +8,7 @@
 -- time:sleep
 
 main() fail Cancelled | Timeout uses io, time =
-  r = record()
+  r = record([time])
   a = time.now()
   b = time.monotonic()
   time.sleep(Duration.millis(1))?

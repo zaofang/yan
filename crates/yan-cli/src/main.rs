@@ -1325,24 +1325,35 @@ fn lock_result(written: Result<bool, Box<Diagnostic>>, format: Option<Format>) -
 
 /// Read `yan.lock` of the package in the current directory (E019, and E020 under `--locked`).
 fn lock_gate((locked, offline): (bool, bool), format: Option<Format>) -> Result<(), ExitCode> {
-    let reqs = std::fs::read_to_string("package.yag")
-        .ok()
-        .and_then(|src| {
-            let (m, _) = yan_yag::parse("package.yag", &src, false);
-            yan_elab::manifest(&m?)
-        })
-        .map(|m| m.requirements)
-        .unwrap_or_default();
-    lock::check(Path::new("."), &reqs, locked, offline).map_err(|d| {
-        match format {
-            Some(Format::Json) => println!(
-                "{}",
-                serde_json::to_string(&[*d]).expect("records serialize")
-            ),
-            _ => print_diags(&[*d]),
+    check_project_lock(Path::new("."), locked, offline).map_err(|d| emit_records(&[*d], format))
+}
+
+fn check_project_lock(root: &Path, locked: bool, offline: bool) -> Result<(), Box<Diagnostic>> {
+    let reqs = if locked {
+        let path = root.join("package.yag");
+        match std::fs::read_to_string(&path) {
+            Ok(src) => deps::manifest_data(&deps::parse_manifest(&src)?)?.requirements,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && std::fs::symlink_metadata(&path)
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                Vec::new()
+            }
+            Err(e) => {
+                return Err(Box::new(Diagnostic::error(
+                    "E018",
+                    &path.display().to_string(),
+                    Default::default(),
+                    "",
+                    format!("cannot read package.yag: {e}"),
+                )));
+            }
         }
-        ExitCode::FAILURE
-    })
+    } else {
+        Vec::new()
+    };
+    lock::check(root, &reqs, locked, offline)
 }
 
 fn run_tests(
@@ -2426,6 +2437,28 @@ fn tool_failure(msg: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locked_check_distinguishes_absent_invalid_and_unreadable_manifests() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("package.yag");
+        let check = || check_project_lock(root.path(), true, false);
+        assert!(check().is_ok());
+        std::fs::write(
+            &path,
+            r#"package: Package = Package(dependencies=["@a/b 1"], dependencies=[])"#,
+        )
+        .unwrap();
+        assert_eq!(check().unwrap_err().code, "E018");
+        std::fs::write(
+            &path,
+            r#"package: Package = Package(dependencies=["@a/b 1"])"#,
+        )
+        .unwrap();
+        assert_eq!(check().unwrap_err().code, "E020");
+        std::fs::write(&path, [0xff]).unwrap();
+        assert_eq!(check().unwrap_err().code, "E018");
+    }
 
     #[test]
     fn a_dependency_check_failure_names_the_dependency() {

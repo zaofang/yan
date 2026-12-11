@@ -2,7 +2,7 @@
 //! a newtype stands for its base type. It lowers to `widen move x` (or `copy`) at that type.
 
 use super::*;
-use crate::package::{declared, field_vis, visible, written_in};
+use crate::package::{declared, field_vis, visible};
 
 impl Lower<'_, '_, '_> {
     pub(super) fn widen_call(
@@ -130,7 +130,7 @@ impl Lower<'_, '_, '_> {
         };
         let mut d = declared(&self.cx.links.homes, n, self.g.std_records.contains(n));
         d.newtype = true;
-        let from = written_in(&self.cx.links.homes, &self.item, self.cx.std);
+        let from = self.cx.links.body_home(&self.item, self.cx.std);
         visible(field_vis(f.vis, &d), &d.home, &from)
     }
 }
