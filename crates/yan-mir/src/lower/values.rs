@@ -58,6 +58,16 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn place(&mut self, p: &y::Place) -> R<(At, Shape)> {
+        self.place_as(p, false)
+    }
+
+    /// [`Self::place`] of an assignment's target: an element of a view is its list slot, where
+    /// a write lands, not a copy of its value.
+    pub(super) fn place_to_write(&mut self, p: &y::Place) -> R<(At, Shape)> {
+        self.place_as(p, true)
+    }
+
+    fn place_as(&mut self, p: &y::Place, write: bool) -> R<(At, Shape)> {
         let root = self.name(&p.root)?.clone();
         let mut at = At::Reg(root.locals);
         let mut shape = root.shape;
@@ -93,7 +103,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                         let e = (**e).clone();
                         let v = self.read(&at, &shape);
                         let i = self.scalar1(i)?;
-                        at = self.view_elem(&v, i);
+                        at = if write {
+                            self.view_slot(&v, i)
+                        } else {
+                            self.view_elem(&v, i)
+                        };
                         shape = e;
                         continue;
                     }
