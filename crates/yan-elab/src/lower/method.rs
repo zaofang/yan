@@ -510,6 +510,19 @@ impl Lower<'_, '_, '_> {
             };
             return Ok((Rhs::Call(c), ret, None));
         }
+        // `t.len()` of a tuple of one type is its arity, as `len(t)` is (R1437).
+        if let Ty::Tuple(ts) = &t
+            && m == "len"
+            && args.is_empty()
+            && tuple_seq::one_type(&t).is_some()
+        {
+            // A projected receiver (`xs[i].len()`) is still read, so its bounds check runs.
+            if !p.projs.is_empty() {
+                self.tmp(&t, Rhs::Proj(p.clone()), b.span);
+            }
+            let n = Literal::Int(ts.len().to_string());
+            return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int, None));
+        }
         let std_class = match &t {
             Ty::Data(n) if self.g.std_records.contains(n) => crate::stdlib::class_module(n),
             Ty::Data(n) if self.g.std_sums.contains(n) => crate::stdlib::sum_module(n),

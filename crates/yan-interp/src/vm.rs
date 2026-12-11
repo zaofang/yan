@@ -1581,7 +1581,7 @@ impl<'o> Vm<'o> {
             && name == "Timeout"
             && self.it.shield_hit.take()
         {
-            *name = "ShieldTimeout".to_owned();
+            *name = "ShieldTimeout".into();
         }
         e
     }

@@ -1362,6 +1362,7 @@ pub fn elaborate_pkg(
     })?;
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
+    let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();
         table.set_names(&key, h.names);
@@ -1379,9 +1380,7 @@ pub fn elaborate_pkg(
             || !cx.origins.is_empty()
             || !copied.is_empty()
         {
-            let mut origins = cx.origins.clone();
-            origins.extend(copied.iter().map(|s| (*s, yan_surface::Inserted::Copy)));
-            marks::place(&key, it, &cx.marks, &cx.lits, &origins, &mut table);
+            placer.place(&key, it, copied, &mut table);
         }
     }
     // A diagnostic about a copied item was reported by its own module's check, and a label at a
@@ -2627,6 +2626,8 @@ mod copy_closure_fail_selftest;
 #[cfg(test)]
 mod float_keys_selftest;
 
+#[cfg(test)]
+mod loan_join_selftest;
 #[cfg(test)]
 mod pass_through_selftest;
 

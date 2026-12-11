@@ -168,7 +168,7 @@ pub(crate) fn literal(v: &Value) -> Result<C, &'static str> {
             fields: Some(
                 fields
                     .iter()
-                    .map(|(n, x)| Ok::<_, &'static str>((n.clone(), literal(x)?)))
+                    .map(|(n, x)| Ok::<_, &'static str>((n.to_string(), literal(x)?)))
                     .collect::<Result<_, _>>()?,
             ),
         },

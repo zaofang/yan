@@ -104,7 +104,7 @@ pub(super) fn error(e: JsonError) -> Value {
 }
 
 /// `line L, col C: reason` (R573).
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     let [
         (_, Int(line)),
         (_, Int(col)),

@@ -351,26 +351,49 @@ impl Db {
         Ok(self.steps_at(p, left)?[0])
     }
 
-    /// The registers frame `f`'s code binds to `name`, sorted, resolved once per lookup so a
-    /// scan over the frame's defs does not rescan the names for each def.
-    /// The list is charged to `left` before it is built.
-    fn regs(&self, f: u32, name: &str, left: &mut usize) -> Result<Vec<Reg>, String> {
+    /// The registers frame `f`'s code binds to `name` at `pc`, or at any pc when `pc` is none,
+    /// sorted, resolved once per lookup so a scan over the frame's defs does not rescan the
+    /// names for each def. The list is charged to `left` before it is built.
+    fn regs(
+        &self,
+        f: u32,
+        name: &str,
+        pc: Option<u32>,
+        left: &mut usize,
+    ) -> Result<Vec<Reg>, String> {
         let code = &self.codes[self.frames[f as usize].code as usize];
-        let bound = || code.names.iter().filter(|(n, _)| n == name);
+        let bound = || {
+            code.names
+                .iter()
+                .filter(|b| b.name == name && pc.is_none_or(|pc| b.live.contains(&pc)))
+        };
         charge(
             left,
             bound().count().saturating_mul(std::mem::size_of::<Reg>()),
         )?;
-        let mut regs: Vec<Reg> = bound().map(|(_, r)| *r).collect();
+        let mut regs: Vec<Reg> = bound().map(|b| b.reg).collect();
         regs.sort_unstable();
         regs.dedup();
         Ok(regs)
     }
 
-    /// The def of variable `name` in frame `f` before step `s`.
+    /// The pc frame `f` is at before step `s`: that of `s` in `f`, or of the call in `f` that
+    /// step `s` runs under; none when `f` is not live at `s`.
+    fn pc_in(&self, f: u32, s: u32) -> Option<u32> {
+        let mut st = self.steps.get(s as usize)?;
+        let mut at = s;
+        while st.frame != f {
+            at = self.frames[st.frame as usize].call?;
+            st = &self.steps[at as usize];
+        }
+        Some(self.steps[at as usize].pc)
+    }
+
+    /// The def of variable `name` in frame `f` before step `s`: of the register the name reads
+    /// at the frame's pc there, so a binding a block ended is not read after it (R962).
     fn var(&self, f: u32, s: u32, name: &str) -> Option<u32> {
         let mut left = usize::MAX;
-        let regs = self.regs(f, name, &mut left).ok()?;
+        let regs = self.regs(f, name, self.pc_in(f, s), &mut left).ok()?;
         if regs.is_empty() {
             return None;
         }
@@ -425,8 +448,9 @@ impl Db {
         let mut seen = HashSet::new();
         code.names
             .iter()
-            .filter(|(n, _)| !super::is_temp(n) && seen.insert(n.clone()))
-            .filter_map(|(n, _)| {
+            .map(|b| &b.name)
+            .filter(|n| !super::is_temp(n) && seen.insert((*n).clone()))
+            .filter_map(|n| {
                 let d = self.var(f, s, n)?;
                 let v = &self.defs[d as usize].value;
                 (!is_cap(v)).then(|| (n.clone(), show(v)))
@@ -683,7 +707,7 @@ impl Db {
         a.key = "locals";
         let code = &self.codes[self.frames[st.frame as usize].code as usize];
         let mut seen = HashSet::new();
-        for (n, _) in &code.names {
+        for n in code.names.iter().map(|b| &b.name) {
             if super::is_temp(n) || seen.contains(n.as_str()) {
                 continue;
             }
@@ -886,7 +910,7 @@ impl Db {
         self.charge_at(s, 4, left)?;
         let f = self.steps[s as usize].frame;
         let value = self.eval(f, s, &e, left)?;
-        let regs = self.regs(f, root, left)?;
+        let regs = self.regs(f, root, self.pc_in(f, s), left)?;
         let fr = &self.frames[f as usize];
         let end = fr.defs.partition_point(|&d| self.defs[d as usize].step < s);
         let writes = fr.defs[..end]
@@ -1210,16 +1234,18 @@ fn explanation_indentation_and_retained_lines_are_bounded() {
 #[test]
 fn a_variable_lookup_matches_every_register_its_name_binds() {
     use super::{Def, FrameRec};
-    use crate::compile::Code;
+    use crate::compile::{Bound, Code, OPEN};
     use std::rc::Rc;
     // `x` is bound to two registers (a `par` rebinding); `y` writes between them.
     let code = Code {
-        names: vec![
-            ("x".into(), 2),
-            ("y".into(), 1),
-            ("x".into(), 0),
-            ("_t3".into(), 3),
-        ],
+        names: [("x", 2), ("y", 1), ("x", 0), ("_t3", 3)]
+            .into_iter()
+            .map(|(n, reg)| Bound {
+                name: n.into(),
+                reg,
+                live: 0..OPEN,
+            })
+            .collect(),
         ..Code::default()
     };
     let def = |step, reg, v: i128| Def {
@@ -1250,9 +1276,9 @@ fn a_variable_lookup_matches_every_register_its_name_binds() {
         ..Db::default()
     };
     let mut left = usize::MAX;
-    assert_eq!(db.regs(0, "x", &mut left), Ok(vec![0, 2]));
+    assert_eq!(db.regs(0, "x", None, &mut left), Ok(vec![0, 2]));
     let mut left = 1;
-    assert!(db.regs(0, "x", &mut left).is_err());
+    assert!(db.regs(0, "x", None, &mut left).is_err());
     assert_eq!(db.var(0, 0, "x"), None);
     assert_eq!(db.var(0, 1, "x"), Some(0));
     assert_eq!(db.var(0, 3, "x"), Some(2));

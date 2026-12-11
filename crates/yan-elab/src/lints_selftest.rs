@@ -51,6 +51,14 @@ fn easily_mistaken_names_are_w801() {
     assert!(!has(src, false, "W801"));
 }
 
+#[test]
+fn a_name_is_w801_against_its_module_but_not_another_function() {
+    let src = "def lO() -> int:\n    return 0\n\ndef f(l0: int) -> int:\n    return l0\n";
+    assert!(has(src, false, "W801"));
+    let src = "def f(l1: int) -> int:\n    return l1\n\ndef g(ll: int) -> int:\n    return ll\n";
+    assert!(!has(src, false, "W801"));
+}
+
 const SPIN: &str = "\
 def waiter(flag: Atomic[int]) -> None uses nondet:
     while flag.load(LoadOrdering.Acquire()) == 0:

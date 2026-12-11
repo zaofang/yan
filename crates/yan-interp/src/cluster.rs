@@ -365,7 +365,7 @@ fn to_val(sc: &Schemas, t: &Schema, v: &Value) -> Result<Val, String> {
 fn fields_val(
     sc: &Schemas,
     fs: &[(String, Schema)],
-    vs: &[(super::Name, Value)],
+    vs: &[(super::Sym, Value)],
 ) -> Result<Vec<Val>, String> {
     fs.iter()
         .zip(vs)
@@ -428,7 +428,7 @@ fn from_val(sc: &Schemas, t: &Schema, v: Val) -> Value {
     }
 }
 
-fn named(sc: &Schemas, fs: &[(String, Schema)], xs: Vec<Val>) -> Vec<(super::Name, Value)> {
+fn named(sc: &Schemas, fs: &[(String, Schema)], xs: Vec<Val>) -> Vec<(super::Sym, Value)> {
     fs.iter()
         .zip(xs)
         .map(|((n, t), x)| (n.as_str().into(), from_val(sc, t, x)))

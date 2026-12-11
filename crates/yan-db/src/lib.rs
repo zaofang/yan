@@ -157,6 +157,38 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
+    /// Beneath a served root, each workspace's `package.yag` and `yan.lock` files as they stood
+    /// before its graph was last built, so a change to one builds the workspace again. A workspace
+    /// stays here when its packages leave the graph, so one whose manifest returns is found again.
+    built: HashMap<PathBuf, Vec<(PathBuf, Stamp)>>,
+}
+
+/// A package file as it stands, or `None` while it is absent; read without following a link, so a
+/// file that becomes a link changes its stamp. On Unix the inode and status-change time are part of
+/// it, so a rewrite that keeps the size and sets the modification time back is still seen.
+type Stamp = Option<FileStamp>;
+
+#[derive(Clone, Debug, PartialEq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    link: bool,
+    #[cfg(unix)]
+    changed: (u64, i64, i64),
+}
+
+fn file_stamp(file: &Path) -> Stamp {
+    let m = std::fs::symlink_metadata(file).ok()?;
+    Some(FileStamp {
+        len: m.len(),
+        modified: m.modified().ok(),
+        link: m.file_type().is_symlink(),
+        #[cfg(unix)]
+        changed: {
+            use std::os::unix::fs::MetadataExt;
+            (m.ino(), m.ctime(), m.ctime_nsec())
+        },
+    })
 }
 
 #[salsa::db]
@@ -229,10 +261,10 @@ impl Database {
 
     /// The file at `path` with text `text`: the existing input, updated if the text changed.
     /// Other files whose read was refused earlier, and packages whose `package.yag` or `yan.lock`
-    /// was refused, are read again first, so a refusal that no longer holds does not outlive its
-    /// cause.
+    /// was refused or has changed since it was read, are read again first, so neither a refusal
+    /// that no longer holds nor a package file read before an edit outlives its cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
-        self.rebuild_refused();
+        self.rebuild_stale();
         let refused: Vec<PathBuf> = FileIndex::get(self)
             .read_errors(self)
             .keys()
@@ -286,69 +318,184 @@ impl Database {
             }
         }
         if packages.len() != before {
+            let added: Vec<PathBuf> = packages[before..]
+                .iter()
+                .map(|p| p.workspace.clone())
+                .collect();
             let fresh = package_modules(&packages[before..]);
             self.set_packages(packages, fresh);
+            if Settings::get(self).served_root(self).is_some() {
+                // No stamp from before the build read the files: the next check builds the
+                // workspace again, so an edit made while this build read them is seen (#3433).
+                for w in added {
+                    self.built.entry(w).or_default();
+                }
+            }
         }
+    }
+
+    /// The stamps of the `package.yag` and `yan.lock` of each package of the workspace at `top`,
+    /// and of each file stamped there before, so a package that has left the graph is still watched.
+    fn stamps(&self, top: &Path) -> Vec<(PathBuf, Stamp)> {
+        let mut files: Vec<PathBuf> = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .filter(|p| p.workspace == top)
+            .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
+            .chain(
+                self.built
+                    .get(top)
+                    .into_iter()
+                    .flatten()
+                    .map(|(f, _)| f.clone()),
+            )
+            .collect();
+        files.sort();
+        files.dedup();
+        files
+            .into_iter()
+            .map(|f| {
+                let stamp = file_stamp(&f);
+                (f, stamp)
+            })
+            .collect()
     }
 
     /// Build again each workspace with a package whose `package.yag` or `yan.lock` the confined
     /// reader refused (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a
-    /// package the refusal hid joins the graph. Only a served root refuses; a workspace built the
-    /// same as before is left as it is.
-    fn rebuild_refused(&mut self) {
+    /// package the refusal hid joins the graph, and each workspace one of whose package files has
+    /// changed since it was built, so an edit made during a session is seen, a refusal included
+    /// (21.4). Only a served root refuses; a workspace built the same as before is left as it is.
+    fn rebuild_stale(&mut self) {
         let Some(served) = Settings::get(self).served_root(self).clone() else {
             return;
         };
-        let mut workspaces: Vec<PathBuf> = Vec::new();
-        for p in PackageGraph::get(self).packages(self) {
-            if !p.refused.is_empty() && !workspaces.contains(&p.workspace) {
-                workspaces.push(p.workspace.clone());
+        let mut workspaces: Vec<(PathBuf, bool)> = Vec::new();
+        let known = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .map(|p| (&p.workspace, !p.refused.is_empty()))
+            .chain(self.built.keys().map(|w| (w, false)));
+        for (w, refused) in known {
+            match workspaces.iter_mut().find(|(v, _)| v == w) {
+                Some((_, r)) => *r |= refused,
+                None => workspaces.push((w.clone(), refused)),
             }
         }
-        for w in workspaces {
-            self.rebuild_workspace(&w, &served);
+        let mut taken: Vec<PathBuf> = Vec::new();
+        for (w, refused) in workspaces {
+            if taken.contains(&w) {
+                continue;
+            }
+            // Stamped before the build reads the files, so an edit made while it reads them
+            // differs from what is kept and builds the workspace again at the next check. A file
+            // the build finds for the first time has no such stamp, so it is not kept: the next
+            // check finds it and builds the workspace once more (#3433).
+            let before = self.stamps(&w);
+            let changed = self.built.get(&w).is_some_and(|was| *was != before);
+            if refused || changed {
+                taken.extend(self.rebuild_workspace(&w, &served));
+                self.built.insert(w, before);
+            } else {
+                self.built.entry(w).or_insert(before);
+            }
+        }
+        for w in &taken {
+            self.built.remove(w);
         }
     }
 
     /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
-    /// from its root, which brings its members and what its lock pins, and from each package
-    /// already known there, so one the root no longer lists is found again as nested where its
-    /// directory still holds a `package.yag`. A refused package the builder no longer finds while
-    /// its `package.yag` is still there, as a link whose target is gone, is kept with its E027:
-    /// only a read the confined reader accepts ends a refusal (R1414).
-    fn rebuild_workspace(&mut self, top: &Path, served: &Path) {
+    /// from its root, which brings its members and what its lock pins, and then from each package
+    /// known there that the root did not bring, so one the root no longer lists is found again as
+    /// nested where its directory still holds a `package.yag`. A refused package the builder no
+    /// longer finds is kept with those of its refusals the confined reader still makes: only a
+    /// read the reader accepts ends a refusal (R1414). A workspace inside a root the build found,
+    /// whose manifest has come back, is no longer a workspace of its own (#3433): it is taken in,
+    /// its packages are found again the same way, from the outer root, and the workspaces taken in
+    /// are returned.
+    fn rebuild_workspace(&mut self, top: &Path, served: &Path) -> Vec<PathBuf> {
         let old = PackageGraph::get(self).packages(self).clone();
         let (was, mut packages): (Vec<Package>, Vec<Package>) =
             old.into_iter().partition(|p| p.workspace == top);
-        let seeds = std::iter::once(top.to_owned()).chain(
-            was.iter()
-                .filter(|p| p.role != Role::Locked)
-                .map(|p| p.root.clone()),
-        );
         let mut now: Vec<Package> = Vec::new();
-        for seed in seeds {
-            for p in graph::build(&seed.join("package.yag"), Some(served)) {
-                let known = |q: &Package| q.root == p.root;
-                if !now.iter().any(known) && !packages.iter().any(known) {
+        // Found here, but already in the graph for another workspace: kept only if that one is
+        // taken in, a pin the outer lock shares with it included.
+        let mut held: Vec<Package> = Vec::new();
+        let mut taken: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let mut queue: Vec<Package> = was.clone();
+        let mut next = 0;
+        let mut found = graph::build(&top.join("package.yag"), Some(served));
+        loop {
+            for p in found {
+                if now.iter().any(|q| q.root == p.root) {
+                    continue;
+                }
+                if packages.iter().any(|q| q.root == p.root) {
+                    held.push(p);
+                } else {
                     now.push(p);
                 }
             }
+            for outer in now.iter().filter(|p| p.role == Role::Root) {
+                for q in &packages {
+                    let w = &q.workspace;
+                    if w != &outer.workspace
+                        && w.starts_with(&outer.workspace)
+                        && !taken.iter().any(|(t, _)| t == w)
+                    {
+                        taken.push((w.clone(), outer.workspace.clone()));
+                        queue.extend(packages.iter().filter(|p| &p.workspace == w).cloned());
+                    }
+                }
+            }
+            let Some(i) = (next..queue.len()).find(|&i| {
+                queue[i].role != Role::Locked && !now.iter().any(|q| q.root == queue[i].root)
+            }) else {
+                break;
+            };
+            next = i + 1;
+            found = graph::build(&queue[i].root.join("package.yag"), Some(served));
         }
-        for p in &was {
-            let still_there = std::fs::symlink_metadata(p.root.join("package.yag")).is_ok();
-            if !p.refused.is_empty() && still_there && !now.iter().any(|q| q.root == p.root) {
-                now.push(p.clone());
+        let taken_in = |w: &Path| taken.iter().find(|(t, _)| t == w).map(|(_, o)| o.clone());
+        for p in held {
+            let joins = packages
+                .iter()
+                .any(|q| q.root == p.root && taken_in(&q.workspace).is_some());
+            if joins && !now.iter().any(|q| q.root == p.root) {
+                now.push(p);
             }
         }
-        if now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
-            return;
+        for p in &queue {
+            if p.refused.is_empty() || now.iter().any(|q| q.root == p.root) {
+                continue;
+            }
+            let still: Vec<_> = p
+                .refused
+                .iter()
+                .filter(|r| still_refused(served, &r.file))
+                .cloned()
+                .collect();
+            if !still.is_empty() {
+                now.push(Package {
+                    refused: still,
+                    workspace: taken_in(&p.workspace).unwrap_or_else(|| p.workspace.clone()),
+                    ..p.clone()
+                });
+            }
         }
+        let taken: Vec<PathBuf> = taken.into_iter().map(|(t, _)| t).collect();
+        if taken.is_empty() && now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
+            return taken;
+        }
+        packages.retain(|q| !taken.contains(&q.workspace));
         let fresh = package_modules(&now)
             .into_iter()
             .filter(|f| !self.files.contains_key(f))
             .collect();
         packages.extend(now);
         self.set_packages(packages, fresh);
+        taken
     }
 
     /// Set the graph to `packages` and read `fresh`, the modules it adds, so a sibling can be
@@ -388,6 +535,15 @@ impl Database {
             None => std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display())),
         }
     }
+}
+
+/// Whether the confined reader beneath `served` still refuses `file`: a file that is gone, or that
+/// it now reads, ends the refusal.
+fn still_refused(served: &Path, file: &Path) -> bool {
+    file.strip_prefix(served).is_ok_and(|rel| {
+        yan_rt::beneath::read_file(served, rel)
+            .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+    })
 }
 
 /// The modules of `packages` the database reads: those under `src/`, `ffi/` and `tests/`.
@@ -1314,5 +1470,102 @@ mod selftest {
         .unwrap();
         assert!(codes(path.to_str().unwrap(), src).contains(&"W861".to_owned()));
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// A package file edited while the graph builder reads it is read again at the next check (#3433).
+#[cfg(all(test, unix))]
+mod refresh_tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    thread_local! {
+        /// Whether this thread's test builds packages; other tests see no builder.
+        static ACTIVE: Cell<bool> = const { Cell::new(false) };
+        /// A file and the text written to it once the next build has read the manifests.
+        static EDIT: RefCell<Option<(PathBuf, String)>> = const { RefCell::new(None) };
+    }
+
+    /// The served root's package, named by its `package.yag`, and `a` beneath it as a member.
+    fn builder(_: &Path, served: Option<&Path>) -> Vec<Package> {
+        let Some(top) = served.filter(|_| ACTIVE.with(Cell::get)) else {
+            return Vec::new();
+        };
+        let read = |dir: PathBuf, role| {
+            let name = std::fs::read_to_string(dir.join("package.yag")).ok()?;
+            Some(Package {
+                name: Some(name),
+                role,
+                root: dir,
+                workspace: top.to_owned(),
+                manifest: Default::default(),
+                foreign: Default::default(),
+                layout: Vec::new(),
+                modules: Vec::new(),
+                deps: Vec::new(),
+                dev_deps: Vec::new(),
+                tools: Vec::new(),
+                sub_item_lint: false,
+                refused: Vec::new(),
+            })
+        };
+        let out = [(top.to_owned(), Role::Root), (top.join("a"), Role::Member)]
+            .into_iter()
+            .filter_map(|(d, r)| read(d, r))
+            .collect();
+        if let Some((f, text)) = EDIT.with(|e| e.borrow_mut().take()) {
+            std::fs::write(f, text).unwrap();
+        }
+        out
+    }
+
+    fn names(db: &Database) -> Vec<String> {
+        let mut n: Vec<String> = PackageGraph::get(db)
+            .packages(db)
+            .iter()
+            .filter_map(|p| p.name.clone())
+            .collect();
+        n.sort();
+        n
+    }
+
+    fn project() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        install_graph_builder(builder);
+        ACTIVE.with(|a| a.set(true));
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("package.yag"), "p").unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "").unwrap();
+        (temp, root, entry)
+    }
+
+    #[test]
+    fn an_edit_during_the_first_build_is_read_at_the_next_check() {
+        let (_temp, root, entry) = project();
+        let mut db = Database::new(false, false).confined(&root);
+        EDIT.with(|e| *e.borrow_mut() = Some((root.join("package.yag"), "p-edited".into())));
+        db.open(&entry).unwrap();
+        assert_eq!(names(&db), ["p"]);
+        db.file(&entry, "");
+        assert_eq!(names(&db), ["p-edited"]);
+    }
+
+    #[test]
+    fn an_edit_to_a_package_a_rebuild_finds_is_read_at_the_next_check() {
+        let (_temp, root, entry) = project();
+        let mut db = Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        db.file(&entry, "");
+        assert_eq!(names(&db), ["p"]);
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        std::fs::write(root.join("a/package.yag"), "a").unwrap();
+        std::fs::write(root.join("package.yag"), "pp").unwrap();
+        EDIT.with(|e| *e.borrow_mut() = Some((root.join("a/package.yag"), "a-edited".into())));
+        db.file(&entry, "");
+        assert_eq!(names(&db), ["a", "pp"]);
+        db.file(&entry, "");
+        assert_eq!(names(&db), ["a-edited", "pp"]);
     }
 }
