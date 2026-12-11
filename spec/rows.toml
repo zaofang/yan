@@ -3520,7 +3520,7 @@ sections = "7.7, 9.6"
 
 [[entry]]
 rows = "R1389"
-topic = "W852's exact evaluator tells `+NaN` from `-NaN` under R1386 and R1387, so a rewrite rule whose sides differ in a NaN's sign (negation outermost on one side: `-(a * b)` to `-a * b`, `-(a / b)`, `-(a + b)`, cancellation to `-b`; a bare operand against arithmetic: `a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) applies only where the `pre` facts rule a NaN out (RFC 0170 D6, decision #2899, #2892 item 13)"
+topic = "W852's exact evaluator tells `+NaN` from `-NaN` under R1386 and R1387, so a rewrite rule whose sides differ in a NaN's sign (negation outermost on one side: `-(a * b)` to `-a * b`, `-(a / b)`, `-(a + b)`, cancellation to `-b`; a bare operand against arithmetic: `a * 1.0`, `a / 1.0`, `a + 0.0`, cancellation to `a` or `b`, `sqrt(a)^2`) applies only where the facts rule out a NaN of the other sign: any NaN for a negation outermost on one side, and for a bare operand against arithmetic a NaN other than the canonical +NaN (R1438) (RFC 0170 D6, decision #2899, #2892 item 13; narrowed by RFC 0185)"
 sections = "11.1"
 
 [[entry]]

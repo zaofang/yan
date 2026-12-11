@@ -56,4 +56,5 @@ The rule tests check every guarded rule against the exact evaluator on the canon
 
 - 11.1, accuracy lint (R613): the guards of cancellation to `b` and of `a * 1.0` name a NaN other
   than the canonical +NaN.
-- Appendix A: R1438.
+- R1389's topic: the bare-operand rules need only rule out a NaN other than the canonical +NaN.
+- Appendix A: R1438, and R1389's new topic.
