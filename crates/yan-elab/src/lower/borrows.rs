@@ -1278,19 +1278,21 @@ impl Lower<'_, '_, '_> {
 
     /// The part of one unpacked tuple value that the place `e` reaches, when the local at its
     /// root holds that part and nothing else: bound by the unpacking itself (`a, b =
-    /// halves(&xs, k)`), not through a local that holds a part (`c = a if f else b` may be
-    /// either), and not stored into since (`holds_sources` drops the mark).
+    /// halves(&xs, k)`) or an alias of a local that still holds only that part (`c = a`,
+    /// #3171), not through a local that holds another part (`c = a if f else b` may be either;
+    /// after `c = a` and `a = b`, `a` is another part), and not stored into since
+    /// (`holds_sources` drops the mark).
     fn part_lent(&self, e: &j::Expr) -> Option<String> {
         let (n, _) = root_name(e)?;
         let from = self.borrows.get(&n)?;
         let mut marks = from.iter().filter(|s| part_of(s).is_some());
         let mark = marks.next()?;
-        let carried = |s: &String| {
+        let other = |s: &String| {
             self.borrows
                 .get(s)
-                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some()))
+                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some() && x != mark))
         };
-        (marks.next().is_none() && !from.iter().any(carried)).then(|| mark.clone())
+        (marks.next().is_none() && !from.iter().any(other)).then(|| mark.clone())
     }
 
     /// Whether the place `e` is or holds a view, and if so whether a write can go through it:

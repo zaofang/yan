@@ -2386,6 +2386,15 @@ fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
         "{fns}    n = both(&b, &a)\n    m = both(&a[0:1], &b)\n    print(f\"{{n}} {{m}}\")\n"
     );
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // #3171: a plain alias of one part keeps that part, while its source still holds only it.
+    let alias = format!("{fns}    c = a\n    n = both(&c, &b)\n    print(f\"{{n}}\")\n");
+    assert!(view_codes(&alias).is_empty(), "{:?}", view_codes(&alias));
+    let moved = format!("{fns}    c = a\n    a = b\n    n = both(&c, &b)\n    print(f\"{{n}}\")\n");
+    assert!(
+        view_codes(&moved).contains(&"E402".to_owned()),
+        "{:?}",
+        view_codes(&moved)
+    );
 }
 
 #[test]
