@@ -275,6 +275,12 @@ impl Lower<'_, '_, '_> {
                 };
                 let now = self.borrows.clone();
                 super::borrows::join_loans(self.jumped.entry(label.clone()).or_default(), &now);
+                if matches!(s.kind, K::Continue | K::ContinueTo(_)) {
+                    super::borrows::join_loans(
+                        self.continued.entry(label.clone()).or_default(),
+                        &now,
+                    );
+                }
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
                 } else {
@@ -296,7 +302,7 @@ impl Lower<'_, '_, '_> {
             } => {
                 let label = self.label();
                 self.loops.push((label.clone(), name.clone()));
-                let before = self.borrows.clone();
+                let before = self.loop_entry(at);
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;
                     let stop = y::Block {
@@ -319,10 +325,12 @@ impl Lower<'_, '_, '_> {
                     for (x, inner) in l.narrowings(cond, true) {
                         l.narrow_to(&x, inner, cond.span);
                     }
-                    l.stmts(body)
+                    l.stmts(body)?;
+                    l.body_ends = super::reaches_end(body);
+                    Ok(())
                 });
                 self.loops.pop();
-                self.loop_exit(&label, &before);
+                self.loop_exit(&label, &before, at);
                 let body = b?;
                 self.emit(
                     StmtKind::Loop {
@@ -340,7 +348,11 @@ impl Lower<'_, '_, '_> {
                 iter,
                 body,
                 ..
-            } => self.for_(label.as_deref(), target, iter, at, |l| l.stmts(body))?,
+            } => self.for_(label.as_deref(), target, iter, at, |l| {
+                l.stmts(body)?;
+                l.body_ends = super::reaches_end(body);
+                Ok(())
+            })?,
             K::Match { scrutinee, cases } => self.match_(scrutinee, cases, at)?,
             K::Par {
                 concurrent,

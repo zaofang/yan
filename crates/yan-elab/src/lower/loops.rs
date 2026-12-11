@@ -24,7 +24,7 @@ impl Lower<'_, '_, '_> {
             self.unhandled();
         }
         self.loops.push((label.clone(), name.map(str::to_owned)));
-        let before = self.borrows.clone();
+        let before = self.loop_entry(at);
         let b = self.block_with(|l| {
             let done = call(
                 "std.iter.ops.done",
@@ -58,7 +58,7 @@ impl Lower<'_, '_, '_> {
             body(l)
         });
         self.loops.pop();
-        self.loop_exit(&label, &before);
+        self.loop_exit(&label, &before, at);
         let body = b?;
         self.emit(
             StmtKind::Loop {
@@ -263,7 +263,7 @@ impl Lower<'_, '_, '_> {
             (Some((xs, e)), n, one)
         };
         self.loops.push((label.clone(), name.map(str::to_owned)));
-        let before = self.borrows.clone();
+        let before = self.loop_entry(at);
         let b = self.block_with(|l| {
             let ge = call(
                 if descending { "le_i64" } else { "ge_i64" },
@@ -321,7 +321,7 @@ impl Lower<'_, '_, '_> {
             body(l)
         });
         self.loops.pop();
-        self.loop_exit(&label, &before);
+        self.loop_exit(&label, &before, at);
         let body = b?;
         self.emit(
             StmtKind::Loop {

@@ -104,3 +104,27 @@ fn a_labelled_break_out_of_a_nested_loop_reaches_the_join() {
     let src = "main() uses io =\n  var xs = [1, 2, 3]\n  let ys = [4]\n  let c = xs.len() > 2\n  let v: View[int] = xs\n  var hs: List[View[int]] = []\n  if c\n    hs.append(v)\n    outer: while True\n      for k in ys\n        break outer\n  else\n    hs = []\n  xs.clear()\n  for g in hs\n    io.print(\"\\(g.len())\")\n";
     assert_eq!(yn_codes(src), ["E402"]);
 }
+
+#[test]
+fn a_loan_made_late_in_a_loop_body_reaches_the_top_of_the_next_iteration() {
+    // The second iteration clears `xs` while `hs` holds a closure that reads it (#3407).
+    let src = "def adder(s: View[int]) -> Callable[[int], int] from s:\n    return lambda i: s[i] + 1\n\n\
+               def register(var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> int:\n    hs.append(f)\n    return 0\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    hs: list[Callable[[int], int]] = []\n    k = 0\n    while k < 2:\n        xs.clear()\n        _ = register(&hs, adder(xs))\n        k = k + 1\n    io.print(f\"{hs[0](0)}\")\n";
+    assert!(codes(src).contains(&"E402".to_string()));
+}
+
+#[test]
+fn a_loan_carried_by_continue_reaches_the_top_of_the_next_iteration() {
+    // Only the `continue` path carries the loan back: the end of the body drops it (#3407).
+    let src = "def adder(s: View[int]) -> Callable[[int], int] from s:\n    return lambda i: s[i] + 1\n\n\
+               def register(var hs: list[Callable[[int], int]], f: Callable[[int], int]) -> int:\n    hs.append(f)\n    return 0\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    hs: list[Callable[[int], int]] = []\n    k = 0\n    while k < 2:\n        k = k + 1\n        xs.clear()\n        if k > 0:\n            _ = register(&hs, adder(xs))\n            continue\n        hs = []\n    io.print(f\"{hs[0](0)}\")\n";
+    assert!(codes(src).contains(&"E402".to_string()));
+}
+
+#[test]
+fn a_view_bound_in_the_body_is_bound_again_before_its_next_use() {
+    let src = "pub def main() uses io:\n    xs = [1, 2, 3]\n    for i in range(2):\n        xs.append(i)\n        w: View[int] = xs\n        io.print(f\"{len(w)}\")\n";
+    assert!(codes(src).is_empty());
+}

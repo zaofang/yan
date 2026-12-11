@@ -535,10 +535,48 @@ impl Lower<'_, '_, '_> {
     /// The loans after the loop labelled `label`, which held `before` on entry: it may run no
     /// times or leave at a `break`, so a binding borrows what it borrows before it, at the end
     /// of its body, or at any jump out of it (#3361).
-    pub(super) fn loop_exit(&mut self, label: &str, before: &HashMap<String, Vec<String>>) {
+    pub(super) fn loop_exit(
+        &mut self,
+        label: &str,
+        before: &HashMap<String, Vec<String>>,
+        at: Span,
+    ) {
+        self.back_edge(label, before, at);
         join_loans(&mut self.borrows, before);
         if let Some(jumped) = self.jumped.remove(label) {
             join_loans(&mut self.borrows, &jumped);
+        }
+    }
+
+    /// What the borrows hold at the top of the loop at `at`: those before it, joined with what
+    /// an earlier lowering found its back edge carries (#3407).
+    pub(super) fn loop_entry(&mut self, at: Span) -> HashMap<String, Vec<String>> {
+        if let Some(seed) = self.back_edges.borrow().0.get(&at) {
+            join_loans(&mut self.borrows, seed);
+        }
+        self.borrows.clone()
+    }
+
+    /// Records what the end of the body of the loop at `at` and its `continue`s carry back to the
+    /// top, when that is more than `entry` holds: the next lowering starts the body with it.
+    /// Only bindings the loop's scope holds count; one the body binds is bound again before use.
+    fn back_edge(&mut self, label: &str, entry: &HashMap<String, Vec<String>>, at: Span) {
+        let mut back = self.continued.remove(label).unwrap_or_default();
+        if std::mem::replace(&mut self.body_ends, true) {
+            join_loans(&mut back, &self.borrows);
+        }
+        back.retain(|n, _| self.locals.contains_key(n));
+        let mut next = entry.clone();
+        join_loans(&mut next, &back);
+        if next == *entry {
+            return;
+        }
+        let mut edges = self.back_edges.borrow_mut();
+        let seed = edges.0.entry(at).or_default();
+        let old = seed.clone();
+        join_loans(seed, &back);
+        if *seed != old {
+            edges.1 += 1;
         }
     }
 

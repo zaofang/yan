@@ -41,3 +41,15 @@ fn a_copy_of_a_view_local_still_ends_with_what_it_views() {
                pub def main() uses io:\n    io.print(f\"{len(f())}\")\n";
     assert_eq!(codes(src), ["E414"]);
 }
+
+#[test]
+fn a_copy_made_in_a_loop_views_what_the_local_views_on_a_later_iteration() {
+    // On the second iteration `w` views `ys` (#3407).
+    for copy in ["v", "ident(v)"] {
+        let src = format!(
+            "def ident[T](x: T) -> T:\n    return x\n\n\
+             pub def main() uses io:\n    xs = [1]\n    ys = [2]\n    v: View[int] = xs\n    w: View[int] = xs\n    for i in range(2):\n        w = {copy}\n        v = ys\n    ys.clear()\n    io.print(f\"{{len(w)}}\")\n"
+        );
+        assert_eq!(codes(&src), ["E402"], "{copy}");
+    }
+}
