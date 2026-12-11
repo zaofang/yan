@@ -390,16 +390,26 @@ impl Lower<'_, '_, '_> {
 
     /// What each name of the tuple target `target` borrows once `value` is unpacked into it:
     /// an element of a tuple display lends what that element does, and any other value lends
-    /// all it borrows to every name (#3079). Taken before the statement runs, as `borrowed_by`.
+    /// all it borrows to every name (#3079). Either way each part is marked as that part of
+    /// the value. Taken before the statement runs, as `borrowed_by`.
     pub(super) fn unpacked(&self, target: &j::Expr, value: &j::Expr) -> Vec<Unpacked> {
         let j::ExprKind::Tuple(ts) = &target.kind else {
             return Vec::new();
         };
         let parts: Vec<Option<Vec<String>>> = match &value.kind {
+            // The display's elements are checked as views of one statement (E402 below), so
+            // elements that may overlap with one lent for writing are already rejected, and
+            // the parts are apart as the slices were (#3169).
             j::ExprKind::Tuple(xs) if xs.len() == ts.len() => xs
                 .iter()
                 .zip(ts)
-                .map(|(x, t)| self.assigned_by(t, x, None))
+                .enumerate()
+                .map(|(k, (x, t))| {
+                    self.assigned_by(t, x, None).map(|mut from| {
+                        from.push(part_source(value.span, k));
+                        from
+                    })
+                })
                 .collect(),
             // Each part of one tuple value borrows all it does, and is marked as that part:
             // the value was made by a statement that kept no two overlapping views of it, one
@@ -506,6 +516,31 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message(
                     "E414.stored_through_parameter",
                     &[("p", n), ("root", &root)],
+                ),
+            );
+            return;
+        }
+        // Another parameter's source is the caller's, and the caller cannot see that `n` now
+        // keeps it borrowed (#3163). Only a place that can hold a view keeps one, and a
+        // channel's payload is checked as one that is sent (E415).
+        let holds = self.sig.params.iter().any(|p| {
+            p.name == n
+                && match &p.ty {
+                    Ty::MutView(t) => self.g.views.holds_ty(t),
+                    Ty::Coll("Sender", _) => false,
+                    t => self.g.views.holds_ty(t),
+                }
+        });
+        let param = from
+            .iter()
+            .find(|s| holds && *s != n && self.sig.params.iter().any(|q| q.name == **s));
+        if let Some(q) = param {
+            self.err(
+                "E414",
+                at,
+                yan_diag::message(
+                    "E414.stored_parameter_through_parameter",
+                    &[("p", n), ("q", q)],
                 ),
             );
         }
@@ -1186,6 +1221,27 @@ impl Lower<'_, '_, '_> {
     /// the receiver's type, or else a function of this module, as the call lowering finds them
     /// (17.2).
     fn method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        // A capability, sum type or std module is not a value: the call lowering resolves
+        // `io.m(..)`, `S.v(..)` and `list.m(..)` before any function of this module (#3314).
+        if let j::ExprKind::Name(n) = &b.kind
+            && !self.value_bound(n)
+        {
+            let module = match n.as_str() {
+                "re" => "regex",
+                n => yan_hir::raise::TYPE_STATICS
+                    .iter()
+                    .find(|(t, _)| *t == n)
+                    .map_or(n, |(_, m)| *m),
+            };
+            if self.sig.caps.contains(n)
+                || self.handlers.contains(n)
+                || n == "io"
+                || self.g.qualified_variant(n, m).is_some()
+                || self.std_module_names(module).is_some()
+            {
+                return None;
+            }
+        }
         let t = self.ty_of_local(b);
         if let Some(s) = t.as_ref().and_then(|t| self.trait_method(t, m)) {
             return Some(s);
@@ -1222,19 +1278,21 @@ impl Lower<'_, '_, '_> {
 
     /// The part of one unpacked tuple value that the place `e` reaches, when the local at its
     /// root holds that part and nothing else: bound by the unpacking itself (`a, b =
-    /// halves(&xs, k)`), not through a local that holds a part (`c = a if f else b` may be
-    /// either), and not stored into since (`holds_sources` drops the mark).
+    /// halves(&xs, k)`) or an alias of a local that still holds only that part (`c = a`,
+    /// #3171), not through a local that holds another part (`c = a if f else b` may be either;
+    /// after `c = a` and `a = b`, `a` is another part), and not stored into since
+    /// (`holds_sources` drops the mark).
     fn part_lent(&self, e: &j::Expr) -> Option<String> {
         let (n, _) = root_name(e)?;
         let from = self.borrows.get(&n)?;
         let mut marks = from.iter().filter(|s| part_of(s).is_some());
         let mark = marks.next()?;
-        let carried = |s: &String| {
+        let other = |s: &String| {
             self.borrows
                 .get(s)
-                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some()))
+                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some() && x != mark))
         };
-        (marks.next().is_none() && !from.iter().any(carried)).then(|| mark.clone())
+        (marks.next().is_none() && !from.iter().any(other)).then(|| mark.clone())
     }
 
     /// Whether the place `e` is or holds a view, and if so whether a write can go through it:
@@ -1397,15 +1455,8 @@ pub(in crate::lower) fn inout_captures(
     out: &mut HashSet<String>,
 ) {
     for s in stmts {
-        let mut blocks = crate::lower::sub_blocks(s);
         for e in crate::lower::stmt_exprs(s) {
             walk(e, &mut |x| {
-                // `walk` leaves a block-form fallback's statements to the caller.
-                if let j::ExprKind::Fallback(_, fb) = &x.kind
-                    && let j::Fallback::Block(_, b) = &**fb
-                {
-                    blocks.push(b);
-                }
                 if let j::ExprKind::Lambda(ps, body) = &x.kind {
                     walk(body, &mut |y| {
                         if let j::ExprKind::Name(n) = &y.kind
@@ -1418,7 +1469,7 @@ pub(in crate::lower) fn inout_captures(
                 }
             });
         }
-        for b in blocks {
+        for b in crate::lower::sub_blocks(s) {
             inout_captures(b, inout, out);
         }
     }

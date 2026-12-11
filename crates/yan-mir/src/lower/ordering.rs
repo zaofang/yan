@@ -403,7 +403,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             vec![Operand::Local(lo), Operand::Local(hi)],
         );
         let mid = self.scalar_op(ScalarOp::FloorDiv, I64, vec![sum, Operand::Int(2)]);
-        let at = At::Mem(self.run_at(src, mid.clone()), 0);
+        let at = self.run_at(src, mid.clone());
         let el = self.read(&at, e);
         let m = match key {
             None => el,

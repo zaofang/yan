@@ -101,7 +101,7 @@ pub unsafe extern "C" fn yan_rt_dq_push(
     let w = l.words;
     // SAFETY: as above.
     let x = unsafe { std::slice::from_raw_parts(x, w) };
-    match push(&mut l.data, w, l.limit, front != 0, x) {
+    match push(&mut l.data.vec(), w, l.limit, front != 0, x) {
         Some(e) => {
             // SAFETY: `out` has room for an element.
             unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, w) };
@@ -119,7 +119,7 @@ pub unsafe extern "C" fn yan_rt_dq_push(
 pub unsafe extern "C" fn yan_rt_dq_pop(l: *mut List, front: i64, out: *mut u64) -> i64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    match pop(&mut l.data, l.words, front != 0) {
+    match pop(&mut l.data.vec(), l.words, front != 0) {
         Some(e) => {
             // SAFETY: `out` has room for an element.
             unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, l.words) };
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut 
     let w = l.words;
     leak_list(List {
         words: w,
-        data: extend(&mut l.data, w, l.limit, &src.data),
+        data: extend(&mut l.data.vec(), w, l.limit, &src.data).into(),
         limit: -1,
     })
 }
@@ -217,7 +217,7 @@ mod tests {
     fn deque(limit: i64, xs: &[u64]) -> List {
         List {
             words: 1,
-            data: xs.to_vec(),
+            data: xs.to_vec().into(),
             limit,
         }
     }
@@ -228,10 +228,10 @@ mod tests {
         let mut out = 0u64;
         // SAFETY: `d` is a live list of one-word elements and `out` has room for one.
         let (a, b) = unsafe { (yan_rt_dq_push(&mut d, 0, [3u64].as_ptr(), &mut out), out) };
-        assert_eq!((a, b, d.data.clone()), (1, 1, vec![2, 3]));
+        assert_eq!((a, b, d.data.to_vec()), (1, 1, vec![2, 3]));
         // SAFETY: as above.
         let a = unsafe { yan_rt_dq_push(&mut d, 1, [0u64].as_ptr(), &mut out) };
-        assert_eq!((a, out, d.data), (1, 3, vec![0, 2]));
+        assert_eq!((a, out, d.data.to_vec()), (1, 3, vec![0, 2]));
     }
 
     #[test]
@@ -251,9 +251,9 @@ mod tests {
         let mut d = deque(-1, &[1, 2, 3, 4, 5]);
         // SAFETY: `d` is a live list.
         unsafe { yan_rt_dq_rotate(&mut d, 2) };
-        assert_eq!(d.data, vec![4, 5, 1, 2, 3]);
+        assert_eq!(*d.data, vec![4, 5, 1, 2, 3]);
         // SAFETY: as above.
         unsafe { yan_rt_dq_rotate(&mut d, -3) };
-        assert_eq!(d.data, vec![2, 3, 4, 5, 1]);
+        assert_eq!(*d.data, vec![2, 3, 4, 5, 1]);
     }
 }

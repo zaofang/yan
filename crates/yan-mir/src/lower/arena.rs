@@ -83,7 +83,7 @@ impl<'m> Fn<'_, 'm> {
                 let v = self.atom(v, &e)?;
                 let words = Operand::Int(v.len() as i128);
                 let drop = if Self::has_heap(&e) {
-                    Operand::Func(self.thunk_id(Thunk::Drop, &e))
+                    Operand::CFunc(self.thunk_id(Thunk::Drop, &e))
                 } else {
                     Operand::Int(0)
                 };

@@ -1,4 +1,4 @@
-use super::actor::Thunk;
+use super::view::U8;
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
@@ -58,6 +58,16 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn place(&mut self, p: &y::Place) -> R<(At, Shape)> {
+        self.place_as(p, false)
+    }
+
+    /// [`Self::place`] of an assignment's target: an element of a view is its list slot, where
+    /// a write lands, not a copy of its value.
+    pub(super) fn place_to_write(&mut self, p: &y::Place) -> R<(At, Shape)> {
+        self.place_as(p, true)
+    }
+
+    fn place_as(&mut self, p: &y::Place, write: bool) -> R<(At, Shape)> {
         let root = self.name(&p.root)?.clone();
         let mut at = At::Reg(root.locals);
         let mut shape = root.shape;
@@ -78,11 +88,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                     if matches!(shape, Shape::Bytes | Shape::ByteArray) {
                         let b = self.read(&at, &shape).remove(0);
                         let i = self.scalar1(i)?;
-                        at = At::Mem(self.rt(RtFn::BytesIndex, Ty::Ptr, vec![b, i]), 0);
-                        shape = Shape::Scalar(Ty::Int(IntTy {
-                            bits: 8,
-                            signed: false,
-                        }));
+                        at = self.byte_at(b, i);
+                        shape = Shape::Scalar(U8);
                         continue;
                     }
                     // A sorted set is its one list of items.
@@ -96,7 +103,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                         let e = (**e).clone();
                         let v = self.read(&at, &shape);
                         let i = self.scalar1(i)?;
-                        at = self.view_elem(&v, i);
+                        at = if write {
+                            self.view_slot(&v, i)
+                        } else {
+                            self.view_elem(&v, i)
+                        };
                         shape = e;
                         continue;
                     }
@@ -966,8 +977,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 captured_owners.push(v.shape.clone());
                 self.clone_value(slots, &v.shape)?
             } else {
-                // An explicit sink capture transfers its slots, as before. The drop thunk
-                // owns only the copies made here; preserve offsets past transferred slots.
+                // An explicit sink capture transfers its slots, as before. The drop and copy
+                // thunks own only the copies made here; preserve offsets past transferred slots.
                 captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
                 slots
             });
@@ -988,8 +999,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             },
             None => (**ret).clone(),
         };
-        let captures = Shape::Tuple(captured_owners);
-        let drop_shape = Self::has_heap(&captures).then_some(captures);
         let id = {
             let mut m = self.mono.borrow_mut();
             let id = m.sigs.len() as FuncId;
@@ -1005,17 +1014,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.costing && !vals.is_empty() {
             self.count(1);
         }
-        let size = Operand::Int(vals.len() as i128);
-        let block = if let Some(drop_shape) = drop_shape {
-            let thunk = self.thunk_id(Thunk::Drop, &drop_shape);
-            self.rt(
-                RtFn::ClosureAlloc,
-                Ty::Ptr,
-                vec![size, Operand::Func(thunk)],
-            )
-        } else {
-            self.rt(RtFn::Alloc, Ty::Ptr, vec![size])
-        };
+        let block = self.closure_env(vals.len(), Shape::Tuple(captured_owners));
         self.write(&At::Mem(block.clone(), 0), vals);
         Ok(vec![Operand::Func(id), block])
     }
