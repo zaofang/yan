@@ -314,7 +314,10 @@ fn pool_unwinds(p: &Program) -> bool {
 
 fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
     let mut flags = settings::builder();
-    flags.set("opt_level", "none").map_err(err)?;
+    // `speed` against `none`, callgrind on every bench row (#3178 item 6): AOT executables
+    // 0.6 to 28 percent fewer Ir, no row slower. Under `run` the longer compile outweighs the
+    // gain only on the two rows that run under 20M Ir (fib, mandel, +4 percent).
+    flags.set("opt_level", "speed").map_err(err)?;
     // Cranelift's tail calls need frame pointers.
     flags.set("preserve_frame_pointers", "true").map_err(err)?;
     flags
