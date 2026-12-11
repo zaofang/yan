@@ -31,6 +31,17 @@ fn run(src: &str) -> String {
 }
 
 #[test]
+fn an_io_operation_needs_a_grant() {
+    assert_eq!(codes("def f() uses none:\n    io.read_all()\n"), ["E301"]);
+}
+
+#[test]
+fn a_same_named_binding_with_another_trait_cannot_supply_a_grant() {
+    let src = "def show_line() uses io:\n    io.print(\"hello\")\n\ndef f() uses Rand as io:\n    show_line()\n";
+    assert_eq!(codes(src), ["E301"]);
+}
+
+#[test]
 fn aliased_std_capability_dispatches_by_trait() {
     // The binding's name can match a different standard capability.
     let src = r#"pub def main() uses Io as rand:
@@ -326,6 +337,41 @@ fn str_slice_advice_names_what_can_be_sliced() {
         "a `str` has no slice by `int`; slice by `StrIndex` ends, or slice the list `name.chars().collect()`",
         "{d:?}"
     );
+}
+
+#[test]
+fn strict_view_slice_step_is_e201() {
+    let src = "def f(v: StrView) -> StrView:\n    return v[::2]\n";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["E201"], "{d:?}");
+}
+
+#[test]
+fn strict_conditional_index_with_an_optional_arm_is_only_e201() {
+    let src = "\
+def key(s: str, c: bool) -> str:
+    return s[s.find(\"a\") if c else 0:]
+
+def end(s: str, c: bool) -> str:
+    return s[:0 if c else s.find(\"a\")]
+
+def char(s: str, c: bool) -> str:
+    return s[s.find(\"a\") if c else 0]
+";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    let codes: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(codes, [("E201", 2), ("E201", 5), ("E201", 8)], "{d:?}");
 }
 
 #[test]
@@ -2927,7 +2973,7 @@ fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
 }
 
 #[test]
-fn a_find_result_as_an_exponent_or_shift_amount_names_byte_offset() {
+fn an_int_use_of_a_find_result_names_byte_offset() {
     let src = "\
 def f(s: str) -> int:
     return 2 ** s.find(\":\")
@@ -2943,13 +2989,118 @@ def k(s: str, x: int32) -> int32:
 
 def m(s: str, b: bigint) -> bigint:
     return b << s.find(\":\")
+
+def n(s: str) -> float:
+    return 2.0 ** s.find(\":\")
+
+def q(s: str, n: int32) -> bool:
+    return s.find(\":\") == n
+
+def r(s: str) -> int:
+    return -s.find(\":\")
+
+def t(s: str) -> int:
+    return ~s.find(\":\")
+
+def u(s: str) -> int:
+    return +s.find(\":\")
+
+def v(s: str) -> str:
+    return \"ab\" * s.find(\":\")
+
+def w(s: str) -> str:
+    return \"ab\" * s.start()
+
+def x(s: str) -> int:
+    return int(s.find(\":\"))
+
+def y(s: str) -> int32:
+    return checked_as[int32](s.find(\":\"))
+
+def z(s: str) -> int8 | None:
+    return try_as[int8](s.start())
+
+def a(s: str) -> bigint:
+    return bigint(s.start())
+
+def b(s: str) -> float:
+    return float(s.find(\":\"))
+
+def c(s: str) -> int:
+    return widen(s.start())
+
+def d(s: str) -> int:
+    return abs(s.start())
+
+def e(s: str) -> int:
+    i = s.start()
+    return i << i
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 5, "{d:?}");
+    assert_eq!(d.len(), 20, "{d:?}");
     for d in &d {
-        assert_eq!(d.code, "E201");
-        assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");
+        assert_eq!(d.code, "E201", "{d:?}");
+        assert!(
+            d.notes
+                .iter()
+                .any(|n| n.contains("byte_offset()") && n.contains("index_at_char(")),
+            "{d:?}"
+        );
     }
+}
+
+#[test]
+fn unary_plus_takes_a_number() {
+    let src = "\
+def f(x: int) -> int:
+    return +x
+
+def g(s: str) -> str:
+    return +s
+
+def h(y: float) -> float:
+    return +y
+
+def k[T: Num](z: T) -> T:
+    return +z
+
+def m(c: bool, o: int | None) -> int | None:
+    x: int | None = +(1 if c else 2)
+    _ = x
+    return +o
+";
+    let d = lower(src).1;
+    let e: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E201", 5), ("E201", 16)], "{d:?}");
+}
+
+#[test]
+fn a_question_mark_lowered_to_a_match_checks_the_failure_injects() {
+    let src = "def f(var x: int) -> int fail str:
+    x = 1
+    fail \"no\"
+
+def g() -> int fail int:
+    xs = [0]
+    return f(&xs[0])?
+
+def h(r: Result[int, str]) -> int fail int:
+    return r?
+
+def k(r: Result[int, str]) -> int fail int | str:
+    return r?
+";
+    let d = lower(src).1;
+    let e: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E310", 7), ("E310", 10)], "{d:?}");
 }
 
 #[test]
@@ -2966,6 +3117,10 @@ def absent[T]() -> T | None:
 def f(s: str) -> str:
     return s[:(opt(2) else None)] + s[:absent()] + s[:(s.find(\"l\") else s.end())]
 
+def h(s: str) -> str:
+    _ = s[(opt(1) else 0)]
+    return s[:(opt(0) else opt(2))]
+
 def g(s: str) -> str:
     v = s.view()
     _ = v[:absent()]
@@ -2973,6 +3128,54 @@ def g(s: str) -> str:
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_str_index_first_arm_types_a_generic_second_arm() {
+    let src = "\
+def index[T]() -> T:
+    unreachable
+
+def f(s: str, c: bool) -> str:
+    return s[:(s.end() if c else index())]
+
+def g(s: str, c: bool) -> char:
+    return s[s.start() if c else index()]
+
+def h(s: str, a: bool, b: bool) -> char:
+    return s[s.start() if a else (index() if b else s.end())]
+
+def k(s: str, a: bool, b: bool) -> str:
+    return s[:(s.end() if a else (index() if b else s.start()))]
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_sentinel_test_reads_any_integer_spelling_and_a_narrowed_find_result() {
+    let src = "\
+def f(s: str) -> bool:
+    i = s.find(\"x\")
+    return i >= 0x0 and i != -1
+
+def g(s: str) -> bool:
+    return s.find(\"x\") == -0b1
+
+def h(s: str) -> bool:
+    j = s.start()
+    return j >= 0
+";
+    let d = lower(src).1;
+    let codes: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(
+        codes,
+        [("N62", 3), ("N62", 3), ("N62", 6), ("E201", 10)],
+        "{d:?}"
+    );
+    // The second test is on `i` narrowed by the first, where `is not None` does not apply.
+    assert!(d[0].message.contains("reads as `is not None`"), "{d:?}");
+    assert!(d[1].message.contains("is always `True`"), "{d:?}");
 }
 
 #[test]
@@ -2988,15 +3191,991 @@ def f(s: str, c: bool) -> str:
 }
 
 #[test]
-fn a_let_in_the_branch_that_falls_through_keeps_the_narrowing_after_the_if() {
+fn a_loop_that_rebinds_a_name_tests_it_again_each_iteration() {
     let src = "\
-def f(p: int | None) -> int:
+def g(s: str) -> int:
+    var i = s.find(\"a\")
+    var n = 0
+    if i is not None:
+        while i is not None:
+            n += 1
+            i = s.find(\"z\")
+        for _ in range(3):
+            if i is None:
+                n += 10
+            i = s.find(\"a\")
+    return n
+
+pub def main() uses io:
+    io.print(g(\"a\"))
+";
+    assert_eq!(run(src), "11\n");
+}
+
+#[test]
+fn a_name_a_loop_binds_anew_keeps_the_outer_narrowing() {
+    let errs = |src: &str| -> Vec<(String, u32)> {
+        lower(src)
+            .1
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.clone(), d.span.line))
+            .collect()
+    };
+    // No `break` ends the outer loop, so a write taken for the outer `i` would reach its
+    // next iteration.
+    let src = "\
+def f(s: str) -> str:
+    i = s.find(\":\")
+    if i >= 0:
+        for _ in range(2):
+            for i in range(1):
+                i = i + 1
+        return s[i:]
+    return \"\"
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+}
+
+#[test]
+fn an_elif_condition_write_does_not_reach_an_earlier_arm() {
+    // Only the first arm reaches the next iteration, before the `elif` condition rebinds `n`.
+    let src = "\
+def bump(var k: int) -> bool:
+    k = k + 1
+    return True
+
+def f(p: int | None, c: bool) -> int:
+    var n = p
+    if n is not None:
+        for _ in range(2):
+            r = n + 1
+            if c:
+                continue
+            elif bump(&n):
+                return r
+            else:
+                return r
+    return 0
+";
+    assert_eq!(e_codes(src), Vec::<String>::new());
+}
+
+#[test]
+fn a_while_false_body_rebinds_nothing() {
+    let src = "\
+def f(s: str) -> str:
+    var i = s.find(\":\")
+    if i is not None:
+        var r = \"\"
+        for _ in range(2):
+            r = s[i:]
+            while False:
+                i = s.find(\"a\")
+        return r
+    return \"\"
+";
+    assert_eq!(e_codes(src), Vec::<String>::new());
+}
+
+#[test]
+fn a_comprehension_or_lambda_name_lent_in_a_loop_keeps_the_outer_narrowing() {
+    let src = "\
+def bump(var n: int) -> int:
+    n += 1
+    return n
+
+def f(s: str, c: bool) -> str:
+    i = s.find(\":\")
+    if i >= 0:
+        while c:
+            _ = [bump(&i) for i in range(1)]
+        return s[i:]
+    return \"\"
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .collect();
+    assert!(e.is_empty(), "{e:?}");
+    // The comprehension's iterable is in the outer scope: a write there ends the narrowing.
+    let src = "\
+def bump(var n: int) -> int:
+    n += 1
+    return n
+
+def f(s: str, c: bool) -> str:
+    i = s.find(\":\")
+    if i >= 0:
+        while c:
+            _ = [0 for j in range(bump(&i))]
+        return s[i:]
+    return \"\"
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .iter()
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    assert!(e.contains(&("E201".to_owned(), 10)), "{e:?}");
+}
+
+#[test]
+fn a_lending_failing_call_stored_as_a_result_copies_back_first() {
+    let src = "\
+def change(var x: int) -> int fail str:
+    x = x + 1
+    return 9
+
+def h() -> int fail str:
+    p: int | None = 1
+    n = 0
+    if p is not None:
+        r: Result[int, str] = change(&p)
+        n = r?
+    return n * 10 + (p else 0)
+
+pub def main() uses io:
+    print(h() else 0)
+";
+    assert_eq!(run(src), "92\n");
+}
+
+#[test]
+fn a_lent_narrowed_optional_is_copied_back_when_the_call_fails() {
+    let src = "\
+def change(var x: int, bad: bool) -> int fail str:
+    x = x + 1
+    if bad:
+        fail \"no\"
+    return 9
+
+def h(bad: bool) -> int:
+    p: int | None = 1
+    n = 0
+    if p is not None:
+        r: Result[int, str] = change(&p, bad)
+        match r:
+            case Ok(value=v):
+                n = v
+            case Err(error=e):
+                n = 5
+    return n * 10 + (p else 0)
+
+pub def main() uses io:
+    print(h(False))
+    print(h(True))
+";
+    assert_eq!(run(src), "92\n52\n");
+}
+
+/// `src` lowered without errors, notes and warnings allowed, and run on the interpreter.
+fn run_lenient(src: &str) -> String {
+    let (m, d) = lower(src);
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+    let mut out = Vec::new();
+    let status = yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(status, 0, "exit status");
+    String::from_utf8(out).expect("utf-8")
+}
+
+#[test]
+fn an_inline_else_continue_carries_a_write_to_the_loop_test() {
+    let src = "\
+def again() -> int | None:
+    return None
+
+def f(s: str) -> int:
+    i = s.find(\":\")
+    if i >= 0:
+        while i >= 0:
+            i = s.find(\"missing\")
+            u = again() else continue
+            return u
+    return 7
+
+pub def main() uses io:
+    print(f(\":\"))
+";
+    assert_eq!(run_lenient(src), "7\n");
+}
+
+#[test]
+fn a_write_followed_by_returns_on_every_branch_keeps_the_loop_narrowing() {
+    let src = "\
+def f(m: int | None, go: bool, choice: bool) -> int:
+    var n = m
+    if n is not None:
+        while go:
+            result = n + 1
+            n = None
+            if choice:
+                return result
+            else:
+                return result + 1
+    return 0
+
+pub def main() uses io:
+    print(f(1, True, True))
+    print(f(1, True, False))
+";
+    assert_eq!(run_lenient(src), "2\n3\n");
+}
+
+#[test]
+fn a_conditional_expression_narrows_its_arms() {
+    let src = "\
+def at(s: str) -> char:
+    i = s.find(\"x\")
+    return s[i] if i >= 0 else '?'
+
+def key(s: str) -> char:
+    i = s.find(\"x\")
+    return s[i if i >= 0 else s.start()]
+
+def end(s: str) -> str:
+    i = s.find(\"x\")
+    return s[:(i if i >= 0 else s.end())]
+
+pub def main() uses io:
+    print(at(\"axb\"))
+    print(at(\"ab\"))
+    print(key(\"axb\"))
+    print(end(\"axb\"))
+    print(end(\"ab\"))
+";
+    assert_eq!(run_lenient(src), "x\n?\nx\na\nab\n");
+}
+
+#[test]
+fn strict_nested_conditional_index_in_error_is_only_e201() {
+    let src = "\
+def char(s: str, a: bool, b: bool) -> str:
+    return s[0 if a else (0 if b else s.find(\"x\"))]
+
+def end(s: str, a: bool, b: bool) -> str:
+    return s[:(0 if a else (0 if b else s.find(\"x\")))]
+";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    let codes: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(codes, [("E201", 2), ("E201", 5)], "{d:?}");
+}
+
+#[test]
+fn a_method_that_writes_a_slice_receiver_is_e403() {
+    let src = "\
+def append(var xs: list[int], x: int):
+    xs[0] = x
+
+pub def main() uses io:
+    xs = [1, 2]
+    xs[:].append(1)
+    print(xs[0])
+";
+    let (_, d) = lower(src);
+    assert!(
+        d.iter().any(|d| d.code == "E403" && d.span.line == 6),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn a_str_index_in_a_shift_or_bit_operator_gets_the_note() {
+    let src = "\
+def shift(n: int | None, s: str) -> int:
+    return n << s.start()
+
+def bits(s: str) -> int:
+    return s.start() & s.end()
+";
+    let (_, d) = lower(src);
+    let note = yan_diag::message("E201.str_index_int", &[]);
+    let lines: Vec<_> = d
+        .iter()
+        .filter(|d| d.code == "E201" && d.notes.contains(&note))
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(lines, [2, 5], "{d:?}");
+}
+
+#[test]
+fn a_nullary_variant_arm_does_not_hide_a_write_of_the_same_name() {
+    let src = "\
+type State = Ready() | Waiting()
+
+def f(s: str, state: State) -> str:
+    Ready = s.find(\"x\")
+    if Ready is None:
+        return \"\"
+    else:
+        match state:
+            case Ready:
+                Ready = s.find(\"z\")
+            case Waiting:
+                pass
+    return s[Ready:]
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    assert_eq!(e, [("E201".to_owned(), 13)], "{e:?}");
+    let src = "\
+type State = Ready() | Waiting()
+
+def f(s: str, state: State) -> str:
+    Ready = s.find(\"x\")
+    while Ready is not None:
+        match state:
+            case Waiting:
+                return s[Ready:]
+            case Ready:
+                Ready = s.find(\"z\")
+    return \"none\"
+
+pub def main() uses io:
+    print(f(\"xabc\", Ready()))
+    print(f(\"xabc\", Waiting()))
+";
+    assert_eq!(run_lenient(src), "none\nxabc\n");
+}
+
+#[test]
+fn a_continue_after_a_write_carries_it_to_the_loop_test() {
+    let src = "\
+def g(s: str, again: bool) -> int:
+    i = s.find(\":\")
+    if i is not None:
+        while i is not None:
+            i = s.find(\"missing\")
+            if again:
+                continue
+            return 0
+    return 7
+
+pub def main() uses io:
+    print(g(\":\", True))
+    print(g(\":\", False))
+";
+    assert_eq!(run_lenient(src), "7\n0\n");
+}
+
+#[test]
+fn a_view_slice_where_a_str_is_wanted_is_owned() {
+    let src = "\
+def own(v: StrView) -> str:
+    return v[v.start():v.end()]
+
+def cp(v: StrView) -> str:
+    return v[v.start():].copy()
+
+def upper(n: int) -> int:
+    return n
+
+def up(v: StrView) -> str:
+    return v[v.start():].upper()
+
+pub def main() uses io:
+    s = \"abc\"
+    print(own(s.view()))
+    print(cp(s.view()))
+    print(up(s.view()))
+    print(upper(2))
+";
+    assert_eq!(run_lenient(src), "abc\nabc\nABC\n2\n");
+}
+
+#[test]
+fn a_lent_place_keeps_the_write_of_a_call_that_then_fails() {
+    let src = "\
+def change(var x: int) -> int fail str:
+    x = x + 1
+    fail \"no\"
+
+def h(var xs: list[int]) -> int fail str:
+    return change(&xs[0])?
+
+pub def main() uses io:
+    xs = [1, 5]
+    r = h(&xs) else e -> -1
+    print(f\"{r} {xs[0]}\")
+";
+    assert_eq!(run_lenient(src), "-1 2\n");
+}
+
+#[test]
+fn a_loop_write_that_cannot_reach_the_next_iteration_keeps_the_narrowing() {
+    let errs = |src: &str| -> Vec<(String, u32)> {
+        lower(src)
+            .1
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.clone(), d.span.line))
+            .collect()
+    };
+    let src = "\
+def f(n0: int | None, go: bool) -> int:
+    n = n0
+    if n is not None:
+        while go:
+            result = n + 1
+            n = None
+            return result
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+    // Through its `continue` the write reaches the next iteration.
+    let src = "\
+def f(n0: int | None, go: bool) -> int:
+    n = n0
+    if n is not None:
+        while go:
+            result = n + 1
+            if go:
+                n = None
+                continue
+            return result
+    return 0
+";
+    assert_eq!(errs(src), [("E201".into(), 5)], "{:?}", lower(src).1);
+    // A `case` binds its pattern's names anew in its arm.
+    let src = "\
+def bump(var x: int):
+    x += 1
+
+def f(o: int | None, q: int | None, c: bool) -> int:
+    p = o
+    if p is not None:
+        while c:
+            match q:
+                case Some(p):
+                    bump(&p)
+                case None:
+                    pass
+            break
+        return p
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+}
+
+#[test]
+fn an_unread_lending_result_is_still_e311() {
+    let src = "\
+def change(var n: int) -> int fail str:
+    n = 2
+    fail \"no\"
+
+def f():
+    xs = [1]
+    r: Result[int, str] = change(&xs[0])
+";
+    let (m, _) = lower(src);
+    let d = yan_check::check("t.yag", src, &m);
+    assert!(d.iter().any(|d| d.code == "E311"), "{d:?}");
+}
+
+#[test]
+fn a_truth_test_of_a_str_index_is_e201_with_the_note() {
+    let src = "\
+def h(s: str) -> bool:
+    i = s.find(\":\")
+    if i >= 0 and i:
+        return True
+    return False
+";
+    let d = lower(src).1;
+    let errs: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line))
+        .collect();
+    assert_eq!(errs, [("E201", 3)], "{d:?}");
+    let note = yan_diag::message("E201.str_index_int", &[]);
+    assert!(
+        d.iter()
+            .any(|d| d.code == "E201" && d.notes.contains(&note)),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn a_double_negative_is_not_a_sentinel() {
+    let src = "\
+def f(s: str) -> bool:
+    return s.find(\"x\") == --1
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| d.code != "N62"), "{d:?}");
+    assert!(
+        d.iter().any(|d| d.code == "E201" && d.span.line == 2),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn an_inline_continue_in_an_inner_while_condition_keeps_the_outer_narrowing() {
+    let src = "\
+def probe(b: bool) -> bool | None:
+    return b
+
+def f(n0: int | None, b: bool) -> int:
+    n = n0
+    if n is not None:
+        while True:
+            result = n + 1
+            n = None
+            while probe(b) else continue:
+                break
+            return result
+    return 0
+
+pub def main() uses io:
+    print(f(4, False))
+";
+    assert_eq!(run(src), "5\n");
+}
+
+#[test]
+fn a_call_with_a_missing_argument_stores_nothing_back() {
+    let src = "\
+def g(var x: int, y: int) -> int:
+    x = x + y
+    return x
+
+def f() -> int:
+    p: int | None = 3
+    if p is not None:
+        g(&p)
+    xs = [1]
+    g(&xs[0])
+    return 0
+";
+    let codes: Vec<(String, u32)> = lower(src)
+        .1
+        .iter()
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    assert_eq!(
+        codes,
+        [("E202".to_owned(), 8), ("E202".to_owned(), 10)],
+        "{codes:?}"
+    );
+}
+
+#[test]
+fn a_probe_drops_the_copy_back_it_queues() {
+    let src = "\
+def g(var x: int, y: int) -> int:
+    return x + y
+
+def k(var a: int, w: StrView) -> StrView:
+    return w
+
+def f(v: StrView) -> StrView:
+    xs = [1]
+    ys = [2]
+    return k(&ys[0], v[:g(&xs[0], 0):1])
+";
+    let d = lower(src).1;
+    assert!(d.iter().all(|d| d.code != "E017"), "{d:?}");
+    assert!(d.iter().any(|d| d.code == "E201"), "{d:?}");
+}
+
+#[test]
+fn an_optional_inout_parameter_takes_only_an_optional_place() {
+    let src = "\
+def clear(var p: int | None) -> bool:
+    p = None
+    return p is None
+
+def clear_at(var p: StrIndex | None) -> bool:
+    p = None
+    return p is None
+
+def f(s: str) -> bool:
+    x = 3
+    _ = clear(&x)
+    p: int | None = 3
+    if p is not None:
+        _ = clear(&p)
+    q = s.find(\"l\")
+    return q is not None and clear_at(&q)
+
+def g(s: str) -> bool:
+    r = s.find(\"l\")
+    return r >= 0 and clear_at(&r)
+
+def h(s: str) -> str:
+    r = s.find(\"l\")
+    return s[r if r >= 0 and clear_at(&r) else s.start()]
+";
+    let d = lower(src).1;
+    let want = yan_diag::message(
+        "E201.inout_widens",
+        &[("want", "int | None"), ("got", "int")],
+    );
+    let sentinel = yan_diag::message(
+        "E201.inout_widens",
+        &[("want", "StrIndex | None"), ("got", "StrIndex")],
+    );
+    let lines: Vec<u32> = d
+        .iter()
+        .filter(|d| d.code == "E201")
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(lines, [11, 14, 16, 20, 24], "{d:?}");
+    assert!(d.iter().any(|d| d.message.contains(&want)), "{d:?}");
+    for line in [20, 24] {
+        assert!(
+            d.iter()
+                .any(|d| d.span.line == line && d.message.contains(&sentinel)),
+            "{d:?}"
+        );
+    }
+}
+
+#[test]
+fn an_index_or_slice_end_that_may_be_none_is_e201_in_either_mode() {
+    let src = "\
+def f(s: str, c: bool) -> str:
+    v = s.view()
+    _ = s[s.find(\"x\")]
+    _ = v[:v.find(\"x\")]
+    _ = s[:(s.end() if c else s.find(\"x\"))]
+    _ = s[:(s.find(\"x\") if c else s.end())]
+    _ = s[(s.start() if c else s.find(\"x\"))]
+    return s[s.find(\"x\"):]
+";
+    let want = [
+        ("E201", 3),
+        ("E201", 4),
+        ("E201", 5),
+        ("E201", 6),
+        ("E201", 7),
+        ("E201", 8),
+    ];
+    let key = "E201.str_index_none";
+    for strict in [false, true] {
+        let (m, _) = yan_yag::parse("t.yag", src, true);
+        let o = Options {
+            strict,
+            ..Options::default()
+        };
+        let (_, d) = elaborate("t.yag", src, &m.expect("parses"), o).expect("supported");
+        let errs: Vec<_> = d
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.as_str(), d.span.line))
+            .collect();
+        assert_eq!(errs, want, "{d:?}");
+        let msg = yan_diag::message(key, &[]);
+        assert!(
+            d.iter()
+                .filter(|d| d.code == "E201")
+                .all(|d| d.message == msg),
+            "{d:?}"
+        );
+    }
+}
+
+#[test]
+fn a_view_slice_step_is_e201_before_it_is_lowered() {
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[::(lambda x: x)]
+";
+    let d = lower(src).1;
+    let errs: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code.as_str())
+        .collect();
+    assert_eq!(errs, ["E201"], "{d:?}");
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[(lambda x: x)::1]
+";
+    let d = lower(src).1;
+    assert!(
+        d.iter().any(|d| d.code == "E201" && d.span.col == 29),
+        "{d:?}"
+    );
+    assert!(!d.iter().any(|d| d.code == "E017"), "{d:?}");
+    // `int` ends are still clamped, so still N50.
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[1:3:1]
+";
+    let d = lower(src).1;
+    let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["E201", "N50"], "{d:?}");
+    // An explicit `None` end is an absent one, so `v[:None:1]` is N50 as `v[::1]` is.
+    for src in [
+        "def f(v: StrView) -> StrView:\n    return v[:None:1]\n",
+        "def f(v: StrView) -> StrView:\n    return v[::1]\n",
+    ] {
+        let d = lower(src).1;
+        let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["E201", "N50"], "{src}: {d:?}");
+    }
+    // A search position is no integer end, so no N50.
+    let src = "\
+def f(v: StrView) -> StrView:
+    return v[:v.find(\"x\"):1]
+";
+    let d = lower(src).1;
+    let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["E201"], "{d:?}");
+}
+
+#[test]
+fn a_str_method_reads_a_view_from_any_expression() {
+    let src = "\
+def f(v: StrView) -> str:
+    return v[v.start():].upper()
+";
+    let d = lower(src).1;
+    assert!(!d.iter().any(|d| d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn only_a_write_that_reaches_the_end_of_the_branch_ends_the_narrowing_after_the_if() {
+    let src = "\
+def g(p: int | None, c: bool) -> int:
     if p is None:
         return 0
     else:
-        p: int = 5
-        _ = p
+        if c:
+            p = 5
+            p = 6
+        p = None
     return p
+
+def h(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            return 0
+        while c:
+            p = None
+            if c:
+                return 1
+            else:
+                return 2
+    return p
+
+def k(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while c:
+            p = None
+            break
+    return p
+
+def m(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            if c:
+                p = None
+                break
+            return 1
+    return p
+
+def n(p: int | None, q: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            _ = q else 0
+            return 0
+    return p
+
+def o(p: int | None, q: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            _ = q else 0
+    return p
+
+def t(opt: int | None, repeat: bool) -> int:
+    p = opt
+    if p is None:
+        return 0
+    else:
+        if repeat:
+            while True:
+                p = None
+                continue
+    return p
+
+def w(p: int | None, q: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        match q:
+            case Some(p):
+                p = 6
+            case None:
+                pass
+    return p
+
+def r(p: int | None, q: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            if c:
+                p = None
+                _ = q else 0
+                break
+            return 1
+    return p
+
+def v(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            if True:
+                return 1
+    return p
+
+def x(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            if c:
+                p = None
+            else:
+                break
+            return 1
+    return p
+
+def z(p: int | None, c: bool) -> int fail str:
+    if p is None:
+        return 0
+    else:
+        if c:
+            p = None
+            par:
+                fail \"no\"
+    return p
+
+def q4(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        while True:
+            par:
+                p = None
+                break
+    return p
+
+def q5(p: int | None, c: bool) -> int:
+    if p is None:
+        return 0
+    else:
+        while c:
+            par:
+                return 1
+                p = None
+                break
+    return p
+";
+    let d = lower(src).1;
+    // An annotated assignment to `p` assigns it (R214), so no block hides it here.
+    let e: Vec<_> = d
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.item.as_str()))
+        .collect();
+    assert_eq!(
+        e,
+        [
+            ("E201", "g"),
+            ("E201", "k"),
+            ("E201", "m"),
+            ("E201", "o"),
+            ("E201", "r"),
+            ("E201", "q4")
+        ],
+        "{d:?}"
+    );
+}
+
+#[test]
+fn an_assignment_from_a_call_writes_the_names_the_call_takes_inout() {
+    let src = "\
+def g(var a: int) -> int:
+    a = 1
+    return 0
+
+def f(var a: int, var x: int) -> int:
+    x = g(&a)
+    return x
+";
+    let m = lower(src).0;
+    let body = m
+        .items
+        .iter()
+        .find_map(|i| match &i.kind {
+            y::ItemKind::Fn(f) if f.path == ["f"] => f.body.as_ref(),
+            _ => None,
+        })
+        .expect("f");
+    let mut w = HashSet::new();
+    crate::cost_proof::written(&body.stmts, &HashSet::new(), &mut w);
+    assert_eq!(w, HashSet::from(["a".into(), "x".into()]));
+}
+
+#[test]
+fn nested_index_fallbacks_slice_a_str_by_int_ends() {
+    let mut e = "0".to_string();
+    for _ in 0..5 {
+        e = format!("(s[:{e}].index(\"x\") else 0)");
+    }
+    let src = format!("def f(s: str) -> str:\n    return s[:{e}]\n");
+    let d = lower(&src).1;
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_str_index_takes_int_context_but_for_a_conditional_or_a_fallback() {
+    let src = "\
+def index[T]() -> T:
+    unreachable
+
+def f(s: str, c: bool) -> char:
+    if c:
+        return s[index()]
+    if c:
+        return s[index() if c else 0]
+    return s[s.start() if c else s.end()]
+
+def g(s: str, c: bool) -> char:
+    v = s.view()
+    if c:
+        return v[index() if c else 0]
+    return v[v.start() if c else v.end()]
 ";
     let d = lower(src).1;
     assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
@@ -3148,4 +4327,341 @@ fn only_a_list_method_with_a_receiver_is_offered_for_an_iter() {
     assert!(!d[0].message.contains("collect"), "{d:?}");
     let src = "def f(s: str) -> int:\n    cs = s.chars()\n    cs.sort()\n    return 0\n";
     assert!(lower(src).1[0].message.contains("collect"));
+}
+
+#[test]
+fn a_narrowed_conditional_keeps_the_optional_type_its_other_arm_needs() {
+    let src = "\
+def f(p: int | None) -> int | None:
+    q = p if p is not None else None
+    return q
+
+def g(p: int | None, r: int | None) -> int:
+    q = p if p is not None else r
+    return q else -1
+
+def h(s: str) -> str:
+    i = s.find(\"l\")
+    return s[i] if i is not None else \"?\"
+
+pub def main() uses io:
+    print(f(3))
+    print(f(None))
+    print(g(None, 5))
+    print(g(None, None))
+    print(h(\"hello\"))
+    print(h(\"abc\"))
+";
+    assert_eq!(run_lenient(src), "3\nNone\n5\n-1\nl\n?\n");
+    // An other arm whose type follows the expected one, as a generic call's does.
+    let src = "\
+def absent[T]() -> T | None:
+    return None
+
+def f(p: int | None) -> int | None:
+    q = p if p is not None else absent()
+    return q
+
+pub def main() uses io:
+    print(f(3))
+    print(f(None))
+";
+    assert_eq!(run(src), "3\nNone\n");
+}
+
+#[test]
+fn a_conditional_tried_with_its_narrowed_type_passes_its_failures_once() {
+    // The first try at the outer conditional's type is undone: the failure the inner one
+    // passes is passed once, by the call that handles it.
+    let src = "\
+def check(x: int) -> int fail str:
+    fail \"bad\"
+
+def f(p: int | None, c: bool, x: int) -> int:
+    g: Callable[[int], int] = lambda w: check(w)?
+    h = (g.copy() if c else g.copy()) if p is not None else g
+    return h(x) else 0
+
+pub def main() uses io:
+    print(f(1, True, 2))
+";
+    assert_eq!(run_lenient(src), "0\n");
+}
+
+#[test]
+fn a_nested_conditional_is_chosen_again_under_its_parent_probe() {
+    // The inner conditional is `int` under the outer narrowing of `p` and `int | None` without
+    // it, as the outer one's probe of its first arm lowers it.
+    let src = "\
+def f(p: int | None, q: int | None) -> int | None:
+    r = (q if q is not None else p) if p is not None else None
+    return r
+
+pub def main() uses io:
+    print(f(1, None))
+    print(f(None, 2))
+    print(f(1, 2))
+";
+    assert_eq!(run(src), "1\nNone\n2\n");
+}
+
+#[test]
+fn nested_narrowing_conditionals_are_lowered_in_linear_time() {
+    let n = 15;
+    let mut e = "1".to_owned();
+    let mut opt = "None".to_owned();
+    for i in 0..n {
+        e = format!("({e} if p{i} is not None else 1)");
+        opt = format!("(p{i} if p{i} is not None else {opt})");
+    }
+    let params: Vec<_> = (0..n).map(|i| format!("p{i}: int | None")).collect();
+    // An unannotated assignment, so each conditional is joined with no expected type.
+    let src = format!(
+        "def f({p}) -> int:\n    r = {e}\n    return r\n\ndef g({p}) -> int | None:\n    r = {opt}\n    return r\n",
+        p = params.join(", ")
+    );
+    // Deep nesting needs more stack than a test thread has in a debug build.
+    let d = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            let d = lower(&src).1;
+            assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+            d
+        })
+        .expect("spawns")
+        .join()
+        .expect("lowers");
+    assert!(!d.iter().any(|d| d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_match_whose_every_case_returns_keeps_the_loop_entry_narrowing() {
+    let src = "\
+def f(n0: int | None, go: bool, choice: int) -> int:
+    n = n0
+    if n is not None:
+        while go:
+            result = n + 1
+            n = None
+            match choice:
+                case 0:
+                    return result
+                case _:
+                    return result + 1
+    return 0
+
+pub def main() uses io:
+    print(f(4, True, 0))
+    print(f(4, True, 1))
+";
+    assert_eq!(run(src), "5\n6\n");
+}
+
+#[test]
+fn a_case_guard_lending_its_own_binding_leaves_the_outer_narrowing() {
+    let src = "\
+def bump(var k: int) -> bool:
+    k += 1
+    return True
+
+def f(n: int | None, x: int | None, go: bool) -> int:
+    if n is not None:
+        while go:
+            match x:
+                case Some(n) if bump(&n):
+                    pass
+                case _:
+                    pass
+            go = False
+        return n
+    return 0
+
+pub def main() uses io:
+    print(f(4, None, False))
+    print(f(4, 7, True))
+";
+    let e: Vec<_> = lower(src)
+        .1
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.clone(), d.span.line))
+        .collect();
+    // The checker reports the guard's `&n` (E403): a case's binding is not mutable.
+    assert!(e.is_empty(), "{e:?}");
+}
+
+fn yn_errors(src: &str) -> Vec<String> {
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    d.into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+fn e_codes(src: &str) -> Vec<String> {
+    lower(src)
+        .1
+        .into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+#[test]
+fn an_inner_loops_backedge_carries_no_write_to_the_outer_loop() {
+    let src = "\
+def f(p0: int | None, go: bool) -> int:
+    p = p0
+    if p is not None:
+        while go:
+            _ = p + 1
+            while True:
+                p = None
+                continue
+    return 0
+";
+    assert!(e_codes(src).is_empty(), "{:?}", e_codes(src));
+    // The inner loop can leave after the write, so the next outer iteration sees it.
+    let src = "\
+def f(p0: int | None, go: bool) -> int:
+    p = p0
+    if p is not None:
+        while go:
+            _ = p + 1
+            while True:
+                p = None
+                break
+    return 0
+";
+    assert_eq!(e_codes(src), ["E201"]);
+}
+
+#[test]
+fn a_labelled_break_leaving_the_loop_carries_no_write() {
+    let leave = "\
+f(o: int?, c: bool) -> int =
+  var p = o
+  if p is not None
+    outer: while c
+      let q = p + 1
+      while c
+        p = None
+        break outer
+  return 0
+";
+    assert!(yn_errors(leave).is_empty(), "{:?}", yn_errors(leave));
+    let again = leave.replace("break outer", "continue outer");
+    assert_eq!(yn_errors(&again), ["E201"]);
+}
+
+#[test]
+fn a_par_block_that_always_breaks_carries_no_write() {
+    let src = "\
+def f(o: int | None, c: bool) -> int:
+    p = o
+    if p is not None:
+        while c:
+            _ = p + 1
+            p = None
+            par:
+                break
+    return 0
+";
+    assert!(e_codes(src).is_empty(), "{:?}", e_codes(src));
+}
+
+#[test]
+fn a_nested_conditional_reading_a_narrowed_name_is_lowered_in_linear_time() {
+    // Each level narrows its own name; the innermost arm reads `p0`, so a key on every
+    // narrowing around it would split per level.
+    let n = 15;
+    let mut e = "p0 if p0 is not None else \"bad\"".to_owned();
+    for i in 1..=n {
+        e = format!("({e}) if p{i} is not None else 0");
+    }
+    let params: Vec<_> = (0..=n).map(|i| format!("p{i}: int | None")).collect();
+    let src = format!(
+        "def f({}) -> int:\n    x = {e}\n    return 0\n",
+        params.join(", ")
+    );
+    let d = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            let d = lower(&src).1;
+            assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+            d
+        })
+        .expect("spawns")
+        .join()
+        .expect("lowers");
+    assert!(d.iter().any(|d| d.code == "E201"), "{d:?}");
+}
+
+#[test]
+fn an_erroneous_nested_conditional_is_lowered_in_linear_time() {
+    let n = 15;
+    let mut e = "\"x\"".to_owned();
+    for i in 0..n {
+        e = format!("({e} if p{i} is not None else 1)");
+    }
+    let params: Vec<_> = (0..n).map(|i| format!("p{i}: int | None")).collect();
+    let src = format!(
+        "def f({}) -> int:\n    r = {e}\n    return 0\n",
+        params.join(", ")
+    );
+    let d = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            let d = lower(&src).1;
+            assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+            d
+        })
+        .expect("spawns")
+        .join()
+        .expect("lowers");
+    assert!(d.iter().any(|d| d.code.starts_with('E')), "{d:?}");
+}
+
+#[test]
+fn a_rejected_view_bound_is_classed_in_the_slice_context() {
+    // A conditional bound takes `int | None` from the slice, so N50 as for a plain one.
+    for b in ["(None if c else 1)", "(None if c else None)"] {
+        let src = format!("def f(v: StrView, c: bool) -> StrView:\n    return v[:{b}:1]\n");
+        let d = lower(&src).1;
+        let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["E201", "N50"], "{b}: {d:?}");
+    }
+    // An `int32` bound is no slice end, so no N50.
+    let src = "\
+def f(v: StrView, k: int32) -> StrView:
+    return v[:k:1]
+";
+    let d = lower(src).1;
+    assert!(d.iter().any(|d| d.code == "E201"), "{d:?}");
+    assert!(!d.iter().any(|d| d.code == "N50"), "{d:?}");
+}
+
+#[test]
+fn two_indexes_in_arithmetic_get_the_index_note() {
+    let src = "\
+def f(s: str) -> int:
+    i = s.find(\":\")
+    if i is not None:
+        return i + i
+    return 0
+";
+    let d = lower(src).1;
+    let note = yan_diag::message("E201.str_index_int", &[]);
+    assert!(
+        d.iter()
+            .any(|d| d.code == "E201" && d.notes.contains(&note)),
+        "{d:?}"
+    );
 }

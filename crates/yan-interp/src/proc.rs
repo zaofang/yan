@@ -121,7 +121,7 @@ fn signal(_: &std::process::ExitStatus) -> Option<i32> {
     None
 }
 
-fn host_run(it: &Interp, cmd: &Value) -> crate::R<Result<Value, Value>> {
+fn host_run(it: &Interp, cmd: &Value, grants: &Ceiling) -> crate::R<Result<Value, Value>> {
     it.check_host_time()?;
     let language = host_time_left(it).and_then(|left| std::time::Instant::now().checked_add(left));
     let host = it.host_deadline();
@@ -152,7 +152,7 @@ fn host_run(it: &Interp, cmd: &Value) -> crate::R<Result<Value, Value>> {
         _ => &[],
     };
     if field(cmd, UNCONFINED) != &Value::Bool(true)
-        && let Err(u) = yan_sandbox::confine(&mut c, &it.ceiling)
+        && let Err(u) = grants.confine(&mut c)
     {
         return Ok(Err(error(program, "Unconfined", u.0.into())));
     }
@@ -288,17 +288,17 @@ fn timed_threads(
     }))
 }
 
-fn run(it: &Interp, h: &Value, cmd: &Value) -> crate::R<Result<Value, Value>> {
+fn run(it: &Interp, h: &Value, cmd: &Value, grants: &Ceiling) -> crate::R<Result<Value, Value>> {
     let program = text(field(cmd, PROGRAM));
     match h {
-        Value::Cap(n) if n == HOST => return host_run(it, cmd),
+        Value::Cap(n) if n == HOST => return host_run(it, cmd, grants),
         Value::Data { name, fields } if name == ONLY => {
             if let [(_, inner), (_, Value::List(ps))] = &fields[..] {
                 if ps
                     .iter()
                     .any(|p| matches!(p, Value::Str(s) if &**s == program))
                 {
-                    return run(it, inner, cmd);
+                    return run(it, inner, cmd, grants);
                 }
                 return Ok(Err(error(
                     program,
@@ -439,73 +439,17 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             _ => bad_args(STD_PROC_ONLY),
         }),
     ),
-    (
-        STD_PROC_RUN,
-        Bind::CapFallible(|it, a| match a {
-            [h, cmd] => run(it, h, cmd),
-            _ => bad_args(STD_PROC_RUN),
-        }),
-    ),
+    (STD_PROC_RUN, Bind::Process),
 ];
 
-/// The ceiling a child inherits: the union of what the entry `fs` and `net` handlers grant.
-pub(super) fn ceiling(entry: &[Value]) -> yan_sandbox::Ceiling {
-    let mut c = yan_sandbox::Ceiling::default();
-    for h in entry {
-        let (read, write) = fs_grants(h);
-        c.read.extend(read);
-        c.write.extend(write);
-        c.net |= net_granted(h);
+mod grants;
+pub(super) use grants::{Ceiling, ceiling, scoped_ceiling};
+
+pub(super) fn run_scoped(it: &Interp, args: &[Value], grants: &Ceiling) -> R<Result<Value, Value>> {
+    match args {
+        [h, cmd] => run(it, h, cmd, grants),
+        _ => bad_args(STD_PROC_RUN),
     }
-    c
-}
-
-fn net_granted(h: &Value) -> bool {
-    match h {
-        Value::Cap(n) => n == "net",
-        Value::Data { name, fields } if name == "OnlyNet" => net_granted(&fields[0].1),
-        _ => false,
-    }
-}
-
-type Dirs = Vec<std::path::PathBuf>;
-
-/// The directories handler `h` lets a program read and write; non-`fs` values grant none.
-fn fs_grants(h: &Value) -> (Dirs, Dirs) {
-    let root = || vec![std::path::PathBuf::from("/")];
-    match h {
-        Value::Cap(n) if n == "fs" => (root(), root()),
-        Value::Data { name, fields } if name == "SubFs" => {
-            let (r, w) = fs_grants(&fields[0].1);
-            let dir = std::path::PathBuf::from(text(&fields[1].1));
-            (
-                meet(r, std::slice::from_ref(&dir)),
-                meet(w, std::slice::from_ref(&dir)),
-            )
-        }
-        Value::Data { name, fields } if name == "OnlyFs" => {
-            let (r, w) = fs_grants(&fields[0].1);
-            let paths = |v: &Value| match v {
-                Value::List(xs) => xs.iter().map(|x| text(x).into()).collect::<Dirs>(),
-                _ => Vec::new(),
-            };
-            (meet(r, &paths(&fields[1].1)), meet(w, &paths(&fields[2].1)))
-        }
-        _ => (Vec::new(), Vec::new()),
-    }
-}
-
-/// The paths of `a` and `b` that lie within one another, each reduced to the deeper of the pair.
-fn meet(a: Dirs, b: &[std::path::PathBuf]) -> Dirs {
-    a.iter()
-        .flat_map(|x| {
-            b.iter().filter_map(move |y| match () {
-                _ if y.starts_with(x) => Some(y.clone()),
-                _ if x.starts_with(y) => Some(x.clone()),
-                _ => None,
-            })
-        })
-        .collect()
 }
 
 #[cfg(all(test, unix))]

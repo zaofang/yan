@@ -147,7 +147,7 @@ rt_fns! {
     HookEndF = "hook_end_f" / 4 -> 0,
     HookOut = "hook_out" / 1 -> 1,
     HookOutF = "hook_out_f" / 0 -> 1,
-    HookOutDyn = "hook_out_dyn" / 2 -> 0,
+    HookOutDyn = "hook_out_dyn" / 3 -> 0,
     HookRefuse = "hook_refuse" / 4 -> 0,
     HookFill = "hook_fill" / 1 -> 0,
     HookPermute = "hook_permute" / 1 -> 0,
@@ -276,6 +276,7 @@ rt_fns! {
     BigPow = "big_pow" / 2 -> 1,
     BigNot = "big_not" / 1 -> 1,
     BigToF64 = "big_to_f64" / 1 -> 1,
+    BigToI64 = "big_to_i64" / 1 -> 1,
     BigTruncF64 = "big_trunc_f64" / 1 -> 1,
     BigBits = "big_bits" / 2 -> 1,
     BigStr = "big_str" / 1 -> 1,
@@ -374,7 +375,7 @@ rt_fns! {
     CsvParse = "csv_parse" / 4 -> 0,
     CsvDump = "csv_dump" / 3 -> 1,
     CsvErrorShow = "csv_error_show" / 1 -> 1,
-    WireRoundtrip = "wire_roundtrip" / 4 -> 1,
+    WireRoundtrip = "wire_roundtrip" / 5 -> 1,
     Alloc = "alloc" / 1 -> 1,
     ClosureAlloc = "closure_alloc" / 3 -> 1,
     ClosureCopy = "closure_copy" / 1 -> 1,
@@ -384,19 +385,19 @@ rt_fns! {
     ArenaNew = "arena_new" / 0 -> 1,
     ArenaAlloc = "arena_alloc" / 3 -> 1,
     ArenaFree = "arena_free" / 1 -> 0,
-    ChanNew = "chan_new" / 2 -> 1,
-    ChanSend = "chan_send" / 3 -> 1,
-    ChanRecv = "chan_recv" / 3 -> 1,
-    ChanTrySend = "chan_try_send" / 3 -> 1,
-    ChanTryRecv = "chan_try_recv" / 3 -> 1,
+    ChanNew = "chan_new" / 3 -> 1,
+    ChanSend = "chan_send" / 5 -> 1,
+    ChanRecv = "chan_recv" / 5 -> 1,
+    ChanTrySend = "chan_try_send" / 5 -> 1,
+    ChanTryRecv = "chan_try_recv" / 5 -> 1,
     FutexWait = "futex_wait" / 4 -> 1,
     FutexNotify = "futex_notify" / 2 -> 0,
     SelectWait = "select_wait" / 4 -> 1,
-    ChanDrain = "chan_drain" / 2 -> 1,
-    ChanDrop = "chan_drop" / 1 -> 0,
-    ChanDropSender = "chan_drop_sender" / 1 -> 0,
-    ChanClone = "chan_clone" / 1 -> 0,
-    ChanCloneSender = "chan_clone_sender" / 1 -> 0,
+    ChanDrain = "chan_drain" / 5 -> 1,
+    ChanDrop = "chan_drop" / 2 -> 0,
+    ChanDropSender = "chan_drop_sender" / 2 -> 0,
+    ChanClone = "chan_clone" / 2 -> 1,
+    ChanCloneSender = "chan_clone_sender" / 2 -> 1,
     ParBegin = "par_begin" / 2 -> 1,
     ParNext = "par_next" / 1 -> 1,
     ParTaskEnd = "par_task_end" / 1 -> 0,
@@ -447,7 +448,7 @@ rt_fns! {
     ProcAmbient = "proc_ambient" / 0 -> 0,
     ClusterReplied = "cluster_replied" / 0 -> 1,
     SimCheck = "sim_check" / 3 -> 0,
-    ClusterMonitor = "cluster_monitor" / 2 -> 0,
+    ClusterMonitor = "cluster_monitor" / 3 -> 0,
     ClusterGroup = "cluster_group" / 1 -> 1,
     GroupJoin = "group_join" / 2 -> 0,
     GroupLeave = "group_leave" / 2 -> 0,
@@ -548,7 +549,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 340, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 341, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

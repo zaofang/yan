@@ -31,3 +31,25 @@ fn an_unreached_use_is_not_a_release_binding() {
     let src = "fn probe(cap toolchain: Toolchain) -> i64 {\n    ret 0\n}\nfn main() -> i64 {\n    ret 0\n}\n";
     assert_eq!(codes(src, true), []);
 }
+
+#[test]
+fn foreign_library_authority_comes_from_the_signature() {
+    let check = |params, args| {
+        codes(
+            &format!(
+                "unsafe extern \"C\" lib sample {{
+    safe fn ping() -> i64
+}}
+fn main({params}) -> i64 {{
+    let x: i64 = ping({args})
+    ret x
+}}
+"
+            ),
+            false,
+        )
+    };
+    assert!(check("cap x: Sample", "cap x").is_empty());
+    assert!(check("", "").iter().any(|(c, _)| c == "E301"));
+    assert!(check("cap x: Fs", "cap x").iter().any(|(c, _)| c == "E201"));
+}

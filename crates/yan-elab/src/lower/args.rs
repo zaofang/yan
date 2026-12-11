@@ -2,13 +2,33 @@ use super::*;
 
 impl Lower<'_, '_, '_> {
     /// Match arguments to parameters (14.1 Calls) and lower them in parameter order.
-    /// `None` when an arity error was reported. `std` says the callee is a std function.
+    /// `None` when an arity error was reported. `std` says the callee is a std function, and
+    /// `held` names the parameters its result holds (its `from` clause).
+    /// A call that is not made stores nothing back, so its arguments' copy-backs are dropped.
     pub(super) fn args(
         &mut self,
         ps: &[crate::P],
         recv: Option<&j::Expr>,
         args: &[j::Arg],
         std: bool,
+        held: &[String],
+        at: Span,
+    ) -> R<Option<Vec<Arg>>> {
+        let lent = self.writeback.len();
+        let r = self.match_args(ps, recv, args, std, held, at);
+        if !matches!(r, Ok(Some(_))) {
+            self.writeback.truncate(lent);
+        }
+        r
+    }
+
+    fn match_args(
+        &mut self,
+        ps: &[crate::P],
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        std: bool,
+        held: &[String],
         at: Span,
     ) -> R<Option<Vec<Arg>>> {
         let mut slots: Vec<Option<Given>> = (0..ps.len()).map(|_| None).collect();
@@ -182,6 +202,26 @@ impl Lower<'_, '_, '_> {
                     }
                     let (pl, t) = self.place(e)?;
                     self.expect(&t, &p.ty, sp);
+                    // The callee writes a whole `p.ty` back, so the place must hold one: a
+                    // later write keeps a binding's type (R214), and `Some` is not added to a
+                    // place (#3168).
+                    if matches!(p.ty, Ty::Option(_))
+                        && !matches!(t, Ty::Option(_) | Ty::Err | Ty::Never)
+                        && t.fits(&p.ty)
+                    {
+                        let (want, got) = (
+                            self.ty_text(&p.ty).to_string(),
+                            self.ty_text(&t).to_string(),
+                        );
+                        self.err(
+                            "E201",
+                            sp,
+                            yan_diag::message(
+                                "E201.inout_widens",
+                                &[("want", &want), ("got", &got)],
+                            ),
+                        );
+                    }
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     // E402: `&q` and `&q.a` overlap, since one place is a prefix of the other.
                     let fields: Vec<&str> = pl
@@ -207,6 +247,7 @@ impl Lower<'_, '_, '_> {
                     }
                     inouts.push((pl.root.clone(), key, whole));
                     if pl.projs.is_empty() {
+                        self.write_narrowed_back(e, &pl.root, &t, sp);
                         *out = Some(Arg::Value(
                             Conv::Inout,
                             Atom::Name(pl.root, pl.root_span),
@@ -320,7 +361,11 @@ impl Lower<'_, '_, '_> {
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if conv == Conv::Sink {
                         self.implicit_copy(&a, &t, sp);
-                        self.sink_escape(e, &t, sp);
+                        // A parameter the result holds (`from`) does not escape: the result
+                        // carries what the argument borrows (`it.map(f)`, R1335).
+                        if !held.contains(&p.name) {
+                            self.sink_escape(e, &t, sp);
+                        }
                     }
                     *out = Some(Arg::Value(conv, a, sp));
                 }
@@ -755,20 +800,36 @@ impl Lower<'_, '_, '_> {
     }
 
     /// `e` as an expression that can be lowered twice: a name or a literal as written, anything
-    /// else bound to a temporary first.
+    /// else bound to a temporary first. A call that lowers to a literal is bound too, so it is
+    /// not run again.
     pub(super) fn reusable(&mut self, e: &j::Expr) -> R<j::Expr> {
+        self.reusable_as(e, None)
+    }
+
+    /// `reusable` with `e` lowered at `want`.
+    pub(super) fn reusable_as(&mut self, e: &j::Expr, want: Option<&Ty>) -> R<j::Expr> {
         if matches!(&e.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_))
             || matches!(&e.kind, j::ExprKind::Unary("-", x) if matches!(x.kind, j::ExprKind::Lit(_)))
         {
             return Ok(e.clone());
         }
-        Ok(match self.atom(e, None)?.0 {
-            Atom::Name(n, span) => j::Expr {
-                kind: j::ExprKind::Name(n),
-                span,
-                paren: false,
-            },
-            Atom::Lit(..) => e.clone(),
+        let (a, t) = self.atom(e, want)?;
+        let a = match a {
+            Atom::Lit(..) if !super::borrows::has_call(e) => return Ok(e.clone()),
+            Atom::Lit(..) => {
+                let n = self.fresh("t");
+                self.bind(&n, false, &t, Rhs::Atom(a), e.span, e.span);
+                Atom::Name(n, e.span)
+            }
+            a => a,
+        };
+        let Atom::Name(n, span) = a else {
+            unreachable!("a temporary is a name")
+        };
+        Ok(j::Expr {
+            kind: j::ExprKind::Name(n),
+            span,
+            paren: false,
         })
     }
 

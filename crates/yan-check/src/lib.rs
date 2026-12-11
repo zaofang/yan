@@ -475,6 +475,7 @@ struct Globals<'m> {
     /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
     /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
     other_fns: HashSet<String>,
+    foreign: HashMap<String, Option<Named>>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
     /// for a trait's signatures, whichever module declares it.
@@ -523,6 +524,7 @@ impl<'m> Globals<'m> {
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
+            foreign: HashMap::new(),
             traits: HashMap::new(),
             std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
@@ -586,9 +588,13 @@ impl<'m> Globals<'m> {
                 // item 3): one record of which methods the module has.
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
-                        if let XItem::Fn { name, .. } = xi {
-                            g.other_fns.insert(name.clone());
-                            g.other_fns.insert(format!("{}.{name}", x.lib));
+                        if let XItem::Fn {
+                            name, uses_none, ..
+                        } = xi
+                        {
+                            let cap = yan_core::facts::foreign_capability(&x.lib, *uses_none);
+                            g.foreign.insert(name.clone(), cap.clone());
+                            g.foreign.insert(format!("{}.{name}", x.lib), cap);
                         }
                     }
                 }
@@ -2285,14 +2291,15 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn carried_captures(&self, rhs: &Rhs) -> Vec<(&'static str, Span)> {
-        match rhs {
-            Rhs::Atom(Atom::Name(n, _)) => self
-                .env
-                .get(n)
-                .map(|b| b.bad_captures.clone())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        }
+        let name = match rhs {
+            Rhs::Atom(Atom::Name(n, _)) => n,
+            Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => &p.root,
+            _ => return Vec::new(),
+        };
+        self.env
+            .get(name)
+            .map(|b| b.bad_captures.clone())
+            .unwrap_or_default()
     }
 
     /// The type text of `rhs` when it is known.
@@ -2552,9 +2559,29 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
-        if let Some(capability) =
-            yan_std::registry::id(&name).and_then(|id| yan_std::registry::entry(id).capability)
+        if let Some(entry) = yan_std::registry::id(&name).map(yan_std::registry::entry)
+            && let Some(capability) = entry.capability
         {
+            // The registry includes the receiver. Core passes it as a leading `cap`
+            // argument, with the rest of the signature supplied as value arguments.
+            let supplied =
+                c.args.len() + usize::from(!matches!(c.args.first(), Some(Arg::Cap(..))));
+            if !(entry.min_args..=entry.max_args).contains(&supplied) {
+                let expected = supplied.clamp(entry.min_args, entry.max_args);
+                self.arity_given(c, expected);
+            }
+            for arg in c.args.iter().skip(1) {
+                if let Arg::Cap(_, at) = arg {
+                    self.err(
+                        "E201",
+                        *at,
+                        yan_diag::message(
+                            "E201.expected_found_2",
+                            &[("d", "value argument"), ("got", "capability argument")],
+                        ),
+                    );
+                }
+            }
             self.cap_arg(
                 c.args.first(),
                 &Named {
@@ -2613,6 +2640,24 @@ impl<'g, 'm> Cx<'g, 'm> {
                 (!generic).then(|| value_text(&f.ret)),
                 Some(Cow::Borrowed(f)),
             );
+        }
+        if let Some(cap) = self.g.foreign.get(&name).cloned() {
+            if let Some(ty) = cap.as_ref() {
+                self.cap_arg(c.args.first(), ty, c.span);
+            }
+            if let Some(Arg::Cap(n, at)) = c
+                .args
+                .iter()
+                .skip(usize::from(cap.is_some()))
+                .find(|a| matches!(a, Arg::Cap(..)))
+            {
+                self.err(
+                    "E301",
+                    *at,
+                    yan_diag::message("E301.capability_scope", &[("n", n)]),
+                );
+            }
+            return (None, None);
         }
         if let Some(id) = arena_id(c) {
             return (self.arena_call(id, c), None);
@@ -2820,20 +2865,24 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     fn arity(&mut self, c: &Call, expected: usize) {
         if c.args.len() != expected {
-            let name = c.path.join(".");
-            self.err(
-                "E202",
-                c.span,
-                yan_diag::message(
-                    "E202.takes_arguments_given",
-                    &[
-                        ("name", &name.to_string()),
-                        ("expected", &expected.to_string()),
-                        ("args", &c.args.len().to_string()),
-                    ],
-                ),
-            );
+            self.arity_given(c, expected);
         }
+    }
+
+    fn arity_given(&mut self, c: &Call, expected: usize) {
+        let name = c.path.join(".");
+        self.err(
+            "E202",
+            c.span,
+            yan_diag::message(
+                "E202.takes_arguments_given",
+                &[
+                    ("name", &name.to_string()),
+                    ("expected", &expected.to_string()),
+                    ("args", &c.args.len().to_string()),
+                ],
+            ),
+        );
     }
 
     /// E402: a place passed `inout` may not be passed again in the same call.
@@ -3097,6 +3146,86 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn closure_aliases_keep_restricted_captures() {
+        for op in ["copy", "move"] {
+            let src = format!(
+                "fn f(cap fs: Fs) -> Fn() -> Unit {{
+    let read: Fn() -> Unit = fn [let fs]() -> Unit {{
+        ret ()
+    }}
+    let alias: Fn() -> Unit = {op} read
+    ret alias
+}}
+"
+            );
+            assert!(
+                codes(&src)
+                    .iter()
+                    .any(|(code, line, _)| code == "E306" && *line == 3)
+            );
+        }
+    }
+
+    #[test]
+    fn leaving_a_handler_restores_the_capability_binding() {
+        let src = "fn f(cap io: Io) -> Unit {
+    with io = io {
+        std.io.print(cap io, let \"inside\")
+    }
+    std.io.print(cap io, let \"after\")
+    ret ()
+}
+";
+        assert!(codes(src).is_empty(), "{:?}", codes(src));
+    }
+
+    #[test]
+    fn filesystem_calls_require_the_receiver_and_value_arguments() {
+        let src = "fn f(cap fs: Fs) -> Unit {
+    std.fs.read(let \"fixture\")
+    std.fs.read(cap fs)
+    ret ()
+}
+";
+        let got = codes(src);
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E301" && *l == 3),
+            "{got:?}"
+        );
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E202" && *l == 4),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn foreign_calls_require_the_declared_library_capability() {
+        let src = "unsafe extern \"C\" lib fixture link \"fixture\" {
+    unsafe fn f(x: i32) -> i32
+}
+fn caller(cap lib: Fixture, cap other: Io) -> Unit {
+    f(cap lib, let 1)
+    f(cap other, let 1)
+    f(let 1)
+    ret ()
+}
+";
+        let got = codes(src);
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E201" && *l == 7),
+            "{got:?}"
+        );
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E301" && *l == 8),
+            "{got:?}"
+        );
+        assert!(
+            !got.iter().any(|(c, l, _)| c == "E201" && *l == 6),
+            "{got:?}"
+        );
     }
 
     #[test]
@@ -3464,6 +3593,65 @@ fn caller(cap io: Rand) -> Unit {
     #[test]
     fn storing_a_borrowed_parameter_or_a_copy_value_moves_nothing() {
         let src = "fn f(let d: Str, let n: i64) -> i64 {\n    let p: Tuple(Str, i64) = (d, n)\n    let q: Tuple(Str, i64) = (d, n)\n    ret n\n}\n";
+        assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_returned_iterator_names_the_views_it_holds() {
+        // `filter` keeps its iterator and its closure (R1335), and both hold `xs`.
+        let src = "fn f(let xs: View[i64]) -> Iter[i64]FROM {
+            let it: Iter[i64] = std.slices.iter[i64](let xs)
+            let p: Fn(let i64) -> bool = fn [let xs](let i: i64) -> bool {
+                let a: i64 = xs[0]
+                let b: bool = lt_i64(let a, let i)
+                ret b
+            }
+            let out: Iter[i64] = std.iter.ops.filter[i64](sink it, let p)
+            ret out
+        }";
+        let got = codes(&src.replace("FROM", ""));
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 10)]
+        );
+        assert_eq!(codes(&src.replace("FROM", " from xs")), []);
+    }
+
+    #[test]
+    fn a_lazy_iterator_keeps_the_views_its_closure_captured() {
+        let src = "fn f(let ys: List[i64]) -> i64 {
+            var xs: List[i64] = std.list.new[i64]()
+            std.list.append[i64](inout xs, sink 1)
+            let v: View[i64] = std.list.view[i64](let xs)
+            let it: Iter[i64] = std.list.iter[i64](let ys)
+            let p: Fn(let i64) -> bool = fn [let v](let i: i64) -> bool {
+                let a: i64 = v[0]
+                let b: bool = lt_i64(let a, let i)
+                ret b
+            }
+            let kept: Iter[i64] = std.iter.ops.filter[i64](sink it, let p)
+            std.list.append[i64](inout xs, sink 2)
+            let n: i64 = std.iter.ops.count[i64](let kept)
+            ret n
+        }";
+        let got = codes(src);
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E402", 13)]
+        );
+    }
+
+    #[test]
+    fn reinitializing_a_consumed_iterator_frees_nothing_its_adapter_holds() {
+        let src = "fn f(let xs: View[i64]) -> i64 {
+            var it: Iter[i64] = std.slices.iter[i64](let xs)
+            let next: Iter[i64] = std.iter.ops.take[i64](sink it, sink 1)
+            it = std.slices.iter[i64](let xs)
+            let a: i64 = std.iter.ops.count[i64](let next)
+            let b: i64 = std.iter.ops.count[i64](let it)
+            let c: i64 = add_checked_i64(let a, let b)
+            ret c
+        }";
         assert_eq!(codes(src), []);
     }
 }

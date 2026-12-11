@@ -163,12 +163,91 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
+    /// Intern the canonical Core type without relying on a layout hash.
+    pub(super) fn chan_layout(&self, ty: &str) -> Operand {
+        let mut mono = self.mono.borrow_mut();
+        let next = mono.chan_layouts.len();
+        Operand::Int(*mono.chan_layouts.entry(ty.to_owned()).or_insert(next) as i128)
+    }
+
+    pub(super) fn chan_endpoint(&self, shape: &Shape, ty: &str, sender: bool) -> R<()> {
+        if matches!(shape, Shape::Chan(_, kind, elem) if *kind == sender && elem == ty) {
+            Ok(())
+        } else {
+            unsupported("a channel endpoint whose type does not match the operation")
+        }
+    }
+
+    /// A channel payload must have the expected representation before we allocate or copy it.
+    pub(super) fn chan_payload(&mut self, arg: &y::Atom, expected: &Shape) -> R<Vec<Operand>> {
+        let compatible = match arg {
+            y::Atom::Name(name, _) => self.names.get(name).map_or_else(
+                || expected.variant(name).is_some(),
+                |local| &local.shape == expected,
+            ),
+            y::Atom::Lit(literal, _) => {
+                if let Some(slots) = time::wide_lit(literal, expected)? {
+                    return Ok(slots);
+                }
+                match literal {
+                    y::Literal::Int(_) => matches!(expected, Shape::Scalar(Ty::Int(_) | Ty::F64)),
+                    y::Literal::Float(_) => *expected == Shape::Scalar(Ty::F64),
+                    y::Literal::Bool(_) => *expected == Shape::Scalar(Ty::Bool),
+                    y::Literal::Unit => *expected == Shape::Scalar(Ty::Unit),
+                    y::Literal::Str(_) => *expected == Shape::Str,
+                    y::Literal::Char(_) => *expected == Shape::Char,
+                }
+            }
+        };
+        if !compatible {
+            return unsupported("a channel payload whose type does not match the sender");
+        }
+        let slots = self.atom(arg, expected)?;
+        if slots.len() != expected.width() {
+            return unsupported("a channel payload whose width does not match the sender");
+        }
+        Ok(slots)
+    }
+
+    /// Check the received value's destination before reading any slots with its drop layout.
+    pub(super) fn chan_out(&self, dst: &Shape, variant: &str, expected: &Shape) -> R<()> {
+        let received = dst
+            .variant("Ok")
+            .and_then(|(_, _, fields)| fields.first())
+            .and_then(|(_, value)| value.variant(variant))
+            .and_then(|(_, _, fields)| fields.first());
+        if received.is_some_and(|(_, shape)| shape == expected) {
+            Ok(())
+        } else {
+            unsupported("a channel result whose payload type does not match the receiver")
+        }
+    }
+
+    /// Build the sender handle without disturbing the low select-arm bits.
+    pub(super) fn chan_sender(&mut self, receiver: Operand) -> Operand {
+        self.scalar_op(
+            ScalarOp::AddChecked,
+            I64,
+            vec![receiver, Operand::Int(i128::from(yan_rt::chan::SENDER))],
+        )
+    }
+
     /// Run drop glue on each element still queued on channel `ch` when this is its last end.
-    fn chan_drain(&mut self, ch: &Operand, e: &Shape) {
+    fn chan_drain(&mut self, ch: &Operand, e: &Shape, ty: &str, sender: bool) {
         let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(e.width() as i128)]);
         let head = self.block_new();
         self.goto(head);
-        let got = self.rt(RtFn::ChanDrain, I64, vec![ch.clone(), out.clone()]);
+        let got = self.rt(
+            RtFn::ChanDrain,
+            I64,
+            vec![
+                ch.clone(),
+                out.clone(),
+                Operand::Int(e.width() as i128),
+                self.chan_layout(ty),
+                Operand::Int(i128::from(sender)),
+            ],
+        );
         let (body, exit) = self.branch(got);
         self.cur = body;
         let ev = self.read(&At::Mem(out.clone(), 0), e);
@@ -223,16 +302,20 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Bytes | Shape::ByteArray | Shape::BigInt => {
                 self.free(RtFn::BytesFree, v[0].clone())
             }
-            Shape::Chan(e, sender) => {
+            Shape::Chan(e, sender, ty) => {
                 if Self::has_heap(e) {
-                    self.chan_drain(&v[0], e);
+                    self.chan_drain(&v[0], e, ty, *sender);
                 }
                 let f = if *sender {
                     RtFn::ChanDropSender
                 } else {
                     RtFn::ChanDrop
                 };
-                self.free(f, v[0].clone())
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f,
+                    args: vec![v[0].clone(), self.chan_layout(ty)],
+                })
             }
             Shape::List(e) | Shape::Heap(e) | Shape::Deque(e) => {
                 if Self::has_heap(e) {
@@ -982,9 +1065,18 @@ impl<'a, 'm> Fn<'a, 'm> {
                 captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
                 slots
             });
-            caps.push((n.clone(), v.shape));
+            caps.push((n.clone(), v.shape, v.handler));
             if let Some(t) = self.tys.get(n) {
                 tys.insert(n.clone(), *t);
+            }
+        }
+        for n in yan_core::facts::cap_args(&c.body) {
+            if !self.caps.contains_key(&n) || caps.iter().any(|(name, ..)| name == &n) {
+                continue;
+            }
+            if let Some(v) = self.names.get(&n) {
+                vals.extend(Self::ops(v));
+                caps.push((n, v.shape.clone(), v.handler));
             }
         }
         let Shape::Fn(ps, ret) = want else {
@@ -1008,7 +1100,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ret: (**ret).clone(),
                 fails: c.fail.is_some(),
             });
-            m.todo.push(Todo::Closure(c, caps, tys));
+            m.todo.push(Todo::Closure(c, caps, tys, self.caps.clone()));
             id
         };
         if self.costing && !vals.is_empty() {

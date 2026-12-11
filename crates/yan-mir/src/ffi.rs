@@ -58,6 +58,7 @@ pub struct Check {
 
 #[derive(Clone, Debug)]
 pub struct ExternFn {
+    pub capability: Option<y::Named>,
     pub link: String,
     /// The C symbol: the declared name, without the module path that a package link qualifies a
     /// copied declaration with (`ffi.c.abs` binds `abs`).
@@ -158,6 +159,7 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
                 name,
                 params,
                 variadic,
+                uses_none,
                 ret,
                 ..
             } = xi
@@ -166,6 +168,7 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
             };
             let symbol = name.rsplit('.').next().unwrap_or(name);
             let f = signature(&decls, x, symbol, params, *variadic, ret).and_then(|mut f| {
+                f.capability = facts::foreign_capability(&x.lib, *uses_none);
                 f.check = check(attrs)?;
                 Ok(f)
             });
@@ -242,6 +245,7 @@ fn signature(
         return Err("an extern with view parameters and an `f64` result".into());
     }
     Ok(ExternFn {
+        capability: None,
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
         symbol: symbol.to_owned(),
         params: ps,

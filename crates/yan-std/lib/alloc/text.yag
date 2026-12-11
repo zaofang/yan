@@ -204,8 +204,10 @@ pub def center(self: str, width: int, fill: str = " ") -> str:
 @since("1.0")
 pub def index(self: str, part: str) -> int | None:
     """The char index of the first `part` in `self`, or None when absent (Python's `str.index`, which raises)."""
+    if part == "":
+        return 0
     head, sep, _ = self.partition(part)
-    if sep == "" and part != "":
+    if sep == "":
         return None
     return head.char_count()
 

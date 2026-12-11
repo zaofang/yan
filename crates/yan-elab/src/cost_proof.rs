@@ -147,6 +147,8 @@ struct Prog<'a> {
     fns: HashMap<String, &'a y::FnDef>,
     methods: HashSet<String>,
     data: HashSet<String>,
+    /// The variant names, which a bare `match` pattern tests rather than binds.
+    variants: HashSet<String>,
 }
 
 impl<'a> Prog<'a> {
@@ -154,6 +156,7 @@ impl<'a> Prog<'a> {
         let mut fns = HashMap::new();
         let mut methods = HashSet::new();
         let mut data = HashSet::new();
+        let mut variants = HashSet::from(["None".to_owned()]);
         for it in items {
             match &it.kind {
                 y::ItemKind::Record(r) => {
@@ -161,6 +164,7 @@ impl<'a> Prog<'a> {
                 }
                 y::ItemKind::Sum(s) => {
                     data.insert(s.path.join("."));
+                    variants.extend(s.variants.iter().map(|v| v.name.clone()));
                 }
                 y::ItemKind::Fn(d) | y::ItemKind::Inst(y::Inst { def: d, .. }) => {
                     if d.body.is_some() {
@@ -173,7 +177,12 @@ impl<'a> Prog<'a> {
                 _ => {}
             }
         }
-        Prog { fns, methods, data }
+        Prog {
+            fns,
+            methods,
+            data,
+            variants,
+        }
     }
 }
 
@@ -195,9 +204,9 @@ impl Env {
     }
 
     /// Forget what `stmts` may change.
-    fn forget(&mut self, stmts: &[y::Stmt]) {
+    fn forget(&mut self, prog: &Prog, stmts: &[y::Stmt]) {
         let mut names = HashSet::new();
-        assigned(stmts, &mut names);
+        assigned(stmts, &prog.variants, &mut names);
         for n in names {
             self.vals.remove(&n);
             self.lists.remove(&n);
@@ -281,7 +290,7 @@ impl An<'_, '_> {
             StmtKind::Jp { body, .. } => {
                 let mut inner = env.clone();
                 let c = self.block(&body.stmts, &mut inner)?;
-                env.forget(&body.stmts);
+                env.forget(self.prog, &body.stmts);
                 Some(c)
             }
             StmtKind::With { body, .. }
@@ -297,7 +306,7 @@ impl An<'_, '_> {
                     total = seq(&total, &self.block(&b.stmts, &mut inner)?)?;
                 }
                 for b in blocks {
-                    env.forget(&b.stmts);
+                    env.forget(self.prog, &b.stmts);
                 }
                 Some(total)
             }
@@ -331,7 +340,7 @@ impl An<'_, '_> {
             }
         }
         for a in arms {
-            env.forget(a);
+            env.forget(self.prog, a);
         }
         (out.len() <= MAX_FORMS).then_some(out)
     }
@@ -368,7 +377,7 @@ impl An<'_, '_> {
             return None;
         };
         let mut changed = HashSet::new();
-        assigned(body, &mut changed);
+        assigned(body, &self.prog.variants, &mut changed);
         if let Atom::Name(n, _) = limit
             && changed.contains(n)
         {
@@ -384,13 +393,13 @@ impl An<'_, '_> {
         let mut others = HashSet::new();
         for (k, s) in rest.iter().enumerate() {
             if k != step {
-                assigned(std::slice::from_ref(s), &mut others);
+                assigned(std::slice::from_ref(s), &self.prog.variants, &mut others);
             }
         }
         if others.contains(i) {
             return None;
         }
-        env.forget(body);
+        env.forget(self.prog, body);
         let mut inner = env.clone();
         let per = self.block(rest, &mut inner)?;
         let back_edge = i128::from(self.resource == Resource::Steps);
@@ -559,8 +568,8 @@ fn continues(s: &y::Stmt, label: &str) -> bool {
 }
 
 /// The names `stmts` assign or bind, nested blocks included.
-pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    written(stmts, out);
+pub(crate) fn assigned(stmts: &[y::Stmt], variants: &HashSet<String>, out: &mut HashSet<String>) {
+    written(stmts, variants, out);
     visit(stmts, &mut |s| {
         if let StmtKind::Let {
             pat: y::Pat::Bind(n),
@@ -572,54 +581,336 @@ pub(crate) fn assigned(stmts: &[y::Stmt], out: &mut HashSet<String>) {
     });
 }
 
-/// The names `stmts` assign or pass `inout`; a `let` of a name binds a new one.
-pub(crate) fn written(stmts: &[y::Stmt], out: &mut HashSet<String>) {
-    visit(stmts, &mut |s| match &s.kind {
-        StmtKind::Assign { place, .. } => {
-            out.insert(place.root.clone());
-        }
-        StmtKind::Rhs(Rhs::Call(c))
-        | StmtKind::Let {
-            rhs: Rhs::Call(c), ..
-        } => {
+/// The names `stmts` assign or pass `inout`. A `let` of a name binds a new one to the end of its
+/// block, so a write after it there is not to the outer name. A bare name in a `match` pattern
+/// that is one of `variants` tests for it and binds nothing.
+pub(crate) fn written(stmts: &[y::Stmt], variants: &HashSet<String>, out: &mut HashSet<String>) {
+    written_in(
+        stmts,
+        &HashSet::new(),
+        None,
+        out,
+        &mut HashMap::new(),
+        &HashMap::new(),
+        variants,
+    );
+}
+
+/// `written`, but only the writes on a path that can reach the end of `stmts`: a block every path
+/// of which returns, fails or breaks out of `stmts` writes nothing past it.
+pub(crate) fn written_reaching(
+    stmts: &[y::Stmt],
+    variants: &HashSet<String>,
+    out: &mut HashSet<String>,
+) {
+    written_in(
+        stmts,
+        &HashSet::new(),
+        Some(&HashSet::new()),
+        out,
+        &mut HashMap::new(),
+        &HashMap::new(),
+        variants,
+    );
+}
+
+/// What a jump to a join point does on the walk: whether the join point's body can leave, its
+/// writes on a path that does, and its `break`s and `continue`s by loop label.
+type JpFlow = (bool, HashSet<String>, Jumps);
+
+/// The writes on the paths that `break` (`true`) or `continue` (`false`) to each loop label.
+type Jumps = HashMap<(String, bool), HashSet<String>>;
+
+/// Adds the writes of `stmts` to `out` and returns whether control can leave `stmts` other than by
+/// an exit. With `loops`, the labels of the loops entered inside the walk, a block that cannot
+/// leave adds nothing to `out`; a `break` or `continue` to one of those loops instead adds the
+/// writes on its path to `jumps` under the loop's label. A loop is left only by a `break`, so its
+/// writes reach its end only when it has one; then the writes on a path back to its head do too.
+/// Without `loops`, every write counts. A jump runs the body of its join point (`jps`) in its place.
+fn written_in(
+    stmts: &[y::Stmt],
+    outer: &HashSet<String>,
+    loops: Option<&HashSet<String>>,
+    out: &mut HashSet<String>,
+    jumps: &mut Jumps,
+    outer_jps: &HashMap<String, JpFlow>,
+    variants: &HashSet<String>,
+) -> bool {
+    let mut shadow = outer.clone();
+    let mut jps = outer_jps.clone();
+    let mut here = HashSet::new();
+    let mut leaves = true;
+    for s in stmts {
+        let mut write = |n: &String| {
+            if !shadow.contains(n) {
+                here.insert(n.clone());
+            }
+        };
+        let rhs = match &s.kind {
+            StmtKind::Assign { place, rhs, .. } => {
+                write(&place.root);
+                Some(rhs)
+            }
+            StmtKind::Rhs(rhs) | StmtKind::Let { rhs, .. } => Some(rhs),
+            _ => None,
+        };
+        if let Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) = rhs {
             for a in &c.args {
                 if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
-                    out.insert(n.clone());
+                    write(n);
                 }
             }
         }
-        _ => {}
-    });
+        if let StmtKind::Let { pat, .. } = &s.kind {
+            pat_binds(pat, &mut shadow);
+        }
+        let Some(loops) = loops else {
+            // A `par` branch sees the bindings of the branches before it, as lowering does.
+            let par = matches!(s.kind, StmtKind::Par { .. });
+            let mut seen = shadow.clone();
+            for (b, pat) in arms(s, false) {
+                let mut inner = seen.clone();
+                pat.into_iter()
+                    .for_each(|p| arm_binds(p, variants, &mut inner));
+                written_in(&b.stmts, &inner, None, &mut here, jumps, &jps, variants);
+                if par {
+                    branch_binds(&b.stmts, &mut seen);
+                }
+            }
+            par_exports(s, &mut shadow);
+            continue;
+        };
+        match &s.kind {
+            StmtKind::Ret(_) | StmtKind::Fail(_) | StmtKind::Become(_) | StmtKind::Unreachable => {
+                leaves = false;
+                break;
+            }
+            StmtKind::Break { label, .. } | StmtKind::Continue { label } => {
+                if loops.contains(label) {
+                    let key = (label.clone(), matches!(s.kind, StmtKind::Break { .. }));
+                    jumps.entry(key).or_default().extend(here.drain());
+                }
+                leaves = false;
+                break;
+            }
+            StmtKind::Jp { name, body, .. } => {
+                let mut w = HashSet::new();
+                let mut nj = HashMap::new();
+                let falls = written_in(
+                    &body.stmts,
+                    &shadow,
+                    Some(loops),
+                    &mut w,
+                    &mut nj,
+                    &jps,
+                    variants,
+                );
+                jps.insert(name.clone(), (falls, w, nj));
+                continue;
+            }
+            StmtKind::Jump { name, .. } => {
+                let Some((falls, w, nj)) = jps.get(name) else {
+                    continue;
+                };
+                for (l, ws) in nj {
+                    let to = jumps.entry(l.clone()).or_default();
+                    to.extend(ws.iter().cloned());
+                    to.extend(here.iter().cloned());
+                }
+                here.extend(w.iter().cloned());
+                if !falls {
+                    leaves = false;
+                    break;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        let mut inner = loops.clone();
+        let label = match &s.kind {
+            StmtKind::Loop { label, .. } => {
+                inner.insert(label.clone());
+                Some(label)
+            }
+            _ => None,
+        };
+        let mut through = !matches!(
+            &s.kind,
+            StmtKind::If { els: Some(_), .. }
+                | StmtKind::If {
+                    cond: Atom::Lit(Literal::Bool(true), _),
+                    ..
+                }
+                | StmtKind::ComptimeIf { els: Some(_), .. }
+                | StmtKind::Match { .. }
+                | StmtKind::With { .. }
+                | StmtKind::Deadline { .. }
+                | StmtKind::Unsafe(_)
+        );
+        // A `par` runs every branch, so it falls through only when all of them do.
+        let all = matches!(s.kind, StmtKind::Par { .. });
+        let mut nested = HashMap::new();
+        let mut body = HashSet::new();
+        let mut seen = shadow.clone();
+        for (b, pat) in arms(s, true) {
+            let mut arm = seen.clone();
+            pat.into_iter()
+                .for_each(|p| arm_binds(p, variants, &mut arm));
+            // Branches of a `par` run in order, so a jump out of one follows the earlier ones' writes.
+            let prior = if all { body.clone() } else { HashSet::new() };
+            let mut own = HashMap::new();
+            let falls = written_in(
+                &b.stmts,
+                &arm,
+                Some(&inner),
+                &mut body,
+                &mut own,
+                &jps,
+                variants,
+            );
+            for (k, ws) in own {
+                let to: &mut HashSet<String> = nested.entry(k).or_default();
+                to.extend(ws);
+                to.extend(prior.iter().cloned());
+            }
+            if all {
+                branch_binds(&b.stmts, &mut seen);
+            }
+            through = if all {
+                through && falls
+            } else {
+                through || falls
+            };
+            // Past a branch that leaves, a sequential `par` runs no more of them; a pooled one
+            // has no jumps to record and does not fall through.
+            if all && !falls {
+                break;
+            }
+        }
+        // A jump out of `s` follows only the writes before `s`, and, out of a loop, those of
+        // the iterations that went back to its head.
+        let mut before = here.clone();
+        if let Some(l) = label {
+            before.extend(nested.remove(&(l.clone(), false)).unwrap_or_default());
+            before.extend(body);
+            let out = nested.remove(&(l.clone(), true));
+            through = out.is_some();
+            if let Some(out) = out {
+                here.extend(out.into_iter().chain(before.iter().cloned()));
+            }
+        } else {
+            here.extend(body);
+        }
+        for (k, ws) in nested {
+            let to = jumps.entry(k).or_default();
+            to.extend(ws);
+            to.extend(before.iter().cloned());
+        }
+        par_exports(s, &mut shadow);
+        if !through {
+            leaves = false;
+            break;
+        }
+    }
+    if leaves || loops.is_none() {
+        out.extend(here);
+    }
+    leaves
+}
+
+/// The blocks of `s`, each with the pattern a `match` arm binds in it. With `live`, an `if` on a
+/// constant has only the arm it takes, as `while True` lowers to one.
+fn arms(s: &y::Stmt, live: bool) -> Vec<(&y::Block, Option<&y::Pat>)> {
+    match &s.kind {
+        StmtKind::If {
+            cond: Atom::Lit(Literal::Bool(c), _),
+            then,
+            els,
+        } if live => {
+            if *c {
+                vec![(then, None)]
+            } else {
+                els.iter().map(|b| (b, None)).collect()
+            }
+        }
+        StmtKind::Match { arms, .. } => arms.iter().map(|(p, b)| (b, Some(p))).collect(),
+        _ => blocks(s).into_iter().map(|b| (b, None)).collect(),
+    }
+}
+
+/// The names the `match` pattern `p` binds: Core writes a nullary variant as a bare name too.
+fn arm_binds(p: &y::Pat, variants: &HashSet<String>, out: &mut HashSet<String>) {
+    let mut own = HashSet::new();
+    pat_binds(p, &mut own);
+    out.extend(own.into_iter().filter(|n| !variants.contains(n)));
+}
+
+/// The names `p` binds.
+fn pat_binds(p: &y::Pat, out: &mut HashSet<String>) {
+    match p {
+        y::Pat::Bind(n) => {
+            out.insert(n.clone());
+        }
+        y::Pat::Ctor { fields, .. } => {
+            for (_, p) in fields.iter().flat_map(|(fs, _)| fs) {
+                pat_binds(p, out);
+            }
+        }
+        y::Pat::Tuple(ps) | y::Pat::Or(ps) => ps.iter().for_each(|p| pat_binds(p, out)),
+        y::Pat::Slice { elems, rest } => {
+            elems.iter().for_each(|p| pat_binds(p, out));
+            if let Some(Some(n)) = rest {
+                out.insert(n.clone());
+            }
+        }
+        y::Pat::Wild | y::Pat::Lit(_) | y::Pat::Range(..) => {}
+    }
+}
+
+/// A `par` keeps the bindings its branches make, a nested `par`'s included, to the end of the
+/// enclosing block.
+fn par_exports(s: &y::Stmt, shadow: &mut HashSet<String>) {
+    if let StmtKind::Par { blocks, .. } = &s.kind {
+        blocks.iter().for_each(|b| branch_binds(&b.stmts, shadow));
+    }
+}
+
+/// The bindings a `par` branch makes in its own scope: a join point's body is the rest of the
+/// branch after a conditional value.
+fn branch_binds(stmts: &[y::Stmt], shadow: &mut HashSet<String>) {
+    for s in stmts {
+        match &s.kind {
+            StmtKind::Let { pat, .. } => pat_binds(pat, shadow),
+            StmtKind::Jp { body, .. } => branch_binds(&body.stmts, shadow),
+            _ => par_exports(s, shadow),
+        }
+    }
 }
 
 fn visit(stmts: &[y::Stmt], f: &mut impl FnMut(&y::Stmt)) {
     for s in stmts {
         f(s);
-        match &s.kind {
-            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                visit(&then.stmts, f);
-                if let Some(e) = els {
-                    visit(&e.stmts, f);
-                }
-            }
-            StmtKind::Match { arms, .. } => {
-                for (_, b) in arms {
-                    visit(&b.stmts, f);
-                }
-            }
-            StmtKind::Loop { body, .. }
-            | StmtKind::Jp { body, .. }
-            | StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Unsafe(body) => visit(&body.stmts, f),
-            StmtKind::Par { blocks, .. } => {
-                for b in blocks {
-                    visit(&b.stmts, f);
-                }
-            }
-            _ => {}
+        for b in blocks(s) {
+            visit(&b.stmts, f);
         }
+    }
+}
+
+/// The blocks nested directly in `s`.
+fn blocks(s: &y::Stmt) -> Vec<&y::Block> {
+    match &s.kind {
+        StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+            std::iter::once(then).chain(els).collect()
+        }
+        StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
+        StmtKind::Loop { body, .. }
+        | StmtKind::Jp { body, .. }
+        | StmtKind::With { body, .. }
+        | StmtKind::Deadline { body, .. }
+        | StmtKind::ComptimeFor { body, .. }
+        | StmtKind::Unsafe(body) => vec![body],
+        StmtKind::Par { blocks, .. } => blocks.iter().collect(),
+        _ => Vec::new(),
     }
 }
 

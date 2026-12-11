@@ -1124,6 +1124,8 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         untrusted: false,
         unroll: crate::stage0::unroll_budget(),
         unroll_depth: 0,
+        cond_tries: std::collections::HashMap::new(),
+        cond_replay: false,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),

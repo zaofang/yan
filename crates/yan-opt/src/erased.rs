@@ -85,7 +85,8 @@ fn names_param(t: &TArg, ps: &[TParam]) -> bool {
 const SUMS: &[&str] = &["std.iter.ops.sum", "std.itertools.accumulate"];
 
 /// Whether a sum at `t` differs from an `int` sum on the interpreter: a float, or a fixed-width
-/// integer other than `i64` (`i8` to `i128`, `u8` to `u128`, and the wide `iN` and `uN`).
+/// integer other than `i64` (`i8` to `i128`, `u8` to `u128`, and the wide `iN` and `uN`), or a
+/// `bigint`, whose empty sum is a `bigint` zero (#3566).
 fn sums_apart(t: &TArg) -> bool {
     let TArg::Type(Type::Named(n)) = t else {
         return false;
@@ -98,7 +99,7 @@ fn sums_apart(t: &TArg) -> bool {
         return false;
     };
     match name.as_str() {
-        "f64" | "f32" => true,
+        "f64" | "f32" | "bigint" => true,
         "i64" => false,
         s => s.split_at_checked(1).is_some_and(|(sign, bits)| {
             matches!(sign, "i" | "u")
@@ -145,7 +146,7 @@ mod tests {
             assert!(d.is_empty(), "{d:?}");
             has_typed_generic_sums(&m.expect("parses"))
         };
-        for t in ["u64", "i8", "i128", "u128", "u7"] {
+        for t in ["u64", "i8", "i128", "u128", "u7", "bigint"] {
             assert!(typed(t), "{t}");
         }
         assert!(!typed("i64"));

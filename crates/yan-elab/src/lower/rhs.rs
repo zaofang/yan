@@ -673,6 +673,15 @@ impl Lower<'_, '_, '_> {
                         if via.is_none() && c.path.first().is_some_and(|m| m == "std") {
                             self.std_failure_injects(&e, at);
                         }
+                        // A lent temporary is stored back on the failing edge too (R765).
+                        if self.lends(&c) {
+                            if via.is_none() && c.path.first().is_none_or(|m| m != "std") {
+                                self.fail_injects(&e, at);
+                            }
+                            let got = Ty::Result(Box::new(t.clone()), Box::new(e.clone()));
+                            let r = self.tmp(&got, Rhs::Try(c), at);
+                            return self.propagate_result(r, t, e, via, at);
+                        }
                         (
                             Rhs::Propagate {
                                 call: c,
@@ -713,7 +722,27 @@ impl Lower<'_, '_, '_> {
                     )),
                     Ty::Float,
                 ),
-                ("+", _) => self.rhs(x, want)?,
+                ("+", _) => {
+                    // As for a binary operator, an expected `T | None` is a hint for `T`.
+                    let hint = want.map(|w| match w {
+                        Ty::Option(i) => &**i,
+                        w => w,
+                    });
+                    let (r, t) = self.rhs(x, hint)?;
+                    if self.implements(&t, "Num") || matches!(t, Ty::Coll("Duration", _)) {
+                        (r, t)
+                    } else {
+                        let shown = self.ty_text(&t).to_string();
+                        let m = if matches!(t, Ty::Option(_)) {
+                            yan_diag::message("E201.which_may_none", &[("op", "+"), ("t", &shown)])
+                        } else {
+                            yan_diag::message("E201.unary_plus", &[("t", &shown)])
+                        };
+                        self.err("E201", x.span, m);
+                        self.str_index_int_note(&t, &Ty::Int);
+                        (r, Ty::Err)
+                    }
+                }
                 ("-", _) => {
                     let (a, t) = self.atom(x, want)?;
                     let c = match t {
@@ -749,6 +778,7 @@ impl Lower<'_, '_, '_> {
                                     &[("t", &self.ty_text(&t).to_string())],
                                 ),
                             );
+                            self.str_index_int_note(&t, &Ty::Int);
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     };
@@ -766,6 +796,7 @@ impl Lower<'_, '_, '_> {
                                 x.span,
                                 yan_diag::message("E201.message_2", &[("t", &t.to_string())]),
                             );
+                            self.str_index_int_note(&t, &Ty::Int);
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     }
@@ -837,21 +868,19 @@ impl Lower<'_, '_, '_> {
             K::Compare(op, a, b) => self.compare(op, a, b, at)?,
             K::Cond { then, cond, els } => {
                 let c = self.cond(cond)?;
-                let (v, t) = self.join(at, |l, k| {
-                    let (tb, tt) = l.arm(k, then, want)?;
-                    let (eb, _) = l.arm(k, els, Some(want.unwrap_or(&tt)))?;
-                    Ok((
-                        y::Stmt {
-                            kind: StmtKind::If {
-                                cond: c,
-                                then: tb,
-                                els: Some(eb),
-                            },
-                            span: at,
-                        },
-                        want.cloned().unwrap_or(tt),
-                    ))
-                })?;
+                let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
+                let arms = Arms {
+                    at,
+                    then,
+                    els,
+                    yes,
+                    no,
+                    by: cond.span,
+                };
+                let (v, t) = match want {
+                    None if !arms.yes.is_empty() => self.cond_join(c, &arms)?,
+                    _ => self.cond_arms(c, &arms, want)?,
+                };
                 (Rhs::Atom(v), t)
             }
             K::Fallback(x, fb) => self.fallback(x, fb, at, want)?,
@@ -870,7 +899,7 @@ impl Lower<'_, '_, '_> {
                     Ty::List(e) => (**e).clone(),
                     Ty::View(e) => return self.view_slice(xs, e, false, bounds, at),
                     Ty::MutView(e) => return self.view_slice(xs, e, true, bounds, at),
-                    Ty::StrView => return self.str_view_slice(xs, b, bounds, at),
+                    Ty::StrView => return self.str_view_slice(xs, b, bounds, want, at),
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
                     t => {
                         self.err(
@@ -993,6 +1022,121 @@ impl Lower<'_, '_, '_> {
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
     }
+
+    /// A conditional with no expected type whose condition narrows a name in its first arm:
+    /// lowered with that arm's narrowed type, or, when the other arm does not fit it, with the
+    /// first arm's type without the narrowing, so `p if p is not None else None` stays
+    /// `int | None` while `s[i] if i is not None else '?'` keeps its narrowed type (#3168). The
+    /// arms are lowered again only when the first try reports an error, so a conditional nested
+    /// in an arm is not lowered once per probe of its parent.
+    fn cond_join(&mut self, c: Atom, arms: &Arms) -> R<(Atom, Ty)> {
+        // A probe, or the lowering that reports a failed join's errors, repeats the choice the
+        // conditional made when tried; replaying, it lowers once with that choice.
+        // A choice holds only under the narrowing it was made under: a parent's probe lowers
+        // the conditional without the narrowing its own arm gives. Only the names its arms
+        // read can change it, so a parent's narrowing of another name does not split the key
+        // and nested conditionals stay linear.
+        let mut read = HashSet::new();
+        for e in [arms.then, arms.els] {
+            walk(e, &mut |x| {
+                if let j::ExprKind::Name(n) = &x.kind {
+                    read.insert(n.as_str());
+                }
+            });
+        }
+        let key = (
+            arms.at,
+            self.narrow
+                .iter()
+                .filter(|n| read.contains(n.0.as_str()))
+                .map(|n| (n.0.clone(), n.3))
+                .collect(),
+        );
+        // Unseen under this narrowing, it is tried, its own conditionals still replaying.
+        if self.cx.cond_replay
+            && let Some(want) = self.cx.cond_tries.get(&key).cloned()
+        {
+            return self.cond_arms(c, arms, want.as_ref());
+        }
+        self.cond_try(c, arms, key)
+    }
+
+    /// `cond_join` trying each choice, which it records under `key`.
+    fn cond_try(&mut self, c: Atom, arms: &Arms, key: crate::CondKey) -> R<(Atom, Ty)> {
+        if let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, None)) {
+            self.cx.cond_tries.insert(key, None);
+            return Ok(r);
+        }
+        if let Some(plain) = self.replaying(|l| l.probe(arms.then))
+            && let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, Some(&plain)))
+        {
+            self.cx.cond_tries.insert(key, Some(plain));
+            return Ok(r);
+        }
+        self.cx.cond_tries.insert(key, None);
+        self.replaying(|l| l.cond_arms(c, arms, None))
+    }
+
+    /// `f` with each conditional join in it replaying the choice it made when tried.
+    fn replaying<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let was = std::mem::replace(&mut self.cx.cond_replay, true);
+        let r = f(self);
+        self.cx.cond_replay = was;
+        r
+    }
+
+    /// The conditional `arms` on the condition `c`, each arm expected to have type `want` or,
+    /// with none, the else arm the first arm's type.
+    fn cond_arms(&mut self, c: Atom, arms: &Arms, want: Option<&Ty>) -> R<(Atom, Ty)> {
+        self.join(arms.at, |l, k| {
+            let (tb, tt) = l.arm(k, arms.then, want, arms.yes.clone(), arms.by)?;
+            let (eb, _) = l.arm(
+                k,
+                arms.els,
+                Some(want.unwrap_or(&tt)),
+                arms.no.clone(),
+                arms.by,
+            )?;
+            Ok((
+                y::Stmt {
+                    kind: StmtKind::If {
+                        cond: c,
+                        then: tb,
+                        els: Some(eb),
+                    },
+                    span: arms.at,
+                },
+                want.cloned().unwrap_or(tt),
+            ))
+        })
+    }
+
+    /// A branch block that computes `e` and jumps to `k` with it, with the names its condition
+    /// (at `at`) proves present narrowed in it, as in a statement `if`.
+    fn arm(
+        &mut self,
+        k: &str,
+        e: &j::Expr,
+        want: Option<&Ty>,
+        narrow: Vec<(String, Ty)>,
+        at: Span,
+    ) -> R<(y::Block, Ty)> {
+        let mut ty = Ty::Err;
+        let b = self.block_with(|l| {
+            for (n, inner) in narrow {
+                l.narrow_to(&n, inner, at);
+            }
+            let (a, t) = l.atom(e, want)?;
+            if let Some(w) = want {
+                l.expect(&t, w, e.span);
+            }
+            l.moved_into(&a, &t, e.span);
+            ty = t;
+            l.jump(k, a, e.span);
+            Ok(())
+        })?;
+        Ok((b, ty))
+    }
 }
 
 /// Whether `t` is a signed integer type of fixed width, `int` included.
@@ -1002,4 +1146,14 @@ fn is_signed_int(t: &Ty) -> bool {
         Ty::Fixed(n) => n.starts_with('i'),
         _ => false,
     }
+}
+
+/// A conditional expression's arms, with the names its condition (at `by`) narrows in each.
+struct Arms<'e> {
+    at: Span,
+    then: &'e j::Expr,
+    els: &'e j::Expr,
+    yes: Vec<(String, Ty)>,
+    no: Vec<(String, Ty)>,
+    by: Span,
 }

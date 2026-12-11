@@ -2,7 +2,7 @@
 //! a newtype stands for its base type. It lowers to `widen move x` (or `copy`) at that type.
 
 use super::*;
-use crate::package::{declared, field_vis, visible, written_in};
+use crate::package::{declared, field_vis, visible};
 
 impl Lower<'_, '_, '_> {
     pub(super) fn widen_call(
@@ -30,6 +30,7 @@ impl Lower<'_, '_, '_> {
                 let (s, d) = (self.ty_text(&t), self.ty_text(&to));
                 let msg = yan_diag::message("E201.widen_not_newtype", &[("s", &s), ("d", &d)]);
                 self.err("E201", at, msg);
+                self.str_index_int_note(&t, &to);
                 return Ok(err);
             }
             Err(Some(n)) => {
@@ -131,7 +132,7 @@ impl Lower<'_, '_, '_> {
         };
         let mut d = declared(&self.cx.links.homes, n, self.g.std_records.contains(n));
         d.newtype = true;
-        let from = written_in(&self.cx.links.homes, &self.item, self.cx.std);
+        let from = self.cx.links.body_home(&self.item, self.cx.std);
         visible(field_vis(f.vis, &d), &d.home, &from)
     }
 }
