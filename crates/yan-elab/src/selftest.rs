@@ -204,6 +204,29 @@ fn a_misspelt_use_reports_only_the_unresolved_name() {
 }
 
 #[test]
+fn an_error_inside_a_generic_call_is_reported_once() {
+    // The element type is an error already reported; the call's result is an error, not `T`.
+    let bad = "ys = [int(m, 2) for m in xs]";
+    for body in [
+        "return max(ys)",
+        "return ys.iter().max_nonempty()",
+        "return ys.iter().min() else 0",
+    ] {
+        let src = format!("def f(xs: list[float]) -> int:\n    {bad}\n    {body}\n");
+        assert_eq!(codes(&src), ["E202"], "{body}");
+    }
+    assert_eq!(codes("def f() -> int:\n    return max(nope)\n"), ["E200"]);
+    // A later argument of a real type still decides the parameter.
+    let src =
+        "def k[T](a: T, b: T) -> T:\n    return a\n\ndef f() -> int:\n    return k(nope, 3.5)\n";
+    let errors: Vec<_> = codes(src)
+        .into_iter()
+        .filter(|c| c.starts_with('E'))
+        .collect();
+    assert_eq!(errors, ["E200", "E201"]);
+}
+
+#[test]
 fn messages_name_the_real_problem() {
     let (_, d) = lower("def f() -> int:\n    y = 2\n    return 1\n");
     assert!(
@@ -213,6 +236,13 @@ fn messages_name_the_real_problem() {
     );
     let (_, d) = lower("def f(d: dict[str, int]) -> int:\n    return d.get(\"a\") + 1\n");
     assert!(d[0].message.contains("may be `None`"), "{d:?}");
+    // #3201: a list method on an `iter` says to collect it first.
+    let (_, d) = lower("def f(s: str) -> str:\n    cs = s.chars()\n    cs.sort()\n    return s\n");
+    assert_eq!(d[0].code, "E203", "{d:?}");
+    assert!(
+        d[0].message.contains("`.collect()` it to a list first"),
+        "{d:?}"
+    );
 }
 
 #[test]
@@ -2395,6 +2425,26 @@ fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
         "{:?}",
         view_codes(&moved)
     );
+    // #3171: a part of a part lies in both, so it is apart from the other part of each, and
+    // still overlaps the part it was split from and anything that may be its sibling.
+    let nested = format!(
+        "{fns}    c, d = halves(&a, 1)\n    n = both(&c, &d)\n    m = both(&c, &b)\n\
+         \x20   e, f = (c[:1], c[1:])\n    k = both(&e, &f)\n    j = both(&f, &d)\n\
+         \x20   print(f\"{{n}} {{m}} {{k}} {{j}}\")\n"
+    );
+    assert!(view_codes(&nested).is_empty(), "{:?}", view_codes(&nested));
+    for body in [
+        "    c, d = halves(&a, 1)\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    e = c if flag else d\n    n = both(&e, &d)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    n = both(&c, &xs)\n    print(f\"{n}\")\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert!(
+            view_codes(&src).contains(&"E402".to_owned()),
+            "{body}: {:?}",
+            view_codes(&src)
+        );
+    }
 }
 
 #[test]
@@ -2791,4 +2841,21 @@ fn a_lambda_takes_its_types_from_its_arguments_or_where_it_is_passed() {
     assert!(lower(moved).1.iter().any(|d| d.code == "E017"));
     let unknown = "def f() -> int:\n    g = lambda x: x\n    h = g\n    return 1\n";
     assert!(lower(unknown).1.iter().any(|d| d.code == "E017"));
+}
+
+#[test]
+fn an_operation_a_std_capability_lacks_is_an_unknown_name_with_the_nearest_as_a_fix() {
+    // `io.println` is no unsupported feature but a name `io` lacks: E203, with `io.print` as
+    // the fix (R298, R651), never E017 (#3204).
+    let src =
+        "def shout(xs: list[str]) -> None uses io:\n    for s in xs:\n        io.println(s)\n";
+    let (_, d) = lower(src);
+    let e: Vec<&str> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(e, ["E203"], "{d:?}");
+    assert!(d[0].message.contains("println"), "{d:?}");
+    assert_eq!(
+        apply_fixes(src, &d),
+        src.replace("io.println", "io.print"),
+        "{d:?}"
+    );
 }

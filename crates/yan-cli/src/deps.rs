@@ -1495,7 +1495,7 @@ digest = "sha256:abc"
             .stdout;
         let digest = crate::store::sha256(&bytes);
         let at = repo.display().to_string();
-        let got = lock::fetch_git(&dir.join(".yan/store"), "k", &at, &commit, &digest).unwrap();
+        let got = lock::fetch_git(&dir, "k", &at, &commit, &digest).unwrap();
         assert!(got.join("package.yag").is_file());
         let wrong = "0".repeat(64);
         let err = lock::fetch_git(&dir.join("other"), "k", &at, &commit, &wrong).unwrap_err();

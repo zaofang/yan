@@ -1,0 +1,6 @@
+spec = "19.3"
+rows = ["R1436"]
+note = "a store root that is itself a symbolic link (here `vendor/`) is followed: `yan lock` reads the pinned archive through it; links below the root stay refused (R1436, #3371)"
+command = ["lock"]
+files = ["yan.lock"]
+milestone = "M2a"

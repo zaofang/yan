@@ -1118,7 +1118,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _,
             ) => Ty::Bool,
             (ScalarOp::AddChecked | ScalarOp::SubChecked | ScalarOp::MulChecked, _) => I64,
-            (ScalarOp::Add, _) => Ty::F64,
+            (ScalarOp::Add | ScalarOp::Sub, t) => t,
             (ScalarOp::FloorDiv | ScalarOp::Shr | ScalarOp::CtSelect, _) => I64,
             _ => unreachable!("only used for these"),
         };

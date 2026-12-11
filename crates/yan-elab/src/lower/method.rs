@@ -521,6 +521,18 @@ impl Lower<'_, '_, '_> {
                 );
                 return Ok((Rhs::Proj(p), e(), None));
             }
+            // `s.chars().sort()`: a list method on an `iter`, as Python's `list(s)` would allow
+            // (#3201).
+            if matches!(t, Ty::Coll("iter", _))
+                && crate::stdlib::decl(&format!("std.list.{m}")).is_some()
+            {
+                self.err(
+                    "E203",
+                    name_at,
+                    yan_diag::message("E203.iter_list_method", &[("m", m)]),
+                );
+                return Ok((Rhs::Proj(p), e(), None));
+            }
             self.err_near(
                 "E203",
                 name_at,

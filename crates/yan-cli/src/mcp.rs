@@ -256,7 +256,17 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 }
                 Ok(patch::introduced(&was, now))
             };
-            let plan = patch::plan(root, ops, Some(&gate));
+            // `check_patch` and `apply_patch` apply `auto` fixes before they answer, so the model
+            // sees only diagnostics that need judgment (R295).
+            let settle = |p: &Path, src: &str| {
+                let diagnose = |p: &Path, src: &str| {
+                    let mut db = db.borrow_mut();
+                    let f = db.file(p, src);
+                    yan_ide::diagnostics(&*db, f)
+                };
+                crate::fix::settle(p, src, &diagnose)
+            };
+            let plan = patch::plan(root, ops, Some(&settle), Some(&gate));
             server.settle(given, left.into_inner());
             match plan? {
                 Err(diags) => Ok(diagnostics(diags, max_tokens(args))),
@@ -274,9 +284,17 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                         .map(|(n, h)| (n.clone(), h.clone().map_or(Value::Null, Value::String)))
                         .collect();
                     let verb = if write { "applied" } else { "applies" };
+                    let mut out = json!({"ok": true, "written": write, "hashes": hashes});
+                    let text = match applied.fixes {
+                        0 => format!("the patch {verb}"),
+                        n => {
+                            out["fixes"] = json!(n);
+                            format!("the patch {verb} with {n} automatic fix(es)")
+                        }
+                    };
                     Ok(json!({
-                        "content": [{"type": "text", "text": format!("the patch {verb}")}],
-                        "structuredContent": {"ok": true, "written": write, "hashes": hashes},
+                        "content": [{"type": "text", "text": text}],
+                        "structuredContent": out,
                     }))
                 }
             }
@@ -814,6 +832,7 @@ fn tools() -> Value {
             "ok": {"type": "boolean"},
             "written": {"type": "boolean"},
             "hashes": {"type": "object"},
+            "fixes": {"type": "integer"},
             "diagnostics": {"type": "array", "items": {"type": "object"}},
         },
     });
@@ -1333,6 +1352,58 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A `package.yag` or `yan.lock` the confined reader refuses is E027 while the refusal holds,
+    /// and the session drops it once the file is fixed rather than keeping it from its first read
+    /// (RFC 0173 D1, R1414).
+    #[cfg(unix)]
+    #[test]
+    fn a_fixed_package_file_is_no_longer_e027() {
+        crate::graph::install();
+        let dir = std::env::temp_dir().join(format!("yan-mcp-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/p\", version=\"0.1.0\", yan=\"1.x\", platform=\"cli\")\n";
+        let outside = dir.join("outside.yag");
+        std::fs::write(&outside, manifest).unwrap();
+        let yag = root.join("package.yag");
+        std::os::unix::fs::symlink(&outside, &yag).unwrap();
+        std::fs::write(
+            root.join("src/m.yag"),
+            "pub def f() -> int:\n    return 1\n",
+        )
+        .unwrap();
+        let e027 = |s: &Server| -> Vec<String> {
+            let r = tool(s, "check", json!({"name": "src.m"}));
+            r["structuredContent"]["diagnostics"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{r}"))
+                .iter()
+                .filter(|d| d["code"] == "E027")
+                .map(|d| d["file"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let s = Server::new(&root, false);
+        let at = |f: &Path| vec![f.display().to_string()];
+        assert_eq!(e027(&s), at(&yag));
+        assert_eq!(e027(&s), at(&yag), "the refusal still holds");
+        std::fs::remove_file(&yag).unwrap();
+        std::fs::write(&yag, manifest).unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+        assert_eq!(e027(&s), Vec::<String>::new());
+
+        // A lock that is not UTF-8 is refused too, and goes the same way once it is rewritten.
+        let lock = root.join("yan.lock");
+        std::fs::write(&lock, [0xff, 0xfe]).unwrap();
+        let s = Server::new(&root, false);
+        assert_eq!(e027(&s), at(&lock));
+        assert_eq!(e027(&s), at(&lock), "the refusal still holds");
+        std::fs::write(&lock, "").unwrap();
+        assert_eq!(e027(&s), Vec::<String>::new());
+        assert_eq!(e027(&s), Vec::<String>::new());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn module_names_stay_under_the_root() {
         let dir = std::env::temp_dir().join(format!("yan-mcp-root-{}", std::process::id()));
@@ -1373,6 +1444,45 @@ mod tests {
             && props
                 .into_iter()
                 .all(|(k, sub)| v.get(k).is_none_or(|x| valid(sub, x)))
+    }
+
+    #[test]
+    fn the_gate_takes_auto_fixes_before_it_counts_errors() {
+        let head = "pub def pick(xs: list[str]) -> list[str]:\n    \"\"\"The first of xs, twice.\"\"\"\n    ex pick([\"a\"]) == [\"a\", \"a\"]\n";
+        let dir = package("settle", &format!("{head}    ...\n"));
+        let s = Server::new(&dir, true);
+        let body = format!("{head}    first = xs[0]\n    return [first, first]\n");
+        let r = tool(&s, "apply_patch", json!({"module": "m", "patch": body}));
+        let text = r["content"][0]["text"].as_str().unwrap();
+        let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert_eq!(text, "the patch applied with 2 automatic fix(es)", "{r}");
+        assert_eq!(r["structuredContent"]["fixes"], 2);
+        assert!(
+            written.contains("return [first.copy(), first.copy()]"),
+            "{written}"
+        );
+        let r = tool(&s, "check", json!({"name": "m"}));
+        let errors = r["structuredContent"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter();
+        assert!(
+            errors.filter(|d| d["severity"] == "error").count() == 0,
+            "{r}"
+        );
+    }
+
+    #[test]
+    fn the_gate_leaves_a_frozen_test_as_written() {
+        let test = "def test_bump():\n    v = [1]\n    bump(v)\n    assert v == [2]\n";
+        let head = "def bump(var xs: list[int]) -> None:\n    \"\"\"Add one to each.\"\"\"\n";
+        let dir = package("frozen-fix", &format!("{head}    ...\n\n{test}"));
+        let s = Server::new(&dir, true);
+        let body = format!("{head}    for i in range(xs.len()):\n        xs[i] += 1\n");
+        let r = tool(&s, "apply_patch", json!({"module": "m", "patch": body}));
+        assert_eq!(r["content"][0]["text"], "the patch applied", "{r}");
+        let written = std::fs::read_to_string(dir.join("m.yag")).unwrap();
+        assert!(written.contains("    bump(v)\n"), "{written}");
     }
 
     fn tool(s: &Server, name: &str, args: Value) -> Value {

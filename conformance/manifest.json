@@ -5573,6 +5573,46 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_closure_stored_through_var_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_closure_through_closure_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 15,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e402_conditional_part_aliases_part.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5856,6 +5896,44 @@
      "code": "E402",
      "line": 9,
      "col": 10
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_stored_through_var_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_view_through_type_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 13,
+     "col": 5
     }
    ]
   },
@@ -6561,6 +6639,26 @@
     {
      "code": "E414",
      "line": 18,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e414_closure_through_closure_parameter_borrows_local.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 12,
      "col": 12
     }
    ]
@@ -13874,6 +13972,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/numbers/sum_sized_int_exact.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1409"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-100 18446744073709551615 32766 4294967295 0 66\n-100 -100 18446744073709551615\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/trunc_as_bigint_infinity.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14165,6 +14278,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3 30 12 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/closure_through_closure_parameter.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 2 9\n4\n",
    "exit": 0
   },
   {
@@ -21482,6 +21611,26 @@
     {
      "code": "E201",
      "line": 11,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_closure_through_closure_parameter.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 13,
      "col": 3
     }
    ]
@@ -38581,6 +38730,33 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/store-root-link-is-followed",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "19.3"
+   ],
+   "rows": [
+    "R1436"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.3",
+    "rows": [
+     "R1436"
+    ],
+    "note": "a store root that is itself a symbolic link (here `vendor/`) is followed: `yan lock` reads the pinned archive through it; links below the root stay refused (R1436, #3371)",
+    "command": [
+     "lock"
+    ],
+    "files": [
+     "yan.lock"
+    ],
+    "milestone": "M2a"
    }
   },
   {

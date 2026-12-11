@@ -3623,8 +3623,12 @@ impl Gen<'_, '_> {
                 f: RtFn::ListAt,
                 args,
             } => {
-                let a = self.vals(args);
-                let r = self.list_at(a[0], a[1]);
+                let a = self.vals(&args[..2]);
+                let Operand::Int(words) = args[2] else {
+                    panic!("rt.list_at's element width is a constant")
+                };
+                let words = i64::try_from(words).expect("an element width is small");
+                let r = self.list_at(a[0], a[1], words);
                 self.set(*dst, Some(r));
             }
             Inst::Rt { dst, f, args } => {
@@ -4009,6 +4013,15 @@ impl Gen<'_, '_> {
                 Ty::Int(t),
             ) => self.bits(op, t, a[0]),
             (AddChecked | SubChecked | MulChecked, Ty::Int(t)) => self.checked(op, t, a[0], a[1]),
+            // Modular, as yan-machine's: for a sum yan-mir has shown cannot overflow.
+            (Add | Sub | Mul, Ty::Int(t)) => {
+                let r = match op {
+                    Add => self.b.ins().iadd(a[0], a[1]),
+                    Sub => self.b.ins().isub(a[0], a[1]),
+                    _ => self.b.ins().imul(a[0], a[1]),
+                };
+                self.wrap(t, r)
+            }
             (FloorDiv | Mod, Ty::Int(t)) => self.floor(op, t, a[0], a[1]),
             _ => unreachable!("yan-mir decoded {op:?} on {ty:?}"),
         })
@@ -4744,5 +4757,32 @@ bb2:
                 }
             }
         }
+    }
+}
+
+/// The operands of a call of `f` that native code reads while compiling instead of passing to
+/// yan-rt: the constant element width of `rt.list_at`, which it inlines (#3345).
+#[cfg(test)]
+fn compile_time_operands(f: RtFn) -> usize {
+    match f {
+        RtFn::ListAt => 1,
+        _ => 0,
+    }
+}
+
+/// The signature table agrees with the arity `yan-mir` gives every runtime function, which the
+/// validator checks calls against (I104), so the two cannot drift (#3292 item 21).
+#[cfg(test)]
+#[test]
+fn every_runtime_function_is_declared_with_its_mir_arity() {
+    assert_eq!(RT.len(), RtFn::MNEMONICS.len());
+    for &(name, f) in RtFn::MNEMONICS {
+        assert!(RT.contains(&f), "rt.{name} is not in RT");
+        let (_, _, params, _) = rt_fn(f);
+        assert_eq!(
+            params.len() + compile_time_operands(f),
+            f.arity(),
+            "rt.{name}"
+        );
     }
 }

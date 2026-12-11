@@ -32,9 +32,24 @@ fn part_source(at: Span, k: usize) -> String {
 /// view of it is of another value than the parameter (4.6).
 const SHADOWED: char = '\u{3}';
 
+/// The mark that starts a part of an outer unpacked tuple value that a nested unpacking was
+/// made within (`a, b = halves(&xs, 4)` then `c, d = halves(&a, 1)`): `c` lies in part 0 of
+/// the first value as well as in part 0 of the second, so it is apart from `b` (#3171).
+const ANCESTOR: char = '\u{4}';
+
 /// The value and index of the part that the source `s` marks, if it marks one.
 fn part_of(s: &str) -> Option<(&str, &str)> {
     s.strip_prefix(PART)?.rsplit_once(':')
+}
+
+/// The value and index of the outer part that the source `s` marks, if it marks one.
+fn ancestor_of(s: &str) -> Option<(&str, &str)> {
+    s.strip_prefix(ANCESTOR)?.rsplit_once(':')
+}
+
+/// Whether the source `s` marks a part or an outer part, and so names no place.
+fn is_part_mark(s: &str) -> bool {
+    part_of(s).is_some() || ancestor_of(s).is_some()
 }
 
 /// The span of the temporary that the source `s` names, if it names one.
@@ -98,6 +113,37 @@ impl Lower<'_, '_, '_> {
             self.lend_into(&mut from, value, &t);
         }
         from
+    }
+
+    /// Adds to `from`, taken before `value` lowered, what it borrows now: lowering a call's
+    /// arguments can store into a `var` argument the call also reads (`f(g(&hs, x), hs)`) or bind
+    /// a pending lambda that it calls (`id = lambda f: f`), so a nested form keeps what the same
+    /// steps written one per line would (R1435).
+    pub(super) fn after_call(
+        &self,
+        from: &mut Option<Vec<String>>,
+        value: &j::Expr,
+        ty: Option<&j::Type>,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        add_all(from, self.borrowed_by(value, ty));
+    }
+
+    /// [`Self::after_call`] for each name of a tuple target ([`Self::unpacked`]).
+    pub(super) fn after_call_unpacked(
+        &self,
+        parts: &mut [Unpacked],
+        target: &j::Expr,
+        value: &j::Expr,
+    ) {
+        if !has_call(value) {
+            return;
+        }
+        for ((_, from), (_, now)) in parts.iter_mut().zip(self.unpacked(target, value)) {
+            add_all(from, now);
+        }
     }
 
     /// Adds to `from` what `value` lends at `t`, when `t` holds a view.
@@ -203,6 +249,12 @@ impl Lower<'_, '_, '_> {
             }
             j::ExprKind::Call(f, args) => match &f.kind {
                 j::ExprKind::Attr(recv, m, _) => {
+                    // The user method the call lowers to: one of the receiver's type, or a
+                    // function of this module, as `method_sig` resolves it, at any receiver.
+                    if let Some(sig) = self.user_method_sig(recv, m) {
+                        let out = self.passed_through(&sig, Some(recv), args, None);
+                        return (!out.is_empty()).then_some(out);
+                    }
                     let j::ExprKind::Name(y) = &recv.kind else {
                         return None;
                     };
@@ -226,9 +278,58 @@ impl Lower<'_, '_, '_> {
                         .flatten()
                         .collect()
                 }
-                j::ExprKind::Name(callee) => {
-                    let lent = self.lent_params(callee)?;
+                // A lambda bound without a type is typed at its first call, from its arguments,
+                // so an argument whose parameter its body reads may pass into its result (R1435).
+                j::ExprKind::Name(callee)
+                    if !self.value_bound(callee) && self.pending.contains_key(callee) =>
+                {
+                    let j::ExprKind::Lambda(ps, body) = &self.pending[callee].1.kind else {
+                        return None;
+                    };
+                    let mut out = None;
+                    for (a, p) in args.iter().zip(ps) {
+                        if let j::ArgKind::Expr(x) = &a.kind
+                            && reads(body, p)
+                        {
+                            add_all(&mut out, self.sources(x));
+                        }
+                    }
+                    out.unwrap_or_default()
+                }
+                // A callable local is called before any function of this module, and its type
+                // has no type parameters: a closure argument passes into a result that can hold it.
+                j::ExprKind::Name(callee)
+                    if matches!(self.locals.get(callee), Some(Local { ty: Ty::Fn(..), .. })) =>
+                {
+                    let Ty::Fn(_, ps, ret) = &self.locals[callee].ty else {
+                        return None;
+                    };
                     let mut out = Vec::new();
+                    if self.g.views.carries(ret) {
+                        for (a, p) in args.iter().zip(ps) {
+                            if let j::ArgKind::Expr(x) = &a.kind
+                                && bare_fn(p)
+                            {
+                                for s in self.sources(x).unwrap_or_default() {
+                                    if !out.contains(&s) {
+                                        out.push(s);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    out
+                }
+                j::ExprKind::Name(callee) => {
+                    let mut out = match self.g.fns.get(callee) {
+                        Some(sig) if !self.g.std_fns.contains(callee) => {
+                            self.passed_through(sig, None, args, None)
+                        }
+                        _ => Vec::new(),
+                    };
+                    let Some(lent) = self.lent_params(callee) else {
+                        return (!out.is_empty()).then_some(out);
+                    };
                     for (k, a) in args.iter().enumerate() {
                         let p = a.name.clone().or_else(|| lent.positional.get(k).cloned());
                         if let (Some(p), j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = (p, &a.kind)
@@ -371,6 +472,63 @@ impl Lower<'_, '_, '_> {
         })
     }
 
+    /// What a call of a user function or method with signature `sig` passes on of what its
+    /// arguments borrow, to its result or, with `into`, to its `var` parameter of that name: the
+    /// sources of each argument at a parameter whose type does not show what it holds and that
+    /// can reach that value ([`passes_into`]). The callee is checked by its types alone, so what such an argument
+    /// carries through it is kept by the caller, without a `from` clause (4.5, 4.6, #3299).
+    pub(super) fn passed_through(
+        &self,
+        sig: &Sig,
+        recv: Option<&j::Expr>,
+        args: &[j::Arg],
+        into: Option<&str>,
+    ) -> Vec<String> {
+        let to = match into {
+            Some(q) => match sig.params.iter().find(|p| p.name == q) {
+                Some(p) => &p.ty,
+                None => return Vec::new(),
+            },
+            None => &sig.ret,
+        };
+        let mut out = Vec::new();
+        for (p, x) in call_pairs(sig, recv, args) {
+            if into == Some(p.name.as_str()) || !passes_into(&self.g.views, sig, &p.ty, to) {
+                continue;
+            }
+            for s in self.sources(x).unwrap_or_default() {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// A call of a user function or method with signature `sig` stores into each of its `var`
+    /// arguments what its other arguments pass through to that parameter
+    /// ([`Self::passed_through`]), as a std method that stores its argument does
+    /// ([`Self::note_store`], R1415).
+    pub(super) fn note_call_store(&mut self, sig: &Sig, recv: Option<&j::Expr>, args: &[j::Arg]) {
+        let targets: Vec<(String, String, Span)> = call_pairs(sig, recv, args)
+            .into_iter()
+            .filter(|(p, _)| p.conv == Conv::Inout)
+            .filter_map(|(p, x)| {
+                let n = super::root(x)?;
+                Some((p.name.clone(), n.to_owned(), x.span))
+            })
+            .collect();
+        for (q, n, at) in targets {
+            let from = self.passed_through(sig, recv, args, Some(&q));
+            if from.is_empty() {
+                continue;
+            }
+            self.keeps_temporary(&n, &from);
+            self.leaves_through(&n, &from, at);
+            self.holds_sources(&n, from);
+        }
+    }
+
     /// Records what local `n` now borrows from. A copy-typed read is a copy, not a view, so it
     /// borrows nothing. A local that borrows a temporary outlives it: E414 at the temporary (4.5).
     pub(super) fn note_borrow(&mut self, n: &str, from: Option<Vec<String>>) {
@@ -405,7 +563,8 @@ impl Lower<'_, '_, '_> {
                 .zip(ts)
                 .enumerate()
                 .map(|(k, (x, t))| {
-                    self.assigned_by(t, x, None).map(|mut from| {
+                    self.assigned_by(t, x, None).map(|from| {
+                        let mut from = self.within_one_part(from);
                         from.push(part_source(value.span, k));
                         from
                     })
@@ -414,7 +573,7 @@ impl Lower<'_, '_, '_> {
             // Each part of one tuple value borrows all it does, and is marked as that part:
             // the value was made by a statement that kept no two overlapping views of it, one
             // lent for writing (E402 below), so its parts are apart (`Loan::together`).
-            _ => match self.sources(value) {
+            _ => match self.sources(value).map(|from| self.within_one_part(from)) {
                 None => vec![None; ts.len()],
                 Some(from) => (0..ts.len())
                     .map(|k| {
@@ -429,6 +588,49 @@ impl Lower<'_, '_, '_> {
             .zip(parts)
             .flat_map(|(t, from)| every_part(t, from))
             .collect()
+    }
+
+    /// The sources of a tuple value to unpack, with the one part of an outer unpacked value
+    /// that the value lies in marked as an outer part: everything it borrows is a local that
+    /// holds that part, a source of such a local or a temporary (#3171). A value that may reach
+    /// two parts, or a part and anything else, keeps its marks as they are, so its own parts
+    /// then prove nothing (`part_lent`).
+    fn within_one_part(&self, mut from: Vec<String>) -> Vec<String> {
+        let mut marks = from.iter().filter(|s| part_of(s).is_some());
+        let (Some(mark), None) = (marks.next(), marks.next()) else {
+            return from;
+        };
+        if self.lies_in(&from, |x| x == mark) != Some(true) {
+            return from;
+        }
+        let outer = format!("{ANCESTOR}{}", &mark[PART.len_utf8()..]);
+        for s in &mut from {
+            if part_of(s).is_some() {
+                *s = outer.clone();
+            }
+        }
+        from
+    }
+
+    /// Whether the sources `from` reach only through locals that hold a part `ours` accepts and
+    /// no other part, and through what those locals borrow (or temporaries): `None` when no
+    /// local in `from` holds such a part.
+    fn lies_in(&self, from: &[String], ours: impl Fn(&str) -> bool) -> Option<bool> {
+        let holds = |n: &String| {
+            self.borrows.get(n).is_some_and(|f| {
+                f.iter().any(|x| ours(x)) && f.iter().all(|x| part_of(x).is_none() || ours(x))
+            })
+        };
+        let holders: Vec<&String> = from.iter().filter(|n| holds(n)).collect();
+        if holders.is_empty() {
+            return None;
+        }
+        Some(from.iter().all(|n| {
+            is_part_mark(n)
+                || temporary_at(n).is_some()
+                || holders.contains(&n)
+                || holders.iter().any(|h| self.borrows[*h].contains(n))
+        }))
     }
 
     /// Records what each part of an unpacking target now borrows (`unpacked`).
@@ -555,7 +757,7 @@ impl Lower<'_, '_, '_> {
         }
         let held = self.borrows.entry(n.to_owned()).or_default();
         // A part of an unpacked tuple that more is stored into holds more than its part.
-        held.retain(|s| part_of(s).is_none());
+        held.retain(|s| !is_part_mark(s));
         for s in from {
             if !held.contains(&s) {
                 held.push(s);
@@ -683,7 +885,7 @@ impl Lower<'_, '_, '_> {
             .find(|n| {
                 !self.borrows.contains_key(*n)
                     && !self.sig.params.iter().any(|q| q.name == **n)
-                    && part_of(n).is_none()
+                    && !is_part_mark(n)
             })
             .cloned()
     }
@@ -757,9 +959,9 @@ pub(super) struct Loan {
     arms: Vec<(Span, bool)>,
     /// For a slice without a step, its base place and its bounds (`Cut`).
     cut: Option<Cut>,
-    /// The part of one unpacked tuple value it lies in, when that part is all it can reach
-    /// (`Lower::part_lent`).
-    part: Option<String>,
+    /// The parts of unpacked tuple values it lies in, as value and index, the outer ones first,
+    /// when they are all it can reach (`Lower::part_lent`); empty when none is known.
+    part: Vec<(String, String)>,
     /// A comprehension element's loan as an earlier iteration made it.
     again: bool,
 }
@@ -822,15 +1024,15 @@ impl Cut {
 
 impl Loan {
     /// Whether the two can be live together over one run: not in different arms of one
-    /// conditional, not two slices of one place that cannot meet, and not two different parts
-    /// of one unpacked tuple value, each of which is all its loan can reach. A loan that may
-    /// reach more than one part, or a part and anything else, proves nothing (#3079).
+    /// conditional, not two slices of one place that cannot meet, and not in two different
+    /// parts of one unpacked tuple value, each of which is all its loan can reach. A loan that
+    /// may reach more than one part, or a part and anything else, proves nothing (#3079).
     fn together(&self, o: &Loan) -> bool {
-        let parts = self.part.as_deref().and_then(part_of);
         let apart = matches!((&self.cut, &o.cut), (Some(a), Some(b)) if a.apart(b))
-            || parts
-                .zip(o.part.as_deref().and_then(part_of))
-                .is_some_and(|((v, k), (w, l))| v == w && k != l);
+            || self
+                .part
+                .iter()
+                .any(|(v, k)| o.part.iter().any(|(w, l)| v == w && k != l));
         !apart
             && !self
                 .arms
@@ -947,7 +1149,7 @@ impl Lower<'_, '_, '_> {
                     b.from
                         .iter()
                         .find(|s| {
-                            temporary_at(s).is_none() && part_of(s).is_none() && a.from.contains(s)
+                            temporary_at(s).is_none() && !is_part_mark(s) && a.from.contains(s)
                         })
                         .map(|s| (a, s.clone()))
                 });
@@ -1253,6 +1455,16 @@ impl Lower<'_, '_, '_> {
         (!std_method).then(|| self.g.fns.get(m).cloned()).flatten()
     }
 
+    /// The signature of the user method or function that `b.m(..)` calls ([`Self::method_sig`]),
+    /// but not a std function of the prelude, which keeps its own signature (R1435).
+    fn user_method_sig(&self, b: &j::Expr, m: &str) -> Option<crate::Sig> {
+        let own = self
+            .ty_of_local(b)
+            .is_some_and(|t| self.trait_method(&t, m).is_some());
+        self.method_sig(b, m)
+            .filter(|_| own || !self.g.std_fns.contains(m))
+    }
+
     /// How a call uses each of `args`, given the callee's parameters (or a constructor's
     /// fields, when `ctor`) in order.
     fn uses(&self, params: Vec<(&str, &Ty)>, ctor: bool, args: &[j::Arg]) -> Vec<Use> {
@@ -1276,23 +1488,45 @@ impl Lower<'_, '_, '_> {
             .collect()
     }
 
-    /// The part of one unpacked tuple value that the place `e` reaches, when the local at its
-    /// root holds that part and nothing else: bound by the unpacking itself (`a, b =
-    /// halves(&xs, k)`) or an alias of a local that still holds only that part (`c = a`,
-    /// #3171), not through a local that holds another part (`c = a if f else b` may be either;
-    /// after `c = a` and `a = b`, `a` is another part), and not stored into since
-    /// (`holds_sources` drops the mark).
-    fn part_lent(&self, e: &j::Expr) -> Option<String> {
-        let (n, _) = root_name(e)?;
-        let from = self.borrows.get(&n)?;
+    /// The parts of unpacked tuple values that the place `e` reaches, outer ones first, when the
+    /// local at its root holds one part and nothing else: bound by the unpacking itself (`a, b
+    /// = halves(&xs, k)`), by one nested in a part (`c, d = halves(&a, 1)`, #3171) or an alias
+    /// of a local that still holds only that part (`c = a`), not through a local that holds
+    /// another part (`c = a if f else b` may be either; after `c = a` and `a = b`, `a` is
+    /// another part), and not stored into since (`holds_sources` drops the marks). Empty when
+    /// none is known.
+    fn part_lent(&self, e: &j::Expr) -> Vec<(String, String)> {
+        let Some((n, _)) = root_name(e) else {
+            return Vec::new();
+        };
+        let Some(from) = self.borrows.get(&n) else {
+            return Vec::new();
+        };
         let mut marks = from.iter().filter(|s| part_of(s).is_some());
-        let mark = marks.next()?;
+        let (Some(mark), None) = (marks.next(), marks.next()) else {
+            return Vec::new();
+        };
+        let outer: Vec<(&str, &str)> = from.iter().filter_map(|s| ancestor_of(s)).collect();
+        let chain: Vec<(&str, &str)> = outer.iter().copied().chain(part_of(mark)).collect();
+        // Each value is reached in one part only.
+        let one_each = chain
+            .iter()
+            .all(|(v, k)| chain.iter().all(|(w, l)| v != w || k == l));
+        let ours = |x: &str| x == mark || part_of(x).is_some_and(|p| outer.contains(&p));
         let other = |s: &String| {
             self.borrows
                 .get(s)
-                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some() && x != mark))
+                .is_some_and(|f| f.iter().any(|x| part_of(x).is_some() && !ours(x)))
         };
-        (marks.next().is_none() && !from.iter().any(other)).then(|| mark.clone())
+        // A local bound by the unpacking holds no local that holds the part; one that does is
+        // an alias, which may reach only through such locals (`c = x if f else a` may be `x`).
+        if !one_each || from.iter().any(other) || self.lies_in(from, ours) == Some(false) {
+            return Vec::new();
+        }
+        chain
+            .into_iter()
+            .map(|(v, k)| (v.to_owned(), k.to_owned()))
+            .collect()
     }
 
     /// Whether the place `e` is or holds a view, and if so whether a write can go through it:
@@ -1359,6 +1593,109 @@ impl Lower<'_, '_, '_> {
             Some(Ty::List(_) | Ty::Str | Ty::Coll("bytes", _))
         )
     }
+}
+
+/// Each parameter of `sig` with the argument a call passes it: `recv` at the first parameter,
+/// then the positional arguments in order and the named ones by name.
+fn call_pairs<'s, 'e>(
+    sig: &'s Sig,
+    recv: Option<&'e j::Expr>,
+    args: &'e [j::Arg],
+) -> Vec<(&'s crate::P, &'e j::Expr)> {
+    let mut out = Vec::new();
+    let mut rest = sig.params.iter();
+    if let Some(r) = recv
+        && let Some(p) = rest.next()
+    {
+        out.push((p, r));
+    }
+    let positional: Vec<&crate::P> = rest.collect();
+    let mut k = 0;
+    for a in args {
+        let (j::ArgKind::Expr(x) | j::ArgKind::Ref(x)) = &a.kind else {
+            continue;
+        };
+        let p = match &a.name {
+            Some(n) => sig.params.iter().find(|p| &p.name == n),
+            None => {
+                k += 1;
+                positional.get(k - 1).copied()
+            }
+        };
+        if let Some(p) = p {
+            out.push((p, x));
+        }
+    }
+    out
+}
+
+/// Whether `e` calls anything, so lowering it can change what it borrows.
+pub(super) fn has_call(e: &j::Expr) -> bool {
+    let mut found = false;
+    walk(e, &mut |x| found |= matches!(x.kind, j::ExprKind::Call(..)));
+    found
+}
+
+/// Whether `body` reads the name `n`.
+fn reads(body: &j::Expr, n: &str) -> bool {
+    let mut found = false;
+    walk(body, &mut |x| {
+        found |= matches!(&x.kind, j::ExprKind::Name(y) if y == n);
+    });
+    found
+}
+
+/// Adds each of `more` to `from`, once.
+fn add_all(from: &mut Option<Vec<String>>, more: Option<Vec<String>>) {
+    for s in more.unwrap_or_default() {
+        let f = from.get_or_insert_with(Vec::new);
+        if !f.contains(&s) {
+            f.push(s);
+        }
+    }
+}
+
+/// Whether type `t` holds a closure other than through a declared record or sum's field: the
+/// callee checks a declared holder it returns or stores (R1416), not a closure it is handed.
+fn bare_fn(t: &Ty) -> bool {
+    match t {
+        Ty::Fn(..) => true,
+        Ty::List(e) | Ty::Set(e) | Ty::Option(e) => bare_fn(e),
+        Ty::Dict(a, b) | Ty::Result(a, b) => bare_fn(a) || bare_fn(b),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(bare_fn),
+        _ => false,
+    }
+}
+
+/// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
+/// closure that returns one. The types a closure takes are not what it holds.
+fn yields(t: &Ty, p: &str) -> bool {
+    match t {
+        Ty::Param(n) => n == p,
+        Ty::Fn(_, _, r) => yields(r, p),
+        Ty::List(e) | Ty::View(e) | Ty::MutView(e) | Ty::Set(e) | Ty::Option(e) => yields(e, p),
+        Ty::Dict(a, b) | Ty::Result(a, b) => yields(a, p) || yields(b, p),
+        Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
+            ts.iter().any(|t| yields(t, p))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a parameter of type `p` of `sig` can pass what its argument borrows into a value of
+/// type `to` while its own type does not show it (#3299). A closure's type does not say what it
+/// captured, and a type parameter's does not say what it stands for, so the callee is checked
+/// without either. A closure reaches a value that holds a closure or a view (it may be the
+/// value, or return one); a value of a type parameter reaches a value that holds a closure
+/// (which may capture it) or whose type mentions the parameter.
+fn passes_into(h: &crate::views::Holders, sig: &Sig, p: &Ty, to: &Ty) -> bool {
+    let generic = sig.tparams.iter().any(|(n, _)| p.mentions(n));
+    bare_fn(p) && h.carries(to)
+        || generic && h.carries_fn(to)
+        || sig
+            .tparams
+            .iter()
+            .any(|(n, _)| yields(p, n) && to.mentions(n))
 }
 
 /// The type at which the wrapper `f` (`Some`, `Ok` or `Err`) holds its value where a value of
