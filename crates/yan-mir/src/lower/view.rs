@@ -15,15 +15,29 @@ pub(super) const U8: Ty = Ty::Int(IntTy {
 impl<'a, 'm> Fn<'a, 'm> {
     /// The slots of element `i` of the view `v`; a `bounds` panic with the view's length when
     /// there is none.
-    pub(super) fn view_elem(&mut self, v: &[Operand], i: Operand) -> At {
+    pub(super) fn view_elem(&mut self, v: &[Operand], i: Operand, e: &Shape) -> At {
+        let k = self.view_index(v, i);
+        self.run_at(&Self::view_src(v), k, e)
+    }
+
+    /// Element `i` of the view `v` as its list slot, for a write through it. Only a `MutView`
+    /// is written through, and a `MutView[u8]` of a `bytes` block is E201, so the block is a
+    /// list whatever a fourth slot says.
+    pub(super) fn view_slot(&mut self, v: &[Operand], i: Operand, e: &Shape) -> At {
+        let k = self.view_index(v, i);
+        At::Mem(self.list_at(v[0].clone(), k, e), 0)
+    }
+
+    /// Element `i` of the view `v` counted from its block's start, after checking `i` against
+    /// the view's length.
+    fn view_index(&mut self, v: &[Operand], i: Operand) -> Operand {
         let (start, len) = (v[1].clone(), v[2].clone());
         // `0 <= i < len` as one unsigned comparison: a view's length is never negative, and a
         // negative `i` reads as a word above every length.
         let inside = self.scalar_op(ScalarOp::Lt, U64, vec![i.clone(), len.clone()]);
         let (index, length) = (self.lit("index"), self.lit("length"));
         self.check_fields(inside, "bounds", vec![(index, i.clone()), (length, len)]);
-        let k = self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i]);
-        self.run_at(&Self::view_src(v), k)
+        self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i])
     }
 
     /// The block a view `v` borrows, then the fourth slot of a `View[u8]` when it has one: the
@@ -37,9 +51,9 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Element `k` of the block `src[0]` that a view borrows, counted from the block's start.
     /// `src[1]`, a `View[u8]`'s fourth slot, is 1 for a `bytes` block and 0 for a list block; a
     /// `View[u8]`'s element is the byte's value, the others are read in place.
-    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand) -> At {
+    pub(super) fn run_at(&mut self, src: &[Operand], k: Operand, e: &Shape) -> At {
         let Some(kind) = src.get(1) else {
-            return At::Mem(self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]), 0);
+            return At::Mem(self.list_at(src[0].clone(), k, e), 0);
         };
         let c = self.local(U8);
         let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
@@ -55,7 +69,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         });
         self.goto(join);
         self.cur = no;
-        let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![src[0].clone(), k]);
+        let p = self.list_at(src[0].clone(), k, e);
         self.emit(Inst::Load {
             dst: c,
             ptr: p,
@@ -160,7 +174,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);
@@ -288,5 +302,25 @@ mod tests {
                 "{w} is loaded through\n{text}"
             );
         }
+    }
+
+    /// A write through a `MutView[u8]` element stores into the list slot: the element's place
+    /// for a write is not the copy of its value that a read takes.
+    #[test]
+    fn a_byte_view_write_lands_in_the_list() {
+        let src = "module t\npub record EncodingError { pub at: i64, pub reason: EncodingReason }\npub record OsStr { pub bytes: Bytes }\npub sum EncodingReason { Utf8, Hex, Base64, Scalar }\nfn fill(let m: MutView[u8], let x: u8) -> Unit {\n    m[0] = x\n    ret ()\n}\npub fn main(cap io: Io) -> Unit {\n    var xs: List[u8] = std.list.new[u8]()\n    std.list.append[u8](inout xs, sink 1)\n    let m: MutView[u8] = std.list.mut_view[u8](inout xs)\n    fill(let m, let 7)\n    let s: Str = std.fmt.show[List[u8]](let xs)\n    std.io.print(cap io, let s)\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let text = crate::lower(&m.unwrap()).expect("lowers").to_string();
+        let fill = text
+            .split("\nfn ")
+            .find(|f| f.contains("\"fill\""))
+            .expect("fill is lowered");
+        let slot = fill
+            .lines()
+            .find(|l| l.contains("rt.list_at("))
+            .and_then(|l| l.split_whitespace().next())
+            .expect("the element is a list slot");
+        assert!(fill.contains(&format!("store {slot}[0], ")), "{fill}");
     }
 }

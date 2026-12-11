@@ -2386,6 +2386,56 @@ fn a_local_that_may_be_either_part_of_a_tuple_overlaps_each() {
         "{fns}    n = both(&b, &a)\n    m = both(&a[0:1], &b)\n    print(f\"{{n}} {{m}}\")\n"
     );
     assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    // #3171: a plain alias of one part keeps that part, while its source still holds only it.
+    let alias = format!("{fns}    c = a\n    n = both(&c, &b)\n    print(f\"{{n}}\")\n");
+    assert!(view_codes(&alias).is_empty(), "{:?}", view_codes(&alias));
+    let moved = format!("{fns}    c = a\n    a = b\n    n = both(&c, &b)\n    print(f\"{{n}}\")\n");
+    assert!(
+        view_codes(&moved).contains(&"E402".to_owned()),
+        "{:?}",
+        view_codes(&moved)
+    );
+    // #3171: a part of a part lies in both, so it is apart from the other part of each, and
+    // still overlaps the part it was split from and anything that may be its sibling.
+    let nested = format!(
+        "{fns}    c, d = halves(&a, 1)\n    n = both(&c, &d)\n    m = both(&c, &b)\n\
+         \x20   e, f = (c[:1], c[1:])\n    k = both(&e, &f)\n    j = both(&f, &d)\n\
+         \x20   print(f\"{{n}} {{m}} {{k}} {{j}}\")\n"
+    );
+    assert!(view_codes(&nested).is_empty(), "{:?}", view_codes(&nested));
+    for body in [
+        "    c, d = halves(&a, 1)\n    n = both(&c, &a)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    e = c if flag else d\n    n = both(&e, &d)\n    print(f\"{n}\")\n",
+        "    c, d = halves(&a, 1)\n    n = both(&c, &xs)\n    print(f\"{n}\")\n",
+    ] {
+        let src = format!("{fns}{body}");
+        assert!(
+            view_codes(&src).contains(&"E402".to_owned()),
+            "{body}: {:?}",
+            view_codes(&src)
+        );
+    }
+}
+
+#[test]
+fn the_parts_of_a_tuple_display_of_disjoint_slices_are_apart() {
+    // #3169: unpacking `(m[:k], m[k:])` keeps the slices apart, as passing them directly does;
+    // the display's own check still rejects overlapping elements, and `m` stays their source.
+    let fns = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n";
+    let ok = format!(
+        "{fns}def split(m: MutView[int], k: int) -> int:\n    a, b = (m[:k], m[k:])\n\
+         \x20   return both(&a, &b)\n"
+    );
+    assert!(view_codes(&ok).is_empty(), "{:?}", view_codes(&ok));
+    for body in [
+        "    a, b = (m[:k], m[k:])\n    m[0] = 5\n    return both(&a, &b)\n",
+        "    a, b = (m[:k], m[k:])\n    return both(&a, &m)\n",
+        "    a, b = (m[0:2], m[1:3])\n    return both(&a, &b)\n",
+        "    a, b = (m, m)\n    return both(&a, &b)\n",
+    ] {
+        let src = format!("{fns}def f(m: MutView[int], k: int) -> int:\n{body}");
+        assert_eq!(view_codes(&src), ["E402"], "{body}");
+    }
 }
 
 #[test]

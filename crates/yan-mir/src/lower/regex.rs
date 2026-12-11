@@ -154,7 +154,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = bad;
                 self.finish(Term::Panic("bounds"));
                 self.cur = ok;
-                let at = self.rt(RtFn::ListAt, Ty::Ptr, vec![m[3].clone(), i]);
+                let at = self.list_at(m[3].clone(), i, &ds);
                 let g = self.read(&At::Mem(at, 0), &ds);
                 let g = self.clone_value(g, &ds)?;
                 set(self, g);

@@ -54,7 +54,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 {
                     let n = self.rt(RtFn::ListLen, I64, vec![copy.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![copy.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(copy.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);
@@ -92,10 +92,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let (look, skip) = me.branch(open);
                     let join = me.block_new();
                     me.cur = look;
-                    let at = At::Mem(
-                        me.rt(RtFn::ListAt, Ty::Ptr, vec![list.clone(), i.clone()]),
-                        0,
-                    );
+                    let at = At::Mem(me.list_at(list.clone(), i.clone(), e), 0);
                     let ev = me.read(&at, e);
                     let hit = me.key_eq(e, ev, x.clone(), "index")?;
                     let (yes, no) = me.branch(hit);
@@ -146,7 +143,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         vec![Operand::Local(locals[0]), Operand::Bool(false)],
                     );
                     me.when(open, |me| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![list.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(list.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let hit = me.eq_value(e, &ev, &x)?;
                         me.copy_to(&locals, vec![hit]);
@@ -251,7 +248,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![copy.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![copy.clone(), i]), 0);
+                        let at = At::Mem(me.list_at(copy.clone(), i, e), 0);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);
@@ -288,7 +285,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
         let j = self.local(I64);
         self.each(n, |me, i| {
-            let at_i = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), i.clone()]), 0);
+            let at_i = At::Mem(me.list_at(l.clone(), i.clone(), e), 0);
             let x = me.read(&at_i, e);
             let kx = me.call_closure(&key.0, &[(e, &x)], ks);
             me.emit(Inst::Copy {
@@ -305,7 +302,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 I64,
                 vec![Operand::Local(j), Operand::Int(1)],
             );
-            let at_p = At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), prev]), 0);
+            let at_p = At::Mem(me.list_at(l.clone(), prev, e), 0);
             let p = me.read(&at_p, e);
             let kp = me.call_closure(&key.0, &[(e, &p)], ks);
             let (pb, xb) = (me.key_buf(kp.clone()), me.key_buf(kx.clone()));
@@ -325,10 +322,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             let (go, stop) = me.branch(shift);
             me.cur = go;
-            let at_j = At::Mem(
-                me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), Operand::Local(j)]),
-                0,
-            );
+            let at_j = At::Mem(me.list_at(l.clone(), Operand::Local(j), e), 0);
             let p2 = me.read(&at_p, e);
             me.write(&at_j, p2);
             let down = me.scalar_op(
@@ -340,10 +334,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             me.goto(head);
             me.cur = stop;
             me.goto(place);
-            let at_j = At::Mem(
-                me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), Operand::Local(j)]),
-                0,
-            );
+            let at_j = At::Mem(me.list_at(l.clone(), Operand::Local(j), e), 0);
             me.write(&at_j, x);
             me.glue(ks, &kx);
             Ok(())
@@ -403,7 +394,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             vec![Operand::Local(lo), Operand::Local(hi)],
         );
         let mid = self.scalar_op(ScalarOp::FloorDiv, I64, vec![sum, Operand::Int(2)]);
-        let at = self.run_at(src, mid.clone());
+        let at = self.run_at(src, mid.clone(), e);
         let el = self.read(&at, e);
         let m = match key {
             None => el,
@@ -485,9 +476,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Python's `reverse=True` does. It moves slots and copies no element.
     fn sort_by_cmp(&mut self, l: Operand, e: &Shape, reverse: bool) -> R<()> {
         let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
-        let slot = |me: &mut Self, k: Operand| {
-            At::Mem(me.rt(RtFn::ListAt, Ty::Ptr, vec![l.clone(), k]), 0)
-        };
+        let slot = |me: &mut Self, k: Operand| At::Mem(me.list_at(l.clone(), k, e), 0);
         self.each(n, |me, i| {
             let at = slot(me, i.clone());
             let x = me.read(&at, e);

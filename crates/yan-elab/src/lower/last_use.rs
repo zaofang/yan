@@ -9,7 +9,7 @@ use yan_diag::Span;
 use yan_flow::{Binding, Cfg, Event, Node, Point, Site};
 use yan_hir as j;
 
-use super::{is_hole, stmt_exprs, sub_blocks, walk};
+use super::{fallback_blocks, is_hole, stmt_exprs, sub_blocks, walk};
 
 pub(super) struct LastUse {
     cfg: Cfg,
@@ -179,10 +179,29 @@ impl<'a> Build<'a> {
         }
     }
 
-    fn expr(&mut self, e: &j::Expr) {
+    fn expr(&mut self, e: &'a j::Expr) {
         let mut rs = Vec::new();
         expr_reads(e, &mut rs);
         self.read_all(rs);
+        self.fallbacks(e);
+    }
+
+    /// A statement's reads, then a path into each block-form fallback in it (#3175).
+    fn reads(&mut self, s: &'a j::Stmt) {
+        self.read_all(reads(s));
+        for e in stmt_exprs(s) {
+            self.fallbacks(e);
+        }
+    }
+
+    /// A block-form fallback is a path that leaves the statement: its block ends by exiting.
+    fn fallbacks(&mut self, e: &'a j::Expr) {
+        for b in fallback_blocks(e) {
+            let from = self.cur;
+            self.cur = self.branch(from);
+            self.stmts(b);
+            self.cur = self.branch(from);
+        }
     }
 
     fn def(&mut self, n: &str) {
@@ -336,7 +355,7 @@ impl<'a> Build<'a> {
                 }
             },
             K::With { kind, body } => {
-                self.read_all(reads(s));
+                self.reads(s);
                 if let j::WithKind::Bind(n, _) = kind {
                     self.def(n);
                 }
@@ -344,7 +363,7 @@ impl<'a> Build<'a> {
             }
             K::Unsafe(b) => self.stmts(b),
             K::Assign { target, .. } | K::AugAssign { target, .. } => {
-                self.read_all(reads(s));
+                self.reads(s);
                 // The point after the statement's reads, keyed by where a plain name target
                 // starts, which is no read: the place a view of the old value is used again
                 // from (E402, #3005).
@@ -357,11 +376,11 @@ impl<'a> Build<'a> {
                 }
             }
             K::Bind { target, .. } | K::Ghost { name: target, .. } => {
-                self.read_all(reads(s));
+                self.reads(s);
                 self.def(target);
             }
             K::Return(_) | K::Fail(_) | K::Become(_) | K::Unreachable => {
-                self.read_all(reads(s));
+                self.reads(s);
                 self.jump(Some(self.exit));
             }
             K::Expr(_) if is_hole(s) => self.jump(Some(self.exit)),
@@ -377,7 +396,7 @@ impl<'a> Build<'a> {
                     .map(|l| if cont { l.head } else { l.exit });
                 self.jump(to);
             }
-            _ => self.read_all(reads(s)),
+            _ => self.reads(s),
         }
     }
 }
@@ -392,6 +411,26 @@ mod tests {
         let (_, d) =
             elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("elaborates");
         d.into_iter().map(|d| (d.code, d.span.line)).collect()
+    }
+
+    fn yn_diags(src: &str) -> Vec<(String, u32)> {
+        let (ast, d) = yan_yn::parse("t.yn", src);
+        assert!(d.is_empty(), "{d:?}");
+        let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+        assert!(d.is_empty(), "{d:?}");
+        let opts = Options {
+            yn: true,
+            ..Options::default()
+        };
+        let (_, d) = elaborate("t.yn", src, &h, opts).expect("elaborates");
+        d.into_iter().map(|d| (d.code, d.span.line)).collect()
+    }
+
+    /// A parameter read only in a fallback block is read (#3175); an unread one is still W812.
+    #[test]
+    fn a_read_in_a_fallback_block_counts() {
+        let src = "g() -> int? = None\n\nf(n: int, unused: int) -> int =\n  let x = g() else\n    return n\n  x\n";
+        assert_eq!(yn_diags(src), [("W812".to_owned(), 3)]);
     }
 
     /// A parameter read only in a `match` guard is read (#2844); an unread one is still W812.

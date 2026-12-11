@@ -270,13 +270,19 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
 
-/// A list of `words`-slot elements.
+/// A list of `words`-slot elements. Native code reads `data`'s pointer and length in place at
+/// [`LIST_PTR`] and [`LIST_LEN`] (decision #3178 item 2); it knows `words` from the element type
+/// (#3345).
+#[repr(C)]
 pub struct List {
+    pub(crate) data: crate::words::Words,
     pub(crate) words: usize,
-    pub(crate) data: Vec<u64>,
     /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
     pub(crate) limit: i64,
 }
+
+pub const LIST_PTR: usize = std::mem::offset_of!(List, data) + crate::words::PTR;
+pub const LIST_LEN: usize = std::mem::offset_of!(List, data) + crate::words::LEN;
 
 pub(crate) fn leak<T>(x: T) -> *mut T {
     let p = Box::into_raw(Box::new(x));
@@ -900,7 +906,7 @@ pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
     let l = unsafe { &mut *l };
     let n = l.data.len().checked_div(l.words).unwrap_or(0);
     let at = crate::list::insert_at(i.into(), n) * l.words;
-    l.data.splice(at..at, std::iter::repeat_n(0, l.words));
+    l.data.vec().splice(at..at, std::iter::repeat_n(0, l.words));
     l.data[at..].as_mut_ptr()
 }
 
@@ -913,7 +919,7 @@ pub unsafe extern "C" fn yan_rt_list_remove(l: *mut List, i: i64) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let at = i as usize * l.words;
-    l.data.drain(at..at + l.words);
+    l.data.vec().drain(at..at + l.words);
 }
 
 /// A new list of elements `i..j`, shallow-copied; panics when out of range.
@@ -944,7 +950,7 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
     }
     leak_list(List {
         words: w,
-        data: l.data[x * w..y * w].to_vec(),
+        data: l.data[x * w..y * w].to_vec().into(),
         limit: -1,
     })
 }
@@ -1178,7 +1184,7 @@ pub unsafe extern "C" fn yan_rt_str_eq(a: *const String, b: *const String) -> u8
 pub extern "C" fn yan_rt_list_new(words: u64) -> *mut List {
     leak_list(List {
         words: words as usize,
-        data: Vec::new(),
+        data: Vec::new().into(),
         limit: -1,
     })
 }
@@ -1194,8 +1200,9 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let at = l.data.len();
-    l.data.resize(at + l.words, 0);
-    l.data[at..].as_mut_ptr()
+    l.data.extend_zeroed(l.words);
+    // SAFETY: `extend_zeroed` made `words` slots from `at`.
+    unsafe { l.data.as_mut_ptr().add(at) }
 }
 
 /// # Safety
@@ -1238,7 +1245,9 @@ fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
 }
 
 /// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
-/// native code comes here.
+/// native code comes here, except an element in range with no arm running, which Cranelift
+/// inlines from the header and the element's width (`yan-cg-cranelift` `listat`, #3178 item 2,
+/// #3345).
 ///
 /// # Safety
 /// `l` is a `List` block.
@@ -1330,19 +1339,49 @@ pub extern "C" fn yan_rt_exit(code: i64) -> ! {
 /// `words` zeroed words: a closure's captures. A header word before them holds the count.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_alloc(words: u64) -> *mut u64 {
-    yan_rt_closure_alloc(words, 0)
+    yan_rt_closure_alloc(words, 0, 0)
 }
 
-/// Allocate an environment whose heap captures are destroyed by `drop` (a compiled drop thunk).
+/// Words before an environment's first capture: its copy thunk, its drop thunk and its count.
+const ENV_HEAD: usize = 3;
+
+/// Allocate an environment whose heap captures are destroyed by `drop` and copied by `copy`
+/// (compiled thunks over the environment, 0 for none). Before the captures the block holds
+/// `copy`, `drop` and `words`, so the word before the first capture is always the count.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64) -> *mut u64 {
-    let mut b = vec![0u64; words as usize + 2];
-    b[0] = drop;
-    b[1] = words;
-    // SAFETY: the block has both header words.
-    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(2) };
+pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64, copy: u64) -> *mut u64 {
+    let mut b = vec![0u64; words as usize + ENV_HEAD];
+    b[0] = copy;
+    b[1] = drop;
+    b[2] = words;
+    // SAFETY: the block has the header words.
+    let p = unsafe { Box::leak(b.into_boxed_slice()).as_mut_ptr().add(ENV_HEAD) };
     crate::heap::block_taken(p as usize, release_env);
     p
+}
+
+/// A copy of the environment `p` that owns its own captures (RFC 0173 D4): the same thunks
+/// and count, the words copied, then the copy thunk run on the new block so each owned capture
+/// is replaced by its own copy. Null (a closure without captures) copies to null.
+///
+/// # Safety
+/// `p` is null or a live block from [`yan_rt_closure_alloc`] or [`yan_rt_alloc`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_closure_copy(p: *const u64) -> *mut u64 {
+    if p.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: both allocation entry points write the header before `p`; `words` words follow.
+    unsafe {
+        let (copy, drop, words) = (*p.sub(3), *p.sub(2), *p.sub(1));
+        let q = yan_rt_closure_alloc(words, drop, copy);
+        std::ptr::copy_nonoverlapping(p, q, words as usize);
+        if copy != 0 {
+            let copy: extern "C" fn(u64, u64, u64) = std::mem::transmute(copy as usize);
+            copy(0, 0, q as u64);
+        }
+        q
+    }
 }
 
 /// Free a block from [`yan_rt_alloc`]; null (a closure without captures) is ignored.
@@ -1371,10 +1410,10 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
 /// # Safety
 /// `p` is from `yan_rt_alloc` and nothing uses it afterwards.
 unsafe fn release_env(p: usize) {
-    // SAFETY: the header is one word before.
+    // SAFETY: the header is `ENV_HEAD` words before.
     unsafe {
-        let head = (p as *mut u64).sub(2);
-        let n = *head.add(1) as usize + 2;
+        let head = (p as *mut u64).sub(ENV_HEAD);
+        let n = *head.add(ENV_HEAD - 1) as usize + ENV_HEAD;
         drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(head, n)));
     }
 }
@@ -1396,7 +1435,7 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
                 Slot::Str(s) => str_block(&s) as u64,
                 Slot::List(words, xs) => leak_list(List {
                     words,
-                    data: flat(xs),
+                    data: flat(xs).into(),
                     limit: -1,
                 }) as u64,
                 Slot::Map {
