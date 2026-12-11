@@ -30,7 +30,7 @@ impl Lower<'_, '_, '_> {
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
-                    // The length of a tuple of one type is its arity (R1439).
+                    // The length of a tuple of one type is its arity (R1442).
                     ("len", Ty::Tuple(ts)) if tuple_seq::one_type(&t).is_some() => {
                         let n = Literal::Int(ts.len().to_string());
                         return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int));
@@ -100,7 +100,7 @@ impl Lower<'_, '_, '_> {
                         ));
                     }
                     ("int", Ty::Float) => ("std.prelude.int", vec![], Ty::Int),
-                    // The value when it fits `int`, else a panic with kind `overflow` (R1439).
+                    // The value when it fits `int`, else a panic with kind `overflow` (R1442).
                     ("int", Ty::BigInt) => ("to_i64_bigint", vec![], Ty::Int),
                     ("int", Ty::Str) if !self.cx.strict => {
                         self.lenient("N51", at, &yan_diag::message("N51", &[]));
@@ -118,7 +118,7 @@ impl Lower<'_, '_, '_> {
                     }
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
-                    // Exact, so it never panics (R1439).
+                    // Exact, so it never panics (R1442).
                     ("abs", Ty::BigInt) => ("bigint_abs", vec![], Ty::BigInt),
                     ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
                         return self.abs_fixed(a, &t, at);

@@ -48,7 +48,7 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
             out.insert("int_pow".into());
             out.insert("bigint_pow".into());
         }
-        // `abs(x)` of a `bigint` (R1439).
+        // `abs(x)` of a `bigint` (R1442).
         if matches!(&e.kind, j::ExprKind::Call(f, _) if matches!(&f.kind, j::ExprKind::Name(n) if n == "abs"))
         {
             out.insert("bigint_abs".into());
