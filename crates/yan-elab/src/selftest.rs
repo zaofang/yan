@@ -2651,6 +2651,21 @@ fn comprehension_elements_that_keep_a_view_lent_for_writing_overlap() {
 }
 
 #[test]
+fn a_std_module_call_takes_no_parameter_uses_from_a_same_named_function() {
+    // `list.len(xs)` calls std, not this module's `len`, so `xs` is only read there and does
+    // not overlap the view lent to `tail` (#3314); the module's own `len` still lends it.
+    let src = |call: &str| {
+        format!(
+            "def len(c: int, v: View[int]) -> int:\n    return c\n\n\
+             def tail(xs: MutView[int]) -> MutView[int] from xs:\n    return xs[1:]\n\n\
+             def f(var xs: List[int]) -> int:\n    t = (tail(&xs), {call})\n    return t[1]\n"
+        )
+    };
+    assert!(view_codes(&src("list.len(xs)")).is_empty());
+    assert_eq!(view_codes(&src("len(0, xs)")), ["E402"]);
+}
+
+#[test]
 fn the_statement_check_follows_a_method_that_lends_a_view() {
     // `c.part(&xs)` lends `xs` for writing as `part(c, &xs)` does, so two of them in one
     // statement overlap (4.5, #3165); a method that only views, or a second source, does not.
