@@ -570,6 +570,15 @@ impl Machine<'_> {
     }
 
     pub(crate) fn rt(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
+        // The arity `yan-mir` gives each runtime function, which the validator checks (I104).
+        if a.len() != f.arity() {
+            return Err(Stop::Fault(format!(
+                "rt.{} takes {} arguments, got {}",
+                f.mnemonic(),
+                f.arity(),
+                a.len()
+            )));
+        }
         let r = self.rt_call(f, a);
         self.deliver_stopped();
         r

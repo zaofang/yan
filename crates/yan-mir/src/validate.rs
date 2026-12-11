@@ -31,7 +31,7 @@ pub enum Rule {
     /// A local is read on a path where nothing wrote it.
     UseBeforeDef,
     /// A call or tail call passes the wrong number of arguments or binds the wrong number of
-    /// results.
+    /// results; a runtime call passes other than its [`crate::RtFn::arity`] operands.
     Arity,
     /// An argument, result or returned value has a type the callee or the function does not.
     Type,
@@ -309,6 +309,19 @@ impl Checker<'_> {
                 ..
             } => {
                 self.signature(b, at, "indirect callee", dst, args, params, ret);
+            }
+            Inst::Rt { f, args, .. } if args.len() != f.arity() => {
+                self.report(
+                    Rule::Arity,
+                    Some(b),
+                    at,
+                    format!(
+                        "rt.{} takes {} arguments, got {}",
+                        f.mnemonic(),
+                        f.arity(),
+                        args.len()
+                    ),
+                );
             }
             Inst::AddrOf { local, .. } => {
                 if self.local_ty(*local).is_none() {
@@ -1020,6 +1033,28 @@ mod tests {
             "fn 0 \"main\"() -> (unit) {\nbb0:\n  call fn1(1, 2)\n  ret ()\n}\n\nfn 1 \"f\"(i64) -> () {\nbb0:\n  ret\n}\n",
         );
         assert_eq!(rules(&t, Form::Backend), [Rule::Arity]);
+    }
+
+    /// A runtime call passes exactly its function's arity (`RtFn::arity`), which counts every
+    /// operand, the constant element width of `rt.list_at` among them.
+    #[test]
+    fn wrong_runtime_call_argument_count_is_an_arity_error() {
+        let call = |args: &str| {
+            body(&format!(
+                "fn 0 \"main\"() -> (unit) {{\n  local %0: ptr\nbb0:\n  %0 = rt.alloc(1)\n  {args}\n  ret ()\n}}\n"
+            ))
+        };
+        assert!(rules(&call("rt.env_free(%0)"), Form::Backend).is_empty());
+        assert_eq!(rules(&call("rt.env_free()"), Form::Backend), [Rule::Arity]);
+        assert_eq!(
+            rules(&call("rt.env_free(%0, %0)"), Form::Backend),
+            [Rule::Arity]
+        );
+        assert!(rules(&call("%0 = rt.list_at(%0, 0, 1)"), Form::Backend).is_empty());
+        assert_eq!(
+            rules(&call("%0 = rt.list_at(%0, 0)"), Form::Backend),
+            [Rule::Arity]
+        );
     }
 
     #[test]
