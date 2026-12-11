@@ -1,0 +1,66 @@
+# spec: 4.2, 14.1
+# rows: R962, R427
+# note: an annotated binding of a name already bound is a new binding to the end of its block; the outer binding is read again after the block, and a `par` branch keeps its bindings to the end of the enclosing block (#3331)
+# stdout:
+# 3
+# 3 3 3 3
+# 5 7
+# 3 11 6
+
+def f(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        p: int = 5
+        _ = p
+    return p
+
+def g(p: int | None, c: bool) -> int:
+    if c:
+        p: int = 5
+        _ = p
+    return p else 9
+
+def h(p: int, c: bool) -> int:
+    if c:
+        p: int = 5
+        _ = p
+    return p
+
+def q(p: int, c: bool) -> int:
+    par:
+        p: int = 5 if c else 6
+    return p
+
+def r(p: int) -> int:
+    par:
+        p: int = 5 if p > 100 else 6
+        b = 1
+    return p + b
+
+def s(p: int | None) -> int:
+    if p is None:
+        return 0
+    else:
+        par:
+            p: int = 5
+        _ = p
+    return p
+
+def t() -> int:
+    par:
+        a = 5
+        b = 6
+    return a + b
+
+def u(p: int) -> int:
+    par:
+        p: int = 5
+        p = 6
+    return p
+
+pub def main() uses io:
+    io.print(f(3))
+    io.print(f"{g(3, True)} {g(3, False)} {h(3, True)} {h(3, False)}")
+    io.print(f"{q(3, True)} {r(3)}")
+    io.print(f"{s(3)} {t()} {u(3)}")
