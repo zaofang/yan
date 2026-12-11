@@ -1,4 +1,4 @@
-# 0182: Resolved type names reach every pass
+# 0186: Resolved type names reach every pass
 
 - Status: draft
 - Research: the joint review of #3292 items 29, 30 and 34 (issue comment of 2026-12-11), and the spec,
