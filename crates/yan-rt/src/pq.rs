@@ -126,7 +126,7 @@ unsafe fn with<R>(
     let cmp = |a: &[u64], b: &[u64]| unsafe { key.cmp(a, b, &mut 0) };
     f(&mut Heap {
         words: l.words,
-        data: &mut l.data,
+        data: &mut l.data.vec(),
         cmp: &cmp,
     })
 }

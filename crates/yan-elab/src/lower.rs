@@ -24,6 +24,8 @@ mod arith;
 mod array;
 mod assign;
 pub(crate) mod bits;
+mod blocks;
+pub(crate) use blocks::{fallback_blocks, sub_blocks};
 mod borrows;
 mod builtin;
 mod call_expr;
@@ -437,32 +439,6 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
                 _ => None,
             })
             .collect(),
-        _ => Vec::new(),
-    }
-}
-
-pub(crate) fn sub_blocks(s: &j::Stmt) -> Vec<&[j::Stmt]> {
-    use j::StmtKind as K;
-    match &s.kind {
-        K::If { arms, els } => arms
-            .iter()
-            .map(|(_, b)| b.stmts.as_slice())
-            .chain(els.iter().map(|b| b.stmts.as_slice()))
-            .collect(),
-        K::While { body, .. }
-        | K::For { body, .. }
-        | K::Unsafe(body)
-        | K::StageFor { body, .. } => vec![body],
-        K::StageIf { then, els, .. } => std::iter::once(then.as_slice())
-            .chain(els.iter().map(Vec::as_slice))
-            .collect(),
-        K::Match { cases, .. } => cases.iter().map(|c| c.body.stmts.as_slice()).collect(),
-        K::With { body, .. } => vec![&body.stmts],
-        K::Par { body, .. } => match body {
-            j::ParBody::Block(b) => vec![b],
-            j::ParBody::For { body, .. } => vec![body],
-        },
-        K::Select(arms) => arms.iter().map(|a| a.body.stmts.as_slice()).collect(),
         _ => Vec::new(),
     }
 }

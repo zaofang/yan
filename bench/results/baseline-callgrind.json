@@ -1,6 +1,6 @@
 {
-  "commit": "85618a7f82d709d7051d6c5d434179d02341b41f",
-  "date": "2026-12-09",
+  "commit": "5ca9f9c4322e5aefd0168abb6265331b5d2757c2",
+  "date": "2026-12-11",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
@@ -42,63 +42,63 @@
   },
   "ir": {
     "startup": {
-      "interp": 2727286,
-      "native": 5548584
+      "interp": 2843153,
+      "native": 5755569
     },
     "collatz": {
-      "interp": 1962206584,
-      "native": 93378246
+      "interp": 1964891715,
+      "native": 71922764
     },
     "fib": {
-      "interp": 1025117375,
-      "native": 29843320
+      "interp": 1023143051,
+      "native": 31646630
     },
     "loop": {
-      "interp": 583968069,
-      "native": 48847252
+      "interp": 584353179,
+      "native": 43379668
     },
     "mandel": {
-      "interp": 303913810,
-      "native": 26191831
+      "interp": 305176598,
+      "native": 20561696
     },
     "ring": {
-      "interp": 1058157797,
-      "native": 93251995
+      "interp": 1059036213,
+      "native": 72160683
     },
     "sieve": {
-      "interp": 1682677874,
-      "native": 101122490
+      "interp": 1690659153,
+      "native": 86446345
     },
     "s5/lexer/idx": {
-      "interp": 15059404166,
-      "native": 971212837
+      "interp": 15114665208,
+      "native": 964343068
     },
     "s5/lexer/copy": {
-      "interp": 14362204767,
-      "native": 1162328604
+      "interp": 14430713601,
+      "native": 1151218950
     },
     "s5/csv/split": {
-      "interp": 5921036955,
-      "native": 1825075686
+      "interp": 5936174779,
+      "native": 1810948401
     },
     "s5/csv/idx": {
-      "interp": 12974704214,
-      "native": 1079858288
+      "interp": 13010703160,
+      "native": 1072784631
     },
     "s5/iter/viewfield": {
-      "interp": 28000761083,
-      "native": 618274901
+      "interp": 28057698945,
+      "native": 509838327
     },
     "s5/iter/idx": {
-      "native": 561618303
+      "native": 471818421
     },
     "s5/graph/arena": {
-      "interp": 13655205589,
-      "native": 1054111592
+      "interp": 13682169856,
+      "native": 1001898130
     },
     "s5/graph/idx": {
-      "interp": 3654849371,
-      "native": 439450693
+      "interp": 3669778944,
+      "native": 391006337
     }
   }
 }

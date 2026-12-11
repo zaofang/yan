@@ -298,12 +298,40 @@ impl Machine<'_> {
         if env == 0 {
             return Ok(());
         }
-        if let Some(drop) = self.closure_drops.remove(&env) {
+        if let Some((drop, _)) = self.closure_thunks.remove(&env)
+            && drop != 0
+        {
             let id = yan_mir::FuncId::try_from(drop - crate::FUNC_TAG)
                 .map_err(|_| Stop::Fault(format!("drop thunk {drop:#x} is not a function")))?;
             self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(env))])?;
         }
         self.free_block(env)
+    }
+
+    /// A copy of the closure environment `env` (RFC 0173 D4): its bytes, its thunks, and then
+    /// its copy thunk run on the new block. Null copies to null.
+    fn copy_env(&mut self, env: u64) -> Result<u64, Stop> {
+        if env == 0 {
+            return Ok(0);
+        }
+        let bytes = self
+            .mem
+            .len(env)
+            .and_then(|n| self.mem.read(env, n))
+            .ok_or_else(|| self.freed_block("a closure environment copy", env))?;
+        let new = self.mem.alloc(bytes.len());
+        self.mem
+            .write(new, &bytes)
+            .ok_or_else(|| Stop::Fault(format!("{new:#x} is not a fresh allocation")))?;
+        if let Some(&(drop, copy)) = self.closure_thunks.get(&env) {
+            self.closure_thunks.insert(new, (drop, copy));
+            if copy != 0 {
+                let id = yan_mir::FuncId::try_from(copy - crate::FUNC_TAG)
+                    .map_err(|_| Stop::Fault(format!("copy thunk {copy:#x} is not a function")))?;
+                self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(new))])?;
+            }
+        }
+        Ok(new)
     }
 
     /// Freeing a block twice is `ub(8)` under `--ub`.
@@ -654,8 +682,7 @@ impl Machine<'_> {
                 let (i, n) = (a[1].int(), b.len() as i128);
                 let at = yan_rt::bytes::index_of(i as i64, b.len())
                     .ok_or_else(|| Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)))?;
-                let c = i64::from(b[at]);
-                self.scratch_words(&[c])
+                Val::I(i128::from(b[at]))
             }
             RtFn::BytesAt => Val::I(i128::from(yan_rt::bytes::at(
                 self.bytes_ref(a[0])?,
@@ -1442,9 +1469,10 @@ impl Machine<'_> {
             RtFn::Alloc => Val::I(i128::from(self.mem.alloc(8 * (a[0].int() as usize + 1)))),
             RtFn::ClosureAlloc => {
                 let env = self.mem.alloc(8 * (a[0].int() as usize + 1));
-                self.closure_drops.insert(env, a[1].int());
+                self.closure_thunks.insert(env, (a[1].int(), a[2].int()));
                 Val::I(i128::from(env))
             }
+            RtFn::ClosureCopy => Val::I(i128::from(self.copy_env(a[0].addr())?)),
             RtFn::EnvFree => {
                 self.free_env(a[0].addr())?;
                 Val::U

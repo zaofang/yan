@@ -25,8 +25,14 @@ impl Site {
 }
 
 /// Calls `out` with each name `p` binds and its type, when the matched value has type `t` and
-/// `p` stands at `site`.
-pub fn bind(m: &Module, p: &Pat, t: &Type, site: Site, out: &mut dyn FnMut(&Name, &Type)) {
+/// `p` stands at `site`. A refinement binds as its base type does, and its binder keeps it.
+pub fn bind<'p>(
+    m: &Module,
+    p: &'p Pat,
+    t: &Type,
+    site: Site,
+    out: &mut dyn FnMut(&'p Name, &Type),
+) {
     let part = Site::Test;
     match (p, t) {
         (Pat::Bind(n), _) => {
@@ -34,6 +40,7 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, site: Site, out: &mut dyn FnMut(&Name
                 out(n, t)
             }
         }
+        (_, Type::Refined { ty, .. }) => bind(m, p, ty, site, out),
         (Pat::Tuple(ps), Type::Tuple(ts)) => ps
             .iter()
             .zip(ts)
@@ -67,29 +74,37 @@ pub fn bind(m: &Module, p: &Pat, t: &Type, site: Site, out: &mut dyn FnMut(&Name
 
 /// Whether `name` is a variant without fields of the sum type `n`.
 fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
-    let Some(head) = n.path.last() else {
-        return false;
-    };
-    let mut items = crate::prelude::items().iter().chain(&m.items);
-    items.any(|it| match &it.kind {
-        ItemKind::Sum(s) if s.path.last() == Some(head) => (s.variants.iter())
+    match item(m, n) {
+        Some(ItemKind::Sum(s)) => (s.variants.iter())
             .any(|v| v.name == name && v.fields.as_deref().is_none_or(<[Field]>::is_empty)),
         _ => false,
-    })
+    }
+}
+
+/// The record or sum `n` names: the one declared at its whole path, else one whose last segment
+/// is its last, as a name the module refers to unqualified.
+fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
+    let head = n.path.last()?;
+    let path = |k: &'m ItemKind| match k {
+        ItemKind::Record(r) => Some(&r.path),
+        ItemKind::Sum(s) => Some(&s.path),
+        _ => None,
+    };
+    let items = || (crate::prelude::items().iter().chain(&m.items)).map(|it| &it.kind);
+    (items().find(|k| path(k) == Some(&n.path)))
+        .or_else(|| items().find(|k| path(k).and_then(|p| p.last()) == Some(head)))
 }
 
 /// The type of field `f` of constructor `ctor` in a value of type `n`.
 fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
-    let head = n.path.last()?;
-    let mut items = crate::prelude::items().iter().chain(&m.items);
-    let (tparams, fields) = items.find_map(|it| match &it.kind {
-        ItemKind::Record(r) if r.path.last() == Some(head) => Some((&r.tparams, &r.fields)),
-        ItemKind::Sum(s) if s.path.last() == Some(head) => {
+    let (tparams, fields) = match item(m, n)? {
+        ItemKind::Record(r) => (&r.tparams, &r.fields),
+        ItemKind::Sum(s) => {
             let v = s.variants.iter().find(|v| v.name == ctor)?;
-            Some((&s.tparams, v.fields.as_ref()?))
+            (&s.tparams, v.fields.as_ref()?)
         }
-        _ => None,
-    })?;
+        _ => return None,
+    };
     let field = fields.iter().find(|x| x.name == f)?;
     Some(subst::apply(&field.ty, tparams, &n.args))
 }

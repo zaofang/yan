@@ -489,7 +489,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = join;
                 Self::ops(&out)
             }
-            Shape::Fn(..) => return unsupported("a copy of a closure"),
+            Shape::Fn(..) => self.copy_closure(v),
             Shape::Named(k) => self.walk_call(knot::Walk::Copy, k, &v),
             Shape::Boxed(k) => {
                 let x = self.unbox(k, &v[0]);

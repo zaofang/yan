@@ -346,6 +346,7 @@ mnemonics!(RtFn {
     WireRoundtrip = "wire_roundtrip",
     Alloc = "alloc",
     ClosureAlloc = "closure_alloc",
+    ClosureCopy = "closure_copy",
     StrFree = "str_free",
     ListFree = "list_free",
     EnvFree = "env_free",
