@@ -66,17 +66,24 @@ pub fn add(dir: &Path) -> Result<PathBuf, String> {
     let dir = canonical(dir)?;
     let line = path_line(&dir)?;
     let store = store().ok_or("no home directory to record trust in; set YAN_HOME")?;
-    let mut lines = read(&store)?;
+    add_in(&store, &dir, line)?;
+    Ok(dir)
+}
+
+fn add_in(store: &Path, dir: &Path, line: &str) -> Result<(), String> {
+    let mut lines = read(store)?;
     if !lines.iter().any(|l| Path::new(l) == dir) {
         lines.push(line.to_owned());
-        let mut text = lines.join("\n");
-        text.push('\n');
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    if std::fs::read_to_string(store).ok().as_deref() != Some(text.as_str()) {
         if let Some(parent) = store.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        std::fs::write(&store, text).map_err(|e| format!("{}: {e}", store.display()))?;
+        std::fs::write(store, text).map_err(|e| format!("{}: {e}", store.display()))?;
     }
-    Ok(dir)
+    Ok(())
 }
 
 #[cfg(all(test, unix))]
@@ -118,5 +125,18 @@ mod tests {
             std::fs::write(&store, text).unwrap();
             assert!(read(&store).is_err());
         }
+    }
+
+    #[test]
+    fn adding_an_already_trusted_directory_rewrites_crlf_line_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let store = dir.path().join("trusted");
+        std::fs::write(&store, format!("{}\r\n", a.display())).unwrap();
+        add_in(&store, &a, a.to_str().unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&store).unwrap(),
+            format!("{}\n", a.display())
+        );
     }
 }
