@@ -204,6 +204,29 @@ fn a_misspelt_use_reports_only_the_unresolved_name() {
 }
 
 #[test]
+fn an_error_inside_a_generic_call_is_reported_once() {
+    // The element type is an error already reported; the call's result is an error, not `T`.
+    let bad = "ys = [int(m, 2) for m in xs]";
+    for body in [
+        "return max(ys)",
+        "return ys.iter().max_nonempty()",
+        "return ys.iter().min() else 0",
+    ] {
+        let src = format!("def f(xs: list[float]) -> int:\n    {bad}\n    {body}\n");
+        assert_eq!(codes(&src), ["E202"], "{body}");
+    }
+    assert_eq!(codes("def f() -> int:\n    return max(nope)\n"), ["E200"]);
+    // A later argument of a real type still decides the parameter.
+    let src =
+        "def k[T](a: T, b: T) -> T:\n    return a\n\ndef f() -> int:\n    return k(nope, 3.5)\n";
+    let errors: Vec<_> = codes(src)
+        .into_iter()
+        .filter(|c| c.starts_with('E'))
+        .collect();
+    assert_eq!(errors, ["E200", "E201"]);
+}
+
+#[test]
 fn messages_name_the_real_problem() {
     let (_, d) = lower("def f() -> int:\n    y = 2\n    return 1\n");
     assert!(
