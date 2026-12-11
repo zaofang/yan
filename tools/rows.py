@@ -385,7 +385,13 @@ def apply_renumbering(mapping: dict[str, str], base: str) -> None:
     rewrite_target(APPENDIX)
     touched = False
     for path in [REGISTRY, ROOT / "SPEC_QUESTIONS.md", *SPEC.glob("*.md"), *cases]:
-        text = rewrite_target(path).read_text()
+        try:
+            text = rewrite_target(path).read_text()
+        except UnicodeDecodeError:
+            # A binary fixture in a new case, such as an archive, cites no row.
+            if path in cases:
+                continue
+            raise
         new = pattern.sub(sub, text)
         if new != text:
             changes[path] = new
