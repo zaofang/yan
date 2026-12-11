@@ -733,7 +733,7 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The last simulation schedule and its binding clock (RFC 0063 D3).
     sim: Option<Rc<simfault::Faults>>,
-    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    /// The recorders that are on: `yan run --record`'s and each `record(caps)` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,

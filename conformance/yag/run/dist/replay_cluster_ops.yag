@@ -6,7 +6,7 @@
 
 pub def main() -> None uses io, cluster:
     with cluster = sim(3, 7):
-        r = record()
+        r = record([cluster])
         a = len(cluster.nodes())
         me = cluster.self_node().id.copy()
         t = trace(r)

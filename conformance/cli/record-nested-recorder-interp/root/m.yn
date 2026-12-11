@@ -1,10 +1,10 @@
 main() uses io, rand =
   with rand = seeded(4)
     a = rand.below(10)
-    r1 = record()
+    r1 = record([rand])
     b = rand.below(10)
-    r2 = record()
+    r2 = record([rand])
     c = rand.below(10)
     t1 = trace(r1)
     t2 = trace(r2)
-    io.print("\(a + b + c) \(r1.id) \(r2.id) \(t1.entries.len()) \(t2.entries.len()) \(t2.entries[0].index)")
+    io.print("\(a + b + c) \(t1.entries.len()) \(t2.entries.len()) \(t2.entries[0].index)")
