@@ -1,5 +1,6 @@
 import ast
 import importlib.util
+import json
 import pathlib
 import sys
 from types import ModuleType
@@ -128,3 +129,27 @@ def test_constrained_replies_stop_at_the_lower_cap() -> None:
     assert model.capped(16000, "grammar") == model.CONSTRAINED_MAX_TOKENS
     assert model.capped(16000, None) == 16000
     assert model.capped(100, True) == 100
+
+
+def test_replay_keeps_the_stored_verdict_of_an_arm_it_does_not_rerun(
+    tmp_path: pathlib.Path,
+) -> None:
+    # #3567: `--arms yag` scores no Python draft, so no Bubblewrap is needed.
+    replay = load("replay")
+    rec = {
+        "task": "t",
+        "model": "x:m",
+        "suite": "hard",
+        "arm": "py",
+        "status": "green",
+        "first_draft": "def f(): ...",
+        "final": None,
+        "hidden_first": {"ok": True, "passed": 3, "total": 3},
+        "hidden_final": None,
+    }
+    path = tmp_path / "hard-m" / "t.py.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(rec))
+    row = replay.replay_one(path, "g", {"t": None}, "no-yan", frozenset({"yag"}))
+    assert row["first"]["ok"] and row["first"]["stored"] and row["first"]["kind"] is None
+    assert row["final"]["kind"] == "no draft (spec phase failed)"
