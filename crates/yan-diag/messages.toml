@@ -70,6 +70,7 @@
 "E017.csv_parse_without" = "`csv.parse` without a type"
 "E017.d_k_op" = "`d[k] op= v` with a computed key"
 "E017.d_k_op_2" = "`d[k] op= v` on a `{vt}` value"
+"E017.d_k_op_receiver" = "`d[k] op= v` where `d` is not a local name"
 "E017.date_time_literals" = "date and time literals"
 "E017.decorator" = "decorator `@{other}`"
 "E017.decorator_field_variant" = "decorator `@{path}` on a field or variant"

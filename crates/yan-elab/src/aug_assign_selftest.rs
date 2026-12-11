@@ -39,3 +39,40 @@ fn an_augmented_assignment_runs_each_index_of_its_target_once() {
         "[7, 6, 7] ['idx', 'val']\n{'a': 2} ['key', 'key']\n[[1, 2], [3, 40]] ['i', 'j']\n"
     );
 }
+
+/// The `E` codes of lowering `TICK` + `src`.
+fn errors(src: &str) -> Vec<String> {
+    let src = format!("{TICK}{src}");
+    let (m, d) = yan_yag::parse("t.yag", &src, false);
+    assert!(d.is_empty(), "{d:?}");
+    let (_, d) =
+        elaborate("t.yag", &src, &m.expect("parses"), Options::default()).expect("supported");
+    d.into_iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+#[test]
+fn an_index_call_that_lowers_to_a_literal_runs_once() {
+    let src = "pub def main() uses io:\n    log: list[str] = []\n    arr = [5, 6, 7]\n    \
+               arr[len((tick(&log, \"idx\"),))] += tick(&log, \"val\")\n    \
+               io.print(f\"{arr} {log}\")\n";
+    assert_eq!(run(src), "[5, 8, 7] ['idx', 'val']\n");
+}
+
+#[test]
+fn an_array_tuple_index_keeps_its_parts() {
+    let src = "def f(var a: Array[2, 2, int], var log: list[str]):\n    \
+               a[(tick(&log, \"i\") - 1, 0)] += 1\n";
+    assert_eq!(errors(src), Vec::<String>::new());
+}
+
+#[test]
+fn a_default_insert_into_a_projected_dict_is_unsupported() {
+    let call = "def f(var ds: list[dict[str, int]], var log: list[str]):\n    \
+                ds[0][key(&log)] += 1\n";
+    let lit = "def f(var ds: list[dict[str, int]]):\n    ds[0][\"a\"] += 1\n";
+    assert_eq!(errors(call), ["E017"]);
+    assert_eq!(errors(lit), ["E017"]);
+}

@@ -506,7 +506,7 @@ impl Lower<'_, '_, '_> {
             return unsupported(yan_diag::message("E017.d_k_op", &[]));
         }
         let j::ExprKind::Name(dn) = &d.kind else {
-            unreachable!("a local")
+            return unsupported(yan_diag::message("E017.d_k_op_receiver", &[]));
         };
         let lit = |l| Atom::Lit(l, at);
         let zero = match vt {

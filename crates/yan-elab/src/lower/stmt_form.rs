@@ -7,10 +7,17 @@ impl Lower<'_, '_, '_> {
         let kind = match &e.kind {
             j::ExprKind::Index(b, k) => {
                 let b = self.pinned_place(b)?;
-                let k = if super::borrows::has_call(k) {
-                    self.reusable(k)?
-                } else {
-                    (**k).clone()
+                // The parts of an array's tuple index are pinned each, so it stays a tuple.
+                let k = match &k.kind {
+                    j::ExprKind::Tuple(xs) => j::Expr {
+                        kind: j::ExprKind::Tuple(
+                            xs.iter()
+                                .map(|x| self.pinned_index(x))
+                                .collect::<R<_>>()?,
+                        ),
+                        ..(**k).clone()
+                    },
+                    _ => self.pinned_index(k)?,
                 };
                 j::ExprKind::Index(Box::new(b), Box::new(k))
             }
@@ -20,6 +27,14 @@ impl Lower<'_, '_, '_> {
             _ => return Ok(e.clone()),
         };
         Ok(j::Expr { kind, ..e.clone() })
+    }
+
+    fn pinned_index(&mut self, k: &j::Expr) -> R<j::Expr> {
+        if super::borrows::has_call(k) {
+            self.reusable(k)
+        } else {
+            Ok(k.clone())
+        }
     }
 
     /// Lowers `s`; the views its expressions make are found before it lowers, against the
