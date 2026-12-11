@@ -1,5 +1,5 @@
 -- spec: 17.3, 13.1
--- rows: R1435
+-- rows: R1437
 -- note: a reified variant name is a type name; Circle_v has an underscore, so E112 at the application
 -- expect: E112 at 17:1
 

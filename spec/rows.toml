@@ -3734,6 +3734,6 @@ topic = "I108: the I103 check (R1117) keeps one entry set per reachable block ov
 sections = "22.4, 25.12"
 
 [[entry]]
-rows = "R1435"
+rows = "R1437"
 topic = "`record_type`, `sum_type` and `newtype` check each declared name with the 13.1 rule for its kind: a record, sum, newtype or variant name that is not a type name is E112, a field name that is not a value name is E110, at the reifier application; `yan export --python` refuses, as a tool failure, a name that is not a Python 3.12 identifier after keyword escaping, and never escapes one (RFC 0176 D4, #3283)"
 sections = "17.3, 17.8"
