@@ -48,7 +48,7 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
         done: &mut HashMap<Type, bool>,
     ) -> bool {
         match t {
-            _ if own::is_view(t) => true,
+            _ if g.ctors.is_view(t) => true,
             Type::Named(n) => {
                 if let Some(&r) = done.get(t) {
                     return r;
@@ -85,21 +85,18 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     visit(g, t, &mut HashSet::new(), &mut HashMap::new())
 }
 
-fn holds(t: &Type, test: fn(&Type) -> bool) -> bool {
-    test(t)
+/// The built-in arena reference, or a type whose arguments hold one.
+pub(crate) fn holds_ref(c: &own::Ctors, t: &Type) -> bool {
+    c.is_arena_ref(t)
         || match t {
             Type::Named(n) => n
                 .args
                 .iter()
-                .any(|a| matches!(a, TArg::Type(t) if holds(t, test))),
-            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| holds(t, test)),
-            Type::Refined { ty, .. } => holds(ty, test),
+                .any(|a| matches!(a, TArg::Type(t) if holds_ref(c, t))),
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| holds_ref(c, t)),
+            Type::Refined { ty, .. } => holds_ref(c, ty),
             Type::Dyn(_) | Type::Fn(_) => false,
         }
-}
-
-pub(crate) fn holds_ref(t: &Type) -> bool {
-    holds(t, own::is_arena_ref)
 }
 
 /// What a statement names, writes and moves, nested blocks included (`Stmt.names`,
@@ -660,7 +657,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let id = yan_std::registry::id(&path)?;
         if id == yan_std::registry::id::STD_ARENA_REF_GET
-            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(t))
+            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(&self.g.ctors, t))
         {
             return Some(vec![0]);
         }
@@ -691,7 +688,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         };
         names
             .into_iter()
-            .filter(|n| self.ty.get(n).is_some_and(|t| holds_ref(t)))
+            .filter(|n| self.ty.get(n).is_some_and(|t| holds_ref(&self.g.ctors, t)))
             .collect()
     }
 
@@ -1480,7 +1477,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             };
             // A value of a copy type that is no view owns nothing a view could point into, and a
             // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
-            let data = holds_view(self.g, ty) || !own::is_copy(ty);
+            let data = holds_view(self.g, ty) || !self.g.ctors.is_copy(ty);
             if conv == Conv::Sink || !data {
                 self.err414(at, "E414.from_not_lent", &[("n", n)]);
             }

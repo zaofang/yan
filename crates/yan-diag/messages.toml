@@ -719,6 +719,7 @@
 "E402.label_view_used_here" = "view used here"
 "E402.passed_mutation_accessed" = "`{nj}` is passed for mutation and accessed again in this call"
 "E402.place_overlaps_another" = "this place overlaps another part of `{root}` passed for mutation in this call"
+"E402.comp_elements_overlap" = "each iteration of this comprehension keeps a view of `{n}`, so the views overlap, and one of them is lent for writing"
 "E402.views_overlap" = "this view of `{n}` overlaps another view of it in the same statement, and one of them is lent for writing"
 "E402.label_other_view" = "the other view"
 "E402.source_assigned" = "`{n}` is assigned while the view `{v}` of it is live; the old value would be dropped under the view"

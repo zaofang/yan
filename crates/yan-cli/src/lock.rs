@@ -712,28 +712,13 @@ fn resolve(
     }
     for (key, (source, info)) in chosen {
         // Approvals bind to the final artifact; rebuild attestations are preserved as before.
-        let kept = |field: &str| {
-            previous
-                .iter()
-                .find(|p| {
-                    p.get("name").and_then(toml::Value::as_str) == Some(&key.0)
-                        && p.get("version").and_then(toml::Value::as_str) == Some(&info.version)
-                })
-                .and_then(|p| p.get(field)?.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_owned))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
         out.push(Locked {
             approvals: if source == "override" {
                 Vec::new()
             } else {
                 crate::vendor::approvals_of(root, &key.0, &info)
             },
-            rebuilds: kept("rebuilds"),
+            rebuilds: kept(previous, &key.0, &info.version, "rebuilds"),
             capability_digest: info.capability_digest,
             ffi: info.ffi,
             libs: info.libs,
@@ -1279,10 +1264,11 @@ fn write_lock(root: &Path, recover: bool) -> Result<(bool, Option<Vec<String>>),
     let registries = Registries::load(root)?;
     let (previous, salvaged) = match lock_bytes(root)? {
         None => (Vec::new(), None),
-        Some(bytes) => match bytes_records(&bytes) {
+        Some(bytes) => match refuse_newer_format(&bytes).and_then(|()| bytes_records(&bytes)) {
             Ok(records) => (records, None),
+            Err(d) if d.code == "E019" => return Err(d),
             Err(_) if recover => {
-                let salvaged = Salvage::of(&bytes)?;
+                let salvaged = Salvage::of(&bytes);
                 let records = salvaged.records.iter().map(|(_, r)| r.clone()).collect();
                 (records, Some(salvaged))
             }
@@ -1293,6 +1279,67 @@ fn write_lock(root: &Path, recover: bool) -> Result<(bool, Option<Vec<String>>),
     let report = salvaged.map(|s| s.report(&prepared.packages));
     let text = prepared.finish(Gate::None)?;
     Ok((install_lock(root, stage_lock(root, &text)?)?, report))
+}
+
+/// The strings of `field` across every earlier record of `name` at `version`, in file order and
+/// without repeats, so a duplicate record's attestations are not lost.
+fn kept(previous: &[toml::Value], name: &str, version: &str, field: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let values = previous
+        .iter()
+        .filter(|p| {
+            p.get("name").and_then(toml::Value::as_str) == Some(name)
+                && p.get("version").and_then(toml::Value::as_str) == Some(version)
+        })
+        .filter_map(|p| p.get(field)?.as_array())
+        .flatten()
+        .filter_map(toml::Value::as_str);
+    for v in values {
+        if !out.iter().any(|o| o == v) {
+            out.push(v.to_owned());
+        }
+    }
+    out
+}
+
+/// E019 when the lock states a `format` newer than this toolchain reads, whether or not the rest
+/// parses: rewriting such a lock would drop what this toolchain cannot read (19.1). The preamble
+/// before the first `[[package]]` header is read whole, or line by line when it does not parse.
+fn refuse_newer_format(bytes: &[u8]) -> Result<(), Box<Diagnostic>> {
+    let lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
+    let head = &lines[..package_headers(&lines)
+        .first()
+        .copied()
+        .unwrap_or(lines.len())];
+    let format = |t: toml::Table| t.get("format")?.as_integer();
+    let stated = Salvage::table(head).map_or_else(
+        || {
+            head.iter()
+                .find_map(|l| Salvage::table(std::slice::from_ref(l)).and_then(format))
+        },
+        format,
+    );
+    match stated {
+        Some(f) if f > FORMAT => Err(newer_format(f)),
+        _ => Ok(()),
+    }
+}
+
+/// The indices of the `[[package]]` header lines, spacing and a trailing comment allowed.
+fn package_headers(lines: &[&[u8]]) -> Vec<usize> {
+    (0..lines.len())
+        .filter(|&i| {
+            let line = lines[i];
+            let code = line
+                .split(|b| *b == b'#')
+                .next()
+                .unwrap_or(line)
+                .trim_ascii();
+            code.strip_prefix(b"[[")
+                .and_then(|c| c.strip_suffix(b"]]"))
+                .is_some_and(|key| key.trim_ascii() == b"package")
+        })
+        .collect()
 }
 
 /// What can be read of a `yan.lock` that does not parse as a whole. Each `[[package]]` record is
@@ -1307,20 +1354,9 @@ struct Salvage {
 }
 
 impl Salvage {
-    fn of(bytes: &[u8]) -> Result<Salvage, Box<Diagnostic>> {
+    fn of(bytes: &[u8]) -> Salvage {
         let lines: Vec<&[u8]> = bytes.split(|b| *b == b'\n').collect();
-        let headers: Vec<usize> = (0..lines.len())
-            .filter(|&i| lines[i].trim_ascii() == b"[[package]]")
-            .collect();
-        // A readable `format` newer than this toolchain's is E019, as for a lock that parses:
-        // rebuilding it would drop what this toolchain cannot read.
-        let head = &lines[..headers.first().copied().unwrap_or(lines.len())];
-        if let Some(f) = Self::table(head)
-            .and_then(|t| t.get("format")?.as_integer())
-            .filter(|f| *f > FORMAT)
-        {
-            return Err(newer_format(f));
-        }
+        let headers = package_headers(&lines);
         let mut out = Salvage {
             records: Vec::new(),
             unreadable: Vec::new(),
@@ -1336,7 +1372,7 @@ impl Salvage {
                 None => out.unreadable.push(h + 1),
             }
         }
-        Ok(out)
+        out
     }
 
     fn table(lines: &[&[u8]]) -> Option<toml::Table> {
@@ -1621,6 +1657,51 @@ mod tests {
             std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
             newer
         );
+    }
+
+    #[test]
+    fn a_newer_format_is_kept_when_the_lock_parses_or_its_preamble_does_not() {
+        for (tag, newer) in [
+            ("parses", "format = 9\n"),
+            (
+                "preamble",
+                "format = 999\nbroken =\n\n[[package]]\nname = \"@a/b\"\n",
+            ),
+        ] {
+            let dir = workspace(
+                &format!("r9{tag}"),
+                "\"@a/b 1.4\"",
+                "name=\"@a/b\", version=\"1.4.2\"",
+            );
+            std::fs::write(dir.join("yan.lock"), newer).unwrap();
+            assert_eq!(write(&dir).unwrap_err().code, "E019", "{tag}");
+            assert_eq!(recover(&dir).unwrap_err().code, "E019", "{tag}");
+            assert_eq!(
+                std::fs::read_to_string(dir.join("yan.lock")).unwrap(),
+                newer
+            );
+        }
+    }
+
+    #[test]
+    fn package_headers_allow_spacing_and_a_trailing_comment() {
+        let lines: Vec<&[u8]> = vec![
+            b"[[package]]",
+            b"[[package]] # kept",
+            b"  [[ package ]]\t",
+            b"[package]",
+            b"[[packages]]",
+            b"# [[package]]",
+        ];
+        assert_eq!(package_headers(&lines), [0, 1, 2]);
+    }
+
+    #[test]
+    fn kept_rebuilds_join_every_duplicate_record() {
+        let previous = parse_records(
+            "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nrebuilds = [\"x\"]\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nrebuilds = [\"y\", \"x\"]\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.5.0\"\nrebuilds = [\"z\"]\n",
+        );
+        assert_eq!(kept(&previous, "@a/b", "1.4.2", "rebuilds"), ["x", "y"]);
     }
 
     #[test]

@@ -1,0 +1,12 @@
+-- spec: 4.2, 4.7
+-- rows: R1417
+-- note: a type the module declares as `Ref` hides the arena reference and is no copy type, so binding it to a new name moves it and the later use makes that move an implicit copy (RFC 0173 D3, #3244)
+-- expect: E413 at 10:11
+
+type Ref[T] = { value: T }
+
+main() uses io =
+  let b = Ref(value: "a")
+  let c = b
+  io.print(b.value)
+  io.print(c.value)

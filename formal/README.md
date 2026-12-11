@@ -151,8 +151,10 @@ earlier rule (`Fn.copiesView`, #3133). `Kept` now asks only that a view's entry 
 names a variable of `later`, and `VKept` that a source stays unwritten while a view of it is in
 `later`, so the entry of a view out of `later` may go out of sync. `t2` and `t2_equiv` hold on the
 relaxed rule with their statements unchanged, and `Module.clean_of_strict` shows it accepts every
-module the old rule (`Module.cleanStrict`) did. `yancore clean` runs the check, and `drt.py cases`
-checks that the probes that write a source after its view's last use meet it. The relaxed rule and
-E402 still differ both ways (#3130: #3128, #3129), and views made in a loop body come after
-(#3035). Then phases 3
+module the old rule (`Module.cleanStrict`) did. Both rules keep a source from a `sink` or `move`
+while a view of it is in use, as E402 does (`Stmt.keepsSrc`, #3128): the reference semantics does
+not end a location at a move, but 4.5 does. `yancore clean` runs the check, and `drt.py cases`
+checks that the probes that write a source after its view's last use meet it and that
+`sink_while_in_use` does not. E402 still accepts modules the relaxed rule rejects (#3129), and
+views made in a loop body come after (#3035). Then phases 3
 and 4 add T3 to T5 of the study. A proof with `sorry` never merges.

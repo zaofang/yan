@@ -14,6 +14,9 @@ use crate::ty::Ty;
 pub(crate) struct Holders {
     pub types: HashSet<String>,
     pub ctors: HashMap<String, Vec<String>>,
+    /// The records and sums the module declares: a declared `Ref` hides the arena reference
+    /// (17.2), as type resolution has it, so it is an ordinary record (RFC 0173 D3).
+    declared: HashSet<String>,
     /// The records and sums with a field that holds a closure, which may hold a view.
     pub fns: HashSet<String>,
 }
@@ -24,7 +27,8 @@ impl Holders {
         match t {
             j::Type::Named { path, args } => {
                 let last = path.last().map(String::as_str);
-                matches!(last, Some("View" | "MutView" | "StrView" | "Ref"))
+                matches!(last, Some("View" | "MutView" | "StrView"))
+                    || last.is_some_and(|n| n == "Ref" && !self.declared.contains(n))
                     || last.is_some_and(|n| self.types.contains(n))
                     || args
                         .iter()
@@ -106,9 +110,13 @@ impl Holders {
         let mut aliases: Vec<(&str, &[j::Type])> = Vec::new();
         for it in items {
             match &it.kind {
-                j::ItemKind::Record(r) => ctors.push((&r.name, &r.name, &r.fields)),
+                j::ItemKind::Record(r) => {
+                    self.declared.insert(r.name.clone());
+                    ctors.push((&r.name, &r.name, &r.fields));
+                }
                 j::ItemKind::Type(td) => match &td.rhs {
                     j::TypeRhs::Sum(vs) => {
+                        self.declared.insert(td.name.clone());
                         ctors.extend(vs.iter().map(|v| (&*td.name, &*v.name, &*v.fields)));
                     }
                     // An alias holds what the type it names does (#3265).
