@@ -275,7 +275,7 @@ class Board:
         for field in project["fields"]["nodes"]:
             if field and field["name"] in DATE_FIELDS and field.get("dataType") == "DATE":
                 self.fields[field["name"]] = (field["id"], {})
-            if field and field["name"] in FIELDS:
+            if field and field["name"] in FIELDS and "options" in field:
                 self.fields[field["name"]] = (
                     field["id"],
                     {o["name"]: o["id"] for o in field["options"]},
@@ -404,6 +404,9 @@ def setup(gh: GitHub, owner: str, title: str, repo: str) -> int:
     for field in DATE_FIELDS:
         if field in existing and existing[field].get("dataType") != "DATE":
             raise SystemExit(f"field {field!r} exists but is not a date field; rename it first")
+    for field in FIELDS:
+        if field in existing and "options" not in existing[field]:
+            raise SystemExit(f"field {field!r} exists but is not single select; rename it first")
     keeps_ids = option_ids_supported(gh)
     for field, options in FIELDS.items():
         opts = [{"name": o, "color": "GRAY", "description": ""} for o in options]
