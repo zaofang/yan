@@ -449,7 +449,7 @@ def _panics_as(expected: str, stderr: str) -> bool:
     first = stderr.partition("\n")[0]
     if sep:
         return first == f"panic({kind}): {message.strip()}"
-    return first == f"panic({kind})" or first.startswith(f"panic({kind}): ")
+    return first.startswith(f"panic({kind}): ")
 
 
 def _files(base: Path) -> list[Path]:

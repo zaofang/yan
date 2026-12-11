@@ -193,6 +193,8 @@ def test_run_case_compares_the_panic_line() -> None:
     assert judge(by_message, other).status == "fail"
     assert judge(by_kind, other).status == "pass"
     assert judge(by_kind, Fake(output=("", 101), stderr="panic(boundsx): a\n")).status == "fail"
+    # 8.3's line always has `: ` after the kind, so a bare `panic(bounds)` is not one.
+    assert judge(by_kind, Fake(output=("", 101), stderr="panic(bounds)\n")).status == "fail"
 
 
 def test_a_panic_header_needs_a_kind() -> None:
