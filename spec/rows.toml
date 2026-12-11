@@ -3744,7 +3744,7 @@ topic = "each store root is resolved once: a root that is itself a symbolic link
 sections = "19.3"
 
 [[entry]]
-rows = "R1438"
+rows = "R1441"
 topic = "`record_type`, `sum_type` and `newtype` check each declared name with the 13.1 rule for its kind: a record, sum, newtype or variant name that is not a type name is E112, a field name that is not a value name is E110, at the reifier application; `yan export --python` refuses, as a tool failure, a name that is not a Python 3.12 identifier after keyword escaping, and never escapes one (RFC 0176 D4, #3283)"
 sections = "17.3, 17.8"
 
