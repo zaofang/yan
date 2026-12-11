@@ -121,6 +121,7 @@ impl Lower<'_, '_, '_> {
         written.extend(super::borrows::args_written(args));
         written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
         let mut view_args: Vec<usize> = Vec::new();
+        let mut lent: Vec<(String, Atom)> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -235,7 +236,7 @@ impl Lower<'_, '_, '_> {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
-                    let (a, t, src) = self.mut_view_arg(e, &p.ty, sp)?;
+                    let (a, t, src) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
