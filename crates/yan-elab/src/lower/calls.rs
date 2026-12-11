@@ -545,11 +545,11 @@ impl Lower<'_, '_, '_> {
         let float_sum = (path == "std.iter.ops.sum"
             || path == "sum" && self.g.std_fns.contains(path))
             && matches!(map.first(), Some((_, Ty::Float)));
-        // The interpreter gives an `f32` `std.iter.ops.sum` a typed zero (#2918); `sum(xs)`
-        // of `f32` is that sum of `xs.iter()`, as `sum`'s own body is.
+        // The interpreter gives an `f32` and a `bigint` `std.iter.ops.sum` a typed zero (#2918,
+        // #3566); `sum(xs)` of either is that sum of `xs.iter()`, as `sum`'s own body is.
         if path == "sum"
             && self.g.std_fns.contains(path)
-            && let Some((_, f @ Ty::Fixed("f32"))) = map.first()
+            && let Some((_, f @ (Ty::Fixed("f32") | Ty::BigInt))) = map.first()
         {
             let f = f.clone();
             let ret = sig.ret.subst(&map);

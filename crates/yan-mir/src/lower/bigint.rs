@@ -3,7 +3,7 @@
 use super::*;
 
 /// Operation codes of `yan_rt::bigint`, which the runtime crate defines.
-mod rt {
+pub(super) mod rt {
     pub const ADD: i64 = 0;
     pub const SUB: i64 = 1;
     pub const MUL: i64 = 2;

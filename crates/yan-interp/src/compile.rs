@@ -2309,13 +2309,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             args.push(ArgC::Val(k));
         }
         // A float sum takes its zero, `+0.0` (R1406), which an empty input cannot show: an
-        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925).
+        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925); so does a
+        // `bigint` one (#3566).
         if name == "std.iter.ops.sum"
             && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
             && let Some(zero) = match n.path.last().map(String::as_str) {
                 Some("f32") => Some(Value::F32(yan_rt::num::sum_f32(&[]))),
                 Some("f64") => Some(Value::Float(yan_rt::num::sum_f64(&[]))),
                 Some("u128") => Some(Value::U128(0)),
+                Some("bigint") => Some(Value::BigInt(num_bigint::BigInt::ZERO)),
                 _ => None,
             }
         {
