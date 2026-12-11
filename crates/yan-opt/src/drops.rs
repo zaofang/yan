@@ -32,7 +32,7 @@ use yan_check::own;
 use yan_core::ast::*;
 use yan_diag::Span;
 
-use crate::owned::{Facts, Key, addr, owned_params, pat_decls};
+use crate::owned::{Facts, Key, addr, owned_params};
 use crate::{Error, generated::Names};
 use yan_flow::Binding;
 /// A point in the scope stack: locals of scope `.0` from index `.1` on, and every deeper scope.
@@ -288,9 +288,8 @@ impl Elab<'_> {
         self.cx.scopes.push(Vec::new());
         let at = b.stmts.first().map(|s| s.span).unwrap_or_default();
         let mut out = Vec::new();
-        for (n, ty) in &owned {
-            self.declare(n, ty, addr(b), at, &mut out);
-        }
+        let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
+        self.declare_group(&group, addr(b), at, &mut out);
         let mut flow = Flow::Normal;
         let top = self.cx.scopes.len() - 1;
         self.cx.tops.truncate(top);
@@ -373,9 +372,9 @@ impl Elab<'_> {
                         },
                     );
                     let mut nb = Vec::new();
-                    for (n, ty) in owned_params(params) {
-                        self.declare(&n, &ty, addr(body), s.span, &mut nb);
-                    }
+                    let owned = owned_params(params);
+                    let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
+                    self.declare_group(&group, addr(body), s.span, &mut nb);
                     for s in &body.stmts {
                         self.stmt(s, &mut nb);
                     }
@@ -421,6 +420,28 @@ impl Elab<'_> {
                 | StmtKind::Unreachable,
             ) => Flow::Diverged,
             _ => Flow::Normal,
+        }
+    }
+
+    /// Locals declared together, in order. A flag declared after them guards one of their last
+    /// names (`yan_check::drop_flags`), so every owned name after a flagged one needs a flag too.
+    fn declare_group(
+        &mut self,
+        group: &[(&Name, &Type)],
+        site: usize,
+        at: Span,
+        out: &mut Vec<Stmt>,
+    ) {
+        let owned: Vec<&Name> = group
+            .iter()
+            .filter(|(_, t)| !self.copy.is_copy(t))
+            .map(|(n, _)| *n)
+            .collect();
+        for x in yan_check::flag_suffix(&owned, |n| self.flags.contains_key(n)) {
+            self.flag_on(x);
+        }
+        for (n, t) in group {
+            self.declare(n, t, site, at, out);
         }
     }
 
@@ -731,11 +752,8 @@ impl Elab<'_> {
                     self.cx.views.remove(x);
                 }
                 if !matches!(rhs, Rhs::Proj(_)) {
-                    let mut ds = Vec::new();
-                    pat_decls(self.copy, pat, ty, &mut ds);
-                    for (n, t) in ds {
-                        self.declare(n, t, key, at, out);
-                    }
+                    let ds = yan_check::owned_binders(self.copy, pat, ty);
+                    self.declare_group(&ds, key, at, out);
                 }
                 Flow::Normal
             }
@@ -1166,6 +1184,51 @@ mod tests {
         let text = elab(src);
         assert!(text.contains("var _d1: bool = true"), "{text}");
         assert!(text.contains("if _d1 {"), "{text}");
+    }
+
+    #[test]
+    fn each_flag_of_a_tuple_pattern_guards_its_own_binder() {
+        // RFC 0173 D3 review: two owned names declared together, the first moved on one path and
+        // the second kept to return. Each flag guards its own name, here, in the check after the
+        // optimiser and in `drop_flags`, which the backends read.
+        let guard = "module t\nrecord Guard { n: i64 }\nimpl Drop for Guard {\n fn drop(inout self: Guard) -> Unit {\n  ret ()\n }\n}\n\
+             fn take(sink g: Guard) -> Unit {\n ret ()\n}\n";
+        let tuple = format!(
+            "{guard}fn f(let c: bool, sink x: Guard, sink y: Str) -> Str {{\n\
+             let (a, b): Tuple(Guard, Str) = (x, y)\n if c {{\n  let u: Unit = take(sink a)\n }}\n ret b\n}}\n"
+        );
+        let params = format!(
+            "{guard}fn f(let c: bool, sink a: Guard, sink b: Str) -> Str {{\n\
+             if c {{\n  let u: Unit = take(sink a)\n }}\n ret b\n}}\n"
+        );
+        for src in [tuple, params] {
+            let t = elab(&src);
+            has(
+                &t,
+                &[
+                    "var _d0: bool = true",
+                    "var _d1: bool = true",
+                    "_d0 = false",
+                    "if _d0 {",
+                    "drop a",
+                ],
+            );
+            let (m, d) = yan_core::parse("t.yir", &t);
+            assert!(d.is_empty(), "{d:?}");
+            let m = m.expect("parses");
+            let f = m
+                .items
+                .iter()
+                .find_map(|it| match &it.kind {
+                    ItemKind::Fn(f) if f.path == ["f"] => Some(f),
+                    _ => None,
+                })
+                .expect("f");
+            let flags =
+                yan_check::drop_flags(&own::ctors(&m.items), &f.params, f.body.as_ref().unwrap());
+            assert_eq!(flags.get("a").map(String::as_str), Some("_d0"), "{t}");
+            assert_eq!(flags.get("b").map(String::as_str), Some("_d1"), "{t}");
+        }
     }
 
     #[test]

@@ -21360,6 +21360,26 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e413_declared_ref_moves.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 10,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e413_implicit_copy.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -28103,6 +28123,39 @@
    "flags": [],
    "expect": [],
    "stdout": "a\na\na\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/declared_ref_sum_recursive.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/declared_view_tuple_flags.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.5",
+    "5.3"
+   ],
+   "rows": [
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\n",
    "exit": 0
   },
   {

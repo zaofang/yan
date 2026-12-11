@@ -270,11 +270,16 @@ impl Ctors {
 
 pub fn ctors(items: &[Item]) -> Ctors {
     let last = |p: &Path| p.last().cloned().unwrap_or_default();
+    // Only a bare declaration hides a built-in name: `record other.Ref` leaves `Ref` alone.
     let declared = items
         .iter()
         .filter_map(|it| match &it.kind {
-            ItemKind::Record(r) => Some(last(&r.path)),
-            ItemKind::Sum(s) => Some(last(&s.path)),
+            ItemKind::Record(Record { path, .. }) | ItemKind::Sum(Sum { path, .. }) => {
+                match path.as_slice() {
+                    [b] => Some(b.clone()),
+                    _ => None,
+                }
+            }
             _ => None,
         })
         .collect();
@@ -548,5 +553,12 @@ mod tests {
         }
         assert!(!declared.is_arena_ref(&r));
         assert!(!declared.is_copy(&Type::Tuple(vec![r.clone(), named("i64", vec![])])));
+        // A qualified declaration does not hide the bare built-in name.
+        let src = "module t\nrecord other.Ref[T: Type] { value: T }\nsum other.View { A }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let qualified = ctors(&m.expect("parses").items);
+        assert!(qualified.is_arena_ref(&r) && qualified.is_copy(&r));
+        assert!(qualified.is_view(&v) && qualified.is_copy(&v));
     }
 }

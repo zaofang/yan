@@ -3660,7 +3660,7 @@ sections = "4.5, 4.6"
 
 [[entry]]
 rows = "R1417"
-topic = "only the built-in arena reference `Ref[T]` (4.7) is copy by its name: a record or sum a module declares named `Ref` hides it and is an ordinary type, so binding or passing it moves it (a later use is E401) and its owned fields are dropped as any record's; in Yan Core a record or sum declared as `View`, `MutView` or `StrView` is likewise an ordinary type, not a view (decision #3242, RFC 0173 D3, #3244)"
+topic = "only the built-in arena reference `Ref[T]` (4.7) is copy by its name: a record or sum a module declares named `Ref` hides it and is an ordinary type, so binding or passing it moves it (a later use is E401 in Yan Core; in Yan the move a later use follows is E413) and its owned fields are dropped as any record's; in Yan Core a record or sum declared as `View`, `MutView` or `StrView` is likewise an ordinary type, not a view (decision #3242, RFC 0173 D3, #3244)"
 sections = "4.2, 4.7"
 
 [[entry]]

@@ -37,24 +37,6 @@ pub(crate) fn addr<T>(x: &T) -> usize {
     x as *const T as usize
 }
 
-/// The owned locals a pattern declares, with their types.
-pub(crate) fn pat_decls<'a>(
-    c: &own::Ctors,
-    p: &'a Pat,
-    ty: &'a Type,
-    out: &mut Vec<(&'a Name, &'a Type)>,
-) {
-    match (p, ty) {
-        (Pat::Bind(n), _) if !c.is_copy(ty) => out.push((n, ty)),
-        (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
-            for (p, t) in ps.iter().zip(ts) {
-                pat_decls(c, p, t, out);
-            }
-        }
-        _ => {}
-    }
-}
-
 pub(crate) fn owned_params(params: &[Param]) -> Vec<(Name, Type)> {
     params
         .iter()
@@ -441,9 +423,7 @@ impl<'a> Lower<'a> {
                     self.views.remove(x);
                 }
                 if !matches!(rhs, Rhs::Proj(_)) {
-                    let mut ds = Vec::new();
-                    pat_decls(self.copy, pat, ty, &mut ds);
-                    for (n, t) in ds {
+                    for (n, t) in yan_check::owned_binders(self.copy, pat, ty) {
                         self.tys.insert(n.clone(), t.clone());
                         self.declare(key, n);
                     }

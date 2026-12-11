@@ -2084,6 +2084,24 @@ fn yn_view_codes(src: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_generic_wrapper_of_the_arena_ref_lends_the_arena() {
+    // RFC 0173 D3 review: only a module's own `Ref` hides the arena reference. Without one, a
+    // generic record with a `Ref[T]` field holds a view at every argument and its value lends
+    // the arena, so assigning the arena while it is live is E402 and returning it is E414
+    // (4.5, 4.7, R1415).
+    let wrap = "type Wrap[T] = { r: Ref[T] }\n\n";
+    let assign = format!(
+        "{wrap}main() uses io =\n  var arena = Arena()\n  let r = arena.alloc(1)\n  \
+         let w = Wrap(r: r)\n  arena = Arena()\n  io.print(\"\\(w.r.get())\")\n"
+    );
+    assert_eq!(yn_view_codes(&assign), ["E402"], "{assign}");
+    let escape = format!(
+        "{wrap}f() -> Wrap[int] =\n  let arena = Arena()\n  let r = arena.alloc(1)\n  Wrap(r: r)\n"
+    );
+    assert_eq!(yn_view_codes(&escape), ["E414"], "{escape}");
+}
+
+#[test]
 fn a_closure_made_in_a_fallback_block_may_write_its_captured_var_parameter() {
     // `change` is made in the fallback block, and its call may reset `k` between the two
     // slices (4.3, 4.6).

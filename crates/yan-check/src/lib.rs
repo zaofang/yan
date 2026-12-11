@@ -19,7 +19,7 @@ mod release_tests;
 mod views;
 mod widen;
 
-pub use flags::{drop_flags, flagged_drop, return_check_at};
+pub use flags::{drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at};
 pub use post::check_optimized;
 
 use std::borrow::Cow;
