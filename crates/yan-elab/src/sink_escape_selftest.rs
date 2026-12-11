@@ -34,3 +34,20 @@ fn a_closure_that_holds_a_view_does_not_escape_through_a_sink_parameter() {
 fn a_closure_that_holds_no_view_passes_to_a_sink_parameter() {
     assert!(codes(&SRC.replace("ARG", "lambda i: i + 1")).is_empty());
 }
+
+#[test]
+fn a_record_that_holds_a_borrowing_closure_does_not_escape_through_a_sink_parameter() {
+    let src = "class Holder:\n    f: Callable[[int], int]\n\n\
+               def adder(s: View[int]) -> Callable[[int], int] from s:\n    return lambda i: s[i] + 1\n\n\
+               def keep(take b: Holder) -> Holder:\n    return b\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    b = Holder(f=lambda i: i)\n    b.f = adder(xs)\n    g = keep(b)\n    h = g.f\n    io.print(f\"{h(1)}\")\n";
+    assert_eq!(codes(src), ["E406"]);
+}
+
+#[test]
+fn a_closure_parameter_passes_to_a_sink_parameter_through_a_conditional() {
+    let src = "def keep(take f: Callable[[int], int]) -> Callable[[int], int]:\n    return f\n\n\
+               def pick(f: Callable[[int], int], flag: bool) -> int:\n    g = keep(f if flag else f)\n    return g(1)\n\n\
+               pub def main() uses io:\n    io.print(f\"{pick(lambda i: i, True)}\")\n";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
