@@ -1243,11 +1243,12 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether `y` is followed to its sources rather than borrowed as storage: a view or a value
-    /// that holds one, or a closure. A container of closures owns storage a view of it borrows.
+    /// that holds one, a closure, or a lazy iterator (R1335). A container of closures owns
+    /// storage a view of it borrows.
     fn is_view_var(&self, y: &str) -> bool {
-        self.ty
-            .get(y)
-            .is_some_and(|t| holds_view(self.g, t) || matches!(t, Type::Fn(_)))
+        self.ty.get(y).is_some_and(|t| {
+            holds_view(self.g, t) || matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+        })
     }
 
     /// Whether `y` can carry a view's sources (see [`carries_view`]).

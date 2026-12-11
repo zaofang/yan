@@ -382,7 +382,7 @@ impl Lower<'_, '_, '_> {
             &kept[..]
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
-        let vals = self.args(&sig.params, recv, args, std, at);
+        let vals = self.args(&sig.params, recv, args, std, &sig.from, at);
         // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
         if !std {
             self.note_call_store(sig, recv, args);
@@ -588,7 +588,7 @@ impl Lower<'_, '_, '_> {
             self.name_all_fields(name, at);
         }
         let before = self.cx.marks.len();
-        let Some(vals) = self.args(ps, None, args, false, at)? else {
+        let Some(vals) = self.args(ps, None, args, false, &[], at)? else {
             return Ok(Rhs::Atom(Atom::Lit(Literal::Unit, at)));
         };
         // A constructor has no argument nodes: the marks of its own arguments go on its fields,

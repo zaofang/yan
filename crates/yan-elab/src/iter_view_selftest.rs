@@ -66,3 +66,24 @@ fn an_iterator_parameter_is_passed_on_as_itself() {
                pub def main() uses io:\n    io.print(f\"{mymap([1, 2].iter(), lambda v: v + 1).sum()}\")\n";
     assert!(codes(src).is_empty());
 }
+
+#[test]
+fn rebinding_what_an_iterator_was_built_from_frees_nothing_it_holds() {
+    // The iterator holds the view's sources, not the view or iterator binding it came from, so
+    // rebinding that binding is fine; changing the list it views is not.
+    let src = "pub def main() uses io:\n    xs = [1, 2, 3]\n    ys = [4, 5, 6]\n    v: View[int] = xs\n    it = v.iter()\n    out = ITER\n    CHANGE\n    for k in out:\n        io.print(f\"{k}\")\n    io.print(f\"{len(v)} {it.count()}\")\n";
+    for it in ["it.map(lambda i: i + 1)", "it.take(1)"] {
+        let src = src.replace("ITER", it);
+        for change in ["it = v.iter()", "v = ys\n    it = v.iter()"] {
+            assert!(
+                codes(&src.replace("CHANGE", change)).is_empty(),
+                "{it} {change}"
+            );
+        }
+        assert_eq!(
+            codes(&src.replace("CHANGE", "xs.clear()\n    it = v.iter()")),
+            ["E402"],
+            "{it}"
+        );
+    }
+}

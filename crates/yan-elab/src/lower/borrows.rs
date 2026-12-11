@@ -271,17 +271,14 @@ impl Lower<'_, '_, '_> {
                     if from.iter().any(|f| f == "self") {
                         add_all(
                             &mut out,
+                            // A view or iterator receiver lends what it holds, not its binding,
+                            // so rebinding it later frees nothing (#3357); an owned one lends
+                            // itself. An iterator owns no storage a view can point into.
                             match &recv.kind {
-                                // An iterator owns no storage a view can point into; it carries
-                                // what it holds, as a closure does.
-                                j::ExprKind::Name(y)
-                                    if !matches!(
-                                        self.ty_of_local(recv),
-                                        Some(Ty::Coll("iter", _))
-                                    ) =>
-                                {
-                                    Some(self.chain(y))
-                                }
+                                j::ExprKind::Name(y) => self.sources(recv).or_else(|| {
+                                    (!matches!(self.ty_of_local(recv), Some(Ty::Coll("iter", _))))
+                                        .then(|| self.chain(y))
+                                }),
                                 _ => self.sources(recv),
                             },
                         );
@@ -1025,13 +1022,15 @@ impl Lower<'_, '_, '_> {
         out
     }
 
-    /// `n` is a local of a read-only view type (`View[T]`, `StrView`) whose sources are known.
+    /// `n` is a local whose sources are known and that holds no storage of its own a copy could
+    /// view: a read-only view (`View[T]`, `StrView`), or a lazy iterator, which holds what it was
+    /// built from (R1335).
     fn is_view_copy(&self, n: &str) -> bool {
         self.borrows.contains_key(n)
             && self
                 .locals
                 .get(n)
-                .is_some_and(|l| matches!(l.ty, Ty::View(_) | Ty::StrView))
+                .is_some_and(|l| matches!(l.ty, Ty::View(_) | Ty::StrView | Ty::Coll("iter", _)))
     }
 
     fn is_ref_local(&self, n: &str) -> bool {

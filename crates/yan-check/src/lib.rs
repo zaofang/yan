@@ -3511,4 +3511,18 @@ fn caller(cap io: Rand) -> Unit {
             [("E402", 13)]
         );
     }
+
+    #[test]
+    fn reinitializing_a_consumed_iterator_frees_nothing_its_adapter_holds() {
+        let src = "fn f(let xs: View[i64]) -> i64 {
+            var it: Iter[i64] = std.slices.iter[i64](let xs)
+            let next: Iter[i64] = std.iter.ops.take[i64](sink it, sink 1)
+            it = std.slices.iter[i64](let xs)
+            let a: i64 = std.iter.ops.count[i64](let next)
+            let b: i64 = std.iter.ops.count[i64](let it)
+            let c: i64 = add_checked_i64(let a, let b)
+            ret c
+        }";
+        assert_eq!(codes(src), []);
+    }
 }
