@@ -280,6 +280,19 @@ fn str_advice_names_the_receiver() {
 }
 
 #[test]
+fn strict_view_slice_step_is_e201() {
+    let src = "def f(v: StrView) -> StrView:\n    return v[::2]\n";
+    let (m, _) = yan_yag::parse("t.yag", src, true);
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yag", src, &m.expect("parses"), strict).expect("supported");
+    let codes: Vec<_> = d.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes, ["E201"], "{d:?}");
+}
+
+#[test]
 fn yn_spells_types_its_own_way() {
     let t = Ty::Fn(
         false,
@@ -2730,9 +2743,15 @@ def z(s: str) -> int8 | None:
 
 def a(s: str) -> bigint:
     return bigint(s.start())
+
+def b(s: str) -> float:
+    return float(s.find(\":\"))
+
+def c(s: str) -> int:
+    return widen(s.start())
 ";
     let d = lower(src).1;
-    assert_eq!(d.len(), 16, "{d:?}");
+    assert_eq!(d.len(), 18, "{d:?}");
     for d in &d {
         assert_eq!(d.code, "E201", "{d:?}");
         assert!(d.notes.iter().any(|n| n.contains("byte_offset")), "{d:?}");

@@ -30,6 +30,7 @@ impl Lower<'_, '_, '_> {
                 let (s, d) = (self.ty_text(&t), self.ty_text(&to));
                 let msg = yan_diag::message("E201.widen_not_newtype", &[("s", &s), ("d", &d)]);
                 self.err("E201", at, msg);
+                self.str_index_int_note(&t, &to);
                 return Ok(err);
             }
             Err(Some(n)) => {

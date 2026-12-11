@@ -217,7 +217,7 @@ impl Lower<'_, '_, '_> {
         if ends.iter().flatten().any(|(_, t, _)| *t == str_index()) {
             return self.exact_slice(v, true, ends, step, true, at);
         }
-        if self.cx.strict {
+        if self.cx.strict && step.is_none() {
             let s = self.cx.text(b.span);
             self.err(
                 "E504",
@@ -226,8 +226,10 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Atom(v), Ty::Err));
         }
-        self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
-        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+        if !self.cx.strict {
+            self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
+            self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
+        }
         if let Some((_, _, sp)) = step {
             let msg = yan_diag::message("E201.slice_view_step", &[]);
             self.err("E201", sp, msg);
