@@ -157,10 +157,13 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
-    /// Each workspace's `package.yag` and `yan.lock` files as they stood
-    /// before its graph was last built, so a change to one builds the workspace again. A workspace
-    /// stays here when its packages leave the graph, so one whose manifest returns is found again.
-    built: HashMap<PathBuf, Vec<(PathBuf, Stamp)>>,
+    /// The paths the session was asked about, in the order first asked, from which a refresh
+    /// builds the graph again as a fresh session asked the same would.
+    entries: Vec<PathBuf>,
+    entered: HashSet<PathBuf>,
+    /// Each file the graph is built from as it stood before the build read it, so a change to one
+    /// builds the graph again. A file not stamped yet builds it again at the next check (#3433).
+    stamped: HashMap<PathBuf, Stamp>,
 }
 
 /// A package file as it stands, or `None` while it is absent; read without following a link, so a
@@ -265,6 +268,9 @@ impl Database {
     /// that no longer holds nor a package file read before an edit outlives its cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
         self.rebuild_stale();
+        if self.entered.insert(path.to_owned()) {
+            self.entries.push(path.to_owned());
+        }
         let refused: Vec<PathBuf> = FileIndex::get(self)
             .read_errors(self)
             .keys()
@@ -303,251 +309,134 @@ impl Database {
         f
     }
 
-    /// Add the packages around `path` to the graph, once per directory.
+    /// Add the packages around `path` to the graph, once per directory. The files above `path` that
+    /// the build reads are stamped first, so an edit made while it reads them is seen; the package
+    /// files of what it adds are not, so the next check builds the graph again (#3433).
     fn cover(&mut self, path: &Path) {
         let dir = path.parent().unwrap_or(Path::new("")).to_owned();
-        if !self.probed.insert(dir) {
+        if !self.probed.insert(dir.clone()) {
             return;
         }
-        let found = graph::build(path, Settings::get(self).served_root(self).as_deref());
+        let served = Settings::get(self).served_root(self).clone();
+        for f in above(&dir, served.as_deref()) {
+            self.stamped.entry(f).or_insert_with_key(|f| file_stamp(f));
+        }
         let mut packages = PackageGraph::get(self).packages(self).clone();
+        if nothing_new(&dir, served.as_deref(), &packages) {
+            return;
+        }
         let before = packages.len();
-        for p in found {
+        for p in graph::build(path, served.as_deref()) {
             if !packages.iter().any(|q| q.root == p.root) {
                 packages.push(p);
             }
         }
         if packages.len() != before {
-            let added: Vec<PathBuf> = packages[before..]
-                .iter()
-                .map(|p| p.workspace.clone())
-                .collect();
             let fresh = package_modules(&packages[before..]);
             self.set_packages(packages, fresh);
-            // No stamp from before the build read the files: the next check builds the
-            // workspace again, so an edit made while this build read them is seen (#3433).
-            for w in added {
-                self.built.entry(w).or_default();
-            }
         }
     }
 
-    /// The stamps of the `package.yag` and `yan.lock` of each package of the workspace at `top`,
-    /// and of each file stamped there before, so a package that has left the graph is still watched.
-    fn stamps(&self, top: &Path) -> Vec<(PathBuf, Stamp)> {
-        let mut files: Vec<PathBuf> = PackageGraph::get(self)
-            .packages(self)
+    /// The files the graph is built from: the `package.yag` and `yan.toml` of each directory above
+    /// one the builder was asked about, the `package.yag` and `yan.lock` of each package, and the
+    /// `package.yag` of each member a workspace root lists, found or not.
+    fn sources(&self, served: Option<&Path>) -> Vec<PathBuf> {
+        let packages = PackageGraph::get(self).packages(self);
+        let mut files: Vec<PathBuf> = self
+            .probed
             .iter()
-            .filter(|p| p.workspace == top)
-            .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
+            .flat_map(|d| above(d, served))
             .chain(
-                self.built
-                    .get(top)
-                    .into_iter()
-                    .flatten()
-                    .map(|(f, _)| f.clone()),
+                packages
+                    .iter()
+                    .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")]),
+            )
+            .chain(
+                packages
+                    .iter()
+                    .filter(|p| p.role == Role::Root)
+                    .flat_map(|p| p.manifest.members.iter().map(|m| p.root.join(m)))
+                    .map(|d| d.join("package.yag")),
             )
             .collect();
         files.sort();
         files.dedup();
         files
+    }
+
+    /// Build the graph again when one of the files it is built from has changed since the build
+    /// read it, so an edit made during a session is seen (21.4), or when a package of it is
+    /// refused: beneath a served root a `package.yag` or `yan.lock` the confined reader refused
+    /// (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a package the
+    /// refusal hid joins the graph, and in an editor session a lock entry whose stored archive
+    /// fails verification. The stamps are taken before the build reads the files, so an edit
+    /// made while it reads them builds the graph again at the next check.
+    fn rebuild_stale(&mut self) {
+        let served = Settings::get(self).served_root(self).clone();
+        let refused = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .any(|p| !p.refused.is_empty());
+        let now: Vec<(PathBuf, Stamp)> = self
+            .sources(served.as_deref())
             .into_iter()
             .map(|f| {
                 let stamp = file_stamp(&f);
                 (f, stamp)
             })
-            .collect()
-    }
-
-    /// Build again each workspace with a package whose `package.yag` or `yan.lock` the confined
-    /// reader refused (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a
-    /// package the refusal hid joins the graph, and each workspace one of whose package files has
-    /// changed since it was built, so an edit made during a session is seen, a refusal included
-    /// (21.4). The same holds without a served root, as in an editor session, where a refusal is a
-    /// lock entry whose stored archive fails verification. A workspace built the same as before is
-    /// left as it is.
-    fn rebuild_stale(&mut self) {
-        let served = Settings::get(self).served_root(self).clone();
-        let mut workspaces: Vec<(PathBuf, bool)> = Vec::new();
-        let known = PackageGraph::get(self)
-            .packages(self)
-            .iter()
-            .map(|p| (&p.workspace, !p.refused.is_empty()))
-            .chain(self.built.keys().map(|w| (w, false)));
-        for (w, refused) in known {
-            match workspaces.iter_mut().find(|(v, _)| v == w) {
-                Some((_, r)) => *r |= refused,
-                None => workspaces.push((w.clone(), refused)),
-            }
-        }
-        let mut taken: Vec<PathBuf> = Vec::new();
-        for (w, refused) in workspaces {
-            if taken.contains(&w) {
-                continue;
-            }
-            // Stamped before the build reads the files, so an edit made while it reads them
-            // differs from what is kept and builds the workspace again at the next check. A file
-            // the build finds for the first time has no such stamp, so it is not kept: the next
-            // check finds it and builds the workspace once more (#3433).
-            let before = self.stamps(&w);
-            let changed = self.built.get(&w).is_some_and(|was| *was != before);
-            if refused || changed {
-                let graph = PackageGraph::get(self).packages(self).clone();
-                let took = self.rebuild_workspace(&w, served.as_deref());
-                self.built.insert(w, before);
-                // A workspace taken in hands its watched files to the one that took it, so a
-                // manifest of it that is absent now is found again when it returns. Its package
-                // files not stamped yet go with no stamp, so the next check builds once more.
-                for (t, outer) in &took {
-                    let files: Vec<(PathBuf, Stamp)> = self
-                        .built
-                        .get(t)
-                        .cloned()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .chain(
-                            graph
-                                .iter()
-                                .filter(|p| p.workspace == *t)
-                                .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
-                                .map(|f| (f, None)),
-                        )
-                        .collect();
-                    let into = self.built.entry(outer.clone()).or_default();
-                    for (f, stamp) in files {
-                        if !into.iter().any(|(g, _)| *g == f) {
-                            into.push((f, stamp));
-                        }
-                    }
-                    into.sort_by(|a, b| a.0.cmp(&b.0));
-                }
-                taken.extend(took.into_iter().map(|(t, _)| t));
-            } else {
-                self.built.entry(w).or_insert(before);
-            }
-        }
-        for w in &taken {
-            self.built.remove(w);
-        }
-    }
-
-    /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
-    /// from its root, which brings its members and what its lock pins, and then from each package
-    /// known there that the root did not bring, so one the root no longer lists is found again as
-    /// nested where its directory still holds a `package.yag`, and from each watched directory
-    /// whose `package.yag` is back. A build that could find nothing new is skipped. Beneath a
-    /// served root, a refused package the builder no longer finds is kept with those of its
-    /// refusals the confined reader still makes: only a read the reader accepts ends a refusal
-    /// (R1414). A workspace inside a root the build found,
-    /// whose manifest has come back, is no longer a workspace of its own (#3433): it is taken in,
-    /// its packages are found again the same way, from the outer root, and the workspaces taken in
-    /// are returned, each with the workspace that took it.
-    fn rebuild_workspace(&mut self, top: &Path, served: Option<&Path>) -> Vec<(PathBuf, PathBuf)> {
-        let old = PackageGraph::get(self).packages(self).clone();
-        let (was, mut packages): (Vec<Package>, Vec<Package>) =
-            old.into_iter().partition(|p| p.workspace == top);
-        let mut now: Vec<Package> = Vec::new();
-        // Found here, but already in the graph for another workspace: kept only if that one is
-        // taken in, a pin the outer lock shares with it included.
-        let mut held: Vec<Package> = Vec::new();
-        let mut taken: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let mut queue: Vec<Package> = was.clone();
-        let mut next = 0;
-        // A package the workspace watches whose manifest has come back, such as one of a
-        // workspace taken in while the manifest was gone, is found again from its directory.
-        let watched: Vec<PathBuf> = self
-            .built
-            .get(top)
-            .into_iter()
-            .flatten()
-            .filter(|(f, _)| f.file_name().is_some_and(|n| n == "package.yag"))
-            .filter_map(|(f, _)| f.parent().map(Path::to_owned))
             .collect();
-        let mut next_watched = 0;
-        let mut found = graph::build(&top.join("package.yag"), served);
-        loop {
-            for p in found {
-                if now.iter().chain(&held).any(|q| q.root == p.root) {
-                    continue;
-                }
-                if packages.iter().any(|q| q.root == p.root) {
-                    held.push(p);
-                } else {
-                    now.push(p);
-                }
-            }
-            for outer in now.iter().filter(|p| p.role == Role::Root) {
-                for q in &packages {
-                    let w = &q.workspace;
-                    if w != &outer.workspace
-                        && w.starts_with(&outer.workspace)
-                        && !taken.iter().any(|(t, _)| t == w)
-                    {
-                        taken.push((w.clone(), outer.workspace.clone()));
-                        queue.extend(packages.iter().filter(|p| &p.workspace == w).cloned());
-                    }
-                }
-            }
-            let known = |d: &Path| now.iter().chain(&held).any(|p| p.root == d);
-            let from = match (next..queue.len()).find(|&i| {
-                queue[i].role != Role::Locked
-                    && !now.iter().any(|q| q.root == queue[i].root)
-                    && !found_already(top, &queue[i].root, known)
-            }) {
-                Some(i) => {
-                    next = i + 1;
-                    queue[i].root.clone()
-                }
-                None => {
-                    let Some(k) = (next_watched..watched.len())
-                        .find(|&k| !found_already(top, &watched[k], known))
-                    else {
-                        break;
-                    };
-                    next_watched = k + 1;
-                    watched[k].clone()
-                }
-            };
-            found = graph::build(&from.join("package.yag"), served);
+        if !refused && now.iter().all(|(f, s)| self.stamped.get(f) == Some(s)) {
+            return;
         }
-        let taken_in = |w: &Path| taken.iter().find(|(t, _)| t == w).map(|(_, o)| o.clone());
-        for p in held {
-            let joins = packages
-                .iter()
-                .any(|q| q.root == p.root && taken_in(&q.workspace).is_some());
-            if joins && !now.iter().any(|q| q.root == p.root) {
-                now.push(p);
-            }
+        self.rebuild(served.as_deref());
+        self.stamped = now.into_iter().collect();
+    }
+
+    /// Build the graph again from the paths the session was asked about, in the order first asked,
+    /// as a fresh session asked the same would build it: a workspace whose manifest is back takes
+    /// in the ones inside it, a member its root lists again joins it, and a package its lock no
+    /// longer pins leaves. A graph built the same as before is left as it is. Beneath a served
+    /// root, a refused package the build no longer finds is kept with those of its refusals the
+    /// confined reader still makes, as only a read the reader accepts ends a refusal (R1414); it
+    /// stays in its workspace, or goes to the one that has taken in that workspace's root.
+    fn rebuild(&mut self, served: Option<&Path>) {
+        let old = PackageGraph::get(self).packages(self).clone();
+        let mut packages: Vec<Package> = Vec::new();
+        let mut probed = HashSet::new();
+        for e in &self.entries {
+            replay(e, served, &mut packages, &mut probed);
         }
-        for p in &queue {
-            if p.refused.is_empty() || now.iter().any(|q| q.root == p.root) {
-                continue;
-            }
-            let still: Vec<_> = p
-                .refused
-                .iter()
-                .filter(|r| served.is_some_and(|s| still_refused(s, &r.file)))
-                .cloned()
-                .collect();
-            if !still.is_empty() {
-                now.push(Package {
+        let kept: Vec<Package> = old
+            .iter()
+            .filter(|p| !packages.iter().any(|q| q.root == p.root))
+            .filter_map(|p| {
+                let still: Vec<_> = p
+                    .refused
+                    .iter()
+                    .filter(|r| served.is_some_and(|s| still_refused(s, &r.file)))
+                    .cloned()
+                    .collect();
+                let workspace = packages
+                    .iter()
+                    .find(|q| q.root == p.workspace)
+                    .map_or_else(|| p.workspace.clone(), |q| q.workspace.clone());
+                (!still.is_empty()).then(|| Package {
                     refused: still,
-                    workspace: taken_in(&p.workspace).unwrap_or_else(|| p.workspace.clone()),
+                    workspace,
                     ..p.clone()
-                });
-            }
+                })
+            })
+            .collect();
+        packages.extend(kept);
+        self.probed = probed;
+        if packages == old {
+            return;
         }
-        if taken.is_empty() && now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
-            return taken;
-        }
-        packages.retain(|q| !taken.iter().any(|(t, _)| *t == q.workspace));
-        let fresh = package_modules(&now)
+        let fresh = package_modules(&packages)
             .into_iter()
             .filter(|f| !self.files.contains_key(f))
             .collect();
-        packages.extend(now);
         self.set_packages(packages, fresh);
-        taken
     }
 
     /// Set the graph to `packages` and read `fresh`, the modules it adds, so a sibling can be
@@ -589,19 +478,57 @@ impl Database {
     }
 }
 
-/// Whether a build from `root` would find no package that is not `known` already. Past what the
-/// build from `top` found, it adds only the packages of the directories from `root` up to `top`
-/// (the nested packages), so it is needed only while one of them that is not known may hold a
-/// `package.yag`. An entry there of any kind, a link or one that cannot be read included, counts
-/// as one, as the builder would find it. A root outside `top`, such as a member listed as
-/// `../dep`, is not below it, so a build from there is always needed.
-fn found_already(top: &Path, root: &Path, known: impl Fn(&Path) -> bool) -> bool {
-    root.starts_with(top)
-        && root.ancestors().take_while(|d| *d != top).all(|d| {
-            known(d)
-                || std::fs::symlink_metadata(d.join("package.yag"))
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-        })
+/// Add to `packages` what a fresh session asked about `path` adds: the packages around it, then
+/// those around each module of the packages that adds, each directory once.
+fn replay(
+    path: &Path,
+    served: Option<&Path>,
+    packages: &mut Vec<Package>,
+    probed: &mut HashSet<PathBuf>,
+) {
+    let dir = path.parent().unwrap_or(Path::new(""));
+    if !probed.insert(dir.to_owned()) || nothing_new(dir, served, packages) {
+        return;
+    }
+    let before = packages.len();
+    for p in graph::build(path, served) {
+        if !packages.iter().any(|q| q.root == p.root) {
+            packages.push(p);
+        }
+    }
+    for m in package_modules(&packages[before..]) {
+        replay(&m, served, packages, probed);
+    }
+}
+
+/// The directories at and above `dir` that the graph builder looks in, as it looks for the
+/// outermost `package.yag`, not leaving the served root.
+fn ancestors<'a>(dir: &'a Path, served: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
+    dir.ancestors()
+        .take_while(move |d| served.is_none_or(|root| d.starts_with(root)))
+}
+
+/// The `package.yag` and `yan.toml` the graph builder reads at and above `dir`.
+fn above(dir: &Path, served: Option<&Path>) -> Vec<PathBuf> {
+    ancestors(dir, served)
+        .flat_map(|d| [d.join("package.yag"), d.join("yan.toml")])
+        .collect()
+}
+
+/// Whether a build from `dir` would add nothing to `packages`. It adds the workspace of the
+/// outermost directory above `dir` that holds a `package.yag`, with that root's members and pins,
+/// and the packages of the directories between, so it adds nothing when no directory there holds
+/// one, or when that outermost one is known as a workspace root and each between is known. An
+/// entry there of any kind, a link or one that cannot be read included, counts as one.
+fn nothing_new(dir: &Path, served: Option<&Path>, packages: &[Package]) -> bool {
+    let holding: Vec<&Path> = ancestors(dir, served)
+        .filter(|d| std::fs::symlink_metadata(d.join("package.yag")).is_ok())
+        .collect();
+    let known = |d: &Path| packages.iter().find(|p| p.root == d);
+    holding.last().is_none_or(|top| {
+        known(top).is_some_and(|p| p.role == Role::Root && p.workspace == *top)
+            && holding.iter().all(|d| known(d).is_some())
+    })
 }
 
 /// Whether the confined reader beneath `served` still refuses `file`: a file that is gone, or that
@@ -1289,28 +1216,42 @@ mod tests {
     const SRC: &str =
         "def f(x: int) -> int:\n    return x + 1\n\n\ndef g() -> int:\n    return f(1)\n";
 
-    /// A package whose directories up to the workspace are all known, or hold no `package.yag`,
-    /// is not built from again; one with an unknown manifest, or a link, in between is.
+    /// A build adds nothing where no directory above holds a `package.yag`, or where the outermost
+    /// is known as a workspace root and each one between is known; an unknown manifest, or a
+    /// link, in between, or an outermost known only as a member, needs the build.
     #[cfg(unix)]
     #[test]
-    fn a_member_is_built_from_only_while_a_manifest_above_it_is_unknown() {
+    fn a_directory_is_built_from_only_while_a_manifest_above_it_is_unknown() {
         let temp = tempfile::tempdir().unwrap();
         let top = temp.path().join("w");
-        let member = top.join("a/m1");
+        let member = top.join("a/src");
         std::fs::create_dir_all(&member).unwrap();
-        let known = [top.join("a"), member.clone()];
-        let is_known = |d: &Path| known.iter().any(|k| k == d);
-        assert!(found_already(&top, &member, is_known));
-        assert!(found_already(&top, &top, |_| false));
-        let deep = top.join("a/x/m2");
-        std::fs::create_dir_all(&deep).unwrap();
-        let with_deep = |d: &Path| d == deep || is_known(d);
-        assert!(found_already(&top, &deep, with_deep));
-        std::fs::write(top.join("a/x/package.yag"), "").unwrap();
-        assert!(!found_already(&top, &deep, with_deep));
-        std::fs::remove_file(top.join("a/x/package.yag")).unwrap();
+        assert!(nothing_new(&member, Some(&top), &[]));
+        std::fs::write(top.join("package.yag"), "").unwrap();
+        std::fs::write(top.join("a/package.yag"), "").unwrap();
+        let package = |root: &Path, role| Package {
+            name: None,
+            role,
+            root: root.to_owned(),
+            workspace: top.clone(),
+            manifest: Default::default(),
+            foreign: Default::default(),
+            layout: Vec::new(),
+            modules: Vec::new(),
+            deps: Default::default(),
+            dev_deps: Default::default(),
+            tools: Default::default(),
+            sub_item_lint: false,
+            refused: Vec::new(),
+        };
+        let known = [package(&top, Role::Root), package(&top.join("a"), Role::Member)];
+        assert!(!nothing_new(&member, Some(&top), &known[..1]));
+        assert!(nothing_new(&member, Some(&top), &known));
+        let as_member = [package(&top, Role::Member), package(&top.join("a"), Role::Member)];
+        assert!(!nothing_new(&member, Some(&top), &as_member));
+        std::fs::create_dir_all(top.join("a/x/src")).unwrap();
         std::os::unix::fs::symlink(temp.path().join("gone"), top.join("a/x/package.yag")).unwrap();
-        assert!(!found_already(&top, &deep, with_deep));
+        assert!(!nothing_new(&top.join("a/x/src"), Some(&top), &known));
     }
 
     #[cfg(unix)]
