@@ -1,0 +1,27 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: a measure that is a scalar intrinsic's integer result is checked natively as in the interpreter: clearing the lowest set bit takes the count of ones of 7 from 3 to 2, 1 and 0 (RFC 0195 D1, #3519)
+-- stdout:
+-- 0
+
+module conf.fn_decreases_scalar_builtin
+
+fn g(let n: i64) -> i64
+    decreases count_ones_i64(let n)
+{
+    let done: bool = eq_i64(let n, let 0)
+    if done {
+        ret n
+    }
+    let k: i64 = sub_checked_i64(let n, let 1)
+    let m: i64 = and_i64(let n, let k)
+    let r: i64 = g(let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = g(let 7)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

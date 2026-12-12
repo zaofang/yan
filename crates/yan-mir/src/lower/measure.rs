@@ -12,20 +12,25 @@ type Measure = Vec<(Operand, Ty)>;
 #[derive(Clone)]
 pub(super) struct FnMeasure {
     params: Vec<(String, Option<y::Type>)>,
+    /// The names in scope on entry: a call evaluates the measure in its declaration's scope,
+    /// with only the parameters rebound, whatever the body has bound since.
+    names: HashMap<String, Var>,
     exprs: Vec<y::Expr>,
     entry: Measure,
     clause: i128,
 }
 
-/// The result type of a call's builtin, from its std declaration (`-> int`).
-fn declared_ret(path: &str) -> Option<Ty> {
+/// The result of a call's builtin, from its registry signature: a std declaration's
+/// `) -> int: ...` or a scalar op's `1 args -> i64`. `Some(None)` for a declared result that
+/// is not a scalar, `None` for a builtin the registry lacks.
+fn declared_ret(path: &str) -> Option<Option<Ty>> {
     let e = registry::entry(id(path)?);
-    let ret = e.sig.split_once(") -> ")?.1;
-    let ret = ret.split([':', ' ']).next()?;
-    match ret {
+    let (_, ret) = (e.sig.split_once(") -> ")).or_else(|| e.sig.split_once(" args -> "))?;
+    let ret = ret.split_once(':').map_or(ret, |(r, _)| r).trim();
+    Some(match ret {
         "int" => Some(I64),
         _ => scalar_ty(ret),
-    }
+    })
 }
 
 impl Fn<'_, '_> {
@@ -77,7 +82,10 @@ impl Fn<'_, '_> {
                             | ScalarOp::Ge,
                             _,
                         )) => Some(Ty::Bool),
-                        _ => declared_ret(&path),
+                        _ => match declared_ret(&path) {
+                            Some(None) => return Ok(None),
+                            ty => ty.flatten(),
+                        },
                     };
                     ty.map(Shape::Scalar)
                 }
@@ -235,6 +243,7 @@ impl Fn<'_, '_> {
             .collect();
         self.ensures.measure = Some(FnMeasure {
             params,
+            names: self.names.clone(),
             exprs: es.clone(),
             entry,
             clause,
@@ -293,18 +302,11 @@ impl Fn<'_, '_> {
             self.copy_to(&var.locals.clone(), v);
             args.push((p.clone(), var));
         }
-        let saved: Vec<_> = args
-            .into_iter()
-            .map(|(p, var)| (p.clone(), self.names.insert(p, var)))
-            .collect();
+        let caller = std::mem::replace(&mut self.names, m.names.clone());
+        self.names.extend(args);
         let fields = self.measure_fields(&m.exprs, m.clause);
         let now = self.eval_measure(&m.exprs);
-        for (p, old) in saved.into_iter().rev() {
-            match old {
-                Some(v) => self.names.insert(p, v),
-                None => self.names.remove(&p),
-            };
-        }
+        self.names = caller;
         if let Some(now) = now? {
             self.check_below(&now, &m.entry, fields);
         }

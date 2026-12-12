@@ -10,6 +10,11 @@ pub(super) struct FnMeasure {
     /// generic its name maps to, as both run one body.
     funcs: Vec<usize>,
     params: Vec<(Name, Option<Type>)>,
+    /// The registers and types in scope on entry: a call evaluates the measure in its
+    /// declaration's scope, with only the parameters rebound, whatever the body has bound
+    /// since.
+    regs: Map<Name, Reg>,
+    tys: Map<Name, Type>,
     exprs: Vec<Expr>,
     entry: Vec<Reg>,
     clause: u32,
@@ -88,6 +93,8 @@ impl FnC<'_, '_> {
         self.measure = Some(FnMeasure {
             funcs,
             params,
+            regs: self.regs.clone(),
+            tys: self.tys.clone(),
             exprs: es.clone(),
             entry,
             clause,
@@ -118,17 +125,13 @@ impl FnC<'_, '_> {
                 self.emit(Op::Move { dst, src });
                 args.push((p.clone(), dst));
             }
-            let saved: Vec<_> = (args.into_iter())
-                .map(|(p, dst)| (p.clone(), self.regs.insert(p, dst)))
-                .collect();
+            let regs = std::mem::replace(&mut self.regs, m.regs.clone());
+            let tys = std::mem::replace(&mut self.tys, m.tys.clone());
+            self.regs.extend(args);
             let k = self.measure_clause(ClauseKind::Decreases, m.clause, &m.exprs);
             let now = self.eval_measure(&m.exprs);
-            for (p, r) in saved.into_iter().rev() {
-                match r {
-                    Some(r) => self.regs.insert(p, r),
-                    None => self.regs.remove(&p),
-                };
-            }
+            self.regs = regs;
+            self.tys = tys;
             self.check_measure(k, now, m.entry.clone());
         }
         self.measure = Some(m);
