@@ -1583,6 +1583,15 @@ fn strict_keeps_e210_for_shared_types() {
 }
 
 #[test]
+fn a_keyword_empty_literal_takes_its_type_from_a_later_argument() {
+    let src = "def f[T](seed: T, xs: list[T]) -> int:\n    ex f(1, [2]) == 1\n    _ = seed\n    return len(xs)\n\n\
+def g[T](seed: T | None, d: dict[str, T]) -> int:\n    ex g(1, {}) == 0\n    _ = seed\n    return len(d)\n\n\
+def k() -> int:\n    return f(xs=[], seed=1) + g(d={}, seed=1)\n";
+    let (_, d) = lower(src);
+    assert!(d.iter().all(|d| d.code != "E241"), "{d:?}");
+}
+
+#[test]
 fn empty_literal_argument_takes_the_optional_parameter_type() {
     let src = "def n(xs: list[int] | None) -> int:\n    ex n([]) == 0\n    if xs is None:\n        return -1\n    return len(xs)\n\n\
 def m(d: dict[str, int] | None = None) -> int:\n    ex m({}) == 0\n    return 0\n\n\

@@ -318,8 +318,9 @@ impl Lower<'_, '_, '_> {
                 };
                 let mut atoms = Vec::new();
                 let mut tys = Vec::new();
-                for (x, w) in xs.iter().zip(wants) {
+                for (i, (x, w)) in xs.iter().zip(wants).enumerate() {
                     let (a, t) = self.atom(x, w.as_ref())?;
+                    let a = self.read_before(a, &t, &xs[i + 1..], x.span);
                     self.moved_into(&a, &t, x.span);
                     atoms.push(a);
                     tys.push(t);
@@ -335,8 +336,9 @@ impl Lower<'_, '_, '_> {
                     _ => None,
                 };
                 let mut atoms = Vec::new();
-                for x in xs {
+                for (i, x) in xs.iter().enumerate() {
                     let (a, t) = self.atom(x, et.as_ref())?;
+                    let a = self.read_before(a, &t, &xs[i + 1..], x.span);
                     match &et {
                         Some(w) => self.expect(&t, w, x.span),
                         None => et = Some(t.clone()),
@@ -381,8 +383,9 @@ impl Lower<'_, '_, '_> {
                     _ => None,
                 };
                 let mut atoms = Vec::new();
-                for x in xs {
+                for (i, x) in xs.iter().enumerate() {
                     let (a, t) = self.atom(x, et.as_ref())?;
+                    let a = self.read_before(a, &t, &xs[i + 1..], x.span);
                     match &et {
                         Some(w) => self.expect(&t, w, x.span),
                         None => et = Some(t.clone()),
@@ -424,13 +427,17 @@ impl Lower<'_, '_, '_> {
                     _ => (None, None),
                 };
                 let mut atoms = Vec::new();
-                for (k, v) in kvs {
+                for (i, (k, v)) in kvs.iter().enumerate() {
+                    let rest = kvs[i + 1..].iter().flat_map(|(k, v)| [k, v]);
                     let (ka, t) = self.atom(k, kt.as_ref())?;
+                    let ka =
+                        self.read_before(ka, &t, std::iter::once(v).chain(rest.clone()), k.span);
                     match &kt {
                         Some(w) => self.expect(&t, w, k.span),
                         None => kt = Some(t),
                     }
                     let (va, t) = self.atom(v, vt.as_ref())?;
+                    let va = self.read_before(va, &t, rest, v.span);
                     match &vt {
                         Some(w) => self.expect(&t, w, v.span),
                         None => vt = Some(t),
