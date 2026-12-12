@@ -6,11 +6,16 @@
 
 module conf.fn_decreases_comptime_generic_head
 
-fn f[T: Type](comptime let g: Fn(let T) -> T, let n: T) -> T
+fn f[T: Type](comptime let g: Fn(let T) -> T, let n: T, let k: i64) -> T
     decreases g(let n)
 {
+    let done: bool = ge_i64(let k, let 1)
+    if done {
+        ret n
+    }
     let m: T = g(let n)
-    let r: T = f[T](let g, let m)
+    let j: i64 = add_checked_i64(let k, let 1)
+    let r: T = f[T](let g, let m, let j)
     ret r
 }
 
@@ -18,6 +23,6 @@ fn main() -> Unit {
     let h: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
         ret v
     }
-    let x: i64 = f[i64](let h, let 0)
+    let x: i64 = f[i64](let h, let 0, let 0)
     ret ()
 }
