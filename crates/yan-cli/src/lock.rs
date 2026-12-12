@@ -564,9 +564,6 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
     )
 }
 
-/// Resolve every requirement of the package at `root` and of its members: against the members
-/// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
-/// R895). A namespace with no mapping is E021.
 /// The manifests of the root's `members`, each with its directory, once per directory as the
 /// compiler's graph holds them; a missing one is E018.
 pub(crate) fn workspace_members(
@@ -577,7 +574,7 @@ pub(crate) fn workspace_members(
     for dir in &top.members {
         if !dirs
             .iter()
-            .any(|d| yan_db::same_dir(&root.join(d), &root.join(dir)))
+            .any(|d| crate::graph::same_member(&root.join(d), &root.join(dir)))
         {
             dirs.push(dir);
         }
@@ -604,6 +601,9 @@ pub(crate) fn members_providing<'a>(
     })
 }
 
+/// Resolve every requirement of the package at `root` and of its members: against the members
+/// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
+/// R895). A namespace with no mapping is E021.
 fn resolve(
     root: &Path,
     top: &yan_elab::Manifest,

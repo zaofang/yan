@@ -274,6 +274,15 @@ fn add_locked(out: &mut Vec<Package>, top: &Path, served: Option<&Path>) {
     out[0].refused.extend(refused);
 }
 
+/// Whether two member directories are one: the same directory on disk (`a`, `./a`, `a/../a`),
+/// or, where either is missing, the same spelling.
+pub(crate) fn same_member(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => yan_db::same_dir(a, b),
+    }
+}
+
 /// The root of the workspace at `top`, its members and what its lock pins: the graph a locked build
 /// checks (RFC 0079 D3), without the nested packages that only a module's position adds.
 pub(crate) fn packages(top: &Path) -> Vec<Package> {
@@ -285,7 +294,7 @@ pub(crate) fn packages(top: &Path) -> Vec<Package> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     for m in &root.manifest.members {
         let dir = top.join(m);
-        if dirs.iter().any(|d| yan_db::same_dir(d, &dir)) {
+        if dirs.iter().any(|d| same_member(d, &dir)) {
             continue;
         }
         dirs.push(dir.clone());
@@ -755,12 +764,12 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(e335, [root.join("a/package.yag")]);
     }
 
-    /// A member listed twice, under two spellings, is one member of the workspace.
+    /// A member listed under several spellings of one directory is one member of the workspace.
     #[test]
-    fn a_member_listed_twice_is_one_package() {
+    fn a_member_listed_under_several_spellings_is_one_package() {
         let d = tmp("twice");
         std::fs::create_dir_all(d.join("a")).unwrap();
-        let members = ", members=[\"a\", \"./a\"]";
+        let members = ", members=[\"a\", \"./a\", \"a/../a\"]";
         std::fs::write(d.join("package.yag"), manifest("@t/root", members)).unwrap();
         std::fs::write(d.join("a/package.yag"), manifest("@t/a", "")).unwrap();
         let names: Vec<_> = packages(&d).into_iter().map(|p| p.name).collect();
