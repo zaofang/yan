@@ -122,15 +122,17 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
     let Some(root) = package(top.to_owned(), top, Role::Root, served) else {
         return Vec::new();
     };
-    let members: Vec<PathBuf> = root
-        .manifest
-        .members
-        .iter()
-        .map(|m| match served {
+    let mut members: Vec<PathBuf> = Vec::new();
+    for m in &root.manifest.members {
+        let m = match served {
             Some(_) => lexical(&top.join(m)),
             None => top.join(m),
-        })
-        .collect();
+        };
+        // One directory listed under several spellings (`a`, `a/../a`) is one member.
+        if !members.iter().any(|d| same_member(d, &m)) {
+            members.push(m);
+        }
+    }
     let mut out = vec![root];
     let nested = dir
         .ancestors()
@@ -774,6 +776,9 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         std::fs::write(d.join("a/package.yag"), manifest("@t/a", "")).unwrap();
         let names: Vec<_> = packages(&d).into_iter().map(|p| p.name).collect();
         assert_eq!(names, [Some("@t/root".into()), Some("@t/a".into())]);
+        // The compiler's graph around a file, which `yan check` reads, holds it once too.
+        let around: Vec<_> = around_dir(&d).into_iter().map(|p| p.name).collect();
+        assert_eq!(around, names);
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -102,9 +102,18 @@ pub fn check(
             ))
         })
         .collect();
+    // A requirement on the root's own identity binds to the root, which the lock does not list.
+    let own = manifest_at(root).and_then(|m| Some((m.name?, m.version?)));
+    let binds_root = |r: &str, id: &Key| {
+        own.as_ref().is_some_and(|(n, v)| {
+            identity(n, v) == *id
+                && r.split_once(' ')
+                    .is_some_and(|(_, want)| local_satisfies(v, want.trim()))
+        })
+    };
     for r in requirements {
         match requirement(r) {
-            Some(id) if pinned.contains(&id) => {}
+            Some(id) if pinned.contains(&id) || binds_root(r, &id) => {}
             _ => {
                 return Err(fail(
                     "E020",
@@ -653,6 +662,65 @@ pub(crate) fn members_providing<'a>(
     })
 }
 
+/// Whether requirement `r` binds inside the workspace, to the root or to a member with its
+/// identity, which must meet it (E021.member_below). A member is recorded in `out` once; the
+/// root is not listed. Otherwise it goes to a registry.
+fn bind_local(
+    top: &yan_elab::Manifest,
+    members: &[(String, yan_elab::Manifest)],
+    r: &str,
+    out: &mut Vec<Locked>,
+) -> Result<bool, Box<Diagnostic>> {
+    let Some((name, version)) = r.split_once(' ') else {
+        return Err(fail(
+            "E018",
+            yan_diag::message("E018.requirement", &[("requirement", r)]),
+        ));
+    };
+    let key = identity(name, version.trim());
+    let root = top
+        .name
+        .as_deref()
+        .zip(top.version.as_deref())
+        .filter(|&(n, v)| identity(n, v) == key);
+    let (dir, n, v) = match root {
+        Some((n, v)) => (None, n, v),
+        None => match members_providing(members, &key).next() {
+            Some((dir, n, v)) => (Some(dir), n, v),
+            None => return Ok(false),
+        },
+    };
+    if !local_satisfies(v, version.trim()) {
+        return Err(fail(
+            "E021",
+            yan_diag::message(
+                "E021.member_below",
+                &[("name", n), ("version", v), ("requirement", r)],
+            ),
+        ));
+    }
+    if let Some(dir) = dir
+        && !out.iter().any(|l| l.key == key)
+    {
+        out.push(Locked {
+            name: n.to_owned(),
+            version: v.to_owned(),
+            source: dir.clone(),
+            key,
+            digest: None,
+            capability_digest: None,
+            ffi: Vec::new(),
+            libs: Vec::new(),
+            publisher: None,
+            approvals: Vec::new(),
+            rebuilds: Vec::new(),
+            path: None,
+            kinds: Vec::new(),
+        });
+    }
+    Ok(true)
+}
+
 /// Resolve every requirement of the package at `root` and of its members: against the members
 /// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
 /// R895). A namespace with no mapping is E021.
@@ -684,63 +752,8 @@ fn resolve(
     let mut out: Vec<Locked> = Vec::new();
     let mut mins: BTreeMap<Key, Min> = BTreeMap::new();
     for (requirer, r) in wanted {
-        let Some((name, version)) = r.split_once(' ') else {
-            return Err(fail(
-                "E018",
-                yan_diag::message("E018.requirement", &[("requirement", r)]),
-            ));
-        };
-        let key = identity(name, version.trim());
-        // A member's requirement on the root resolves to the root, which the lock does not list.
-        let root_version = top
-            .name
-            .as_deref()
-            .zip(top.version.as_deref())
-            .filter(|&(n, v)| identity(n, v) == key);
-        if let Some((n, v)) = root_version {
-            if !local_satisfies(v, version.trim()) {
-                return Err(fail(
-                    "E021",
-                    yan_diag::message(
-                        "E021.member_below",
-                        &[("name", n), ("version", v), ("requirement", r)],
-                    ),
-                ));
-            }
-            continue;
-        }
-        let found = members_providing(&members, &key)
-            .next()
-            .map(|(dir, n, v)| (dir, n.to_owned(), v.to_owned()));
-        let Some((dir, n, v)) = found else {
+        if !bind_local(top, &members, r, &mut out)? {
             raise(&mut mins, requirer, r)?;
-            continue;
-        };
-        if !local_satisfies(&v, version.trim()) {
-            return Err(fail(
-                "E021",
-                yan_diag::message(
-                    "E021.member_below",
-                    &[("name", &n), ("version", &v), ("requirement", r)],
-                ),
-            ));
-        }
-        if !out.iter().any(|l| l.key == key) {
-            out.push(Locked {
-                name: n,
-                version: v,
-                source: dir.clone(),
-                key,
-                digest: None,
-                capability_digest: None,
-                ffi: Vec::new(),
-                libs: Vec::new(),
-                publisher: None,
-                approvals: Vec::new(),
-                rebuilds: Vec::new(),
-                path: None,
-                kinds: Vec::new(),
-            });
         }
     }
     // Minimums are rebuilt each round from the roots and the requirements of the versions
@@ -752,8 +765,11 @@ fn resolve(
         let mut mins = roots.clone();
         for (key, (_, info)) in &chosen {
             let who = format!("{} {}", key.0, info.version);
+            // A registry version's requirement on a local identity binds to it too (R894).
             for req in &info.requirements {
-                raise(&mut mins, &who, req)?;
+                if !bind_local(top, &members, req, &mut out)? {
+                    raise(&mut mins, &who, req)?;
+                }
             }
         }
         let mut next: BTreeMap<Key, (String, Info)> = BTreeMap::new();
@@ -1651,6 +1667,54 @@ mod tests {
         );
     }
 
+    /// A registry version's requirement on a member's identity binds to the member, so the
+    /// workspace holds one package of that identity (R894, R1451); a member below it is E021.
+    #[test]
+    fn a_transitive_requirement_on_a_member_resolves_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        std::fs::create_dir_all(p.join(".yan")).unwrap();
+        std::fs::write(
+            p.join(".yan/config.yag"),
+            "config: Config = Config(registries={\"@r\": \"index\"})\n",
+        )
+        .unwrap();
+        let v = p.join("index/@r/dep/@v");
+        std::fs::create_dir_all(&v).unwrap();
+        std::fs::write(v.join("list"), "1.0.0\n").unwrap();
+        std::fs::write(
+            v.join("1.0.0.info"),
+            r#"{"digest":"","publisher":"p","time":"2020-01-01T00:00:00Z","requirements":["@t/util 1.0.0"]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(p.join("util")).unwrap();
+        let util = |v: &str| {
+            let m = format!("package: Package = Package(name=\"@t/util\", version=\"{v}\")\n");
+            std::fs::write(p.join("util/package.yag"), m).unwrap();
+        };
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            members: vec!["util".into()],
+            requirements: vec!["@r/dep 1.0.0".into()],
+            ..Default::default()
+        };
+        let registries = Registries::load(p).unwrap();
+        util("1.2.0");
+        let mut locked: Vec<_> = resolve(p, &top, &registries, &[])
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.name, l.version, l.source))
+            .collect();
+        locked.sort();
+        assert_eq!(locked.len(), 2, "{locked:?}");
+        assert_eq!(locked[0].0, "@r/dep");
+        assert_eq!(locked[1], ("@t/util".into(), "1.2.0".into(), "util".into()));
+        util("1.0.0-rc.1");
+        let e = resolve(p, &top, &registries, &[]).err().map(|d| d.code);
+        assert_eq!(e.as_deref(), Some("E021"));
+    }
+
     /// Two local packages of one identity are E345 before any requirement resolves.
     #[test]
     fn local_duplicates_are_e345_before_resolution() {
@@ -1839,6 +1903,23 @@ mod tests {
         assert_eq!(run(None, &["@a/b 1.4"], true).as_deref(), Some("E020"));
         assert_eq!(run(None, &["@a/b 1.4"], false), None);
         assert_eq!(run(None, &[], true), None);
+    }
+
+    /// A requirement the root's own identity meets needs no record (`yan lock` writes none).
+    #[test]
+    fn locked_accepts_a_requirement_the_root_meets() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        std::fs::write(
+            p.join("package.yag"),
+            "package: Package = Package(name=\"@t/app\", version=\"1.2.0\")\n",
+        )
+        .unwrap();
+        std::fs::write(p.join("yan.lock"), "format = 1\n").unwrap();
+        let code = |r: &str| check(p, &[r.to_owned()], true, true).err().map(|d| d.code);
+        assert_eq!(code("@t/app 1.0.0"), None);
+        assert_eq!(code("@t/app 1.4.0").as_deref(), Some("E020"));
+        assert_eq!(code("@t/other 1.0.0").as_deref(), Some("E020"));
     }
 
     #[test]
