@@ -282,18 +282,6 @@ impl<'m> Fn<'_, 'm> {
         self.check_fields(ok, "contract", fields);
     }
 
-    /// Whether `c` may call an impl's method chosen by its receiver's type: no function of the
-    /// module answers to its path, and some impl has a method its path may dispatch to.
-    fn dispatches(&self, c: &y::Call) -> bool {
-        let mono = self.mono.borrow();
-        let Some(m) = mono.traits.dispatched(&c.path) else {
-            return false;
-        };
-        let suffix = yan_core::trait_call::method_suffix(mono.traits.qualifier(&c.path), m);
-        !mono.by_name.contains_key(&super::key(&c.path, &c.targs))
-            && mono.by_name.keys().any(|k| k.ends_with(&suffix))
-    }
-
     /// Evaluate the function's `decreases` on entry, after its other clauses, and check each
     /// component is at least 0. Number the loops of `body` after it, in source order.
     pub(super) fn fn_measure(
@@ -315,60 +303,12 @@ impl<'m> Fn<'_, 'm> {
         };
         let clause = self.next_clause();
         let fields = self.measure_fields(es, clause);
-        // Monomorphization drops a `comptime` parameter of an instance and binds its value with a
-        // `let` in the body, where a recursive call's measure, taken from another instance's
-        // arguments, cannot see it (#3607). In an instance, a name the measure reads that is not
-        // a parameter and that the body binds is such a value, or a constant the body shadows.
-        let (inst, params) = {
-            let mono = self.mono.borrow();
-            match mono.todo.get(self.me) {
-                Some(Todo::Def(d)) => {
-                    let f = mono.defs[*d];
-                    let plain = mono.by_name.get(&super::key(&f.path, &[])) == Some(d);
-                    (mono.sources[*d].is_some() && !plain, measure_params(f))
-                }
-                _ => (false, Vec::new()),
-            }
-        };
-        let bound = |e: &y::Expr| {
-            // A call's head is a name too: a `comptime` function value is bound in the body.
-            let head = match e {
-                y::Expr::Call(c) if c.path.len() == 1 => Some(c.path[0].clone()),
-                _ => None,
-            };
-            inst && free_names(e).iter().chain(head.iter()).any(|n| {
-                !params.iter().any(|(p, _)| p == n)
-                    && body.stmts.iter().any(|s| {
-                        matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == n)
-                    })
-            })
-        };
         // A non-integer component leaves the whole measure unchecked (D3), whatever else it
-        // reads. Only a name, or a call that may dispatch to an impl on its receiver's type,
-        // takes its type from the scope here, which cannot classify such a value.
-        let scoped: Vec<bool> = es
-            .iter()
-            .map(|e| {
-                bound(e)
-                    && match e {
-                        y::Expr::Atom(_) => true,
-                        y::Expr::Call(c) => {
-                            self.dispatches(c)
-                                || bound(&y::Expr::Call(y::Call {
-                                    args: Vec::new(),
-                                    ..c.clone()
-                                }))
-                        }
-                    }
-            })
-            .collect();
-        for (e, scoped) in es.iter().zip(scoped) {
-            if !scoped && matches!(self.measure_shape(e), Ok(None)) {
+        // reads.
+        for e in es {
+            if matches!(self.measure_shape(e), Ok(None)) {
                 return Ok(());
             }
-        }
-        if es.iter().any(bound) {
-            return unsupported("a `decreases` measure over a `comptime` parameter");
         }
         let Some(entry) = self.eval_measure(es)? else {
             return Ok(());

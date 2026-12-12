@@ -88,29 +88,7 @@ impl FnC<'_, '_> {
         };
         let clause = self.clause;
         self.clause += 1;
-        // Specialization binds a `comptime` parameter's value, or function value, by a `let`
-        // at the top of an instance's body, which has not run when the measure is taken.
         let ps = params(f);
-        let bound = |n: &Name| {
-            !ps.iter().any(|(p, _)| p == n)
-                && f.body.as_ref().is_some_and(|b| {
-                    b.stmts.iter().any(
-                        |s| matches!(&s.kind, StmtKind::Let { pat: Pat::Bind(b), .. } if b == n),
-                    )
-                })
-        };
-        if self.code.declaring_item != self.code.name
-            && es.iter().any(|e| {
-                let head = match e {
-                    Expr::Call(c) if c.path.len() == 1 => Some(c.path[0].clone()),
-                    _ => None,
-                };
-                free_vars(e).iter().chain(head.iter()).any(bound)
-            })
-        {
-            self.unsupported("a `decreases` measure over a `comptime` parameter in an instance");
-            return;
-        }
         let k = self.measure_clause(ClauseKind::Decreases, clause, es);
         let entry = self.eval_measure(es);
         self.check_measure(k, entry.clone(), Vec::new());
@@ -157,8 +135,14 @@ impl FnC<'_, '_> {
                 self.emit(Op::Move { dst, src });
                 args.push((p.clone(), dst));
             }
+            // A trait method in the measure dispatches on the callee's parameter types.
             let regs = std::mem::replace(&mut self.regs, m.regs.clone());
             let tys = std::mem::replace(&mut self.tys, m.tys.clone());
+            self.tys.extend(
+                params
+                    .iter()
+                    .filter_map(|(p, ty)| ty.clone().map(|t| (p.clone(), t))),
+            );
             self.regs.extend(args);
             let k = self.measure_clause(ClauseKind::Decreases, m.clause, exprs);
             let now = self.eval_measure(exprs);

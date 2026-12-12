@@ -1,6 +1,6 @@
 -- spec: 8.5
 -- rows: R1458
--- note: the measure true, k has a non-integer component, so it is unchecked whatever k is, also natively where a measure over a comptime parameter is otherwise refused (RFC 0195 D3, #3519, #3607)
+-- note: the measure true, k has a non-integer component, so it is unchecked whatever k is (RFC 0195 D3, #3519)
 -- stdout:
 -- exit: 0
 

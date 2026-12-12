@@ -141,7 +141,7 @@ fn mono_with_budget(
                     it.span,
                     &mut names,
                     ctors.units(),
-                );
+                )?;
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
             }
@@ -221,6 +221,8 @@ fn comptime_params(f: &FnDef) -> Vec<usize> {
 
 /// Drops the `comptime` value parameters of an instance and binds each to its argument at the
 /// top of the body; the instance is then keyed by the value, so the binding is a constant.
+/// A contract is taken in the parameters' scope, before the body binds anything, so the
+/// value replaces the parameter there.
 fn bind_comptime_values(
     def: &mut FnDef,
     values: &[TArg],
@@ -228,8 +230,10 @@ fn bind_comptime_values(
     span: Span,
     names: &mut Names,
     units: &HashSet<Name>,
-) {
+) -> Result<(), Error> {
     let mut binds = Vec::new();
+    let mut lits = HashMap::new();
+    let mut fns = HashSet::new();
     let mut vals = values.iter();
     let mut specs = specs.into_iter();
     let mut cap_params = Vec::new();
@@ -260,8 +264,10 @@ fn bind_comptime_values(
                     ty: t.clone(),
                 }));
                 binds.push(closure_bind(&spec, span));
+                fns.insert(name.clone());
                 return false;
             }
+            lits.insert(name.clone(), n.clone());
             binds.push(Stmt {
                 kind: StmtKind::Let {
                     mutable: false,
@@ -281,6 +287,54 @@ fn bind_comptime_values(
     if let Some(b) = &mut def.body {
         b.stmts.splice(0..0, binds);
     }
+    for e in contract_exprs(&mut def.contracts) {
+        if let Expr::Call(c) = e
+            && let [head] = c.path.as_slice()
+            && fns.contains(head)
+        {
+            return Err(Error::Unsupported(format!(
+                "a contract of `{}` that calls its `comptime` function parameter `{head}`",
+                def.path.join(".")
+            )));
+        }
+        let atoms: Vec<&mut Atom> = match e {
+            Expr::Atom(a) => vec![a],
+            Expr::Call(c) => c
+                .args
+                .iter_mut()
+                .filter_map(|a| match a {
+                    Arg::Value(_, a, _) => Some(a),
+                    Arg::Cap(..) => None,
+                })
+                .collect(),
+        };
+        for a in atoms {
+            if let Atom::Name(n, s) = a {
+                if fns.contains(n) {
+                    return Err(Error::Unsupported(format!(
+                        "a contract of `{}` over its `comptime` function parameter `{n}`",
+                        def.path.join(".")
+                    )));
+                }
+                if let Some(v) = lits.get(n) {
+                    *a = Atom::Lit(Literal::Int(v.clone()), *s);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The expressions a contract evaluates in the parameters' scope; an `example` stands alone.
+fn contract_exprs(cs: &mut [Contract]) -> impl Iterator<Item = &mut Expr> {
+    cs.iter_mut().flat_map(|k| -> Vec<&mut Expr> {
+        match k {
+            Contract::Requires(e) | Contract::Ensures(e) => vec![e],
+            Contract::Decreases(es) => es.iter_mut().collect(),
+            Contract::Cost { steps, alloc } => steps.iter_mut().chain(alloc.iter_mut()).collect(),
+            Contract::Example(..) => Vec::new(),
+        }
+    })
 }
 
 fn closure_bind(spec: &Spec, span: Span) -> Stmt {
@@ -972,6 +1026,32 @@ fn main() -> i64 {
         );
         assert!(text.contains("let k: i64 = 3"), "{text}");
         assert!(text.contains("scale[3](let 2)"), "{text}");
+    }
+
+    #[test]
+    fn a_comptime_value_replaces_its_parameter_in_the_contracts() {
+        let src = "module t\n\
+            fn f(comptime let k: i64, let n: i64) -> i64\n requires ge_i64(let k, let 0)\n\
+             decreases sub_checked_i64(let k, let n), k\n{\n ret n\n}\n\
+            fn main() -> Unit {\n let a: i64 = f(let 5, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(text.contains("requires ge_i64(let 5, let 0)"), "{text}");
+        assert!(
+            text.contains("decreases sub_checked_i64(let 5, let n), 5"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_contract_calling_a_comptime_function_is_unsupported() {
+        let src = "module t\n\
+            fn apply(comptime let f: Fn(let i64) -> i64, let x: i64) -> i64\n\
+             decreases f(let x)\n{\n ret x\n}\n\
+            fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
+             let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
+        assert!(
+            matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
+        );
     }
 
     #[test]

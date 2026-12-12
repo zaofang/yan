@@ -1,7 +1,8 @@
 //! Optimized Yan Core (`yan run --opt`) checks a function's `decreases` across the instances
 //! monomorphization makes (RFC 0195 D1, R1456): a call to another instance of the same function
-//! is checked against that instance's own measure, and a measure over a `comptime` parameter,
-//! which specialization binds in the body, is refused rather than skipped (#3607).
+//! is checked against that instance's own measure, in the instance's own types, and a measure
+//! over a `comptime` value is checked with the value in place. A contract that calls a
+//! `comptime` function parameter, which specialization binds in the body, is refused (#3607).
 
 mod common;
 
@@ -86,16 +87,31 @@ fn a_call_to_another_instance_is_checked_against_its_own_measure() {
 }
 
 #[test]
-fn a_measure_over_a_comptime_parameter_is_refused() {
-    for name in [
-        "fn_decreases_comptime_param.yir",
-        "fn_decreases_comptime_fn_head.yir",
+fn instance_measures_take_their_own_types_and_values() {
+    for (name, stdout) in [
+        ("fn_decreases_instance_dispatch.yir", "ok\n"),
+        ("fn_decreases_generic_const_shadow.yir", "ok\n"),
+        ("fn_decreases_comptime_mixed_bool.yir", "3\n"),
+        ("fn_decreases_comptime_bool_call.yir", "3\n"),
     ] {
         let out = run_opt(&case(name));
-        assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
-        assert!(
-            String::from_utf8_lossy(&out.stderr).contains("`decreases` measure over a `comptime`"),
-            "{name}: {out:?}"
-        );
+        assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), stdout, "{name}");
     }
+    let out = run_opt(&case("fn_decreases_comptime_param.yir"));
+    assert_eq!(out.status.code(), Some(101), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).starts_with("panic(contract)"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_contract_calling_a_comptime_function_is_refused() {
+    let out = run_opt(&case("fn_decreases_comptime_fn_head.yir"));
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("calls its `comptime` function parameter"),
+        "{out:?}"
+    );
 }

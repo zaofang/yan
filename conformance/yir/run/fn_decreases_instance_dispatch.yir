@@ -1,0 +1,44 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the measure Sz.sz(x) dispatches on the type of the callee's parameter: g[B] measures B.sz = 5 on entry and its call g[A](a) measures A.sz = 1, which is smaller, so the run ends normally (RFC 0195 D1, #3519)
+-- stdout:
+-- ok
+
+module conf.fn_decreases_instance_dispatch
+
+trait Sz {
+    fn sz(let self: Self) -> i64
+}
+
+record A { v: i64 }
+record B { v: i64 }
+
+impl Sz for A {
+    fn sz(let self: A) -> i64 {
+        ret 1
+    }
+}
+
+impl Sz for B {
+    fn sz(let self: B) -> i64 {
+        ret 5
+    }
+}
+
+fn g[T: Type is Sz](let x: T, let stop: bool) -> Unit
+    decreases Sz.sz(let x)
+{
+    if stop {
+        ret ()
+    }
+    let a2: A = A { v: 0 }
+    g[A](let a2, let true)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let b0: B = B { v: 0 }
+    g[B](let b0, let false)
+    std.io.print(cap io, let "ok")
+    ret ()
+}

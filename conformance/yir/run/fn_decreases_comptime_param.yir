@@ -1,6 +1,6 @@
 -- spec: 8.5
 -- rows: R1456
--- note: k - n is 4 on entry and 5 at the call f(5, 0), which is not smaller, so the call panics with kind contract (RFC 0195 D1, #3519); native code refuses a measure over a comptime parameter (#3607)
+-- note: k - n is 4 on entry and 5 at the call f(5, 0), which is not smaller, so the call panics with kind contract (RFC 0195 D1, #3519); specialization puts the value 5 in the instance's measure, so optimized and native code check it too
 -- stdout:
 -- exit: 101
 

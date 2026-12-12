@@ -1,6 +1,6 @@
 -- spec: 8.5
 -- rows: R1458
--- note: a measure that is a builtin's bool result over a comptime parameter is not an integer, so it is unchecked, also natively where a measure that needs the parameter's value is refused (RFC 0195 D3, #3519, #3607)
+-- note: a measure that is a builtin's bool result over a comptime parameter is not an integer, so it is unchecked (RFC 0195 D3, #3519)
 -- stdout:
 -- 3
 

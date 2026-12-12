@@ -1,6 +1,6 @@
 -- spec: 8.5
 -- rows: R1456
--- note: the measure calls the comptime parameter is_power_of_two_i64, a function value that shadows the builtin of that name and returns an integer, so it is checked: 0 on entry and 1 at the call f(g, 1), which is not smaller, so the call panics with kind contract; native code refuses a measure over a comptime parameter (RFC 0195 D1, #3519, #3607)
+-- note: the measure calls the comptime parameter is_power_of_two_i64, a function value that shadows the builtin of that name and returns an integer, so it is checked: 0 on entry and 1 at the call f(g, 1), which is not smaller, so the call panics with kind contract; optimized and native code refuse a contract that calls a comptime function parameter (RFC 0195 D1, #3519, #3607)
 -- stdout:
 -- exit: 101
 
