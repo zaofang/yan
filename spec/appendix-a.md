@@ -770,6 +770,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1446 | the reference loop's phase 2 may add `var` to a parameter of a frozen def line and change nothing else on it; the body prompt says so (RFC 0183 D1, D2; #3203) | 21.1 |
 | R1447 | while the module has errors, a W806 on an `if` branch that the example rerun could not judge is not reported; a confirmed one and the lookup rule (R1096) are reported as before; once the module compiles the rerun decides (RFC 0184 D1, #3204) | 21.1 |
 | R1448 | an `&` argument's place has exactly its parameter's type, a type parameter standing for what the argument binds it to; a narrower place lent to a wider `var` parameter is E201; `&x` of a name narrowed from an optional lends the optional when the parameter takes it, and the narrowing ends at the call (RFC 0191 D3; #3374, #3330, #3348) | 4.1 |
+| R1451 | a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280) | 19.1, 25 |
 
 <!-- /rows -->
 

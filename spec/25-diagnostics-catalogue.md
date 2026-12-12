@@ -182,6 +182,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E342 | a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220) *new* | 10.1 |
 | E343 | a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245) *new* | 10.2 |
 | E344 | a top-level `let` holds a value with interior mutability, or a top-level `Lazy` of a type that is not `Sync` (RFC 0139 D1, D2, R1323, R1324) *new* | 6.3 |
+| E345 | two packages of one workspace share a name and compatibility major, such as two members, or a member and a package `yan.lock` pins (RFC 0176 D1, R1451) *new* | 19.1 |
 | E339 | a stage-0 run inside the expansion of a derive calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198) *new* | 10.4 |
 | E340 | the sequence of a `#for` that does not reflect on its target reads a run-time value or has no `IntoIter` (RFC 0117 D3, R1208) *new* | 10.4 |
 | E341 | `break` or `continue` in a `#for` body that is not reached under `#if` alone (RFC 0117 D4, R1209) *new* | 10.4 |

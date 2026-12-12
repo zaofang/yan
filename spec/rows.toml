@@ -3817,3 +3817,8 @@ sections = "21.1"
 rows = "R1448"
 topic = "an `&` argument's place has exactly its parameter's type, a type parameter standing for what the argument binds it to; a narrower place lent to a wider `var` parameter is E201; `&x` of a name narrowed from an optional lends the optional when the parameter takes it, and the narrowing ends at the call (RFC 0191 D3; #3374, #3330, #3348)"
 sections = "4.1"
+
+[[entry]]
+rows = "R1451"
+topic = "a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280)"
+sections = "19.1, 25"

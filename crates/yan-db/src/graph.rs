@@ -121,34 +121,87 @@ pub fn consented(packages: &[Package], pkg: &Package) -> bool {
         .is_none_or(|root| root.manifest.allow_ffi.contains(name))
 }
 
+/// The packages of the workspace at `ws`, one per source root: the graph its requirements resolve
+/// in. A requirement never resolves into another workspace the database also holds.
+pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
+    let mut out: Vec<&Package> = Vec::new();
+    for p in packages.iter().filter(|p| same_dir(&p.workspace, ws)) {
+        if !out.iter().any(|q| same_dir(&q.root, &p.root)) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Whether two spellings name one directory: the driver may give `.` for a root another path
+/// spells as empty.
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let parts = |p| Path::components(p).filter(|c| *c != std::path::Component::CurDir);
+    parts(a).eq(parts(b))
+}
+
 /// The packages `pkg` names as dependencies, each with the package of the graph it resolves to
-/// (RFC 0084 D4, R635): the locked or member package whose name and compatibility major the
-/// requirement names. `None` where the lock does not pin it or its source is not on disk.
+/// (RFC 0084 D4, R635): the one package of its workspace whose name and compatibility major the
+/// requirement names, by the edge set the closure check also reads (RFC 0176 D1). `None` where
+/// the lock does not pin it, its source is not on disk, or two packages hold that identity.
 pub fn dependency_roots<'a>(
     packages: &'a [Package],
     pkg: &'a Package,
 ) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
+    let ws = workspace(packages, &pkg.workspace);
+    let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
+    let index = closure::index(&nodes);
     pkg.manifest
         .dep_names
         .iter()
         .map(|d| {
-            let key = closure::requirement(&d.requirement);
-            let found = key.as_ref().and_then(|k| {
-                packages.iter().find(|p| {
-                    p.role != Role::Root
-                        && p.name.as_deref() == Some(k.0.as_str())
-                        && p.manifest
-                            .version
-                            .as_deref()
-                            .is_some_and(|v| closure::identity(&k.0, v) == *k)
-                })
-            });
+            let found =
+                closure::requirement(&d.requirement).and_then(|k| index.get(&k).map(|&i| ws[i]));
             (d, found)
         })
         .collect()
 }
 
-/// The refusals (E027, RFC 0173 D1, or a pinned archive's E020 or E022), E023 and E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
+/// E345 for each package of `ws` whose name and compatibility major another one also holds
+/// (RFC 0176 D1): on its `package.yag`, or for a pinned package on the workspace root's.
+fn duplicate_diagnostics(ws: &[&Package], nodes: &[Node], top: Span) -> Vec<Diagnostic> {
+    let place = |p: &Package| match p.role {
+        Role::Locked => yan_diag::message("E345.locked", &[]),
+        _ => {
+            let dir = p.root.strip_prefix(&p.workspace).unwrap_or(&p.root);
+            yan_diag::message("E345.at", &[("dir", &format!("{}/", dir.display()))])
+        }
+    };
+    closure::duplicates(nodes)
+        .into_iter()
+        .map(|(i, j)| {
+            let (p, q) = (ws[i], ws[j]);
+            let file = match p.role {
+                Role::Locked => p.workspace.join("package.yag"),
+                _ => p.root.join("package.yag"),
+            };
+            let (name, major) = nodes[i].key.clone().unwrap_or_default();
+            Diagnostic::error(
+                "E345",
+                &file.display().to_string(),
+                top,
+                "",
+                yan_diag::message(
+                    "E345",
+                    &[
+                        ("name", &name),
+                        ("major", &major),
+                        ("here", &place(p)),
+                        ("other", &place(q)),
+                    ],
+                ),
+            )
+        })
+        .collect()
+}
+
+/// The refusals (E027, RFC 0173 D1, or a pinned archive's E020 or E022), E023, E345, E334, E335 and
+/// E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
 /// package rather than per module. The closure runs over every package in the graph, so a member added
 /// without `yan lock` or a hand-edited lock is still checked.
 #[salsa::tracked(returns(ref))]
@@ -194,52 +247,49 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
     for p in packages.iter().filter(|p| local(p)) {
         out.extend(crate::layout::diagnostics(&p.layout));
     }
-    let nodes: Vec<Node> = packages.iter().map(closure::from_package).collect();
-    for (i, message) in closure::dev_cycles(&nodes) {
-        if local(&packages[i]) {
-            out.push(Diagnostic::error(
-                "E334",
-                &at(&packages[i]),
-                top,
-                "",
-                message,
-            ));
+    let mut seen: Vec<&Path> = Vec::new();
+    for w in packages.iter().map(|p| p.workspace.as_path()) {
+        if seen.iter().any(|s| same_dir(s, w)) {
+            continue;
         }
-    }
-    for p in packages.iter().filter(|p| local(p)) {
-        for (d, found) in dependency_roots(packages, p) {
-            let Some(member) = found.filter(|m| m.role == Role::Member) else {
-                continue;
-            };
-            let have = member.manifest.version.as_deref().unwrap_or("");
-            let need = d.requirement.split_whitespace().nth(1).unwrap_or("");
-            if closure::below(have, need) {
-                out.push(Diagnostic::error(
-                    "E335",
-                    &at(p),
-                    top,
-                    "",
-                    yan_diag::message(
-                        "E335",
-                        &[
-                            ("local", &d.local),
-                            ("requirement", &d.requirement),
-                            ("have", have),
-                        ],
-                    ),
-                ));
+        seen.push(w);
+        let ws = workspace(packages, w);
+        let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
+        out.extend(duplicate_diagnostics(&ws, &nodes, top));
+        for (i, message) in closure::dev_cycles(&nodes) {
+            if local(ws[i]) {
+                out.push(Diagnostic::error("E334", &at(ws[i]), top, "", message));
             }
         }
-    }
-    for (i, message) in closure::violations(&nodes) {
-        if local(&packages[i]) {
-            out.push(Diagnostic::error(
-                "E314",
-                &at(&packages[i]),
-                top,
-                "",
-                message,
-            ));
+        for p in ws.iter().filter(|p| local(p)) {
+            for (d, found) in dependency_roots(packages, p) {
+                let Some(member) = found.filter(|m| m.role == Role::Member) else {
+                    continue;
+                };
+                let have = member.manifest.version.as_deref().unwrap_or("");
+                let need = d.requirement.split_whitespace().nth(1).unwrap_or("");
+                if closure::below(have, need) {
+                    out.push(Diagnostic::error(
+                        "E335",
+                        &at(p),
+                        top,
+                        "",
+                        yan_diag::message(
+                            "E335",
+                            &[
+                                ("local", &d.local),
+                                ("requirement", &d.requirement),
+                                ("have", have),
+                            ],
+                        ),
+                    ));
+                }
+            }
+        }
+        for (i, message) in closure::violations(&nodes) {
+            if local(ws[i]) {
+                out.push(Diagnostic::error("E314", &at(ws[i]), top, "", message));
+            }
         }
     }
     out

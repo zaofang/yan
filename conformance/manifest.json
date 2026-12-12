@@ -33108,6 +33108,29 @@
    }
   },
   {
+   "path": "pkg/e345_duplicate_package_identity",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1451"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": "R1451",
+    "note": "two workspace members with one name and compatibility major are an error on each package.yag, and a requirement of that identity resolves to neither",
+    "command": [
+     "check"
+    ],
+    "code": "E345",
+    "at": "http/package.yag:1:1"
+   }
+  },
+  {
    "path": "pkg/e909_across_packages",
    "kind": "pkg",
    "milestone": "M1",
