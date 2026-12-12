@@ -277,6 +277,7 @@ impl Lower<'_, '_, '_> {
                 let want = self.sig.ret.clone();
                 let a = match e {
                     None => Atom::Lit(Literal::Unit, at),
+                    Some(e) if self.sig.cond_ret => self.cond(e)?,
                     Some(e) => {
                         let seen = self.cx.diags.len();
                         self.view_escape(e);

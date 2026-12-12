@@ -9,7 +9,6 @@ use yan_diag::Span;
 use yan_flow::{Binding, Cfg, Event, Node, Point, Site};
 use yan_hir as j;
 
-use super::method::unold;
 use super::{fallback_blocks, is_hole, stmt_exprs, sub_blocks, walk};
 
 pub(super) struct LastUse {
@@ -36,7 +35,7 @@ impl LastUse {
         let posts = run_posts(contracts, ghosts);
         let mut post_reads = Vec::new();
         for e in &posts {
-            expr_reads(e, &mut post_reads);
+            post_reads_of(e, &mut post_reads);
         }
         spans.extend(post_reads.iter().map(|(_, sp)| *sp));
         spans.sort_by_key(|s| (s.line, s.col));
@@ -120,7 +119,29 @@ fn expr_reads<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
     });
 }
 
-/// The `post` clauses that run, each with `old(p)` read as the entry value `old_p`.
+/// What `post` `e` reads at a return: its free names but the result `out`, outside `old(...)`,
+/// which reads its argument on entry.
+fn post_reads_of<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
+    let mut entry = Vec::new();
+    walk(e, &mut |x| {
+        if let j::ExprKind::Call(f, _) = &x.kind
+            && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
+        {
+            walk(x, &mut |y| entry.push(y.span));
+        }
+    });
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        if let j::ExprKind::Name(n) = &x.kind
+            && n != "out"
+            && !bound.contains(&n.as_str())
+            && !entry.contains(&x.span)
+        {
+            out.push((n, x.span));
+        }
+    });
+}
+
+/// The `post` clauses that run.
 fn run_posts(contracts: &[j::Contract], ghosts: &[(usize, String)]) -> Vec<j::Expr> {
     let ghost = |n: &str| ghosts.iter().any(|(_, g)| g == n);
     let ghostly = |e: &j::Expr| {
@@ -133,11 +154,7 @@ fn run_posts(contracts: &[j::Contract], ghosts: &[(usize, String)]) -> Vec<j::Ex
     contracts
         .iter()
         .filter_map(|c| match c {
-            j::Contract::Post(e) if !ghostly(e) => {
-                let mut e = e.clone();
-                unold(&mut e);
-                Some(e)
-            }
+            j::Contract::Post(e) if !ghostly(e) => Some(e.clone()),
             _ => None,
         })
         .collect()
@@ -500,5 +517,25 @@ mod tests {
             "{head}def f(take s: str, n: int) -> int:\n    post out >= n\n    return sink(s)\n"
         );
         assert_eq!(diags(&other), []);
+    }
+
+    /// A name the `post` binds, the result `out` and a name under `old(...)` are not the body's
+    /// names, so moving a body value of the same name before the return is no E413.
+    #[test]
+    fn a_post_reads_only_its_free_names() {
+        let head = "def sink(take s: str) -> int:\n    return s.char_count()\n\n\
+                    def keep(take s: str) -> str:\n    return s\n\n";
+        let bound = format!(
+            "{head}def f(take s: str) -> int:\n    post len([s for s in [1]]) == 1\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&bound), []);
+        let result = format!(
+            "{head}def f(n: int) -> str:\n    post out.char_count() >= n\n    out = \"x\".upper()\n    return keep(out)\n"
+        );
+        assert_eq!(diags(&result), []);
+        let entry = format!(
+            "{head}def f(var s: str) -> int:\n    post old(s).char_count() >= 0\n    old_s = \"x\".upper()\n    return sink(old_s)\n"
+        );
+        assert_eq!(diags(&entry), []);
     }
 }

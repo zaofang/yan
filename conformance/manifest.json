@@ -2088,6 +2088,28 @@
    ]
   },
   {
+   "path": "yag/fail/contracts/e201_clause_not_bool_strict.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 10
+    }
+   ]
+  },
+  {
    "path": "yag/fail/contracts/e201_ex_literal_does_not_fit.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -12448,6 +12470,22 @@
    "flags": [],
    "expect": [],
    "stdout": "a\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/contracts/clause_is_a_condition.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
    "exit": 101
   },
   {

@@ -890,7 +890,11 @@ impl Lower<'_, '_, '_> {
             .iter()
             .map(|(n, _, t)| (n.clone(), t.clone()))
             .collect();
-        let pure = self.pure(&e);
+        // Only a `bool` is a clause as it stands; the helper takes any other through the
+        // condition rule (N15, or E201 under `--strict`).
+        let boolean = matches!(e.kind, j::ExprKind::Compare(..))
+            || self.pure_atom(&e).is_some_and(|(_, t)| t == Ty::Bool);
+        let pure = if boolean { self.pure(&e) } else { Ok(None) };
         self.clause_names.clear();
         if let Some(x) = pure? {
             return Ok(x);
@@ -1063,14 +1067,20 @@ impl Lower<'_, '_, '_> {
         };
         // The helper has no source of its own, so it leaves no spelling marks.
         let kept = self.cx.spelling();
-        let sig = crate::sig(self.g, &h, self.cx)?;
+        let mut sig = crate::sig(self.g, &h, self.cx)?;
+        sig.cond_ret = ret == "bool";
         // The helper takes the enclosing function's type parameters, and the call passes them on.
         let targs = sig
             .tparams
             .iter()
             .map(|(n, _)| Ty::Param(n.clone()).targ())
             .collect();
+        let seen = self.cx.diags.len();
         let fd = function(self.g, &h, &sig, false, self.cx);
+        // What the helper reports is about its clause, in the enclosing function.
+        for d in &mut self.cx.diags[seen..] {
+            d.item = self.item.clone();
+        }
         self.cx.restore_spelling(kept);
         let mut fd = fd?;
         let name = if only_read {
@@ -1139,7 +1149,7 @@ fn stage_lit(v: super::Sv, at: Span) -> j::Expr {
     }
 }
 
-pub(super) fn unold(e: &mut j::Expr) {
+fn unold(e: &mut j::Expr) {
     if let j::ExprKind::Call(f, args) = &e.kind
         && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
         && let [

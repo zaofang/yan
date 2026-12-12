@@ -3870,8 +3870,8 @@ sections = "8.5"
 
 [[entry]]
 rows = "R1459"
-topic = "every `pre` elaborates to a Core `requires` and every `post` to an `ensures`, in written order; a clause of more than one Core operation calls a generated pure helper over the value parameters and, for a `post`, `out` and `old_p` for each `old(p)` it reads, which raise prints back as the clause; a failed clause panics with kind `contract` (RFC 0192 D1; #3518)"
-sections = "14.1, 8.5"
+topic = "every `pre` elaborates to a Core `requires` and every `post` to an `ensures`, in written order; a clause of more than one Core operation calls a generated pure helper over the value parameters and, for a `post`, `out` and `old_p` for each `old(p)` it reads, which raise prints back as the clause; a failed clause panics with kind `contract`; a clause is a condition, so a non-`bool` one takes its N15 test under the lenient reader and is E201 under `--strict` (RFC 0192 D1; #3518)"
+sections = "14.1, 8.5, 14.4"
 
 [[entry]]
 rows = "R1461"

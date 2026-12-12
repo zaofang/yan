@@ -311,6 +311,8 @@ pub(crate) struct Sig {
     pub ghosts: Vec<(usize, String)>,
     /// Written `unsafe`: calls need `unsafe` (E903), no value use (E912) (RFC 0076, R1289).
     pub is_unsafe: bool,
+    /// A `pre` or `post` helper: its `return` is a condition, as an `assert`'s is (N15).
+    pub cond_ret: bool,
 }
 
 impl Sig {
@@ -2177,6 +2179,7 @@ fn sig_body(
         from: f.ret.as_ref().map(|r| r.from.clone()).unwrap_or_default(),
         ghosts,
         is_unsafe: f.unsafe_at.is_some(),
+        cond_ret: false,
     })
 }
 

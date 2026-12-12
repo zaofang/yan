@@ -147,3 +147,38 @@ fn a_lambda_parameter_does_not_capture_a_substituted_argument() {
         \x20 0\n";
     assert_eq!(run(src), "12\n");
 }
+
+/// A use in a closure whose inlining runs statements first is refused: hoisted before the
+/// closure, `let x = i + 1` would read the outer `i`, not the closure's.
+#[test]
+fn a_subscript_with_statements_in_a_closure_is_refused() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   let x = i + 1\n\
+        \x20   yield self.cells[x]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13])\n\
+        \x20 let i = 0\n\
+        \x20 let f = (i) -> g[i]\n\
+        \x20 print(f(2))\n\
+        \x20 0\n";
+    let (_, d) = yn(src);
+    assert_eq!(d, ["E017 11:3"]);
+}
+
+/// A use in a closure whose inlining is one expression stays in the closure.
+#[test]
+fn a_subscript_of_one_expression_in_a_closure_reads_the_closure_names() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   yield self.cells[i + 1]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13])\n\
+        \x20 let i = 0\n\
+        \x20 let f = (i) -> g[i]\n\
+        \x20 print(f(2))\n\
+        \x20 0\n";
+    assert_eq!(run(src), "13\n");
+}

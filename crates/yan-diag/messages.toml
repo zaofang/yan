@@ -220,6 +220,7 @@
 "E017.std_trait_dyn_unsigned" = "`dyn {tr}`, whose method `{m}` has a signature this toolchain does not elaborate yet"
 "E017.std_trait_function_bound" = "`{m}` of std trait `{tr}` through a bound on `{t}`"
 "E017.std_trait_function_handler" = "`{m}` of std trait `{tr}` through a bound of `{callee}`, at the std handler type `{ty}`"
+"E017.subscript_deferred" = "a subscript whose body runs statements before its `yield`, or that is written, used in a closure, a comprehension or a fallback handler"
 "E017.subscript_without_body" = "a subscript without a body"
 "E017.subscript_without_self" = "a subscript without `self`"
 "E017.subscript_yielding_branch" = "a subscript yielding in a branch, read into a new name"

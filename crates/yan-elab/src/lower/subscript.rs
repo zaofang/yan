@@ -202,6 +202,41 @@ fn rebind(e: &mut j::Expr, n: u32) {
     j::children_mut(e, &mut |c| rebind(c, n));
 }
 
+/// Whether `s` holds `used` where it runs later, per item or only on failure: a closure's body,
+/// a comprehension's element, value or condition, or a fallback's handler. Statements hoisted
+/// before `s` for such a use would run at the wrong time, or read the wrong names.
+fn deferred(s: &j::Stmt, used: &j::Expr) -> bool {
+    let has = |x: &j::Expr| {
+        let mut hit = false;
+        walk(x, &mut |y| hit |= y == used);
+        hit
+    };
+    let mut hit = false;
+    for e in stmt_exprs(s) {
+        walk(e, &mut |x| {
+            hit |= match &x.kind {
+                E::Lambda(_, b) => has(b),
+                E::Comp {
+                    elem, value, cond, ..
+                } => {
+                    has(elem)
+                        || value.as_deref().is_some_and(has)
+                        || cond.as_deref().is_some_and(has)
+                }
+                E::Fallback(_, fb) => match &**fb {
+                    j::Fallback::Value(x) | j::Fallback::Fail(x) | j::Fallback::Bind(_, x) => {
+                        has(x)
+                    }
+                    j::Fallback::Return(xs) => xs.iter().any(has),
+                    _ => false,
+                },
+                _ => false,
+            }
+        });
+    }
+    hit
+}
+
 /// Each `yield p` replaced by the statements `k(p)`.
 fn weave(stmts: Vec<j::Stmt>, k: &mut dyn FnMut(j::Expr) -> Vec<j::Stmt>) -> Vec<j::Stmt> {
     let mut out = Vec::new();
@@ -535,6 +570,9 @@ impl Lower<'_, '_, '_> {
             stmts.iter().take_while(|x| yields_of(x) == ZERO).count()
         };
         let read = if write { None } else { select(&stmts[split..]) };
+        if (write || read.is_none() || split > 0 || !out.is_empty()) && deferred(s, used) {
+            return unsupported(yan_diag::message("E017.subscript_deferred", &[]));
+        }
         if let Some(sel) = read {
             out.extend(stmts.drain(..split));
             for e in exprs_mut(s) {
