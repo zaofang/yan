@@ -469,15 +469,7 @@ impl<'a> Fold<'a> {
             }
             K::Assert(x) => {
                 let x = self.pure(x)?;
-                if out.is_empty() && self.marks.marked_pre(s) {
-                    self.pre.push(x);
-                } else if self.marks.marked_post(s) {
-                    if !self.post.contains(&x) {
-                        self.post.push(x);
-                    }
-                } else {
-                    out.push(stmt(StmtKind::Assert(x)));
-                }
+                out.push(stmt(StmtKind::Assert(x)));
             }
             K::Unreachable => out.push(stmt(StmtKind::Unreachable)),
             K::Drop(_) => {}

@@ -65,53 +65,13 @@ fn yields_of(s: &j::Stmt) -> u8 {
     }
 }
 
-fn children_mut(e: &mut j::Expr, f: &mut dyn FnMut(&mut j::Expr)) {
-    match &mut e.kind {
-        E::Tuple(xs) | E::List(xs) | E::Set(xs) => xs.iter_mut().for_each(f),
-        E::FStr { pieces, .. } => {
-            for p in pieces {
-                if let j::FPiece::Expr(x, _) = p {
-                    f(x);
-                }
-            }
-        }
-        E::Dict(kvs) => kvs.iter_mut().for_each(|(k, v)| {
-            f(k);
-            f(v);
-        }),
-        E::Attr(b, ..) | E::Try(b) | E::Unary(_, b) | E::Not(b) | E::Cast(b, _) => f(b),
-        E::Call(c, args) => {
-            f(c);
-            for a in args {
-                match &mut a.kind {
-                    j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => f(x),
-                }
-            }
-        }
-        E::Index(a, b) | E::Binary(_, a, b) | E::Compare(_, a, b) => {
-            f(a);
-            f(b);
-        }
-        E::Cond { then, cond, els } => {
-            f(then);
-            f(cond);
-            f(els);
-        }
-        E::Slice(b, parts, _) => {
-            f(b);
-            parts.iter_mut().flatten().for_each(|p| f(p));
-        }
-        _ => {}
-    }
-}
-
 fn replace_first(e: &mut j::Expr, want: &mut dyn FnMut(&j::Expr) -> bool, with: &j::Expr) -> bool {
     if want(e) {
         *e = with.clone();
         return true;
     }
     let mut done = false;
-    children_mut(e, &mut |c| {
+    j::children_mut(e, &mut |c| {
         if !done {
             done = replace_first(c, &mut *want, with);
         }
@@ -126,7 +86,7 @@ fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
         *e = by.clone();
         return;
     }
-    children_mut(e, &mut |c| subst(c, map));
+    j::children_mut(e, &mut |c| subst(c, map));
 }
 
 fn exprs_mut(s: &mut j::Stmt) -> Vec<&mut j::Expr> {

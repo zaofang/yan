@@ -751,6 +751,51 @@ pub fn byte_escape(c: char, quote: char) -> String {
     }
 }
 
+/// Calls `f` on each expression directly under `e`; closures and comprehensions are left out.
+pub fn children_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
+    match &mut e.kind {
+        ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Set(xs) => xs.iter_mut().for_each(f),
+        ExprKind::FStr { pieces, .. } => {
+            for p in pieces {
+                if let FPiece::Expr(x, _) = p {
+                    f(x);
+                }
+            }
+        }
+        ExprKind::Dict(kvs) => kvs.iter_mut().for_each(|(k, v)| {
+            f(k);
+            f(v);
+        }),
+        ExprKind::Attr(b, ..)
+        | ExprKind::Try(b)
+        | ExprKind::Unary(_, b)
+        | ExprKind::Not(b)
+        | ExprKind::Cast(b, _) => f(b),
+        ExprKind::Call(c, args) => {
+            f(c);
+            for a in args {
+                match &mut a.kind {
+                    ArgKind::Expr(x) | ArgKind::Ref(x) | ArgKind::Become(x) => f(x),
+                }
+            }
+        }
+        ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) | ExprKind::Compare(_, a, b) => {
+            f(a);
+            f(b);
+        }
+        ExprKind::Cond { then, cond, els } => {
+            f(then);
+            f(cond);
+            f(els);
+        }
+        ExprKind::Slice(b, parts, _) => {
+            f(b);
+            parts.iter_mut().flatten().for_each(|p| f(p));
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod byte_string_tests {
     use super::byte_string;
