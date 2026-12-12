@@ -277,7 +277,10 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
         }
         for p in ws.iter().filter(|p| local(p)) {
             for (d, found) in dependency_roots(packages, p) {
-                let Some(member) = found.filter(|m| m.role == Role::Member) else {
+                // A requirement bound to a local package, a member or the root itself, holds its
+                // minimum here as `yan lock` does (E021.member_below).
+                let Some(member) = found.filter(|m| matches!(m.role, Role::Member | Role::Root))
+                else {
                     continue;
                 };
                 let have = member.manifest.version.as_deref().unwrap_or("");

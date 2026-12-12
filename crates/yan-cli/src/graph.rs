@@ -281,8 +281,15 @@ pub(crate) fn packages(top: &Path) -> Vec<Package> {
         return Vec::new();
     };
     let mut out = vec![root.clone()];
+    // One member per directory, however often or however spelled the manifest lists it.
+    let mut dirs: Vec<PathBuf> = Vec::new();
     for m in &root.manifest.members {
-        out.extend(package(top.join(m), top, Role::Member, None));
+        let dir = top.join(m);
+        if dirs.iter().any(|d| yan_db::same_dir(d, &dir)) {
+            continue;
+        }
+        dirs.push(dir.clone());
+        out.extend(package(dir, top, Role::Member, None));
     }
     add_locked(&mut out, top, None);
     out
@@ -717,6 +724,48 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
                 .collect();
             assert_eq!(found, [Some(dep.clone())], "{w}");
         }
+    }
+
+    /// A member's requirement on the root binds to the root, so a root below its minimum is
+    /// E335 on the member, as `yan lock` reports it.
+    #[test]
+    fn a_member_requiring_more_than_the_root_is_e335() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        std::fs::write(
+            root.join("package.yag"),
+            manifest("@t/p", ", members=[\"a\"]"),
+        )
+        .unwrap();
+        let needs = ", dependencies={\"p\": \"@t/p 0.1.5\"}";
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", needs)).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let e335: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E335")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        assert_eq!(e335, [root.join("a/package.yag")]);
+    }
+
+    /// A member listed twice, under two spellings, is one member of the workspace.
+    #[test]
+    fn a_member_listed_twice_is_one_package() {
+        let d = tmp("twice");
+        std::fs::create_dir_all(d.join("a")).unwrap();
+        let members = ", members=[\"a\", \"./a\"]";
+        std::fs::write(d.join("package.yag"), manifest("@t/root", members)).unwrap();
+        std::fs::write(d.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        let names: Vec<_> = packages(&d).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, [Some("@t/root".into()), Some("@t/a".into())]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn by_name(db: &yan_db::Database) -> Vec<(String, yan_db::Role, PathBuf)> {
