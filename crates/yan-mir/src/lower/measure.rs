@@ -11,7 +11,6 @@ type Measure = Vec<(Operand, Ty)>;
 /// stay below.
 #[derive(Clone)]
 pub(super) struct FnMeasure {
-    params: Vec<(String, Option<y::Type>)>,
     /// The names in scope on entry: a call evaluates the measure in its declaration's scope,
     /// with only the parameters rebound, whatever the body has bound since.
     names: HashMap<String, Var>,
@@ -20,17 +19,48 @@ pub(super) struct FnMeasure {
     clause: i128,
 }
 
-/// The result of a call's builtin, from its registry signature: a std declaration's
-/// `) -> int: ...` or a scalar op's `1 args -> i64`. `Some(None)` for a declared result that
-/// is not a scalar, `None` for a builtin the registry lacks.
-fn declared_ret(path: &str) -> Option<Option<Ty>> {
-    let e = registry::entry(id(path)?);
-    let (_, ret) = (e.sig.split_once(") -> ")).or_else(|| e.sig.split_once(" args -> "))?;
+/// The result of builtin call `c`, from its registry signature: a std declaration's
+/// `) -> int: ...` or a scalar op's `1 args -> i64`, a type parameter read from the call's
+/// type arguments. `Some(None)` for a known result that is not a scalar, `None` for a builtin
+/// the registry lacks or a type parameter the call does not give.
+fn declared_ret(path: &str, c: &y::Call) -> Option<Option<Ty>> {
+    let sig = registry::entry(id(path)?).sig;
+    let (head, ret) = sig
+        .split_once(") -> ")
+        .or_else(|| sig.split_once(" args -> "))?;
     let ret = ret.split_once(':').map_or(ret, |(r, _)| r).trim();
-    Some(match ret {
+    let tparams: Vec<&str> = match head.split_once('(').map(|(h, _)| h) {
+        Some(h) => h.split_once('[').map_or(Vec::new(), |(_, ps)| {
+            (ps.trim_end_matches(']').split(','))
+                .map(|p| p.split(':').next().unwrap_or("").trim())
+                .collect()
+        }),
+        None => Vec::new(),
+    };
+    let name = |t: &str| t.split('[').next().unwrap_or(t).trim().to_owned();
+    let ret = match tparams.iter().position(|p| *p == name(ret)) {
+        Some(i) if ret == tparams[i] => match c.targs.get(i)? {
+            y::TArg::Type(t) => yan_core::type_text(t),
+            y::TArg::Nat(_) => return None,
+        },
+        // `list[T]` and the like are not scalars whatever `T` is.
+        Some(_) => return Some(None),
+        None => ret.to_owned(),
+    };
+    Some(match ret.as_str() {
         "int" => Some(I64),
-        _ => scalar_ty(ret),
+        r => scalar_ty(r),
     })
+}
+
+/// A function's parameters, `None` for a capability's type.
+fn measure_params(f: &y::FnDef) -> Vec<(String, Option<y::Type>)> {
+    (f.params.iter())
+        .map(|p| match p {
+            y::Param::Value { name, ty, .. } => (name.clone(), Some(ty.clone())),
+            y::Param::Cap { name, .. } => (name.clone(), None),
+        })
+        .collect()
 }
 
 impl Fn<'_, '_> {
@@ -82,7 +112,7 @@ impl Fn<'_, '_> {
                             | ScalarOp::Ge,
                             _,
                         )) => Some(Ty::Bool),
-                        _ => match declared_ret(&path) {
+                        _ => match declared_ret(&path, c) {
                             Some(None) => return Ok(None),
                             ty => ty.flatten(),
                         },
@@ -213,7 +243,6 @@ impl Fn<'_, '_> {
     pub(super) fn fn_measure(
         &mut self,
         contracts: &[y::Contract],
-        params: &[y::Param],
         body: &y::Block,
         clause: i128,
     ) -> R<()> {
@@ -234,15 +263,7 @@ impl Fn<'_, '_> {
             return Ok(());
         };
         self.check_nonneg(&entry, fields);
-        let params = params
-            .iter()
-            .map(|p| match p {
-                y::Param::Value { name, ty, .. } => (name.clone(), Some(ty.clone())),
-                y::Param::Cap { name, .. } => (name.clone(), None),
-            })
-            .collect();
         self.ensures.measure = Some(FnMeasure {
-            params,
             names: self.names.clone(),
             exprs: es.clone(),
             entry,
@@ -273,23 +294,43 @@ impl Fn<'_, '_> {
     /// At a call of this function, the measure of the arguments must be below its value on
     /// entry.
     pub(super) fn call_measure(&mut self, func: FuncId, c: &y::Call) -> R<()> {
-        if func != self.me as FuncId {
-            return Ok(());
-        }
+        // Instances of one function run one body, so a call to any of them is recursive.
+        let params = {
+            let mono = self.mono.borrow();
+            let def = |id: FuncId| match mono.todo.get(id as usize) {
+                Some(Todo::Def(d)) => Some(*d),
+                _ => None,
+            };
+            let (Some(me), Some(callee)) = (def(self.me as FuncId), def(func)) else {
+                return Ok(());
+            };
+            let same = me == callee
+                || matches!((&mono.sources[me], &mono.sources[callee]), (Some(a), Some(b)) if a == b);
+            if !same {
+                return Ok(());
+            }
+            measure_params(mono.defs[callee])
+        };
         // The measure is taken while its own expressions lower, so a measure that calls the
         // function is not checked again.
         let Some(m) = self.ensures.measure.take() else {
             return Ok(());
         };
-        let r = self.check_call_measure(&m, c);
+        let r = self.check_call_measure(&m, &params, c);
         self.ensures.measure = Some(m);
         r
     }
 
-    fn check_call_measure(&mut self, m: &FnMeasure, c: &y::Call) -> R<()> {
+    /// `params` are the callee's, whose types an instance other than this one substitutes.
+    fn check_call_measure(
+        &mut self,
+        m: &FnMeasure,
+        params: &[(String, Option<y::Type>)],
+        c: &y::Call,
+    ) -> R<()> {
         // Every argument is read before any parameter is rebound: `f(b, a)` swaps them.
         let mut args = Vec::new();
-        for ((p, ty), a) in m.params.iter().zip(&c.args) {
+        for ((p, ty), a) in params.iter().zip(&c.args) {
             let y::Arg::Value(_, a, _) = a else { continue };
             let (v, shape) = match ty {
                 Some(ty) => {

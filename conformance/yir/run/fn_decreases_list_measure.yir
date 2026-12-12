@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1456
+-- rows: R1458
 -- note: a measure whose component is a list has no run-time check, natively as in the interpreter, so the calls run to n = 3 (RFC 0195 D3, #3519)
 -- stdout:
 -- 3

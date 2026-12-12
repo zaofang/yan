@@ -29435,7 +29435,7 @@
    "exit": 0
   },
   {
-   "path": "yir/run/fn_decreases_list_measure.yir",
+   "path": "yir/run/fn_decreases_generic_builtin.yir",
    "kind": "run",
    "milestone": "M0",
    "spec": [
@@ -29446,11 +29446,41 @@
    ],
    "flags": [],
    "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_list_measure.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
    "stdout": "3\n",
    "exit": 0
   },
   {
    "path": "yir/run/fn_decreases_negative.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_other_instance.yir",
    "kind": "run",
    "milestone": "M0",
    "spec": [
