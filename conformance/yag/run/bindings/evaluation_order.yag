@@ -1,6 +1,6 @@
 # spec: 14.1, 4.3
 # rows: R1449
-# note: arguments run in source order, keyword ones as written; operands, display elements and f-string parts left to right; an assignment's value before its target's index; a copied name read where it stands; an `&` access begins at the call, an indexed place's read too (RFC 0191 D2, #3360)
+# note: arguments run in source order, keyword ones as written; operands, display elements and f-string parts left to right; an assignment's value before its target's index; a copied name read where it stands; an `&` access begins at the call, an indexed place's read, a dict entry's read and a whole list's view too, and a dict entry lent `&` is stored back after the call (RFC 0191 D2, #3360)
 # stdout:
 # 21 7 ['b', 'a', 'x', 'y']
 # 2 (5, 6) 78 ['k1', 'v1', 'k2', 'v2', 't1', 't2', 'f1', 'f2']
@@ -10,6 +10,9 @@
 # [105, 2] [101, 2] 1
 # 0
 # 1 [1, 2] 1
+# [1, 0] {11: 0} 21 31
+# {'a': 105} 22
+# {'a': [101, 2]}
 
 def tick(var log: list[str], s: str) -> int:
     log.append(s)
@@ -43,6 +46,13 @@ def step(var i: int) -> int:
 
 def three(var a: int, b: int, var c: int) -> int:
     return b
+
+def putd(var d: dict[str, int]) -> int:
+    d["a"] = 5
+    return 0
+
+def width(m: MutView[int], n: int) -> int:
+    return len(m) * 10 + n
 
 def size[T](seed: T, xs: list[T]) -> int:
     _ = seed
@@ -83,3 +93,15 @@ pub def main() uses io:
     o: int | None = 1
     if o is not None:
         io.print(f"{add(o, bump(&o))} {zs2} {k}")
+    x3 = 1
+    ws = [x3, bump(&x3)]
+    dx = {x3: bump(&x3)}
+    sm = x3 + bump(&x3)
+    io.print(f"{ws} {dx} {sm} {x3}")
+    dd = {"a": 1}
+    _ = observe(&dd["a"], putd(&dd))
+    v2 = [1]
+    io.print(f"{dd} {width(&v2, push(&v2, 9))}")
+    ee = {"a": [1, 2]}
+    _ = observe(&ee["a"][0], 0)
+    io.print(f"{ee}")
