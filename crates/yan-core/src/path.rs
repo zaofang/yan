@@ -30,6 +30,47 @@ pub enum Node<'a> {
     Pat(&'a Pat),
 }
 
+/// The first clause position of each loop of `body` with an `invariant` or `decreases`, keyed by
+/// the address of its statement, counted from `first` in source order (R1457): a loop's
+/// invariants, then its `decreases`. A closure numbers its own loops.
+pub fn loop_clauses(body: &Block, first: u32) -> std::collections::HashMap<*const Stmt, u32> {
+    fn go(b: &Block, next: &mut u32, out: &mut std::collections::HashMap<*const Stmt, u32>) {
+        for st in &b.stmts {
+            match &st.kind {
+                StmtKind::Loop {
+                    invariants,
+                    decreases,
+                    body,
+                    ..
+                } => {
+                    if !invariants.is_empty() || !decreases.is_empty() {
+                        out.insert(std::ptr::from_ref(st), *next);
+                        *next += invariants.len() as u32 + u32::from(!decreases.is_empty());
+                    }
+                    go(body, next, out);
+                }
+                StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                    go(then, next, out);
+                    if let Some(e) = els {
+                        go(e, next, out);
+                    }
+                }
+                StmtKind::Match { arms, .. } => arms.iter().for_each(|(_, b)| go(b, next, out)),
+                StmtKind::Jp { body, .. }
+                | StmtKind::With { body, .. }
+                | StmtKind::Deadline { body, .. }
+                | StmtKind::ComptimeFor { body, .. }
+                | StmtKind::Unsafe(body) => go(body, next, out),
+                StmtKind::Par { blocks, .. } => blocks.iter().for_each(|b| go(b, next, out)),
+                _ => {}
+            }
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    go(body, &mut { first }, &mut out);
+    out
+}
+
 /// The child index, under its `match` statement, of the pattern of arm `i` of `n`: after the
 /// arms' blocks, which are the statement's children `0` to `n - 1`.
 pub fn arm_pattern(n: usize, i: usize) -> u32 {

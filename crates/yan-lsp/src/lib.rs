@@ -141,15 +141,20 @@ impl Server {
         }
         self.docs.insert(uri.to_owned(), Doc { file, lines });
         // `ex` lines are part of the header (R210), checked as `yan check` checks them.
-        let found = yan_ide::diagnostics(&self.db, file).and_then(|mut d| {
-            d.extend(yan_ide::examples::ex_errors(&mut self.db, &path, text)?);
-            Ok(d)
-        });
-        let diags = match found {
-            Ok(d) => d
-                .iter()
-                .map(|d| diagnostic(d, uri, text, self.encoding))
-                .collect(),
+        // When only the `ex` pass fails, the written text's diagnostics still go out with it.
+        let diags = match yan_ide::diagnostics(&self.db, file) {
+            Ok(mut d) => {
+                let ex = yan_ide::examples::ex_errors(&mut self.db, &path, text);
+                let failed = ex
+                    .as_ref()
+                    .err()
+                    .map(|msg| tool_failure(&yan_ide::examples::failure(msg)));
+                d.extend(ex.unwrap_or_default());
+                d.iter()
+                    .map(|d| diagnostic(d, uri, text, self.encoding))
+                    .chain(failed)
+                    .collect()
+            }
             Err(msg) => vec![tool_failure(&msg)],
         };
         vec![publish(uri, diags)]
@@ -507,6 +512,27 @@ mod alias_tests {
             .symbols(&json!({ "textDocument": { "uri": uri } }))
             .unwrap();
         assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
+    }
+
+    #[test]
+    fn an_ex_pass_over_its_budget_keeps_the_written_diagnostics() {
+        // 65 `ex` errors with a fix each run the example pass past its 64-candidate budget.
+        let mut src = "def g(n: int) -> int | None:\n".to_owned();
+        for k in 0..65 {
+            src += &format!("    ex g({k}) + 1 == 2\n");
+        }
+        src += "    return n\n\ndef h() -> int:\n    return \"a\"\n";
+        let mut server = Server::new();
+        let out = server.update("file:///tmp/ex_budget_lsp.yag", &src);
+        let [Message::Notification(n)] = out.as_slice() else {
+            panic!("one publish")
+        };
+        let diags = n.params["diagnostics"].as_array().unwrap();
+        let written = diags.iter().find(|d| d["code"] == "E201").expect("E201");
+        assert_eq!(written["range"]["start"]["line"], 69, "{written}");
+        let failed = diags.last().unwrap()["message"].as_str().unwrap();
+        assert!(failed.starts_with("`ex` lines not checked") && failed.contains("budget"));
+        assert_eq!(diags.len(), 2, "{diags:?}");
     }
 }
 

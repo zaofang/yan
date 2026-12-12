@@ -147,16 +147,17 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
         );
         assert_eq!(spans(&d[0]), [(2, 12)], "{cmd}: {out}");
         // A comment or a clause after the expression is not part of its spelling (#3264).
-        for (i, ex) in [
-            "1 + doubel(2) == 5  # five",
-            "1 + doubel(2) == 5#five",
-            "1 + doubel(2) panics overflow",
-            "1 + doubel(m) == 5 with m = 2",
+        // A `with` clause binds a handler for a capability the function uses.
+        for (i, (ex, uses)) in [
+            ("1 + doubel(2) == 5  # five", ""),
+            ("1 + doubel(2) == 5#five", ""),
+            ("1 + doubel(2) panics overflow", ""),
+            ("1 + doubel(2) == 5 with rand = seeded(1)", " uses rand"),
         ]
         .iter()
         .enumerate()
         {
-            let src = format!("def double(n: int) -> int:\n    ex {ex}\n    return n * 2\n");
+            let src = format!("def double(n: int) -> int{uses}:\n    ex {ex}\n    return n * 2\n");
             let (_, out) = run(&format!("tail-{i}-{cmd}"), "m.yag", &src, &args);
             let d = json_diags(&out, "E200");
             assert_eq!(d.len(), 1, "{cmd} {ex}: {out}");
@@ -183,7 +184,54 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
     );
     let d = json_diags(&out, "E200");
     assert_eq!(d.len(), 1, "{out}");
-    assert_eq!(spans(&d[0]), [(2, 10)], "{out}");
+    // A `.yn` call's near-name fix covers the whole call and would drop its argument, so
+    // verification drops it (#3414).
+    assert!(spans(&d[0]).is_empty(), "{out}");
+}
+
+/// An `ex` error in a module that stops at elaboration keeps a fix only once it is verified
+/// (R292): the unwrap fix covers only the call's head here, so it goes.
+#[test]
+fn a_stopped_modules_ex_fixes_are_verified() {
+    let src = "def g(n: int) -> int | None:\n    ex g(1) + 1 == 2\n    return n\n";
+    let (_, out) = run(
+        "verified",
+        "m.yag",
+        src,
+        &["check", "--format", "json", "m.yag"],
+    );
+    let d = json_diags(&out, "E201");
+    assert_eq!(d.len(), 1, "{out}");
+    assert_eq!(d[0]["fixes"], serde_json::json!([]), "{out}");
+}
+
+/// An `ex` pass over its fix budget still leaves the written diagnostics in the report.
+#[test]
+fn an_ex_pass_over_its_budget_keeps_the_report() {
+    let mut src = String::from("def g(n: int) -> int | None:\n");
+    for k in 0..65 {
+        src += &format!("    ex g({k}) + 1 == 2\n");
+    }
+    src += "    return n\n\ndef h() -> int:\n    return \"a\"\n";
+    let dir = std::env::temp_dir().join(format!("yan-check-ex-{}-budget", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("m.yag"), &src).unwrap();
+    let out = Command::new(common::yan())
+        .args(["check", "--format", "json", "m.yag"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    assert_eq!(out.status.code(), Some(2), "{stdout}{stderr}");
+    assert_eq!(json_diags(&stdout, "E201").len(), 1, "{stdout}");
+    assert!(
+        stderr.contains("`ex` lines not checked") && stderr.contains("budget"),
+        "{stderr}"
+    );
 }
 
 /// A written function named as an appended one would be does not clash with it.

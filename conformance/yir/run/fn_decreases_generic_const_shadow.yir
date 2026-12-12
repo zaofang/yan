@@ -1,0 +1,22 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: in an instance of a generic function, the measure reads the module constant K, which the body later shadows with a local; the measure is taken at entry, so it is 1 and the run ends normally (RFC 0195 D1, #3519)
+-- stdout:
+-- ok
+
+module conf.fn_decreases_generic_const_shadow
+
+const K: i64 = 1
+
+fn f[T: Type]() -> Unit
+    decreases K
+{
+    let K: i64 = 0
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    f[bool]()
+    std.io.print(cap io, let "ok")
+    ret ()
+}

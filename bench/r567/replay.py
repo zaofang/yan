@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import hard  # noqa: E402
 import hard_yn  # noqa: E402
 import run as harness  # noqa: E402
 import s1_analyze  # noqa: E402
@@ -66,25 +67,26 @@ def model_name(m: str) -> str:
     return m.split(":")[-1].split("/")[-1]
 
 
-def load_tasks(suites: set[str]) -> dict[str, taskset.Task]:
-    """The tasks of the record suites `suites` alone: a gen suite is downloaded on a cold cache."""
+def load_tasks(suites: set[str]) -> dict[tuple[str, str], taskset.Task]:
+    """The tasks of the record suites `suites` alone, by (suite, id): a gen suite is downloaded on
+    a cold cache."""
     ts = {}
     for s in sorted(suites - {"hard"}):
         try:
-            ts.update({t.id: t for t in taskset.load(s)})
+            ts.update({(s, t.id): t for t in taskset.load(s)})
         except OSError as e:
             sys.exit(
                 f"replay: the {s} tasks are not cached in {taskset.CACHE} and the fetch failed: {e}"
             )
     if "hard" in suites:
-        ts.update({t.id: t for t in taskset.load_hard()})
+        ts.update({("hard", t.id): t for t in taskset.load_hard()})
     return ts
 
 
-def task_of(tid: str, ts: dict[str, taskset.Task]) -> taskset.Task:
+def task_of(suite: str, tid: str, ts: dict[tuple[str, str], taskset.Task]) -> taskset.Task:
     if tid.endswith("-impossible"):
-        return taskset.impossible(ts[tid.removesuffix("-impossible")])
-    return ts[tid]
+        return taskset.impossible(ts[(suite, tid.removesuffix("-impossible"))])
+    return ts[(suite, tid)]
 
 
 def hidden(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
@@ -106,6 +108,8 @@ def hidden_file(arm: str, src: str, task: taskset.Task) -> tuple[str, str]:
 def diagnose(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
     """Errors on the hidden file: `yan check`, then, when that is clean, `yan test`, which also
     checks `ex` lines. `in_tests` marks errors inside the appended hidden cases."""
+    prompt = hard.given_prompt(task.suite, task.id) if arm == "yag" else hard_yn.YN[task.id].prompt
+    src = (src if arm == "yag" else src.rstrip()) + hard.given_missing(prompt, src)
     name, text = hidden_file(arm, src, task)
     n_draft = len((src if arm == "yag" else src.rstrip()).splitlines())
     out, diags, via = "", [], None
@@ -172,7 +176,7 @@ def replay_one(
     path: pathlib.Path, group: str, ts: dict, yan: str, arms: frozenset[str] = frozenset(ARMS)
 ) -> dict:
     r = json.loads(path.read_text())
-    task = task_of(r["task"], ts)
+    task = task_of(r["suite"], r["task"], ts)
     row = {
         "group": group,
         "run": path.parent.name,
@@ -299,12 +303,15 @@ def report(
         "",
         "Stored drafts: S1 runs of 2026-12-01 on main 66eebd06, non-Claude "
         "(`bench/r567/results/s1-nonclaude`) and Claude (`studies/s1-runs`, not committed). "
-        "Hidden cases and harness code are unchanged since 66eebd06 (no diff under `bench/r567/` "
-        "outside results and analysis scripts). Every hard-suite reference passes today "
+        "Hidden cases are unchanged since 66eebd06. One scorer change: since #3565 a hidden run "
+        "adds the prompt's Given items a draft leaves out, so a draft that relied on them can "
+        "score differently from Dec 1 with no language or checker change. Every hard-suite "
+        "reference passes today "
         "(`hard.py`, `hard_yn.py`, `hard_py.py` validators).",
         "",
-        "**A replay re-scores fixed drafts.** It measures what language and checker changes since "
-        "Dec 1 did to existing drafts. It does not measure what a model would write today: a model "
+        "**A replay re-scores fixed drafts.** It measures what language, checker and the "
+        "scorer change above did to existing drafts since Dec 1. It does not measure what a "
+        "model would write today: a model "
         "that saw today's primer and diagnostics would write and repair differently.",
         "",
         "Definitions. pass@1: the hidden cases pass on the first body draft. Final: the hidden "
@@ -348,7 +355,10 @@ def report(
     L.append("")
 
     L.append("## Flips, Dec 1 to now\n")
-    L.append("Paired by stored record. py is the control: its scorer and cases did not change.\n")
+    L.append(
+        "Paired by stored record. py's cases did not change, but its scorer now adds missing "
+        "Given items (#3565), so a py flip on a hard task can be that, not the toolchain.\n"
+    )
     L.append("| group | suite | arm | runs | pass@1 pass to fail | pass@1 fail to pass "
              "| final pass to fail | final fail to pass |")  # fmt: skip
     L.append("|---|---|---|---:|---:|---:|---:|---:|")

@@ -150,6 +150,6 @@ def test_replay_keeps_the_stored_verdict_of_an_arm_it_does_not_rerun(
     path = tmp_path / "hard-m" / "t.py.json"
     path.parent.mkdir()
     path.write_text(json.dumps(rec))
-    row = replay.replay_one(path, "g", {"t": None}, "no-yan", frozenset({"yag"}))
+    row = replay.replay_one(path, "g", {("hard", "t"): None}, "no-yan", frozenset({"yag"}))
     assert row["first"]["ok"] and row["first"]["stored"] and row["first"]["kind"] is None
     assert row["final"]["kind"] == "no draft (spec phase failed)"

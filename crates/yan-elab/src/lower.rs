@@ -129,7 +129,7 @@ struct Lower<'a, 'c, 's> {
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
-    /// The function has an `ensures`, so a `become` is E273 (R1455).
+    /// The function has an `ensures`, so a `become` is E273 (R1461).
     ensures: bool,
     /// Dict elements that `place` copied out; a mutating caller stores them back.
     dict_places: Vec<DictPlace>,

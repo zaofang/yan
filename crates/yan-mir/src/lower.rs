@@ -34,6 +34,7 @@ mod jsonvalue;
 mod knot;
 mod log;
 mod math;
+mod measure;
 mod metrics;
 mod moves;
 mod mutex;
@@ -166,17 +167,12 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
     let hashes = m
         .items
         .iter()
-        .any(|i| match &i.kind {
-            y::ItemKind::Fn(f) | y::ItemKind::Inst(y::Inst { def: f, .. }) => f
-                .contracts
-                .iter()
-                .any(|k| matches!(k, y::Contract::Requires(_))),
-            _ => false,
-        })
+        .any(yan_core::hash::checked_at_run_time)
         .then(|| yan_core::hash::hash_module(m))
         .transpose()
         .map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
+    let mut sources = Vec::new();
     let mut consts = Vec::new();
     for (ix, i) in m.items.iter().enumerate() {
         let (f, args) = match &i.kind {
@@ -199,7 +195,13 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
-                    item_hashes.push(None);
+                    // A method's checks name its impl, as on the interpreter.
+                    item_hashes.push(
+                        hashes
+                            .as_ref()
+                            .map(|h| h[ix].identity.group.to_hex().to_string()),
+                    );
+                    sources.push(None);
                     defs.push(f);
                 }
                 continue;
@@ -222,6 +224,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 .as_ref()
                 .map(|h| h[ix].identity.group.to_hex().to_string()),
         );
+        sources.push(Some(f.path.join(".")));
         defs.push(f);
     }
     let main = *by_name.get("main").ok_or("no `fn main` in the module")?;
@@ -233,6 +236,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
     let mono = RefCell::new(Mono {
         defs,
         item_hashes,
+        sources,
         by_name,
         insts: HashMap::new(),
         sigs: Vec::new(),
@@ -301,6 +305,9 @@ struct Mono<'m> {
     defs: Vec<&'m y::FnDef>,
     /// The identity hash of each definition's item, in hex, when a contract needs it (R882).
     item_hashes: Vec<Option<String>>,
+    /// The function each definition instantiates, for a recursive call's measure (R1456);
+    /// `None` for a method.
+    sources: Vec<Option<String>>,
     by_name: HashMap<String, usize>,
     insts: HashMap<usize, FuncId>,
     sigs: Vec<Sig>,
@@ -904,6 +911,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
+        self.fn_measure(contracts, body, clause)?;
         self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));

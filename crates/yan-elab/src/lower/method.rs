@@ -499,6 +499,25 @@ impl Lower<'_, '_, '_> {
             }
             _ => args,
         };
+        // N53: `x.to_str()` on anything but a `char`, and `x.to_string()` and `x.__str__()`, are
+        // `str(x)`.
+        if !self.cx.strict
+            && args.is_empty()
+            && (matches!(m, "to_string" | "__str__") || m == "to_str" && t != Ty::Char)
+            && !self.has_trait_method(b, m)
+            && !self.std_bound_method(b, m)
+        {
+            let x = if p.projs.is_empty() {
+                Atom::Name(p.root, p.root_span)
+            } else {
+                self.tmp(&t, Rhs::Proj(p), b.span)
+            };
+            let msg = yan_diag::message("N53.str_method", &[("m", m)]);
+            self.lenient("N53", at, &msg);
+            self.mark_call(at, yan_surface::Mark::Lenient("N53".into()));
+            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
+            return Ok((Rhs::Atom(self.show(x, &t, at)), Ty::Str, None));
+        }
         // `std.text` declares these on `str` only; a `char` goes through its text.
         if t == Ty::Char
             && matches!(m, "upper" | "lower" | "parse_int" | "parse_float")
@@ -887,7 +906,7 @@ impl Lower<'_, '_, '_> {
         hit
     }
 
-    /// What a `post` gives meaning to (13.1, R1455): `out` is the result and `old_p` the entry
+    /// What a `post` gives meaning to (13.1, R1461): `out` is the result and `old_p` the entry
     /// value of `p` for each `old(p)` it reads, so a parameter or a name the `post` binds with
     /// one of those names is E230. A `post` on values that are not ghost is an `ensures`, which
     /// checks the result after the body, so no call is in tail position (E273 at each `become`).
@@ -935,7 +954,7 @@ impl Lower<'_, '_, '_> {
     }
 
     /// E273 for a `become` at `at` in a function whose `ensures` checks the result after it
-    /// (R1455); lowering reaches only the taken branch of a stage-0 `if` (10.1).
+    /// (R1461); lowering reaches only the taken branch of a stage-0 `if` (10.1).
     pub(super) fn become_with_ensures(&mut self, at: Span) {
         if self.ensures {
             self.err("E273", at, yan_diag::message("E273.become_with_post", &[]));

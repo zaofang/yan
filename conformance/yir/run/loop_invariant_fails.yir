@@ -1,0 +1,19 @@
+-- spec: 8.3, 8.5
+-- rows: R1454, R1457
+-- note: the invariant fails at the loop head when i reaches 3, so the run panics with kind contract, numbered after the item's requires and ensures (RFC 0195 D1, D2, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.loop_invariant
+
+fn main() -> Unit {
+    var i: i64 = 0
+    loop 'l invariant lt_i64(let i, let 3) {
+        let done: bool = ge_i64(let i, let 5)
+        if done {
+            break 'l
+        }
+        i = add_checked_i64(let i, let 1)
+    }
+    ret ()
+}

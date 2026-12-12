@@ -2115,12 +2115,13 @@ fn check(
         }
     }
     diags.extend(db.graph_diagnostics());
-    // `ex` lines are part of the header (R210).
+    // `ex` lines are part of the header (R210). A failed `ex` pass still reports the rest.
+    let mut failed = Vec::new();
     for file in files {
         let text = &texts[&file.display().to_string()];
         match examples::ex_errors(&mut db, file, text) {
             Ok(d) => diags.extend(d),
-            Err(msg) => return tool_failure(&msg),
+            Err(msg) => failed.push(format!("{}: {}", file.display(), examples::failure(&msg))),
         }
     }
     let diags = finish(diags, max_errors);
@@ -2155,7 +2156,10 @@ fn check(
             .iter()
             .for_each(|d| println!("{}", d.render_line(None))),
     }
-    if diags.iter().any(|d| d.severity == Severity::Error) {
+    if let Some(last) = failed.pop() {
+        failed.iter().for_each(|m| eprintln!("yan: {m}"));
+        tool_failure(&last)
+    } else if diags.iter().any(|d| d.severity == Severity::Error) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

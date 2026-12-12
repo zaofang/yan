@@ -1145,10 +1145,16 @@ pub fn errors(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diag
     remap(file, inside, found)
 }
 
+/// The tool failure of an `ex` pass that could not finish, reported beside the written text's
+/// diagnostics rather than in place of them.
+pub fn failure(msg: &str) -> String {
+    format!("`ex` lines not checked: {msg}")
+}
+
 /// The errors of the `ex` lines of `src`, the text of `path` (R210), as `yan check`, `yan mcp` and
 /// the language server report them: each line typed as `yan test` types it, as a function
-/// appended to the module, and only those functions' errors kept, on their written lines. A
-/// module that stops keeps its diagnostics as they were found. `db` holds `src` again after.
+/// appended to the module, and only those functions' errors kept, on their written lines, each
+/// fix kept only once verified (R292). `db` holds `src` again after.
 pub fn ex_errors(db: &mut Database, path: &Path, src: &str) -> Result<Vec<Diagnostic>, String> {
     let file = path.display().to_string();
     let (text, exs) = augment(&file, src, false);
@@ -1177,9 +1183,11 @@ pub fn ex_errors(db: &mut Database, path: &Path, src: &str) -> Result<Vec<Diagno
             && d.code.starts_with('E')
             && exs.iter().any(|x| x.covers(&file, d))
     };
+    // A module that stops keeps its diagnostics' quotes as found, but still verifies their fixes:
+    // its type errors carry them.
     let found = match yan_db::load(db, f) {
         Ok(Loaded::Ready(..)) => crate::diagnostics_where(db, f, ours)?,
-        Ok(Loaded::Stopped(d)) => d.clone(),
+        Ok(Loaded::Stopped(_)) => crate::verified_where(db, f, ours)?,
         Err(msg) => return Err(msg.clone()),
     };
     drop(r);

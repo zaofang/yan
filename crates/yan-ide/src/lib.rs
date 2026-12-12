@@ -64,6 +64,19 @@ pub(crate) fn diagnostics_where(
     file: SourceFile,
     keep: impl Fn(&Diagnostic) -> bool,
 ) -> Result<Vec<Diagnostic>, String> {
+    let mut diags = verified_where(db, file, keep)?;
+    yan_diag::habit::annotate(file.text(db), &mut diags);
+    unique_quotes(db, file, &mut diags);
+    Ok(diags)
+}
+
+/// The diagnostics of `file` that `keep` holds, each fix kept only once verified (R292), with
+/// their quotes as found. A fix still counts every diagnostic of the file when it is re-checked.
+pub(crate) fn verified_where(
+    db: &dyn Db,
+    file: SourceFile,
+    keep: impl Fn(&Diagnostic) -> bool,
+) -> Result<Vec<Diagnostic>, String> {
     let all = yan_db::diagnostics(db, file).clone()?;
     let mut allowed = HashMap::new();
     for d in &all {
@@ -71,8 +84,6 @@ pub(crate) fn diagnostics_where(
     }
     let mut diags: Vec<Diagnostic> = all.into_iter().filter(|d| keep(d)).collect();
     verify_fixes(db, file, &mut diags, &allowed)?;
-    yan_diag::habit::annotate(file.text(db), &mut diags);
-    unique_quotes(db, file, &mut diags);
     Ok(diags)
 }
 
@@ -146,7 +157,8 @@ fn verify_fixes(
             };
             // The re-check reads only what the session may: beneath its served root.
             let scratch = scratch.get_or_insert_with(|| {
-                let fresh = Database::new(strict, release);
+                // The editor's stage-zero budget holds for the re-check too.
+                let fresh = Database::new(strict, release).with_analysis(settings.analysis(db));
                 let fresh = if settings.untrusted(db) {
                     fresh.untrusted()
                 } else {

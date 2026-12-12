@@ -57,6 +57,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
         let name = c.path.join(".");
         if let Some(func) = self.callee(c)? {
+            self.call_measure(func, c)?;
             let (args, back) = self.user_args(func, c)?;
             let mut d = match dst {
                 Some(v) => v.locals,

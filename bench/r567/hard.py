@@ -9,12 +9,152 @@ hidden tests, so a task that no solution can pass never ships.
 usage: uv run python bench/r567/hard.py --validate target/release/yan
 """
 
+import array
+import ast
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+
+GIVEN = re.compile(r"(?:^|\n)Given:\n\n(.*?)\n\nFunction:", re.S)
+# A line that defines `name`: `def`, `class` or `type`, or Yan's `name(..) -> t =` and an alias
+# `name = ..`. A line naming it without `=` (a call, prose) defines nothing.
+DEFINES = (
+    r"^(?:(?:pub|pkg)\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
+)
+NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
+IMPORT = re.compile(r"(?:import|from)\s")
+
+
+def strip_strings(src: str) -> str:
+    """`src` without comments (`#`, Yan's `--`) and triple-quoted strings, read left to right so a
+    quote inside a comment opens no string. An opener with no closer is text, so it hides nothing.
+    Linear: the closer after each position is found once, from the right, not rescanned per opener."""
+    n = len(src)
+    close: dict[str, array.array[int]] = {}
+    for q in ('"""', "'''"):
+        at = array.array("q", [n]) * (n + 2)  # at[k]: first closer read from k, n if none
+        for k in range(n - 1, -1, -1):
+            if src.startswith(q, k):
+                at[k] = k
+            elif src[k] == "\\":
+                at[k] = at[k + 2]
+            else:
+                at[k] = at[k + 1]
+        close[q] = at
+    out, p = [], 0
+    while p < n:
+        if src[p] == "#" or src.startswith("--", p):
+            p = src.find("\n", p)
+            p = n if p < 0 else p
+            continue
+        q = src[p : p + 3]
+        if q in close and close[q][p + 3] < n:
+            p = close[q][p + 3] + 3
+            continue
+        out.append(src[p])
+        p += 1
+    return "".join(out)
+
+
+def given_missing(prompt: str | None, src: str) -> str:
+    """The items of the prompt's Given block that `src` does not define, as source to put after it.
+    A draft may call a given function without repeating it, so every arm's hidden run checks the
+    draft with them (#3565). After, not before: a Given item may name one the draft repeated, and
+    Python 3.14 evaluates annotations lazily (PEP 649)."""
+    out = missing(prompt, src)
+    return "".join("\n\n" + item for item in out) + "\n" if out else ""
+
+
+def with_given(prompt: str | None, src: str) -> str:
+    """Python `src` with the Given items it leaves out: imports before it, after any `__future__`
+    import, since a decorator on a declaration the draft repeated runs at once; the rest after.
+    Parsed when it parses, so strings and nested scopes define nothing."""
+    if not GIVEN.search(prompt or ""):
+        return src
+    try:
+        body: list[ast.stmt] | None = ast.parse(src).body
+        defined = bound(body or [])
+    except SyntaxError, ValueError, RecursionError, MemoryError:
+        body, defined = None, None  # the hidden run reports the draft's own error
+    out = missing(prompt, src, defined)
+    imports = "".join(item + "\n" for item in out if IMPORT.match(item))
+    rest = [item for item in out if not IMPORT.match(item)]
+    n = max(
+        (
+            s.end_lineno or 0
+            for s in body or []
+            if isinstance(s, ast.ImportFrom) and s.module == "__future__"
+        ),
+        default=0,
+    )
+    at = sum(len(ln) for ln in src.splitlines(keepends=True)[:n])
+    if imports and at and src[at - 1] != "\n":
+        imports = "\n" + imports
+    src = src[:at] + imports + src[at:]
+    return src + ("".join("\n\n" + item for item in rest) + "\n" if rest else "")
+
+
+def bound(body: list[ast.stmt]) -> set[str]:
+    """The names a module's top-level statements bind, inside `if`, `try`, `with`, `match` and loops too."""
+    names: set[str] = set()
+    for s in body:
+        if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(s.name)
+        elif isinstance(s, (ast.Import, ast.ImportFrom)):
+            names.update((a.asname or a.name).split(".")[0] for a in s.names)
+        elif isinstance(s, ast.TypeAlias):
+            names.update(n.id for n in ast.walk(s.name) if isinstance(n, ast.Name))
+        elif isinstance(s, ast.AnnAssign) and s.value is None:
+            pass  # an annotation alone binds nothing
+        elif isinstance(s, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = s.targets if isinstance(s, ast.Assign) else [s.target]
+            for t in targets:
+                names.update(n.id for n in ast.walk(t) if isinstance(n, ast.Name))
+        else:
+            for field in ("body", "orelse", "finalbody", "handlers", "cases"):
+                for b in getattr(s, field, []):
+                    inner = isinstance(b, (ast.ExceptHandler, ast.match_case))
+                    names |= bound(b.body if inner else [b])
+    return names
+
+
+def missing(prompt: str | None, src: str, defined: set[str] | None = None) -> list[str]:
+    """The Given items `src` leaves out. With `defined`, the names Python `src` binds at top level,
+    an item is missing when a name it binds is not among them; without, by text."""
+    m = GIVEN.search(prompt or "")
+    if m is None:
+        return []
+    items: list[str] = []
+    for line in m.group(1).splitlines():
+        decorated = items and items[-1].rsplit("\n", 1)[-1].startswith("@")
+        if line[:1].strip() and not decorated or not items:
+            items.append(line)
+        else:
+            items[-1] += "\n" + line
+    code = strip_strings(src)
+    out = []
+    for item in items:
+        if defined is not None:
+            try:
+                names = bound(ast.parse(item).body)
+            except SyntaxError:
+                names = set()
+            if names:
+                if not names <= defined:
+                    out.append(item.strip())
+                continue
+        first = next((ln for ln in item.splitlines() if not ln.startswith("@")), "")
+        head = re.match(NAME, first)
+        if head is None or not re.match(DEFINES.format(re.escape(head[1])), first):
+            if item.strip() not in src:
+                out.append(item.strip())
+        elif not re.search(DEFINES.format(re.escape(head[1])), code, re.M):
+            out.append(item.strip())
+    return out
 
 
 @dataclass
@@ -269,7 +409,7 @@ TASKS = [
         'def test_hidden_0():\n    assert title_of("<html><title>Hi</title></html>") == "Hi"\n\n'
         'def test_hidden_1():\n    assert title_of("<p>x</p>") == ""\n',
         'def title_of(html: str) -> str:\n    a = html.find("<title>")\n    b = html.find("</title>")\n'
-        '    if a < 0 or b < 0:\n        return ""\n    return html[a + 7:b]\n',
+        '    if a is None or b is None or b < a:\n        return ""\n    return html[a:b].removeprefix("<title>")\n',
     ),
     Hard(
         "hard/safe_pick_seeded",
@@ -424,6 +564,14 @@ TASKS = [
         ("<start:x:end>", "<start::end>"),
     ),
 ]
+
+
+def given_prompt(suite: str, task_id: str) -> str | None:
+    """The prompt whose Given block a hidden run may add: only a hard-suite task this repository
+    defines, so a dataset or cached prompt never becomes source, even under a hard task's id."""
+    if suite != "hard":
+        return None
+    return next((t.prompt for t in TASKS if t.id == task_id), None)
 
 
 def task_file(t: Hard, body: str) -> str:
