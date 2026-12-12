@@ -47,13 +47,18 @@ fn resolve_tool(
         .ok_or_else(|| format!("invalid tool requirement `{req}`"))?;
     let versions = minimum.trim();
     let members = lock::workspace_members(top, &root).map_err(|d| d.message)?;
-    let tool_pkg = match member_tool(&members, records, pkg, versions)? {
-        Some(dir) => graph::member_package(top, dir).ok_or_else(|| {
-            format!("workspace member `{dir}` that provides `{pkg}` has no package")
-        })?,
-        None => {
-            let (record, version) = locked_tool(records, pkg, versions)?;
-            graph::locked_source(top, record)?
+    let tool_pkg =
+        if root_tool(&root, pkg, versions)? {
+            graph::package(top.to_owned(), top, yan_db::Role::Root, None)
+                .ok_or_else(|| "invalid root package.yag".to_owned())?
+        } else {
+            match member_tool(&members, records, pkg, versions)? {
+                Some(dir) => graph::member_package(top, dir).ok_or_else(|| {
+                    format!("workspace member `{dir}` that provides `{pkg}` has no package")
+                })?,
+                None => {
+                    let (record, version) = locked_tool(records, pkg, versions)?;
+                    graph::locked_source(top, record)?
                 .and_then(|dir| graph::package(dir, top, yan_db::Role::Locked, None))
                 .filter(|p| {
                     p.name.as_deref() == Some(pkg) && p.manifest.version.as_deref() == Some(version)
@@ -61,8 +66,9 @@ fn resolve_tool(
                 .ok_or_else(|| {
                     format!("locked tool `{pkg} {version}` has no matching source; run `yan lock`")
                 })?
-        }
-    };
+                }
+            }
+        };
     let module = tool_pkg
         .manifest
         .bins
@@ -95,6 +101,24 @@ fn resolve_tool(
 /// A member is the root's own source and its lock record carries no digest, so it needs no record;
 /// a record with the same identity must still name that member, or the lock and the workspace
 /// disagree.
+/// Whether the root itself provides tool `pkg` at `minimum` (RFC 0176 D1): `yan lock` binds such
+/// a requirement to the root and records nothing, so it is found here, not in the lock. A root
+/// below the minimum is an error, as for a member.
+fn root_tool(root: &yan_elab::Manifest, pkg: &str, minimum: &str) -> Result<bool, String> {
+    let Some((name, version)) = root.name.as_deref().zip(root.version.as_deref()) else {
+        return Ok(false);
+    };
+    if lock::identity(name, version) != lock::identity(pkg, minimum) {
+        return Ok(false);
+    }
+    if !lock::local_satisfies(version, minimum) {
+        return Err(format!(
+            "the root provides `{pkg} {version}`, below tool requirement `{minimum}`"
+        ));
+    }
+    Ok(true)
+}
+
 fn member_tool<'a>(
     members: &'a [(String, yan_elab::Manifest)],
     records: &[toml::Value],
@@ -287,5 +311,19 @@ digest = 'sha256:{digest}'
             ("again".to_owned(), member("@t/hello", "1.2.0")),
         ];
         assert!(member_tool(&twice, &[], "@t/hello", "1.0.0").is_err());
+    }
+
+    /// A tool the root itself provides binds to the root, which `yan lock` does not record; a
+    /// root below the minimum is an error.
+    #[test]
+    fn a_root_tool_needs_no_record() {
+        let src = "package: Package = Package(name=\"@t/app\", version=\"1.2.0\")";
+        let (m, _) = yan_yag::parse("package.yag", src, false);
+        let root = yan_elab::manifest(&m.unwrap()).unwrap();
+        assert_eq!(root_tool(&root, "@t/app", "1.0.0"), Ok(true));
+        assert_eq!(root_tool(&root, "@t/app", "1.2"), Ok(true));
+        assert_eq!(root_tool(&root, "@t/other", "1.0.0"), Ok(false));
+        assert_eq!(root_tool(&root, "@t/app", "2.0.0"), Ok(false));
+        assert!(root_tool(&root, "@t/app", "1.5.0").is_err());
     }
 }

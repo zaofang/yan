@@ -275,10 +275,16 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
                 out.push(Diagnostic::error("E334", &at(ws[i]), top, "", message));
             }
         }
-        for p in ws.iter().filter(|p| local(p)) {
+        // A pinned package is reported on the manifest of the workspace that pins it.
+        let site = |p: &Package| match local(p) {
+            true => at(p),
+            false => p.workspace.join("package.yag").display().to_string(),
+        };
+        for p in &ws {
             for (d, found) in dependency_roots(packages, p) {
                 // A requirement bound to a local package, a member or the root itself, holds its
-                // minimum here as `yan lock` does (E021.member_below).
+                // minimum here as `yan lock` does (E021.member_below), a pinned package's too, so
+                // a stale lock is caught.
                 let Some(member) = found.filter(|m| matches!(m.role, Role::Member | Role::Root))
                 else {
                     continue;
@@ -288,7 +294,7 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
                 if closure::unmet(have, need) {
                     out.push(Diagnostic::error(
                         "E335",
-                        &at(p),
+                        &site(p),
                         top,
                         "",
                         yan_diag::message(

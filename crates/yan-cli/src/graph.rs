@@ -767,6 +767,35 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(e335, [root.join("a/package.yag")]);
     }
 
+    /// A pinned package's requirement on the root holds its minimum too, so a stale lock whose
+    /// package needs more than the root is E335, on the manifest of the workspace that pins it.
+    #[test]
+    fn a_pinned_package_requiring_more_than_the_root_is_e335() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", needs)).unwrap();
+        let back = ", dependencies={\"p\": \"@t/p 0.1.5\"}";
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", back)).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        std::fs::write(root.join("yan.lock"), lock).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        let e335: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E335")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        assert_eq!(e335, [root.join("package.yag")]);
+    }
+
     /// A member listed under several spellings of one directory is one member of the workspace.
     #[test]
     fn a_member_listed_under_several_spellings_is_one_package() {
