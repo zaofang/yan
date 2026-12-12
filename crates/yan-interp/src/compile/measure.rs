@@ -6,7 +6,9 @@ use super::*;
 /// A function's `decreases`: the registers its value on entry is in, and what a call of the
 /// function by name must stay below.
 pub(super) struct FnMeasure {
-    path: Path,
+    /// The items a recursive call resolves to: the function's own, and for an instance the
+    /// generic its name maps to, as both run one body.
+    funcs: Vec<usize>,
     params: Vec<(Name, Option<Type>)>,
     exprs: Vec<Expr>,
     entry: Vec<Reg>,
@@ -50,7 +52,7 @@ impl FnC<'_, '_> {
     }
 
     /// Evaluate the function's `decreases` on entry and check each component is at least 0.
-    pub(super) fn fn_measure(&mut self, f: &FnDef) {
+    pub(super) fn fn_measure(&mut self, func: usize, f: &FnDef) {
         let has = f
             .contracts
             .iter()
@@ -77,8 +79,14 @@ impl FnC<'_, '_> {
                 Param::Cap { name, .. } => (name.clone(), None),
             })
             .collect();
+        let mut funcs = vec![func];
+        if self.code.declaring_item != self.code.name
+            && let Some(&g) = self.g.fns.get(self.code.name.as_str())
+        {
+            funcs.push(g);
+        }
         self.measure = Some(FnMeasure {
-            path: f.path.clone(),
+            funcs,
             params,
             exprs: es.clone(),
             entry,
@@ -86,13 +94,14 @@ impl FnC<'_, '_> {
         });
     }
 
-    /// At a call of the function by name, the measure of the arguments must be below its
-    /// value on entry.
-    pub(super) fn call_measure(&mut self, c: &Call) {
+    /// At a call that resolves to the function itself, the measure of the arguments must be
+    /// below its value on entry. The measure is taken while its own expressions compile, so a
+    /// measure that calls the function is not checked again.
+    pub(super) fn call_measure(&mut self, callee: usize, c: &Call) {
         let Some(m) = self.measure.take() else {
             return;
         };
-        if c.path == m.path {
+        if m.funcs.contains(&callee) {
             // Every argument is read before any parameter is rebound: `f(b, a)` swaps them.
             let mut args = Vec::new();
             for ((p, ty), a) in m.params.iter().zip(&c.args) {

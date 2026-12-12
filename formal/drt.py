@@ -54,11 +54,11 @@ class Run:
 
 @dataclass(frozen=True)
 class Allow:
-    """A known difference: its issue and the outcome each side must still give."""
+    """A known difference: its issue and the whole result each side must still give."""
 
     issue: str
-    yan: str
-    yancore: str
+    yan: Run
+    yancore: Run
 
 
 def run(cmd: str, file: Path) -> Run:
@@ -77,11 +77,15 @@ def run(cmd: str, file: Path) -> Run:
     return Run(p.returncode, p.stdout, panic)
 
 
+def pinned(e: dict) -> Run:
+    return Run(e["exit"], e["stdout"], e["panic"])
+
+
 def allowed() -> dict[Path, Allow]:
-    """Known differences, each with its issue and pinned outcomes."""
+    """Known differences, each with its issue and both pinned results."""
     with ALLOW.open("rb") as fh:
         return {
-            ROOT / e["case"]: Allow(e["issue"], e["yan"], e["yancore"])
+            ROOT / e["case"]: Allow(e["issue"], pinned(e["yan"]), pinned(e["yancore"]))
             for e in tomllib.load(fh).get("allow", [])
         }
 
@@ -100,7 +104,7 @@ def compare(
     stale: list[Path] = [f for f in allow if f not in files]
     for f in files:
         a, b = run(yan, f), run(yancore, f)
-        known = f in allow and (allow[f].yan, allow[f].yancore) == (a.outcome(), b.outcome())
+        known = f in allow and (allow[f].yan.key(), allow[f].yancore.key()) == (a.key(), b.key())
         if f in allow and (a.exit == 2 or b.exit == 2 or a.key() == b.key()):
             stale.append(f)
         elif a.exit == 2 or b.exit == 2:

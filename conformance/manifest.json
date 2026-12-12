@@ -29692,6 +29692,21 @@
    "exit": 101
   },
   {
+   "path": "yir/run/method_decreases_qualified.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": null,
+   "exit": 101
+  },
+  {
    "path": "yir/run/overflow.yir",
    "kind": "run",
    "milestone": "M0",

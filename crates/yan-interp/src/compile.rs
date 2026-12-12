@@ -1093,7 +1093,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
         }
         c.clause = clause;
-        c.fn_measure(f);
+        c.fn_measure(id, f);
         match &f.body {
             Some(b) => {
                 c.block(b);
@@ -2369,7 +2369,6 @@ impl<'g, 'm> FnC<'g, 'm> {
 
     /// Add a call site, or emit the op that fails as evaluating its arguments would.
     fn site(&mut self, c: &Call, mode: Mode) -> Option<u32> {
-        self.call_measure(c);
         let mut args = Vec::with_capacity(c.args.len());
         let declared = self.g.fns.contains_key(&instance_key(&c.path, &c.targs))
             || self.g.fns.contains_key(&c.path.join("."));
@@ -2510,6 +2509,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         };
+        if let Callee::Item(f) = callee {
+            self.call_measure(f, c);
+        }
         // A generic callee that compares failures by its type parameters takes their names
         // after its declared arguments (#2734).
         if let Callee::Item(f) = &callee

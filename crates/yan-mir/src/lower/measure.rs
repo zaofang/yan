@@ -29,10 +29,10 @@ fn declared_ret(path: &str) -> Option<Ty> {
 }
 
 impl Fn<'_, '_> {
-    /// The integer shape of measure component `e`, or `None` for any other value: a sum or
-    /// list is a structural measure (N05), and no non-integer measure has a run-time check
-    /// (RFC 0195 D3).
-    fn measure_shape(&mut self, e: &y::Expr) -> R<Option<Shape>> {
+    /// The integer shape of measure component `e`, `Err` with the reason for an integer
+    /// native code cannot check, or `None` for any other value: a sum or list is a structural
+    /// measure (N05), and no non-integer measure has a run-time check (RFC 0195 D3).
+    fn measure_shape(&mut self, e: &y::Expr) -> R<Option<Result<Shape, &'static str>>> {
         let shape = match e {
             y::Expr::Atom(a) => Some(self.atom_any(a)?.1),
             y::Expr::Call(c) => match self.callee(c)? {
@@ -83,15 +83,15 @@ impl Fn<'_, '_> {
                 }
             },
         };
-        match shape {
-            Some(s @ Shape::Scalar(Ty::Int(_))) => Ok(Some(s)),
+        Ok(match shape {
+            Some(s @ Shape::Scalar(Ty::Int(_))) => Some(Ok(s)),
             Some(Shape::Rec(n, f)) if matches!(n.as_str(), "i128" | "u128") => {
-                Ok(Some(Shape::Rec(n, f)))
+                Some(Ok(Shape::Rec(n, f)))
             }
-            Some(Shape::BigInt) => unsupported("a `bigint` `decreases` measure"),
-            Some(_) => Ok(None),
-            None => unsupported("a `decreases` measure of unknown type"),
-        }
+            Some(Shape::BigInt) => Some(Err("a `bigint` `decreases` measure")),
+            Some(_) => None,
+            None => Some(Err("a `decreases` measure of unknown type")),
+        })
     }
 
     /// The value of measure component `e` of integer shape `shape`, as its words.
@@ -122,6 +122,8 @@ impl Fn<'_, '_> {
     /// Evaluate a measure into fresh locals, as its value at this point; `None` for a
     /// structural measure.
     fn eval_measure(&mut self, es: &[y::Expr]) -> R<Option<Measure>> {
+        // Any non-integer component leaves the whole measure unchecked, wherever it stands;
+        // only then does a component native code cannot check refuse the program.
         let mut shapes = Vec::new();
         for e in es {
             match self.measure_shape(e)? {
@@ -129,6 +131,10 @@ impl Fn<'_, '_> {
                 None => return Ok(None),
             }
         }
+        let shapes = match shapes.into_iter().collect::<Result<Vec<_>, _>>() {
+            Ok(s) => s,
+            Err(why) => return unsupported(why),
+        };
         let mut out = Vec::new();
         for (e, s) in es.iter().zip(shapes) {
             out.extend(self.measure_words(e, s)?);
@@ -255,15 +261,23 @@ impl Fn<'_, '_> {
         }
     }
 
-    /// At a call of this function by name, the measure of the arguments must be below its
-    /// value on entry.
+    /// At a call of this function, the measure of the arguments must be below its value on
+    /// entry.
     pub(super) fn call_measure(&mut self, func: FuncId, c: &y::Call) -> R<()> {
         if func != self.me as FuncId {
             return Ok(());
         }
-        let Some(m) = self.ensures.measure.clone() else {
+        // The measure is taken while its own expressions lower, so a measure that calls the
+        // function is not checked again.
+        let Some(m) = self.ensures.measure.take() else {
             return Ok(());
         };
+        let r = self.check_call_measure(&m, c);
+        self.ensures.measure = Some(m);
+        r
+    }
+
+    fn check_call_measure(&mut self, m: &FnMeasure, c: &y::Call) -> R<()> {
         // Every argument is read before any parameter is rebound: `f(b, a)` swaps them.
         let mut args = Vec::new();
         for ((p, ty), a) in m.params.iter().zip(&c.args) {

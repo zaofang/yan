@@ -194,7 +194,12 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
-                    item_hashes.push(None);
+                    // A method's checks name its impl, as on the interpreter.
+                    item_hashes.push(
+                        hashes
+                            .as_ref()
+                            .map(|h| h[ix].identity.group.to_hex().to_string()),
+                    );
                     defs.push(f);
                 }
                 continue;
