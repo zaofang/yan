@@ -95,6 +95,16 @@ impl<'m> Fn<'_, 'm> {
     fn measure_shape(&mut self, e: &y::Expr) -> R<Option<Result<Shape, &'static str>>> {
         let shape = match e {
             y::Expr::Atom(a) => Some(self.atom_any(a)?.1),
+            // A measure reads its operands: one it moves or writes is dropped or changed twice.
+            y::Expr::Call(c)
+                if c.args
+                    .iter()
+                    .any(|a| matches!(a, y::Arg::Value(conv, ..) if *conv != y::Conv::Let)) =>
+            {
+                return Ok(Some(Err(
+                    "a `decreases` measure that passes an argument by `sink` or `inout`",
+                )));
+            }
             y::Expr::Call(c) => match self.callee(c)? {
                 Some(f) => Some(self.sig(f).ret),
                 // A local function value answers to its name before a builtin, as in `call`.
@@ -315,7 +325,12 @@ impl<'m> Fn<'_, 'm> {
             }
         };
         let bound = |e: &y::Expr| {
-            inst && free_names(e).iter().any(|n| {
+            // A call's head is a name too: a `comptime` function value is bound in the body.
+            let head = match e {
+                y::Expr::Call(c) if c.path.len() == 1 => Some(c.path[0].clone()),
+                _ => None,
+            };
+            inst && free_names(e).iter().chain(head.iter()).any(|n| {
                 !params.iter().any(|(p, _)| p == n)
                     && body.stmts.iter().any(|s| {
                         matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == n)
@@ -331,7 +346,13 @@ impl<'m> Fn<'_, 'm> {
                 bound(e)
                     && match e {
                         y::Expr::Atom(_) => true,
-                        y::Expr::Call(c) => self.dispatches(c),
+                        y::Expr::Call(c) => {
+                            self.dispatches(c)
+                                || bound(&y::Expr::Call(y::Call {
+                                    args: Vec::new(),
+                                    ..c.clone()
+                                }))
+                        }
                     }
             })
             .collect();
@@ -393,14 +414,33 @@ impl<'m> Fn<'_, 'm> {
             if !same {
                 return Ok(());
             }
-            measure_params(mono.defs[callee])
+            // Another instance's measure is its own specialization of the source's: a helper
+            // its type arguments select can differ from this instance's (`size[T](let x)`).
+            let exprs = (me != callee).then(|| {
+                mono.defs[callee].contracts.iter().find_map(|k| match k {
+                    y::Contract::Decreases(es) => Some(es.clone()),
+                    _ => None,
+                })
+            });
+            (measure_params(mono.defs[callee]), exprs)
         };
+        let (params, exprs) = params;
         // The measure is taken while its own expressions lower, so a measure that calls the
         // function is not checked again.
         let Some(m) = self.ensures.measure.take() else {
             return Ok(());
         };
-        let r = self.check_call_measure(&m, &params, c);
+        let r = match exprs {
+            Some(Some(es)) => self.check_call_measure(
+                &FnMeasure {
+                    exprs: es,
+                    ..m.clone()
+                },
+                &params,
+                c,
+            ),
+            _ => self.check_call_measure(&m, &params, c),
+        };
         self.ensures.measure = Some(m);
         r
     }

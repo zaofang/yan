@@ -47,3 +47,15 @@ case = "conformance/yir/run/fn_decreases_closure_named_builtin.yir"
 issue = "#3605"
 yan = { exit = 101, stdout = "", panic = "contract" }
 yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_sink_argument.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_comptime_fn_head.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
