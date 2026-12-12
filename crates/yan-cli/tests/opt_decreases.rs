@@ -110,10 +110,16 @@ fn instance_measures_take_their_own_types_and_values() {
 
 #[test]
 fn a_contract_calling_a_comptime_function_is_refused() {
-    let out = run_opt(&case("fn_decreases_comptime_fn_head.yir"));
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("calls its `comptime` function parameter"),
-        "{out:?}"
-    );
+    for name in [
+        "fn_decreases_comptime_fn_head.yir",
+        "fn_decreases_comptime_generic_head.yir",
+    ] {
+        let out = run_opt(&case(name));
+        assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr)
+                .contains("calls its `comptime` function parameter"),
+            "{name}: {out:?}"
+        );
+    }
 }

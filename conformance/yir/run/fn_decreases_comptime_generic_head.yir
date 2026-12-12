@@ -1,0 +1,23 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the comptime parameter f returns the type parameter T, which is i64 in this instance, so the measure g(let n) is an integer and checked: g is the identity, so it is 0 on entry and 0 at the recursive call, which is not smaller, so the call panics with kind contract; optimized and native code refuse it as a contract that calls a comptime function parameter, never leave it unchecked (RFC 0195 D1, #3519, #3607)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_comptime_generic_head
+
+fn f[T: Type](comptime let g: Fn(let T) -> T, let n: T) -> T
+    decreases g(let n)
+{
+    let m: T = g(let n)
+    let r: T = f[T](let g, let m)
+    ret r
+}
+
+fn main() -> Unit {
+    let h: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        ret v
+    }
+    let x: i64 = f[i64](let h, let 0)
+    ret ()
+}

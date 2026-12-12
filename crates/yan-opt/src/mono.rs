@@ -136,7 +136,8 @@ fn mono_with_budget(
                 };
                 bind_comptime_values(
                     &mut def,
-                    &args[f.tparams.len()..],
+                    &f.tparams,
+                    &args,
                     specs,
                     it.span,
                     &mut names,
@@ -222,10 +223,11 @@ fn comptime_params(f: &FnDef) -> Vec<usize> {
 /// Drops the `comptime` value parameters of an instance and binds each to its argument at the
 /// top of the body; the instance is then keyed by the value, so the binding is a constant.
 /// A contract is taken in the parameters' scope, before the body binds anything, so the
-/// value replaces the parameter there.
+/// value replaces the parameter there. `args` are the instance's arguments, types first.
 fn bind_comptime_values(
     def: &mut FnDef,
-    values: &[TArg],
+    tparams: &[TParam],
+    args: &[TArg],
     specs: Vec<Spec>,
     span: Span,
     names: &mut Names,
@@ -234,7 +236,7 @@ fn bind_comptime_values(
     let mut binds = Vec::new();
     let mut lits = HashMap::new();
     let mut fns = HashMap::new();
-    let mut vals = values.iter();
+    let mut vals = args[tparams.len()..].iter();
     let mut specs = specs.into_iter();
     let mut cap_params = Vec::new();
     def.params.retain(|p| match p {
@@ -264,8 +266,11 @@ fn bind_comptime_values(
                     ty: t.clone(),
                 }));
                 binds.push(closure_bind(&spec, span));
+                // The result type as instantiated, so that a type parameter is not taken for a
+                // non-integer.
                 if let Type::Fn(f) = ty {
-                    fns.insert(name.clone(), (*f.ret).clone());
+                    let ret = yan_core::subst::apply(&f.ret, tparams, &args[..tparams.len()]);
+                    fns.insert(name.clone(), ret);
                 }
                 return false;
             }
@@ -1125,6 +1130,18 @@ fn main() -> i64 {
              decreases f(let x)\n{\n ret x\n}\n\
             fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
              let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
+        assert!(
+            matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
+        );
+    }
+
+    #[test]
+    fn a_comptime_function_returning_a_type_parameter_takes_the_instance_type() {
+        let src = "module t\n\
+            fn apply[T: Type](comptime let f: Fn(let T) -> T, let x: T) -> T\n\
+             decreases f(let x)\n{\n ret x\n}\n\
+            fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
+             let r: i64 = apply[i64](let g, let 1)\n ret ()\n}\n";
         assert!(
             matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
         );
