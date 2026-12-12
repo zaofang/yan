@@ -773,6 +773,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1449 | evaluation runs left to right in Python's order: a call's receiver, then its written arguments in source order (keyword ones as written), then defaults, a lambda argument made last; operands, display parts (a dict entry's key before its value) and f-string parts left to right; an assignment's value before its target's index and key expressions, an augmented assignment's place once before its value (R457); an `&` argument's exclusive access begins just before the call (RFC 0191 D2; #3360) | 14.1, 4.3 |
 | R1450 | the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281) | 9.6.1 |
 | R1451 | a `seeded(seed, Pcg64Dxsm())` handler splits like a ChaCha8 one in a `par`, a pool arm and `rand.split(k)`: branch `k` is Pcg64Dxsm seeded with R685's split seed, with no E402 and no run-time stop; 11.1 writes the call `seeded(seed, Pcg64Dxsm())` (amends R377; RFC 0193 D1, D2; #3529) | 7.1, 11.1, 17.3 |
+| R1452 | N53 also reads, with no arguments, `x.to_str()` on any value but a `char`, `x.to_string()` and `x.__str__()` as `str(x)`, when 17.2's order finds no other function of that name; `--strict` keeps E203 (RFC 0194 D1, #3566) | 14.4 |
 
 <!-- /rows -->
 

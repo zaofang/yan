@@ -1,0 +1,21 @@
+# spec: 14.4
+# rows: R1452
+# note: N53 reads x.to_str() on any value but a char, x.to_string() and x.__str__() as str(x); a char keeps its own to_str (R803)
+# stdout:
+# 1180591620717411303424 70
+# 7 1.5 True Q(x=3) 22 hi
+
+class Q:
+    x: int
+
+def digit_sum(n: bigint) -> int:
+    s = 0
+    for c in n.to_str().chars():
+        s += int(c.to_str())
+    return s
+
+def main() uses io:
+    b = bigint(2) ** 70
+    print(f"{b.to_str()} {digit_sum(b)}")
+    xs = [bigint(1), bigint(22)]
+    print(f"{(7).to_string()} {1.5.__str__()} {True.to_str()} {Q(3).to_str()} {xs[1].to_str()} {'hi'.to_str()}")

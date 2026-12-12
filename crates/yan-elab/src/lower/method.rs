@@ -499,6 +499,27 @@ impl Lower<'_, '_, '_> {
             }
             _ => args,
         };
+        // N53: `x.to_str()` on anything but a `char`, and `x.to_string()` and `x.__str__()`, are
+        // `str(x)`.
+        if !self.cx.strict
+            && args.is_empty()
+            && (matches!(m, "to_string" | "__str__") || m == "to_str" && t != Ty::Char)
+            && !self.has_trait_method(b, m)
+            && !self.std_bound_method(b, m)
+        {
+            let x = if p.projs.is_empty() {
+                Atom::Name(p.root, p.root_span)
+            } else {
+                self.tmp(&t, Rhs::Proj(p), b.span)
+            };
+            let msg = yan_diag::message("N53.str_method", &[("m", m)]);
+            self.lenient("N53", at, &msg);
+            self.mark_call(at, yan_surface::Mark::Lenient("N53".into()));
+            if t != Ty::Str {
+                self.mark_call(at, yan_surface::Mark::Function);
+            }
+            return Ok((Rhs::Atom(self.show(x, &t, at)), Ty::Str, None));
+        }
         // `std.text` declares these on `str` only; a `char` goes through its text.
         if t == Ty::Char
             && matches!(m, "upper" | "lower" | "parse_int" | "parse_float")
