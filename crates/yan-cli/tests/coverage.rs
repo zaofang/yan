@@ -98,7 +98,7 @@ fn coverage_counts_lines_branches_and_clauses_as_counted_by_hand() {
         clamp["clauses"],
         serde_json::json!([
             {"kind": "pre", "index": 1, "clause": 0, "line": 2, "evaluated": 2, "held": 2},
-            {"kind": "post", "index": 1, "line": 3, "evaluated": 2, "held": 2},
+            {"kind": "post", "index": 1, "clause": 1, "line": 3, "evaluated": 2, "held": 2},
             {"kind": "ex", "index": 1, "line": 4, "evaluated": 1},
             {"kind": "ex", "index": 2, "line": 5, "evaluated": 1},
         ])
