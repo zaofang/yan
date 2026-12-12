@@ -792,7 +792,7 @@ pub fn children_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
             f(a);
             match &mut **fb {
                 Fallback::Value(x) | Fallback::Fail(x) | Fallback::Bind(_, x) => f(x),
-                Fallback::Return(x) => x.iter_mut().for_each(|x| f(x)),
+                Fallback::Return(x) => x.iter_mut().for_each(&mut *f),
                 Fallback::Break | Fallback::Continue | Fallback::Block(..) => {}
             }
         }
