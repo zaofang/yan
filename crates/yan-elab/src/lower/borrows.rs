@@ -837,8 +837,9 @@ impl Lower<'_, '_, '_> {
                 continue;
             };
             // A parameter whose type holds no view stores an owned copy (`list[str].append` of a
-            // `StrView`), which borrows nothing.
-            if !take || !(self.g.views.carries(pt) || super::has_param(pt)) {
+            // `StrView`), which borrows nothing. One still open in a type parameter (`Wrap[T]`)
+            // may hold one.
+            if !take || !(self.g.views.carries(pt) || pt.open()) {
                 continue;
             }
             let mut from = self.sources(x).unwrap_or_default();
