@@ -73,7 +73,7 @@ Optional features and conditional dependencies are a non-goal for 0.1.0; platfor
 
 **Workspace members and dev cycles (R1076, R1077).** A requirement binds to the workspace member that has its package name and compatibility major (RFC 0084 D7); the manifest never holds a path. A member whose version is below the requirement's minimum is E335, never a fallback to the registry. A package whose `dev_dependencies` reach the package itself, directly or through the normal requirements of a dev dependency, is E334 on its `package.yag`, naming the path: the test binary would hold two builds of one package with distinct types (RFC 0084 D6).
 
-**One package per identity (R1451).** A workspace holds one package per compatibility identity (name, major). Two that share one, such as two members, or a member and a package `yan.lock` pins, are E345 on each one's `package.yag` (a pinned package's on the workspace root's) at compile, and `yan lock` and a locked build stop with E345; a requirement of that identity resolves to neither (RFC 0176 D1). Each requirement resolves once, within its own workspace, and module loading and the closure check (19.2) read that one edge set.
+**One package per identity (R1452).** A workspace holds one package per compatibility identity (name, major). Two that share one, such as two members, or a member and a package `yan.lock` pins, are E345 on each one's `package.yag` (a pinned package's on the workspace root's) at compile, and `yan lock` and a locked build stop with E345; a requirement of that identity resolves to neither (RFC 0176 D1). Each requirement resolves once, within its own workspace, and module loading and the closure check (19.2) read that one edge set.
 
 ### 19.2 Capability ceilings
 

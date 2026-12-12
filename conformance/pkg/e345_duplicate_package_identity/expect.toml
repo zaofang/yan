@@ -1,5 +1,5 @@
 spec = "19.1"
-rows = "R1451"
+rows = "R1452"
 note = "two workspace members with one name and compatibility major are an error on each package.yag, and a requirement of that identity resolves to neither"
 command = ["check"]
 code = "E345"
