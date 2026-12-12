@@ -29450,6 +29450,21 @@
    "exit": 0
   },
   {
+   "path": "yir/run/fn_decreases_comptime_bool_call.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/fn_decreases_comptime_param.yir",
    "kind": "run",
    "milestone": "M0",

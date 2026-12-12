@@ -257,6 +257,18 @@ impl<'m> Fn<'_, 'm> {
         self.check_fields(ok, "contract", fields);
     }
 
+    /// Whether `c` may call an impl's method chosen by its receiver's type: no function of the
+    /// module answers to its path, and some impl has a method its path may dispatch to.
+    fn dispatches(&self, c: &y::Call) -> bool {
+        let mono = self.mono.borrow();
+        let Some(m) = mono.traits.dispatched(&c.path) else {
+            return false;
+        };
+        let suffix = yan_core::trait_call::method_suffix(mono.traits.qualifier(&c.path), m);
+        !mono.by_name.contains_key(&super::key(&c.path, &c.targs))
+            && mono.by_name.keys().any(|k| k.ends_with(&suffix))
+    }
+
     /// Evaluate the function's `decreases` on entry, after its other clauses, and check each
     /// component is at least 0. Number the loops of `body` after it, in source order.
     pub(super) fn fn_measure(
@@ -302,9 +314,20 @@ impl<'m> Fn<'_, 'm> {
             })
         };
         // A non-integer component leaves the whole measure unchecked (D3), whatever else it
-        // reads; a component that reads such a value cannot be classified from the scope here.
-        for e in es {
-            if !bound(e) && matches!(self.measure_shape(e), Ok(None)) {
+        // reads. Only a name, or a call that may dispatch to an impl on its receiver's type,
+        // takes its type from the scope here, which cannot classify such a value.
+        let scoped: Vec<bool> = es
+            .iter()
+            .map(|e| {
+                bound(e)
+                    && match e {
+                        y::Expr::Atom(_) => true,
+                        y::Expr::Call(c) => self.dispatches(c),
+                    }
+            })
+            .collect();
+        for (e, scoped) in es.iter().zip(scoped) {
+            if !scoped && matches!(self.measure_shape(e), Ok(None)) {
                 return Ok(());
             }
         }
