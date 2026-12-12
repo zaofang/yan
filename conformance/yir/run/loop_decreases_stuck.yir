@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1454
+-- rows: R1455
 -- note: the continue at i = 2 goes back to the head without lowering 10 - i, so the decreases check at that edge panics with kind contract (RFC 0195 D1, #3519)
 -- stdout:
 -- exit: 101

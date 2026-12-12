@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1455
+-- rows: R1456
 -- note: down recurses until n is -2, so its decreases n is negative on entry at -1 and panics with kind contract (RFC 0195 D1, #3519)
 -- stdout:
 -- exit: 101

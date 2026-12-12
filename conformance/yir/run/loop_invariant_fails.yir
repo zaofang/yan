@@ -1,5 +1,5 @@
 -- spec: 8.3, 8.5
--- rows: R1453, R1456
+-- rows: R1454, R1457
 -- note: the invariant fails at the loop head when i reaches 3, so the run panics with kind contract, numbered after the item's requires and ensures (RFC 0195 D1, D2, #3519)
 -- stdout:
 -- exit: 101

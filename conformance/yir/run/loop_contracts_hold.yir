@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1453, R1454, R1455
+-- rows: R1454, R1455, R1456
 -- note: a loop's invariant holds at its head on entry and after the body and each continue, its decreases is non-negative there and smaller at each edge back, and a recursive function's decreases is non-negative on entry and smaller at each call by name; nothing panics (RFC 0195 D1, #3519)
 -- stdout:
 -- 30

@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1454
+-- rows: R1455
 -- note: a lexicographic decreases a, b falls at each edge back though b grows when a falls; the loop runs 8 times and nothing panics (RFC 0195 D1, #3519)
 -- stdout:
 -- 8

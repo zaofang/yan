@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1454
+-- rows: R1455
 -- note: 3 - i is negative at the head once i is 4, so the decreases check panics with kind contract before the loop exits at 5 (RFC 0195 D1, #3519)
 -- stdout:
 -- exit: 101

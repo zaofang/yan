@@ -1,5 +1,5 @@
 -- spec: 8.5
--- rows: R1455
+-- rows: R1456
 -- note: spin's become passes n + 1, which is not smaller than n on entry, so the check at the call panics with kind contract (RFC 0195 D1, #3519)
 -- stdout:
 -- exit: 101
