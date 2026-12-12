@@ -26,6 +26,18 @@ class GivenMissing(unittest.TestCase):
             for k, t in tasks.items():
                 with self.subTest(k):
                     self.assertEqual(hard.given_missing(t.prompt, t.ref), "")
+        for k, t in hard_py.PY.items():
+            with self.subTest(k):
+                self.assertEqual(hard.with_given(t.prompt, t.ref), t.ref)
+
+    def test_a_python_definition_inside_a_string_defines_nothing(self):
+        draft = (
+            "X = \"'''\"\n\ndef square(x):\n    return x * x\n\n"
+            '"""\'\'\'"""\n\ndef sum_squares(xs):\n    return sum(square(x) for x in xs)\n'
+        )
+        self.assertIn("def square(x: int)", hard.given_missing(PROMPT, draft))
+        for src in (draft, "if True:\n    def square(x):\n        return x\n"):
+            self.assertNotIn("def square(x: int)", hard.with_given(PROMPT, src))
 
     def test_adds_only_what_the_draft_leaves_out(self):
         draft = (

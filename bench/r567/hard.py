@@ -43,35 +43,54 @@ def given_missing(prompt: str | None, src: str) -> str:
 
 def with_given(prompt: str | None, src: str) -> str:
     """Python `src` with the Given items it leaves out: imports before it, after any `__future__`
-    import, since a decorator on a declaration the draft repeated runs at once; the rest after."""
-    out = missing(prompt, src)
+    import, since a decorator on a declaration the draft repeated runs at once; the rest after.
+    Parsed when it parses, so strings and nested scopes define nothing."""
+    try:
+        body: list[ast.stmt] | None = ast.parse(src).body
+    except SyntaxError:
+        body = None
+    out = missing(prompt, src, None if body is None else bound(body))
     imports = "".join(item + "\n" for item in out if IMPORT.match(item))
     rest = [item for item in out if not IMPORT.match(item)]
-    lines = src.splitlines(keepends=True)
-    n = future_end(src)
-    at = sum(len(ln) for ln in lines[:n])
+    n = max(
+        (
+            s.end_lineno or 0
+            for s in body or []
+            if isinstance(s, ast.ImportFrom) and s.module == "__future__"
+        ),
+        default=0,
+    )
+    at = sum(len(ln) for ln in src.splitlines(keepends=True)[:n])
     if imports and at and src[at - 1] != "\n":
         imports = "\n" + imports
     src = src[:at] + imports + src[at:]
     return src + ("".join("\n\n" + item for item in rest) + "\n" if rest else "")
 
 
-def future_end(src: str) -> int:
-    """The line after the last `from __future__` statement, parsed so a docstring example or a
-    parenthesized import is read as Python reads it. 0 when there is none or `src` does not parse."""
-    try:
-        body = ast.parse(src).body
-    except SyntaxError:
-        return 0
-    ends = [
-        n.end_lineno or 0
-        for n in body
-        if isinstance(n, ast.ImportFrom) and n.module == "__future__"
-    ]
-    return max(ends, default=0)
+def bound(body: list[ast.stmt]) -> set[str]:
+    """The names a module's top-level statements bind, inside `if`, `try`, `with` and loops too."""
+    names: set[str] = set()
+    for s in body:
+        if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(s.name)
+        elif isinstance(s, (ast.Import, ast.ImportFrom)):
+            names.update((a.asname or a.name).split(".")[0] for a in s.names)
+        elif isinstance(s, ast.TypeAlias):
+            names.update(n.id for n in ast.walk(s.name) if isinstance(n, ast.Name))
+        elif isinstance(s, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = s.targets if isinstance(s, ast.Assign) else [s.target]
+            for t in targets:
+                names.update(n.id for n in ast.walk(t) if isinstance(n, ast.Name))
+        else:
+            for field in ("body", "orelse", "finalbody", "handlers"):
+                for b in getattr(s, field, []):
+                    names |= bound(b.body if isinstance(b, ast.ExceptHandler) else [b])
+    return names
 
 
-def missing(prompt: str | None, src: str) -> list[str]:
+def missing(prompt: str | None, src: str, defined: set[str] | None = None) -> list[str]:
+    """The Given items `src` leaves out. With `defined`, the names Python `src` binds at top level,
+    an item is missing when a name it binds is not among them; without, by text."""
     m = GIVEN.search(prompt or "")
     if m is None:
         return []
@@ -85,6 +104,15 @@ def missing(prompt: str | None, src: str) -> list[str]:
     code = STRINGS.sub("", src)
     out = []
     for item in items:
+        if defined is not None:
+            try:
+                names = bound(ast.parse(item).body)
+            except SyntaxError:
+                names = set()
+            if names:
+                if not names <= defined:
+                    out.append(item.strip())
+                continue
         first = next((ln for ln in item.splitlines() if not ln.startswith("@")), "")
         head = re.match(NAME, first)
         if head is None or not re.match(DEFINES.format(re.escape(head[1])), first):
