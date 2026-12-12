@@ -73,6 +73,8 @@ pub struct Server {
     db: RefCell<Database>,
     trusted: bool,
     left: RefCell<Budget>,
+    /// The agent's accepted specification, kept in process and never taken from tool arguments.
+    pub(crate) frozen: Option<(PathBuf, yan_hir::Module)>,
 }
 
 impl Server {
@@ -82,6 +84,7 @@ impl Server {
             db: RefCell::new(session_db(root, trusted)),
             trusted,
             left: RefCell::new(PER_SESSION),
+            frozen: None,
         }
     }
 
@@ -277,6 +280,16 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 Err(diags) => Ok(diagnostics(diags, max_tokens(args))),
                 Ok(applied) => {
                     let write = tool == "apply_patch";
+                    if let Some((target, frozen)) = &server.frozen
+                        && target == &applied.target
+                        && let Some(report) =
+                            crate::agent::frozen_changes(frozen, &applied.after, target)
+                    {
+                        return Ok(json!({
+                            "content": [{"type": "text", "text": report}],
+                            "structuredContent": {"ok": false, "written": false},
+                        }));
+                    }
                     if write {
                         patch::commit(root, &applied)?;
                         // The gate left the session's input at the text before the patch; other

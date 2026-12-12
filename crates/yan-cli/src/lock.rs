@@ -209,7 +209,7 @@ fn verify_info(
     top: &Path,
     registries: &Registries,
     name: &str,
-    info: &Info,
+    info: &mut Info,
 ) -> Result<(), Box<Diagnostic>> {
     let roots = crate::store::workspace_roots(top);
     let digest = info.digest.trim_start_matches("sha256:");
@@ -251,16 +251,68 @@ fn verify_info(
     let mut libs = info.libs.clone();
     modules.sort();
     libs.sort();
-    if have == (yan_db::ForeignSet { modules, libs }) {
-        return Ok(());
+    if have != (yan_db::ForeignSet { modules, libs }) {
+        return Err(fail(
+            "E020",
+            yan_diag::message(
+                "E020.index_set",
+                &[("name", name), ("version", &info.version)],
+            ),
+        ));
     }
-    Err(fail(
-        "E020",
-        yan_diag::message(
-            "E020.index_set",
-            &[("name", name), ("version", &info.version)],
-        ),
-    ))
+    // The static-index conformance fixtures include manifest-less archives. There is
+    // no source policy to override for those; a present manifest must parse and agree.
+    let path = dir.join("package.yag");
+    let source = match std::fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(fail("E018", format!("{}: {e}", path.display()))),
+    };
+    let manifest = crate::patch::parse(&path.display().to_string(), &source)
+        .ok()
+        .and_then(|m| yan_elab::manifest(&m))
+        .ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+    archive_policy(name, info, manifest)
+}
+
+/// Resolution used the index's dependencies to select versions. They must match the
+/// verified archive before those edges can authorize a closure. Read its ceiling from source.
+fn archive_policy(
+    name: &str,
+    info: &mut Info,
+    manifest: yan_elab::Manifest,
+) -> Result<(), Box<Diagnostic>> {
+    let mut requirements = info.requirements.clone();
+    requirements.sort_unstable();
+    let mut dependencies = manifest.dependencies;
+    dependencies.sort_unstable();
+    if manifest.name.as_deref() != Some(name)
+        || manifest.version.as_deref() != Some(info.version.as_str())
+    {
+        return Err(fail(
+            "E020",
+            yan_diag::message(
+                "E020.identity",
+                &[
+                    ("name", name),
+                    ("version", &info.version),
+                    ("archive_name", manifest.name.as_deref().unwrap_or("")),
+                    ("archive_version", manifest.version.as_deref().unwrap_or("")),
+                ],
+            ),
+        ));
+    }
+    if requirements != dependencies {
+        return Err(fail(
+            "E020",
+            format!(
+                "the index dependencies of `{name}` {} differ from its verified archive",
+                info.version
+            ),
+        ));
+    }
+    info.ceiling = manifest.capabilities;
+    Ok(())
 }
 
 /// E020 when the archive's own manifest names another package or version than the record: the
@@ -706,7 +758,7 @@ fn resolve(
     }
     // The index is untrusted for consent (RFC 0079, #1485): a registry version's `.info` foreign
     // set must equal the one recomputed from its archive before consent reads it.
-    for (key, (_, info)) in &chosen {
+    for (key, (_, info)) in &mut chosen {
         if !overrides.contains_key(key) && !info.digest.is_empty() {
             verify_info(root, registries, &key.0, info)?;
         }
@@ -1606,6 +1658,42 @@ mod tests {
         }
         let reqs: Vec<String> = reqs.iter().map(|s| (*s).to_owned()).collect();
         check(&dir, &reqs, locked, false).err().map(|d| d.code)
+    }
+
+    #[test]
+    fn resolution_uses_the_ceiling_of_the_verified_manifest() {
+        let src = "package: Package = Package(name=\"@a/b\", version=\"1.0.0\", capabilities=[])\n";
+        let manifest =
+            yan_elab::manifest(&crate::patch::parse("package.yag", src).unwrap()).unwrap();
+        let mut info = Info {
+            version: "1.0.0".into(),
+            ceiling: None,
+            digest: String::new(),
+            publisher: String::new(),
+            capability_digest: None,
+            ffi: Vec::new(),
+            libs: vec![yan_db::ForeignLib {
+                name: "zlib".into(),
+                link: "z".into(),
+            }],
+            requirements: Vec::new(),
+            yan: None,
+            yanked: false,
+            yank_reason: None,
+            fixes: Vec::new(),
+            affects: Vec::new(),
+            malicious: None,
+            published: 0,
+        };
+        archive_policy("@a/b", &mut info, manifest.clone()).unwrap();
+        assert_eq!(info.ceiling, Some(Vec::new()));
+        info.requirements.push("@a/c 1.0.0".into());
+        assert_eq!(
+            archive_policy("@a/b", &mut info, manifest)
+                .unwrap_err()
+                .code,
+            "E020"
+        );
     }
 
     #[test]

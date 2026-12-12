@@ -1,6 +1,6 @@
 spec = "18.4"
 rows = ["R304"]
-note = "a bare `@explore` estimates first (32 probes, Knuth's estimator), the estimate 84 fits the default budget of 100,000, so `explore` runs and visits every schedule (90); a pinned `explore(50)` skips the estimate; the report names the handler that ran; a test without `@explore` runs once as before"
+note = "a bare `@explore` estimates first (32 probes, Knuth's estimator), the estimate 96 fits the default budget of 100,000, so `explore` runs and visits every schedule (90); a pinned `explore(50)` skips the estimate; the report names the handler that ran; a test without `@explore` runs once as before"
 commands = [["test", "--explore"]]
 exit = 0
 milestone = "M1"

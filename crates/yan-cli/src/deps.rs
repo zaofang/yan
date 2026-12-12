@@ -827,8 +827,7 @@ digest = "sha256:abc"
         let metadata = p.join("1.2.0.info");
         let original = std::fs::read_to_string(&metadata).unwrap();
         crate::vendor::approve(&dir, "@a/b@1.2.0").unwrap();
-        let replacement =
-            crate::store::tests::zip_of(&[("package.yag", b""), ("README", b"updated")]);
+        let replacement = crate::store::tests::zip_of(&[("README", b"updated")]);
         std::fs::write(p.join("1.2.0.zip"), &replacement).unwrap();
         let digest = crate::store::sha256(&replacement);
         let changes = [
@@ -866,7 +865,7 @@ digest = "sha256:abc"
     /// The one archive every fixture version carries: the lock check recomputes each foreign set
     /// from it (#1485).
     fn archive() -> Vec<u8> {
-        crate::store::tests::zip_of(&[("package.yag", b"")])
+        crate::store::tests::zip_of(&[("README", b"")])
     }
 
     /// Write `<v>.info` and the archive its digest names.
@@ -1353,7 +1352,7 @@ digest = "sha256:abc"
     fn declare_z(dir: &std::path::Path, v: &str) {
         let p = dir.join(format!("index/@a/b/@v/{v}.info"));
         let foreign = crate::store::tests::zip_of(&[
-            ("package.yag", b""),
+            ("README", b""),
             (
                 "ffi/z.yn",
                 b"unsafe extern \"C\" lib z link \"z\"\n  safe f() -> c_int\n",
@@ -1379,7 +1378,7 @@ digest = "sha256:abc"
         let dir = world("hidden-ffi");
         let p = dir.join("index/@a/b/@v/1.2.0.info");
         let foreign = crate::store::tests::zip_of(&[
-            ("package.yag", b""),
+            ("README", b""),
             (
                 "ffi/z.yn",
                 b"unsafe extern \"C\" lib z link \"z\"\n  safe f() -> c_int\n",
@@ -1525,7 +1524,7 @@ digest = "sha256:abc"
             lock::check(&dir, &reqs, true, true).unwrap_err().code,
             "E020"
         );
-        let bytes = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let bytes = crate::store::tests::zip_of(&[("README", b"")]);
         let digest = crate::store::sha256(&bytes);
         std::fs::create_dir_all(dir.join("vendor/archives")).unwrap();
         std::fs::write(
@@ -1642,7 +1641,7 @@ digest = "sha256:abc"
         assert!(lock.contains("approvals = [\"sha256:"));
 
         // Give every locked package a real archive in the index and the lock its digest.
-        let bytes = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let bytes = crate::store::tests::zip_of(&[("README", b"")]);
         let digest = crate::store::sha256(&bytes);
         for (n, v) in [("b", "1.2.0"), ("c", "1.0.0")] {
             let at = dir.join("index/@a").join(n).join("@v");
