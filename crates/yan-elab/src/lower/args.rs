@@ -132,11 +132,20 @@ impl Lower<'_, '_, '_> {
         }
         let mut elems: Vec<(String, Atom)> = Vec::new();
         let mut inouts: Vec<(String, Vec<String>, bool)> = Vec::new();
-        // Arguments run in source order, keyword ones as written (RFC 0191 D2). A lambda, which
-        // runs nothing when made, goes last, so its parameter types can come from the others.
-        let lambda = |s: &Option<Given>| matches!(s, Some(Given::Expr(e, ..)) if self.fn_value(e));
+        // Arguments run in source order, keyword ones as written (RFC 0191 D2). One that runs
+        // nothing when made and takes its type from its parameter (a lambda, `[]`, `{}`, `None`)
+        // goes last, so that type can come from the others: `f(xs=[], seed=1)`.
+        let inert = |s: &Option<Given>| match s {
+            Some(Given::Expr(e, ..)) => {
+                self.fn_value(e)
+                    || matches!(&e.kind, j::ExprKind::List(xs) | j::ExprKind::Set(xs) if xs.is_empty())
+                    || matches!(&e.kind, j::ExprKind::Dict(xs) if xs.is_empty())
+                    || matches!(&e.kind, j::ExprKind::Lit(j::Lit::None))
+            }
+            _ => false,
+        };
         let mut order: Vec<usize> = (0..ps.len()).collect();
-        order.sort_by_key(|&k| (lambda(&slots[k]), written_at[k], k));
+        order.sort_by_key(|&k| (inert(&slots[k]), written_at[k], k));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
         // The sources of the `MutView` arguments, for E402, and the locals the arguments may
         // change, which no slice bound may name to prove two slices apart.
@@ -148,6 +157,7 @@ impl Lower<'_, '_, '_> {
         written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
         let mut view_args: Vec<usize> = Vec::new();
         let mut lent: Vec<(String, Atom)> = Vec::new();
+        let mut deferred: Vec<(usize, Place, Ty, Span)> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -260,8 +270,10 @@ impl Lower<'_, '_, '_> {
                         }
                         elems.push((pl.root.clone(), i.clone()));
                     }
-                    let w = self.lend_place(pl, &t, sp);
-                    *out = Some(Arg::Value(Conv::Inout, w, sp));
+                    // The place's indexes run here, in source order; its read waits for the
+                    // call (RFC 0191 D2), so another argument's write to it reaches the callee.
+                    let pl = self.pin_indexes(pl, &written, sp);
+                    deferred.push((k, pl, t, sp));
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
@@ -345,7 +357,17 @@ impl Lower<'_, '_, '_> {
                         (a, t)
                     };
                     let (r, t) = self.widen(Rhs::Atom(a), t, Some(&p.ty), sp)?;
-                    let a = self.tmp(&t, r, sp);
+                    let mut a = self.tmp(&t, r, sp);
+                    // A copied name that this call's arguments or the call itself may change is
+                    // read where it stands (RFC 0191 D2): `h(x, bump(&x))`, `g(&x, x)`.
+                    if let Atom::Name(n, _) = &a
+                        && t.is_copy()
+                        && written.contains(n)
+                    {
+                        let c = self.fresh("t");
+                        self.bind(&c, false, &t, Rhs::Atom(a), sp, sp);
+                        a = Atom::Name(c, sp);
+                    }
                     self.expect(&t, &p.ty, sp);
                     self.guard_escape(&t, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
@@ -360,6 +382,10 @@ impl Lower<'_, '_, '_> {
                     *out = Some(Arg::Value(conv, a, sp));
                 }
             }
+        }
+        for (k, pl, t, sp) in deferred {
+            let w = self.lend_place(pl, &t, sp);
+            done[k] = Some(Arg::Value(Conv::Inout, w, sp));
         }
         // E402: a `MutView`'s source passed again in the call (4.5, 4.3).
         for (k, a) in done.iter().enumerate() {
@@ -514,6 +540,24 @@ impl Lower<'_, '_, '_> {
         {
             self.err("E406", sp, yan_diag::message("E406.borrows", &[("n", &n)]));
         }
+    }
+
+    /// `pl` with each copied index name that the call may change read now: `&xs[i]` names the
+    /// element `i` held when the argument ran, though its read waits for the call.
+    fn pin_indexes(&mut self, mut pl: Place, written: &HashSet<String>, at: Span) -> Place {
+        for p in &mut pl.projs {
+            if let Proj::Index(Atom::Name(n, _)) = p
+                && written.contains(n.as_str())
+                && let Some(t) = self.locals.get(n.as_str()).map(|l| l.ty.clone())
+                && t.is_copy()
+            {
+                let c = self.fresh("t");
+                let a = std::mem::replace(p, Proj::Index(Atom::Name(c.clone(), at)));
+                let Proj::Index(a) = a else { unreachable!() };
+                self.bind(&c, false, &t, Rhs::Atom(a), at, at);
+            }
+        }
+        pl
     }
 
     /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type
