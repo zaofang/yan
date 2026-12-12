@@ -19,6 +19,7 @@ use destructure::{destructured, read_whole, tuple_target};
 
 mod attrs;
 mod caps;
+mod clauses;
 mod closure_let;
 mod conversions;
 mod decorated;
@@ -125,6 +126,16 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     derives::declare(m, std);
     decorated::declare(m);
     let shapes = patterns::shapes(m);
+    clauses::declare(m, |it, f| {
+        let key = hashes
+            .iter()
+            .zip(&m.items)
+            .find(|(_, i)| std::ptr::eq(*i, it))
+            .map(|(h, _)| h.identity.to_string())
+            .unwrap_or_default();
+        let marks = Marks::new(trivia, key, it, &fns, &bodies, &shapes);
+        func(f, std, &marks).map_err(|e| e.at(it.span))
+    })?;
     let mut items = Vec::new();
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
@@ -196,12 +207,6 @@ fn signatures(m: &y::Module) -> HashMap<String, Vec<String>> {
         .collect()
 }
 
-thread_local! {
-    /// Atoms that were `out` in a `post`: they are not uses of the local they name, so
-    /// the use counts leave them out.
-    static OUT_ATOMS: RefCell<HashSet<*const y::Atom>> = RefCell::default();
-}
-
 /// An argument's `Keyword` or `Positional` mark and its path.
 type ArgMark = Option<(Mark, Vec<u32>)>;
 
@@ -269,20 +274,6 @@ impl<'a> Marks<'a> {
                 lits.insert(l as *const y::Literal, p.to_vec());
             }
             _ => {}
-        });
-        let sourced = trivia.has_names(&key);
-        OUT_ATOMS.with(|o| {
-            *o.borrow_mut() = atoms
-                .iter()
-                .filter(|(_, p)| {
-                    sourced
-                        && trivia
-                            .at(&key, p)
-                            .iter()
-                            .any(|t| matches!(t, Trivia::Mark(Mark::Out)))
-                })
-                .map(|(a, _)| *a)
-                .collect();
         });
         Marks {
             sourced: trivia.has_names(&key),
@@ -406,66 +397,6 @@ impl<'a> Marks<'a> {
             self.seen.borrow_mut().insert(p.clone());
         }
         Some(here)
-    }
-
-    /// Whether atom `a` was `out` in a `post`, consumed.
-    fn is_out(&self, a: &y::Atom) -> bool {
-        let Some(p) = self
-            .atoms
-            .get(&(a as *const y::Atom))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let here = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Mark(Mark::Out)));
-        if here {
-            self.seen.borrow_mut().insert(p.clone());
-        }
-        here
-    }
-
-    /// Whether `s` carries `FromPost`, consumed.
-    fn marked_post(&self, s: &y::Stmt) -> bool {
-        let Some(p) = self
-            .stmts
-            .get(&(s as *const y::Stmt))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let here = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Mark(Mark::FromPost)));
-        if here {
-            self.seen.borrow_mut().insert(p.clone());
-        }
-        here
-    }
-
-    /// Whether `s` carries `FromPre`, consumed. False when the item has no marks to go by (D3).
-    fn marked_pre(&self, s: &y::Stmt) -> bool {
-        let Some(p) = self
-            .stmts
-            .get(&(s as *const y::Stmt))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let here = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Mark(Mark::FromPre)));
-        if here {
-            self.seen.borrow_mut().insert(p.clone());
-        }
-        here
     }
 
     /// The spelling of integer literal `l` (canonical text `canon`) as the source wrote it,
@@ -686,7 +617,9 @@ fn set_doc(i: &mut Item, doc: Option<crate::doc::Doc>) {
 
 fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
     let (vis, kind) = match &it.kind {
-        y::ItemKind::Fn(f) if std.inserted(&f.path.join(".")) => return Ok(None),
+        y::ItemKind::Fn(f) if std.inserted(&f.path.join(".")) || clauses::is_helper(&f.path) => {
+            return Ok(None);
+        }
         y::ItemKind::Fn(f) => (f.vis, ItemKind::Func(func(f, std, marks)?)),
         y::ItemKind::Record(r) if std.inserted(&last(&r.path)) => return Ok(None),
         y::ItemKind::Sum(s) if std.inserted(&last(&s.path)) => return Ok(None),
@@ -1023,11 +956,22 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             panics: None,
         });
     }
+    let names: Vec<String> = f
+        .params
+        .iter()
+        .filter_map(|p| match p {
+            y::Param::Value { name, .. } => Some(name.clone()),
+            y::Param::Cap { .. } => None,
+        })
+        .collect();
+    // A ghost clause's mark counts the `pre`, `post` and `decreases` lines before it, so it goes
+    // back among the Core clauses, which follow the `ex` lines.
+    let examples = contracts.len();
     for c in &f.contracts {
         let mut b = Fold::new(std, marks, locals.clone(), &[]);
         contracts.push(match c {
-            y::Contract::Requires(x) => Contract::Pre(b.pure(x)?),
-            y::Contract::Ensures(x) => Contract::Post(b.pure(x)?),
+            y::Contract::Requires(x) => Contract::Pre(clauses::clause(x, &mut b, &names)?),
+            y::Contract::Ensures(x) => Contract::Post(clauses::clause(x, &mut b, &names)?),
             y::Contract::Example(x, p) => Contract::Ex {
                 expr: b.pure(x)?,
                 with: Vec::new(),
@@ -1059,7 +1003,6 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             },
         });
     }
-    let examples = contracts.len();
     for (k, text) in marks.root(|m| match m {
         Mark::GhostContract(k, t) => Some((*k, t.clone())),
         _ => None,
@@ -1076,8 +1019,6 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         Some(blk) => {
             let mut b = Fold::new(std, marks, locals, &blk.stmts);
             let mut stmts = b.stmts(&blk.stmts)?;
-            contracts.extend(b.pre.drain(..).map(Contract::Pre));
-            contracts.extend(b.post.drain(..).map(Contract::Post));
             if let Some(t) = b.pending.keys().find(|t| !b.pure.contains(*t)) {
                 return no(format!("a temporary used out of order: `{t}`"));
             }
@@ -1180,10 +1121,6 @@ struct Fold<'a> {
     loops: Vec<String>,
     /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, R1369).
     leaving: Vec<String>,
-    /// Leading `assert`s elaborated from `pre`, moved back to the contract list.
-    pre: Vec<Expr>,
-    /// The `post`s of the `assert`s elaborated from them, once each.
-    post: Vec<Expr>,
     /// The path of an `io.read_line()` marked N56, until its fallback is raised.
     input: Option<Vec<u32>>,
 }
@@ -1209,8 +1146,6 @@ impl<'a> Fold<'a> {
             pure: Default::default(),
             loops: Vec::new(),
             leaving: Vec::new(),
-            pre: Vec::new(),
-            post: Vec::new(),
             input: None,
         }
     }
@@ -1897,9 +1832,7 @@ fn path_expr(p: &[y::Name]) -> Expr {
 }
 
 fn count_atom(a: &y::Atom, uses: &mut HashMap<String, usize>) {
-    if let y::Atom::Name(n, _) = a
-        && !OUT_ATOMS.with(|o| o.borrow().contains(&(a as *const y::Atom)))
-    {
+    if let y::Atom::Name(n, _) = a {
         *uses.entry(n.clone()).or_default() += 1;
     }
 }

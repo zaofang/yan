@@ -774,6 +774,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1450 | the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281) | 9.6.1 |
 | R1451 | a `seeded(seed, Pcg64Dxsm())` handler splits like a ChaCha8 one in a `par`, a pool arm and `rand.split(k)`: branch `k` is Pcg64Dxsm seeded with R685's split seed, with no E402 and no run-time stop; 11.1 writes the call `seeded(seed, Pcg64Dxsm())` (amends R377; RFC 0193 D1, D2; #3529) | 7.1, 11.1, 17.3 |
 | R1452 | a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280) | 19.1, 25 |
+| R1453 | every `pre` elaborates to a Core `requires` and every `post` to an `ensures`, in written order; a clause of more than one Core operation calls a generated pure helper over the value parameters and, for a `post`, `out` and `old_p` for each `old(p)` it reads, which raise prints back as the clause; a failed clause panics with kind `contract` (RFC 0192 D1; #3518) | 14.1, 8.5 |
+| R1455 | a parameter, or a name a `post` binds, named `old_p` on a function whose `post` reads `old(p)` is E230, and `become` in a function with a `post` on values that are not ghost is E273, since its `ensures` checks the result after the call (RFC 0192 D3; #3518) | 3.5, 13.1 |
+| R1454 | the spelling marks `FromPre`, `FromPost` and `Out` are retired: no `assert` comes from a contract and no atom stands for `out` (RFC 0192 D2; #3518) | 16.5 |
 
 <!-- /rows -->
 

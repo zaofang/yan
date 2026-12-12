@@ -1717,7 +1717,7 @@ mod tests {
     }
 
     /// A registry version's requirement on a member's identity binds to the member, so the
-    /// workspace holds one package of that identity (R894, R1451); a member below it is E021.
+    /// workspace holds one package of that identity (R894, R1452); a member below it is E021.
     #[test]
     fn a_transitive_requirement_on_a_member_resolves_to_it() {
         let dir = tempfile::tempdir().unwrap();

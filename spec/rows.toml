@@ -3837,3 +3837,18 @@ sections = "7.1, 11.1, 17.3"
 rows = "R1452"
 topic = "a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280)"
 sections = "19.1, 25"
+
+[[entry]]
+rows = "R1453"
+topic = "every `pre` elaborates to a Core `requires` and every `post` to an `ensures`, in written order; a clause of more than one Core operation calls a generated pure helper over the value parameters and, for a `post`, `out` and `old_p` for each `old(p)` it reads, which raise prints back as the clause; a failed clause panics with kind `contract` (RFC 0192 D1; #3518)"
+sections = "14.1, 8.5"
+
+[[entry]]
+rows = "R1455"
+topic = "a parameter, or a name a `post` binds, named `old_p` on a function whose `post` reads `old(p)` is E230, and `become` in a function with a `post` on values that are not ghost is E273, since its `ensures` checks the result after the call (RFC 0192 D3; #3518)"
+sections = "3.5, 13.1"
+
+[[entry]]
+rows = "R1454"
+topic = "the spelling marks `FromPre`, `FromPost` and `Out` are retired: no `assert` comes from a contract and no atom stands for `out` (RFC 0192 D2; #3518)"
+sections = "16.5"

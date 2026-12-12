@@ -194,10 +194,8 @@ struct Lower<'a, 'c, 's> {
     narrow: Vec<(String, String, usize, Option<u32>)>,
     /// The bindings made so far, which number each `Local`.
     bindings: u32,
-    /// The `post` clauses, checked at each return (8.4).
-    posts: Vec<j::Expr>,
-    /// Each `var` parameter `old(p)` reads, with the local holding its entry value.
-    olds: Vec<(String, String)>,
+    /// `out` and each `old_p` while a `post` lowers to `ensures`, with their types.
+    clause_names: Vec<(String, Ty)>,
     /// The parameters written as `View[T]`, and whether the function returns a value that holds
     /// a view (4.5).
     views: Vec<String>,
@@ -844,8 +842,7 @@ fn function_body_with(
         rewritten: Default::default(),
         narrow: Vec::new(),
         bindings: 0,
-        posts: Vec::new(),
-        olds: Vec::new(),
+        clause_names: Vec::new(),
         views: f
             .params
             .iter()
@@ -929,36 +926,24 @@ fn function_body_with(
         l.declare(&p.name, p.ty.clone());
     }
     let mut contracts = Vec::new();
-    let mut pre = Vec::new();
     let mut cost = None;
     for c in &body.contracts {
-        let ghostly = |e: &j::Expr| {
-            let mut hit = false;
-            walk(
-                e,
-                &mut |x| hit |= matches!(&x.kind, j::ExprKind::Name(n) if l.ghosts.contains(n)),
-            );
-            hit
-        };
         match c {
             // A contract on ghost values is a proof obligation only (8.7).
-            j::Contract::Pre(e) | j::Contract::Post(e) if ghostly(e) => {}
-            j::Contract::Pre(e) if f.unsafe_at.is_some() => {
-                let k = contracts
-                    .iter()
-                    .filter(|c| matches!(c, y::Contract::Requires(_)))
-                    .count();
-                contracts.push(y::Contract::Requires(l.unsafe_pre(f, k, e)?));
+            j::Contract::Pre(e) | j::Contract::Post(e) if l.ghostly(e) => {}
+            // Each `pre` and `post` is a clause, numbered in source order (R882).
+            j::Contract::Pre(e) => {
+                let k = clauses(&contracts);
+                contracts.push(y::Contract::Requires(l.clause(f, "pre", k, e)?));
             }
-            j::Contract::Pre(e) => match l.pure(e)? {
-                Some(x) => contracts.push(y::Contract::Requires(x)),
-                None => pre.push(e),
-            },
+            j::Contract::Post(e) => {
+                let k = clauses(&contracts);
+                contracts.push(y::Contract::Ensures(l.clause(f, "post", k, e)?));
+            }
             j::Contract::Decreases(e) => match l.pure(e)? {
                 Some(x) => contracts.push(y::Contract::Decreases(vec![x])),
                 None => return unsupported(yan_diag::message("E017.decreases_measure_one", &[])),
             },
-            j::Contract::Post(e) => l.posts.push(e.clone()),
             j::Contract::Ex { .. } => {}
             j::Contract::Cost { steps, alloc } => {
                 let steps = steps
@@ -981,41 +966,8 @@ fn function_body_with(
             f.name_span,
         ))]));
     }
-    if !l.posts.is_empty()
-        && let Some(p) = sig.params.iter().find(|p| p.name == "out")
-    {
-        let item = l.item.clone();
-        l.cx.err("E230", p.span, &item, yan_diag::message("E230", &[]));
-    }
+    l.post_names(body, sig);
     let block = l.block_with(|l| {
-        for e in pre {
-            let a = l.cond(e)?;
-            l.cx.marks.push(crate::marks::Pending {
-                span: e.span,
-                kind: crate::marks::Kind::Assert,
-                call: None,
-                mark: yan_surface::Mark::FromPre,
-            });
-            l.emit(StmtKind::Assert(y::Expr::Atom(a)), e.span);
-        }
-        for p in olds(&l.posts) {
-            let Some(t) = sig
-                .params
-                .iter()
-                .find(|q| q.name == p)
-                .map(|q| q.ty.clone())
-            else {
-                continue;
-            };
-            let place = Place {
-                root: p.clone(),
-                root_span: f.name_span,
-                projs: Vec::new(),
-            };
-            let v = l.fresh("old");
-            l.bind(&v, false, &t, Rhs::Copy(place), f.name_span, f.name_span);
-            l.olds.push((p, v));
-        }
         let falls = !matches!(sig.ret, Ty::Unit | Ty::Err) && falls_through(&body.stmts);
         let reach_end = |l: &mut Lower, fix: &str| {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
@@ -1041,9 +993,6 @@ fn function_body_with(
         // In Yan the usual cause is a discarded tail value, which E312 already names.
         if falls && l.cx.yn && !l.cx.diags[before..].iter().any(|d| d.code == "E312") {
             reach_end(l, &yan_diag::message("lower.end_value_return", &[]));
-        }
-        if matches!(body.stmts.as_slice(), [s] if is_hole(s)) && !matches!(sig.ret, Ty::Unit) {
-            l.check_posts_of_hole(f.name_span)?;
         }
         if !ends(&body.stmts) && matches!(sig.ret, Ty::Unit) {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
@@ -1789,7 +1738,15 @@ fn field_params(fs: &[crate::Field], positional: usize, at: Span) -> Vec<crate::
 }
 
 /// The parameters that `old(p)` reads in `posts`.
-fn olds(posts: &[j::Expr]) -> Vec<String> {
+/// The `requires` and `ensures` clauses so far.
+fn clauses(contracts: &[y::Contract]) -> usize {
+    contracts
+        .iter()
+        .filter(|c| matches!(c, y::Contract::Requires(_) | y::Contract::Ensures(_)))
+        .count()
+}
+
+pub(super) fn olds(posts: &[j::Expr]) -> Vec<String> {
     let mut out = Vec::new();
     for e in posts {
         walk(e, &mut |e| {

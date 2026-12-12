@@ -919,66 +919,8 @@ impl Lower<'_, '_, '_> {
         Ok(())
     }
 
-    /// A hole body never returns, so its `post` lines would go unchecked until the body is
-    /// written, after the spec is frozen. Check them against `out` in a block that is dropped.
-    pub(super) fn check_posts_of_hole(&mut self, at: Span) -> R<()> {
-        if self.posts.is_empty() {
-            return Ok(());
-        }
-        let ty = self.sig.ret.clone();
-        let posts = self.posts.clone();
-        self.block_with(|l| {
-            let out = l.fresh("out");
-            l.bind(
-                &out,
-                false,
-                &ty,
-                Rhs::Atom(Atom::Lit(Literal::Unit, at)),
-                at,
-                at,
-            );
-            let depth = l.scopes.len();
-            l.narrow
-                .push(("out".into(), out.clone(), depth, l.binding("out")));
-            for p in &posts {
-                l.cond(p)?;
-            }
-            l.narrow.retain(|m| m.1 != out || m.0 != "out");
-            Ok(())
-        })?;
-        Ok(())
-    }
-
-    /// Return `a`, after checking each `post` with `out` naming it.
     pub(super) fn ret(&mut self, a: Atom, at: Span) -> R<()> {
-        if self.posts.is_empty() {
-            self.emit(StmtKind::Ret(a), at);
-            return Ok(());
-        }
-        let ty = self.sig.ret.clone();
-        let out = match &a {
-            Atom::Name(n, _) if self.locals.contains_key(n) => n.clone(),
-            _ => {
-                let n = self.fresh("out");
-                self.bind(&n, false, &ty, Rhs::Atom(a), at, at);
-                n
-            }
-        };
-        let depth = self.scopes.len();
-        self.narrow
-            .push(("out".into(), out.clone(), depth, self.binding("out")));
-        for p in self.posts.clone() {
-            let c = self.cond(&p)?;
-            self.cx.marks.push(crate::marks::Pending {
-                span: p.span,
-                kind: crate::marks::Kind::Assert,
-                call: None,
-                mark: yan_surface::Mark::FromPost,
-            });
-            self.emit(StmtKind::Assert(y::Expr::Atom(c)), p.span);
-        }
-        self.narrow.retain(|m| m.1 != out || m.0 != "out");
-        self.emit(StmtKind::Ret(Atom::Name(out, at)), at);
+        self.emit(StmtKind::Ret(a), at);
         Ok(())
     }
 }
