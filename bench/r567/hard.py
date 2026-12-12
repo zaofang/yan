@@ -9,6 +9,7 @@ hidden tests, so a task that no solution can pass never ships.
 usage: uv run python bench/r567/hard.py --validate target/release/yan
 """
 
+import array
 import ast
 import os
 import pathlib
@@ -33,9 +34,9 @@ def strip_strings(src: str) -> str:
     quote inside a comment opens no string. An opener with no closer is text, so it hides nothing.
     Linear: the closer after each position is found once, from the right, not rescanned per opener."""
     n = len(src)
-    close: dict[str, list[int]] = {}
+    close: dict[str, array.array[int]] = {}
     for q in ('"""', "'''"):
-        at = [n] * (n + 2)  # at[k]: the first closer reached reading from k, n if none
+        at = array.array("q", [n]) * (n + 2)  # at[k]: first closer read from k, n if none
         for k in range(n - 1, -1, -1):
             if src.startswith(q, k):
                 at[k] = k
@@ -72,6 +73,8 @@ def with_given(prompt: str | None, src: str) -> str:
     """Python `src` with the Given items it leaves out: imports before it, after any `__future__`
     import, since a decorator on a declaration the draft repeated runs at once; the rest after.
     Parsed when it parses, so strings and nested scopes define nothing."""
+    if not GIVEN.search(prompt or ""):
+        return src
     try:
         body: list[ast.stmt] | None = ast.parse(src).body
         defined = bound(body or [])

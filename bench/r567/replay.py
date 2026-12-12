@@ -355,7 +355,10 @@ def report(
     L.append("")
 
     L.append("## Flips, Dec 1 to now\n")
-    L.append("Paired by stored record. py is the control: its scorer and cases did not change.\n")
+    L.append(
+        "Paired by stored record. py's cases did not change, but its scorer now adds missing "
+        "Given items (#3565), so a py flip on a hard task can be that, not the toolchain.\n"
+    )
     L.append("| group | suite | arm | runs | pass@1 pass to fail | pass@1 fail to pass "
              "| final pass to fail | final fail to pass |")  # fmt: skip
     L.append("|---|---|---|---:|---:|---:|---:|---:|")
