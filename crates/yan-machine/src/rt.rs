@@ -1439,16 +1439,7 @@ impl Machine<'_> {
                     RtFn::RandSplit => yan_rt::rand::split_op(h, a[1].int() as u64),
                     _ => yan_rt::rand::branch(h, a[1].int() as u64, a[2].int() as u64),
                 };
-                match b.map_err(invalid_rand)? {
-                    Some(b) => Val::I(i128::from(b)),
-                    None => {
-                        return Err(Stop::Fail(
-                            "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)"
-                                .into(),
-                            101,
-                        ));
-                    }
-                }
+                Val::I(i128::from(b.map_err(invalid_rand)?))
             }
             RtFn::Select => {
                 let slots = yan_rt::select::selections(

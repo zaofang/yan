@@ -1,0 +1,5 @@
+spec = "17.3"
+rows = ["R1451"]
+note = "a seeded Pcg64Dxsm rand splits like ChaCha8: two par blocks, a par concurrent and rand.split(0) each draw a new Pcg64Dxsm stream by task path, with no run-time stop, and the parent's own stream is unchanged, on the interp backend (#3529)"
+commands = [["run", "--backend", "interp", "m.yn"]]
+milestone = "M2a"

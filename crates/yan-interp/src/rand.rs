@@ -76,10 +76,8 @@ pub(crate) fn branch(it: &mut Interp, h: &Value, c: u64, k: i128) -> R<Value> {
     let Some(i) = stream(h) else {
         return Ok(h.clone());
     };
-    match it.rngs[i].branch(c, k as u64) {
-        Some(b) => Ok(handler(it, b)),
-        None => unsupported("`seeded(seed, Pcg64Dxsm())` in a `par`, which cannot split (E402)"),
-    }
+    let b = it.rngs[i].branch(c, k as u64);
+    Ok(handler(it, b))
 }
 
 /// Replay of `rand.shuffle`: the recorded permutation reorders the list (7.6, R305). The

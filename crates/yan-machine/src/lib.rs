@@ -214,10 +214,15 @@ impl<'p> Machine<'p> {
     fn run_main(&mut self) -> Result<Vec<Leak>, Stop> {
         yan_rt::actor::defer_disposal();
         yan_rt::actor::defer_stopped_text();
-        self.call(self.prog.main, vec![])?;
+        // The root ends and what its actors drop is disposed even when main stops, as natively
+        // (`yan_rt_exit`), so a later run on this thread starts with no actor or group (R1450).
+        // The stop wins over a failure while disposing.
+        let r = self.call(self.prog.main, vec![]);
         yan_rt::actor::end_root();
         self.deliver_stopped();
-        self.dispose()?;
+        let d = self.dispose();
+        r?;
+        d?;
         Ok(self
             .mem
             .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a))

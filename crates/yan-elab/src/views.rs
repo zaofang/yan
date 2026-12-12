@@ -67,7 +67,7 @@ impl Holders {
     pub fn carries_fn(&self, t: &Ty) -> bool {
         match t {
             Ty::Fn(..) | Ty::Coll("iter", _) => true,
-            Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.carries_fn(e),
+            Ty::List(e) | Ty::Set(e) | Ty::Option(e) | Ty::Array(_, e) => self.carries_fn(e),
             Ty::Dict(k, v) | Ty::Result(k, v) => self.carries_fn(k) || self.carries_fn(v),
             Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => {
                 ts.iter().any(|t| self.carries_fn(t))
@@ -78,12 +78,12 @@ impl Holders {
         }
     }
 
-    /// Whether a value of type `t` holds a view or `Ref`: one itself, or a container, tuple,
-    /// record or sum that holds one (the typed form of [`Holders::holds`]).
+    /// Whether a value of type `t` holds a view or `Ref`: one itself, or a container (an array
+    /// included), tuple, record or sum that holds one (the typed form of [`Holders::holds`]).
     pub fn holds_ty(&self, t: &Ty) -> bool {
         match t {
             Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Coll("Ref", _) => true,
-            Ty::List(e) | Ty::Set(e) | Ty::Option(e) => self.holds_ty(e),
+            Ty::List(e) | Ty::Set(e) | Ty::Option(e) | Ty::Array(_, e) => self.holds_ty(e),
             Ty::Dict(k, v) | Ty::Result(k, v) => self.holds_ty(k) || self.holds_ty(v),
             Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => ts.iter().any(|t| self.holds_ty(t)),
             Ty::Data(n) => self.types.contains(n),
