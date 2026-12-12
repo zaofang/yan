@@ -231,3 +231,18 @@ fn a_subscript_whose_body_name_a_closure_binds_is_refused() {
     let (_, d) = yn(src);
     assert_eq!(d, ["E017 11:3"]);
 }
+
+/// A name the subscript body binds itself is not free: a caller binder of the same name still inlines.
+#[test]
+fn a_subscript_whose_body_binds_a_closure_name_inlines_under_that_name() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   yield self.cells[((k) -> k + 1)(i)]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13])\n\
+        \x20 let f = (k) -> g[k]\n\
+        \x20 print(f(2))\n\
+        \x20 0\n";
+    assert_eq!(run(src), "13\n");
+}

@@ -248,10 +248,12 @@ fn bound_at(s: &j::Stmt, used: &j::Expr, names: &[String]) -> bool {
     hit
 }
 
-/// Every name read in `e`.
+/// Every name read in `e` that no closure, comprehension or fallback handler inside `e` binds.
 fn names_in(e: &j::Expr, out: &mut Vec<String>) {
-    walk(e, &mut |x| {
-        if let E::Name(n) = &x.kind {
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        if let E::Name(n) = &x.kind
+            && !bound.contains(&n.as_str())
+        {
             out.push(n.clone());
         }
     });
