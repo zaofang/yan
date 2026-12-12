@@ -95,6 +95,7 @@ fn instance_measures_take_their_own_types_and_values() {
         ("fn_decreases_comptime_bool_call.yir", "3\n"),
         ("fn_decreases_comptime_predicate.yir", "3\n"),
         ("fn_decreases_comptime_u64.yir", "ok\n"),
+        ("fn_decreases_comptime_generic_u64.yir", "ok\n"),
     ] {
         let out = run_opt(&case(name));
         assert_eq!(out.status.code(), Some(0), "{name}: {out:?}");

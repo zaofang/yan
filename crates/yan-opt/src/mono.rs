@@ -274,7 +274,8 @@ fn bind_comptime_values(
                 }
                 return false;
             }
-            lits.insert(name.clone(), (n.clone(), ty.clone()));
+            let ty_inst = yan_core::subst::apply(ty, tparams, &args[..tparams.len()]);
+            lits.insert(name.clone(), (n.clone(), ty_inst));
             binds.push(Stmt {
                 kind: StmtKind::Let {
                     mutable: false,
@@ -1105,6 +1106,19 @@ fn main() -> i64 {
         let src = "module t\n\
             fn f(comptime let k: u64, let n: u64) -> u64\n decreases k\n{\n ret n\n}\n\
             fn main() -> Unit {\n let a: u64 = f(let 9223372036854775808, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(
+            text.contains("decreases add_checked_u64(let 9223372036854775808, let 0)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_generic_comptime_value_keeps_its_instance_integer_type() {
+        let src = "module t\n\
+            fn f[T: Type](comptime let k: T, let n: T) -> T\n\
+             decreases k\n{\n ret n\n}\n\
+            fn main() -> Unit {\n let r: u64 = f[u64](let 9223372036854775808, let 1)\n ret ()\n}\n";
         let text = yan_core::print(&opt(src).expect("specializes"));
         assert!(
             text.contains("decreases add_checked_u64(let 9223372036854775808, let 0)"),

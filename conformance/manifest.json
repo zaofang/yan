@@ -29510,6 +29510,21 @@
    "exit": 101
   },
   {
+   "path": "yir/run/fn_decreases_comptime_generic_u64.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/fn_decreases_comptime_mixed_bool.yir",
    "kind": "run",
    "milestone": "M0",
