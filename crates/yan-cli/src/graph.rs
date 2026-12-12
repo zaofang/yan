@@ -134,11 +134,22 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
         }
     }
     let mut out = vec![root];
-    let nested = dir
+    let nested: Vec<PathBuf> = dir
         .ancestors()
         .take_while(|d| *d != top)
         .filter(|d| has_manifest(d, served))
-        .map(Path::to_owned);
+        .map(Path::to_owned)
+        .collect();
+    // A member listed under another spelling than the directory its files are opened from
+    // (`a/../a` for `a`) takes that directory's spelling, so it owns those files and is one
+    // package with it.
+    if served.is_none() {
+        for m in &mut members {
+            if let Some(n) = nested.iter().find(|n| same_member(m, n)) {
+                m.clone_from(n);
+            }
+        }
+    }
     for d in members.iter().cloned().chain(nested) {
         if out.iter().any(|p| p.root == d) {
             continue;
@@ -890,6 +901,31 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
         let mut db = yan_db::Database::new(false, false).confined(&root);
         db.open(&entry).unwrap();
+        let codes: Vec<_> = db.graph_diagnostics().into_iter().map(|d| d.code).collect();
+        assert!(!codes.iter().any(|c| c == "E345"), "{codes:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_member_through_a_symlinked_parent_is_its_own_package() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        for d in ["b/src", "x/child", "x/b/src", "src"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("x/child"), root.join("link")).unwrap();
+        let members = ", members=[\"link/../b\", \"b\"]";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", members)).unwrap();
+        std::fs::write(root.join("b/package.yag"), manifest("@t/b", "")).unwrap();
+        std::fs::write(root.join("x/b/package.yag"), manifest("@t/xb", "")).unwrap();
+        let entry = root.join("b/src/lib.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        let names: Vec<_> = by_name(&db).into_iter().map(|p| p.0).collect();
+        assert!(names.contains(&"@t/b".to_owned()), "{names:?}");
+        assert!(names.contains(&"@t/xb".to_owned()), "{names:?}");
         let codes: Vec<_> = db.graph_diagnostics().into_iter().map(|d| d.code).collect();
         assert!(!codes.iter().any(|c| c == "E345"), "{codes:?}");
     }

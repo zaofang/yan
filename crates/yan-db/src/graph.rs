@@ -146,25 +146,10 @@ pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
 }
 
 /// Whether two spellings name one directory: the driver may give `.` for a root another path
-/// spells as empty, and a manifest may list a member as `a/../a`.
+/// spells as empty.
 pub fn same_dir(a: &Path, b: &Path) -> bool {
-    lexical(a) == lexical(b)
-}
-
-/// `p`'s components with each `.` dropped and each `..` folded into the name before it.
-fn lexical(p: &Path) -> Vec<std::path::Component<'_>> {
-    use std::path::Component;
-    let mut out = Vec::new();
-    for c in p.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir if matches!(out.last(), Some(Component::Normal(_))) => {
-                out.pop();
-            }
-            c => out.push(c),
-        }
-    }
-    out
+    let parts = |p| Path::components(p).filter(|c| *c != std::path::Component::CurDir);
+    parts(a).eq(parts(b))
 }
 
 /// The packages `pkg` names as dependencies, each with the package of the graph it resolves to
@@ -202,9 +187,11 @@ fn resolve<'a>(
 /// (RFC 0176 D1): on its `package.yag`, or for a pinned package on the root's of `w`, the
 /// workspace that pins it.
 fn duplicate_diagnostics(w: &Path, ws: &[&Package], nodes: &[Node], top: Span) -> Vec<Diagnostic> {
-    let place = |p: &Package| match p.role {
-        Role::Locked => yan_diag::message("E345.locked", &[]),
-        _ => {
+    // A source another workspace holds is pinned here, whatever role it was stored under.
+    let pinned = |p: &Package| p.role == Role::Locked || !same_dir(&p.workspace, w);
+    let place = |p: &Package| match pinned(p) {
+        true => yan_diag::message("E345.locked", &[]),
+        false => {
             let dir = p.root.strip_prefix(&p.workspace).unwrap_or(&p.root);
             yan_diag::message("E345.at", &[("dir", &format!("{}/", dir.display()))])
         }
@@ -213,9 +200,9 @@ fn duplicate_diagnostics(w: &Path, ws: &[&Package], nodes: &[Node], top: Span) -
         .into_iter()
         .map(|(i, j)| {
             let (p, q) = (ws[i], ws[j]);
-            let file = match p.role {
-                Role::Locked => w.join("package.yag"),
-                _ => p.root.join("package.yag"),
+            let file = match pinned(p) {
+                true => w.join("package.yag"),
+                false => p.root.join("package.yag"),
             };
             let (name, major) = nodes[i].key.clone().unwrap_or_default();
             Diagnostic::error(
@@ -291,6 +278,8 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
         }
         seen.push(w);
         let ws = workspace(packages, w);
+        // Local to `w`: a source another workspace holds is reported here as `w`'s pin.
+        let local = |p: &Package| local(p) && same_dir(&p.workspace, w);
         let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
         out.extend(duplicate_diagnostics(w, &ws, &nodes, top));
         for (i, message) in closure::dev_cycles(&nodes) {
