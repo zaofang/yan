@@ -142,6 +142,7 @@ def py_check(src: str, spec_phase: bool) -> dict:
 
 
 def py_hidden(src: str, task: taskset.Task) -> dict:
+    src += hard.given_missing(task.py_prompt, src)
     if task.py_tests:
         try:
             return hard_py.run_hidden(
@@ -304,6 +305,7 @@ def run_yn(task: taskset.Task, a: argparse.Namespace) -> dict:
 
 def yan_hidden(src: str, task: taskset.Task, yan: str) -> dict:
     total = task.n_tests
+    src += hard.given_missing(task.prompt, src)
     if task.expect:
         return hard.run_fixture(yan, "task.yag", src + taskset.yan_tests(task), task.expect)
     counts = hard.THREAD_COUNTS if task.category == "determinism" else (None,)

@@ -1,0 +1,46 @@
+"""r567 Given items: a hidden run adds the ones a draft calls but does not define (#3565)."""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "r567"))
+
+import hard  # noqa: E402
+import hard_py  # noqa: E402
+import hard_yn  # noqa: E402
+
+PROMPT = (
+    "Sum the squares.\n\nGiven:\n\n"
+    "from typing import Callable\n"
+    "@dataclass\nclass P:\n    x: int\n"
+    "def square(x: int) -> int:\n    return x * x\n\n"
+    "Function: sum_squares(xs: list[int]) -> int"
+)
+
+
+class GivenMissing(unittest.TestCase):
+    def test_every_reference_defines_its_given_items(self):
+        arms = ({h.id: h for h in hard.TASKS}, hard_yn.YN, hard_py.PY)
+        for tasks in arms:
+            for k, t in tasks.items():
+                with self.subTest(k):
+                    self.assertEqual(hard.given_missing(t.prompt, t.ref), "")
+
+    def test_adds_only_what_the_draft_leaves_out(self):
+        draft = (
+            "@dataclass\nclass P:\n    x: int\n\n"
+            "def sum_squares(xs):\n    return sum(square(x) for x in xs)\n"
+        )
+        self.assertEqual(
+            hard.given_missing(PROMPT, draft),
+            "\n\nfrom typing import Callable\n\ndef square(x: int) -> int:\n    return x * x\n",
+        )
+
+    def test_no_given_block(self):
+        self.assertEqual(hard.given_missing("Function: f() -> int", "def f(): ..."), "")
+        self.assertEqual(hard.given_missing(None, ""), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

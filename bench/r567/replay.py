@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import hard  # noqa: E402
 import hard_yn  # noqa: E402
 import run as harness  # noqa: E402
 import s1_analyze  # noqa: E402
@@ -106,6 +107,8 @@ def hidden_file(arm: str, src: str, task: taskset.Task) -> tuple[str, str]:
 def diagnose(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
     """Errors on the hidden file: `yan check`, then, when that is clean, `yan test`, which also
     checks `ex` lines. `in_tests` marks errors inside the appended hidden cases."""
+    prompt = task.prompt if arm == "yag" else hard_yn.YN[task.id].prompt
+    src = (src if arm == "yag" else src.rstrip()) + hard.given_missing(prompt, src)
     name, text = hidden_file(arm, src, task)
     n_draft = len((src if arm == "yag" else src.rstrip()).splitlines())
     out, diags, via = "", [], None

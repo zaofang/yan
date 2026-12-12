@@ -11,10 +11,41 @@ usage: uv run python bench/r567/hard.py --validate target/release/yan
 
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+
+GIVEN = re.compile(r"(?:^|\n)Given:\n\n(.*?)\n\nFunction:", re.S)
+DEFINES = r"^(?:pub\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?{}\b"
+
+
+def given_missing(prompt: str | None, src: str) -> str:
+    """The items of the prompt's Given block that `src` does not define, as source to put after it.
+    A draft may call a given function without repeating it, so every arm's hidden run checks the
+    draft with them (#3565). After, not before: a Given item may name one the draft repeated, and
+    Python 3.14 evaluates annotations lazily (PEP 649)."""
+    m = GIVEN.search(prompt or "")
+    if m is None:
+        return ""
+    items: list[str] = []
+    for line in m.group(1).splitlines():
+        decorated = items and items[-1].rsplit("\n", 1)[-1].startswith("@")
+        if line[:1].strip() and not decorated or not items:
+            items.append(line)
+        else:
+            items[-1] += "\n" + line
+    out = []
+    for item in items:
+        first = next(ln for ln in item.splitlines() if not ln.startswith("@"))
+        head = re.match(DEFINES.format(r"(\w+)"), first)
+        if head is None or head.group(1) in ("from", "import"):
+            if item.strip() not in src:
+                out.append(item.strip())
+        elif not re.search(DEFINES.format(re.escape(head.group(1))), src, re.M):
+            out.append(item.strip())
+    return "".join("\n\n" + item for item in out) + "\n" if out else ""
 
 
 @dataclass
@@ -269,7 +300,7 @@ TASKS = [
         'def test_hidden_0():\n    assert title_of("<html><title>Hi</title></html>") == "Hi"\n\n'
         'def test_hidden_1():\n    assert title_of("<p>x</p>") == ""\n',
         'def title_of(html: str) -> str:\n    a = html.find("<title>")\n    b = html.find("</title>")\n'
-        '    if a < 0 or b < 0:\n        return ""\n    return html[a + 7:b]\n',
+        '    if a is None or b is None:\n        return ""\n    return html[a:b].removeprefix("<title>")\n',
     ),
     Hard(
         "hard/safe_pick_seeded",
