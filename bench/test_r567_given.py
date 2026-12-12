@@ -51,6 +51,12 @@ class GivenMissing(unittest.TestCase):
         self.assertEqual(hard.given_missing(prompt, "def f(): ...\n"), "\n\n@dataclass\n")
         self.assertEqual(hard.given_missing(prompt, "@dataclass\ndef f(): ...\n"), "")
 
+    def test_a_visibility_prefix_still_defines_the_name(self):
+        prompt = "Given:\n\nsquare(x: int) -> int = x * x\n\nFunction: f()"
+        for vis in ("", "pub ", "pkg "):
+            draft = f"{vis}square(x: int) -> int = x * x\n\nf() -> int = square(2)\n"
+            self.assertEqual(hard.given_missing(prompt, draft), "")
+
     def test_no_given_block(self):
         self.assertEqual(hard.given_missing("Function: f() -> int", "def f(): ..."), "")
         self.assertEqual(hard.given_missing(None, ""), "")

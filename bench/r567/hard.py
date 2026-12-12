@@ -20,8 +20,10 @@ from dataclasses import dataclass
 GIVEN = re.compile(r"(?:^|\n)Given:\n\n(.*?)\n\nFunction:", re.S)
 # A line that defines `name`: `def`, `class` or `type`, or Yan's `name(..) -> t =` and an alias
 # `name = ..`. A line naming it without `=` (a call, prose) defines nothing.
-DEFINES = r"^(?:pub\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
-NAME = r"^(?:pub\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
+DEFINES = (
+    r"^(?:(?:pub|pkg)\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
+)
+NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
 STRINGS = re.compile(r"(\"\"\"|\'\'\').*?\1", re.S)
 
 
