@@ -836,7 +836,9 @@ impl Lower<'_, '_, '_> {
             let (Some((take, pt)), j::ArgKind::Expr(x)) = (params.get(i), &a.kind) else {
                 continue;
             };
-            if !take {
+            // A parameter whose type holds no view stores an owned copy (`list[str].append` of a
+            // `StrView`), which borrows nothing.
+            if !take || !(self.g.views.carries(pt) || super::has_param(pt)) {
                 continue;
             }
             let mut from = self.sources(x).unwrap_or_default();
