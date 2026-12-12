@@ -515,9 +515,7 @@ impl Lower<'_, '_, '_> {
             let msg = yan_diag::message("N53.str_method", &[("m", m)]);
             self.lenient("N53", at, &msg);
             self.mark_call(at, yan_surface::Mark::Lenient("N53".into()));
-            if t != Ty::Str {
-                self.mark_call(at, yan_surface::Mark::Function);
-            }
+            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
             return Ok((Rhs::Atom(self.show(x, &t, at)), Ty::Str, None));
         }
         // `std.text` declares these on `str` only; a `char` goes through its text.

@@ -1,0 +1,5 @@
+spec = "16.5"
+rows = ["R1453"]
+note = "strict view prints the str method the source wrote, not str(x) (RFC 0194, #3566)"
+command = ["view", "--as", "yag", "--strict", "m.yag"]
+milestone = "M2a"
