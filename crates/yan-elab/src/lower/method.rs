@@ -634,6 +634,18 @@ impl Lower<'_, '_, '_> {
                 _ => {}
             }
         }
+        // A std function with no parameter takes no receiver (`xs.new()`), so it is no method.
+        if names.is_empty() {
+            self.err(
+                "E203",
+                name_at,
+                yan_diag::message(
+                    "E203.method",
+                    &[("t", &self.ty_text(&t).to_string()), ("m", m)],
+                ),
+            );
+            return Ok((Rhs::Proj(p), e(), None));
+        }
         names.remove(0);
         if let Some(stored) = d.method(&t).filter(|s| s.inout) {
             let written: Vec<_> = names.iter().map(|(n, _)| *n).collect();

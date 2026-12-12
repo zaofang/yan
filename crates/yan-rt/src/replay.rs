@@ -1359,14 +1359,12 @@ mod tests {
             });
             h
         };
-        assert_eq!(crate::rand::branch(h, 0, 1), Ok(Some(h)));
+        assert_eq!(crate::rand::branch(h, 0, 1), Ok(h));
         assert_eq!(binding(h, "rand"), "live");
         assert_eq!(binding(0, "rand"), "live");
         let s = crate::rand::seeded(u64::MAX, false);
         assert_eq!(binding(s, "rand"), "Seeded");
-        let b = crate::rand::branch(s, 0, 0)
-            .unwrap()
-            .expect("ChaCha8 splits");
+        let b = crate::rand::branch(s, 0, 0).unwrap();
         assert_ne!(b, s);
         assert_eq!(binding(b, "rand"), "Seeded");
     }

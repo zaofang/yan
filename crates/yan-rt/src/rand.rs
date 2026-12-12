@@ -290,13 +290,11 @@ impl Stream {
         c
     }
 
-    /// The stream of branch `k` of the split that took counter `c`; `None` for `Pcg64Dxsm`,
-    /// which cannot split.
-    pub fn branch(&self, c: u64, k: u64) -> Option<Stream> {
-        match self.state {
-            Gen::ChaCha8(_) => Some(Stream::at(split(self.seed, c, k), false, 0, 0)),
-            Gen::Pcg64Dxsm(_) => None,
-        }
+    /// The stream of branch `k` of the split that took counter `c`: the same algorithm, seeded
+    /// with the split seed.
+    pub fn branch(&self, c: u64, k: u64) -> Stream {
+        let pcg = matches!(self.state, Gen::Pcg64Dxsm(_));
+        Stream::at(split(self.seed, c, k), pcg, 0, 0)
     }
 
     /// `state()` (R823): the version tag, then the algorithm (0 `ChaCha8`, 1 `Pcg64Dxsm`), the
@@ -438,17 +436,18 @@ pub fn take_split(h: i64) -> Result<u64, InvalidHandler> {
     Ok(0)
 }
 
-/// For PCG, returns `Ok(None)`; the OS and replay handlers stand in for each branch (R685).
-pub fn branch(h: i64, c: u64, k: u64) -> Result<Option<i64>, InvalidHandler> {
+/// The handler for branch `k` of the split of `h` that took counter `c` (R685); the OS and
+/// replay handlers stand in for each branch.
+pub fn branch(h: i64, c: u64, k: u64) -> Result<i64, InvalidHandler> {
     if !is_seeded_id(h) {
         live_or_replay(h)?;
-        return Ok(Some(h));
+        return Ok(h);
     }
-    Ok(with(h, |s| s.branch(c, k))?.map(register))
+    Ok(register(with(h, |s| s.branch(c, k))?))
 }
 
 /// `rand.split(k)`: a split of its own, taking the next counter of `h`.
-pub fn split_op(h: i64, k: u64) -> Result<Option<i64>, InvalidHandler> {
+pub fn split_op(h: i64, k: u64) -> Result<i64, InvalidHandler> {
     branch(h, take_split(h)?, k)
 }
 
@@ -550,9 +549,9 @@ mod tests {
         );
         // A restored handler takes the next counter, so its splits draw new streams.
         let h = seeded(3, false);
-        let first = split_op(h, 0).unwrap().expect("ChaCha8 splits");
+        let first = split_op(h, 0).unwrap();
         let again = restored(&state_of(h).unwrap().expect("seeded")).expect("a state");
-        let second = split_op(again, 0).unwrap().expect("ChaCha8 splits");
+        let second = split_op(again, 0).unwrap();
         assert_ne!(seed_of(first), seed_of(second));
         assert_eq!(seed_of(second), Some(split(3, 1, 0)));
         assert_eq!(state_of(0), Ok(None));
@@ -583,6 +582,25 @@ mod tests {
         assert_eq!(p.next_u64(), 0xa0b6_259b_0b18_7d87);
     }
 
+    /// A `Pcg64Dxsm` handler splits like a `ChaCha8` one: each branch is the same algorithm
+    /// seeded with the split seed (R685, #3529).
+    #[test]
+    fn pcg64dxsm_splits_by_algorithm() {
+        for pcg in [false, true] {
+            let mut parent = Stream::new(7, pcg, 0).expect("0");
+            let c = parent.take_split();
+            for k in 0..3 {
+                let b = parent.branch(c, k);
+                assert_eq!(b, Stream::new(split(7, c, k), pcg, 0).expect("0"));
+            }
+        }
+        let h = seeded(7, true);
+        let mut b = Stream::new(split(7, 0, 1), true, 0).expect("0");
+        let first = branch(h, take_split(h).unwrap(), 1).unwrap();
+        assert_eq!(seed_of(first), Some(split(7, 0, 1)));
+        assert_eq!(next(first), Ok(b.next_u64()));
+    }
+
     /// R685's split nonce, pinned: the first split of a handler (`c = 0`) gives branch `k` the
     /// seed of `k + 1` alone, and the counter goes in the high word.
     #[test]
@@ -606,13 +624,11 @@ mod tests {
     fn each_split_of_a_handler_takes_the_next_counter() {
         let h = seeded(3, false);
         let first = take_split(h).unwrap();
-        let a = branch(h, first, 0).unwrap().expect("ChaCha8 splits");
-        let b = branch(h, take_split(h).unwrap(), 0)
-            .unwrap()
-            .expect("ChaCha8 splits");
+        let a = branch(h, first, 0).unwrap();
+        let b = branch(h, take_split(h).unwrap(), 0).unwrap();
         assert_eq!((first, take_split(h).unwrap()), (0, 2));
         assert_ne!(next(a), next(b));
-        let c = split_op(h, 0).unwrap().expect("ChaCha8 splits");
+        let c = split_op(h, 0).unwrap();
         assert_eq!(take_split(h), Ok(4));
         let seed = |h: i64| seed_of(h).expect("a seeded handler");
         assert_eq!(
@@ -622,9 +638,8 @@ mod tests {
         // The parent's stream is unchanged by its splits.
         let p = seeded(3, false);
         assert_eq!(next(h), next(p));
-        // The OS generator and a `Pcg64Dxsm` handler have no counter to take.
+        // The OS generator has no counter to take.
         assert_eq!((take_split(0), take_split(0)), (Ok(0), Ok(0)));
-        assert_eq!(branch(seeded(3, true), 0, 0), Ok(None));
         assert_eq!(seed_of(seeded(u64::MAX, false)), Some(u64::MAX));
     }
 

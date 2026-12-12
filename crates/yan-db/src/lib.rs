@@ -15,7 +15,7 @@ use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
 pub use graph::{
     GraphBuilder, Package, PackageGraph, Refused, Role, consented, dependency_roots,
-    graph_diagnostics, install_graph_builder, owner, refusal_diagnostics,
+    graph_diagnostics, install_graph_builder, owner, refusal_diagnostics, same_dir,
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
@@ -1606,6 +1606,7 @@ mod refresh_tests {
                 dev_deps: Vec::new(),
                 tools: Vec::new(),
                 sub_item_lint: false,
+                pins: Vec::new(),
                 refused: Vec::new(),
             })
         };
