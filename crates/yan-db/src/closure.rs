@@ -103,9 +103,15 @@ pub fn reach(nodes: &[Node], start: usize) -> Vec<Vec<usize>> {
     out
 }
 
-/// Whether version `have` is below the minimum `need`, comparing numeric components (`1.10` is above
-/// `1.9`); a missing component is 0, so `1.2` is met by `1.2.0`.
-pub fn below(have: &str, need: &str) -> bool {
+/// Whether version `have` fails the minimum `need`, as `yan lock` judges a local package: a
+/// prerelease on either side matches only exactly (R643); otherwise `have` is below `need`,
+/// comparing numeric components (`1.10` is above `1.9`), a missing component 0, so `1.2` is met
+/// by `1.2.0`.
+pub fn unmet(have: &str, need: &str) -> bool {
+    let pre = |v: &str| v.split('+').next().is_some_and(|core| core.contains('-'));
+    if pre(have) || pre(need) {
+        return have != need;
+    }
     let parts = |v: &str| -> Vec<u64> {
         v.split(['-', '+'])
             .next()
@@ -197,6 +203,16 @@ pub fn violations(nodes: &[Node]) -> Vec<(usize, String)> {
 mod tests {
     use super::*;
 
+    /// A prerelease meets only its exact version, as `yan lock` judges it (R643).
+    #[test]
+    fn a_prerelease_meets_only_itself() {
+        assert!(unmet("1.2.0-alpha.1", "1.2.0"));
+        assert!(unmet("1.2.0", "1.2.0-alpha.1"));
+        assert!(!unmet("1.2.0-alpha.1", "1.2.0-alpha.1"));
+        assert!(!unmet("1.10.0", "1.9"));
+        assert!(unmet("1.1.9", "1.2"));
+    }
+
     fn node(name: &str, ceiling: Option<&[&str]>, libs: &[&str], deps: &[&str]) -> Node {
         let owned = |s: &[&str]| s.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
         Node {
@@ -268,9 +284,9 @@ mod tests {
 
     #[test]
     fn versions_compare_by_numeric_component() {
-        assert!(below("1.2.0", "1.10"));
-        assert!(!below("1.10.0", "1.9"));
-        assert!(!below("1.2.0", "1.2"));
+        assert!(unmet("1.2.0", "1.10"));
+        assert!(!unmet("1.10.0", "1.9"));
+        assert!(!unmet("1.2.0", "1.2"));
     }
 
     #[test]

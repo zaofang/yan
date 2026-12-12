@@ -285,7 +285,7 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
                 };
                 let have = member.manifest.version.as_deref().unwrap_or("");
                 let need = d.requirement.split_whitespace().nth(1).unwrap_or("");
-                if closure::below(have, need) {
+                if closure::unmet(have, need) {
                     out.push(Diagnostic::error(
                         "E335",
                         &at(p),
