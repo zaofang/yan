@@ -4662,3 +4662,21 @@ def f(s: str) -> int:
         "{d:?}"
     );
 }
+
+/// A keyword argument a `var` std method stores is tracked as a positional one is: `xs` borrows
+/// `source` after `xs.append(x=v)` (#3582).
+#[test]
+fn a_keyword_argument_a_method_stores_borrows_its_source() {
+    let src = "\
+pub def main() uses io:
+    source = [1, 2]
+    v: View[int] = source
+    xs: list[View[int]] = []
+    xs.append(KW)
+    source.append(3)
+    for w in xs:
+        io.print(f\"{len(w)}\")
+";
+    assert_eq!(codes(&src.replace("KW", "v")), ["E402"]);
+    assert_eq!(codes(&src.replace("KW", "x=v")), ["E402"]);
+}

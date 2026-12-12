@@ -1144,6 +1144,8 @@ const RT: &[RtFn] = &[
     RtFn::StrBytes,
     RtFn::StrCharAtIndex,
     RtFn::StrViewBytes,
+    RtFn::StrFind,
+    RtFn::StrRfind,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -2619,6 +2621,18 @@ fn rt_fn(
             &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
+        RtFn::StrFind => (
+            "yan_rt_str_find",
+            strindex::yan_rt_str_find as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrRfind => (
+            "yan_rt_str_rfind",
+            strindex::yan_rt_str_rfind as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
         RtFn::ListSlice => (
             "yan_rt_list_slice",
             slice::yan_rt_list_slice as *const u8,
@@ -3162,7 +3176,7 @@ fn rt_fn(
         RtFn::ClusterGroup => (
             "yan_rt_cluster_group",
             cluster::yan_rt_cluster_group as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::GroupJoin => (

@@ -766,6 +766,12 @@ pub enum RtFn {
     /// `(Str, i64 start, i64 len, i64 a, i64 b) -> i64`: `StrBytes` of a `StrView`, `a` and `b`
     /// counted from its first byte.
     StrViewBytes,
+    /// `(Str, i64 start, i64 len, Str part) -> i64`: the byte offset of the first `part` in the
+    /// `StrView` (a `str` is the view of all its bytes), counted from its first byte; -1 when
+    /// absent.
+    StrFind,
+    /// `(Str, i64 start, i64 len, Str part) -> i64`: [`RtFn::StrFind`] of the last `part`.
+    StrRfind,
     /// `(List, 3 x (tag, value)) -> List`: the elements picked, shallow-copied.
     ListSlice,
     /// `(i64 kind, i64 n, i64 r) -> List` of one-word elements: the number of selections, then
@@ -977,7 +983,8 @@ pub enum RtFn {
     SimCheck,
     /// `(actor, channel)`: the channel gets a `Stopped` when the actor stops.
     ClusterMonitor,
-    /// `(name) -> group`: the handle of the named group.
+    /// `(name, type) -> group`: the handle of the named group, whose element type identity is
+    /// `type` (RFC 0176 D2).
     ClusterGroup,
     /// `(group, member)`
     GroupJoin,
@@ -1058,6 +1065,8 @@ impl RtFn {
                 | StrBytes
                 | StrCharAtIndex
                 | StrViewBytes
+                | StrFind
+                | StrRfind
                 | StrViewCopy
                 | ByteLen
                 | IntOf

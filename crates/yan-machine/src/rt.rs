@@ -1037,6 +1037,15 @@ impl Machine<'_> {
                     .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
                 Val::I(i128::from(u32::from(c)))
             }
+            RtFn::StrFind | RtFn::StrRfind => {
+                let (v, p) = (self.str_view(a)?, self.str_of(a[3].addr())?);
+                let i = if f == RtFn::StrFind {
+                    v.find(p.as_str())
+                } else {
+                    v.rfind(p.as_str())
+                };
+                Val::I(i.map_or(-1, |i| i as i128))
+            }
             RtFn::StrViewBytes => match self.str_view_bytes(a)? {
                 Some(n) => Val::I(i128::from(n)),
                 None => {
@@ -1961,8 +1970,11 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ClusterGroup => {
-                let name = self.str_of(a[0].addr())?;
-                Val::I(i128::from(yan_rt::cluster::group(&name)))
+                let (name, ty) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+                match yan_rt::cluster::group(&name, &ty) {
+                    Ok(g) => Val::I(i128::from(g)),
+                    Err(msg) => return Err(Stop::panic_with("contract", msg)),
+                }
             }
             RtFn::GroupJoin => {
                 yan_rt::cluster::yan_rt_group_join(a[0].addr(), a[1].addr());
