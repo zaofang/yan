@@ -529,7 +529,8 @@ impl ItemReport {
 
     /// The item's clauses. Each written `pre` and `post` is a Core `requires` or `ensures`, in
     /// order (R882), except a ghost one, which has no check: a side whose counts differ leaves
-    /// which is which unknown.
+    /// which is which unknown, so its checks are reported as `requires` or `ensures` rows of
+    /// their own, with no line.
     fn clauses(&self) -> Vec<ClauseRow> {
         let mut out = Vec::new();
         let mut nth: BTreeMap<&str, usize> = BTreeMap::new();
@@ -558,10 +559,15 @@ impl ItemReport {
                     let cs: Vec<(&u32, &(ClauseKind, u64, u64))> =
                         self.core.iter().filter(|(_, c)| c.0 == want).collect();
                     let n = ws.iter().filter(|(s, _)| *s == side).count();
-                    if n == cs.len() { cs } else { Vec::new() }.into_iter()
+                    if n == cs.len() {
+                        (cs, Vec::new())
+                    } else {
+                        (Vec::new(), cs)
+                    }
                 };
-                let mut requires = core(ClauseKind::Requires, Side::Pre);
-                let mut ensures = core(ClauseKind::Ensures, Side::Post);
+                let (requires, unmatched_requires) = core(ClauseKind::Requires, Side::Pre);
+                let (ensures, unmatched_ensures) = core(ClauseKind::Ensures, Side::Post);
+                let (mut requires, mut ensures) = (requires.into_iter(), ensures.into_iter());
                 for (side, s) in ws {
                     let (kind, next) = match side {
                         Side::Pre => ("pre", requires.next()),
@@ -571,6 +577,12 @@ impl ItemReport {
                         Some((k, c)) => row(kind, Some(*k), Some(s.line), Some(c.1), Some(c.2)),
                         None => row(kind, None, Some(s.line), None, None),
                     });
+                }
+                for (k, (_, n, held)) in unmatched_requires {
+                    out.push(row("requires", Some(*k), None, Some(*n), Some(*held)));
+                }
+                for (k, (_, n, held)) in unmatched_ensures {
+                    out.push(row("ensures", Some(*k), None, Some(*n), Some(*held)));
                 }
                 // The written pre and post above stand for Core's requires and ensures.
                 let rest = (self.core.iter())
