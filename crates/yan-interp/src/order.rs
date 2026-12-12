@@ -182,13 +182,14 @@ pub(crate) fn measure_nonneg<'a>(now: impl Iterator<Item = &'a Value> + Clone) -
     })))
 }
 
-/// A `decreases` measure is lexicographically smaller than `prev` (RFC 0195 D1); `None` for
-/// a measure with a non-integer component, which is not checked (D3).
+/// A `decreases` measure is lexicographically smaller than `prev` (RFC 0195 D1); `None` when
+/// either has a non-integer component, which is not checked (D3): a generic function entered
+/// with `g[bool]` may call `g[i64]`.
 pub(crate) fn measure_below<'a>(
     now: impl Iterator<Item = &'a Value> + Clone,
-    prev: impl Iterator<Item = &'a Value>,
+    prev: impl Iterator<Item = &'a Value> + Clone,
 ) -> R<Option<bool>> {
-    if !now.clone().all(integer) {
+    if !now.clone().all(integer) || !prev.clone().all(integer) {
         return Ok(None);
     }
     for (a, b) in now.zip(prev) {
