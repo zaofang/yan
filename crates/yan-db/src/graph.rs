@@ -163,7 +163,16 @@ pub fn dependency_roots<'a>(
 ) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
     let ws = workspace(packages, &pkg.workspace);
     let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
-    let index = closure::index(&nodes);
+    resolve(&ws, &nodes, pkg)
+}
+
+/// `pkg`'s requirements resolved among `ws`, the packages of one workspace, by their `nodes`.
+fn resolve<'a>(
+    ws: &[&'a Package],
+    nodes: &[Node],
+    pkg: &'a Package,
+) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
+    let index = closure::index(nodes);
     pkg.manifest
         .dep_names
         .iter()
@@ -275,13 +284,15 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
                 out.push(Diagnostic::error("E334", &at(ws[i]), top, "", message));
             }
         }
-        // A pinned package is reported on the manifest of the workspace that pins it.
+        // A pinned package is reported on the manifest of the workspace being checked: one stored
+        // archive may be pinned by several workspaces, and keeps only the first one's.
         let site = |p: &Package| match local(p) {
             true => at(p),
-            false => p.workspace.join("package.yag").display().to_string(),
+            false => w.join("package.yag").display().to_string(),
         };
+        // Resolved in `w`, not in the workspace a shared archive was stored under.
         for p in &ws {
-            for (d, found) in dependency_roots(packages, p) {
+            for (d, found) in resolve(&ws, &nodes, p) {
                 // A requirement bound to a local package, a member or the root itself, holds its
                 // minimum here as `yan lock` does (E021.member_below), a pinned package's too, so
                 // a stale lock is caught.

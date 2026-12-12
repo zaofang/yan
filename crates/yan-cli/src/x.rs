@@ -48,7 +48,7 @@ fn resolve_tool(
     let versions = minimum.trim();
     let members = lock::workspace_members(top, &root).map_err(|d| d.message)?;
     let tool_pkg =
-        if root_tool(&root, pkg, versions)? {
+        if root_tool(&root, &members, pkg, versions)? {
             graph::package(top.to_owned(), top, yan_db::Role::Root, None)
                 .ok_or_else(|| "invalid root package.yag".to_owned())?
         } else {
@@ -96,29 +96,39 @@ fn resolve_tool(
         })
 }
 
+/// Whether the root itself provides tool `pkg` at `minimum` (RFC 0176 D1): `yan lock` binds such
+/// a requirement to the root and records nothing, so it is found here, not in the lock. A root
+/// below the minimum is an error, as for a member, and a member of the root's identity is E345.
+fn root_tool(
+    root: &yan_elab::Manifest,
+    members: &[(String, yan_elab::Manifest)],
+    pkg: &str,
+    minimum: &str,
+) -> Result<bool, Failure> {
+    let Some((name, version)) = root.name.as_deref().zip(root.version.as_deref()) else {
+        return Ok(false);
+    };
+    let key = lock::identity(name, version);
+    if key != lock::identity(pkg, minimum) {
+        return Ok(false);
+    }
+    if lock::members_providing(members, &key).next().is_some() {
+        let message = yan_diag::message("E345.resolution", &[("name", &key.0), ("major", &key.1)]);
+        return Err(Failure::Diag(lock::fail("E345", message)));
+    }
+    if !lock::local_satisfies(version, minimum) {
+        return Err(Failure::Msg(format!(
+            "the root provides `{pkg} {version}`, below tool requirement `{minimum}`"
+        )));
+    }
+    Ok(true)
+}
+
 /// The workspace member that provides tool `pkg` at `minimum`, by the rule `yan lock` resolves
 /// every requirement with: a member with the requirement's identity wins over any registry (R894).
 /// A member is the root's own source and its lock record carries no digest, so it needs no record;
 /// a record with the same identity must still name that member, or the lock and the workspace
 /// disagree.
-/// Whether the root itself provides tool `pkg` at `minimum` (RFC 0176 D1): `yan lock` binds such
-/// a requirement to the root and records nothing, so it is found here, not in the lock. A root
-/// below the minimum is an error, as for a member.
-fn root_tool(root: &yan_elab::Manifest, pkg: &str, minimum: &str) -> Result<bool, String> {
-    let Some((name, version)) = root.name.as_deref().zip(root.version.as_deref()) else {
-        return Ok(false);
-    };
-    if lock::identity(name, version) != lock::identity(pkg, minimum) {
-        return Ok(false);
-    }
-    if !lock::local_satisfies(version, minimum) {
-        return Err(format!(
-            "the root provides `{pkg} {version}`, below tool requirement `{minimum}`"
-        ));
-    }
-    Ok(true)
-}
-
 fn member_tool<'a>(
     members: &'a [(String, yan_elab::Manifest)],
     records: &[toml::Value],
@@ -320,10 +330,21 @@ digest = 'sha256:{digest}'
         let src = "package: Package = Package(name=\"@t/app\", version=\"1.2.0\")";
         let (m, _) = yan_yag::parse("package.yag", src, false);
         let root = yan_elab::manifest(&m.unwrap()).unwrap();
-        assert_eq!(root_tool(&root, "@t/app", "1.0.0"), Ok(true));
-        assert_eq!(root_tool(&root, "@t/app", "1.2"), Ok(true));
-        assert_eq!(root_tool(&root, "@t/other", "1.0.0"), Ok(false));
-        assert_eq!(root_tool(&root, "@t/app", "2.0.0"), Ok(false));
-        assert!(root_tool(&root, "@t/app", "1.5.0").is_err());
+        let ok = |pkg, min| root_tool(&root, &[], pkg, min).ok();
+        assert_eq!(ok("@t/app", "1.0.0"), Some(true));
+        assert_eq!(ok("@t/app", "1.2"), Some(true));
+        assert_eq!(ok("@t/other", "1.0.0"), Some(false));
+        assert_eq!(ok("@t/app", "2.0.0"), Some(false));
+        assert_eq!(ok("@t/app", "1.5.0"), None);
+        let member = "package: Package = Package(name=\"@t/app\", version=\"1.3.0\")";
+        let (m, _) = yan_yag::parse("member/package.yag", member, false);
+        let members = [(
+            "member".to_owned(),
+            yan_elab::manifest(&m.unwrap()).unwrap(),
+        )];
+        match root_tool(&root, &members, "@t/app", "1.0.0") {
+            Err(Failure::Diag(d)) => assert_eq!(d.code, "E345", "{}", d.message),
+            _ => panic!("a member of the root's identity is E345"),
+        }
     }
 }

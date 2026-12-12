@@ -700,7 +700,6 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(roles(&db), [a(yan_db::Role::Member), p]);
     }
 
-    /// Each package's name, role and workspace, by name.
     /// Two workspaces that pin one archive each resolve their requirement to it, though the
     /// database holds the archive's package once, for the workspace it met first (RFC 0176 D1).
     #[test]
@@ -812,6 +811,42 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// One archive pinned by two workspaces is checked against each workspace's root: the
+    /// workspace whose root is below the archive's minimum has E335, the other none.
+    #[test]
+    fn a_shared_pinned_package_is_checked_against_each_root() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        let back = ", dependencies={\"p\": \"@t/p 0.1.5\"}";
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", back)).unwrap();
+        let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+        let mut db = yan_db::Database::new(false, false);
+        for (w, version) in [("new", "0.1.5"), ("old", "0.1.0")] {
+            let root = temp.path().join(w);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let text = manifest("@t/p", needs).replace(
+                "version=\"0.1.0\"",
+                &format!("version=\"{version}\""),
+            );
+            std::fs::write(root.join("package.yag"), text).unwrap();
+            let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+            std::fs::write(root.join("yan.lock"), lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+            db.open(&entry).unwrap();
+        }
+        let e335: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E335")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        assert_eq!(e335, [temp.path().join("old/package.yag")]);
+    }
+
+    /// Each package's name, role and workspace, by name.
     fn by_name(db: &yan_db::Database) -> Vec<(String, yan_db::Role, PathBuf)> {
         let mut r: Vec<_> = yan_db::PackageGraph::get(db)
             .packages(db)
