@@ -3827,3 +3827,13 @@ sections = "14.1, 4.3"
 rows = "R1450"
 topic = "the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281)"
 sections = "9.6.1"
+
+[[entry]]
+rows = "R1451"
+topic = "every `pre` elaborates to a Core `requires` and every `post` to an `ensures`, in written order; a clause of more than one Core operation calls a generated pure helper over the value parameters and, for a `post`, `out` and `old_p` for each `old(p)` it reads, which raise prints back as the clause; a failed clause panics with kind `contract` (RFC 0192 D1; #3518)"
+sections = "14.1, 8.5"
+
+[[entry]]
+rows = "R1452"
+topic = "the spelling marks `FromPre`, `FromPost` and `Out` are retired: no `assert` comes from a contract and no atom stands for `out` (RFC 0192 D2; #3518)"
+sections = "16.5"

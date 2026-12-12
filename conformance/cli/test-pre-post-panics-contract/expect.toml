@@ -1,0 +1,6 @@
+spec = "14.1"
+rows = ["R1451", "R1452", "R1337"]
+note = "a `pre` of more than one operation and every `post` lower to `requires` and `ensures` (RFC 0192), so each failure panics with kind `contract`, not `assert`: an `and` precondition, a `post` that reads `out`, and a `post` that reads `old(p)` of a `var` parameter"
+commands = [["test", "--no-cache"]]
+exit = 0
+milestone = "M2a"
