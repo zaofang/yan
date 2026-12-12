@@ -1,5 +1,5 @@
 spec = "14.1"
-rows = ["R1451"]
+rows = ["R1453"]
 note = "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the interp backend (RFC 0192)"
 commands = [["run", "--backend", "interp", "m.yag"]]
 milestone = "M2a"

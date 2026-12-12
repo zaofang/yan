@@ -1,5 +1,5 @@
 # spec: 3.5, 14.1
-# rows: R1453
+# rows: R1455
 # expect: E273 at 10:5
 
 def g() -> int:

@@ -10192,7 +10192,7 @@
     "14.1"
    ],
    "rows": [
-    "R1453"
+    "R1455"
    ],
    "flags": [],
    "expect": [
@@ -10403,7 +10403,7 @@
     "14.1"
    ],
    "rows": [
-    "R1453"
+    "R1455"
    ],
    "flags": [],
    "expect": [
@@ -38308,14 +38308,14 @@
     "14.1"
    ],
    "rows": [
-    "R1451"
+    "R1453"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "14.1",
     "rows": [
-     "R1451"
+     "R1453"
     ],
     "note": "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the cranelift backend (RFC 0192)",
     "commands": [
@@ -38337,14 +38337,14 @@
     "14.1"
    ],
    "rows": [
-    "R1451"
+    "R1453"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "14.1",
     "rows": [
-     "R1451"
+     "R1453"
     ],
     "note": "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the interp backend (RFC 0192)",
     "commands": [
@@ -40244,8 +40244,8 @@
     "14.1"
    ],
    "rows": [
-    "R1451",
-    "R1452",
+    "R1453",
+    "R1454",
     "R1337"
    ],
    "flags": [],
@@ -40253,8 +40253,8 @@
    "expect_toml": {
     "spec": "14.1",
     "rows": [
-     "R1451",
-     "R1452",
+     "R1453",
+     "R1454",
      "R1337"
     ],
     "note": "a `pre` of more than one operation and every `post` lower to `requires` and `ensures` (RFC 0192), so each failure panics with kind `contract`, not `assert`: an `and` precondition, a `post` that reads `out`, and a `post` that reads `old(p)` of a `var` parameter",
@@ -41058,14 +41058,14 @@
     "14.1"
    ],
    "rows": [
-    "R1451"
+    "R1453"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "14.1",
     "rows": [
-     "R1451"
+     "R1453"
     ],
     "note": "a parameter that only a `pre` or a `post` reads is read, so it is no W812: each clause is a `requires` or `ensures` over the parameters (RFC 0192 D1)",
     "command": [

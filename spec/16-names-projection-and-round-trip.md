@@ -81,7 +81,7 @@ These MUST hold within each edition and MUST be tested on every conformance prog
 
 **Spelling marks (RFC 0034).** Elaboration of every surface writes spelling marks; no surface lowering does. A node is named by its item hash and a node path from the one walker in `yan-core` (`yan_core::path::walk`), which elaboration and raise both use (R837). Parameter k of a function is `[0, k]`, contract k is `[1, k]`, body statement s is `[2, s]` and, in the b-th nested block of a statement, `[2, s, b, s']`; function f of an `impl` is walked under the prefix `[3, f]`. The call of a statement is its path plus `0`, argument k of a call is the call's path plus `k`, a literal atom is its parent's path plus `0`, and field k of a named constructor is its statement's path plus `0, k`. A closure's statement s is its statement's path plus `0, s` (R862). Elaboration records a mark against the HIR span and kind of a node and moves it, once the item is built, to the first node in walk order with that span and kind; a span is this join key only and is never stored.
 
-The marks are a closed set, and adding or retiring one is a row (R838, R1452). Each records a fact, never source text:
+The marks are a closed set, and adding or retiring one is a row (R838, R1454). Each records a fact, never source text:
 
 | Mark | On | Records |
 | --- | --- | --- |

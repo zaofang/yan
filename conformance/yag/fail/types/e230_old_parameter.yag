@@ -1,5 +1,5 @@
 # spec: 13.1, 14.1
-# rows: R1453
+# rows: R1455
 # expect: E230 at 5:19
 
 def h(var x: int, old_x: int):
