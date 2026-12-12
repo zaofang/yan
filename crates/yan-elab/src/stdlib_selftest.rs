@@ -350,4 +350,8 @@ fn a_view_stored_as_its_copy_borrows_nothing() {
         assert!(codes(&src.replace("T", "str")).is_empty(), "{arg}");
         assert_eq!(codes(&src.replace("T", "StrView")), ["E414"], "{arg}");
     }
+    // An array of views holds them too.
+    let arr = "def add(var out: list[Array[2, StrView]], n: int) -> None:\n    s = \"ab\" * n\n\
+               \x20   v: StrView = s\n    out.append([v, v])\n";
+    assert_eq!(codes(arr), ["E414"]);
 }
