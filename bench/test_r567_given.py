@@ -37,6 +37,15 @@ class GivenMissing(unittest.TestCase):
             "\n\nfrom typing import Callable\n\ndef square(x: int) -> int:\n    return x * x\n",
         )
 
+    def test_a_name_in_a_string_or_prose_defines_nothing(self):
+        prompt = "Given:\n\ndef square(x: int) -> int:\n    return x * x\n\nFunction: f()"
+        given = "\n\ndef square(x: int) -> int:\n    return x * x\n"
+        for draft in (
+            '"""Sums squares.\n\nsquare(x) returns x * x.\n"""\n\ndef f(): ...\n',
+            '"""\ndef square(x): ...\n"""\ndef f(): ...\n',
+        ):
+            self.assertEqual(hard.given_missing(prompt, draft), given)
+
     def test_no_given_block(self):
         self.assertEqual(hard.given_missing("Function: f() -> int", "def f(): ..."), "")
         self.assertEqual(hard.given_missing(None, ""), "")
