@@ -866,6 +866,72 @@ impl Lower<'_, '_, '_> {
         )
     }
 
+    /// Whether contract `e` reads a ghost value, so it is a proof obligation only (8.7).
+    pub(super) fn ghostly(&self, e: &j::Expr) -> bool {
+        let mut hit = false;
+        super::walk(e, &mut |x| {
+            hit |= matches!(&x.kind, j::ExprKind::Name(n) if self.ghosts.contains(n))
+        });
+        hit
+    }
+
+    /// What a `post` gives meaning to (13.1, R1451): `out` is the result and `old_p` the entry
+    /// value of `p` for each `old(p)` it reads, so a parameter or a name the `post` binds with
+    /// one of those names is E230. With a `post`, no call is in tail position, as the `ensures`
+    /// checks the result after it, so a `become` is E273.
+    pub(super) fn post_names(&mut self, body: &j::Body, sig: &Sig) {
+        let posts: Vec<j::Expr> = body
+            .contracts
+            .iter()
+            .filter_map(|c| match c {
+                j::Contract::Post(e) => Some(e.clone()),
+                _ => None,
+            })
+            .collect();
+        if posts.is_empty() {
+            return;
+        }
+        let item = self.item.clone();
+        if let Some(p) = sig.params.iter().find(|p| p.name == "out") {
+            self.cx
+                .err("E230", p.span, &item, yan_diag::message("E230", &[]));
+        }
+        // A `post` on ghost values is a proof obligation only (8.7), with no `ensures`.
+        let posts: Vec<j::Expr> = posts.into_iter().filter(|e| !self.ghostly(e)).collect();
+        if posts.is_empty() {
+            return;
+        }
+        for p in super::olds(&posts) {
+            let old = format!("old_{p}");
+            let message = || yan_diag::message("E230.old_name", &[("name", &old), ("p", &p)]);
+            if let Some(q) = sig.params.iter().find(|q| q.name == old) {
+                self.cx.err("E230", q.span, &item, message());
+            }
+            for e in &posts {
+                super::walk(e, &mut |x| {
+                    let binds = match &x.kind {
+                        j::ExprKind::Comp { target, .. } => target.contains(&old),
+                        j::ExprKind::Lambda(params, _) => params.contains(&old),
+                        _ => false,
+                    };
+                    if binds {
+                        self.cx.err("E230", x.span, &item, message());
+                    }
+                });
+            }
+        }
+        let mut becomes = Vec::new();
+        tail_transfers(&body.stmts, &mut becomes);
+        for at in becomes {
+            self.cx.err(
+                "E273",
+                at,
+                &item,
+                yan_diag::message("E273.become_with_post", &[]),
+            );
+        }
+    }
+
     fn operation(
         &mut self,
         f: &j::FuncDef,
@@ -960,6 +1026,12 @@ impl Lower<'_, '_, '_> {
         // The helper has no source of its own, so it leaves no spelling marks.
         let kept = self.cx.spelling();
         let sig = crate::sig(self.g, &h, self.cx)?;
+        // The helper takes the enclosing function's type parameters, and the call passes them on.
+        let targs = sig
+            .tparams
+            .iter()
+            .map(|(n, _)| Ty::Param(n.clone()).targ())
+            .collect();
         let fd = function(self.g, &h, &sig, false, self.cx);
         self.cx.restore_spelling(kept);
         let mut fd = fd?;
@@ -980,7 +1052,7 @@ impl Lower<'_, '_, '_> {
                 span: e.span,
             });
         }
-        Ok(y::Expr::Call(call(&name, Vec::new(), args, e.span)))
+        Ok(y::Expr::Call(call(&name, targs, args, e.span)))
     }
 
     pub(super) fn pure_atom(&self, e: &j::Expr) -> Option<(Atom, Ty)> {
@@ -1003,6 +1075,29 @@ impl Lower<'_, '_, '_> {
                 _ => None,
             },
             _ => None,
+        }
+    }
+}
+
+/// The spans of every `become`, as a statement or a constructor's argument, in `stmts`.
+fn tail_transfers(stmts: &[j::Stmt], out: &mut Vec<Span>) {
+    for s in stmts {
+        if let j::StmtKind::Become(_) = &s.kind {
+            out.push(s.span);
+        }
+        for e in super::stmt_exprs(s) {
+            super::walk(e, &mut |x| {
+                if let j::ExprKind::Call(_, args) = &x.kind {
+                    out.extend(
+                        args.iter()
+                            .filter(|a| matches!(a.kind, j::ArgKind::Become(_)))
+                            .map(|a| a.span),
+                    );
+                }
+            });
+        }
+        for b in super::sub_blocks(s) {
+            tail_transfers(b, out);
         }
     }
 }

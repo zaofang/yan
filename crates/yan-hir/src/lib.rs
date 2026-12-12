@@ -751,7 +751,8 @@ pub fn byte_escape(c: char, quote: char) -> String {
     }
 }
 
-/// Calls `f` on each expression directly under `e`; closures and comprehensions are left out.
+/// Calls `f` on each expression directly under `e`, inside closures and comprehensions too; a
+/// `Fallback::Block` is statements, and is left out.
 pub fn children_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
     match &mut e.kind {
         ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Set(xs) => xs.iter_mut().for_each(f),
@@ -767,10 +768,34 @@ pub fn children_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
             f(v);
         }),
         ExprKind::Attr(b, ..)
+        | ExprKind::Reflect(b, _)
         | ExprKind::Try(b)
         | ExprKind::Unary(_, b)
         | ExprKind::Not(b)
-        | ExprKind::Cast(b, _) => f(b),
+        | ExprKind::Reify(b)
+        | ExprKind::Stage(b)
+        | ExprKind::Cast(b, _)
+        | ExprKind::Lambda(_, b) => f(b),
+        ExprKind::Comp {
+            elem,
+            value,
+            iter,
+            cond,
+            ..
+        } => {
+            f(elem);
+            value.iter_mut().for_each(|v| f(v));
+            f(iter);
+            cond.iter_mut().for_each(|c| f(c));
+        }
+        ExprKind::Fallback(a, fb) => {
+            f(a);
+            match &mut **fb {
+                Fallback::Value(x) | Fallback::Fail(x) | Fallback::Bind(_, x) => f(x),
+                Fallback::Return(x) => x.iter_mut().for_each(|x| f(x)),
+                Fallback::Break | Fallback::Continue | Fallback::Block(..) => {}
+            }
+        }
         ExprKind::Call(c, args) => {
             f(c);
             for a in args {
@@ -792,7 +817,7 @@ pub fn children_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
             f(b);
             parts.iter_mut().flatten().for_each(|p| f(p));
         }
-        _ => {}
+        ExprKind::Name(_) | ExprKind::Lit(_) | ExprKind::Hole | ExprKind::Wild => {}
     }
 }
 

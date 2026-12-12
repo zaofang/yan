@@ -928,17 +928,9 @@ fn function_body_with(
     let mut contracts = Vec::new();
     let mut cost = None;
     for c in &body.contracts {
-        let ghostly = |e: &j::Expr| {
-            let mut hit = false;
-            walk(
-                e,
-                &mut |x| hit |= matches!(&x.kind, j::ExprKind::Name(n) if l.ghosts.contains(n)),
-            );
-            hit
-        };
         match c {
             // A contract on ghost values is a proof obligation only (8.7).
-            j::Contract::Pre(e) | j::Contract::Post(e) if ghostly(e) => {}
+            j::Contract::Pre(e) | j::Contract::Post(e) if l.ghostly(e) => {}
             // Each `pre` and `post` is a clause, numbered in source order (R882).
             j::Contract::Pre(e) => {
                 let k = clauses(&contracts);
@@ -974,15 +966,7 @@ fn function_body_with(
             f.name_span,
         ))]));
     }
-    if body
-        .contracts
-        .iter()
-        .any(|c| matches!(c, j::Contract::Post(_)))
-        && let Some(p) = sig.params.iter().find(|p| p.name == "out")
-    {
-        let item = l.item.clone();
-        l.cx.err("E230", p.span, &item, yan_diag::message("E230", &[]));
-    }
+    l.post_names(body, sig);
     let block = l.block_with(|l| {
         let falls = !matches!(sig.ret, Ty::Unit | Ty::Err) && falls_through(&body.stmts);
         let reach_end = |l: &mut Lower, fix: &str| {

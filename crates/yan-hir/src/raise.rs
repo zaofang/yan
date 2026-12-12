@@ -964,6 +964,9 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             y::Param::Cap { .. } => None,
         })
         .collect();
+    // A ghost clause's mark counts the `pre`, `post` and `decreases` lines before it, so it goes
+    // back among the Core clauses, which follow the `ex` lines.
+    let examples = contracts.len();
     for c in &f.contracts {
         let mut b = Fold::new(std, marks, locals.clone(), &[]);
         contracts.push(match c {
@@ -1000,7 +1003,6 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             },
         });
     }
-    let examples = contracts.len();
     for (k, text) in marks.root(|m| match m {
         Mark::GhostContract(k, t) => Some((*k, t.clone())),
         _ => None,
