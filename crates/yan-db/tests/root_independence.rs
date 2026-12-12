@@ -30,6 +30,7 @@ fn builder(path: &Path, _: Option<&Path>) -> Vec<Package> {
         dev_deps: Vec::new(),
         tools: Vec::new(),
         sub_item_lint: false,
+        pins: Vec::new(),
         refused: Vec::new(),
         root,
     }]

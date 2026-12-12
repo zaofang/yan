@@ -47,6 +47,9 @@ pub struct Package {
     /// workspace root its `yan.lock`. Each is reported on its file, and the modules of the
     /// package, or of the whole workspace for a root, stop with it.
     pub refused: Vec<Refused>,
+    /// For a workspace root, the source roots its `yan.lock` pins. The database holds one package
+    /// per source root, so an archive two workspaces pin is a member of each through this list.
+    pub pins: Vec<PathBuf>,
 }
 
 /// A package file the graph could not use, with the diagnostic it is reported under: E027 when
@@ -121,34 +124,108 @@ pub fn consented(packages: &[Package], pkg: &Package) -> bool {
         .is_none_or(|root| root.manifest.allow_ffi.contains(name))
 }
 
+/// The packages of the workspace at `ws`, one per source root: the graph its requirements resolve
+/// in, with each archive its lock pins though another workspace holds it. A requirement never
+/// resolves into another workspace the database also holds.
+pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
+    let pins: Vec<&PathBuf> = packages
+        .iter()
+        .filter(|p| p.role == Role::Root && same_dir(&p.root, ws))
+        .flat_map(|p| &p.pins)
+        .collect();
+    // A pin holds its source whatever role the database stored it under for another workspace.
+    let member =
+        |p: &Package| same_dir(&p.workspace, ws) || pins.iter().any(|r| same_dir(r, &p.root));
+    let mut out: Vec<&Package> = Vec::new();
+    for p in packages.iter().filter(|p| member(p)) {
+        if !out.iter().any(|q| same_dir(&q.root, &p.root)) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Whether two spellings name one directory: the driver may give `.` for a root another path
+/// spells as empty.
+pub fn same_dir(a: &Path, b: &Path) -> bool {
+    let parts = |p| Path::components(p).filter(|c| *c != std::path::Component::CurDir);
+    parts(a).eq(parts(b))
+}
+
 /// The packages `pkg` names as dependencies, each with the package of the graph it resolves to
-/// (RFC 0084 D4, R635): the locked or member package whose name and compatibility major the
-/// requirement names. `None` where the lock does not pin it or its source is not on disk.
+/// (RFC 0084 D4, R635): the one package of its workspace whose name and compatibility major the
+/// requirement names, by the edge set the closure check also reads (RFC 0176 D1). `None` where
+/// the lock does not pin it, its source is not on disk, or two packages hold that identity.
 pub fn dependency_roots<'a>(
     packages: &'a [Package],
     pkg: &'a Package,
 ) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
+    let ws = workspace(packages, &pkg.workspace);
+    let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
+    resolve(&ws, &nodes, pkg)
+}
+
+/// `pkg`'s requirements resolved among `ws`, the packages of one workspace, by their `nodes`.
+fn resolve<'a>(
+    ws: &[&'a Package],
+    nodes: &[Node],
+    pkg: &'a Package,
+) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
+    let index = closure::index(nodes);
     pkg.manifest
         .dep_names
         .iter()
         .map(|d| {
-            let key = closure::requirement(&d.requirement);
-            let found = key.as_ref().and_then(|k| {
-                packages.iter().find(|p| {
-                    p.role != Role::Root
-                        && p.name.as_deref() == Some(k.0.as_str())
-                        && p.manifest
-                            .version
-                            .as_deref()
-                            .is_some_and(|v| closure::identity(&k.0, v) == *k)
-                })
-            });
+            let found =
+                closure::requirement(&d.requirement).and_then(|k| index.get(&k).map(|&i| ws[i]));
             (d, found)
         })
         .collect()
 }
 
-/// The refusals (E027, RFC 0173 D1, or a pinned archive's E020 or E022), E023 and E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
+/// E345 for each package of `ws` whose name and compatibility major another one also holds
+/// (RFC 0176 D1): on its `package.yag`, or for a pinned package on the root's of `w`, the
+/// workspace that pins it.
+fn duplicate_diagnostics(w: &Path, ws: &[&Package], nodes: &[Node], top: Span) -> Vec<Diagnostic> {
+    // A source another workspace holds is pinned here, whatever role it was stored under.
+    let pinned = |p: &Package| p.role == Role::Locked || !same_dir(&p.workspace, w);
+    let place = |p: &Package| match pinned(p) {
+        true => yan_diag::message("E345.locked", &[]),
+        false => {
+            let dir = p.root.strip_prefix(&p.workspace).unwrap_or(&p.root);
+            yan_diag::message("E345.at", &[("dir", &format!("{}/", dir.display()))])
+        }
+    };
+    closure::duplicates(nodes)
+        .into_iter()
+        .map(|(i, j)| {
+            let (p, q) = (ws[i], ws[j]);
+            let file = match pinned(p) {
+                true => w.join("package.yag"),
+                false => p.root.join("package.yag"),
+            };
+            let (name, major) = nodes[i].key.clone().unwrap_or_default();
+            Diagnostic::error(
+                "E345",
+                &file.display().to_string(),
+                top,
+                "",
+                yan_diag::message(
+                    "E345",
+                    &[
+                        ("name", &name),
+                        ("major", &major),
+                        ("here", &place(p)),
+                        ("other", &place(q)),
+                    ],
+                ),
+            )
+        })
+        .collect()
+}
+
+/// The refusals (E027, RFC 0173 D1, or a pinned archive's E020 or E022), E023, E345, E334, E335 and
+/// E314 (RFC 0079 D3, D5) for each package of the workspace, on its `package.yag`, once per
 /// package rather than per module. The closure runs over every package in the graph, so a member added
 /// without `yan lock` or a hand-edited lock is still checked.
 #[salsa::tracked(returns(ref))]
@@ -194,51 +271,62 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
     for p in packages.iter().filter(|p| local(p)) {
         out.extend(crate::layout::diagnostics(&p.layout));
     }
-    let nodes: Vec<Node> = packages.iter().map(closure::from_package).collect();
-    for (i, message) in closure::dev_cycles(&nodes) {
-        if local(&packages[i]) {
-            out.push(Diagnostic::error(
-                "E334",
-                &at(&packages[i]),
-                top,
-                "",
-                message,
-            ));
+    let mut seen: Vec<&Path> = Vec::new();
+    for w in packages.iter().map(|p| p.workspace.as_path()) {
+        if seen.iter().any(|s| same_dir(s, w)) {
+            continue;
         }
-    }
-    for p in packages.iter().filter(|p| local(p)) {
-        for (d, found) in dependency_roots(packages, p) {
-            let Some(member) = found.filter(|m| m.role == Role::Member) else {
-                continue;
-            };
-            let have = member.manifest.version.as_deref().unwrap_or("");
-            let need = d.requirement.split_whitespace().nth(1).unwrap_or("");
-            if closure::below(have, need) {
-                out.push(Diagnostic::error(
-                    "E335",
-                    &at(p),
-                    top,
-                    "",
-                    yan_diag::message(
-                        "E335",
-                        &[
-                            ("local", &d.local),
-                            ("requirement", &d.requirement),
-                            ("have", have),
-                        ],
-                    ),
-                ));
+        seen.push(w);
+        let ws = workspace(packages, w);
+        // Local to `w`: a source another workspace holds is reported here as `w`'s pin.
+        let local = |p: &Package| local(p) && same_dir(&p.workspace, w);
+        let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
+        out.extend(duplicate_diagnostics(w, &ws, &nodes, top));
+        for (i, message) in closure::dev_cycles(&nodes) {
+            if local(ws[i]) {
+                out.push(Diagnostic::error("E334", &at(ws[i]), top, "", message));
             }
         }
-    }
-    for (i, message) in closure::violations(&nodes) {
-        out.push(Diagnostic::error(
-            "E314",
-            &at(&packages[i]),
-            top,
-            "",
-            message,
-        ));
+        // A pinned package is reported on the manifest of the workspace being checked: one stored
+        // archive may be pinned by several workspaces, and keeps only the first one's.
+        let site = |p: &Package| match local(p) {
+            true => at(p),
+            false => w.join("package.yag").display().to_string(),
+        };
+        // Resolved in `w`, not in the workspace a shared archive was stored under.
+        for p in &ws {
+            for (d, found) in resolve(&ws, &nodes, p) {
+                // A requirement bound to a local package, a member or the root itself, holds its
+                // minimum here as `yan lock` does (E021.member_below), a pinned package's too, so
+                // a stale lock is caught.
+                let Some(member) = found.filter(|m| matches!(m.role, Role::Member | Role::Root))
+                else {
+                    continue;
+                };
+                let have = member.manifest.version.as_deref().unwrap_or("");
+                let need = d.requirement.split_whitespace().nth(1).unwrap_or("");
+                if closure::unmet(have, need) {
+                    out.push(Diagnostic::error(
+                        "E335",
+                        &site(p),
+                        top,
+                        "",
+                        yan_diag::message(
+                            "E335",
+                            &[
+                                ("local", &d.local),
+                                ("requirement", &d.requirement),
+                                ("have", have),
+                            ],
+                        ),
+                    ));
+                }
+            }
+        }
+        // Every package's violation is reported, a locked one's too (#3194).
+        for (i, message) in closure::violations(&nodes) {
+            out.push(Diagnostic::error("E314", &at(ws[i]), top, "", message));
+        }
     }
     out
 }
@@ -307,6 +395,7 @@ mod tests {
             tools: vec![],
             sub_item_lint: false,
             refused: vec![],
+            pins: vec![],
         };
         let graph = PackageGraph::get(&db);
         let mut db = db;
