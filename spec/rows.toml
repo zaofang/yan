@@ -3827,3 +3827,8 @@ sections = "14.1, 4.3"
 rows = "R1450"
 topic = "the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281)"
 sections = "9.6.1"
+
+[[entry]]
+rows = "R1451"
+topic = "a `seeded(seed, Pcg64Dxsm())` handler splits like a ChaCha8 one in a `par`, a pool arm and `rand.split(k)`: branch `k` is Pcg64Dxsm seeded with R685's split seed, with no E402 and no run-time stop; 11.1 writes the call `seeded(seed, Pcg64Dxsm())` (amends R377; RFC 0193 D1, D2; #3529)"
+sections = "7.1, 11.1, 17.3"
