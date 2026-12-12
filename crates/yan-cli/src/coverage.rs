@@ -556,6 +556,8 @@ impl ItemReport {
             ClauseKind::Requires => "pre",
             ClauseKind::Ensures => "post",
             ClauseKind::Cost => "cost",
+            ClauseKind::Invariant => "invariant",
+            ClauseKind::Decreases => "decreases",
         };
         let at = |s: &Span| self.asserts.get(&(s.line, s.col));
         match &self.written {
@@ -592,8 +594,12 @@ impl ItemReport {
                     };
                     out.push(r);
                 }
-                for (k, c) in self.core.iter().filter(|(_, c)| c.0 == ClauseKind::Cost) {
-                    out.push(row("cost", Some(*k), None, Some(c.1), None));
+                // The written pre and post above stand for Core's requires and ensures.
+                let rest = (self.core.iter())
+                    .filter(|(_, c)| !matches!(c.0, ClauseKind::Requires | ClauseKind::Ensures));
+                for (k, (kind, n, held)) in rest {
+                    let held = (*kind != ClauseKind::Cost).then_some(*held);
+                    out.push(row(name(*kind), Some(*k), None, Some(*n), held));
                 }
             }
             None => {

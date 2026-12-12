@@ -1,0 +1,21 @@
+-- spec: 8.5
+-- rows: R1455
+-- note: a u128 measure that falls from 2^64 + 2 to 2^64 - 2 across the word boundary decreases at every edge, so nothing panics (RFC 0195 D1, #3519)
+-- stdout:
+-- 18446744073709551614
+
+module conf.loop_decreases_u128
+
+fn main(cap io: Io) -> Unit {
+    var i: u128 = 18446744073709551618
+    loop 'l decreases i {
+        let done: bool = eq_u128(let i, let 18446744073709551614)
+        if done {
+            break 'l
+        }
+        i = sub_checked_u128(let i, let 1)
+    }
+    let s: Str = std.fmt.show[u128](let i)
+    std.io.print(cap io, let s)
+    ret ()
+}

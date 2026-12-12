@@ -1,0 +1,33 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: a decreases over a sum-typed parameter, as the lenient reader infers for structural recursion, is not checked at run time; the recursion ends on the tail and nothing panics (RFC 0195 D3, #3519)
+-- stdout:
+-- 3
+
+module conf.fn_decreases_structural
+
+sum Chain { End, Link { tail: Chain } }
+
+fn count(let c: Chain) -> i64
+    decreases c
+{
+    match c {
+        End => { ret 0 }
+        Link { tail: t } => {
+            let rest: i64 = count(let t)
+            let s: i64 = add_checked_i64(let rest, let 1)
+            ret s
+        }
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let e: Chain = End
+    let c: Chain = Link { tail: e }
+    let b: Chain = Link { tail: c }
+    let a: Chain = Link { tail: b }
+    let n: i64 = count(let a)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

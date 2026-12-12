@@ -1,0 +1,25 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: f(b, a) swaps the arguments; the call check reads both before rebinding either, so the measure b of the call is 0, below 1 on entry, and nothing panics (RFC 0195 D1, #3519)
+-- stdout:
+-- 1
+
+module conf.fn_decreases_swap
+
+fn f(let a: i64, let b: i64) -> i64
+    decreases b
+{
+    let z: bool = eq_i64(let b, let 0)
+    if z {
+        ret a
+    }
+    let r: i64 = f(let b, let a)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = f(let 0, let 1)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

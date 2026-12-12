@@ -1,0 +1,19 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the measure is the comptime u64 parameter k, 2^63, which stays a u64 in the instance's measure and is at least 0, so the run ends normally (RFC 0195 D1, #3519)
+-- stdout:
+-- ok
+
+module conf.fn_decreases_comptime_u64
+
+fn f(comptime let k: u64, let n: u64) -> u64
+    decreases k
+{
+    ret n
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: u64 = f(let 9223372036854775808, let 1)
+    std.io.print(cap io, let "ok")
+    ret ()
+}

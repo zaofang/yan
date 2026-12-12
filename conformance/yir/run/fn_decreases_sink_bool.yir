@@ -1,0 +1,32 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: a measure whose call passes an argument by sink but returns a bool is not an integer, so it is unchecked and never evaluated, also natively where a checked measure with a sink argument is refused (RFC 0195 D3, #3519, #3607)
+-- stdout:
+-- 3
+
+module conf.fn_decreases_sink_bool
+
+fn even(sink n: i64) -> bool {
+    let r: i64 = mod_i64(let n, let 2)
+    let b: bool = eq_i64(let r, let 0)
+    ret b
+}
+
+fn f(let n: i64) -> i64
+    decreases even(sink n)
+{
+    let done: bool = ge_i64(let n, let 3)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = f(let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = f(let 0)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

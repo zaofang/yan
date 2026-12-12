@@ -1,0 +1,19 @@
+-- spec: 8.5
+-- rows: R1455
+-- note: a u128 measure that grows from 2^64 - 1 to 2^64 does not decrease at the edge back, so the check panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.loop_decreases_u128_stuck
+
+fn main(cap io: Io) -> Unit {
+    var i: u128 = 18446744073709551615
+    loop 'l decreases i {
+        let done: bool = ge_u128(let i, let 18446744073709551618)
+        if done {
+            break 'l
+        }
+        i = add_checked_u128(let i, let 1)
+    }
+    ret ()
+}
