@@ -276,22 +276,25 @@ impl<'m> Fn<'_, 'm> {
         }) else {
             return Ok(());
         };
-        // Monomorphization binds a `comptime` parameter's value as one of the body's first
-        // `let`s; bind those the measure names before it is taken. They are literals, so
-        // binding them again in the body is the same value.
-        let free: Vec<_> = es.iter().flat_map(free_names).collect();
-        for s in &body.stmts {
-            let y::StmtKind::Let {
-                pat: y::Pat::Bind(n),
-                rhs: y::Rhs::Atom(y::Atom::Lit(..)),
-                ..
-            } = &s.kind
-            else {
-                break;
-            };
-            if free.contains(n) && !self.names.contains_key(n) {
-                self.stmt(s)?;
+        // Monomorphization drops a `comptime` parameter and binds its value with a `let` at the
+        // top of the body, which a recursive call's measure, taken from another instance's
+        // arguments, cannot see (#3607). A name the measure reads that is not a parameter and
+        // that the body binds is such a value, or a constant the body shadows.
+        let params = {
+            let mono = self.mono.borrow();
+            match mono.todo.get(self.me) {
+                Some(Todo::Def(d)) => measure_params(mono.defs[*d]),
+                _ => Vec::new(),
             }
+        };
+        let bound = |n: &String| {
+            !params.iter().any(|(p, _)| p == n)
+                && body.stmts.iter().any(
+                    |s| matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == n),
+                )
+        };
+        if es.iter().flat_map(free_names).any(|n| bound(&n)) {
+            return unsupported("a `decreases` measure over a `comptime` parameter");
         }
         let clause = self.next_clause();
         let fields = self.measure_fields(es, clause);

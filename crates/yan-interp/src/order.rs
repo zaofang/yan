@@ -192,13 +192,36 @@ pub(crate) fn measure_below<'a>(
         return Ok(None);
     }
     for (a, b) in now.zip(prev) {
-        match order(a, b) {
-            Ok(Ordering::Equal) => {}
-            Ok(o) => return Ok(Some(o == Ordering::Less)),
-            Err(m) => return unsupported(m),
+        let o = match by_value(a, b) {
+            Some(o) => o,
+            None => match order(a, b) {
+                Ok(o) => o,
+                Err(m) => return unsupported(m),
+            },
+        };
+        if o != Ordering::Equal {
+            return Ok(Some(o == Ordering::Less));
         }
     }
     Ok(Some(false))
+}
+
+/// The order of two integers by value, whatever their representations: a literal passed for a
+/// type parameter is an `Int` on the interpreter, where a native instance gives it the
+/// argument's type (`g[u128](1)`).
+fn by_value(a: &Value, b: &Value) -> Option<Ordering> {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => return Some(x.cmp(y)),
+        (Value::U128(x), Value::U128(y)) => return Some(x.cmp(y)),
+        _ => {}
+    }
+    let big = |v: &Value| match v {
+        Value::Int(x) => Some(num_bigint::BigInt::from(*x)),
+        Value::U128(x) => Some(num_bigint::BigInt::from(*x)),
+        Value::BigInt(x) => Some(x.clone()),
+        _ => None,
+    };
+    Some(big(a)?.cmp(&big(b)?))
 }
 
 /// The order for sorting; the checker admits only `TotalOrd` element types. An order the interpreter
