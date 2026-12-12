@@ -42,7 +42,7 @@ Surfaces never write `move`; the elaborator inserts moves and trivial copies by 
 
 For each statement, consider every place accessed through `inout` or `MutView`, every place read, and every place passed `sink`. Then:
 
-- No place accessed through `inout` may overlap any other place accessed in the same statement (E402).
+- No place accessed through `inout` may overlap any other place accessed in the same statement (E402). An `&` argument's access begins after every argument of its call is evaluated, just before the call (R1449), so the call's other arguments may access an overlapping place: `push(&v, len(v))` is legal.
 - Two places overlap if one is a prefix of the other, or if they share a root and their paths differ only in index positions that are not provably distinct.
 - Index distinctness is decided by the linear-arithmetic solver (section 8.6). If it cannot decide, the compiler MUST insert one `exclusive_check(i, j)`; a failed check panics with kind `exclusivity`.
 - The same rule applies across the branches of a `par` block, treating the whole block as one statement.
