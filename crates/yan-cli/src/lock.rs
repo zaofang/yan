@@ -662,15 +662,15 @@ pub(crate) fn members_providing<'a>(
     })
 }
 
-/// Whether requirement `r` binds inside the workspace, to the root or to a member with its
-/// identity, which must meet it (E021.member_below). A member is recorded in `out` once; the
-/// root is not listed. Otherwise it goes to a registry.
-fn bind_local(
-    top: &yan_elab::Manifest,
-    members: &[(String, yan_elab::Manifest)],
+/// A workspace package of requirement `r`'s identity: the root (no directory) or a member, as
+/// (directory, name, version, key). None sends it to a registry.
+type Local<'a> = (Option<&'a String>, &'a str, &'a str, Key);
+
+fn local<'a>(
+    top: &'a yan_elab::Manifest,
+    members: &'a [(String, yan_elab::Manifest)],
     r: &str,
-    out: &mut Vec<Locked>,
-) -> Result<bool, Box<Diagnostic>> {
+) -> Result<Option<Local<'a>>, Box<Diagnostic>> {
     let Some((name, version)) = r.split_once(' ') else {
         return Err(fail(
             "E018",
@@ -683,13 +683,26 @@ fn bind_local(
         .as_deref()
         .zip(top.version.as_deref())
         .filter(|&(n, v)| identity(n, v) == key);
-    let (dir, n, v) = match root {
-        Some((n, v)) => (None, n, v),
-        None => match members_providing(members, &key).next() {
-            Some((dir, n, v)) => (Some(dir), n, v),
-            None => return Ok(false),
-        },
+    Ok(match root {
+        Some((n, v)) => Some((None, n, v, key)),
+        None => members_providing(members, &key)
+            .next()
+            .map(|(dir, n, v)| (Some(dir), n, v, key)),
+    })
+}
+
+/// Whether requirement `r` binds inside the workspace (`local`); its package must meet it
+/// (E021.member_below). A member is recorded in `out` once; the root is not listed.
+fn bind_local(
+    top: &yan_elab::Manifest,
+    members: &[(String, yan_elab::Manifest)],
+    r: &str,
+    out: &mut Vec<Locked>,
+) -> Result<bool, Box<Diagnostic>> {
+    let Some((dir, n, v, key)) = local(top, members, r)? else {
+        return Ok(false);
     };
+    let version = r.split_once(' ').map_or("", |(_, v)| v);
     if !local_satisfies(v, version.trim()) {
         return Err(fail(
             "E021",
@@ -765,9 +778,10 @@ fn resolve(
         let mut mins = roots.clone();
         for (key, (_, info)) in &chosen {
             let who = format!("{} {}", key.0, info.version);
-            // A registry version's requirement on a local identity binds to it too (R894).
+            // A registry version's requirement on a local identity binds to it too (R894),
+            // checked once the versions settle, since a superseded one's no longer applies.
             for req in &info.requirements {
-                if !bind_local(top, &members, req, &mut out)? {
+                if local(top, &members, req)?.is_none() {
                     raise(&mut mins, &who, req)?;
                 }
             }
@@ -800,6 +814,11 @@ fn resolve(
     }
     if !settled {
         return Err(fail("E021", yan_diag::message("E021.unsettled", &[])));
+    }
+    for (_, info) in chosen.values() {
+        for req in &info.requirements {
+            bind_local(top, &members, req, &mut out)?;
+        }
     }
     // The index is untrusted for consent (RFC 0079, #1485): a registry version's `.info` foreign
     // set must equal the one recomputed from its archive before consent reads it.
@@ -936,6 +955,13 @@ fn subgraph_kinds(
                     .is_some_and(|(n, v)| identity(n, v) == key)
             }) {
                 todo.extend(member.dependencies.iter().filter_map(|r| requirement(r)));
+            } else if top
+                .name
+                .as_deref()
+                .zip(top.version.as_deref())
+                .is_some_and(|(n, v)| identity(n, v) == key)
+            {
+                todo.extend(top.dependencies.iter().filter_map(|r| requirement(r)));
             } else if let Some((_, info)) = chosen.get(&key) {
                 todo.extend(info.requirements.iter().filter_map(|r| requirement(r)));
             }
@@ -1713,6 +1739,83 @@ mod tests {
         util("1.0.0-rc.1");
         let e = resolve(p, &top, &registries, &[]).err().map(|d| d.code);
         assert_eq!(e.as_deref(), Some("E021"));
+    }
+
+    /// An index under `p` mapped to `@r`, listing each (name, version, requirements).
+    fn registry(p: &Path, versions: &[(&str, &str, &str)]) -> Registries {
+        std::fs::create_dir_all(p.join(".yan")).unwrap();
+        std::fs::write(
+            p.join(".yan/config.yag"),
+            "config: Config = Config(registries={\"@r\": \"index\"})\n",
+        )
+        .unwrap();
+        for (name, version, reqs) in versions {
+            let v = p.join(format!("index/@r/{name}/@v"));
+            std::fs::create_dir_all(&v).unwrap();
+            let list = v.join("list");
+            let old = std::fs::read_to_string(&list).unwrap_or_default();
+            std::fs::write(&list, format!("{old}{version}\n")).unwrap();
+            let info = format!(
+                r#"{{"digest":"","publisher":"p","time":"2020-01-01T00:00:00Z","requirements":[{reqs}]}}"#
+            );
+            std::fs::write(v.join(format!("{version}.info")), info).unwrap();
+        }
+        Registries::load(p).unwrap()
+    }
+
+    /// A requirement on the root from a version the resolution later supersedes is not checked
+    /// (R894): only the settled versions' requirements bind.
+    #[test]
+    fn a_superseded_version_requirement_on_the_root_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let registries = registry(
+            dir.path(),
+            &[
+                ("a", "1.0.0", r#""@t/app 1.5.0""#),
+                ("a", "1.1.0", ""),
+                ("b", "1.0.0", r#""@r/a 1.1.0""#),
+            ],
+        );
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            requirements: vec!["@r/a 1.0.0".into(), "@r/b 1.0.0".into()],
+            ..Default::default()
+        };
+        let mut locked: Vec<_> = resolve(dir.path(), &top, &registries, &[])
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.name, l.version))
+            .collect();
+        locked.sort();
+        assert_eq!(
+            locked,
+            [
+                ("@r/a".into(), "1.1.0".into()),
+                ("@r/b".into(), "1.0.0".into())
+            ]
+        );
+    }
+
+    /// A tool that requires the root reaches the root's dependencies, which are then tools too.
+    #[test]
+    fn a_tool_requiring_the_root_reaches_its_dependencies() {
+        let dir = tempfile::tempdir().unwrap();
+        let registries = registry(
+            dir.path(),
+            &[("t", "1.0.0", r#""@t/app 1.0.0""#), ("lib", "1.0.0", "")],
+        );
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            requirements: vec!["@r/t 1.0.0".into(), "@r/lib 1.0.0".into()],
+            dependencies: vec!["@r/lib 1.0.0".into()],
+            tools: vec!["@r/t 1.0.0".into()],
+            ..Default::default()
+        };
+        let locked = resolve(dir.path(), &top, &registries, &[]).unwrap();
+        let lib = locked.iter().find(|l| l.name == "@r/lib").unwrap();
+        assert!(lib.kinds.contains(&"tool"), "{:?}", lib.kinds);
     }
 
     /// Two local packages of one identity are E345 before any requirement resolves.
