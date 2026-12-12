@@ -1,5 +1,5 @@
 -- spec: 3.5, 10.1
--- rows: R1455
+-- rows: R1461
 -- note: only the taken branch of a stage-0 `#if` is lowered, so a `become` in the other one is not E273 (#3595)
 -- stdout:
 -- 5

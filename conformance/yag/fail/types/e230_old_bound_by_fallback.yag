@@ -1,5 +1,5 @@
 # spec: 13.1, 14.1
-# rows: R1455
+# rows: R1461
 # expect: E230 at 14:11
 
 class Bad:
