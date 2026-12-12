@@ -1,0 +1,2 @@
+def f(n: bigint, x: float, b: bool) -> str:
+    return n.to_str() + x.to_string() + b.__str__()

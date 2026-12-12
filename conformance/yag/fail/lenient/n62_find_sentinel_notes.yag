@@ -1,0 +1,14 @@
+# spec: 14.4
+# rows: R1429
+# note: each -1 or 0 sentinel test of a StrIndex | None is one N62 note at the start of the comparison; a test of an int gets none
+# expect: N62 at 10:8
+# expect: N62 at 12:8
+# expect: N62 at 14:17
+# expect: N62 at 14:36
+
+def f(s: str, n: int) -> int:
+    if s.find(":") == -1:
+        return 0
+    if s.rfind(":") != -1:
+        return 1
+    return 2 if s.find("a") < 0 or s.find("b") >= 0 else 3 + (1 if n < 0 else 0)

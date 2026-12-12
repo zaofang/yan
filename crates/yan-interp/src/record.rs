@@ -1,5 +1,5 @@
-//! The recorder (7.6, R305): `record()` starts logging every capability operation the run
-//! performs, and `trace()` returns the log as a `Trace`.
+//! The recorder (7.6, R305): `record(caps)` starts logging the operations of the capabilities
+//! whose handles it is given (RFC 0176 D3), and `trace()` returns the log as a `Trace`.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -26,20 +26,23 @@ struct Entry {
     result: Rc<[u8]>,
 }
 
-/// The recorders that are on. Nested recorders each log every operation from their start
-/// (#2497): the trace file of `yan run --record` stays complete, and the trace of an in-program
-/// `record()` holds what ran since it began.
+/// The recorders that are on. Nested recorders each log from their start (#2497): the trace
+/// file of `yan run --record` stays complete, and the trace of an in-program `record(caps)`
+/// holds the operations of its capabilities since it began.
 #[derive(Default)]
 pub(crate) struct Recs {
     /// The recorder of `yan run --record` (or of the debugger), which writes the trace file.
     run: Option<Rec>,
-    /// The recorders the program made with `record()`, by `Recorder.id`.
+    /// The recorders the program made with `record(caps)`, by `Recorder.id`.
     made: Vec<Rec>,
     retained: usize,
 }
 
 #[derive(Default)]
 pub(crate) struct Rec {
+    /// The capabilities whose operations it logs, as `record(caps)` names them; `None` for the
+    /// recorder of `yan run --record` (or of the debugger), which logs every operation.
+    caps: Option<Vec<String>>,
     entries: Vec<Entry>,
     next: HashMap<Vec<usize>, i128>,
     /// `capability=handler` for each handler an operation ran under and its seeds, as the header
@@ -86,6 +89,8 @@ pub(crate) fn digest(id: Id, args: &[Value]) -> Option<i128> {
 /// (#2504); the header holds each as the `int` with the same bits (`seed_word`).
 pub(crate) fn bound(handler: &Value) -> (&str, Option<u64>) {
     match handler {
+        Value::Net(k, _) => (k.name(), None),
+        Value::Seeded { seed, .. } => ("Seeded", Some(*seed)),
         Value::Cap(_) => ("live", None),
         Value::Data { name, fields } => (
             name.strip_prefix('#').unwrap_or(name),
@@ -120,10 +125,20 @@ impl Recs {
         self.run.is_some() || !self.made.is_empty()
     }
 
-    /// `record()`: a fresh recorder beside those that are on; its `Recorder.id`.
-    fn start(&mut self, heap: usize, limit: usize) -> R<usize> {
-        self.reserve(1, std::mem::size_of::<Rec>(), heap, limit)?;
-        self.made.push(Rec::default());
+    /// `record(caps)`: a fresh recorder of the capabilities `caps` beside those that are on; its
+    /// `Recorder.id`.
+    fn start(&mut self, caps: Vec<String>, heap: usize, limit: usize) -> R<usize> {
+        let names = caps.iter().map(|c| c.len() + std::mem::size_of::<String>());
+        self.reserve(
+            1,
+            std::mem::size_of::<Rec>() + names.sum::<usize>(),
+            heap,
+            limit,
+        )?;
+        self.made.push(Rec {
+            caps: Some(caps),
+            ..Rec::default()
+        });
         Ok(self.made.len() - 1)
     }
 
@@ -159,7 +174,11 @@ impl Recs {
             + capability.len()
             + 1
             + std::mem::size_of_val(task).saturating_mul(2);
-        let count = self.made.len() + usize::from(self.run.is_some());
+        let count = self.made.iter().filter(|r| r.logs(capability)).count()
+            + usize::from(self.run.is_some());
+        if count == 0 {
+            return Ok(());
+        }
         let entries = crate::allocation(
             count,
             per_rec,
@@ -209,7 +228,7 @@ impl Recs {
             let (capability, op) = split(id);
             crate::debug::sink::cap(task_path(task), index, capability, op);
         }
-        for rec in &mut self.made {
+        for rec in self.made.iter_mut().filter(|r| r.logs(capability)) {
             rec.log(id, bound, task, args, &result);
         }
         Ok(())
@@ -227,6 +246,13 @@ impl Recs {
 }
 
 impl Rec {
+    /// Whether it logs the operations of `capability`.
+    fn logs(&self, capability: &str) -> bool {
+        self.caps
+            .as_ref()
+            .is_none_or(|cs| cs.iter().any(|c| c == capability))
+    }
+
     /// Logs one operation and its recorded `result`; its index in its task.
     fn log(
         &mut self,
@@ -346,8 +372,18 @@ impl Rec {
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_RECORD,
-        Bind::Cap(|it, _| {
-            let id = it.recs.start(it.remaining_heap(), it.heap_limit())?;
+        Bind::Cap(|it, a| {
+            let [Value::List(xs)] = a else {
+                return bad_args(STD_TEST_RECORD);
+            };
+            let mut caps = Vec::with_capacity(xs.len());
+            for x in xs {
+                let Value::Str(c) = x else {
+                    return bad_args(STD_TEST_RECORD);
+                };
+                caps.push(c.to_string());
+            }
+            let id = it.recs.start(caps, it.remaining_heap(), it.heap_limit())?;
             Ok(Value::Data {
                 name: "Recorder".into(),
                 fields: vec![("id".into(), Value::Int(id as i128))],
@@ -373,6 +409,12 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
 ];
+
+/// The capabilities a test recorder names: every one a trace records.
+#[cfg(test)]
+fn all() -> Vec<String> {
+    ["rand", "cluster", "metrics"].map(String::from).into()
+}
 
 #[cfg(test)]
 mod tests {
@@ -409,9 +451,9 @@ mod tests {
             .unwrap();
         };
         below(&mut recs, &[]);
-        assert_eq!(recs.start(usize::MAX, usize::MAX).unwrap(), 0);
+        assert_eq!(recs.start(all(), usize::MAX, usize::MAX).unwrap(), 0);
         below(&mut recs, &[]);
-        assert_eq!(recs.start(usize::MAX, usize::MAX).unwrap(), 1);
+        assert_eq!(recs.start(all(), usize::MAX, usize::MAX).unwrap(), 1);
         below(&mut recs, &[]);
         below(&mut recs, &[0]);
         let count = |r: &Rec| r.entries.len();
@@ -443,7 +485,7 @@ mod tests {
         assert_eq!(bound(&seeded(-5)), ("Seeded", Some(-5i64 as u64)));
         assert_eq!(bound(&seeded(1 << 64)).1, None);
         let mut recs = Recs::new(true);
-        let id = recs.start(usize::MAX, usize::MAX).unwrap();
+        let id = recs.start(all(), usize::MAX, usize::MAX).unwrap();
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", Some(1 << 63)),
@@ -469,7 +511,7 @@ mod tests {
     #[test]
     fn seeds_of_different_bindings_are_not_merged() {
         let mut recs = Recs::new(false);
-        let id = recs.start(usize::MAX, usize::MAX).unwrap();
+        let id = recs.start(all(), usize::MAX, usize::MAX).unwrap();
         let ok = Ok(Value::Int(4));
         recs.log(
             STD_CLUSTER_NODES,
@@ -516,6 +558,30 @@ mod tests {
         assert_eq!(rec.bound.seeds(), [7, 7, 9]);
     }
 
+    /// A recorder logs only the operations of the capabilities `record(caps)` names, and its
+    /// header names only their bindings; the run's recorder still logs every one (RFC 0176 D3).
+    #[test]
+    fn a_recorder_logs_only_the_capabilities_it_names() {
+        let mut recs = Recs::new(true);
+        let id = recs
+            .start(vec!["metrics".into()], usize::MAX, usize::MAX)
+            .unwrap();
+        let ok = Ok(Value::Int(4));
+        for op in [STD_RAND_BELOW, STD_METRICS_COUNTER, STD_RAND_BELOW] {
+            recs.log(op, ("H", None), &[], 0, &ok, usize::MAX, usize::MAX)
+                .unwrap();
+        }
+        let rec = &recs.made[id];
+        assert_eq!(recs.run.as_ref().map(|r| r.entries.len()), Some(3));
+        let logged: Vec<(&str, i128)> = rec
+            .entries
+            .iter()
+            .map(|e| (split(e.id).0, e.index))
+            .collect();
+        assert_eq!(logged, [("metrics", 0)]);
+        assert_eq!(rec.bound.bindings(), ["metrics=H"]);
+    }
+
     #[test]
     fn the_digest_of_a_counter_matches_the_native_runtime() {
         let args = [Value::Int(0), Value::Str("hits".into()), Value::Int(2)];
@@ -542,8 +608,8 @@ mod tests {
 #[test]
 fn recorder_fanout_is_reserved_before_any_entry_is_added() {
     let mut recs = Recs::new(true);
-    recs.start(usize::MAX, usize::MAX).unwrap();
-    recs.start(usize::MAX, usize::MAX).unwrap();
+    recs.start(all(), usize::MAX, usize::MAX).unwrap();
+    recs.start(all(), usize::MAX, usize::MAX).unwrap();
     let result = recs.log(
         STD_RAND_BELOW,
         ("Seeded", None),

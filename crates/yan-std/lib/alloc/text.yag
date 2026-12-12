@@ -175,35 +175,22 @@ pub def as_path(self: str) -> Path: ...
 @since("1.0")
 pub def count(self: str, part: str) -> int: ...
 
+# The offset of the first `part` in `self`, or None when absent (Python's `str.find`, without its
+# -1). Reads the bytes in place.
+@intrinsic
 @since("1.0")
-pub def find(self: str, part: str) -> int:
-    """The char index of the first `part` in `self`, or -1 when absent (Python's `str.find`)."""
-    if part == "":
-        return 0
-    head, sep, _ = self.partition(part)
-    if sep == "":
-        return -1
-    return head.char_count()
+pub def find(self: str, part: str) -> StrIndex | None: ...
 
 @since("1.0")
 pub def capitalize(self: str) -> str:
     """The first char upper-cased and the rest lower-cased (Python's `str.capitalize`)."""
     return self.slice_clamped(0, 1, None).upper() + self.slice_clamped(1, None, None).lower()
 
+# The offset of the last `part` in `self`, or None when absent (Python's `str.rfind`, without its
+# -1). Reads the bytes in place.
+@intrinsic
 @since("1.0")
-pub def rfind(self: str, part: str) -> int:
-    """The char index of the last `part` in `self`, or -1 when absent (Python's `str.rfind`)."""
-    n = self.char_count()
-    if part == "":
-        return n
-    k = part.char_count()
-    i = n - k
-    while i >= 0:
-        j = i + k
-        if self.slice_clamped(i, j, None) == part:
-            return i
-        i -= 1
-    return -1
+pub def rfind(self: str, part: str) -> StrIndex | None: ...
 
 @since("1.0")
 pub def center(self: str, width: int, fill: str = " ") -> str:
@@ -217,10 +204,12 @@ pub def center(self: str, width: int, fill: str = " ") -> str:
 @since("1.0")
 pub def index(self: str, part: str) -> int | None:
     """The char index of the first `part` in `self`, or None when absent (Python's `str.index`, which raises)."""
-    i = self.find(part)
-    if i < 0:
+    if part == "":
+        return 0
+    head, sep, _ = self.partition(part)
+    if sep == "":
         return None
-    return i
+    return head.char_count()
 
 @since("1.0")
 pub def lstrip(self: str) -> str:

@@ -139,7 +139,11 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
         ));
     }
     if let Some(cap) = def.params.iter().find_map(|p| match p {
-        y::Param::Cap { name, .. } if !UB_CAPS.contains(&name.as_str()) => Some(name),
+        y::Param::Cap { ty, .. }
+            if !matches!(ty.path.as_slice(), [cap] if UB_CAPS.iter().any(|name| yan_core::facts::capability_type(name) == *cap)) =>
+        {
+            Some(yan_core::facts::capability_binding(&ty.path.join(".")))
+        }
         _ => None,
     }) {
         return Err(Refused::Unsupported(format!(
@@ -178,6 +182,15 @@ mod tests {
                         test_clean() =\n  let xs = [1, 2, 3]\n  assert xs[1] == 2\n\n\
                         -- safety: none; the read is of a freed block on purpose\n\
                         test_dead() =\n  let p = make()\n  unsafe\n    assert p.read() == 1\n";
+
+    #[test]
+    fn checked_tests_admit_io_by_type_under_an_alias() {
+        let src = "def test_alias() uses io as output:\n    pass\n";
+        let dir = package("io-alias", &[("m.yag", src)]);
+        let report = run_ub(&dir, None, false).unwrap();
+        assert!(report.diags.is_empty(), "{:?}", report.diags);
+        assert_eq!(report.tests[0].verdict, Verdict::Pass);
+    }
 
     #[test]
     fn a_ub_fails_its_test_with_the_item_and_the_other_tests_still_run() {

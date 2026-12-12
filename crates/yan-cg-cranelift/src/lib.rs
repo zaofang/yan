@@ -1084,6 +1084,7 @@ const RT: &[RtFn] = &[
     RtFn::BigBits,
     RtFn::BigStr,
     RtFn::BigToF64,
+    RtFn::BigToI64,
     RtFn::BigTruncF64,
     RtFn::BytesIndex,
     RtFn::BytesAt,
@@ -1142,6 +1143,9 @@ const RT: &[RtFn] = &[
     RtFn::StrBefore,
     RtFn::StrBytes,
     RtFn::StrCharAtIndex,
+    RtFn::StrViewBytes,
+    RtFn::StrFind,
+    RtFn::StrRfind,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -1420,7 +1424,7 @@ fn rt_fn(
         RtFn::RecStart => (
             "yan_rt_rec_start",
             yan_rt::replay::yan_rt_rec_start as *const u8,
-            &[],
+            &[I64],
             Some(I64),
         ),
         RtFn::RecPart => (
@@ -1480,7 +1484,7 @@ fn rt_fn(
         RtFn::HookOutDyn => (
             "yan_rt_hook_out_dyn",
             yan_rt::replay::yan_rt_hook_out_dyn as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             None,
         ),
         RtFn::HookRefuse => (
@@ -2065,6 +2069,12 @@ fn rt_fn(
             &[I64],
             Some(F64),
         ),
+        RtFn::BigToI64 => (
+            "yan_rt_big_to_i64",
+            bigint::yan_rt_big_to_i64 as *const u8,
+            &[I64],
+            Some(I64),
+        ),
         RtFn::BigTruncF64 => (
             "yan_rt_big_trunc_f64",
             bigint::yan_rt_big_trunc_f64 as *const u8,
@@ -2605,6 +2615,24 @@ fn rt_fn(
             &[I64, I64],
             Some(I64),
         ),
+        RtFn::StrViewBytes => (
+            "yan_rt_str_view_bytes",
+            strindex::yan_rt_str_view_bytes as *const u8,
+            &[I64, I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrFind => (
+            "yan_rt_str_find",
+            strindex::yan_rt_str_find as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrRfind => (
+            "yan_rt_str_rfind",
+            strindex::yan_rt_str_rfind as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
         RtFn::ListSlice => (
             "yan_rt_list_slice",
             slice::yan_rt_list_slice as *const u8,
@@ -2764,7 +2792,7 @@ fn rt_fn(
         RtFn::WireRoundtrip => (
             "yan_rt_wire_roundtrip",
             abi::yan_rt_wire_roundtrip as *const u8,
-            &[I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::CsvErrorShow => (
@@ -2848,31 +2876,31 @@ fn rt_fn(
         RtFn::ChanNew => (
             "yan_rt_chan_new",
             chan::yan_rt_chan_new as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanSend => (
             "yan_rt_chan_send",
             chan::yan_rt_chan_send as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanRecv => (
             "yan_rt_chan_recv",
             chan::yan_rt_chan_recv as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanTrySend => (
             "yan_rt_chan_try_send",
             chan::yan_rt_chan_try_send as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanTryRecv => (
             "yan_rt_chan_try_recv",
             chan::yan_rt_chan_try_recv as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::FutexWait => (
@@ -2896,32 +2924,32 @@ fn rt_fn(
         RtFn::ChanDrain => (
             "yan_rt_chan_drain",
             chan::yan_rt_chan_drain as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanDrop => (
             "yan_rt_chan_drop",
             chan::yan_rt_chan_drop as *const u8,
-            &[I64],
+            &[I64, I64],
             None,
         ),
         RtFn::ChanDropSender => (
             "yan_rt_chan_drop_sender",
             chan::yan_rt_chan_drop_sender as *const u8,
-            &[I64],
+            &[I64, I64],
             None,
         ),
         RtFn::ChanCloneSender => (
             "yan_rt_chan_clone_sender",
             chan::yan_rt_chan_clone_sender as *const u8,
-            &[I64],
-            None,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::ChanClone => (
             "yan_rt_chan_clone",
             chan::yan_rt_chan_clone as *const u8,
-            &[I64],
-            None,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::ParBegin => (
             "yan_rt_par_begin",
@@ -3142,13 +3170,13 @@ fn rt_fn(
         RtFn::ClusterMonitor => (
             "yan_rt_cluster_monitor",
             cluster::yan_rt_cluster_monitor as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             None,
         ),
         RtFn::ClusterGroup => (
             "yan_rt_cluster_group",
             cluster::yan_rt_cluster_group as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::GroupJoin => (

@@ -1,6 +1,7 @@
 //! Checked accounting for compiler passes that can amplify source input.
 
 /// Work remaining in one analysis. A failed charge leaves the allowance unchanged.
+#[derive(Clone, Debug)]
 pub struct Work {
     remaining: usize,
 }

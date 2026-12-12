@@ -396,7 +396,17 @@ fn fs_op(
             let lead: &[u8] = if dir.starts_with(b"/") { b"/" } else { b"" };
             let parts: Vec<&[u8]> = root.iter().map(Vec::as_slice).chain(rel).collect();
             let joined = [lead, &parts.join(&b'/')].concat();
-            fs_op(&fields[0].1, &joined, test, Some(root.len()), op)
+            fs_op(
+                &fields[0].1,
+                &joined,
+                test,
+                Some(yan_rt::beneath::grant_prefix(
+                    trusted,
+                    root.len(),
+                    root.len(),
+                )),
+                op,
+            )
         }
         Data { name, fields } if name == "OnlyFs" => {
             let List(grants) = &fields[1].1 else {
@@ -417,7 +427,13 @@ fn fs_op(
             };
             let lead: &[u8] = if abs { b"/" } else { b"" };
             let resolved = [lead, &p.join(&b'/')].concat();
-            fs_op(&fields[0].1, &resolved, test, Some(root.len()), op)
+            fs_op(
+                &fields[0].1,
+                &resolved,
+                test,
+                Some(yan_rt::beneath::grant_prefix(trusted, 0, root.len())),
+                op,
+            )
         }
         Cap(name) if name == "fs" && !test => match (op, trusted) {
             (FsOp::Read, Some(trusted)) => {
@@ -475,4 +491,37 @@ pub(super) fn bigint_op(op: &str, a: &BigInt, b: &BigInt) -> Option<R<Value>> {
         "ge" => Bool(a >= b),
         _ => return None,
     }))
+}
+
+#[cfg(all(test, unix))]
+mod nested_tests {
+    use super::*;
+
+    #[test]
+    fn nested_only_preserves_both_roots() {
+        let root = std::env::temp_dir().join(format!("yan-nested-fs-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(".", &link).unwrap();
+
+        let only = |inner, dir: &std::path::Path| Data {
+            name: "OnlyFs".into(),
+            fields: vec![
+                ("inner".into(), inner),
+                ("read".into(), List(vec![Str(dir.to_str().unwrap().into())])),
+            ],
+        };
+        let outer = only(only(Cap("fs".into()), &link), &root);
+        assert_eq!(
+            fs_op(
+                &outer,
+                link.as_os_str().as_encoded_bytes(),
+                false,
+                None,
+                FsOp::Names
+            ),
+            Err(fs_error(link.as_os_str().as_encoded_bytes(), "not granted"))
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

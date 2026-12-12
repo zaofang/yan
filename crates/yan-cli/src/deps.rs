@@ -28,24 +28,25 @@ impl From<Box<Diagnostic>> for Failure {
     }
 }
 
-fn parse_manifest(src: &str) -> Result<yan_hir::Module, Failure> {
+pub(crate) fn parse_manifest(src: &str) -> Result<yan_hir::Module, Box<Diagnostic>> {
     let (module, diagnostics) = yan_yag::parse("package.yag", src, false);
     if let Some(d) = diagnostics
         .into_iter()
         .find(|d| d.severity == yan_diag::Severity::Error)
     {
-        return Err(Box::new(d).into());
+        return Err(Box::new(d));
     }
-    module.ok_or_else(|| fail("E018", yan_diag::message("E018.no_package", &[])).into())
+    module.ok_or_else(|| fail("E018", yan_diag::message("E018.no_package", &[])))
 }
 
-fn manifest_data(module: &yan_hir::Module) -> Result<yan_elab::Manifest, Failure> {
+pub(crate) fn manifest_data(
+    module: &yan_hir::Module,
+) -> Result<yan_elab::Manifest, Box<Diagnostic>> {
     yan_elab::manifest(module).ok_or_else(|| {
         fail(
             "E018",
             "package.yag must contain a Package with no duplicate fields".into(),
         )
-        .into()
     })
 }
 
@@ -386,11 +387,25 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         .first()
         .map(|n| (n.version.clone(), n.yan.clone().unwrap_or_default()));
     let cands = fits.into_iter().chain(above);
+    // An agent's add is refused before resolution fetches any archive into the store (R947); the
+    // final graph is checked again when the lock is prepared.
+    let previous = if caller == Caller::Agent {
+        lock::read_records(root)?
+    } else {
+        Vec::new()
+    };
     // Newest first; a version whose closure breaks a ceiling is skipped for the next older one (R1033).
     let mut refused: Option<Box<Diagnostic>> = None;
     for info in cands {
         if let Some(advisory) = &info.malicious {
             return Err(lock::malicious(&index, name, &info, advisory).into());
+        }
+        if caller == Caller::Agent && !agent_may_add(root, &previous, name, &info) {
+            return Err(fail(
+                "E004",
+                yan_diag::message("E004", &[("name", name), ("version", &info.version)]),
+            )
+            .into());
         }
         let req = format!("{name} {}", info.version);
         if m.requirements.iter().any(|r| {
@@ -434,6 +449,18 @@ pub fn add(root: &Path, spec: &str, now: i64, caller: Caller) -> Result<String, 
         refused.get_or_insert(e);
     }
     Err(refused.map_or_else(|| Failure::Msg("no version fits".into()), Failure::from))
+}
+
+/// Whether an agent may add `name` at `info`'s version before anything is fetched: the lock
+/// already records its identity, or an approval bundle matches the index's record of it (R947).
+fn agent_may_add(root: &Path, previous: &[toml::Value], name: &str, info: &registry::Info) -> bool {
+    let key = identity(name, &info.version);
+    previous.iter().any(|p| {
+        p.get("name")
+            .and_then(toml::Value::as_str)
+            .zip(p.get("version").and_then(toml::Value::as_str))
+            .is_some_and(|(n, v)| identity(n, v) == key)
+    }) || !crate::vendor::approvals_of(root, name, info).is_empty()
 }
 
 /// `yan remove @org/name`: drop the requirement from `dependencies` and rewrite the lock.
@@ -800,8 +827,7 @@ digest = "sha256:abc"
         let metadata = p.join("1.2.0.info");
         let original = std::fs::read_to_string(&metadata).unwrap();
         crate::vendor::approve(&dir, "@a/b@1.2.0").unwrap();
-        let replacement =
-            crate::store::tests::zip_of(&[("package.yag", b""), ("README", b"updated")]);
+        let replacement = crate::store::tests::zip_of(&[("README", b"updated")]);
         std::fs::write(p.join("1.2.0.zip"), &replacement).unwrap();
         let digest = crate::store::sha256(&replacement);
         let changes = [
@@ -839,7 +865,7 @@ digest = "sha256:abc"
     /// The one archive every fixture version carries: the lock check recomputes each foreign set
     /// from it (#1485).
     fn archive() -> Vec<u8> {
-        crate::store::tests::zip_of(&[("package.yag", b"")])
+        crate::store::tests::zip_of(&[("README", b"")])
     }
 
     /// Write `<v>.info` and the archive its digest names.
@@ -902,6 +928,204 @@ digest = "sha256:abc"
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn lock_x_and_vendor_reject_a_newer_lock_without_using_records() {
+        let dir = world("future-lock");
+        let path = dir.join("yan.lock");
+        std::fs::write(
+            dir.join("package.yag"),
+            r#"package: Package = Package(tools=["@a/b 1"])"#,
+        )
+        .unwrap();
+        let future = "format = 2\n[[package]]\nname = \"@a/b\"\nversion = \"1.0.0\"\n";
+        std::fs::write(&path, future).unwrap();
+        assert_eq!(lock::write(&dir).unwrap_err().code, "E019");
+        assert!(
+            matches!(crate::x::resolve(&dir, "@a/b", "b"), Err(Failure::Diag(d)) if d.code == "E019")
+        );
+        let archive = dir.join("vendor/archives/keep.zip");
+        std::fs::create_dir_all(archive.parent().unwrap()).unwrap();
+        std::fs::write(&archive, b"keep").unwrap();
+        assert!(matches!(crate::vendor::vendor(&dir), Err(Failure::Diag(d)) if d.code == "E019"));
+        assert_eq!(std::fs::read(&archive).unwrap(), b"keep");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), future);
+        assert!(lock::parse_records(future).is_empty());
+        let legacy = future.split_once('\n').unwrap().1;
+        assert_eq!(lock::parse_records(legacy).len(), 1);
+        assert_eq!(lock::checked_records(legacy).unwrap_err().code, "E020");
+        std::fs::write(&path, future.replace("format = 2", "format = 0")).unwrap();
+        assert_eq!(lock::read_records(&dir).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn malformed_replacement_metadata_keeps_the_malicious_advisory() {
+        let dir = world("malicious-replacement");
+        let v = dir.join("index/@a/b/@v");
+        let marked = info("1.0.0", "2020-01-01T00:00:00Z", "pub", "").replace(
+            r#""yanked":false"#,
+            r#""malicious":true,"advisory":"YAN-1""#,
+        );
+        put_info(&v, "1.0.0", marked);
+        std::fs::write(v.join("list"), "1.0.0\n2.0.0\n").unwrap();
+        std::fs::write(v.join("2.0.0.info"), "{broken").unwrap();
+        std::fs::write(
+            dir.join("package.yag"),
+            r#"package: Package = Package(dependencies=["@a/b 1"])"#,
+        )
+        .unwrap();
+        let d = lock::write(&dir).unwrap_err();
+        assert_eq!(d.code, "E007");
+        assert!(d.message.contains("YAN-1"));
+        assert!(d.message.contains("could not determine (E017:"));
+    }
+
+    #[test]
+    fn a_registry_named_override_keeps_its_approvals() {
+        let dir = world("registry-named-override");
+        std::fs::rename(dir.join("index"), dir.join("override")).unwrap();
+        std::fs::write(
+            dir.join(".yan/config.yag"),
+            r#"config: Config = Config(registries={"@a":"override"})"#,
+        )
+        .unwrap();
+        crate::vendor::approve(&dir, "@a/b@1.2.0").unwrap();
+        add(&dir, "@a/b", registry::now(), Caller::Agent).unwrap();
+        let records = lock::read_records(&dir).unwrap();
+        assert_eq!(records[0]["source"].as_str(), Some("override"));
+        assert_eq!(records[0]["approvals"].as_array().unwrap().len(), 1);
+        assert!(records[0].get("path").is_none());
+    }
+
+    #[test]
+    fn workspace_tool_reaches_normal_dependencies_but_not_dev_dependencies() {
+        let dir = world("member-tool-graph");
+        std::fs::create_dir(dir.join("tool")).unwrap();
+        std::fs::write(
+            dir.join("package.yag"),
+            r#"package: Package = Package(members=["tool"], tools=["@a/tool 1"])"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("tool/package.yag"), r#"package: Package = Package(name="@a/tool", version="1.0.0", dependencies=["@a/b 1"], dev_dependencies=["@a/c 1"])"#).unwrap();
+        lock::write(&dir).unwrap();
+        let records = lock::read_records(&dir).unwrap();
+        let kinds = |name| {
+            records
+                .iter()
+                .find(|p| p["name"].as_str() == Some(name))
+                .unwrap()["kinds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| k.as_str().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(kinds("@a/tool"), ["tool"]);
+        assert_eq!(kinds("@a/b"), ["dep", "dev", "tool"]);
+        assert_eq!(kinds("@a/c"), ["dev"]);
+    }
+
+    #[test]
+    fn prerelease_must_satisfy_all_subgraphs() {
+        let dir = world("prerelease-conflict");
+        let v = dir.join("index/@a/b/@v");
+        put_info(
+            &v,
+            "1.0.0-rc.1",
+            info("1.0.0-rc.1", "2020-01-01T00:00:00Z", "pub", ""),
+        );
+        std::fs::write(v.join("list"), "1.0.0-rc.1\n1.0.0\n").unwrap();
+        let root = dir.join("package.yag");
+        std::fs::create_dir(dir.join("member")).unwrap();
+        for (dep, tool) in [("1.0.0-rc.1", "1.0.0"), ("1.0.0", "1.0.0-rc.1")] {
+            std::fs::write(&root, format!(r#"package: Package = Package(name="@a/app", members=["member"], tools=["@a/b {tool}"])"#)).unwrap();
+            std::fs::write(
+                dir.join("member/package.yag"),
+                format!(
+                    r#"package: Package = Package(name="@a/member", dependencies=["@a/b {dep}"])"#
+                ),
+            )
+            .unwrap();
+            let d = lock::write(&dir).unwrap_err();
+            assert_eq!(d.code, "E021");
+            assert!(d.message.contains("@a/app") && d.message.contains("@a/member"));
+            assert!(!dir.join("yan.lock").exists());
+        }
+        std::fs::write(
+            &root,
+            r#"package: Package = Package(tools=["@a/b 1.0.0-rc.1"])"#,
+        )
+        .unwrap();
+        lock::write(&dir).unwrap();
+        assert_eq!(
+            lock::read_records(&dir).unwrap()[0]["version"].as_str(),
+            Some("1.0.0-rc.1")
+        );
+    }
+
+    #[test]
+    fn update_restores_the_registry_after_a_local_override() {
+        let dir = world("restore-registry");
+        let manifest = dir.join("package.yag");
+        std::fs::create_dir(dir.join("local")).unwrap();
+        std::fs::write(
+            dir.join("local/package.yag"),
+            r#"package: Package = Package(name="@a/b", version="1.2.0")"#,
+        )
+        .unwrap();
+        std::fs::write(&manifest, r#"package: Package = Package(dependencies=["@a/b 1.2.0"], overrides={"@a/b 1":"local"})"#).unwrap();
+        lock::write(&dir).unwrap();
+        assert_eq!(
+            lock::read_records(&dir).unwrap()[0]["path"].as_str(),
+            Some("local")
+        );
+        std::fs::write(
+            &manifest,
+            r#"package: Package = Package(dependencies=["@a/b 1.2.0"])"#,
+        )
+        .unwrap();
+        assert!(update(&dir, None, registry::now()).unwrap().is_empty());
+        let records = lock::read_records(&dir).unwrap();
+        assert_eq!(records[0]["publisher"].as_str(), Some("pub"));
+        assert!(records[0].get("path").is_none());
+    }
+
+    #[test]
+    fn an_override_keeps_the_pinned_publisher_for_the_return_to_the_registry() {
+        let dir = world("override-keeps-publisher");
+        let manifest = dir.join("package.yag");
+        std::fs::write(
+            &manifest,
+            r#"package: Package = Package(dependencies=["@a/b 1.2.0"])"#,
+        )
+        .unwrap();
+        lock::write(&dir).unwrap();
+        std::fs::create_dir(dir.join("local")).unwrap();
+        std::fs::write(
+            dir.join("local/package.yag"),
+            r#"package: Package = Package(name="@a/b", version="1.2.0")"#,
+        )
+        .unwrap();
+        std::fs::write(&manifest, r#"package: Package = Package(dependencies=["@a/b 1.2.0"], overrides={"@a/b 1":"local"})"#).unwrap();
+        assert!(update(&dir, None, registry::now()).unwrap().is_empty());
+        let records = lock::read_records(&dir).unwrap();
+        assert_eq!(records[0]["path"].as_str(), Some("local"));
+        assert_eq!(records[0]["publisher"].as_str(), Some("pub"));
+        // The registry's publisher changes while the override is in place.
+        put_info(
+            &dir.join("index/@a/b/@v"),
+            "1.2.0",
+            info("1.2.0", "2020-02-01T00:00:00Z", "other", ""),
+        );
+        std::fs::write(
+            &manifest,
+            r#"package: Package = Package(dependencies=["@a/b 1.2.0"])"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(update(&dir, None, registry::now()), Err(Failure::Diag(d)) if d.code == "E005")
+        );
     }
 
     #[test]
@@ -1128,7 +1352,7 @@ digest = "sha256:abc"
     fn declare_z(dir: &std::path::Path, v: &str) {
         let p = dir.join(format!("index/@a/b/@v/{v}.info"));
         let foreign = crate::store::tests::zip_of(&[
-            ("package.yag", b""),
+            ("README", b""),
             (
                 "ffi/z.yn",
                 b"unsafe extern \"C\" lib z link \"z\"\n  safe f() -> c_int\n",
@@ -1154,7 +1378,7 @@ digest = "sha256:abc"
         let dir = world("hidden-ffi");
         let p = dir.join("index/@a/b/@v/1.2.0.info");
         let foreign = crate::store::tests::zip_of(&[
-            ("package.yag", b""),
+            ("README", b""),
             (
                 "ffi/z.yn",
                 b"unsafe extern \"C\" lib z link \"z\"\n  safe f() -> c_int\n",
@@ -1270,6 +1494,23 @@ digest = "sha256:abc"
         );
     }
 
+    /// A lock that is there but not UTF-8 does not parse (E020) for the lock check and for
+    /// `yan vendor`, rather than being taken for missing, with or without `--locked`.
+    #[test]
+    fn a_lock_that_is_not_utf8_is_e020_not_missing() {
+        let dir = world("lock-utf8");
+        std::fs::write(dir.join("yan.lock"), [0xff, 0xfe]).unwrap();
+        for locked in [false, true] {
+            let e = lock::check(&dir, &[], locked, false).unwrap_err();
+            assert_eq!(e.code, "E020");
+            assert!(e.message.contains("does not parse"), "{}", e.message);
+        }
+        match crate::vendor::vendor(&dir) {
+            Err(Failure::Diag(d)) => assert!(d.message.contains("does not parse"), "{}", d.message),
+            _ => panic!("vendor read a lock that is not UTF-8"),
+        }
+    }
+
     #[test]
     fn offline_locked_needs_each_archive_in_the_store_or_vendor() {
         let dir = world("offline");
@@ -1283,7 +1524,7 @@ digest = "sha256:abc"
             lock::check(&dir, &reqs, true, true).unwrap_err().code,
             "E020"
         );
-        let bytes = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let bytes = crate::store::tests::zip_of(&[("README", b"")]);
         let digest = crate::store::sha256(&bytes);
         std::fs::create_dir_all(dir.join("vendor/archives")).unwrap();
         std::fs::write(
@@ -1350,6 +1591,17 @@ digest = "sha256:abc"
     }
 
     #[test]
+    fn an_agent_add_is_refused_before_any_archive_reaches_the_store() {
+        let dir = world("agent-store");
+        let Err(Failure::Diag(d)) = add(&dir, "@a/c", registry::now(), Caller::Agent) else {
+            panic!("expected a diagnostic");
+        };
+        assert_eq!(d.code, "E004");
+        assert!(!dir.join(".yan/store").exists());
+        assert!(!dir.join("yan.lock").exists());
+    }
+
+    #[test]
     fn a_malicious_version_is_e007_even_when_pinned_and_names_the_clean_one() {
         let dir = world("malicious");
         add(&dir, "@a/b", registry::now(), Caller::Human)
@@ -1389,7 +1641,7 @@ digest = "sha256:abc"
         assert!(lock.contains("approvals = [\"sha256:"));
 
         // Give every locked package a real archive in the index and the lock its digest.
-        let bytes = crate::store::tests::zip_of(&[("package.yag", b"")]);
+        let bytes = crate::store::tests::zip_of(&[("README", b"")]);
         let digest = crate::store::sha256(&bytes);
         for (n, v) in [("b", "1.2.0"), ("c", "1.0.0")] {
             let at = dir.join("index/@a").join(n).join("@v");

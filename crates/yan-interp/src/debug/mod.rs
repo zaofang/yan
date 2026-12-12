@@ -203,8 +203,8 @@ impl Db {
         self.codes[c as usize]
             .names
             .iter()
-            .find(|(_, x)| *x == r)
-            .map(|(n, _)| n.as_str())
+            .find(|b| b.reg == r)
+            .map(|b| b.name.as_str())
             .filter(|n| !is_temp(n))
     }
 }
@@ -320,4 +320,63 @@ pub fn record_with_usage(
         None => trace,
     };
     Ok(db)
+}
+
+#[cfg(test)]
+mod replay_authority_tests {
+    use super::*;
+
+    /// Replays `call` against a trace recorded from a program with no foreign call.
+    fn replay_end(decl: &str) -> End {
+        let src = "module t
+fn main() -> i64 {
+    ret 1
+}
+";
+        let parse = |s: &str| yan_core::parse("t.yir", s).0.unwrap();
+        let record_run = |m: &_, trace| {
+            record(
+                m,
+                "main",
+                false,
+                vec![],
+                Run {
+                    trace,
+                    max_ops: MAX_OPS,
+                },
+            )
+            .unwrap()
+        };
+        let trace = record_run(&parse(src), None);
+        let src = format!(
+            "module t
+unsafe extern \"C\" lib sample {{
+    {decl}
+}}
+fn main() -> i64 {{
+    let x: i64 = ping()
+    ret x
+}}
+"
+        );
+        record_run(&parse(&src), Some(trace.trace())).end().clone()
+    }
+
+    #[test]
+    fn trace_file_replay_refuses_a_foreign_capability_call() {
+        let end = replay_end("safe fn ping() -> i64");
+        assert!(
+            matches!(&end, End::Unsupported(m) if m.contains("during trace-file replay")),
+            "{end:?}"
+        );
+    }
+
+    #[test]
+    fn trace_file_replay_runs_a_pure_foreign_call_live() {
+        let end = replay_end("safe fn ping() -> i64 uses none");
+        assert!(
+            !matches!(&end, End::Unsupported(m) if m.contains("during trace-file replay")),
+            "{end:?}"
+        );
+    }
 }

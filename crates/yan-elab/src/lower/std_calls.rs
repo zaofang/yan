@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "schema_access.rs"]
+mod schema_access;
+
 impl Lower<'_, '_, '_> {
     /// A call of the callable bound to the local `n`, of type `t`.
     pub(super) fn call_local(
@@ -54,6 +57,10 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
         let (r, t, fail) = self.call_expr(f, fargs, fat, None)?;
+        // The call was reported (`fs.reed(p)`): what it fails with is unknown (#3408).
+        if t == Ty::Err && fail.is_none() {
+            return Ok((r, t, Some(Ty::Err)));
+        }
         let (Some(e), Rhs::Call(c)) = (fail, r) else {
             return unsupported(yan_diag::message("E017.context_call_fail", &[]));
         };
@@ -306,6 +313,18 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
+        if matches!(op, "read_all" | "read_line")
+            && self.sig.cap_trait(cap) == "Io"
+            && !self.sig.caps.iter().any(|c| c == cap)
+            && !self.handlers.iter().any(|c| c == cap)
+        {
+            self.err(
+                "E301",
+                at,
+                yan_diag::message("E301.capability_scope", &[("n", cap)]),
+            );
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+        }
         // A capability trait of this module: its method takes the binding as `self`.
         let t = self.sig.cap_trait(cap);
         if let Some(ms) = self.g.traits.get(&t) {
@@ -384,13 +403,21 @@ impl Lower<'_, '_, '_> {
         }
         let Some(d) = crate::stdlib::decl(&path) else {
             // An operation the capability does not have is an unknown name, with the nearest
-            // operations as fixes (R298, R651): `io.println` is `io.print`.
-            let ops: Vec<&str> = crate::stdlib::members(module)
+            // operations as fixes (R298, R651): `io.println` is `io.print`. `log`'s level
+            // shorthands are operations too, though no std declaration names them (#3408).
+            let mut ops: Vec<&str> = crate::stdlib::members(module)
                 .into_iter()
                 .filter(|n| {
                     crate::stdlib::decl(&format!("std.{module}.{n}")).is_some_and(|d| d.cap)
                 })
                 .collect();
+            if module == "log" {
+                for n in ["debug", "info", "warn", "error", "span"] {
+                    if !ops.contains(&n) {
+                        ops.push(n);
+                    }
+                }
+            }
             self.err_near(
                 "E203",
                 op_at,
@@ -587,6 +614,9 @@ impl Lower<'_, '_, '_> {
             self.expect(&ta, &rt, xs[0].span);
         }
         let validated = if let Some(w) = written {
+            if !self.codec_fields_visible(&rt, at, true) {
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
             match crate::wire_schema::check_json(self.g, &rt, w) {
                 Ok(schema) => Some(schema),
                 Err(m) => {
@@ -677,6 +707,9 @@ impl Lower<'_, '_, '_> {
             self.expect(&ta, &Ty::List(Box::new(rt.clone())), xs[0].span);
         }
         let validated = if let Some(w) = written {
+            if !self.codec_fields_visible(&rt, at, true) {
+                return Ok(unit);
+            }
             match crate::wire_schema::check_csv(self.g, &rt, w) {
                 Ok(schema) => Some(schema),
                 Err(m) => {
@@ -756,6 +789,11 @@ impl Lower<'_, '_, '_> {
         };
         // After an error the call is still lowered, so what follows it checks.
         let schema = if let Some(w) = written {
+            let approved =
+                self.g.clis.contains_key(n) && crate::cli::schema(self.g, n).is_ok_and(|s| s == w);
+            if !approved && !self.codec_fields_visible(&Ty::Data(n.clone()), at, false) {
+                return Ok(err);
+            }
             w.to_owned()
         } else if self.g.clis.contains_key(n) {
             // An error here was reported at the derive.

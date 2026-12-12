@@ -305,3 +305,53 @@ fn a_rand_state_restores_the_stream_and_at_seeks_into_it() {
     let second = lines[4].split(' ').nth(1).expect("two words");
     assert_eq!(lines[3], second, "{out}");
 }
+
+/// An intrinsic std method binds its arguments as any std method does: by the declared name, and a
+/// `StrView` where a `str` is expected as its copy (#3325).
+#[test]
+fn intrinsic_methods_take_names_and_views() {
+    let src = "pub def main() uses io:\n    s = \"abcabc\"\n    p: StrView = \"bc\"\n\
+               \x20   v: StrView = s\n    a = s.find(part=\"bc\")\n    b = s.rfind(p)\n\
+               \x20   c = v.find(part=p)\n    d = v.rfind(\"bc\")\n\
+               \x20   io.print(f\"{a} {b} {c} {d}\")\n";
+    assert_eq!(run(src), "1 4 1 4\n");
+}
+
+/// The error codes of lowering and checking `src`.
+fn codes(src: &str) -> Vec<String> {
+    let (m, d) = yan_yag::parse("t.yag", src, false);
+    assert!(d.is_empty(), "{d:?}");
+    let (m, d) =
+        elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("supported");
+    let checked = yan_check::check("t.yag", src, &m);
+    d.iter()
+        .chain(&checked)
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code.clone())
+        .collect()
+}
+
+/// A std function with no parameter is no method: `xs.new()` is E203 (#3589).
+#[test]
+fn a_std_function_without_parameters_is_no_method() {
+    let src = "pub def main() uses io:\n    xs: list[int] = [1]\n    io.print(f\"{xs.new()}\")\n";
+    assert_eq!(codes(src), ["E203"]);
+}
+
+/// A `StrView` stored by a method that takes a `str` is stored as its copy, so it borrows
+/// nothing, by position or by name; stored where a `StrView` is expected it still is E414
+/// (#3589).
+#[test]
+fn a_view_stored_as_its_copy_borrows_nothing() {
+    let src = "def add(var out: list[T], n: int) -> None:\n    s = \"ab\" * n\n\
+               \x20   v: StrView = s\n    out.append(ARG)\n";
+    for arg in ["v", "x=v"] {
+        let src = src.replace("ARG", arg);
+        assert!(codes(&src.replace("T", "str")).is_empty(), "{arg}");
+        assert_eq!(codes(&src.replace("T", "StrView")), ["E414"], "{arg}");
+    }
+    // An array of views holds them too.
+    let arr = "def add(var out: list[Array[2, StrView]], n: int) -> None:\n    s = \"ab\" * n\n\
+               \x20   v: StrView = s\n    out.append([v, v])\n";
+    assert_eq!(codes(arr), ["E414"]);
+}

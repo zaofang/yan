@@ -57,7 +57,11 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
-pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
+pub use compile::instance_key;
+pub use meta::{
+    Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
+    PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
+};
 mod metrics;
 mod mutview;
 mod native;
@@ -88,6 +92,8 @@ mod std_parity;
 mod std_selftest;
 mod stdin;
 mod strview;
+mod sym;
+pub(crate) use sym::Sym;
 mod supervise;
 mod sync;
 mod time;
@@ -164,8 +170,13 @@ pub(crate) enum Value {
     BigInt(BigInt),
     /// A record or a sum variant.
     Data {
-        name: Name,
-        fields: Vec<(Name, Value)>,
+        name: Sym,
+        fields: Vec<(Sym, Value)>,
+    },
+    Net(net::HandleKind, usize),
+    Seeded {
+        stream: usize,
+        seed: u64,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -690,7 +701,7 @@ pub(crate) struct Interp<'o> {
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).
-    ceiling: yan_sandbox::Ceiling,
+    ceiling: proc::Ceiling,
     /// The earliest enclosing `deadline` scope, as monotonic nanoseconds (9.4).
     deadline: Option<i128>,
     /// Whether `deadline` is the instant of a `shield`, whose expiry is `ShieldTimeout` (R812).
@@ -728,7 +739,7 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The last simulation schedule and its binding clock (RFC 0063 D3).
     sim: Option<Rc<simfault::Faults>>,
-    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    /// The recorders that are on: `yan run --record`'s and each `record(caps)` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
@@ -737,7 +748,8 @@ pub(crate) struct Interp<'o> {
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).
     monitors: Vec<(usize, usize, usize)>,
     /// The members of each named group, in join order (R414).
-    groups: Vec<(String, Vec<Value>)>,
+    /// Each group's name, element type identity (RFC 0176 D2) and members.
+    groups: Vec<(String, String, Vec<Value>)>,
     /// Messages sent so far over each ordered node pair, which index its fault stream.
     seq: std::collections::HashMap<(usize, usize), u64>,
     /// The calls through `Remote` awaiting their reply, innermost last, by task path.
@@ -1659,8 +1671,8 @@ pub(crate) fn intrinsic_with_heap(name: &str, args: &[Value], heap: usize) -> Op
 
 pub(crate) fn data(name: &str, field: &str, v: Value) -> Value {
     Value::Data {
-        name: name.to_owned(),
-        fields: vec![(field.to_owned(), v)],
+        name: name.into(),
+        fields: vec![(field.into(), v)],
     }
 }
 
@@ -1691,16 +1703,22 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| match stdin::read_line() {
-                Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_line() {
+                    Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_LINE),
             }),
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| match stdin::read_all() {
-                Ok(s) => Ok(Value::Str(s.into())),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_all() {
+                    Ok(s) => Ok(Value::Str(s.into())),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_ALL),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),

@@ -1,0 +1,3 @@
+pub def main() -> None uses io:
+    _ = json.parse[shapes.Row]("{\"hidden\": 1}", "{\"root\":{\"named\":\"shapes.Row\"},\"defs\":{\"shapes.Row\":{\"rec\":[{\"n\":\"hidden\",\"t\":\"int\"}]}}}")
+    io.print("parsed")

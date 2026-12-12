@@ -11,7 +11,7 @@ use yan_core::ast::*;
 use yan_diag::Span;
 use yan_std::registry::{self, Id};
 
-use crate::{Fnv, Map, Value, int_range, literal};
+use crate::{Fnv, Map, Sym, Value, int_range, literal};
 
 pub(crate) type Reg = u32;
 
@@ -351,6 +351,7 @@ pub(crate) struct Site {
     /// not looked up by name at run time (R561).
     pub id: Option<Id>,
     pub mode: Mode,
+    pub fs_grants: Vec<Reg>,
     /// Whether a `shield` is open around the call, in its frame (R812).
     pub shield: bool,
 }
@@ -387,8 +388,8 @@ pub(crate) enum CPat {
 
 #[derive(Debug)]
 pub(crate) struct CtorC {
-    pub name: Name,
-    pub fields: Vec<(Name, Opnd)>,
+    pub name: Sym,
+    pub fields: Vec<(Sym, Opnd)>,
 }
 
 #[derive(Debug)]
@@ -399,6 +400,17 @@ pub(crate) struct CloC {
     /// How many of `captures` are values; capabilities make no heap closure (R610).
     pub values: usize,
 }
+
+/// A name bound to a register from the op at `live.start` up to the one at `live.end`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Bound {
+    pub name: Name,
+    pub reg: Reg,
+    pub live: std::ops::Range<u32>,
+}
+
+/// The end of a binding still live where the code ends.
+pub(crate) const OPEN: u32 = u32::MAX;
 
 #[derive(Debug, Default)]
 pub(crate) struct Code {
@@ -420,6 +432,8 @@ pub(crate) struct Code {
     pub msgs: Vec<String>,
     /// The item a panic trace names for this code.
     pub name: String,
+    /// The lexical item used for reflection, including within closures.
+    pub declaring_item: String,
     /// The statement each op came from, by pc.
     pub spans: Vec<Span>,
     /// Where the code is declared: its function's name, or the statement that makes a closure.
@@ -428,11 +442,17 @@ pub(crate) struct Code {
     pub contracts: Vec<ContractC>,
     /// The branch entry pcs and the join pc of each `par concurrent`.
     pub pars: Vec<(Vec<u32>, u32)>,
-    /// Each name the code binds and its register, in binding order; a name a `par` task
-    /// rebinds has one entry per register (the debugger's variables, R306).
-    pub names: Vec<(Name, Reg)>,
+    /// Each name the code binds, in binding order, with the register it reads over a range of
+    /// pcs: a `let` that rebinds a name, or a `par` task that rebinds it, adds an entry for the
+    /// new register, and the outer register gets one again where the block ends (the debugger's
+    /// variables, R306, R962).
+    pub names: Vec<Bound>,
     /// For each parameter, whether a `let` argument may be lent to it (`crate::lend::params`).
     pub lends: Vec<bool>,
+    /// What a failure leaving by `fail` is compared with, as at a `?` (`crate::fails::check`):
+    /// a `fail` of a failure another call raised, such as the failing edge of a lent call
+    /// (R765), may carry one the fail type does not admit. `None` when nothing is compared.
+    pub own: Option<crate::fails::Own>,
 }
 
 /// A checked `requires` clause: its item's identity hash, its position among the item's
@@ -478,7 +498,7 @@ struct Globals<'m> {
     /// Module constants with literal or materialized (stage-0) values.
     consts: Map<Name, Value>,
     codes: Vec<Option<Code>>,
-    pending: Vec<(usize, Name, &'m FnDef, Option<[u8; 32]>)>,
+    pending: Vec<PendingCode<'m>>,
     hashes: Option<Vec<yan_core::hash::Hashed>>,
     module: &'m Module,
     types: Rc<crate::meta::Types>,
@@ -494,6 +514,8 @@ struct Globals<'m> {
     ctors: yan_check::own::Ctors,
 }
 
+type PendingCode<'m> = (usize, Name, Name, &'m FnDef, Option<[u8; 32]>);
+
 fn const_value(c: &ConstVal) -> Option<Value> {
     Some(match c {
         ConstVal::Lit(l) => literal(l).ok()?,
@@ -501,18 +523,18 @@ fn const_value(c: &ConstVal) -> Option<Value> {
         ConstVal::List(xs) => Value::List(xs.iter().map(const_value).collect::<Option<_>>()?),
         ConstVal::Tuple(xs) => Value::Tuple(xs.iter().map(const_value).collect::<Option<_>>()?),
         ConstVal::Path { path, fields } => Value::Data {
-            name: path.join("."),
+            name: path.join(".").into(),
             fields: fields
                 .iter()
                 .flatten()
-                .map(|(n, v)| Some((n.clone(), const_value(v)?)))
+                .map(|(n, v)| Some((n.into(), const_value(v)?)))
                 .collect::<Option<_>>()?,
         },
     })
 }
 
 /// `scale[3]`: an instance differs from its siblings by value arguments the erased types hide.
-fn instance_key(path: &[String], args: &[TArg]) -> String {
+pub fn instance_key(path: &[String], args: &[TArg]) -> String {
     let args: Vec<String> = args
         .iter()
         .map(|a| match a {
@@ -564,14 +586,18 @@ pub(crate) fn compile_for(
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 let id = g.codes.len();
                 g.codes.push(None);
-                if let ItemKind::Inst(i) = &item.kind {
-                    g.fns.insert(instance_key(&f.path, &i.args), id);
+                let name = f.path.join(".");
+                let declaring = if let ItemKind::Inst(i) = &item.kind {
+                    let key = instance_key(&f.path, &i.args);
+                    g.fns.insert(key.clone(), id);
                     // An instance beside its own function (4.6) does not take its name.
-                    g.fns.entry(f.path.join(".")).or_insert(id);
+                    g.fns.entry(name.clone()).or_insert(id);
+                    key
                 } else {
-                    g.fns.insert(f.path.join("."), id);
-                }
-                g.pending.push((id, f.path.join("."), f, ih));
+                    g.fns.insert(name.clone(), id);
+                    name.clone()
+                };
+                g.pending.push((id, name, declaring, f, ih));
             }
             ItemKind::Impl(i) => {
                 let ty = yan_core::type_text(&i.for_ty);
@@ -579,8 +605,13 @@ pub(crate) fn compile_for(
                     let id = g.codes.len();
                     g.codes.push(None);
                     let name = format!("{ty}.{}", f.path.join("."));
+                    let suffix = yan_core::trait_call::method_suffix(
+                        Some(&i.trait_.path),
+                        &f.path.join("."),
+                    );
+                    g.methods.insert(format!("{ty}{suffix}"), id);
                     g.methods.insert(name.clone(), id);
-                    g.pending.push((id, name, f, ih));
+                    g.pending.push((id, name.clone(), name, f, ih));
                 }
             }
             ItemKind::Sum(s) => {
@@ -644,9 +675,9 @@ pub(crate) fn compile_for(
     }
     // A later item of the same name replaces an earlier one; compile only the live ones.
     let live: HashSet<usize> = g.fns.values().chain(g.methods.values()).copied().collect();
-    for (id, name, f, ih) in std::mem::take(&mut g.pending) {
+    for (id, name, declaring, f, ih) in std::mem::take(&mut g.pending) {
         if live.contains(&id) {
-            let code = FnC::item(&mut g, id, name, f, ih);
+            let code = FnC::item(&mut g, id, name, declaring, f, ih);
             g.codes[id] = Some(code);
         }
     }
@@ -812,6 +843,9 @@ fn binds(
     }
 }
 
+/// A name a `let` rebound, with the register and type it had before.
+type Shadowed = (Name, Option<Reg>, Option<Type>);
+
 enum Scope {
     Loop {
         label: Name,
@@ -844,9 +878,14 @@ struct FnC<'g, 'm> {
     /// The declared type of each local bound so far.
     tys: Map<Name, Type>,
     scopes: Vec<Scope>,
-    /// Per open block, the unit-variant names a `let` there bound to a local, with the register
-    /// each name had before, so the variant is read again once the block ends.
-    unit_lets: Vec<Vec<(Name, Option<Reg>)>>,
+    fs_caps: Vec<Name>,
+    /// Per open block, the names a `let` there rebound, with the register and type each had
+    /// before, so the outer binding (or the unit variant) is read again once the block ends.
+    shadows: Vec<Vec<Shadowed>>,
+    /// Every name bound so far; a `let` of one of them is a new binding in its own register.
+    bound: HashSet<Name>,
+    /// For each name with a register now, the index in `code.names` of its open range.
+    open: Map<Name, usize>,
     /// The `Read` of a lent element just compiled (`lends_element`), and the count of call
     /// sites before its call: the call's statement decides whether it becomes a `Take`.
     lent: Option<(usize, usize)>,
@@ -895,7 +934,18 @@ impl<'g, 'm> FnC<'g, 'm> {
             regs: Map::default(),
             tys: Map::default(),
             scopes: Vec::new(),
-            unit_lets: Vec::new(),
+            fs_caps: params
+                .iter()
+                .filter_map(|p| match p {
+                    Param::Cap { name, ty } if ty.path == ["Fs"] && ty.args.is_empty() => {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                })
+                .collect(),
+            shadows: Vec::new(),
+            bound: HashSet::new(),
+            open: Map::default(),
             lent: None,
             give_back: false,
             barrier: 0,
@@ -913,6 +963,9 @@ impl<'g, 'm> FnC<'g, 'm> {
             fail_regs: Vec::new(),
         };
         for p in params {
+            if let Param::Cap { name, ty } = p {
+                c.tys.insert(name.clone(), Type::Named(ty.clone()));
+            }
             if let Param::Value { name, ty, .. } = p {
                 if is_sender(ty) {
                     c.senders.push(name.clone());
@@ -922,8 +975,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             let r = c.temp();
             // A repeated parameter name keeps its first slot.
             if !c.regs.contains_key(param_name(p)) {
-                c.regs.insert(param_name(p).clone(), r);
-                c.code.names.push((param_name(p).clone(), r));
+                c.bound.insert(param_name(p).clone());
+                c.rebind(param_name(p), Some(r));
             }
         }
         for t in hidden {
@@ -945,6 +998,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         g: &'g mut Globals<'m>,
         id: usize,
         name: Name,
+        declaring: Name,
         f: &FnDef,
         item: Option<[u8; 32]>,
     ) -> Code {
@@ -956,6 +1010,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         let mut c = FnC::new(g, &f.params, &hidden, f.body.as_ref(), &[]);
         c.fail = f.fail.clone();
         c.ret = Some(f.ret.clone());
+        c.code.declaring_item = declaring;
         c.code.name = name;
         c.code.decl = f.name_span;
         c.at = f.name_span;
@@ -1120,8 +1175,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         // cleanup that follows the check.
         let out = self.temp();
         let name = "out".to_owned();
-        self.code.names.push((name.clone(), out));
-        let shadowed = self.regs.insert(name.clone(), out);
+        let shadowed = self.rebind(&name, Some(out));
         self.emit(Op::Move { dst: out, src: o });
         for (e, clause) in self.ensures.clone() {
             let t = self.temp();
@@ -1140,8 +1194,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             self.emit(Op::Check { src: t, info });
         }
         match shadowed {
-            Some(r) => self.regs.insert(name, r),
-            None => self.regs.remove(&name),
+            Some(r) => self.rebind(&name, Some(r)),
+            None => self.rebind(&name, None),
         };
     }
 
@@ -1149,13 +1203,21 @@ impl<'g, 'm> FnC<'g, 'm> {
         let id = self.g.codes.len();
         self.g.codes.push(None);
         let outer = self.tys.clone();
+        let captured_fs: Vec<_> = self
+            .fs_caps
+            .iter()
+            .filter(|n| names.contains(n))
+            .cloned()
+            .collect();
         let mut c = FnC::new(self.g, &k.params, &[], Some(&k.body), names);
+        c.fs_caps.extend(captured_fs);
         c.fail = k.fail.clone();
         c.ret = Some(k.ret.clone());
         for (n, t) in outer {
             c.tys.entry(n).or_insert(t);
         }
         c.code.name = format!("closure in {}", self.code.name);
+        c.code.declaring_item = self.code.declaring_item.clone();
         c.code.decl = self.at;
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();
@@ -1169,8 +1231,9 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// Records the type of each name `p` binds in a value of type `t`, where `p` stands at
     /// `site`.
     fn bind_tys(&mut self, p: &Pat, t: &Type, site: yan_core::bindings::Site) {
-        let tys = &mut self.tys;
+        let (tys, bound) = (&mut self.tys, &mut self.bound);
         yan_core::bindings::bind(self.g.module, p, t, site, &mut |n, t| {
+            bound.insert(n.clone());
             tys.insert(n.clone(), t.clone());
         });
     }
@@ -1180,9 +1243,30 @@ impl<'g, 'm> FnC<'g, 'm> {
             return *r;
         }
         let r = self.temp();
-        self.regs.insert(n.clone(), r);
-        self.code.names.push((n.clone(), r));
+        self.rebind(n, Some(r));
         r
+    }
+
+    /// Bind `n` to register `r`, or to no register (a unit variant again), from the next op on,
+    /// and end the range of the register it had, so the debugger reads at each op the register
+    /// that op reads (R962). Returns the register it had.
+    fn rebind(&mut self, n: &Name, r: Option<Reg>) -> Option<Reg> {
+        let at = self.code.ops.len() as u32;
+        if let Some(i) = self.open.remove(n) {
+            self.code.names[i].live.end = at;
+        }
+        match r {
+            Some(r) => {
+                self.open.insert(n.clone(), self.code.names.len());
+                self.code.names.push(Bound {
+                    name: n.clone(),
+                    reg: r,
+                    live: at..OPEN,
+                });
+                self.regs.insert(n.clone(), r)
+            }
+            None => self.regs.remove(n),
+        }
     }
 
     fn temp(&mut self) -> Reg {
@@ -1277,7 +1361,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
         if self.g.nullary.contains(n) {
             return Ok(self.konst(Value::Data {
-                name: n.clone(),
+                name: n.into(),
                 fields: Vec::new(),
             }));
         }
@@ -1345,6 +1429,19 @@ impl<'g, 'm> FnC<'g, 'm> {
     }
 
     fn block(&mut self, b: &Block) {
+        self.block_in(b, false);
+    }
+
+    /// A `par` branch: its bindings stay to the end of the enclosing block (R427), so the names
+    /// it rebinds are restored there, unless a branch of the `par` can jump out of it, when they
+    /// end with the branch, as the checker has it (`yan_check::par_exports`, #3148).
+    fn par_branch(&mut self, b: &Block, export: bool) {
+        self.block_in(b, export);
+    }
+
+    /// Compiles `b`. With `export`, the names it rebound stay rebound to the end of the
+    /// enclosing block. A join point body's bindings end with that body (#3406).
+    fn block_in(&mut self, b: &Block, export: bool) {
         let has_jp = b
             .stmts
             .iter()
@@ -1355,7 +1452,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             cont,
             sets: None,
         });
-        self.unit_lets.push(Vec::new());
+        self.shadows.push(Vec::new());
         let top = self.scopes.len() - 1;
         for (i, s) in b.stmts.iter().enumerate() {
             if let StmtKind::Jp { name, params, body } = &s.kind {
@@ -1412,11 +1509,17 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         }
-        for (n, old) in self.unit_lets.pop().unwrap_or_default().into_iter().rev() {
-            match old {
-                Some(r) => self.regs.insert(n, r),
-                None => self.regs.remove(&n),
-            };
+        let shadows = self.shadows.pop().unwrap_or_default();
+        if export && !self.shadows.is_empty() {
+            self.shadows.last_mut().expect("checked").extend(shadows);
+            self.scopes.pop();
+            return;
+        }
+        for (n, reg, ty) in shadows.into_iter().rev() {
+            self.rebind(&n, reg);
+            if let Some(t) = ty {
+                self.tys.insert(n, t);
+            }
         }
         self.scopes.pop();
     }
@@ -1431,14 +1534,31 @@ impl<'g, 'm> FnC<'g, 'm> {
         match &s.kind {
             StmtKind::Let { pat, rhs, ty, .. } => match pat {
                 Pat::Bind(n) => {
-                    // A `let`'s whole name binds even where a unit variant shares it
-                    // (`bindings::Site::Let`); the variant is read again after the block.
-                    if self.g.nullary.contains(n) {
-                        let r = self.temp();
-                        self.code.names.push((n.clone(), r));
-                        let old = self.regs.insert(n.clone(), r);
-                        if let Some(scope) = self.unit_lets.last_mut() {
-                            scope.push((n.clone(), old));
+                    // A `let`'s whole name binds even where a unit variant or an outer binding
+                    // shares it (`bindings::Site::Let`, R962); that one is read again after the
+                    // block. The initializer still reads the binding it replaces.
+                    let fresh = (self.g.nullary.contains(n) || !self.bound.insert(n.clone()))
+                        .then(|| self.temp());
+                    let dst = match fresh {
+                        Some(r) => r,
+                        None => self.reg_of(n),
+                    };
+                    match rhs {
+                        Rhs::Widen { place, .. } => self.widen(place, ty, dst),
+                        _ if let Some(v) = typed_literal(rhs, ty) => {
+                            let src = self.konst(v);
+                            self.emit(Op::Move { dst, src });
+                        }
+                        Rhs::Ctor(Ctor::Tuple(xs)) if let Type::Tuple(ts) = ty => {
+                            self.tuple(xs, ts, dst)
+                        }
+                        _ => self.rhs(rhs, dst),
+                    }
+                    if let Some(r) = fresh {
+                        let reg = self.rebind(n, Some(r));
+                        let ty = self.tys.get(n).cloned();
+                        if let Some(scope) = self.shadows.last_mut() {
+                            scope.push((n.clone(), reg, ty));
                         }
                     }
                     self.tys.insert(n.clone(), ty.clone());
@@ -1452,18 +1572,6 @@ impl<'g, 'm> FnC<'g, 'm> {
                         Some(sides) => self.cmps.insert(n.clone(), sides),
                         None => self.cmps.remove(n),
                     };
-                    let dst = self.reg_of(n);
-                    match rhs {
-                        Rhs::Widen { place, .. } => self.widen(place, ty, dst),
-                        _ if let Some(v) = typed_literal(rhs, ty) => {
-                            let src = self.konst(v);
-                            self.emit(Op::Move { dst, src });
-                        }
-                        Rhs::Ctor(Ctor::Tuple(xs)) if let Type::Tuple(ts) = ty => {
-                            self.tuple(xs, ts, dst)
-                        }
-                        _ => self.rhs(rhs, dst),
-                    }
                 }
                 _ => {
                     self.bind_tys(pat, ty, yan_core::bindings::Site::Let);
@@ -1596,6 +1704,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Ret(a) => self.ret(a),
             StmtKind::Fail(a) => match self.atom(a) {
                 Ok(o) => {
+                    if self.code.own.is_none()
+                        && let own @ (crate::fails::Own::Names(..) | crate::fails::Own::Params(..)) =
+                            self.own_fail()
+                    {
+                        self.code.own = Some(own);
+                    }
                     let shielded = self.in_shield();
                     self.emit(if shielded {
                         Op::FailShield(o)
@@ -1690,6 +1804,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                     Ok(h) => h,
                     Err(m) => return self.unsupported(m),
                 };
+                let new_fs = name == "fs"
+                    && !self.fs_caps.contains(name)
+                    && !matches!(self.tys.get(name), Some(Type::Named(t)) if t.path != ["Fs"]);
+                if new_fs {
+                    self.fs_caps.push(name.clone());
+                }
                 let reg = self.reg_of(name);
                 let saved = self.temp();
                 self.emit(Op::Restore {
@@ -1710,6 +1830,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                     self.emit(Op::SupEnd);
                 }
                 self.scopes.pop();
+                if new_fs {
+                    self.fs_caps.pop();
+                }
                 self.emit(Op::Restore {
                     dst: reg,
                     src: saved,
@@ -1752,8 +1875,9 @@ impl<'g, 'm> FnC<'g, 'm> {
         if concurrent && blocks.len() > 1 {
             return self.par_tasks(blocks);
         }
+        let export = yan_check::par_exports(blocks);
         let Some(reg) = self.regs.get("rand").copied() else {
-            return blocks.iter().for_each(|b| self.block(b));
+            return blocks.iter().for_each(|b| self.par_branch(b, export));
         };
         let saved = self.temp();
         let c = self.temp();
@@ -1770,7 +1894,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 c,
                 k: k as u32,
             });
-            self.block(b);
+            self.par_branch(b, export);
         }
         self.scopes.pop();
         self.emit(Op::Restore {
@@ -1783,6 +1907,7 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// branch gets a register per branch, so interleaved branches do not share it. With `rand` in
     /// scope, task `k` runs under the split handler of R685 in a register of its own.
     fn par_tasks(&mut self, blocks: &[Block]) {
+        let export = yan_check::par_exports(blocks);
         let rand = self.regs.get("rand").copied();
         let bound: Vec<Vec<Name>> = blocks
             .iter()
@@ -1816,9 +1941,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                     .any(|(j, o)| j != k && o.contains(n));
                 if shared && let Some(old) = self.regs.get(n).copied() {
                     let fresh = self.temp();
-                    self.regs.insert(n.clone(), fresh);
-                    self.code.names.push((n.clone(), fresh));
-                    saved.push((n.clone(), old));
+                    self.rebind(n, Some(fresh));
+                    saved.push((n.clone(), old, Some(fresh)));
                 }
             }
             if let (Some(parent), Some(c)) = (rand, take) {
@@ -1830,16 +1954,28 @@ impl<'g, 'm> FnC<'g, 'm> {
                     k: k as u32,
                 });
                 self.regs.insert("rand".into(), branch);
-                saved.push(("rand".into(), parent));
+                saved.push(("rand".into(), parent, None));
             }
             let mut own = Vec::new();
             binds(b, &self.g.nullary, false, &mut own);
             self.task_binds.push(own);
-            self.block(b);
+            let mark = self.shadows.last().map_or(0, Vec::len);
+            self.par_branch(b, export);
+            // A rebinding that shadowed the task's own register restores the outer one.
+            if let Some(scope) = self.shadows.last_mut() {
+                for (n, reg, _) in &mut scope[mark..] {
+                    if let Some((_, old, _)) = saved.iter().find(|(m, _, f)| m == n && *f == *reg) {
+                        *reg = Some(*old);
+                    }
+                }
+            }
             self.task_binds.pop();
             self.emit(Op::TaskEnd);
-            for (n, old) in saved {
-                self.regs.insert(n, old);
+            for (n, old, fresh) in saved {
+                match fresh {
+                    Some(_) => self.rebind(&n, Some(old)),
+                    None => self.regs.insert(n, old),
+                };
             }
         }
         let join = self.code.ops.len() as u32;
@@ -2061,12 +2197,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let ty = |n: &Name| tys.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone());
                 let fs: Result<Vec<_>, String> = fields
                     .iter()
-                    .map(|(n, a)| Ok((n.clone(), self.typed_atom(a, ty(n).as_ref())?)))
+                    .map(|(n, a)| Ok((Sym::from(n), self.typed_atom(a, ty(n).as_ref())?)))
                     .collect();
                 match fs {
                     Ok(fields) => {
                         self.code.ctors.push(CtorC {
-                            name: path.last().expect("paths are non-empty").clone(),
+                            name: path.last().expect("paths are non-empty").into(),
                             fields,
                         });
                         let ctor = self.code.ctors.len() as u32 - 1;
@@ -2079,7 +2215,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 // A closure's body uses the enclosing function's capabilities without listing
                 // them as captures (7.2), so it carries the handles it names.
                 let mut names: Vec<Name> = k.captures.iter().map(|(_, n, _)| n.clone()).collect();
-                for n in cap_args(&k.body) {
+                let mut required = yan_core::facts::cap_args(&k.body);
+                // A closure calling proc.run also carries the grants that bound its child.
+                if !self.fs_caps.is_empty() && yan_core::facts::calls(&k.body, "std.proc.run") {
+                    required.extend(self.fs_caps.iter().cloned());
+                }
+                for n in required {
                     if !names.contains(&n)
                         && !k.params.iter().any(|p| match p {
                             Param::Value { name, .. } | Param::Cap { name, .. } => *name == n,
@@ -2218,13 +2359,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             args.push(ArgC::Val(k));
         }
         // A float sum takes its zero, `+0.0` (R1406), which an empty input cannot show: an
-        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925).
+        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925); so does a
+        // `bigint` one (#3566).
         if name == "std.iter.ops.sum"
             && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
             && let Some(zero) = match n.path.last().map(String::as_str) {
                 Some("f32") => Some(Value::F32(yan_rt::num::sum_f32(&[]))),
                 Some("f64") => Some(Value::Float(yan_rt::num::sum_f64(&[]))),
                 Some("u128") => Some(Value::U128(0)),
+                Some("bigint") => Some(Value::BigInt(num_bigint::BigInt::ZERO)),
                 _ => None,
             }
         {
@@ -2247,15 +2390,18 @@ impl<'g, 'm> FnC<'g, 'm> {
         // impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
         // A call through a bound names the trait (`Same.same`) and dispatches on `same`.
         let through = self.g.traits.method(&c.path);
+        let tr = self.g.traits.qualifier(&c.path);
         let recv = yan_core::trait_call::receiver_at(&c.args);
         let method = match (self.g.traits.dispatched(&c.path), recv.map(|i| &c.args[i])) {
             (Some(m), Some(Arg::Value(_, Atom::Name(n, _), _))) => self
                 .tys
                 .get(n)
                 .and_then(|t| {
-                    self.g
-                        .methods
-                        .get(&format!("{}.{m}", yan_core::type_text(t)))
+                    self.g.methods.get(&format!(
+                        "{}{}",
+                        yan_core::type_text(t),
+                        yan_core::trait_call::method_suffix(tr, m)
+                    ))
                 })
                 .copied(),
             _ => None,
@@ -2279,7 +2425,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
         } else {
-            let suffix = format!(".{}", through.unwrap_or(&name));
+            let suffix = yan_core::trait_call::method_suffix(tr, through.unwrap_or(&name));
             let methods: Vec<(Rc<str>, usize)> = self
                 .g
                 .methods
@@ -2339,6 +2485,14 @@ impl<'g, 'm> FnC<'g, 'm> {
         self.code.sites.push(Site {
             callee,
             args,
+            fs_grants: if registry::id(&name) == Some(registry::id::STD_PROC_RUN) {
+                self.fs_caps
+                    .iter()
+                    .filter_map(|n| self.regs.get(n).copied())
+                    .collect()
+            } else {
+                Vec::new()
+            },
             id: registry::id(&name),
             name: name.into(),
             mode,
@@ -2383,6 +2537,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             && let [TArg::Type(t)] = c.targs.as_slice()
         {
             let h = self.konst(crate::meta::handle(t.clone(), &self.g.types));
+            self.code.sites[site as usize].args.push(ArgC::Val(h));
+        }
+        // `group[A]` takes `A`'s identity after its written arguments (RFC 0176 D2).
+        if c.path == ["std", "cluster", "group"]
+            && let [TArg::Type(t)] = c.targs.as_slice()
+        {
+            let h = self.konst(Value::Str(yan_core::type_text(t).into()));
             self.code.sites[site as usize].args.push(ArgC::Val(h));
         }
         let s = &self.code.sites[site as usize];
@@ -2602,27 +2763,6 @@ fn comparison(rhs: &Rhs) -> Option<[Atom; 2]> {
         [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
         _ => None,
     }
-}
-
-/// The capability arguments the calls of `b` name, closures in it included.
-fn cap_args(b: &Block) -> Vec<Name> {
-    let item = Item {
-        attrs: Vec::new(),
-        kind: ItemKind::Test(Test {
-            path: Vec::new(),
-            body: b.clone(),
-        }),
-        span: Span::default(),
-    };
-    let mut out: Vec<Name> = Vec::new();
-    yan_core::path::walk(&item, &mut |_, n| {
-        if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
-            && !out.contains(name)
-        {
-            out.push(name.clone());
-        }
-    });
-    out
 }
 
 #[cfg(test)]

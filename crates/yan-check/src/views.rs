@@ -45,9 +45,12 @@ fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_view(t))
 }
 
-/// A closure, or a type containing one, including fields of a declared record or sum.
+/// A closure or a lazy iterator, or a type containing one, including fields of a declared
+/// record or sum. A lazy iterator holds the closures and views it was built from (4.5, R1335).
 fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
-    holds_decl(g, t, |_, t| matches!(t, Type::Fn(_)))
+    holds_decl(g, t, |_, t| {
+        matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+    })
 }
 
 /// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
@@ -115,6 +118,9 @@ fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
         match t {
             _ if g.ctors.is_view(t) => false,
             Type::Fn(_) | Type::Dyn(_) => false,
+            // A lazy iterator holds what it is built from, as a closure does; no view of its
+            // own storage exists (R1335).
+            _ if yan_core::failing::is_iter(t) => false,
             Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen, done)),
             Type::Refined { ty, .. } => visit(g, ty, seen, done),
             Type::Named(n) => {
@@ -501,7 +507,7 @@ fn jumps_out(b: &Block) -> Vec<&str> {
 
 /// A `par` whose branches jump to no join point outside them exports what its branches bind
 /// to the enclosing block (`parExports`), so their bindings are no boundary.
-pub(crate) fn par_exports(blocks: &[Block]) -> bool {
+pub fn par_exports(blocks: &[Block]) -> bool {
     blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 
@@ -1004,10 +1010,10 @@ impl<'g, 'a> Fx<'g, 'a> {
             StmtKind::Rhs(rhs) => return self.ref_store(rhs, c).into_iter().collect(),
             StmtKind::Assign { place, rhs, .. } => (place.root.as_str(), rhs),
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                let mut v = self.carries_out(c, &[], true, &then.stmts);
+                let mut v = self.carries_out(c, &[], true, then, 0);
                 v.extend(
                     els.iter()
-                        .flat_map(|e| self.carries_out(c, &[], true, &e.stmts)),
+                        .flat_map(|e| self.carries_out(c, &[], true, e, 0)),
                 );
                 return v;
             }
@@ -1022,7 +1028,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                     if on {
                         c2.extend(&names);
                     }
-                    v.extend(self.carries_out(&c2, &names, true, &b.stmts));
+                    v.extend(self.carries_out(&c2, &names, true, b, 0));
                 }
                 return v;
             }
@@ -1049,7 +1055,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         }
                     }
                 }
-                let v = self.carries_out(&c2, &bound, true, &body.stmts);
+                let v = self.carries_out(&c2, &bound, true, body, 0);
                 self.in_loop.set(self.in_loop.get() - 1);
                 if self.in_loop.get() == 0 {
                     self.carried.borrow_mut().clear();
@@ -1059,19 +1065,19 @@ impl<'g, 'a> Fx<'g, 'a> {
             StmtKind::Jp { params, body, .. } => {
                 let bound: Vec<&'a str> = params.iter().map(param_name).collect();
                 let c2: Vec<&'a str> = (c.iter().copied()).filter(|n| !bound.contains(n)).collect();
-                return self.carries_out(&c2, &bound, true, &body.stmts);
+                return self.carries_out(&c2, &bound, true, body, 0);
             }
             StmtKind::With { name, body, .. } => {
                 let c2: Vec<&'a str> = (c.iter().copied()).filter(|n| n != name).collect();
-                return self.carries_out(&c2, &[name.as_str()], true, &body.stmts);
+                return self.carries_out(&c2, &[name.as_str()], true, body, 0);
             }
             StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => {
-                return self.carries_out(c, &[], true, &body.stmts);
+                return self.carries_out(c, &[], true, body, 0);
             }
             StmtKind::Par { blocks, .. } => {
                 let own = !par_exports(blocks);
                 return (blocks.iter())
-                    .flat_map(|b| self.carries_out(c, &[], own, &b.stmts))
+                    .flat_map(|b| self.carries_out(c, &[], own, b, 0))
                     .collect();
             }
             StmtKind::Jump { args, .. } => {
@@ -1152,7 +1158,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let mut cur = from;
         loop {
-            let out = self.carries_out(&cur, ps, true, &body.stmts);
+            let out = self.carries_out(&cur, ps, true, body, 0);
             let mut v = self.jp_visiting.borrow_mut();
             let e = v.last_mut().expect("this join point is followed");
             if e.2.is_empty() {
@@ -1181,20 +1187,29 @@ impl<'g, 'a> Fx<'g, 'a> {
         out
     }
 
-    /// What the statements `ss` carry from `c` to names not bound by then (`Block.carriesOut`):
-    /// `bound` and, when `own`, what their own `let`s bind before. Escapes are filtered at each
-    /// block's boundary, so renaming a binder never changes what escapes.
+    /// What the statements of `b` from `from` on carry from `c` to names not bound by then
+    /// (`Block.carriesOut`): `bound` and, when `own`, what their own `let`s bind before. Escapes
+    /// are filtered at each block's boundary, so renaming a binder never changes what escapes.
     fn carries_out(
         &self,
         c: &[&'a str],
         bound: &[&'a str],
         own: bool,
-        ss: &'a [Stmt],
+        b: &'a Block,
+        from: usize,
     ) -> Vec<&'a str> {
+        let at = &self.blocks[&(b as *const Block)];
+        let last = |c: &[&'a str]| c.iter().filter_map(|n| at.get(n)).map(|&(_, l)| l).max();
+        // Only a statement that names a carried name can carry it on, so the scan ends at the
+        // last use of one, not at the end of the block (#3151).
+        let mut until = last(c);
         let mut c = c.to_vec();
         let mut bound = bound.to_vec();
         let mut out = Vec::new();
-        for t in ss {
+        for (i, t) in b.stmts.iter().enumerate().skip(from) {
+            if until.is_none_or(|u| i > u) {
+                break;
+            }
             if own {
                 bound.extend(self.top_binds(t));
             }
@@ -1202,6 +1217,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             out.extend(n.iter().copied().filter(|w| !bound.contains(w)));
             let binds = self.top_binds(t);
             c.retain(|x| !binds.contains(x));
+            until = until.max(last(&n));
             c.extend(n);
         }
         out
@@ -1227,11 +1243,12 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether `y` is followed to its sources rather than borrowed as storage: a view or a value
-    /// that holds one, or a closure. A container of closures owns storage a view of it borrows.
+    /// that holds one, a closure, or a lazy iterator (R1335). A container of closures owns
+    /// storage a view of it borrows.
     fn is_view_var(&self, y: &str) -> bool {
-        self.ty
-            .get(y)
-            .is_some_and(|t| holds_view(self.g, t) || matches!(t, Type::Fn(_)))
+        self.ty.get(y).is_some_and(|t| {
+            holds_view(self.g, t) || matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+        })
     }
 
     /// Whether `y` can carry a view's sources (see [`carries_view`]).
@@ -1323,7 +1340,6 @@ impl<'g, 'a> Fx<'g, 'a> {
     /// The borrows the statements of `b` make that outlive it (`Block.borrowsOut`): the view, or
     /// each copy of it the rest of the block makes, to a name the block has not bound by then.
     fn borrows_out(&self, bound: &[&'a str], own: bool, b: &'a Block) -> Vec<(&'a str, &'a str)> {
-        let at = &self.blocks[&(b as *const Block)];
         let initial = bound.len();
         let mut bound = bound.to_vec();
         let mut out = Vec::new();
@@ -1333,10 +1349,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             for (x, y) in self.borrows(s) {
                 let mut ws = vec![x];
-                // Only a later statement that names `x` can carry it on.
-                if at.get(x).is_some_and(|&(_, last)| last > i) {
-                    ws.extend(self.carries_out(&[x], &bound, own, &b.stmts[i + 1..]));
-                }
+                ws.extend(self.carries_out(&[x], &bound, own, b, i + 1));
                 for w in ws {
                     if bound.contains(&w) {
                         continue;
@@ -2040,7 +2053,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         let hidden = &sight.hidden;
         // A call's result borrows its `from` arguments, which it takes by `let`: it holds the
         // views they hold or views of their storage, never their storage itself. So a parameter
-        // one of them holds is viewed, unless it is a closure, passed on as itself (#3299). For a
+        // one of them holds is viewed, unless it is a closure or a lazy iterator, passed on as itself
+        // (#3299, R1335). For a
         // parameter that holds a view the two are lent alike, so only owned storage tells them
         // apart: an argument that owns storage is borrowed as itself too, beside what it
         // carries, a parameter as viewed and a local, or a binder that hides a parameter of its
@@ -2239,10 +2253,12 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.def.params.iter().any(|q| param_name(q) == p)
     }
 
-    /// Whether `p` is a closure parameter.
+    /// Whether `p` is a closure or lazy iterator parameter, which is passed on as itself.
     fn is_fn_param(&self, p: &str) -> bool {
-        (self.def.params.iter())
-            .any(|q| matches!(q, Param::Value { name, ty: Type::Fn(_), .. } if name == p))
+        (self.def.params.iter()).any(|q| {
+            matches!(q, Param::Value { name, ty, .. } if name == p
+                && (matches!(ty, Type::Fn(_)) || yan_core::failing::is_iter(ty)))
+        })
     }
 
     /// What reading `x` at statement `at` borrows: what [`Fx::src_of`] says, and, for a

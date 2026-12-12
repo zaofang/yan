@@ -159,6 +159,11 @@ fn verify_fixes(
             let scratch = scratch.get_or_insert_with(|| {
                 // The editor's stage-zero budget holds for the re-check too.
                 let fresh = Database::new(strict, release).with_analysis(settings.analysis(db));
+                let fresh = if settings.untrusted(db) {
+                    fresh.untrusted()
+                } else {
+                    fresh
+                };
                 match settings.served_root(db) {
                     Some(root) => fresh.confined(root),
                     None => fresh,
@@ -860,6 +865,27 @@ mod tests {
         assert_eq!(d[0].code, "E279");
         assert_eq!(d[0].file, "t.yag");
         assert_eq!(d[0].message, "spelling not used by raise: Out at h [0]");
+    }
+
+    #[test]
+    fn fix_verification_keeps_the_untrusted_policy() {
+        for trusted in [true, false] {
+            let mut db = Database::new(false, false);
+            if !trusted {
+                db = db.untrusted();
+            }
+            let file = db.file(Path::new("m.yn"), "let x: int = 1\n");
+            let mut d = Diagnostic::error("E200", "m.yn", Span::default(), "", "test");
+            d.fixes.push(serde_json::json!({
+                "applicability": "auto",
+                "edits": [{
+                    "span": {"line":1, "end_line":1, "col":14, "end_col":15},
+                    "search": "1", "text": "#(1 + 2)"
+                }]
+            }));
+            verify_fixes(&db, file, std::slice::from_mut(&mut d), &HashMap::new()).unwrap();
+            assert_eq!(!d.fixes.is_empty(), trusted, "{:?}", d.fixes);
+        }
     }
 
     #[test]

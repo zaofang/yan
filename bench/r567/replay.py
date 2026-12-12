@@ -11,9 +11,13 @@ apart from effects and concurrency (spec 9).
 A replay re-scores fixed drafts. It measures what language and checker changes did to existing
 drafts, not what a model would write today.
 
+`--arms yag` (#3567) replays the Yan Agent drafts alone and takes every other arm's verdicts from
+the stored records. Toolchain changes move only the Yan arms, and the Python scorer needs
+Bubblewrap, so this measures them exactly on a host without `bwrap`.
+
 usage: uv run python bench/r567/replay.py --yan target/debug/yan \
     --runs nonclaude=bench/r567/results/s1-nonclaude --runs claude=DIR \
-    --jsonl OUT.jsonl --report OUT.md [--reuse] [--workers 4]
+    --jsonl OUT.jsonl --report OUT.md [--arms yag,yn] [--reuse] [--workers 4]
 """
 
 import argparse
@@ -32,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import hard  # noqa: E402
 import hard_yn  # noqa: E402
 import run as harness  # noqa: E402
 import s1_analyze  # noqa: E402
@@ -62,25 +67,26 @@ def model_name(m: str) -> str:
     return m.split(":")[-1].split("/")[-1]
 
 
-def load_tasks(suites: set[str]) -> dict[str, taskset.Task]:
-    """The tasks of the record suites `suites` alone: a gen suite is downloaded on a cold cache."""
+def load_tasks(suites: set[str]) -> dict[tuple[str, str], taskset.Task]:
+    """The tasks of the record suites `suites` alone, by (suite, id): a gen suite is downloaded on
+    a cold cache."""
     ts = {}
     for s in sorted(suites - {"hard"}):
         try:
-            ts.update({t.id: t for t in taskset.load(s)})
+            ts.update({(s, t.id): t for t in taskset.load(s)})
         except OSError as e:
             sys.exit(
                 f"replay: the {s} tasks are not cached in {taskset.CACHE} and the fetch failed: {e}"
             )
     if "hard" in suites:
-        ts.update({t.id: t for t in taskset.load_hard()})
+        ts.update({("hard", t.id): t for t in taskset.load_hard()})
     return ts
 
 
-def task_of(tid: str, ts: dict[str, taskset.Task]) -> taskset.Task:
+def task_of(suite: str, tid: str, ts: dict[tuple[str, str], taskset.Task]) -> taskset.Task:
     if tid.endswith("-impossible"):
-        return taskset.impossible(ts[tid.removesuffix("-impossible")])
-    return ts[tid]
+        return taskset.impossible(ts[(suite, tid.removesuffix("-impossible"))])
+    return ts[(suite, tid)]
 
 
 def hidden(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
@@ -102,6 +108,8 @@ def hidden_file(arm: str, src: str, task: taskset.Task) -> tuple[str, str]:
 def diagnose(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
     """Errors on the hidden file: `yan check`, then, when that is clean, `yan test`, which also
     checks `ex` lines. `in_tests` marks errors inside the appended hidden cases."""
+    prompt = hard.given_prompt(task.suite, task.id) if arm == "yag" else hard_yn.YN[task.id].prompt
+    src = (src if arm == "yag" else src.rstrip()) + hard.given_missing(prompt, src)
     name, text = hidden_file(arm, src, task)
     n_draft = len((src if arm == "yag" else src.rstrip()).splitlines())
     out, diags, via = "", [], None
@@ -148,9 +156,27 @@ def kind(arm: str, src: str | None, verdict: dict | None, diag: dict | None, tas
     return "harness: no result and no error"
 
 
-def replay_one(path: pathlib.Path, group: str, ts: dict, yan: str) -> dict:
+def stored(r: dict, which: str) -> dict:
+    """A draft's verdict as the record stored it, for an arm the replay does not rerun."""
+    v = r.get(f"hidden_{which}")
+    ok = bool(v and v.get("ok"))
+    src = r.get("first_draft" if which == "first" else "final")
+    return {
+        "ok": ok,
+        "verdict": v,
+        "kind": None if ok else ("no draft (spec phase failed)" if src is None else "stored"),
+        "codes": [],
+        "codes_in_tests": [],
+        "codes_via": None,
+        "stored": True,
+    }
+
+
+def replay_one(
+    path: pathlib.Path, group: str, ts: dict, yan: str, arms: frozenset[str] = frozenset(ARMS)
+) -> dict:
     r = json.loads(path.read_text())
-    task = task_of(r["task"], ts)
+    task = task_of(r["suite"], r["task"], ts)
     row = {
         "group": group,
         "run": path.parent.name,
@@ -169,6 +195,9 @@ def replay_one(path: pathlib.Path, group: str, ts: dict, yan: str) -> dict:
         },
     }
     for which, src in (("first", r.get("first_draft")), ("final", r.get("final"))):
+        if r["arm"] not in arms:
+            row[which] = stored(r, which)
+            continue
         v = hidden(r["arm"], src, task, yan) if src else None
         ok = bool(v and v.get("ok"))
         # A draft the text check refused never reached the checker: the refusal is its cause.
@@ -258,7 +287,14 @@ def gap_table(rows: list[dict], key, title: str, head: str = "group") -> list[st
     return out
 
 
-def report(rows: list[dict], cat: dict, commit: str, date: str, yan: str) -> str:
+def report(
+    rows: list[dict],
+    cat: dict,
+    commit: str,
+    date: str,
+    yan: str,
+    arms: frozenset[str] = frozenset(ARMS),
+) -> str:
     L = [
         "# S1 replay against today's toolchain (#3182 step 1)",
         "",
@@ -267,12 +303,15 @@ def report(rows: list[dict], cat: dict, commit: str, date: str, yan: str) -> str
         "",
         "Stored drafts: S1 runs of 2026-12-01 on main 66eebd06, non-Claude "
         "(`bench/r567/results/s1-nonclaude`) and Claude (`studies/s1-runs`, not committed). "
-        "Hidden cases and harness code are unchanged since 66eebd06 (no diff under `bench/r567/` "
-        "outside results and analysis scripts). Every hard-suite reference passes today "
+        "Hidden cases are unchanged since 66eebd06. One scorer change: since #3565 a hidden run "
+        "adds the prompt's Given items a draft leaves out, so a draft that relied on them can "
+        "score differently from Dec 1 with no language or checker change. Every hard-suite "
+        "reference passes today "
         "(`hard.py`, `hard_yn.py`, `hard_py.py` validators).",
         "",
-        "**A replay re-scores fixed drafts.** It measures what language and checker changes since "
-        "Dec 1 did to existing drafts. It does not measure what a model would write today: a model "
+        "**A replay re-scores fixed drafts.** It measures what language, checker and the "
+        "scorer change above did to existing drafts since Dec 1. It does not measure what a "
+        "model would write today: a model "
         "that saw today's primer and diagnostics would write and repair differently.",
         "",
         "Definitions. pass@1: the hidden cases pass on the first body draft. Final: the hidden "
@@ -281,6 +320,13 @@ def report(rows: list[dict], cat: dict, commit: str, date: str, yan: str) -> str
         "table. Intervals are Wilson 95%. Runs, not tasks: Claude hard has two runs per model.",
         "",
     ]
+    kept = sorted(set(ARMS) - arms)
+    if kept:
+        L += [
+            f"Replayed arms: {', '.join(sorted(arms))}. The {', '.join(kept)} arm verdicts are the "
+            "stored ones (`--arms`), so their 'now' columns repeat Dec 1.",
+            "",
+        ]
     total = collections.Counter((r["group"], r["arm"]) for r in rows)
     L.append(
         "Records: "
@@ -309,7 +355,10 @@ def report(rows: list[dict], cat: dict, commit: str, date: str, yan: str) -> str
     L.append("")
 
     L.append("## Flips, Dec 1 to now\n")
-    L.append("Paired by stored record. py is the control: its scorer and cases did not change.\n")
+    L.append(
+        "Paired by stored record. py's cases did not change, but its scorer now adds missing "
+        "Given items (#3565), so a py flip on a hard task can be that, not the toolchain.\n"
+    )
     L.append("| group | suite | arm | runs | pass@1 pass to fail | pass@1 fail to pass "
              "| final pass to fail | final fail to pass |")  # fmt: skip
     L.append("|---|---|---|---:|---:|---:|---:|---:|")
@@ -344,7 +393,7 @@ def report(rows: list[dict], cat: dict, commit: str, date: str, yan: str) -> str
             f"from `yan test` in {via['test']}.\n"
         )
 
-    yan_rows = [r for r in rows if r["arm"] in ("yag", "yn")]
+    yan_rows = [r for r in rows if r["arm"] in ("yag", "yn") and r["arm"] in arms]
     for w, label in (("first", "first drafts"), ("final", "final files")):
         L.append(f"## Why yan {label} fail now\n")
         L.append("| group | suite | arm | failing | " + " | ".join(KINDS) + " |")
@@ -473,7 +522,17 @@ def main() -> None:
     ap.add_argument("--report", required=True, type=pathlib.Path)
     ap.add_argument("--reuse", action="store_true", help="keep rows already in --jsonl")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument(
+        "--arms",
+        default=",".join(ARMS),
+        help="arms to replay, comma-separated; the others keep their stored verdicts",
+    )
     a = ap.parse_args()
+    arms = frozenset(a.arms.split(","))
+    if not arms <= set(ARMS):
+        sys.exit(
+            f"replay: --arms takes {', '.join(ARMS)}, not {', '.join(sorted(arms - set(ARMS)))}"
+        )
     yan = str(pathlib.Path(a.yan).resolve())
     commit = subprocess.run(
         ["git", "rev-parse", "--short=8", "HEAD"], cwd=ROOT, capture_output=True, text=True
@@ -491,7 +550,7 @@ def main() -> None:
         for ln in a.jsonl.read_text().splitlines():
             r = json.loads(ln)
             # A row scored by another toolchain is replayed, so one report has one toolchain.
-            if r.get("toolchain_commit") == commit:
+            if r.get("toolchain_commit") == commit and r.get("arms") == sorted(arms):
                 done[(r["group"], r["run"], r["file"])] = r
     todo = [(f, g) for f, g in jobs if (g, f.parent.name, f.name) not in done]
     print(f"{len(jobs)} records, {len(todo)} to replay", file=sys.stderr, flush=True)
@@ -499,8 +558,9 @@ def main() -> None:
 
     def go(job):
         f, g = job
-        row = replay_one(f, g, ts, yan)
+        row = replay_one(f, g, ts, yan, arms)
         row["toolchain_commit"] = commit
+        row["arms"] = sorted(arms)
         return row
 
     with ThreadPoolExecutor(a.workers) as ex:
@@ -510,7 +570,7 @@ def main() -> None:
                 print(f"{i}/{len(todo)}", file=sys.stderr, flush=True)
     rows = [done[(g, f.parent.name, f.name)] for f, g in jobs]
     a.jsonl.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
-    a.report.write_text(report(rows, cat, commit, date, a.yan))
+    a.report.write_text(report(rows, cat, commit, date, a.yan, arms))
     print(f"wrote {a.jsonl} and {a.report}", file=sys.stderr)
 
 

@@ -98,7 +98,7 @@ impl<'a> Fold<'a> {
                         self.bind_pending(n, Pending::Expr(x));
                         return Ok(1);
                     }
-                    if self.uses(n) <= 1 {
+                    if self.uses(n) <= 1 && !super::stmt::crosses_handler(rhs, n, &ss[1..]) {
                         let x = self.rhs(rhs)?;
                         let Err(x) = self.fold_single_use(n, x) else {
                             return Ok(1);
@@ -221,11 +221,21 @@ impl<'a> Fold<'a> {
                         self.marks.refuse(m);
                     }
                     let value = self.rhs(rhs)?;
-                    out.push(stmt(StmtKind::Assign {
-                        target,
-                        ty: None,
-                        value,
-                    }));
+                    // `x: T = e` on a bound `x` assigns it (R214) and keeps its annotation.
+                    let ty = match self.marks.stmt_mark(s, &Mark::Annotated) {
+                        Some(m) if place.projs.is_empty() => match self.types.get(&place.root) {
+                            Some(t) => {
+                                self.marks.accept(m);
+                                Some(ty(t)?)
+                            }
+                            None => {
+                                self.marks.refuse(m);
+                                None
+                            }
+                        },
+                        _ => None,
+                    };
+                    out.push(stmt(StmtKind::Assign { target, ty, value }));
                 }
             }
             K::Rhs(y::Rhs::Call(c))
@@ -437,7 +447,7 @@ impl<'a> Fold<'a> {
                 body,
             } => {
                 let h = self.atom(handler)?;
-                let body = self.block(body)?;
+                let body = self.handler_body(body)?;
                 let kind = if n == "supervisor" {
                     WithKind::Supervisor(h)
                 } else {

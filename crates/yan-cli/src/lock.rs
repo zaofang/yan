@@ -26,7 +26,9 @@ pub(crate) fn fail(code: &str, message: String) -> Box<Diagnostic> {
 }
 
 /// Check `yan.lock` of the package at `root` against its manifest requirements. A missing lock
-/// is an error only under `locked`; a lock is read, never written.
+/// is an error only under `locked`; one that is there but cannot be read as text, such as one
+/// that is not UTF-8, does not parse (E020), never taken for missing. A lock is read, never
+/// written.
 pub fn check(
     root: &Path,
     requirements: &[String],
@@ -34,22 +36,18 @@ pub fn check(
     offline: bool,
 ) -> Result<(), Box<Diagnostic>> {
     let path = root.join("yan.lock");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return if locked && !requirements.is_empty() {
-            Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
-        } else {
-            Ok(())
-        };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return if locked && !requirements.is_empty() {
+                Err(fail("E020", yan_diag::message("E020.lock_missing", &[])))
+            } else {
+                Ok(())
+            };
+        }
+        Err(e) => return Err(malformed(&e.to_string())),
     };
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e: toml::de::Error| malformed(&e.to_string()))?;
-    let format = table.get("format").and_then(toml::Value::as_integer);
-    match format {
-        Some(f) if f > FORMAT => return Err(newer_format(f)),
-        Some(_) => {}
-        None => return Err(fail("E020", yan_diag::message("E020.lock_format", &[]))),
-    }
+    let table = lock_table(&text, true)?;
     if let Some(want) = table.get("pylock").and_then(toml::Value::as_str) {
         let have = std::fs::read(root.join("pylock.toml"))
             .map(|b| format!("sha256:{}", crate::store::sha256(&b)));
@@ -104,9 +102,18 @@ pub fn check(
             ))
         })
         .collect();
+    // A requirement on the root's own identity binds to the root, which the lock does not list.
+    let own = manifest_at(root).and_then(|m| Some((m.name?, m.version?)));
+    let binds_root = |r: &str, id: &Key| {
+        own.as_ref().is_some_and(|(n, v)| {
+            identity(n, v) == *id
+                && r.split_once(' ')
+                    .is_some_and(|(_, want)| local_satisfies(v, want.trim()))
+        })
+    };
     for r in requirements {
         match requirement(r) {
-            Some(id) if pinned.contains(&id) => {}
+            Some(id) if pinned.contains(&id) || binds_root(r, &id) => {}
             _ => {
                 return Err(fail(
                     "E020",
@@ -211,7 +218,7 @@ fn verify_info(
     top: &Path,
     registries: &Registries,
     name: &str,
-    info: &Info,
+    info: &mut Info,
 ) -> Result<(), Box<Diagnostic>> {
     let roots = crate::store::workspace_roots(top);
     let digest = info.digest.trim_start_matches("sha256:");
@@ -253,16 +260,68 @@ fn verify_info(
     let mut libs = info.libs.clone();
     modules.sort();
     libs.sort();
-    if have == (yan_db::ForeignSet { modules, libs }) {
-        return Ok(());
+    if have != (yan_db::ForeignSet { modules, libs }) {
+        return Err(fail(
+            "E020",
+            yan_diag::message(
+                "E020.index_set",
+                &[("name", name), ("version", &info.version)],
+            ),
+        ));
     }
-    Err(fail(
-        "E020",
-        yan_diag::message(
-            "E020.index_set",
-            &[("name", name), ("version", &info.version)],
-        ),
-    ))
+    // The static-index conformance fixtures include manifest-less archives. There is
+    // no source policy to override for those; a present manifest must parse and agree.
+    let path = dir.join("package.yag");
+    let source = match std::fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(fail("E018", format!("{}: {e}", path.display()))),
+    };
+    let manifest = crate::patch::parse(&path.display().to_string(), &source)
+        .ok()
+        .and_then(|m| yan_elab::manifest(&m))
+        .ok_or_else(|| fail("E018", yan_diag::message("E018.manifest", &[])))?;
+    archive_policy(name, info, manifest)
+}
+
+/// Resolution used the index's dependencies to select versions. They must match the
+/// verified archive before those edges can authorize a closure. Read its ceiling from source.
+fn archive_policy(
+    name: &str,
+    info: &mut Info,
+    manifest: yan_elab::Manifest,
+) -> Result<(), Box<Diagnostic>> {
+    let mut requirements = info.requirements.clone();
+    requirements.sort_unstable();
+    let mut dependencies = manifest.dependencies;
+    dependencies.sort_unstable();
+    if manifest.name.as_deref() != Some(name)
+        || manifest.version.as_deref() != Some(info.version.as_str())
+    {
+        return Err(fail(
+            "E020",
+            yan_diag::message(
+                "E020.identity",
+                &[
+                    ("name", name),
+                    ("version", &info.version),
+                    ("archive_name", manifest.name.as_deref().unwrap_or("")),
+                    ("archive_version", manifest.version.as_deref().unwrap_or("")),
+                ],
+            ),
+        ));
+    }
+    if requirements != dependencies {
+        return Err(fail(
+            "E020",
+            format!(
+                "the index dependencies of `{name}` {} differ from its verified archive",
+                info.version
+            ),
+        ));
+    }
+    info.ceiling = manifest.capabilities;
+    Ok(())
 }
 
 /// E020 when the archive's own manifest names another package or version than the record: the
@@ -329,6 +388,20 @@ fn lock_bytes(root: &Path) -> Result<Option<Vec<u8>>, Box<Diagnostic>> {
     }
 }
 
+fn lock_table(text: &str, require_format: bool) -> Result<toml::Table, Box<Diagnostic>> {
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| malformed(&e.to_string()))?;
+    let format = table.get("format").and_then(toml::Value::as_integer);
+    match format {
+        Some(f) if f > FORMAT => return Err(newer_format(f)),
+        Some(_) => {}
+        None if !require_format && !table.contains_key("format") => {}
+        None => return Err(fail("E020", yan_diag::message("E020.lock_format", &[]))),
+    }
+    Ok(table)
+}
+
 /// The `[[package]]` records of an existing lock, with errors kept for security gates.
 pub(crate) fn read_records(root: &Path) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
     lock_bytes(root)?.map_or(Ok(Vec::new()), |bytes| bytes_records(&bytes))
@@ -340,10 +413,11 @@ fn bytes_records(bytes: &[u8]) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
 }
 
 /// The `[[package]]` records of lock text, with errors kept for security gates.
-fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
-    let mut table: toml::Table = text
-        .parse()
-        .map_err(|e: toml::de::Error| malformed(&e.to_string()))?;
+pub(crate) fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
+    package_records(lock_table(text, true)?)
+}
+
+fn package_records(mut table: toml::Table) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
     match table.remove("package") {
         Some(toml::Value::Array(records)) => Ok(records),
         None => Ok(Vec::new()),
@@ -354,12 +428,16 @@ fn checked_records(text: &str) -> Result<Vec<toml::Value>, Box<Diagnostic>> {
 }
 
 pub(crate) fn records(root: &Path) -> Vec<toml::Value> {
-    read_records(root).unwrap_or_default()
+    std::fs::read_to_string(root.join("yan.lock"))
+        .map_or_else(|_| Vec::new(), |text| parse_records(&text))
 }
 
-/// The `[[package]]` records of lock text, or none if it does not parse.
+/// Best-effort graph discovery accepts legacy locks without a header, but never uses records
+/// from a declared format that this toolchain does not understand.
 pub(crate) fn parse_records(text: &str) -> Vec<toml::Value> {
-    checked_records(text).unwrap_or_default()
+    lock_table(text, false)
+        .and_then(package_records)
+        .unwrap_or_default()
 }
 
 /// Whether `yan.lock` has a record for `name`, at any version.
@@ -425,7 +503,7 @@ struct Locked {
 const MAX_ROUNDS: usize = 64;
 
 #[derive(Clone)]
-/// A registry requirement's accumulated minimum (R894): the largest minimum any requirer wrote.
+/// The greatest stable minimum (R894), or an exact prerelease (R643).
 struct Min {
     name: String,
     want: String,
@@ -445,13 +523,42 @@ fn raise(mins: &mut BTreeMap<Key, Min>, requirer: &str, req: &str) -> Result<(),
         want: want.to_owned(),
         requirers: Vec::new(),
     });
-    if parts(want) > parts(&min.want) {
-        min.want = want.to_owned();
-    }
     if !min.requirers.iter().any(|r| r == requirer) {
         min.requirers.push(requirer.to_owned());
     }
+    if crate::registry::is_prerelease(want) || crate::registry::is_prerelease(&min.want) {
+        if min.want != want {
+            return Err(min.unsatisfied(&format!("{} and {want}", min.want)));
+        }
+    } else if parts(want) > parts(&min.want) {
+        min.want = want.to_owned();
+    }
     Ok(())
+}
+
+impl Min {
+    fn unsatisfied(&self, want: &str) -> Box<Diagnostic> {
+        fail(
+            "E021",
+            yan_diag::message(
+                "E021.unsatisfied",
+                &[
+                    ("name", &self.name),
+                    ("want", want),
+                    ("requirers", &self.requirers.join(", ")),
+                ],
+            ),
+        )
+    }
+}
+
+/// Workspace and override versions have numeric minimums, but prereleases must match exactly.
+pub(crate) fn local_satisfies(version: &str, want: &str) -> bool {
+    if crate::registry::is_prerelease(version) || crate::registry::is_prerelease(want) {
+        crate::registry::satisfies(version, want)
+    } else {
+        parts(version) >= parts(want)
+    }
 }
 
 /// Minimal version selection: the smallest published version at or above the minimum. A yanked
@@ -473,19 +580,7 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
             best = Some(i);
         }
     }
-    let chosen = best.ok_or_else(|| {
-        fail(
-            "E021",
-            yan_diag::message(
-                "E021.unsatisfied",
-                &[
-                    ("name", &m.name),
-                    ("want", &m.want),
-                    ("requirers", &m.requirers.join(", ")),
-                ],
-            ),
-        )
-    })?;
+    let chosen = best.ok_or_else(|| m.unsatisfied(&m.want))?;
     match &chosen.malicious {
         Some(advisory) => Err(malicious(index, &m.name, &chosen, advisory)),
         None => Ok(chosen),
@@ -494,30 +589,28 @@ fn select(index: &Index, m: &Min, pinned: Option<&str>) -> Result<Info, Box<Diag
 
 /// E007 for `bad`, naming the nearest clean version above it (R947).
 pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -> Box<Diagnostic> {
-    let mut clean: Option<Info> = None;
-    let versions = match index.versions(name) {
-        Ok(versions) => versions,
-        Err(e) => return e,
-    };
-    for v in versions
-        .into_iter()
-        .flatten()
-        .filter(|v| parts(v) > parts(&bad.version) && !crate::registry::is_prerelease(v))
-    {
-        match index.info(name, &v) {
-            Ok(Some(info))
-                if info.malicious.is_none()
-                    && !info.yanked
-                    && clean
-                        .as_ref()
-                        .is_none_or(|c| parts(&info.version) < parts(&c.version)) =>
+    let lookup = || -> Result<String, Box<Diagnostic>> {
+        let mut clean: Option<Info> = None;
+        for v in index
+            .versions(name)?
+            .into_iter()
+            .flatten()
+            .filter(|v| parts(v) > parts(&bad.version) && !crate::registry::is_prerelease(v))
+        {
+            if let Some(info) = index.info(name, &v)?
+                && info.malicious.is_none()
+                && !info.yanked
+                && clean
+                    .as_ref()
+                    .is_none_or(|c| parts(&info.version) < parts(&c.version))
             {
                 clean = Some(info);
             }
-            Ok(_) => {}
-            Err(e) => return e,
         }
-    }
+        Ok(clean.map_or("none".into(), |c| c.version))
+    };
+    let clean =
+        lookup().unwrap_or_else(|e| format!("could not determine ({}: {})", e.code, e.message));
     fail(
         "E007",
         yan_diag::message(
@@ -526,22 +619,29 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
                 ("name", name),
                 ("version", &bad.version),
                 ("advisory", advisory),
-                ("clean", &clean.map_or("none".into(), |c| c.version)),
+                ("clean", &clean),
             ],
         ),
     )
 }
 
-/// Resolve every requirement of the package at `root` and of its members: against the members
-/// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
-/// R895). A namespace with no mapping is E021.
-/// The manifests of the root's `members`, each with its directory; a missing one is E018.
+/// The manifests of the root's `members`, each with its directory, once per directory as the
+/// compiler's graph holds them, the root's own directory never; a missing one is E018.
 pub(crate) fn workspace_members(
     root: &Path,
     top: &yan_elab::Manifest,
 ) -> Result<Vec<(String, yan_elab::Manifest)>, Box<Diagnostic>> {
-    top.members
-        .iter()
+    let mut dirs: Vec<&String> = Vec::new();
+    for dir in &top.members {
+        if !crate::graph::same_member(root, &root.join(dir))
+            && !dirs
+                .iter()
+                .any(|d| crate::graph::same_member(&root.join(d), &root.join(dir)))
+        {
+            dirs.push(dir);
+        }
+    }
+    dirs.into_iter()
         .map(|dir| {
             manifest_at(&root.join(dir))
                 .map(|m| (dir.clone(), m))
@@ -563,6 +663,81 @@ pub(crate) fn members_providing<'a>(
     })
 }
 
+/// A workspace package of requirement `r`'s identity: the root (no directory) or a member, as
+/// (directory, name, version, key). None sends it to a registry.
+type Local<'a> = (Option<&'a String>, &'a str, &'a str, Key);
+
+fn local<'a>(
+    top: &'a yan_elab::Manifest,
+    members: &'a [(String, yan_elab::Manifest)],
+    r: &str,
+) -> Result<Option<Local<'a>>, Box<Diagnostic>> {
+    let Some((name, version)) = r.split_once(' ') else {
+        return Err(fail(
+            "E018",
+            yan_diag::message("E018.requirement", &[("requirement", r)]),
+        ));
+    };
+    let key = identity(name, version.trim());
+    let root = top
+        .name
+        .as_deref()
+        .zip(top.version.as_deref())
+        .filter(|&(n, v)| identity(n, v) == key);
+    Ok(match root {
+        Some((n, v)) => Some((None, n, v, key)),
+        None => members_providing(members, &key)
+            .next()
+            .map(|(dir, n, v)| (Some(dir), n, v, key)),
+    })
+}
+
+/// Whether requirement `r` binds inside the workspace (`local`); its package must meet it
+/// (E021.member_below). A member is recorded in `out` once; the root is not listed.
+fn bind_local(
+    top: &yan_elab::Manifest,
+    members: &[(String, yan_elab::Manifest)],
+    r: &str,
+    out: &mut Vec<Locked>,
+) -> Result<bool, Box<Diagnostic>> {
+    let Some((dir, n, v, key)) = local(top, members, r)? else {
+        return Ok(false);
+    };
+    let version = r.split_once(' ').map_or("", |(_, v)| v);
+    if !local_satisfies(v, version.trim()) {
+        return Err(fail(
+            "E021",
+            yan_diag::message(
+                "E021.member_below",
+                &[("name", n), ("version", v), ("requirement", r)],
+            ),
+        ));
+    }
+    if let Some(dir) = dir
+        && !out.iter().any(|l| l.key == key)
+    {
+        out.push(Locked {
+            name: n.to_owned(),
+            version: v.to_owned(),
+            source: dir.clone(),
+            key,
+            digest: None,
+            capability_digest: None,
+            ffi: Vec::new(),
+            libs: Vec::new(),
+            publisher: None,
+            approvals: Vec::new(),
+            rebuilds: Vec::new(),
+            path: None,
+            kinds: Vec::new(),
+        });
+    }
+    Ok(true)
+}
+
+/// Resolve every requirement of the package at `root` and of its members: against the members
+/// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
+/// R895). A namespace with no mapping is E021.
 fn resolve(
     root: &Path,
     top: &yan_elab::Manifest,
@@ -570,6 +745,8 @@ fn resolve(
     previous: &[toml::Value],
 ) -> Result<Vec<Locked>, Box<Diagnostic>> {
     let members = workspace_members(root, top)?;
+    // Two local packages of one identity are an error whatever their requirements resolve to.
+    closure::check_identity(&closure_nodes(root, top, &members, &BTreeMap::new()))?;
     let overrides = load_overrides(root, top)?;
     let pinned = |key: &Key| {
         previous.iter().find_map(|p| {
@@ -589,45 +766,8 @@ fn resolve(
     let mut out: Vec<Locked> = Vec::new();
     let mut mins: BTreeMap<Key, Min> = BTreeMap::new();
     for (requirer, r) in wanted {
-        let Some((name, version)) = r.split_once(' ') else {
-            return Err(fail(
-                "E018",
-                yan_diag::message("E018.requirement", &[("requirement", r)]),
-            ));
-        };
-        let key = identity(name, version.trim());
-        let found = members_providing(&members, &key)
-            .next()
-            .map(|(dir, n, v)| (dir, n.to_owned(), v.to_owned()));
-        let Some((dir, n, v)) = found else {
+        if !bind_local(top, &members, r, &mut out)? {
             raise(&mut mins, requirer, r)?;
-            continue;
-        };
-        if parts(&v) < parts(version.trim()) {
-            return Err(fail(
-                "E021",
-                yan_diag::message(
-                    "E021.member_below",
-                    &[("name", &n), ("version", &v), ("requirement", r)],
-                ),
-            ));
-        }
-        if !out.iter().any(|l| l.key == key) {
-            out.push(Locked {
-                name: n,
-                version: v,
-                source: dir.clone(),
-                key,
-                digest: None,
-                capability_digest: None,
-                ffi: Vec::new(),
-                libs: Vec::new(),
-                publisher: None,
-                approvals: Vec::new(),
-                rebuilds: Vec::new(),
-                path: None,
-                kinds: Vec::new(),
-            });
         }
     }
     // Minimums are rebuilt each round from the roots and the requirements of the versions
@@ -639,8 +779,12 @@ fn resolve(
         let mut mins = roots.clone();
         for (key, (_, info)) in &chosen {
             let who = format!("{} {}", key.0, info.version);
+            // A registry version's requirement on a local identity binds to it too (R894),
+            // checked once the versions settle, since a superseded one's no longer applies.
             for req in &info.requirements {
-                raise(&mut mins, &who, req)?;
+                if local(top, &members, req)?.is_none() {
+                    raise(&mut mins, &who, req)?;
+                }
             }
         }
         let mut next: BTreeMap<Key, (String, Info)> = BTreeMap::new();
@@ -672,10 +816,15 @@ fn resolve(
     if !settled {
         return Err(fail("E021", yan_diag::message("E021.unsettled", &[])));
     }
+    for (_, info) in chosen.values() {
+        for req in &info.requirements {
+            bind_local(top, &members, req, &mut out)?;
+        }
+    }
     // The index is untrusted for consent (RFC 0079, #1485): a registry version's `.info` foreign
     // set must equal the one recomputed from its archive before consent reads it.
-    for (key, (source, info)) in &chosen {
-        if source != "override" && !info.digest.is_empty() {
+    for (key, (_, info)) in &mut chosen {
+        if !overrides.contains_key(key) && !info.digest.is_empty() {
             verify_info(root, registries, &key.0, info)?;
         }
     }
@@ -697,7 +846,7 @@ fn resolve(
     for (key, (source, info)) in chosen {
         // Approvals bind to the final artifact; rebuild attestations are preserved as before.
         out.push(Locked {
-            approvals: if source == "override" {
+            approvals: if overrides.contains_key(&key) {
                 Vec::new()
             } else {
                 crate::vendor::approvals_of(root, &key.0, &info)
@@ -712,7 +861,22 @@ fn resolve(
             kinds: kinds.get(&key).cloned().unwrap_or_default(),
             path: overrides.get(&key).map(|(p, ..)| p.clone()),
             digest: Some(info.digest).filter(|d| !d.is_empty()),
-            publisher: Some(info.publisher).filter(|p| !p.is_empty()),
+            // An override keeps the publisher its (name, major) was pinned to, so returning to the
+            // registry is still checked against that identity (E005, 19.4).
+            publisher: if overrides.contains_key(&key) {
+                previous
+                    .iter()
+                    .find(|p| {
+                        p.get("name")
+                            .and_then(toml::Value::as_str)
+                            .zip(p.get("version").and_then(toml::Value::as_str))
+                            .is_some_and(|(n, v)| identity(n, v) == key)
+                    })
+                    .and_then(|p| p.get("publisher")?.as_str())
+                    .map(str::to_owned)
+            } else {
+                Some(info.publisher).filter(|p| !p.is_empty())
+            },
             key,
         });
     }
@@ -784,7 +948,22 @@ fn subgraph_kinds(
             if seen.contains(&key) {
                 continue;
             }
-            if let Some((_, info)) = chosen.get(&key) {
+            if let Some((_, member)) = members.iter().find(|(_, member)| {
+                member
+                    .name
+                    .as_deref()
+                    .zip(member.version.as_deref())
+                    .is_some_and(|(n, v)| identity(n, v) == key)
+            }) {
+                todo.extend(member.dependencies.iter().filter_map(|r| requirement(r)));
+            } else if top
+                .name
+                .as_deref()
+                .zip(top.version.as_deref())
+                .is_some_and(|(n, v)| identity(n, v) == key)
+            {
+                todo.extend(top.dependencies.iter().filter_map(|r| requirement(r)));
+            } else if let Some((_, info)) = chosen.get(&key) {
                 todo.extend(info.requirements.iter().filter_map(|r| requirement(r)));
             }
             out.entry(key.clone()).or_default().push(kind);
@@ -980,7 +1159,7 @@ fn overridden(
     foreign: yan_db::ForeignSet,
 ) -> Result<Info, Box<Diagnostic>> {
     let version = manifest.version.clone().unwrap_or_default();
-    if parts(&version) < parts(&m.want) {
+    if !local_satisfies(&version, &m.want) {
         return Err(fail(
             "E021",
             yan_diag::message(
@@ -1149,6 +1328,7 @@ impl Prepared {
             Some((
                 identity(p.get("name")?.as_str()?, p.get("version")?.as_str()?),
                 p.get("publisher").and_then(toml::Value::as_str),
+                p.get("path").and_then(toml::Value::as_str).is_some(),
             ))
         });
         match gate {
@@ -1156,7 +1336,7 @@ impl Prepared {
             Gate::Agent(name, version) => {
                 let key = identity(name, version);
                 let chosen = self.packages.iter().find(|p| p.key == key);
-                if !prior.into_iter().any(|(p, _)| p == key)
+                if !prior.into_iter().any(|(p, _, _)| p == key)
                     && !chosen.is_some_and(|p| !p.approvals.is_empty())
                 {
                     return Err(fail(
@@ -1172,10 +1352,15 @@ impl Prepared {
                 }
             }
             Gate::Update => {
-                for (key, publisher) in prior {
+                for (key, publisher, was_override) in prior {
                     if let Ok(i) = self.packages.binary_search_by(|p| p.key.cmp(&key)) {
                         let p = &self.packages[i];
-                        if publisher != p.publisher.as_deref() && p.approvals.is_empty() {
+                        // An override that never had a pinned publisher pins none to compare.
+                        let unpinned_override = was_override && publisher.is_none();
+                        if !unpinned_override
+                            && publisher != p.publisher.as_deref()
+                            && p.approvals.is_empty()
+                        {
                             return Err(fail(
                                 "E005",
                                 yan_diag::message(
@@ -1459,6 +1644,227 @@ pub(crate) fn install_lock(
 mod tests {
     use super::*;
 
+    /// A directory `members` lists twice is one member, as in the compiler's graph: it is not
+    /// two packages holding one identity (E345, RFC 0176 D1).
+    #[test]
+    fn a_member_listed_twice_is_one_member() {
+        let dir = tempfile::tempdir().unwrap();
+        let http = dir.path().join("http");
+        std::fs::create_dir_all(&http).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/http\", version=\"1.2.0\")\n";
+        std::fs::write(http.join("package.yag"), manifest).unwrap();
+        let top = yan_elab::Manifest {
+            members: vec!["http".into(), "./http".into(), "http".into()],
+            ..Default::default()
+        };
+        let members = workspace_members(dir.path(), &top).unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].0, "http");
+    }
+
+    /// A root that lists its own directory among `members` is one package, as in the compiler's
+    /// graph: not two of one identity (E345, RFC 0176 D1).
+    #[test]
+    fn a_root_listed_as_its_own_member_is_the_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = "package: Package = Package(name=\"@t/app\", version=\"1.0.0\")\n";
+        std::fs::write(dir.path().join("package.yag"), manifest).unwrap();
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            members: vec![".".into(), "./".into()],
+            ..Default::default()
+        };
+        assert!(workspace_members(dir.path(), &top).unwrap().is_empty());
+        let registries = Registries::load(dir.path()).unwrap();
+        assert!(
+            resolve(dir.path(), &top, &registries, &[])
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// A member's requirement on the root resolves to the root, not a registry, and locks nothing
+    /// (RFC 0176 D1).
+    #[test]
+    fn a_member_requiring_the_root_resolves_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = dir.path().join("m");
+        std::fs::create_dir_all(&m).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/m\", version=\"0.1.0\", \
+                        dependencies={\"app\": \"@t/app 1.0.0\"})\n";
+        std::fs::write(m.join("package.yag"), manifest).unwrap();
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.2.0".into()),
+            members: vec!["m".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            workspace_members(dir.path(), &top).unwrap()[0]
+                .1
+                .requirements
+                .len(),
+            1
+        );
+        let registries = Registries::load(dir.path()).unwrap();
+        let locked = resolve(dir.path(), &top, &registries, &[]).unwrap();
+        assert!(
+            locked.is_empty(),
+            "{:?}",
+            locked.iter().map(|l| &l.name).collect::<Vec<_>>()
+        );
+    }
+
+    /// A registry version's requirement on a member's identity binds to the member, so the
+    /// workspace holds one package of that identity (R894, R1451); a member below it is E021.
+    #[test]
+    fn a_transitive_requirement_on_a_member_resolves_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        std::fs::create_dir_all(p.join(".yan")).unwrap();
+        std::fs::write(
+            p.join(".yan/config.yag"),
+            "config: Config = Config(registries={\"@r\": \"index\"})\n",
+        )
+        .unwrap();
+        let v = p.join("index/@r/dep/@v");
+        std::fs::create_dir_all(&v).unwrap();
+        std::fs::write(v.join("list"), "1.0.0\n").unwrap();
+        std::fs::write(
+            v.join("1.0.0.info"),
+            r#"{"digest":"","publisher":"p","time":"2020-01-01T00:00:00Z","requirements":["@t/util 1.0.0"]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(p.join("util")).unwrap();
+        let util = |v: &str| {
+            let m = format!("package: Package = Package(name=\"@t/util\", version=\"{v}\")\n");
+            std::fs::write(p.join("util/package.yag"), m).unwrap();
+        };
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            members: vec!["util".into()],
+            requirements: vec!["@r/dep 1.0.0".into()],
+            ..Default::default()
+        };
+        let registries = Registries::load(p).unwrap();
+        util("1.2.0");
+        let mut locked: Vec<_> = resolve(p, &top, &registries, &[])
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.name, l.version, l.source))
+            .collect();
+        locked.sort();
+        assert_eq!(locked.len(), 2, "{locked:?}");
+        assert_eq!(locked[0].0, "@r/dep");
+        assert_eq!(locked[1], ("@t/util".into(), "1.2.0".into(), "util".into()));
+        util("1.0.0-rc.1");
+        let e = resolve(p, &top, &registries, &[]).err().map(|d| d.code);
+        assert_eq!(e.as_deref(), Some("E021"));
+    }
+
+    /// An index under `p` mapped to `@r`, listing each (name, version, requirements).
+    fn registry(p: &Path, versions: &[(&str, &str, &str)]) -> Registries {
+        std::fs::create_dir_all(p.join(".yan")).unwrap();
+        std::fs::write(
+            p.join(".yan/config.yag"),
+            "config: Config = Config(registries={\"@r\": \"index\"})\n",
+        )
+        .unwrap();
+        for (name, version, reqs) in versions {
+            let v = p.join(format!("index/@r/{name}/@v"));
+            std::fs::create_dir_all(&v).unwrap();
+            let list = v.join("list");
+            let old = std::fs::read_to_string(&list).unwrap_or_default();
+            std::fs::write(&list, format!("{old}{version}\n")).unwrap();
+            let info = format!(
+                r#"{{"digest":"","publisher":"p","time":"2020-01-01T00:00:00Z","requirements":[{reqs}]}}"#
+            );
+            std::fs::write(v.join(format!("{version}.info")), info).unwrap();
+        }
+        Registries::load(p).unwrap()
+    }
+
+    /// A requirement on the root from a version the resolution later supersedes is not checked
+    /// (R894): only the settled versions' requirements bind.
+    #[test]
+    fn a_superseded_version_requirement_on_the_root_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let registries = registry(
+            dir.path(),
+            &[
+                ("a", "1.0.0", r#""@t/app 1.5.0""#),
+                ("a", "1.1.0", ""),
+                ("b", "1.0.0", r#""@r/a 1.1.0""#),
+            ],
+        );
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            requirements: vec!["@r/a 1.0.0".into(), "@r/b 1.0.0".into()],
+            ..Default::default()
+        };
+        let mut locked: Vec<_> = resolve(dir.path(), &top, &registries, &[])
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.name, l.version))
+            .collect();
+        locked.sort();
+        assert_eq!(
+            locked,
+            [
+                ("@r/a".into(), "1.1.0".into()),
+                ("@r/b".into(), "1.0.0".into())
+            ]
+        );
+    }
+
+    /// A tool that requires the root reaches the root's dependencies, which are then tools too.
+    #[test]
+    fn a_tool_requiring_the_root_reaches_its_dependencies() {
+        let dir = tempfile::tempdir().unwrap();
+        let registries = registry(
+            dir.path(),
+            &[("t", "1.0.0", r#""@t/app 1.0.0""#), ("lib", "1.0.0", "")],
+        );
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            requirements: vec!["@r/t 1.0.0".into(), "@r/lib 1.0.0".into()],
+            dependencies: vec!["@r/lib 1.0.0".into()],
+            tools: vec!["@r/t 1.0.0".into()],
+            ..Default::default()
+        };
+        let locked = resolve(dir.path(), &top, &registries, &[]).unwrap();
+        let lib = locked.iter().find(|l| l.name == "@r/lib").unwrap();
+        assert!(lib.kinds.contains(&"tool"), "{:?}", lib.kinds);
+    }
+
+    /// Two local packages of one identity are E345 before any requirement resolves.
+    #[test]
+    fn local_duplicates_are_e345_before_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        for (d, v) in [("a", "1.2.0"), ("b", "1.4.0")] {
+            let p = dir.path().join(d);
+            std::fs::create_dir_all(&p).unwrap();
+            let manifest = format!(
+                "package: Package = Package(name=\"@t/foo\", version=\"{v}\", \
+                 dependencies={{\"x\": \"@none/x 1.0.0\"}})\n"
+            );
+            std::fs::write(p.join("package.yag"), manifest).unwrap();
+        }
+        let top = yan_elab::Manifest {
+            members: vec!["a".into(), "b".into()],
+            ..Default::default()
+        };
+        let registries = Registries::load(dir.path()).unwrap();
+        let Err(err) = resolve(dir.path(), &top, &registries, &[]) else {
+            panic!("two members named @t/foo resolved");
+        };
+        assert_eq!(err.code, "E345", "{}", err.message);
+    }
+
     /// A kept override archive that is present but refused is E020 before any fetch, never
     /// replaced by a fresh `git archive` (RFC 0173 D6, R1420).
     #[test]
@@ -1548,6 +1954,42 @@ mod tests {
     }
 
     #[test]
+    fn resolution_uses_the_ceiling_of_the_verified_manifest() {
+        let src = "package: Package = Package(name=\"@a/b\", version=\"1.0.0\", capabilities=[])\n";
+        let manifest =
+            yan_elab::manifest(&crate::patch::parse("package.yag", src).unwrap()).unwrap();
+        let mut info = Info {
+            version: "1.0.0".into(),
+            ceiling: None,
+            digest: String::new(),
+            publisher: String::new(),
+            capability_digest: None,
+            ffi: Vec::new(),
+            libs: vec![yan_db::ForeignLib {
+                name: "zlib".into(),
+                link: "z".into(),
+            }],
+            requirements: Vec::new(),
+            yan: None,
+            yanked: false,
+            yank_reason: None,
+            fixes: Vec::new(),
+            affects: Vec::new(),
+            malicious: None,
+            published: 0,
+        };
+        archive_policy("@a/b", &mut info, manifest.clone()).unwrap();
+        assert_eq!(info.ceiling, Some(Vec::new()));
+        info.requirements.push("@a/c 1.0.0".into());
+        assert_eq!(
+            archive_policy("@a/b", &mut info, manifest)
+                .unwrap_err()
+                .code,
+            "E020"
+        );
+    }
+
+    #[test]
     fn locked_package_with_ffi_needs_the_roots_consent() {
         let lock =
             "format = 1\n\n[[package]]\nname = \"@a/b\"\nversion = \"1.4.2\"\nffi = [\"ffi/\"]\n";
@@ -1587,6 +2029,23 @@ mod tests {
         assert_eq!(run(None, &["@a/b 1.4"], true).as_deref(), Some("E020"));
         assert_eq!(run(None, &["@a/b 1.4"], false), None);
         assert_eq!(run(None, &[], true), None);
+    }
+
+    /// A requirement the root's own identity meets needs no record (`yan lock` writes none).
+    #[test]
+    fn locked_accepts_a_requirement_the_root_meets() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        std::fs::write(
+            p.join("package.yag"),
+            "package: Package = Package(name=\"@t/app\", version=\"1.2.0\")\n",
+        )
+        .unwrap();
+        std::fs::write(p.join("yan.lock"), "format = 1\n").unwrap();
+        let code = |r: &str| check(p, &[r.to_owned()], true, true).err().map(|d| d.code);
+        assert_eq!(code("@t/app 1.0.0"), None);
+        assert_eq!(code("@t/app 1.4.0").as_deref(), Some("E020"));
+        assert_eq!(code("@t/other 1.0.0").as_deref(), Some("E020"));
     }
 
     #[test]

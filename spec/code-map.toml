@@ -145,6 +145,7 @@ E340 = "crates/yan-elab/src/reflect.rs"
 E341 = "crates/yan-elab/src/lower/stmt_form.rs"
 E343 = "crates/yan-elab/src/bound_names.rs"
 E344 = { unimplemented = "#2326" }
+E345 = "crates/yan-db/src/graph.rs"
 E401 = "crates/yan-check/src/lib.rs"
 E402 = "crates/yan-check/src/lib.rs"
 E403 = "crates/yan-check/src/lib.rs"

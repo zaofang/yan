@@ -242,6 +242,25 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn stmt(&mut self, s: &'m y::Stmt) -> R<()> {
+        if let y::StmtKind::With { name, .. } = &s.kind
+            && !self.caps.contains_key(name)
+        {
+            self.caps.insert(
+                name.clone(),
+                y::Named {
+                    path: vec![yan_core::facts::capability_type(name)],
+                    args: vec![],
+                },
+            );
+            let result = self.stmt_inner(s);
+            self.caps.remove(name);
+            result
+        } else {
+            self.stmt_inner(s)
+        }
+    }
+
+    fn stmt_inner(&mut self, s: &'m y::Stmt) -> R<()> {
         super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).

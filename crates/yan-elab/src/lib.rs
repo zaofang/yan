@@ -49,6 +49,7 @@ mod profile;
 mod reflect;
 mod refs;
 mod reify;
+mod rollback;
 mod s0caps;
 mod s0impls;
 mod s0mono;
@@ -78,9 +79,11 @@ use yan_hir as j;
 use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
 pub use config::{Config, config};
-pub use desugar::{DepKind, DepName, Manifest, manifest, package_call};
+pub use decor_marks::test_support;
+pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
 pub use exports::export_symbols;
-pub use package::{DepScope, PULLED, PackageEnv, referenced};
+pub use package::{DepScope, ModuleOptions, PULLED, PackageEnv, referenced};
+pub use refs::contract_references;
 pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
@@ -108,6 +111,9 @@ pub struct Options {
     /// The module belongs to a library package (W834).
     pub library: bool,
 }
+
+/// A conditional's span and the narrowed names around it, with their versions.
+pub(crate) type CondKey = (Span, Vec<(String, Option<u32>)>);
 
 /// A construct the elaborator does not lower yet, at the innermost statement or expression
 /// that was being lowered when it was found (E017, R649), or, with `code`, a construct no
@@ -358,6 +364,9 @@ pub(crate) struct Globals {
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
     pub instances: RefCell<HashMap<String, Sig>>,
+    /// The names of `instances` in the order they were made, so that a discarded lowering can
+    /// take back its own.
+    pub instance_order: RefCell<Vec<String>>,
     /// The template parameter being instantiated and its value: a type argument naming it is that `Nat`.
     pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
@@ -459,6 +468,12 @@ pub(crate) struct Cx<'s> {
     pub previews: Vec<String>,
     pub(crate) unroll: yan_core::budget::Work,
     pub(crate) unroll_depth: usize,
+    /// The expected type each conditional joined at its span, under the narrowed names
+    /// around it, was lowered with once tried, `None` for its narrowed type, and whether a
+    /// lowering replays those choices instead of trying again, which keeps a nested
+    /// conditional's retries linear.
+    pub(crate) cond_tries: HashMap<CondKey, Option<Ty>>,
+    pub(crate) cond_replay: bool,
     pub diags: Vec<Diagnostic>,
     /// Spelling marks waiting for their node's path (RFC 0034 D1).
     pub marks: Vec<marks::Pending>,
@@ -496,6 +511,24 @@ pub(crate) struct Cx<'s> {
 }
 
 impl<'s> Cx<'s> {
+    /// The options the module being lowered has as its own (RFC 0187 D2).
+    pub(crate) fn module_options(&self) -> ModuleOptions {
+        ModuleOptions {
+            yn: self.yn,
+            strict: self.strict,
+            ffi: self.ffi,
+            library: self.library,
+        }
+    }
+
+    /// Lower what follows with `o`: a copied item's own module's options (RFC 0187 D2).
+    pub(crate) fn set_module_options(&mut self, o: ModuleOptions) {
+        self.yn = o.yn;
+        self.strict = o.strict;
+        self.ffi = o.ffi;
+        self.library = o.library;
+    }
+
     pub fn note(&mut self, code: &str, span: Span, item: &str, message: String) {
         self.err(code, span, item, message);
         if let Some(d) = self.diags.last_mut() {
@@ -961,6 +994,19 @@ pub fn elaborate_pkg(
             code: e.code,
         })?;
     }
+    elaborate_linked(file, src, linked, opts, manifest, &mut links)
+}
+
+/// Elaborate an already linked module, retaining declaration homes across stage-zero passes.
+fn elaborate_linked(
+    file: &str,
+    src: &str,
+    mut linked: j::Module,
+    opts: Options,
+    manifest: Option<Manifest>,
+    links: &mut package::Linked,
+) -> R<(y::Module, TriviaTable, Vec<Diagnostic>)> {
+    package::declare_local(&mut links.homes, &linked);
     stdsrc::include(&mut linked, &mut links.homes);
     let m = &linked;
     let mut cx = Cx {
@@ -980,13 +1026,15 @@ pub fn elaborate_pkg(
         untrusted: opts.untrusted,
         unroll: stage0::unroll_budget(),
         unroll_depth: 0,
+        cond_tries: HashMap::new(),
+        cond_replay: false,
         previews: Vec::new(),
         diags: Vec::new(),
         marks: Vec::new(),
         lits: Vec::new(),
         origins: Vec::new(),
         nondet_ops: 0,
-        links,
+        links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),
         field_sites: Default::default(),
@@ -1004,18 +1052,18 @@ pub fn elaborate_pkg(
     let mut m = desugar::module(m, &mut cx);
     desugar::without_manifest(&mut m);
     reify::surface(&m, &mut cx);
-    tyapp::hoist(&mut m);
+    tyapp::hoist(&mut m, &mut cx.links.homes);
     let reified_broken = reify::expand(&mut m, &mut cx)?;
     let mut expanded = typefn::expand(&mut m, &mut cx)?;
     expanded.broken.extend(reified_broken);
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
     derived::expand(&mut m, &mut cx);
-    impls::check(&mut m, &mut cx);
-    reflect::expand(&m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }
+    impls::check(&mut m, &mut cx);
+    reflect::expand(&m, &mut cx)?;
     if manifest.as_ref().is_some_and(|p| p.ffi_unconsented)
         && (cx.ffi
             || m.items
@@ -1161,10 +1209,10 @@ pub fn elaborate_pkg(
         .filter(|it| kernel::is_kernel(it))
         .map(|it| it.kind.name())
         .collect();
-    let module_ffi = cx.ffi;
-    // An item copied from an `ffi` module is elaborated as ffi code (12).
+    let own = cx.module_options();
+    // A copied item is elaborated with its own module's options (RFC 0187 D2).
     for it in &m.items {
-        cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
+        cx.set_module_options(cx.links.item_options(it, own));
         let start = cx.diags.len();
         cx.method_ranges.clear();
         cx.site = derived::site(it, &cx);
@@ -1313,7 +1361,7 @@ pub fn elaborate_pkg(
             });
         }
     }
-    cx.ffi = module_ffi;
+    cx.set_module_options(own);
     derived::unmet_expects(&mut cx);
     profile::check(&m.items, profile.as_deref(), &mut cx);
     exports::duplicates(&m.items, &mut cx);
@@ -1362,6 +1410,7 @@ pub fn elaborate_pkg(
     })?;
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
+    let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();
         table.set_names(&key, h.names);
@@ -1379,9 +1428,7 @@ pub fn elaborate_pkg(
             || !cx.origins.is_empty()
             || !copied.is_empty()
         {
-            let mut origins = cx.origins.clone();
-            origins.extend(copied.iter().map(|s| (*s, yan_surface::Inserted::Copy)));
-            marks::place(&key, it, &cx.marks, &cx.lits, &origins, &mut table);
+            placer.place(&key, it, copied, &mut table);
         }
     }
     // A diagnostic about a copied item was reported by its own module's check, and a label at a
@@ -1390,6 +1437,7 @@ pub fn elaborate_pkg(
     for d in &mut cx.diags {
         d.labels.retain(|l| !l.span.is_pulled());
     }
+    *links = cx.links;
     Ok((module, table, cx.diags))
 }
 
@@ -1512,10 +1560,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             })
             .collect()
     };
-    let module_ffi = cx.ffi;
-    // An item copied from an `ffi` module is elaborated as ffi code (12).
+    let own = cx.module_options();
+    // A copied item is elaborated with its own module's options (RFC 0187 D2).
     for it in &m.items {
-        cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
+        cx.set_module_options(cx.links.item_options(it, own));
         match &it.kind {
             j::ItemKind::Record(c) => {
                 let outer = g.scope.borrow().len();
@@ -1637,10 +1685,10 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             _ => {}
         }
     }
-    cx.ffi = module_ffi;
+    cx.set_module_options(own);
     let mut first = HashMap::new();
     for it in &m.items {
-        cx.ffi = module_ffi || cx.links.copied_from_ffi(it);
+        cx.set_module_options(cx.links.item_options(it, own));
         match &it.kind {
             j::ItemKind::Func(f)
                 if g.fns.contains_key(&f.name) || g.free_subs.contains_key(&f.name) =>
@@ -1755,7 +1803,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             _ => {}
         }
     }
-    cx.ffi = module_ffi;
+    cx.set_module_options(own);
     let mut heads: Vec<genimpl::Head> = Vec::new();
     for it in &m.items {
         // An impl of a trait that is none is E200 in `bound_names::check`, and has nothing to add.
@@ -2531,7 +2579,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 ..f.clone()
             };
             let at = cx.diags.len();
-            let def = lower::function(g, &f, &g.fns[&name], false, cx)?;
+            let def = package::method_body(cx, i, &f, name.clone(), |cx| {
+                lower::function(g, &f, &g.fns[&name], false, cx)
+            })?;
             cx.method_ranges.push(at..cx.diags.len());
             y::ItemKind::Fn(def)
         }
@@ -2547,8 +2597,9 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 let spelled = defaults::Spelled::of(cx);
                 self_param::mark(f, s, cx);
                 tybounds::signature(g, s, f, cx);
-                fns.push(with_prove(decs, cx, |cx| {
-                    lower::function(g, f, s, false, cx)
+                let name = format!("{}.{}", yan_core::type_text(&for_ty.core()), f.name);
+                fns.push(package::method_body(cx, i, f, name, |cx| {
+                    with_prove(decs, cx, |cx| lower::function(g, f, s, false, cx))
                 }));
                 defaults::once(cx, at);
                 spelled.specialized(cx, it.span, &f.name);
@@ -2577,6 +2628,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
 
 #[cfg(test)]
 mod actor_selftest;
+#[cfg(test)]
+mod aug_assign_selftest;
 #[cfg(test)]
 mod auto_traits_selftest;
 #[cfg(test)]
@@ -2628,7 +2681,15 @@ mod copy_closure_fail_selftest;
 mod float_keys_selftest;
 
 #[cfg(test)]
+mod iter_view_selftest;
+#[cfg(test)]
+mod loan_join_selftest;
+#[cfg(test)]
 mod pass_through_selftest;
+#[cfg(test)]
+mod sink_escape_selftest;
+#[cfg(test)]
+mod view_copy_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

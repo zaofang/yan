@@ -395,29 +395,86 @@ pub fn yan_text(m: &y::Module, it: &y::Item) -> String {
     })
 }
 
-/// The test hash (R300): the test function's canonical Yan Core text, hashed.
-fn test_hash(m: &y::Module, it: &y::Item) -> String {
-    let text = yan_text(m, it);
-    format!(
-        "blake3:{}",
-        blake3::hash(format!("yan test hash 1\0{text}").as_bytes()).to_hex()
-    )
+/// Strip bodies for the interface contribution to a test approval (R300).
+fn interface_text(m: &y::Module, it: &y::Item) -> String {
+    let mut it = it.clone();
+    let signature = |f: &mut y::FnDef| f.body = None;
+    match &mut it.kind {
+        ItemKind::Fn(f) | ItemKind::Gen(f) => signature(f),
+        ItemKind::Inst(i) => signature(&mut i.def),
+        ItemKind::Impl(i) => i.fns.iter_mut().for_each(signature),
+        ItemKind::Trait(t) => {
+            t.sigs.iter_mut().for_each(signature);
+            t.derived.iter_mut().flatten().for_each(signature);
+        }
+        ItemKind::Test(t) => t.body.stmts.clear(),
+        _ => {}
+    }
+    yan_text(m, &it)
 }
 
-/// The hash of an `ex` line's test: `test_hash`, with the panic it expects when it expects one,
-/// since the appended function does not spell the kind or the text (RFC 0128 D1).
-fn ex_test_hash(m: &y::Module, it: &y::Item, ex: Option<&examples::Example>) -> String {
-    let Some(want) = ex.and_then(|x| x.panics.as_ref()) else {
-        return test_hash(m, it);
-    };
+/// The item's canonical hash input, shared by test approvals and benchmark counters.
+fn test_key(m: &y::Module, it: &y::Item, ex: Option<&examples::Example>) -> String {
     let text = yan_text(m, it);
-    let message = want.message.as_deref().unwrap_or("");
-    let key = format!(
-        "yan test hash 1\0{text}\0panics\0{}\0{}\0{message}",
-        want.kind,
-        u8::from(want.message.is_some())
-    );
+    let mut key = format!("yan test hash 1\0{text}");
+    if let Some(want) = ex.and_then(|x| x.panics.as_ref()) {
+        let message = want.message.as_deref().unwrap_or("");
+        use std::fmt::Write;
+        write!(
+            key,
+            "\0panics\0{}\0{}\0{message}",
+            want.kind,
+            u8::from(want.message.is_some())
+        )
+        .expect("writing to String");
+    }
+    key
+}
+
+fn digest_test_key(key: &str) -> String {
     format!("blake3:{}", blake3::hash(key.as_bytes()).to_hex())
+}
+
+/// R300: walk the resolved Core references through test support only. A sorted set of
+/// contributions binds the whole helper closure, including cycles, without hashing
+/// implementation bodies behind an ordinary interface.
+fn test_hash(
+    m: &y::Module,
+    hashes: &[Hashed],
+    support: &[bool],
+    start: usize,
+    ex: Option<&examples::Example>,
+) -> String {
+    let mut key = test_key(m, &m.items[start], ex);
+    let mut seen = vec![false; hashes.len()];
+    seen[start] = true;
+    let mut todo = hashes[start].refs.clone();
+    let mut refs = Vec::new();
+    while let Some(i) = todo.pop() {
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        let item = &m.items[i];
+        let text = if support[i] {
+            todo.extend(&hashes[i].refs);
+            yan_text(m, item)
+        } else {
+            interface_text(m, item)
+        };
+        refs.push((&hashes[i].key, support[i], blake3::hash(text.as_bytes())));
+    }
+    refs.sort_unstable_by(|a, b| (a.0, a.1, a.2.as_bytes()).cmp(&(b.0, b.1, b.2.as_bytes())));
+    for (path, helper, hash) in refs {
+        use std::fmt::Write;
+        write!(
+            key,
+            "\0ref\0{path}\0{}\0{}",
+            u8::from(helper),
+            hash.to_hex()
+        )
+        .expect("writing to String");
+    }
+    digest_test_key(&key)
 }
 
 /// `assert failed at f.yag:7: \`x == 1\`; left is 0, right is 1`, from the panic's
@@ -1246,8 +1303,8 @@ fn run_all(
         }
         // Items holding a typed hole (H701): a test that reaches one is incomplete (R309).
         let mut holes = Vec::new();
-        let m = match yan_db::load(&db, f) {
-            Ok(Loaded::Ready(m, _, _)) => {
+        let (m, trivia) = match yan_db::load(&db, f) {
+            Ok(Loaded::Ready(m, trivia, _)) => {
                 let d = examples::remap(&path, yan_ide::diagnostics(&db, f)?, &exs);
                 for h in d.iter().filter(|d| d.code == "H701") {
                     let at = format!("{shown}:{}", h.span.line);
@@ -1263,7 +1320,7 @@ fn run_all(
                 if errors {
                     continue;
                 }
-                m.clone()
+                (m.clone(), trivia)
             }
             Ok(Loaded::Stopped(d)) => {
                 for d in examples::remap(&path, d.clone(), &exs) {
@@ -1277,6 +1334,18 @@ fn run_all(
             Err(msg) => return Err(msg.clone()),
         };
         let hashes = yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?;
+        let module_files = yan_db::module_files(&db, f);
+        let tests_root = root.join("tests");
+        let support: Vec<bool> = hashes
+            .iter()
+            .map(|h| {
+                yan_db::file_of_item(&module_files, &h.key)
+                    .unwrap_or(&file)
+                    .starts_with(&tests_root)
+                    || yan_elab::test_support(trivia, h)
+            })
+            .collect();
+
         let edition = crate::tracebuild::edition_of(&db, f);
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
@@ -1313,14 +1382,16 @@ fn run_all(
                 }
                 None => continue,
             };
-            found.insert(
-                id.clone(),
-                (ex_test_hash(&m, it, ex), shown.clone(), it.span),
-            );
+            let hash = if is_bench(&id) {
+                // R307 compares step counts for an unchanged benchmark item.
+                digest_test_key(&test_key(&m, it, ex))
+            } else {
+                test_hash(&m, &hashes, &support, i, ex)
+            };
+            found.insert(id.clone(), (hash.clone(), shown.clone(), it.span));
             if !selected(&id, filter) {
                 continue;
             }
-            let hash = found[&id].0.clone();
             // A trace the test records names its package's edition and the test as its root.
             let build = crate::tracebuild::build(edition.clone(), &hashes, &[&fname]);
             yan_rt::tracewire::set_build(build.clone());
@@ -2006,6 +2077,24 @@ mod tests {
         assert_eq!(cx("m.test_d"), "d = deque([0, 0, 0])");
         assert_eq!(cx("m.test_sd"), "s = sorted_dict({0: '', 1: ''})");
         assert_eq!(cx("m.test_r"), "r = Ok(value=50)");
+    }
+
+    #[test]
+    fn test_hash_binds_transitive_helpers_but_only_the_interface_of_normal_code() {
+        let source = "def ordinary() -> int:\n    return 1\n\n\
+                      @test_support\ndef leaf() -> int:\n    return ordinary() + 2\n\n\
+                      @test_support\ndef helper() -> int:\n    return leaf()\n\n\
+                      def test_a():\n    assert helper() > 0\n";
+        let dir = package("approval-helpers", source);
+        let hash = |src: &str| {
+            std::fs::write(dir.join("m.yag"), src).unwrap();
+            let report = super::run(&dir, None, false, None, None).unwrap();
+            assert!(report.diags.is_empty(), "{:?}", report.diags);
+            report.tests[0].hash.clone()
+        };
+        let original = hash(source);
+        assert_ne!(original, hash(&source.replace("+ 2", "+ 3")));
+        assert_eq!(original, hash(&source.replace("return 1", "return 2")));
     }
 
     #[test]

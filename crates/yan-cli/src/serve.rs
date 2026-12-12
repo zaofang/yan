@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 use yan_core::ast as y;
-use yan_db::{Database, Loaded};
-use yan_diag::{DEFAULT_MAX_ERRORS, Severity, finish};
+use yan_db::Database;
+use yan_diag::Severity;
 use yan_interp::{Limits, Stop};
 
 use crate::mcp::{Budget, PER_CALL, PER_SESSION, PROTOCOL, error};
@@ -56,26 +56,17 @@ impl Package {
         }
         let path = entry_module(&root)?;
         let mut db = Database::new(false, false).tools().confined(&root);
-        let f = db.open(&path)?;
-        let diags = yan_ide::diagnostics(&db, f)?;
-        let errors: Vec<String> = finish(diags, DEFAULT_MAX_ERRORS)
-            .iter()
-            .filter(|d| d.severity == Severity::Error)
-            .map(|d| d.render_line(None))
-            .collect();
-        if !errors.is_empty() {
-            return Err(errors.join("\n"));
-        }
-        let module = match yan_db::load(&db, f).clone()? {
-            Loaded::Ready(m, _, _) => m,
-            Loaded::Stopped(d) => {
-                return Err(d
+        let module = crate::checked_or(&mut db, &path)
+            .map_err(|e| match e {
+                Ok(diags) => diags
                     .iter()
+                    .filter(|d| d.severity == Severity::Error)
                     .map(|d| d.render_line(None))
                     .collect::<Vec<_>>()
-                    .join("\n"));
-            }
-        };
+                    .join("\n"),
+                Err(msg) => msg,
+            })?
+            .clone();
         let tools = module.items.iter().filter_map(tool_of).collect();
         Ok(Package {
             root,
@@ -376,6 +367,32 @@ def hidden() -> int:
 def test_add():
     assert add(1) == 2
 "#;
+
+    #[test]
+    fn serving_checks_a_dependency_under_its_own_manifest() {
+        crate::graph::install();
+        let dir = package(
+            "dep-ceiling",
+            "pub def answer() -> int uses fs:\n    return dep.answer()\n",
+        );
+        std::fs::create_dir_all(dir.join("dep/src")).unwrap();
+        std::fs::write(dir.join("package.yag"), "package: Package = Package(name=\"@a/root\", version=\"1.0.0\", members=[\"dep\"], dependencies={\"dep\": \"@a/dep 1.0\"}, capabilities=[\"fs\"])\n").unwrap();
+        std::fs::write(
+            dir.join("dep/package.yag"),
+            "package: Package = Package(name=\"@a/dep\", version=\"1.0.0\", capabilities=[])\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("dep/src/lib.yag"),
+            "pub def answer() -> int uses fs:\n    return 1\n",
+        )
+        .unwrap();
+        let error = Package::open(&dir, vec!["fs".into()], true).err().unwrap();
+        assert!(
+            error.contains("E314") && error.contains("dep/src/lib.yag"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn public_functions_are_tools() {

@@ -30,6 +30,11 @@ impl Lower<'_, '_, '_> {
                 let (path, targs, ret) = match (n, &t) {
                     (_, Ty::Err) => return Ok((Rhs::Atom(a), Ty::Err)),
                     ("len", Ty::List(e)) => ("std.list.len", vec![e.targ()], Ty::Int),
+                    // The length of a tuple of one type is its arity (R1437).
+                    ("len", Ty::Tuple(ts)) if tuple_seq::one_type(&t).is_some() => {
+                        let n = Literal::Int(ts.len().to_string());
+                        return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int));
+                    }
                     ("len", Ty::View(e)) => ("std.slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::MutView(e)) => ("std.mut_slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
@@ -95,6 +100,8 @@ impl Lower<'_, '_, '_> {
                         ));
                     }
                     ("int", Ty::Float) => ("std.prelude.int", vec![], Ty::Int),
+                    // The value when it fits `int`, else a panic with kind `overflow` (R1445).
+                    ("int", Ty::BigInt) => ("to_i64_bigint", vec![], Ty::Int),
                     ("int", Ty::Str) if !self.cx.strict => {
                         self.lenient("N51", at, &yan_diag::message("N51", &[]));
                         self.mark_call(at, yan_surface::Mark::Lenient("N51".into()));
@@ -111,6 +118,8 @@ impl Lower<'_, '_, '_> {
                     }
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
+                    // Exact, so it never panics (R1445).
+                    ("abs", Ty::BigInt) => ("bigint_abs", vec![], Ty::BigInt),
                     ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
                         return self.abs_fixed(a, &t, at);
                     }
@@ -134,6 +143,9 @@ impl Lower<'_, '_, '_> {
                                 &[("n", n), ("t", &self.ty_text(&t).to_string())],
                             ),
                         );
+                        if matches!(n, "int" | "bigint" | "float" | "abs") {
+                            self.str_index_int_note(&t, &Ty::Int);
+                        }
                         return Ok(err);
                     }
                 };
@@ -472,15 +484,22 @@ impl Lower<'_, '_, '_> {
                 }
                 self.civil_literal(n, args, at);
                 let named;
-                let args = if path == "std.test.replay" {
-                    let texts;
-                    (named, texts) = super::replay::live_handles_as_names(args);
-                    for at in texts {
-                        self.err(
-                            "E201",
-                            at,
-                            yan_diag::message("E201.live_takes_capability", &[]),
-                        );
+                let args = if let Some((which, key)) = match path.as_str() {
+                    "std.test.replay" => {
+                        Some((super::replay::Handles::Live, "E201.live_takes_capability"))
+                    }
+                    "std.test.record" => Some((
+                        super::replay::Handles::Record,
+                        "E201.record_takes_capability",
+                    )),
+                    _ => None,
+                } {
+                    let bad;
+                    (named, bad) = super::replay::handles_as_names(args, which, |n| {
+                        self.capability_named(n, which)
+                    });
+                    for at in bad {
+                        self.err("E201", at, yan_diag::message(key, &[]));
                     }
                     &named[..]
                 } else {

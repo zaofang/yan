@@ -246,7 +246,11 @@ fn op(h: u64, path: &[u8], trusted: Option<usize>, op_: Op) -> Result<Done, Fail
                     let root = lexical(dir).unwrap_or_else(|| written(dir));
                     let lead: &[u8] = if dir.starts_with(b"/") { b"/" } else { b"" };
                     let joined = [lead, &[&root[..], &rel[..]].concat().join(&b'/')].concat();
-                    Step::Down(*inner, joined, root.len())
+                    Step::Down(
+                        *inner,
+                        joined,
+                        crate::beneath::grant_prefix(trusted, root.len(), root.len()),
+                    )
                 }
             }
         }
@@ -266,7 +270,11 @@ fn op(h: u64, path: &[u8], trusted: Option<usize>, op_: Op) -> Result<Done, Fail
                 Some((n, p)) => {
                     let lead: &[u8] = if abs { b"/" } else { b"" };
                     let resolved = [lead, &p.join(&b'/')].concat();
-                    Step::Down(*inner, resolved, n)
+                    Step::Down(
+                        *inner,
+                        resolved,
+                        crate::beneath::grant_prefix(trusted, 0, n),
+                    )
                 }
             }
         }
@@ -359,5 +367,26 @@ pub fn fake_list<'a>(
         (false, _) => Ok(names),
         (true, true) => Err("not a directory".to_owned()),
         (true, false) => Err("not found".to_owned()),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod nested_tests {
+    use super::*;
+
+    #[test]
+    fn nested_only_preserves_both_roots() {
+        let root = std::env::temp_dir().join(format!("yan-nested-fs-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(".", &link).unwrap();
+
+        let inner = only(0, vec![link.to_str().unwrap().into()]);
+        let outer = only(inner, vec![root.to_str().unwrap().into()]);
+        assert_eq!(
+            names(outer, link.to_str().unwrap()),
+            Err("not granted".into())
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

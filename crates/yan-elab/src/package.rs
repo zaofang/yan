@@ -5,6 +5,7 @@
 //! MIR, the interpreter and native see one module. Variant names stay bare: they are wire tags.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use yan_diag::Span;
 use yan_hir as j;
@@ -22,9 +23,10 @@ pub struct PackageEnv<'a> {
     /// The package's own modules and, for each dependency, its modules under the local name:
     /// `http` for the dependency's `lib`, `http.client` for its `client` (RFC 0084 D4).
     pub modules: Vec<String>,
-    /// The package's own `ffi` modules among `modules` (12): their items are ffi code wherever
-    /// they are copied, so a copy is elaborated as its own module would elaborate it.
-    pub ffi: Vec<String>,
+    /// The own options of each of `modules`: a copy is elaborated with its own module's, as its
+    /// own module elaborates it (RFC 0187 D2), so an `ffi` module's items are ffi code wherever
+    /// they are copied (12).
+    pub options: Vec<(String, ModuleOptions)>,
     /// The dependencies, so a name written inside one of their modules resolves against its own.
     pub deps: Vec<DepScope>,
     pub load: &'a dyn Fn(&str) -> Option<j::Module>,
@@ -80,8 +82,12 @@ pub(crate) fn visible(vis: j::Vis, decl: &Home, from: &Home) -> bool {
 
 /// The module the item `item` was written in; `std` tells a std function from one of the package.
 pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
+    declaring_home(homes, item, std).unwrap_or_default()
+}
+
+pub(crate) fn declaring_home(homes: &Homes, item: &str, std: bool) -> Option<Home> {
     if let Some(d) = homes.get(item) {
-        return d.home.clone();
+        return Some(d.home.clone());
     }
     let d = std
         .then(|| {
@@ -89,13 +95,10 @@ pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
                 .or_else(|| crate::stdlib::decl(&format!("std.prelude.{item}")))
         })
         .flatten();
-    match d {
-        Some(d) => Home {
-            package: "std".into(),
-            module: d.module.to_owned(),
-        },
-        None => Home::default(),
-    }
+    d.map(|d| Home {
+        package: "std".into(),
+        module: d.module.to_owned(),
+    })
 }
 
 /// Where record `r` is declared, and its own visibility; `std` tells a std class from a record of
@@ -131,21 +134,28 @@ pub(crate) fn reflects<'a>(
 ) -> impl Fn(&str, &str, Option<&str>, j::Vis) -> bool + Sync + 'a {
     move |item, record, reified_in, own| {
         let d = match reified_in {
-            Some(by) => Declared {
-                home: written_in(homes, by, std_fn(by)),
-                vis: j::Vis::Pub,
-                newtype: false,
-            },
+            Some(by) => {
+                let Some(home) = declaring_home(homes, by, std_fn(by)) else {
+                    return false;
+                };
+                Declared {
+                    home,
+                    vis: j::Vis::Pub,
+                    newtype: false,
+                }
+            }
             None => declared(homes, record, std_record(record)),
         };
-        let from = written_in(homes, item, std_fn(item));
+        let Some(from) = declaring_home(homes, item, std_fn(item)) else {
+            return false;
+        };
         visible(field_vis(own, &d), &d.home, &from)
     }
 }
 
 /// What linking leaves for the attribute pass (RFC 0104 D4): an item an application adds has the
 /// visibility of its declaration, which only the run of the application can tell.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Linked {
     /// The module being elaborated, when it is one of a package.
     pub this: Option<String>,
@@ -153,27 +163,110 @@ pub(crate) struct Linked {
     pub unwritten: Vec<(String, Span)>,
     /// Where each record and function of the linked module is declared.
     pub homes: Homes,
+    /// A method body may share its short name with an unrelated module function.
+    pub body_home: Option<(String, Home)>,
     /// The reflected modules whose items wait for the attribute pass (RFC 0105 D4).
     pub reflected: Vec<Reflected>,
-    /// The package's own `ffi` modules, from [`PackageEnv::ffi`].
-    pub ffi: Vec<String>,
+    /// Each module's own options, from [`PackageEnv::options`].
+    pub options: HashMap<String, ModuleOptions>,
+}
+
+/// The options a module has as its own, from its file and package: the rest of
+/// [`crate::Options`] is the command's. A copied item is elaborated with its own module's
+/// (RFC 0187 D2), so it lowers the same from every root.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModuleOptions {
+    /// Written in Yan (14.4, 15.3).
+    pub yn: bool,
+    /// The lenient reader is off.
+    pub strict: bool,
+    /// Under the package's `ffi/` directory (12).
+    pub ffi: bool,
+    /// In a library package (W834).
+    pub library: bool,
+}
+
+/// Give source declarations a home even in a standalone module.
+pub(crate) fn declare_local(homes: &mut Homes, m: &j::Module) {
+    for it in m.items.iter().filter(|it| !it.span.is_pulled()) {
+        homes.entry(match &it.kind {
+                j::ItemKind::Impl(i) => impl_key(i),
+                k => k.name().to_owned(),
+            }).or_insert_with(|| Declared {
+                home: Home::default(),
+                vis: it.vis,
+                newtype: matches!(&it.kind, j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Newtype(_))),
+            });
+    }
 }
 
 impl Linked {
-    /// Whether `it` is a copy of an item of one of the package's own `ffi` modules (12), or of a
-    /// std item written in Yan (`stdsrc`), which is ffi code too: the
-    /// module it is written in, not the one it is copied into, decides whether it may hold
-    /// `unsafe`, C types and extern declarations (E901, E902).
-    pub(crate) fn copied_from_ffi(&self, it: &j::Item) -> bool {
+    /// Access of the lexical function or method being lowered.
+    pub(crate) fn body_home(&self, item: &str, std: bool) -> Home {
+        self.body_home
+            .as_ref()
+            .filter(|(name, _)| name == item)
+            .map_or_else(
+                || written_in(&self.homes, item, std),
+                |(_, home)| home.clone(),
+            )
+    }
+
+    /// The options to elaborate `it` with, where `own` are the linked module's: a copy has its
+    /// own module's (RFC 0187 D2), and a std item written in Yan (`stdsrc`) is ffi code, which
+    /// may hold `unsafe`, C types and extern declarations (E901, E902).
+    pub(crate) fn item_options(&self, it: &j::Item, own: ModuleOptions) -> ModuleOptions {
         let name = match &it.kind {
             j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
             k => Some(k.name()),
         };
-        name.and_then(|n| self.homes.get(n)).is_some_and(|d| {
-            d.home.package == "std"
-                || (d.home.package.is_empty() && self.ffi.contains(&d.home.module))
-        })
+        match name.and_then(|n| self.homes.get(n)) {
+            Some(d) if d.home.package == "std" => ModuleOptions { ffi: true, ..own },
+            Some(d) if !d.home.module.is_empty() => {
+                self.options.get(&d.home.module).copied().unwrap_or(own)
+            }
+            _ => own,
+        }
     }
+}
+
+/// The declaration key of an impl, invariant as its default methods are added.
+pub(crate) fn impl_key(i: &j::Impl) -> String {
+    format!("\0impl:{:?}:{:?}:{:?}", i.trait_, i.for_ty, i.args)
+}
+
+pub(crate) fn inherit_method(homes: &mut Homes, imp: &j::Impl, method: &str, trait_: &str) {
+    if let Some(owner) = homes.get(trait_).cloned() {
+        homes.insert(format!("{}:{method}", impl_key(imp)), owner);
+    }
+}
+
+/// Lower a method with its declaring module, even when its executable name is synthetic.
+pub(crate) fn method_body<T>(
+    cx: &mut crate::Cx,
+    imp: &j::Impl,
+    f: &j::FuncDef,
+    core_name: String,
+    lower: impl FnOnce(&mut crate::Cx) -> crate::R<T>,
+) -> crate::R<T> {
+    let key = impl_key(imp);
+    let home = cx
+        .links
+        .homes
+        .get(&format!("{key}:{}", f.name))
+        .or_else(|| cx.site.as_ref().and_then(|(_, ty)| cx.links.homes.get(ty)))
+        .or_else(|| cx.links.homes.get(&key))
+        .cloned()
+        .ok_or_else(|| crate::Unsupported {
+            what: "a method body without a declaring module".into(),
+            at: Some(f.name_span),
+            code: None,
+        })?;
+    cx.links.homes.insert(core_name, home.clone());
+    let old = cx.links.body_home.replace((f.name.clone(), home.home));
+    let result = lower(cx);
+    cx.links.body_home = old;
+    result
 }
 
 fn xitem_name(xi: &j::XItem) -> &str {
@@ -261,7 +354,7 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     let env = PackageEnv {
         this: String::new(),
         modules: modules.to_vec(),
-        ffi: Vec::new(),
+        options: Vec::new(),
         deps: Vec::new(),
         load: &|_| None,
     };
@@ -291,16 +384,7 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         .collect();
     l.own_items = m.items.clone();
     l.own_reexports = m.reexports.clone();
-    for it in &m.items {
-        l.homes.insert(
-            it.kind.name().to_owned(),
-            Declared {
-                home: Home::default(),
-                vis: it.vis,
-                newtype: false,
-            },
-        );
-    }
+    declare_local(&mut l.homes, m);
     l.items(&mut m.items);
     let mut pulled = Vec::new();
     // An impl has no name to pull it by: it comes in with its type, or with its trait when its
@@ -330,8 +414,9 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
         this: Some(env.this.clone()),
         unwritten: l.unwritten,
         homes: l.homes,
+        body_home: None,
         reflected: l.reflected,
-        ffi: env.ffi.clone(),
+        options: env.options.iter().cloned().collect(),
     })
 }
 
@@ -370,6 +455,13 @@ fn ty_name(t: &j::Type) -> String {
     }
 }
 
+/// A module's own value names and type names, shared by every item copied from it.
+type OwnNames = (
+    Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
+);
+
 struct Linker<'a> {
     env: &'a PackageEnv<'a>,
     /// The module paths a name may start with, as written, to the module they stand for.
@@ -386,8 +478,14 @@ struct Linker<'a> {
     impls_done: HashSet<(String, usize)>,
     /// The module whose item is being rewritten; its bare names are its own.
     at: Option<String>,
-    own: HashSet<String>,
-    own_types: HashSet<String>,
+    own: Rc<HashSet<String>>,
+    own_types: Rc<HashSet<String>>,
+    /// The free subscripts (R1006) of the module an item is copied from: a use `x.at(k)` names
+    /// no item, so the copy is told which `at` is its module's.
+    own_subs: Rc<HashSet<String>>,
+    /// The own value names, type names and free subscripts of each loaded module, computed
+    /// once per module.
+    owns: HashMap<String, OwnNames>,
     /// The module being elaborated, for the visibility of its own items.
     own_items: Vec<j::Item>,
     own_reexports: Vec<j::Reexport>,
@@ -409,13 +507,22 @@ struct Linker<'a> {
 impl<'a> Linker<'a> {
     fn new(env: &'a PackageEnv<'a>) -> Self {
         Linker {
-            env,
             names: env.modules.iter().map(|m| (m.clone(), m.clone())).collect(),
             heads: env
                 .modules
                 .iter()
                 .filter_map(|m| m.split('.').next().map(str::to_owned))
                 .collect(),
+            ..Linker::bare(env)
+        }
+    }
+
+    /// A linker that resolves no module path: the probe that collects a function's locals.
+    fn bare(env: &'a PackageEnv<'a>) -> Self {
+        Linker {
+            env,
+            names: HashMap::new(),
+            heads: HashSet::new(),
             mods: HashMap::new(),
             used: Default::default(),
             queue: Vec::new(),
@@ -423,8 +530,10 @@ impl<'a> Linker<'a> {
             pulled_from: Default::default(),
             impls_done: HashSet::new(),
             at: None,
-            own: HashSet::new(),
-            own_types: HashSet::new(),
+            own: Rc::default(),
+            own_types: Rc::default(),
+            own_subs: Rc::default(),
+            owns: HashMap::new(),
             own_items: Vec::new(),
             own_reexports: Vec::new(),
             reflected: Vec::new(),
@@ -460,6 +569,29 @@ impl<'a> Linker<'a> {
             self.mods.insert(name.to_owned(), m);
         }
         self.mods[name].as_ref()
+    }
+
+    /// The own value and type names of `module`, a module an item is copied from. Computed once
+    /// per module, not once per copied item, so linking is linear in what it copies.
+    fn own_names_of(&mut self, module: &str) -> OwnNames {
+        if let Some(o) = self.owns.get(module) {
+            return o.clone();
+        }
+        let m = self
+            .module(module)
+            .expect("a module an item is copied from is loaded");
+        let (own, own_types) = modinfo::own_names(&m.items);
+        let subs = m
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                j::ItemKind::Sub(f) => Some(f.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let o = (Rc::new(own), Rc::new(own_types), Rc::new(subs));
+        self.owns.insert(module.to_owned(), o.clone());
+        o
     }
 
     fn fail(&mut self, what: String) {
@@ -728,6 +860,7 @@ impl<'a> Linker<'a> {
                 matches!(
                     &it.kind,
                     j::ItemKind::Func(_)
+                        | j::ItemKind::Sub(_)
                         | j::ItemKind::Record(_)
                         | j::ItemKind::Type(_)
                         | j::ItemKind::Const { .. }
@@ -773,7 +906,7 @@ impl<'a> Linker<'a> {
         self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
-            j::ItemKind::Func(f) => {
+            j::ItemKind::Func(f) | j::ItemKind::Sub(f) => {
                 f.name = q;
                 if let Some(b) = &mut f.body {
                     b.contracts.retain(|c| !matches!(c, j::Contract::Ex { .. }));
@@ -807,13 +940,11 @@ impl<'a> Linker<'a> {
     /// Rewrite `it`, an item of `module`, to the names it has in the linked module.
     fn rewrite_in(&mut self, module: &str, it: &mut j::Item) {
         self.pulled_from.insert(module.to_owned());
-        let m = self
-            .module(module)
-            .expect("a module an item is copied from is loaded");
-        let (own, own_types) = modinfo::own_names(&m.items);
+        let (own, own_types, own_subs) = self.own_names_of(module);
         self.at = Some(module.to_owned());
         self.own = own;
         self.own_types = own_types;
+        self.own_subs = own_subs;
         self.shift = true;
         let outer = self.enter(module);
         self.items(std::slice::from_mut(it));
@@ -876,10 +1007,7 @@ impl<'a> Linker<'a> {
         match path {
             [] => None,
             [n] => {
-                let m = self
-                    .module(module)
-                    .expect("a module an item is copied from is loaded");
-                let (own, own_types) = modinfo::own_names(&m.items);
+                let (own, own_types, _) = self.own_names_of(module);
                 (own.contains(n) || own_types.contains(n)).then(|| format!("{module}.{n}"))
             }
             _ => {
@@ -921,6 +1049,16 @@ impl<'a> Linker<'a> {
             .items[k]
             .clone();
         self.rewrite_in(module, &mut it);
+        if let j::ItemKind::Impl(i) = &it.kind {
+            self.homes.insert(
+                impl_key(i),
+                Declared {
+                    home: self.home(module),
+                    vis: it.vis,
+                    newtype: false,
+                },
+            );
+        }
         it.vis = j::Vis::Private;
         it
     }
@@ -1207,9 +1345,7 @@ impl<'a> Linker<'a> {
         self.tps(&mut f.tparams);
         // A name bound anywhere in the function is a local throughout: bare names are resolved
         // flow-insensitively, so a local that shares a module item's name wins.
-        let mut probe = Linker::new(self.env);
-        probe.names.clear();
-        probe.heads.clear();
+        let mut probe = Linker::bare(self.env);
         probe.collect(&mut f.clone());
         self.locals = probe.locals;
         for p in &mut f.params {
@@ -1515,6 +1651,24 @@ impl<'a> Linker<'a> {
         }
     }
 
+    /// `x.at(...)` in a copy, where `at` is a free subscript of the copy's module: the copied
+    /// subscript, by its copied name.
+    fn own_sub(&mut self, f: &mut j::Expr) {
+        let Some(m) = self.at.clone() else {
+            return;
+        };
+        if Self::spelled(f).is_some_and(|p| self.split(&p).is_some()) {
+            return;
+        }
+        if let j::ExprKind::Attr(_, n, _) = &mut f.kind
+            && self.own_subs.contains(n.as_str())
+        {
+            let sub = std::mem::take(n);
+            self.need(&m, &sub);
+            *n = format!("{m}.{sub}");
+        }
+    }
+
     fn ty(&mut self, t: &mut j::Type) {
         match t {
             j::Type::Named { path, args } => {
@@ -1667,6 +1821,7 @@ impl<'a> Linker<'a> {
                 self.expr(inner);
             }
             K::Call(f, args) => {
+                self.own_sub(f);
                 self.expr(f);
                 args.iter_mut().for_each(|a| self.arg(a));
             }

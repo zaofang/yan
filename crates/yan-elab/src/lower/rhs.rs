@@ -318,8 +318,9 @@ impl Lower<'_, '_, '_> {
                 };
                 let mut atoms = Vec::new();
                 let mut tys = Vec::new();
-                for (x, w) in xs.iter().zip(wants) {
+                for (i, (x, w)) in xs.iter().zip(wants).enumerate() {
                     let (a, t) = self.atom(x, w.as_ref())?;
+                    let a = self.read_before(a, &t, &xs[i + 1..], x.span);
                     self.moved_into(&a, &t, x.span);
                     atoms.push(a);
                     tys.push(t);
@@ -335,8 +336,9 @@ impl Lower<'_, '_, '_> {
                     _ => None,
                 };
                 let mut atoms = Vec::new();
-                for x in xs {
+                for (i, x) in xs.iter().enumerate() {
                     let (a, t) = self.atom(x, et.as_ref())?;
+                    let a = self.read_before(a, &t, &xs[i + 1..], x.span);
                     match &et {
                         Some(w) => self.expect(&t, w, x.span),
                         None => et = Some(t.clone()),
@@ -381,8 +383,9 @@ impl Lower<'_, '_, '_> {
                     _ => None,
                 };
                 let mut atoms = Vec::new();
-                for x in xs {
+                for (i, x) in xs.iter().enumerate() {
                     let (a, t) = self.atom(x, et.as_ref())?;
+                    let a = self.read_before(a, &t, &xs[i + 1..], x.span);
                     match &et {
                         Some(w) => self.expect(&t, w, x.span),
                         None => et = Some(t.clone()),
@@ -424,13 +427,17 @@ impl Lower<'_, '_, '_> {
                     _ => (None, None),
                 };
                 let mut atoms = Vec::new();
-                for (k, v) in kvs {
+                for (i, (k, v)) in kvs.iter().enumerate() {
+                    let rest = kvs[i + 1..].iter().flat_map(|(k, v)| [k, v]);
                     let (ka, t) = self.atom(k, kt.as_ref())?;
+                    let ka =
+                        self.read_before(ka, &t, std::iter::once(v).chain(rest.clone()), k.span);
                     match &kt {
                         Some(w) => self.expect(&t, w, k.span),
                         None => kt = Some(t),
                     }
                     let (va, t) = self.atom(v, vt.as_ref())?;
+                    let va = self.read_before(va, &t, rest, v.span);
                     match &vt {
                         Some(w) => self.expect(&t, w, v.span),
                         None => vt = Some(t),
@@ -553,26 +560,58 @@ impl Lower<'_, '_, '_> {
                         );
                         (Rhs::Call(c), vt)
                     }
+                    // A literal `-k` on a tuple of one type is the field `n - k`, read once
+                    // (R1437); past the first element it is out of range like any literal.
+                    None if tuple_seq::one_type(&t).is_some()
+                        && matches!(&k.kind, j::ExprKind::Lit(j::Lit::Int(s)) if s.starts_with('-')) =>
+                    {
+                        let Ty::Tuple(ts) = &t else {
+                            unreachable!("a tuple")
+                        };
+                        let j::ExprKind::Lit(j::Lit::Int(s)) = &k.kind else {
+                            unreachable!("a literal")
+                        };
+                        let from_end = s[1..]
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|m| ts.len().checked_sub(m));
+                        let lit = j::Expr {
+                            kind: j::ExprKind::Lit(j::Lit::Int(
+                                from_end.map_or_else(|| s.clone(), |f| f.to_string()),
+                            )),
+                            span: k.span,
+                            paren: false,
+                        };
+                        let (p, t) = self.index_place(e, b, &lit, (p, t))?;
+                        (Rhs::Proj(p), t)
+                    }
+                    // A tuple of one type indexed by anything but a literal `k >= 0` reads the
+                    // list of its elements (R1437); a literal index stays a field.
+                    None if tuple_seq::one_type(&t).is_some()
+                        && !matches!(&k.kind, j::ExprKind::Lit(j::Lit::Int(s)) if !s.starts_with('-')) =>
+                    {
+                        let tup = self.tmp(&t, Rhs::Proj(p), b.span);
+                        let (l, lt) = self.tuple_as_list(tup, t, b.span);
+                        let Atom::Name(root, root_span) = l else {
+                            unreachable!("a list is bound")
+                        };
+                        let lp = Place {
+                            root,
+                            root_span,
+                            projs: Vec::new(),
+                        };
+                        let (p, t) = self.index_place(e, b, k, (lp, lt))?;
+                        (Rhs::Proj(p), t)
+                    }
                     None if t == Ty::Str => {
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
                         return self.str_char(s, b, k, at);
                     }
-                    None if t == Ty::StrView && !self.cx.strict => {
-                        let item = self.item.clone();
-                        self.cx
-                            .note("N12", at, &item, yan_diag::message("N12", &[]));
-                        self.mark_call(at, yan_surface::Mark::Lenient("N12".into()));
+                    // A view's char reads its copy, whose byte offsets are the view's.
+                    None if t == Ty::StrView => {
                         let s = self.tmp(&t, Rhs::Proj(p), b.span);
                         let (s, _) = self.str_of_view(&Ty::Str, s, t, b.span);
-                        let (ia, ity) = self.atom(k, Some(&Ty::Int))?;
-                        self.expect(&ity, &Ty::Int, k.span);
-                        let c = call(
-                            "std.text.char_at",
-                            vec![],
-                            vec![let_arg(s), let_arg(ia)],
-                            at,
-                        );
-                        (Rhs::Call(c), Ty::Char)
+                        return self.str_char(s, b, k, at);
                     }
                     _ => {
                         let (p, t) = self.index_place(e, b, k, (p, t))?;
@@ -641,6 +680,15 @@ impl Lower<'_, '_, '_> {
                         if via.is_none() && c.path.first().is_some_and(|m| m == "std") {
                             self.std_failure_injects(&e, at);
                         }
+                        // A lent temporary is stored back on the failing edge too (R765).
+                        if self.lends(&c) {
+                            if via.is_none() && c.path.first().is_none_or(|m| m != "std") {
+                                self.fail_injects(&e, at);
+                            }
+                            let got = Ty::Result(Box::new(t.clone()), Box::new(e.clone()));
+                            let r = self.tmp(&got, Rhs::Try(c), at);
+                            return self.propagate_result(r, t, e, via, at);
+                        }
                         (
                             Rhs::Propagate {
                                 call: c,
@@ -652,6 +700,7 @@ impl Lower<'_, '_, '_> {
                     }
                     // The call was reported; what it fails with is unknown.
                     (Some(Ty::Err), r) => (r, t),
+                    (None, r) if t == Ty::Err => (r, t),
                     // Inference has not found the callee's failure yet (15.3): it raises nothing.
                     (None, r) if self.inferring() => (r, t),
                     _ => return unsupported(yan_diag::message("E017.optional_call_fail", &[])),
@@ -680,7 +729,27 @@ impl Lower<'_, '_, '_> {
                     )),
                     Ty::Float,
                 ),
-                ("+", _) => self.rhs(x, want)?,
+                ("+", _) => {
+                    // As for a binary operator, an expected `T | None` is a hint for `T`.
+                    let hint = want.map(|w| match w {
+                        Ty::Option(i) => &**i,
+                        w => w,
+                    });
+                    let (r, t) = self.rhs(x, hint)?;
+                    if self.implements(&t, "Num") || matches!(t, Ty::Coll("Duration", _)) {
+                        (r, t)
+                    } else {
+                        let shown = self.ty_text(&t).to_string();
+                        let m = if matches!(t, Ty::Option(_)) {
+                            yan_diag::message("E201.which_may_none", &[("op", "+"), ("t", &shown)])
+                        } else {
+                            yan_diag::message("E201.unary_plus", &[("t", &shown)])
+                        };
+                        self.err("E201", x.span, m);
+                        self.str_index_int_note(&t, &Ty::Int);
+                        (r, Ty::Err)
+                    }
+                }
                 ("-", _) => {
                     let (a, t) = self.atom(x, want)?;
                     let c = match t {
@@ -716,6 +785,7 @@ impl Lower<'_, '_, '_> {
                                     &[("t", &self.ty_text(&t).to_string())],
                                 ),
                             );
+                            self.str_index_int_note(&t, &Ty::Int);
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     };
@@ -733,6 +803,7 @@ impl Lower<'_, '_, '_> {
                                 x.span,
                                 yan_diag::message("E201.message_2", &[("t", &t.to_string())]),
                             );
+                            self.str_index_int_note(&t, &Ty::Int);
                             return Ok((Rhs::Atom(a), Ty::Err));
                         }
                     }
@@ -804,21 +875,19 @@ impl Lower<'_, '_, '_> {
             K::Compare(op, a, b) => self.compare(op, a, b, at)?,
             K::Cond { then, cond, els } => {
                 let c = self.cond(cond)?;
-                let (v, t) = self.join(at, |l, k| {
-                    let (tb, tt) = l.arm(k, then, want)?;
-                    let (eb, _) = l.arm(k, els, Some(want.unwrap_or(&tt)))?;
-                    Ok((
-                        y::Stmt {
-                            kind: StmtKind::If {
-                                cond: c,
-                                then: tb,
-                                els: Some(eb),
-                            },
-                            span: at,
-                        },
-                        want.cloned().unwrap_or(tt),
-                    ))
-                })?;
+                let (yes, no) = (self.narrowings(cond, true), self.narrowings(cond, false));
+                let arms = Arms {
+                    at,
+                    then,
+                    els,
+                    yes,
+                    no,
+                    by: cond.span,
+                };
+                let (v, t) = match want {
+                    None if !arms.yes.is_empty() => self.cond_join(c, &arms)?,
+                    _ => self.cond_arms(c, &arms, want)?,
+                };
                 (Rhs::Atom(v), t)
             }
             K::Fallback(x, fb) => self.fallback(x, fb, at, want)?,
@@ -837,20 +906,7 @@ impl Lower<'_, '_, '_> {
                     Ty::List(e) => (**e).clone(),
                     Ty::View(e) => return self.view_slice(xs, e, false, bounds, at),
                     Ty::MutView(e) => return self.view_slice(xs, e, true, bounds, at),
-                    Ty::StrView if self.cx.strict => {
-                        let s = self.cx.text(b.span);
-                        self.err(
-                            "E504",
-                            at,
-                            yan_diag::message("E504.slice_str_use", &[("s", s)]),
-                        );
-                        return Ok((Rhs::Atom(xs), Ty::Err));
-                    }
-                    Ty::StrView => {
-                        self.lenient("N50", at, &yan_diag::message("N50.str_view", &[]));
-                        self.mark_call(at, yan_surface::Mark::Lenient("N50".into()));
-                        return self.str_view_slice(xs, bounds, at);
-                    }
+                    Ty::StrView => return self.str_view_slice(xs, b, bounds, want, at),
                     Ty::Err => return Ok((Rhs::Atom(xs), Ty::Err)),
                     t => {
                         self.err(
@@ -973,6 +1029,121 @@ impl Lower<'_, '_, '_> {
             K::Wild => return unsupported(yan_diag::message("E017.value", &[])),
         })
     }
+
+    /// A conditional with no expected type whose condition narrows a name in its first arm:
+    /// lowered with that arm's narrowed type, or, when the other arm does not fit it, with the
+    /// first arm's type without the narrowing, so `p if p is not None else None` stays
+    /// `int | None` while `s[i] if i is not None else '?'` keeps its narrowed type (#3168). The
+    /// arms are lowered again only when the first try reports an error, so a conditional nested
+    /// in an arm is not lowered once per probe of its parent.
+    fn cond_join(&mut self, c: Atom, arms: &Arms) -> R<(Atom, Ty)> {
+        // A probe, or the lowering that reports a failed join's errors, repeats the choice the
+        // conditional made when tried; replaying, it lowers once with that choice.
+        // A choice holds only under the narrowing it was made under: a parent's probe lowers
+        // the conditional without the narrowing its own arm gives. Only the names its arms
+        // read can change it, so a parent's narrowing of another name does not split the key
+        // and nested conditionals stay linear.
+        let mut read = HashSet::new();
+        for e in [arms.then, arms.els] {
+            walk(e, &mut |x| {
+                if let j::ExprKind::Name(n) = &x.kind {
+                    read.insert(n.as_str());
+                }
+            });
+        }
+        let key = (
+            arms.at,
+            self.narrow
+                .iter()
+                .filter(|n| read.contains(n.0.as_str()))
+                .map(|n| (n.0.clone(), n.3))
+                .collect(),
+        );
+        // Unseen under this narrowing, it is tried, its own conditionals still replaying.
+        if self.cx.cond_replay
+            && let Some(want) = self.cx.cond_tries.get(&key).cloned()
+        {
+            return self.cond_arms(c, arms, want.as_ref());
+        }
+        self.cond_try(c, arms, key)
+    }
+
+    /// `cond_join` trying each choice, which it records under `key`.
+    fn cond_try(&mut self, c: Atom, arms: &Arms, key: crate::CondKey) -> R<(Atom, Ty)> {
+        if let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, None)) {
+            self.cx.cond_tries.insert(key, None);
+            return Ok(r);
+        }
+        if let Some(plain) = self.replaying(|l| l.probe(arms.then))
+            && let Some(r) = self.attempt(|l| l.cond_arms(c.clone(), arms, Some(&plain)))
+        {
+            self.cx.cond_tries.insert(key, Some(plain));
+            return Ok(r);
+        }
+        self.cx.cond_tries.insert(key, None);
+        self.replaying(|l| l.cond_arms(c, arms, None))
+    }
+
+    /// `f` with each conditional join in it replaying the choice it made when tried.
+    fn replaying<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let was = std::mem::replace(&mut self.cx.cond_replay, true);
+        let r = f(self);
+        self.cx.cond_replay = was;
+        r
+    }
+
+    /// The conditional `arms` on the condition `c`, each arm expected to have type `want` or,
+    /// with none, the else arm the first arm's type.
+    fn cond_arms(&mut self, c: Atom, arms: &Arms, want: Option<&Ty>) -> R<(Atom, Ty)> {
+        self.join(arms.at, |l, k| {
+            let (tb, tt) = l.arm(k, arms.then, want, arms.yes.clone(), arms.by)?;
+            let (eb, _) = l.arm(
+                k,
+                arms.els,
+                Some(want.unwrap_or(&tt)),
+                arms.no.clone(),
+                arms.by,
+            )?;
+            Ok((
+                y::Stmt {
+                    kind: StmtKind::If {
+                        cond: c,
+                        then: tb,
+                        els: Some(eb),
+                    },
+                    span: arms.at,
+                },
+                want.cloned().unwrap_or(tt),
+            ))
+        })
+    }
+
+    /// A branch block that computes `e` and jumps to `k` with it, with the names its condition
+    /// (at `at`) proves present narrowed in it, as in a statement `if`.
+    fn arm(
+        &mut self,
+        k: &str,
+        e: &j::Expr,
+        want: Option<&Ty>,
+        narrow: Vec<(String, Ty)>,
+        at: Span,
+    ) -> R<(y::Block, Ty)> {
+        let mut ty = Ty::Err;
+        let b = self.block_with(|l| {
+            for (n, inner) in narrow {
+                l.narrow_to(&n, inner, at);
+            }
+            let (a, t) = l.atom(e, want)?;
+            if let Some(w) = want {
+                l.expect(&t, w, e.span);
+            }
+            l.moved_into(&a, &t, e.span);
+            ty = t;
+            l.jump(k, a, e.span);
+            Ok(())
+        })?;
+        Ok((b, ty))
+    }
 }
 
 /// Whether `t` is a signed integer type of fixed width, `int` included.
@@ -982,4 +1153,14 @@ fn is_signed_int(t: &Ty) -> bool {
         Ty::Fixed(n) => n.starts_with('i'),
         _ => false,
     }
+}
+
+/// A conditional expression's arms, with the names its condition (at `by`) narrows in each.
+struct Arms<'e> {
+    at: Span,
+    then: &'e j::Expr,
+    els: &'e j::Expr,
+    yes: Vec<(String, Ty)>,
+    no: Vec<(String, Ty)>,
+    by: Span,
 }

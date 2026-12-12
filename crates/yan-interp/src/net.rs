@@ -8,8 +8,25 @@ use super::bind::{Bind, bad_args};
 use super::time::wait_out;
 use super::{Interp, R, Value, unsupported};
 
-const LISTENER: &str = "net.TcpListener";
-const STREAM: &str = "net.TcpStream";
+use HandleKind::{Listener as LISTENER, Stream as STREAM};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum HandleKind {
+    Network,
+    Listener,
+    Stream,
+}
+
+impl HandleKind {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Network => "MemNet",
+            Self::Listener => "net.TcpListener",
+            Self::Stream => "net.TcpStream",
+        }
+    }
+}
+
 const FIRST_PORT: u32 = 49152;
 
 #[derive(Default)]
@@ -37,20 +54,14 @@ struct Stream {
     closed: bool,
 }
 
-fn handle(name: &str, i: usize) -> Value {
-    Value::Data {
-        name: name.into(),
-        fields: vec![("id".into(), Value::Int(i as i128))],
-    }
+fn handle(kind: HandleKind, id: usize) -> Value {
+    Value::Net(kind, id)
 }
 
-fn index(v: &Value) -> usize {
+fn index(v: &Value, kind: HandleKind) -> R<usize> {
     match v {
-        Value::Data { fields, .. } => match fields[0].1 {
-            Value::Int(i) => i as usize,
-            _ => unreachable!("a net handle"),
-        },
-        _ => unreachable!("a net handle"),
+        Value::Net(k, i) if *k == kind => Ok(*i),
+        _ => unsupported(format!("{} operation without a live handle", kind.name())),
     }
 }
 
@@ -78,7 +89,7 @@ fn error(addr: &str, reason: &str, message: &str) -> Value {
     }
 }
 
-pub(super) fn show_error(fields: &[(super::Name, Value)]) -> String {
+pub(super) fn show_error(fields: &[(super::Sym, Value)]) -> String {
     format!("{}: {}", text(&fields[0].1), text(&fields[2].1))
 }
 
@@ -112,7 +123,7 @@ fn network(h: &Value, addr: &str, listen: bool) -> R<Result<usize, Value>> {
                 Ok(Err(error(addr, "NotGranted", "not granted by net.only")))
             }
         }
-        Value::Data { name, .. } if name == "MemNet" => Ok(Ok(index(h))),
+        Value::Net(HandleKind::Network, id) => Ok(Ok(*id)),
         _ => unsupported("the os `net` handler in the interpreter"),
     }
 }
@@ -220,7 +231,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 bound: HashMap::new(),
                 next_port: FIRST_PORT,
             });
-            Ok(handle("MemNet", it.net.nets.len() - 1))
+            Ok(handle(HandleKind::Network, it.net.nets.len() - 1))
         }),
     ),
     (
@@ -253,39 +264,42 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_NET_LISTENER_ACCEPT,
-        Bind::CapFallible(
-            |it, a| match it.net.listeners[index(&a[0])].queued.pop_front() {
+        Bind::CapFallible(|it, a| {
+            match it.net.listeners[index(&a[0], LISTENER)?].queued.pop_front() {
                 Some(s) => Ok(Ok(handle(STREAM, s))),
                 None => blocked(it, "accept"),
-            },
-        ),
+            }
+        }),
     ),
     (
         STD_NET_LISTENER_ADDR,
         Bind::Cap(|it, a| {
             Ok(Value::Str(
-                it.net.listeners[index(&a[0])].addr.as_str().into(),
+                it.net.listeners[index(&a[0], LISTENER)?]
+                    .addr
+                    .as_str()
+                    .into(),
             ))
         }),
     ),
     (
         STD_NET_STREAM_SEND,
         Bind::CapFallible(|it, a| match a {
-            [s, Value::Bytes(b)] => Ok(send(it, index(s), b)),
+            [s, Value::Bytes(b)] => Ok(send(it, index(s, STREAM)?, b)),
             _ => bad_args(STD_NET_STREAM_SEND),
         }),
     ),
     (
         STD_NET_STREAM_RECV,
         Bind::CapFallible(|it, a| match a {
-            [s, Value::Int(max)] => recv(it, index(s), *max),
+            [s, Value::Int(max)] => recv(it, index(s, STREAM)?, *max),
             _ => bad_args(STD_NET_STREAM_RECV),
         }),
     ),
     (
         STD_NET_STREAM_CLOSE,
         Bind::Cap(|it, a| {
-            it.net.streams[index(&a[0])].closed = true;
+            it.net.streams[index(&a[0], STREAM)?].closed = true;
             Ok(Value::Unit)
         }),
     ),
@@ -293,7 +307,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_NET_STREAM_LOCAL,
         Bind::Cap(|it, a| {
             Ok(Value::Str(
-                it.net.streams[index(&a[0])].local.as_str().into(),
+                it.net.streams[index(&a[0], STREAM)?].local.as_str().into(),
             ))
         }),
     ),
@@ -301,8 +315,24 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         STD_NET_STREAM_PEER,
         Bind::Cap(|it, a| {
             Ok(Value::Str(
-                it.net.streams[index(&a[0])].peer_addr.as_str().into(),
+                it.net.streams[index(&a[0], STREAM)?]
+                    .peer_addr
+                    .as_str()
+                    .into(),
             ))
         }),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recorded_identity_cannot_select_a_live_stream() {
+        let v = handle(STREAM, 0);
+        assert_eq!(index(&v, STREAM).unwrap(), 0);
+        assert!(index(&v, LISTENER).is_err());
+        assert!(index(&crate::data(STREAM.name(), "id", Value::Int(0)), STREAM).is_err());
+    }
+}

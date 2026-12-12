@@ -13,10 +13,22 @@ use std_map::Method;
 
 const SHIM: &str = include_str!("export/yan_rt.py");
 
-type R<T> = Result<T, String>;
+/// Why a module does not export.
+#[derive(Debug)]
+enum Stop {
+    /// A construct with no Python mapping yet.
+    Unmapped(String),
+    /// A name that is no Python 3.12 identifier after keyword escaping. The exporter refuses it
+    /// as a tool failure and never rewrites it (RFC 0176 D4).
+    Name(String),
+}
+
+type R<T> = Result<T, Stop>;
 
 fn no<T>(what: &str) -> R<T> {
-    Err(format!("`{what}` has no Python mapping yet"))
+    Err(Stop::Unmapped(format!(
+        "`{what}` has no Python mapping yet"
+    )))
 }
 
 pub fn run(file: &Path) -> ExitCode {
@@ -48,9 +60,15 @@ fn render(file: &Path) -> Result<String, ExitCode> {
     let raised = raise::raise(m, trivia, &yan_elab::StdInfo)
         .map_err(|e| crate::tool_failure(&format!("raising {e}")))?
         .module;
-    module(&raised).map_err(|msg| {
-        eprintln!("yan: export: {msg}");
-        ExitCode::FAILURE
+    module(&raised).map_err(|stop| match stop {
+        Stop::Unmapped(msg) => {
+            eprintln!("yan: export: {msg}");
+            ExitCode::FAILURE
+        }
+        Stop::Name(n) => crate::tool_failure(&format!(
+            "export: `{}` is not a Python 3.12 identifier; names are exported as written, never renamed",
+            n.escape_debug()
+        )),
     })
 }
 
@@ -106,11 +124,43 @@ const KEYWORDS: &[&str] = &[
     "with", "yield", "match", "case", "type",
 ];
 
-fn ident(n: &str) -> String {
-    if KEYWORDS.contains(&n) {
-        format!("{n}_")
+/// The Python hard keywords, which no identifier may be.
+const HARD_KEYWORDS: &[&str] = &[
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
+    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
+    "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
+    "with", "yield",
+];
+
+/// `n` written as is, when it is a Python 3.12 identifier: `[A-Za-z_][A-Za-z0-9_]*` and no
+/// hard keyword. Every Yan identifier is ASCII (13.1), so the ASCII subset of Python's rule is
+/// the whole of it here; any other name is refused, not escaped (RFC 0176 D4).
+fn checked(n: &str) -> R<String> {
+    let ok = n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        && !HARD_KEYWORDS.contains(&n);
+    if ok {
+        Ok(n.to_owned())
     } else {
-        n.to_owned()
+        Err(Stop::Name(n.to_owned()))
+    }
+}
+
+/// A dotted path, each part [`checked`].
+fn checked_path(path: &[Name]) -> R<String> {
+    Ok(path
+        .iter()
+        .map(|p| checked(p))
+        .collect::<R<Vec<_>>>()?
+        .join("."))
+}
+
+/// A value name, with a trailing underscore when it is a Python keyword, then [`checked`].
+fn ident(n: &str) -> R<String> {
+    if KEYWORDS.contains(&n) {
+        checked(&format!("{n}_"))
+    } else {
+        checked(n)
     }
 }
 
@@ -140,7 +190,7 @@ fn tparams(ps: &[TParam]) -> R<String> {
     let names = ps
         .iter()
         .map(|p| match p {
-            TParam::Type { name, .. } => Ok(name.clone()),
+            TParam::Type { name, .. } => checked(name),
             TParam::Value { .. } => no("value generic parameter"),
         })
         .collect::<R<Vec<_>>>()?;
@@ -179,8 +229,8 @@ fn ty(t: &Type) -> R<String> {
         "Set" => one("set"),
         "tuple" => one("tuple"),
         "Option" if args.len() == 1 => format!("{} | None", args[0]),
-        _ if args.is_empty() => name,
-        _ => one(&name),
+        _ if args.is_empty() => checked_path(path)?,
+        _ => one(&checked_path(path)?),
     })
 }
 
@@ -197,7 +247,7 @@ fn args(a: &[Arg]) -> R<String> {
                 ArgKind::Ref(_) => return no("inout argument"),
             };
             Ok(match &a.name {
-                Some(n) => format!("{}={v}", ident(n)),
+                Some(n) => format!("{}={v}", ident(n)?),
                 None => v,
             })
         })
@@ -220,7 +270,7 @@ fn comp_clause(target: &[Name], iter: &Expr, cond: &Option<Box<Expr>>) -> R<Stri
     let t = target
         .iter()
         .map(|n| ident(n))
-        .collect::<Vec<_>>()
+        .collect::<R<Vec<_>>>()?
         .join(", ");
     let mut s = format!("for {t} in {}", expr(iter)?);
     if let Some(c) = cond {
@@ -254,7 +304,7 @@ fn call(f: &Expr, a: &[Arg]) -> R<String> {
             Some(Method::Rename(py)) => format!("{r}.{py}({rest})"),
             Some(Method::Shim(func)) => with_recv(func),
             Some(Method::No(why)) => return no(&format!("{name} ({why})")),
-            None => format!("{r}.{}({rest})", ident(name)),
+            None => format!("{r}.{}({rest})", ident(name)?),
         });
     }
     if let Some(c) = conversion(f, a)? {
@@ -313,7 +363,7 @@ fn expr(x: &Expr) -> R<String> {
     Ok(match &x.kind {
         ExprKind::Name(n) => {
             std_ref(x, None)?;
-            ident(n)
+            ident(n)?
         }
         ExprKind::Lit(l) => lit(l)?,
         ExprKind::FStr { template, pieces } => {
@@ -382,7 +432,7 @@ fn expr(x: &Expr) -> R<String> {
         }
         ExprKind::Attr(e, n, _) => {
             std_ref(e, Some(n))?;
-            format!("{}.{}", expr(e)?, ident(n))
+            format!("{}.{}", expr(e)?, ident(n)?)
         }
         ExprKind::Call(f, a) => call(f, a)?,
         ExprKind::Index(a, i) => format!("{}[{}]", expr(a)?, expr(i)?),
@@ -414,14 +464,18 @@ fn expr(x: &Expr) -> R<String> {
             let inner = expr(e)?;
             let handler = match &**fb {
                 Fallback::Value(v) => format!("lambda _e: {}", expr(v)?),
-                Fallback::Bind(n, v) => format!("lambda {}: {}", ident(n), expr(v)?),
+                Fallback::Bind(n, v) => format!("lambda {}: {}", ident(n)?, expr(v)?),
                 Fallback::Fail(v) => format!("lambda _e: raise_({})", expr(v)?),
                 _ => return no("control-flow fallback inside an expression"),
             };
             format!("else_(lambda: {inner}, {handler})")
         }
         ExprKind::Lambda(ps, body) => {
-            let ps = ps.iter().map(|p| ident(p)).collect::<Vec<_>>().join(", ");
+            let ps = ps
+                .iter()
+                .map(|p| ident(p))
+                .collect::<R<Vec<_>>>()?
+                .join(", ");
             format!("(lambda {ps}: {})", expr(body)?)
         }
         ExprKind::Cast(e, t) => match ty(t)?.as_str() {
@@ -442,13 +496,13 @@ fn pat(p: &Pat) -> R<String> {
             "({})",
             ps.iter().map(pat).collect::<R<Vec<_>>>()?.join(", ")
         ),
-        Pat::As(p, n) => format!("{} as {}", pat(p)?, ident(n)),
+        Pat::As(p, n) => format!("{} as {}", pat(p)?, ident(n)?),
         Pat::Path { path, args: None } => {
             let n = path.join(".");
             match n.as_str() {
                 "None" | "True" | "False" => n,
-                _ if path.len() > 1 => n,
-                _ => ident(&n),
+                _ if path.len() > 1 => checked_path(path)?,
+                _ => ident(&n)?,
             }
         }
         Pat::Path {
@@ -459,12 +513,12 @@ fn pat(p: &Pat) -> R<String> {
                 .iter()
                 .map(|(n, p)| {
                     Ok(match n {
-                        Some(n) => format!("{}={}", ident(n), pat(p)?),
+                        Some(n) => format!("{}={}", ident(n)?, pat(p)?),
                         None => pat(p)?,
                     })
                 })
                 .collect::<R<Vec<_>>>()?;
-            format!("{}({})", path.join("."), subs.join(", "))
+            format!("{}({})", checked_path(path)?, subs.join(", "))
         }
     })
 }
@@ -503,7 +557,7 @@ impl Emitter {
             ItemKind::Record(r) => self.record(r),
             ItemKind::Type(t) => self.type_def(t),
             ItemKind::Const { name, ty: t, value } => {
-                let line = format!("{}: {} = {}", ident(name), ty(t)?, expr(value)?);
+                let line = format!("{}: {} = {}", ident(name)?, ty(t)?, expr(value)?);
                 self.line(&line);
                 Ok(())
             }
@@ -520,7 +574,7 @@ impl Emitter {
             self.line("pass");
         }
         for f in fields {
-            let mut l = format!("{}: {}", ident(&f.name), ty(&f.ty)?);
+            let mut l = format!("{}: {}", ident(&f.name)?, ty(&f.ty)?);
             if let Some(d) = &f.default {
                 let v = expr(d)?;
                 if matches!(
@@ -541,6 +595,7 @@ impl Emitter {
     fn class(&mut self, name: &str, tps: &str, base: Option<&str>, fields: &[Field]) -> R<()> {
         let base = base.map_or(String::new(), |b| format!("({b})"));
         self.line("@dataclass");
+        let name = checked(name)?;
         self.line(&format!("class {name}{tps}{base}:"));
         self.fields(fields)
     }
@@ -554,7 +609,7 @@ impl Emitter {
         let tps = tparams(&t.tparams)?;
         match &t.rhs {
             TypeRhs::Sum(vs) => {
-                let base = ident(&t.name);
+                let base = ident(&t.name)?;
                 self.line(&format!("class {base}{tps}:"));
                 self.line("    pass");
                 for v in vs {
@@ -569,7 +624,7 @@ impl Emitter {
                 let parts = ts.iter().map(ty).collect::<R<Vec<_>>>()?;
                 self.line(&format!(
                     "type {}{tps} = {}",
-                    ident(&t.name),
+                    ident(&t.name)?,
                     parts.join(" | ")
                 ));
                 Ok(())
@@ -592,14 +647,14 @@ impl Emitter {
                     default,
                     ..
                 } => {
-                    let mut s = format!("{}: {}", ident(name), ty(t)?);
+                    let mut s = format!("{}: {}", ident(name)?, ty(t)?);
                     if let Some(d) = default {
                         let _ = write!(s, " = {}", expr(d)?);
                     }
                     s
                 }
                 Param::Slash => "/".into(),
-                Param::Pack { name, ty: t } => format!("*{}: {}", ident(name), ty(t)?),
+                Param::Pack { name, ty: t } => format!("*{}: {}", ident(name)?, ty(t)?),
             });
         }
         let ret = match f.ret.as_ref().and_then(|r| r.ty.as_ref()) {
@@ -608,7 +663,7 @@ impl Emitter {
         };
         let name = match f.name.strip_prefix("ex_of_") {
             Some(rest) => format!("test_ex_of_{rest}"),
-            None => ident(&f.name),
+            None => ident(&f.name)?,
         };
         self.line(&format!(
             "def {name}{}({}) -> {ret}:",
@@ -661,7 +716,7 @@ impl Emitter {
         match fb {
             Fallback::Return(v) => {
                 let v = v.as_ref().map_or(Ok(String::new()), |v| {
-                    Ok::<_, String>(format!(" {}", expr(v)?))
+                    Ok::<_, Stop>(format!(" {}", expr(v)?))
                 })?;
                 self.line(&format!("return{v}"));
             }
@@ -676,13 +731,13 @@ impl Emitter {
                 self.line(&l);
             }
             Fallback::Bind(n, v) => {
-                self.line(&format!("{} = {tmp}.err", ident(n)));
+                self.line(&format!("{} = {tmp}.err", ident(n)?));
                 let l = format!("{target} = {}", expr(v)?);
                 self.line(&l);
             }
             Fallback::Block(n, body) => {
                 if let Some(n) = n {
-                    self.line(&format!("{} = {tmp}.err", ident(n)));
+                    self.line(&format!("{} = {tmp}.err", ident(n)?));
                 }
                 self.depth -= 1;
                 self.block(body)?;
@@ -715,7 +770,7 @@ impl Emitter {
                 ty: t,
                 value,
                 ..
-            } => self.assign(&ident(target), t.as_ref(), value)?,
+            } => self.assign(&ident(target)?, t.as_ref(), value)?,
             StmtKind::AugAssign { target, op, value } => {
                 let op = if op.ends_with('=') {
                     (*op).to_owned()
@@ -790,7 +845,7 @@ impl Emitter {
                 let t = target
                     .iter()
                     .map(|n| ident(n))
-                    .collect::<Vec<_>>()
+                    .collect::<R<Vec<_>>>()?
                     .join(", ");
                 let l = format!("for {t} in {}:", expr(iter)?);
                 self.line(&l);
@@ -817,7 +872,7 @@ impl Emitter {
                 kind: WithKind::Bind(n, e),
                 body,
             } => {
-                let l = format!("{} = {}", ident(n), expr(e)?);
+                let l = format!("{} = {}", ident(n)?, expr(e)?);
                 self.line(&l);
                 for s in &body.stmts {
                     self.stmt(s)?;
@@ -934,6 +989,25 @@ mod tests {
         assert!(t.status.success(), "{}", String::from_utf8_lossy(&t.stderr));
     }
 
+    /// RFC 0176 D4: a keyword gains a trailing underscore, and any other name that is not a
+    /// Python 3.12 identifier is refused, never rewritten.
+    #[test]
+    fn names_are_python_identifiers_or_refused() {
+        assert_eq!(ident("class").unwrap(), "class_");
+        assert_eq!(ident("match").unwrap(), "match_");
+        assert_eq!(ident("user_id").unwrap(), "user_id");
+        assert_eq!(checked("HttpError").unwrap(), "HttpError");
+        for bad in ["", "1x", "a b", "x-y", "caf\u{e9}", "x\ny", "a.b"] {
+            assert!(
+                matches!(ident(bad), Err(Stop::Name(n)) if n == bad),
+                "{bad:?}"
+            );
+        }
+        assert!(matches!(checked("None"), Err(Stop::Name(_))));
+        let path = ["ok".to_string(), "not ok".to_string()];
+        assert!(matches!(checked_path(&path), Err(Stop::Name(n)) if n == "not ok"));
+    }
+
     #[test]
     fn g1_hello() {
         check("g1_hello");
@@ -967,6 +1041,15 @@ mod tests {
         check_path("conversion_spelling", &path, false);
     }
 
+    /// `s[i]` and `s[i:j]` by `StrIndex` ends, through the exact `char_at_index` and
+    /// `slice_bytes` shims (#3168).
+    #[test]
+    fn str_index_shims() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/difftest/str_index_export.yag");
+        check_path("str_index_export", &path, false);
+    }
+
     /// Sampled `conformance/yag/run` cases covering the std mapping: text, list, math, iter.
     #[test]
     fn sampled_run_cases() {
@@ -981,6 +1064,7 @@ mod tests {
             "std/bisect_key",
             "std/list_insert_clamp",
             "std/text_count_char_predicates",
+            "std/python_names_find_capitalize_bit_length",
             "std/text_and_list_additions",
             "std/math_constants",
             "std/math_domain",

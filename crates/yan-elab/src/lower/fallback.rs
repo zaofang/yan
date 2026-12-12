@@ -57,7 +57,7 @@ impl Lower<'_, '_, '_> {
             // hides a captured `var` parameter of the same name, which a call may write.
             let captured = l.inout_captured.clone();
             l.inout_captured.retain(|n| !names.contains(n));
-            let units = l.lambda_loans(body, names);
+            let units = l.lambda_loans(body);
             let lowered = l.atom(body, ret.as_ref());
             l.report_loans(units);
             l.inout_captured = captured;
@@ -204,6 +204,18 @@ impl Lower<'_, '_, '_> {
         at: Span,
         want: Option<&Ty>,
     ) -> R<(Rhs, Ty)> {
+        self.fallback_by(x, fb, at, |_| want.cloned())
+    }
+
+    /// `fallback`, its type chosen by `want` from the subject's success type, so a caller that
+    /// types the fallback by its subject lowers the subject once.
+    pub(super) fn fallback_by(
+        &mut self,
+        x: &j::Expr,
+        fb: &j::Fallback,
+        at: Span,
+        want: impl FnOnce(&Ty) -> Option<Ty>,
+    ) -> R<(Rhs, Ty)> {
         // The scrutinee, the success type, and the failure type (`None` for an optional).
         let (s, ok_ty, err_ty) = match &x.kind {
             j::ExprKind::Call(f, args) => {
@@ -273,7 +285,7 @@ impl Lower<'_, '_, '_> {
         {
             self.discards_cancelled(x.span);
         }
-        let want = want.cloned().unwrap_or_else(|| ok_ty.clone());
+        let want = want(&ok_ty).unwrap_or_else(|| ok_ty.clone());
         let fb = fb.clone();
         let (v, t) = self.join(at, |l, k| {
             let ok = l.fresh("o");

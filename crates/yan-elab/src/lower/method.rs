@@ -189,6 +189,41 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|t| self.g.std_bound(&t, m, &self.sig.tparams).is_some())
     }
 
+    /// The place `p` of type `t` as an atom: its root, or a temporary of its projection.
+    fn place_atom(&mut self, p: Place, t: &Ty, at: Span) -> Atom {
+        if p.projs.is_empty() {
+            Atom::Name(p.root, p.root_span)
+        } else {
+            self.tmp(t, Rhs::Proj(p), at)
+        }
+    }
+
+    /// `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads that
+    /// copy, whatever expression the view `a` came from.
+    #[allow(clippy::too_many_arguments)]
+    fn view_text_method(
+        &mut self,
+        a: Atom,
+        t: Ty,
+        span: Span,
+        m: &str,
+        name_at: Span,
+        args: &[j::Arg],
+        at: Span,
+    ) -> R<(Rhs, Ty, Option<Ty>)> {
+        let (a, t) = self.str_of_view(&Ty::Str, a, t, span);
+        if m == "copy" && args.is_empty() {
+            return Ok((Rhs::Atom(a), t, None));
+        }
+        let n = self.fresh("t");
+        self.bind(&n, false, &t, Rhs::Atom(a), span, span);
+        let recv = j::Expr {
+            kind: j::ExprKind::Name(n),
+            span,
+            paren: false,
+        };
+        self.method(&recv, m, name_at, args, at)
+    }
     pub(super) fn method(
         &mut self,
         b: &j::Expr,
@@ -217,27 +252,18 @@ impl Lower<'_, '_, '_> {
             && crate::stdlib::decl(&format!("std.str_slices.{m}")).is_none()
             && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
         {
-            // `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads
-            // that copy.
             let (a, t) = self.atom(b, None)?;
-            let (a, t) = self.str_of_view(&Ty::Str, a, t, b.span);
-            if m == "copy" && args.is_empty() {
-                return Ok((Rhs::Atom(a), t, None));
-            }
-            let n = self.fresh("t");
-            self.bind(&n, false, &t, Rhs::Atom(a), b.span, b.span);
-            let recv = j::Expr {
-                kind: j::ExprKind::Name(n),
-                span: b.span,
-                paren: false,
-            };
-            return self.method(&recv, m, name_at, args, at);
+            return self.view_text_method(a, t, b.span, m, name_at, args, at);
         }
         if m == "copy" && args.is_empty() {
             let (p, t) = self.place(b)?;
             if let Ty::View(e) = &t {
                 let (r, t) = self.copy_view(p, e, at);
                 return Ok((r, t, None));
+            }
+            if t == Ty::StrView {
+                let a = self.place_atom(p, &t, b.span);
+                return self.view_text_method(a, t, b.span, m, name_at, args, at);
             }
             return Ok((Rhs::Copy(p), t, None));
         }
@@ -273,8 +299,30 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.handler_call(b, m, args, at)? {
             return Ok(r);
         }
-        // A call receiver has no type until lowered; bind it so a function of this module or
-        // the prelude (`set`) does not hide the receiver's own method.
+        // A call or slice receiver has no type until lowered; bind it so a function of this
+        // module or the prelude (`set`) does not hide the receiver's own method. A slice is a
+        // new value or a view, never a place a method writes back to: a method that writes to
+        // its receiver is E403 on it, and any other is looked up again as a local's.
+        if self.g.fns.contains_key(m)
+            && matches!(b.kind, j::ExprKind::Slice(..))
+            && let (Atom::Name(n, _), t) = self.atom(b, None)?
+        {
+            let writes = t
+                .module()
+                .and_then(|module| crate::stdlib::decl(&format!("std.{module}.{m}")))
+                .and_then(|d| d.method(&t))
+                .is_some_and(|d| d.inout);
+            if writes {
+                self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
+            let recv = j::Expr {
+                kind: j::ExprKind::Name(n),
+                span: b.span,
+                paren: false,
+            };
+            return self.method(&recv, m, name_at, args, at);
+        }
         let bound;
         let b = if self.g.fns.contains_key(m)
             && matches!(b.kind, j::ExprKind::Call(..))
@@ -451,6 +499,25 @@ impl Lower<'_, '_, '_> {
             }
             _ => args,
         };
+        // N53: `x.to_str()` on anything but a `char`, and `x.to_string()` and `x.__str__()`, are
+        // `str(x)`.
+        if !self.cx.strict
+            && args.is_empty()
+            && (matches!(m, "to_string" | "__str__") || m == "to_str" && t != Ty::Char)
+            && !self.has_trait_method(b, m)
+            && !self.std_bound_method(b, m)
+        {
+            let x = if p.projs.is_empty() {
+                Atom::Name(p.root, p.root_span)
+            } else {
+                self.tmp(&t, Rhs::Proj(p), b.span)
+            };
+            let msg = yan_diag::message("N53.str_method", &[("m", m)]);
+            self.lenient("N53", at, &msg);
+            self.mark_call(at, yan_surface::Mark::Lenient("N53".into()));
+            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
+            return Ok((Rhs::Atom(self.show(x, &t, at)), Ty::Str, None));
+        }
         // `std.text` declares these on `str` only; a `char` goes through its text.
         if t == Ty::Char
             && matches!(m, "upper" | "lower" | "parse_int" | "parse_float")
@@ -470,6 +537,19 @@ impl Lower<'_, '_, '_> {
                 _ => Ty::Str,
             };
             return Ok((Rhs::Call(c), ret, None));
+        }
+        // `t.len()` of a tuple of one type is its arity, as `len(t)` is (R1437).
+        if let Ty::Tuple(ts) = &t
+            && m == "len"
+            && args.is_empty()
+            && tuple_seq::one_type(&t).is_some()
+        {
+            // A projected receiver (`xs[i].len()`) is still read, so its bounds check runs.
+            if !p.projs.is_empty() {
+                self.tmp(&t, Rhs::Proj(p.clone()), b.span);
+            }
+            let n = Literal::Int(ts.len().to_string());
+            return Ok((Rhs::Atom(Atom::Lit(n, at)), Ty::Int, None));
         }
         let std_class = match &t {
             Ty::Data(n) if self.g.std_records.contains(n) => crate::stdlib::class_module(n),
@@ -512,6 +592,12 @@ impl Lower<'_, '_, '_> {
             self.ref_set_exclusive(b, at);
         }
         let Some(d) = crate::stdlib::decl(&path) else {
+            if t == Ty::StrView
+                && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
+            {
+                let a = self.place_atom(p, &t, b.span);
+                return self.view_text_method(a, t, b.span, m, name_at, args, at);
+            }
             let names = crate::stdlib::members(module);
             if matches!(t, Ty::Coll("iter", _)) && m == "len" {
                 self.err(
@@ -522,9 +608,12 @@ impl Lower<'_, '_, '_> {
                 return Ok((Rhs::Proj(p), e(), None));
             }
             // `s.chars().sort()`: a list method on an `iter`, as Python's `list(s)` would allow
-            // (#3201).
+            // (#3201). Only a `std.list` operation that takes the list as its receiver is one;
+            // `new` takes none (#3408).
             if matches!(t, Ty::Coll("iter", _))
-                && crate::stdlib::decl(&format!("std.list.{m}")).is_some()
+                && crate::stdlib::decl(&format!("std.list.{m}")).is_some_and(|d| {
+                    matches!(d.def.params.first(), Some(j::Param::Value { name, .. }) if name == "self")
+                })
             {
                 self.err(
                     "E203",
@@ -553,8 +642,33 @@ impl Lower<'_, '_, '_> {
         {
             self.mark_call(at, yan_surface::Mark::Method);
         }
+        let mut slash = None;
+        let mut names = Vec::new();
+        for p in &d.def.params {
+            match p {
+                j::Param::Value { name, default, .. } => {
+                    names.push((name.as_str(), default.as_ref()))
+                }
+                j::Param::Slash => slash = Some(names.len()),
+                _ => {}
+            }
+        }
+        // A std function with no parameter takes no receiver (`xs.new()`), so it is no method.
+        if names.is_empty() {
+            self.err(
+                "E203",
+                name_at,
+                yan_diag::message(
+                    "E203.method",
+                    &[("t", &self.ty_text(&t).to_string()), ("m", m)],
+                ),
+            );
+            return Ok((Rhs::Proj(p), e(), None));
+        }
+        names.remove(0);
         if let Some(stored) = d.method(&t).filter(|s| s.inout) {
-            self.note_store(b, args, &stored.params);
+            let written: Vec<_> = names.iter().map(|(n, _)| *n).collect();
+            self.note_store(b, args, &written, &stored.params);
         }
         if !d.intrinsic || d.typed_at_call() {
             // A receiver that is not a place was lowered into `p.root` above; naming it keeps
@@ -643,36 +757,26 @@ impl Lower<'_, '_, '_> {
             };
             let_arg(a)
         };
-        // Trailing parameters with a default may be left out (`s.split()`, `sc.drain()`).
-        let defaults: Vec<_> = d
-            .def
-            .params
-            .iter()
-            .filter_map(|p| match p {
-                j::Param::Value { default, .. } => Some(default),
-                _ => None,
-            })
-            .skip(1)
-            .collect();
-        let defaulted = defaults.iter().rev().take_while(|d| d.is_some()).count();
-        let n = args.len().clamp(params.len() - defaulted, params.len());
-        let Some(xs) = self.positional(args, n, m, at)? else {
+        // Arguments bind by position or by the declared name, as a non-intrinsic std method's
+        // do; a parameter with a default may be left out (`s.split()`, `sc.drain()`).
+        let positional = slash.map_or(0, |s| s.saturating_sub(1));
+        let Some(xs) = self.bind_std(args, &names, positional, m, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), e(), None));
         };
         let mut out = vec![recv];
-        for (x, (take, pt)) in xs.into_iter().zip(&params) {
+        for ((x, (_, default)), (take, pt)) in xs.into_iter().zip(&names).zip(&params) {
             let (a, xt) = self.atom(x, Some(pt))?;
+            if default.is_some_and(|d| std::ptr::eq(d, x)) {
+                out.push(let_arg(a));
+                continue;
+            }
+            let (a, xt) = self.str_of_view(pt, a, xt, x.span);
             self.expect(&xt, pt, x.span);
             let conv = if *take { Conv::Sink } else { Conv::Let };
             if *take {
                 self.implicit_copy(&a, &xt, x.span);
             }
             out.push(Arg::Value(conv, a, x.span));
-        }
-        for (d, (_, pt)) in defaults.iter().zip(&params).skip(n) {
-            let d = d.as_ref().expect("a trailing default");
-            let (a, _) = self.atom(d, Some(pt))?;
-            out.push(let_arg(a));
         }
         let rhs = Rhs::Call(call(&path, targs, out, at));
         let stored = inout && !stores.is_empty();
