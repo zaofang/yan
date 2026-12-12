@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: "Why AI first drafts of yan fail, and what closes the gap" (Claude Doc, 2026-12-11), on the R567 first drafts of 2026-12-09 (main 9a2b141, `bench/r567/results/s1-live-2026-12-09`, #3182), replayed at main 3441bcb; #3566
-- Rows: R1452
+- Rows: R1453
 
 ## Summary
 
@@ -33,7 +33,7 @@ Recommendation: option 2. It recovers the measured draft, needs no std surface, 
 R1008. It changes no program that compiles today: each spelling was E203 on these receivers.
 
 - Decision: accepted, 2026-12-12, under the lead's standing acceptance (#2437)
-- Row: R1452
+- Row: R1453
 
 ## Spec changes
 

@@ -1,5 +1,5 @@
 # spec: 14.4
-# rows: R1452
+# rows: R1453
 # note: --strict keeps E203 for the method spellings N53 reads as str(x)
 # flags: --strict
 # expect: E203 at 8:14

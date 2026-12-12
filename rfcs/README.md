@@ -204,4 +204,4 @@ conformance case in the same PR set.
 | [0190](0190-int-where-a-bigint-is-expected.md) | An int where a bigint is expected reads as bigint(x) in Yan Agent | draft | none |
 | [0191](0191-places-and-loans.md) | Places and loans | accepted | none (rows land with #3360, #3374, #3561, #3562) |
 | [0193](0193-pcg64dxsm-splits-by-task-path.md) | Pcg64Dxsm splits by task path | accepted | R1451 |
-| [0194](0194-str-of-any-value-by-method.md) | `x.to_str()`, `x.to_string()` and `x.__str__()` read as `str(x)` in Yan Agent | accepted | R1452 |
+| [0194](0194-str-of-any-value-by-method.md) | `x.to_str()`, `x.to_string()` and `x.__str__()` read as `str(x)` in Yan Agent | accepted | R1453 |
