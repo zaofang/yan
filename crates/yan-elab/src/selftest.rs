@@ -1583,6 +1583,15 @@ fn strict_keeps_e210_for_shared_types() {
 }
 
 #[test]
+fn a_keyword_empty_literal_takes_its_type_from_a_later_argument() {
+    let src = "def f[T](seed: T, xs: list[T]) -> int:\n    ex f(1, [2]) == 1\n    _ = seed\n    return len(xs)\n\n\
+def g[T](seed: T | None, d: dict[str, T]) -> int:\n    ex g(1, {}) == 0\n    _ = seed\n    return len(d)\n\n\
+def k() -> int:\n    return f(xs=[], seed=1) + g(d={}, seed=1)\n";
+    let (_, d) = lower(src);
+    assert!(d.iter().all(|d| d.code != "E241"), "{d:?}");
+}
+
+#[test]
 fn empty_literal_argument_takes_the_optional_parameter_type() {
     let src = "def n(xs: list[int] | None) -> int:\n    ex n([]) == 0\n    if xs is None:\n        return -1\n    return len(xs)\n\n\
 def m(d: dict[str, int] | None = None) -> int:\n    ex m({}) == 0\n    return 0\n\n\
@@ -3791,7 +3800,7 @@ def f(v: StrView) -> StrView:
 }
 
 #[test]
-fn an_optional_inout_parameter_takes_only_an_optional_place() {
+fn an_optional_inout_parameter_takes_an_optional_or_a_narrowed_name() {
     let src = "\
 def clear(var p: int | None) -> bool:
     p = None
@@ -3819,28 +3828,16 @@ def h(s: str) -> str:
     return s[r if r >= 0 and clear_at(&r) else s.start()]
 ";
     let d = lower(src).1;
-    let want = yan_diag::message(
-        "E201.inout_widens",
-        &[("want", "int | None"), ("got", "int")],
-    );
-    let sentinel = yan_diag::message(
-        "E201.inout_widens",
-        &[("want", "StrIndex | None"), ("got", "StrIndex")],
-    );
+    // `&x` of an `int` is narrower than the parameter; a narrowed name lends its optional
+    // (R1448, RFC 0191 D3).
+    let want = yan_diag::message("E201.lent_exact", &[("got", "int"), ("want", "int | None")]);
     let lines: Vec<u32> = d
         .iter()
         .filter(|d| d.code == "E201")
         .map(|d| d.span.line)
         .collect();
-    assert_eq!(lines, [11, 14, 16, 20, 24], "{d:?}");
+    assert_eq!(lines, [11], "{d:?}");
     assert!(d.iter().any(|d| d.message.contains(&want)), "{d:?}");
-    for line in [20, 24] {
-        assert!(
-            d.iter()
-                .any(|d| d.span.line == line && d.message.contains(&sentinel)),
-            "{d:?}"
-        );
-    }
 }
 
 #[test]
@@ -4664,4 +4661,22 @@ def f(s: str) -> int:
             .any(|d| d.code == "E201" && d.notes.contains(&note)),
         "{d:?}"
     );
+}
+
+/// A keyword argument a `var` std method stores is tracked as a positional one is: `xs` borrows
+/// `source` after `xs.append(x=v)` (#3582).
+#[test]
+fn a_keyword_argument_a_method_stores_borrows_its_source() {
+    let src = "\
+pub def main() uses io:
+    source = [1, 2]
+    v: View[int] = source
+    xs: list[View[int]] = []
+    xs.append(KW)
+    source.append(3)
+    for w in xs:
+        io.print(f\"{len(w)}\")
+";
+    assert_eq!(codes(&src.replace("KW", "v")), ["E402"]);
+    assert_eq!(codes(&src.replace("KW", "x=v")), ["E402"]);
 }

@@ -623,8 +623,21 @@ impl Lower<'_, '_, '_> {
         {
             self.mark_call(at, yan_surface::Mark::Method);
         }
+        let mut slash = None;
+        let mut names = Vec::new();
+        for p in &d.def.params {
+            match p {
+                j::Param::Value { name, default, .. } => {
+                    names.push((name.as_str(), default.as_ref()))
+                }
+                j::Param::Slash => slash = Some(names.len()),
+                _ => {}
+            }
+        }
+        names.remove(0);
         if let Some(stored) = d.method(&t).filter(|s| s.inout) {
-            self.note_store(b, args, &stored.params);
+            let written: Vec<_> = names.iter().map(|(n, _)| *n).collect();
+            self.note_store(b, args, &written, &stored.params);
         }
         if !d.intrinsic || d.typed_at_call() {
             // A receiver that is not a place was lowered into `p.root` above; naming it keeps
@@ -713,36 +726,26 @@ impl Lower<'_, '_, '_> {
             };
             let_arg(a)
         };
-        // Trailing parameters with a default may be left out (`s.split()`, `sc.drain()`).
-        let defaults: Vec<_> = d
-            .def
-            .params
-            .iter()
-            .filter_map(|p| match p {
-                j::Param::Value { default, .. } => Some(default),
-                _ => None,
-            })
-            .skip(1)
-            .collect();
-        let defaulted = defaults.iter().rev().take_while(|d| d.is_some()).count();
-        let n = args.len().clamp(params.len() - defaulted, params.len());
-        let Some(xs) = self.positional(args, n, m, at)? else {
+        // Arguments bind by position or by the declared name, as a non-intrinsic std method's
+        // do; a parameter with a default may be left out (`s.split()`, `sc.drain()`).
+        let positional = slash.map_or(0, |s| s.saturating_sub(1));
+        let Some(xs) = self.bind_std(args, &names, positional, m, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), e(), None));
         };
         let mut out = vec![recv];
-        for (x, (take, pt)) in xs.into_iter().zip(&params) {
+        for ((x, (_, default)), (take, pt)) in xs.into_iter().zip(&names).zip(&params) {
             let (a, xt) = self.atom(x, Some(pt))?;
+            if default.is_some_and(|d| std::ptr::eq(d, x)) {
+                out.push(let_arg(a));
+                continue;
+            }
+            let (a, xt) = self.str_of_view(pt, a, xt, x.span);
             self.expect(&xt, pt, x.span);
             let conv = if *take { Conv::Sink } else { Conv::Let };
             if *take {
                 self.implicit_copy(&a, &xt, x.span);
             }
             out.push(Arg::Value(conv, a, x.span));
-        }
-        for (d, (_, pt)) in defaults.iter().zip(&params).skip(n) {
-            let d = d.as_ref().expect("a trailing default");
-            let (a, _) = self.atom(d, Some(pt))?;
-            out.push(let_arg(a));
         }
         let rhs = Rhs::Call(call(&path, targs, out, at));
         let stored = inout && !stores.is_empty();

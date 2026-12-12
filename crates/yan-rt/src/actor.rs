@@ -231,8 +231,9 @@ pub(crate) struct State {
     /// `Crashed` delivery in `stopped` for the host to build the text and [`deliver_stopped`].
     defer_text: bool,
     stopped: Vec<(usize, String)>,
-    /// The members of each named group, in join order (R414).
-    pub(crate) groups: Vec<(String, Vec<u64>)>,
+    /// Each named group's element type identity (RFC 0176 D2) and its members in join order
+    /// (R414).
+    pub(crate) groups: Vec<(String, String, Vec<u64>)>,
 }
 
 impl Default for State {
@@ -993,6 +994,9 @@ pub fn end_root() {
         for (_, ch, _) in std::mem::take(&mut st.monitors) {
             crate::chan::checked(crate::chan::drop_end(ch as u64, true, None));
         }
+        // Groups and their element types belong to this program; the next run on this thread
+        // opens its own (R1450).
+        st.groups.clear();
     });
 }
 

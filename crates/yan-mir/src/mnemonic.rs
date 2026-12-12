@@ -276,6 +276,7 @@ rt_fns! {
     BigPow = "big_pow" / 2 -> 1,
     BigNot = "big_not" / 1 -> 1,
     BigToF64 = "big_to_f64" / 1 -> 1,
+    BigToI64 = "big_to_i64" / 1 -> 1,
     BigTruncF64 = "big_trunc_f64" / 1 -> 1,
     BigBits = "big_bits" / 2 -> 1,
     BigStr = "big_str" / 1 -> 1,
@@ -351,6 +352,8 @@ rt_fns! {
     StrBytes = "str_bytes" / 3 -> 1,
     StrCharAtIndex = "str_char_at_index" / 2 -> 1,
     StrViewBytes = "str_view_bytes" / 5 -> 1,
+    StrFind = "str_find" / 4 -> 1,
+    StrRfind = "str_rfind" / 4 -> 1,
     ListSlice = "list_slice" / 7 -> 1,
     Select = "select" / 3 -> 1,
     DqLimit = "dq_limit" / 2 -> 0,
@@ -446,7 +449,7 @@ rt_fns! {
     ClusterReplied = "cluster_replied" / 0 -> 1,
     SimCheck = "sim_check" / 3 -> 0,
     ClusterMonitor = "cluster_monitor" / 3 -> 0,
-    ClusterGroup = "cluster_group" / 1 -> 1,
+    ClusterGroup = "cluster_group" / 2 -> 1,
     GroupJoin = "group_join" / 2 -> 0,
     GroupLeave = "group_leave" / 2 -> 0,
     GroupMembers = "group_members" / 1 -> 1,
@@ -546,7 +549,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 338, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 341, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

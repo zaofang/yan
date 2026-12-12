@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
-use yan_hir::ItemKind;
+use yan_hir::{Conv, ItemKind, Param};
 
 use crate::{mcp, patch};
 
@@ -32,7 +32,8 @@ needs and each function's def line, docstring, any pre and post lines and at lea
 with `...` as the rest of each body. Reply with one ```yag code block only.";
 
 const BODY_ASK: &str = "Phase 2, the bodies. The spec is frozen: keep every line you wrote \
-unchanged and replace each `...` body with the implementation. Reply with the whole file in one \
+unchanged, except that a parameter the body changes in place may become `var`, and replace each \
+`...` body with the implementation. Reply with the whole file in one \
 ```yag code block only. If a frozen ex line or test is wrong, reply with one line \
 `STOP: <reason>` instead.";
 
@@ -489,10 +490,19 @@ pub(crate) fn frozen_changes(
                 return true;
             };
             let mut it = it.clone();
-            if let (ItemKind::Func(n), ItemKind::Func(o)) = (&mut it.kind, &old.kind)
-                && let (Some(nb), Some(ob)) = (&mut n.body, &o.body)
-            {
-                nb.stmts.clone_from(&ob.stmts);
+            if let (ItemKind::Func(n), ItemKind::Func(o)) = (&mut it.kind, &old.kind) {
+                if let (Some(nb), Some(ob)) = (&mut n.body, &o.body) {
+                    nb.stmts.clone_from(&ob.stmts);
+                }
+                // A body may make a frozen parameter `var` (R1446): hidden tests already pass
+                // `&` to it or fail on the change, so it can only meet the task as set.
+                for (np, op) in n.params.iter_mut().zip(&o.params) {
+                    if let (Param::Value { conv, .. }, Param::Value { conv: None, .. }) = (np, op)
+                        && *conv == Some(Conv::Var)
+                    {
+                        *conv = None;
+                    }
+                }
             }
             patch::item_text(&it) != patch::item_text(old)
         })
@@ -667,6 +677,29 @@ mod tests {
                 .unwrap()
                 .contains("already exists")
         );
+    }
+
+    #[test]
+    fn a_body_may_make_a_frozen_parameter_var() {
+        let spec = "```yag\ndef bump_all(xs: list[int], by: int) -> None:\n    \"\"\"Add by to every element of xs, in place.\"\"\"\n    ...\n```";
+        let loop_ = "    for i in range(xs.len()):\n        xs[i] += by\n";
+        let var = spec.replace("(xs:", "(var xs:").replace("    ...\n", loop_);
+        let (rec, green) = go("var", vec![json!(spec), json!(var)]);
+        assert!(green, "{rec:#}");
+        assert!(
+            rec["final"]
+                .as_str()
+                .unwrap()
+                .contains("def bump_all(var xs")
+        );
+        let renamed = var
+            .replace("by: int", "step: int")
+            .replace("+= by", "+= step");
+        let replies = [spec, &renamed, &renamed, &renamed, &renamed].map(|r| json!(r));
+        let (rec, green) = go("renamed", replies.to_vec());
+        assert!(!green);
+        let report = rec["rounds"][1]["report"].as_str().unwrap();
+        assert!(report.contains("the spec is frozen"), "{rec:#}");
     }
 
     #[test]

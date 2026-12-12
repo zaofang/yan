@@ -36,6 +36,62 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// `&x` of a name narrowed from an optional, where the parameter takes the optional: the
+    /// optional itself, with its type, and the narrowing ends here, since the callee may store
+    /// `None` (R1448, RFC 0191 D3).
+    pub(super) fn lend_optional(
+        &mut self,
+        e: &j::Expr,
+        pl: &Place,
+        t: &Ty,
+        want: &Ty,
+    ) -> Option<(String, Ty)> {
+        let j::ExprKind::Name(n) = &e.kind else {
+            return None;
+        };
+        if !pl.projs.is_empty() || self.narrowed(n) != Some(pl.root.as_str()) || t == want {
+            return None;
+        }
+        let wide = self.locals.get(n)?.ty.clone();
+        if !wide.fits(want) {
+            return None;
+        }
+        // Only this binding's narrowing ends: a shadowed one is another (R962).
+        let b = self.binding(n);
+        self.narrow.retain(|m| m.0 != *n || m.3 != b);
+        Some((n.clone(), wide))
+    }
+
+    /// An `&` argument has exactly its parameter's type: a narrower place would let the callee
+    /// store a value the place's type does not hold (R1448). Type parameters are bound from it,
+    /// and a view parameter borrows the place instead (R1411).
+    pub(super) fn expect_lent(&mut self, got: &Ty, want: &Ty, at: Span) {
+        let view = matches!(
+            want,
+            Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Foreign("View" | "MutView", _)
+        );
+        // A type parameter stands for what this argument binds it to: `list[T | None]` lent
+        // a `list[int]` is `list[int | None]`, still wider than the place.
+        let mut map = Vec::new();
+        want.unify(got, &mut map);
+        let inst = want.subst(&map);
+        if view || !got.fits(want) || inst.open() || inst.fits(got) {
+            self.expect(got, want, at);
+            return;
+        }
+        self.err(
+            "E201",
+            at,
+            yan_diag::message(
+                "E201.lent_exact",
+                &[
+                    ("got", &self.ty_text(got).to_string()),
+                    ("want", &self.ty_text(&inst).to_string()),
+                ],
+            ),
+        );
+    }
+
     /// Whether `c` takes a lent temporary, which its statement stores back.
     pub(super) fn lends(&self, c: &y::Call) -> bool {
         c.args.iter().any(|a| {
@@ -55,7 +111,7 @@ impl Lower<'_, '_, '_> {
     /// After `emit` pushed a statement: the copy-back of each lent temporary its call takes
     /// `inout`.
     pub(super) fn copy_back(&mut self) {
-        if self.writeback.is_empty() {
+        if self.writeback.is_empty() && self.dict_places.is_empty() {
             return;
         }
         let Some(last) = self.out.last() else { return };
@@ -76,11 +132,13 @@ impl Lower<'_, '_, '_> {
                 _ => None,
             })
             .collect();
+        let mut stored = lent.clone();
         for n in lent {
             let Some(k) = self.writeback.iter().position(|(t, ..)| *t == n) else {
                 continue;
             };
             let (t, place, at) = self.writeback.remove(k);
+            stored.push(place.root.clone());
             // The temp aliases the place: a projection moves nothing, so the place keeps
             // its owner and nothing is dropped or double-owned.
             let mut rhs = Rhs::Proj(Place {
@@ -104,6 +162,15 @@ impl Lower<'_, '_, '_> {
                 },
                 at,
             );
+        }
+        // A dict element the call wrote, lent itself (`f(&d[k])`) or through a projection of
+        // it (`f(&d[k][0])`), goes back into its dict once the copy-backs above have run.
+        let (keep, back): (Vec<_>, Vec<_>) = mem::take(&mut self.dict_places)
+            .into_iter()
+            .partition(|d| !stored.contains(&d.value));
+        self.dict_places = keep;
+        if let Some(at) = back.first().map(|d| d.root_span) {
+            self.store_dict_places(back, at);
         }
     }
 }

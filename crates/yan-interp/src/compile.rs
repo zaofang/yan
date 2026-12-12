@@ -2359,13 +2359,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             args.push(ArgC::Val(k));
         }
         // A float sum takes its zero, `+0.0` (R1406), which an empty input cannot show: an
-        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925).
+        // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925); so does a
+        // `bigint` one (#3566).
         if name == "std.iter.ops.sum"
             && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
             && let Some(zero) = match n.path.last().map(String::as_str) {
                 Some("f32") => Some(Value::F32(yan_rt::num::sum_f32(&[]))),
                 Some("f64") => Some(Value::Float(yan_rt::num::sum_f64(&[]))),
                 Some("u128") => Some(Value::U128(0)),
+                Some("bigint") => Some(Value::BigInt(num_bigint::BigInt::ZERO)),
                 _ => None,
             }
         {
@@ -2535,6 +2537,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             && let [TArg::Type(t)] = c.targs.as_slice()
         {
             let h = self.konst(crate::meta::handle(t.clone(), &self.g.types));
+            self.code.sites[site as usize].args.push(ArgC::Val(h));
+        }
+        // `group[A]` takes `A`'s identity after its written arguments (RFC 0176 D2).
+        if c.path == ["std", "cluster", "group"]
+            && let [TArg::Type(t)] = c.targs.as_slice()
+        {
+            let h = self.konst(Value::Str(yan_core::type_text(t).into()));
             self.code.sites[site as usize].args.push(ArgC::Val(h));
         }
         let s = &self.code.sites[site as usize];

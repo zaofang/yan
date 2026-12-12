@@ -234,8 +234,13 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 let mut left = left.borrow_mut();
                 let mut budget = server.trusted.then_some(&mut *left);
                 let mut now = Vec::new();
-                for mut d in raw(after)? {
-                    if w806::status(&file, after, &d, budget.as_deref_mut()) == Status::Redundant {
+                let found = raw(after)?;
+                let broken = w806::has_errors(&found);
+                for mut d in found {
+                    if w806::waits(
+                        w806::status(&file, after, &d, budget.as_deref_mut()),
+                        broken,
+                    ) {
                         continue;
                     }
                     if d.code == "W806" {

@@ -14,6 +14,8 @@ The receiver of a method is a parameter like any other; it is exempt from E210 (
 
 **`inout` and failure (R765).** When the callee fails, the caller's `inout` argument still holds the callee's final value, as on a normal return. No copy is made before the call.
 
+**`inout` argument type (R1448).** The place an `&` argument lends has exactly its parameter's type, since the callee may store any value of that type there (RFC 0191 D3): lending a `var x: int` to `var q: int | None`, or a `list[int]` to `list[int | None]`, is E201. A type parameter stands for the type the argument binds it to, so a `list[int]` lent to `list[T | None]` is E201 too. A view parameter borrows its argument as R1411 says. `&x` of a name narrowed from an optional lends the optional itself when the parameter takes the optional type, and the narrowing ends at the call.
+
 **Bindings.** `let` bindings are immutable. Only `var` bindings and `inout` parameters may be targets of `Place = Rhs` (E403 otherwise). A field or element of a mutable place is itself mutable.
 
 **Move and return elision (R384).** A `sink` argument larger than 2 words is passed as a pointer to the caller's storage, which the callee then owns in place. A returned value larger than 2 words is built in the caller's destination, including through `ret` of a named local. `append`, `insert` and record construction build the value in its final slot. A `fail E` payload larger than 2 words goes through a caller-provided slot, so the success path stays in registers. No move of a local into a call or a return emits a copy.
@@ -40,7 +42,7 @@ Surfaces never write `move`; the elaborator inserts moves and trivial copies by 
 
 For each statement, consider every place accessed through `inout` or `MutView`, every place read, and every place passed `sink`. Then:
 
-- No place accessed through `inout` may overlap any other place accessed in the same statement (E402).
+- No place accessed through `inout` may overlap any other place accessed in the same statement (E402). An `&` argument's access begins after every argument of its call is evaluated, just before the call (R1449), so the call's other arguments may access an overlapping place: `push(&v, len(v))` is legal.
 - Two places overlap if one is a prefix of the other, or if they share a root and their paths differ only in index positions that are not provably distinct.
 - Index distinctness is decided by the linear-arithmetic solver (section 8.6). If it cannot decide, the compiler MUST insert one `exclusive_check(i, j)`; a failed check panics with kind `exclusivity`.
 - The same rule applies across the branches of a `par` block, treating the whole block as one statement.

@@ -32,6 +32,9 @@ impl Lower<'_, '_, '_> {
         at: Span,
     ) -> R<Option<Vec<Arg>>> {
         let mut slots: Vec<Option<Given>> = (0..ps.len()).map(|_| None).collect();
+        // Where each slot's argument stands in the source: the receiver first, a default after
+        // every written argument.
+        let mut written_at: Vec<usize> = vec![usize::MAX; ps.len()];
         let mut next = 0;
         if let Some(r) = recv {
             if ps.is_empty() {
@@ -39,9 +42,10 @@ impl Lower<'_, '_, '_> {
                 return Ok(None);
             }
             slots[0] = Some(Given::Recv(r));
+            written_at[0] = 0;
             next = 1;
         }
-        for a in args {
+        for (i, a) in args.iter().enumerate() {
             let (e, is_ref) = match &a.kind {
                 j::ArgKind::Expr(e) => (e, false),
                 j::ArgKind::Ref(e) => (e, true),
@@ -82,6 +86,7 @@ impl Lower<'_, '_, '_> {
                 self.packed_borrow(e, e.span);
             }
             slots[k] = Some(Given::Expr(e, is_ref, sp, a.name.is_some()));
+            written_at[k] = i + 1;
         }
         // E210: parameters that share a type take keyword arguments, in a callee with three or
         // more parameters (R800). The lenient reader takes them by position and reads them as
@@ -126,11 +131,23 @@ impl Lower<'_, '_, '_> {
             }
         }
         let mut elems: Vec<(String, Atom)> = Vec::new();
+        let mut checks: Vec<(Atom, Atom, Span)> = Vec::new();
+        let mut reads: Vec<y::Stmt> = Vec::new();
         let mut inouts: Vec<(String, Vec<String>, bool)> = Vec::new();
-        // Lambdas go last, so their parameter types can come from the other arguments.
-        let lambda = |s: &Option<Given>| matches!(s, Some(Given::Expr(e, ..)) if self.fn_value(e));
-        let mut order: Vec<usize> = (0..ps.len()).filter(|&k| !lambda(&slots[k])).collect();
-        order.extend((0..ps.len()).filter(|&k| lambda(&slots[k])));
+        // Arguments run in source order, keyword ones as written (RFC 0191 D2). One that runs
+        // nothing when made and takes its type from its parameter (a lambda, `[]`, `{}`, `None`)
+        // goes last, so that type can come from the others: `f(xs=[], seed=1)`.
+        let inert = |s: &Option<Given>| match s {
+            Some(Given::Expr(e, ..)) => {
+                self.fn_value(e)
+                    || matches!(&e.kind, j::ExprKind::List(xs) | j::ExprKind::Set(xs) if xs.is_empty())
+                    || matches!(&e.kind, j::ExprKind::Dict(xs) if xs.is_empty())
+                    || matches!(&e.kind, j::ExprKind::Lit(j::Lit::None))
+            }
+            _ => false,
+        };
+        let mut order: Vec<usize> = (0..ps.len()).collect();
+        order.sort_by_key(|&k| (inert(&slots[k]), written_at[k], k));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
         // The sources of the `MutView` arguments, for E402, and the locals the arguments may
         // change, which no slice bound may name to prove two slices apart.
@@ -142,6 +159,7 @@ impl Lower<'_, '_, '_> {
         written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
         let mut view_args: Vec<usize> = Vec::new();
         let mut lent: Vec<(String, Atom)> = Vec::new();
+        let mut deferred: Vec<(usize, Place, Ty, Span)> = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -200,28 +218,17 @@ impl Lower<'_, '_, '_> {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
-                    let (pl, t) = self.place(e)?;
-                    self.expect(&t, &p.ty, sp);
-                    // The callee writes a whole `p.ty` back, so the place must hold one: a
-                    // later write keeps a binding's type (R214), and `Some` is not added to a
-                    // place (#3168).
-                    if matches!(p.ty, Ty::Option(_))
-                        && !matches!(t, Ty::Option(_) | Ty::Err | Ty::Never)
-                        && t.fits(&p.ty)
-                    {
-                        let (want, got) = (
-                            self.ty_text(&p.ty).to_string(),
-                            self.ty_text(&t).to_string(),
-                        );
-                        self.err(
-                            "E201",
-                            sp,
-                            yan_diag::message(
-                                "E201.inout_widens",
-                                &[("want", &want), ("got", &got)],
-                            ),
-                        );
+                    let marks = (self.out.len(), self.dict_places.len());
+                    let (pl, mut t) = self.place(e)?;
+                    if let Some(read) = self.hold_dict_read(&pl, marks, &written, sp) {
+                        reads.push(read);
                     }
+                    let mut pl = self.pin_indexes(pl, &written, sp);
+                    if let Some((root, wide)) = self.lend_optional(e, &pl, &t, &p.ty) {
+                        pl.root = root;
+                        t = wide;
+                    }
+                    self.expect_lent(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     // E402: `&q` and `&q.a` overlap, since one place is a prefix of the other.
                     let fields: Vec<&str> = pl
@@ -255,29 +262,32 @@ impl Lower<'_, '_, '_> {
                         ));
                         continue;
                     }
-                    // Two elements of one list may alias: the inserted check panics if they do.
+                    // Two elements of one list may alias: the inserted check panics if they do,
+                    // once every argument has run (RFC 0191 D2).
                     if let [Proj::Index(i)] = pl.projs.as_slice() {
                         for (root, j) in &elems {
                             if *root == pl.root {
-                                let c = call(
-                                    "exclusive_check",
-                                    vec![],
-                                    vec![let_arg(j.clone()), let_arg(i.clone())],
-                                    sp,
-                                );
-                                self.emit(StmtKind::Rhs(Rhs::Call(c)), sp);
+                                checks.push((j.clone(), i.clone(), sp));
                             }
                         }
                         elems.push((pl.root.clone(), i.clone()));
                     }
-                    let w = self.lend_place(pl, &t, sp);
-                    *out = Some(Arg::Value(Conv::Inout, w, sp));
+                    // The place's indexes ran above, in source order, pinned; its read waits
+                    // for the call (RFC 0191 D2), so another argument's write to it reaches the
+                    // callee.
+                    deferred.push((k, pl, t, sp));
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
+                    let mark = self.out.len();
                     let (a, t, src) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
+                    // A whole list's view is made once every argument has run (RFC 0191 D2), as
+                    // an `&` place is read; a slice's bounds run here, in source order.
+                    if !matches!(e.kind, j::ExprKind::Slice(..)) {
+                        reads.extend(self.out.drain(mark..));
+                    }
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if let Some(src) = src {
@@ -356,6 +366,9 @@ impl Lower<'_, '_, '_> {
                     };
                     let (r, t) = self.widen(Rhs::Atom(a), t, Some(&p.ty), sp)?;
                     let a = self.tmp(&t, r, sp);
+                    // A copied name that this call's arguments or the call itself may change is
+                    // read where it stands (RFC 0191 D2): `h(x, bump(&x))`, `g(&x, x)`.
+                    let a = self.pin_name(a, &t, &written, sp);
                     self.expect(&t, &p.ty, sp);
                     self.guard_escape(&t, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
@@ -370,6 +383,17 @@ impl Lower<'_, '_, '_> {
                     *out = Some(Arg::Value(conv, a, sp));
                 }
             }
+        }
+        for read in reads {
+            self.out.push(read);
+        }
+        for (j, i, sp) in checks {
+            let c = call("exclusive_check", vec![], vec![let_arg(j), let_arg(i)], sp);
+            self.emit(StmtKind::Rhs(Rhs::Call(c)), sp);
+        }
+        for (k, pl, t, sp) in deferred {
+            let w = self.lend_place(pl, &t, sp);
+            done[k] = Some(Arg::Value(Conv::Inout, w, sp));
         }
         // E402: a `MutView`'s source passed again in the call (4.5, 4.3).
         for (k, a) in done.iter().enumerate() {
@@ -524,6 +548,99 @@ impl Lower<'_, '_, '_> {
         {
             self.err("E406", sp, yan_diag::message("E406.borrows", &[("n", &n)]));
         }
+    }
+
+    /// `pl` with each copied index name that the call may change read now: `&xs[i]` names the
+    /// element `i` held when the argument ran, though its read waits for the call.
+    fn pin_indexes(&mut self, mut pl: Place, written: &HashSet<String>, at: Span) -> Place {
+        for p in &mut pl.projs {
+            if let Proj::Index(Atom::Name(n, _)) = p
+                && self.may_change(written, n)
+                && let Some(t) = self.locals.get(n.as_str()).map(|l| l.ty.clone())
+                && t.is_copy()
+            {
+                let c = self.fresh("t");
+                let a = std::mem::replace(p, Proj::Index(Atom::Name(c.clone(), at)));
+                let Proj::Index(a) = a else { unreachable!() };
+                self.bind(&c, false, &t, Rhs::Atom(a), at, at);
+            }
+        }
+        pl
+    }
+
+    /// The read of `&d[k]`'s value, which `place` emitted after `marks`, taken out to run once
+    /// every argument has (RFC 0191 D2): its key ran in source order and is pinned if the call
+    /// may change it, so `read(a=&d["a"], b=put(&d))` passes what `put` stored.
+    fn hold_dict_read(
+        &mut self,
+        pl: &Place,
+        (out, dicts): (usize, usize),
+        written: &HashSet<String>,
+        at: Span,
+    ) -> Option<y::Stmt> {
+        if !pl.projs.is_empty() || self.dict_places.len() <= dicts {
+            return None;
+        }
+        let d = self.dict_places.last().filter(|d| d.value == pl.root)?;
+        let (key, map) = (d.key.clone(), d.map.clone());
+        let k = out
+            + self.out[out..].iter().position(
+                |s| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(n), .. } if *n == pl.root),
+            )?;
+        let mut read = self.out.remove(k);
+        if let Atom::Name(n, _) = &key
+            && self.may_change(written, n)
+            && let Some((kt, _)) = map_kv(&map)
+            && kt.is_copy()
+        {
+            let c = self.fresh("t");
+            self.bind(&c, false, &kt, Rhs::Atom(key.clone()), at, at);
+            let pinned = Atom::Name(c, at);
+            if let StmtKind::Let {
+                rhs: Rhs::Call(call),
+                ..
+            } = &mut read.kind
+                && let Some(Arg::Value(_, a, _)) = call.args.get_mut(1)
+            {
+                *a = pinned.clone();
+            }
+            self.dict_places.last_mut().expect("held above").key = pinned;
+        }
+        Some(read)
+    }
+
+    /// `a` read now if it is a copied local that `written` may change (RFC 0191 D2).
+    fn pin_name(&mut self, a: Atom, t: &Ty, written: &HashSet<String>, at: Span) -> Atom {
+        match &a {
+            Atom::Name(n, _) if t.is_copy() && self.may_change(written, n) => {
+                let c = self.fresh("t");
+                self.bind(&c, false, t, Rhs::Atom(a), at, at);
+                Atom::Name(c, at)
+            }
+            _ => a,
+        }
+    }
+
+    /// `a`, an operand that runs before `later`, read now if `later` may change it (RFC 0191
+    /// D2): `[x, bump(&x)]` and `x + bump(&x)` hold the `x` from before the bump.
+    pub(super) fn read_before<'e>(
+        &mut self,
+        a: Atom,
+        t: &Ty,
+        later: impl IntoIterator<Item = &'e j::Expr>,
+        at: Span,
+    ) -> Atom {
+        if !matches!(a, Atom::Name(..)) {
+            return a;
+        }
+        let written = self.may_write(later);
+        self.pin_name(a, t, &written, at)
+    }
+
+    /// Whether the call may change the local `n`: a name `written` holds, or the local a written
+    /// name is narrowed to.
+    fn may_change(&self, written: &HashSet<String>, n: &str) -> bool {
+        written.contains(n) || written.iter().any(|w| self.narrowed(w) == Some(n))
     }
 
     /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type
@@ -803,12 +920,17 @@ impl Lower<'_, '_, '_> {
     /// else bound to a temporary first. A call that lowers to a literal is bound too, so it is
     /// not run again.
     pub(super) fn reusable(&mut self, e: &j::Expr) -> R<j::Expr> {
+        self.reusable_as(e, None)
+    }
+
+    /// `reusable` with `e` lowered at `want`.
+    pub(super) fn reusable_as(&mut self, e: &j::Expr, want: Option<&Ty>) -> R<j::Expr> {
         if matches!(&e.kind, j::ExprKind::Name(_) | j::ExprKind::Lit(_))
             || matches!(&e.kind, j::ExprKind::Unary("-", x) if matches!(x.kind, j::ExprKind::Lit(_)))
         {
             return Ok(e.clone());
         }
-        let (a, t) = self.atom(e, None)?;
+        let (a, t) = self.atom(e, want)?;
         let a = match a {
             Atom::Lit(..) if !super::borrows::has_call(e) => return Ok(e.clone()),
             Atom::Lit(..) => {

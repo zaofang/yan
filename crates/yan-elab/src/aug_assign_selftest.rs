@@ -86,3 +86,11 @@ fn an_earlier_index_is_read_before_a_later_index_call() {
                io.print(f\"{m} {i}\")\n";
     assert_eq!(run(src), "[[12], [20]] 1\n");
 }
+
+#[test]
+fn a_pinned_dict_key_takes_the_key_type() {
+    let src = "def zero() -> int:\n    return 0\n\n\
+               pub def main() uses io:\n    d: dict[uint8, list[int]] = {0: [1]}\n    \
+               d[0 + 0][zero()] += 1\n    io.print(f\"{d[0][0]}\")\n";
+    assert_eq!(run(src), "2\n");
+}

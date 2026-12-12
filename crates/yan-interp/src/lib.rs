@@ -748,7 +748,8 @@ pub(crate) struct Interp<'o> {
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).
     monitors: Vec<(usize, usize, usize)>,
     /// The members of each named group, in join order (R414).
-    groups: Vec<(String, Vec<Value>)>,
+    /// Each group's name, element type identity (RFC 0176 D2) and members.
+    groups: Vec<(String, String, Vec<Value>)>,
     /// Messages sent so far over each ordered node pair, which index its fault stream.
     seq: std::collections::HashMap<(usize, usize), u64>,
     /// The calls through `Remote` awaiting their reply, innermost last, by task path.

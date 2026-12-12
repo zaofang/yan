@@ -4767,6 +4767,25 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w806_waits_while_the_module_has_errors.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "21.1"
+   ],
+   "rows": [
+    "R1447"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 15,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/w810_expect_suppressed_nothing.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -5480,6 +5499,35 @@
      "code": "E201",
      "line": 11,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e201_lent_wider.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1448"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 20,
+     "col": 19
+    },
+    {
+     "code": "E201",
+     "line": 29,
+     "col": 18
     }
    ]
   },
@@ -11108,6 +11156,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/evaluation_order.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "4.3"
+   ],
+   "rows": [
+    "R1449"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "21 7 ['b', 'a', 'x', 'y']\n2 (5, 6) 78 ['k1', 'v1', 'k2', 'v2', 't1', 't2', 'f1', 'f2']\n[0, 0, 1, 0] ['val', 'idx']\n[1, 2, 2]\n[1, 0] 11 21\n[105, 2] [101, 2] 1\n0\n1 [1, 2] 1\n[1, 0] {11: 0} 21 31\n{'a': 105} 22\n{'a': [101, 2]}\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bindings/expanded_assign_prints_back.yag",
    "kind": "run",
    "milestone": "M1",
@@ -12324,6 +12388,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/dist/cluster_group_element_type.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6.1"
+   ],
+   "rows": [
+    "R1450"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n1\n1\n",
+   "exit": 101,
+   "panic": "contract: group `w` holds `Remote[Actor[Box]]`, so it cannot be opened as a group of `Remote[Actor[Other]]`"
+  },
+  {
    "path": "yag/run/dist/replay_cluster_ops.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13346,6 +13426,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n39_math_abs_of_bigint.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1445",
+    "R834"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n9223372036854775808\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/n39_math_names.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14021,6 +14118,22 @@
    "exit": 101
   },
   {
+   "path": "yag/run/numbers/int_and_abs_of_bigint.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1445"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "35\n-9223372036854775808\n4\n9223372036854775808\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/numbers/int_division_by_zero_ieee.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14049,6 +14162,23 @@
    "expect": [],
    "stdout": "3.5 0.3333333333333333 2.0\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/numbers/int_of_bigint_outside_int_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1445"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9223372036854775807\n",
+   "exit": 101,
+   "panic": "overflow"
   },
   {
    "path": "yag/run/numbers/int_truncates.yag",
@@ -14931,6 +15061,21 @@
    "flags": [],
    "expect": [],
    "stdout": "['bb', 'a', 'ccc'] ['bb', 'a', 'ccc']\n['a', 'bb', 'ccc']\nkept\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/lend_narrowed_optional.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1448"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "None\nTrue\nTrue\n4\n",
    "exit": 0
   },
   {
@@ -35943,6 +36088,37 @@
      "package.yag"
     ],
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/agent-body-makes-parameter-var",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "21.1"
+   ],
+   "rows": [
+    "R1446"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "21.1",
+    "rows": [
+     "R1446"
+    ],
+    "note": "the spec phase writes `xs` without `var`; the body makes it `var` to change it in place, and the run is green (exit 0)",
+    "command": [
+     "agent",
+     "--model",
+     "stub:replies.json",
+     "--dir",
+     "work",
+     "--out",
+     "record.json",
+     "task.json"
+    ],
+    "milestone": "M2a"
    }
   },
   {

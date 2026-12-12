@@ -371,6 +371,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             j::ExprKind::Index(d, k) if self.ty_of_local(d).as_ref().and_then(map_kv).is_some() => {
+                let r = self.value_first(target, r, &t, at);
                 let dt = self.ty_of_local(d).expect("matched");
                 let (kt, vt) = map_kv(&dt).expect("matched");
                 // A map held in a field or element is updated on a copy that is stored back,
@@ -437,6 +438,7 @@ impl Lower<'_, '_, '_> {
                 if self.view_write(target) {
                     return Ok(());
                 }
+                let r = self.value_first(target, r, &t, at);
                 self.dict_places.clear();
                 let (p, pt) = match &target.kind {
                     j::ExprKind::Attr(b, f, fsp) => {
@@ -507,6 +509,31 @@ impl Lower<'_, '_, '_> {
             _ => return unsupported(yan_diag::message("E017.assignment_target", &[])),
         }
         Ok(())
+    }
+
+    /// An assignment's value runs before its target (RFC 0191 D2): when the target does work
+    /// that can run code or panic (a call, an operator, an inner index), the value goes into a
+    /// temporary first, a copyable name's value included, since the target may change the name.
+    fn value_first(&mut self, target: &j::Expr, r: Rhs, t: &Ty, at: Span) -> Rhs {
+        let mut work = false;
+        super::subexprs::walk(target, &mut |x| {
+            work |= !std::ptr::eq(x, target)
+                && !matches!(
+                    x.kind,
+                    j::ExprKind::Name(_) | j::ExprKind::Lit(_) | j::ExprKind::Attr(..)
+                );
+        });
+        match r {
+            _ if !work => r,
+            Rhs::Atom(Atom::Lit(..)) => r,
+            Rhs::Atom(a @ Atom::Name(..)) if t.is_copy() => {
+                let n = self.fresh("t");
+                self.bind(&n, false, t, Rhs::Atom(a), at, at);
+                Rhs::Atom(Atom::Name(n, at))
+            }
+            Rhs::Atom(_) => r,
+            r => Rhs::Atom(self.tmp(t, r, at)),
+        }
     }
 
     /// `d[k] op= v` inserts the value type's default first when `k` is missing (R438).

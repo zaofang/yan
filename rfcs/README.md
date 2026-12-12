@@ -196,6 +196,10 @@ conformance case in the same PR set.
 | [0180](0180-parameters-that-pass-sources-through.md) | Parameters that pass sources through | accepted | R1435 |
 | [0181](0181-tuples-of-one-type-read-as-lists.md) | Tuples of one type read as lists for `in`, `len` and a non-literal index | accepted | R1437 |
 | [0185](0185-w852-tells-the-canonical-nan-from-others.md) | W852 tells the canonical NaN from others | accepted | R1438 |
+| [0182](0182-int-and-abs-of-a-bigint.md) | `int` and `abs` of a `bigint` | accepted | R1445 |
+| [0183](0183-a-body-may-make-a-frozen-parameter-var.md) | A body may make a frozen parameter `var` | accepted | R1446 |
+| [0184](0184-w806-waits-while-the-module-has-errors.md) | W806 waits while the module has errors | accepted | R1447 |
 | [0187](0187-one-elaboration-per-package.md) | One elaboration per package | accepted | none |
 | [0189](0189-iter-bound-and-used-as-a-list.md) | An iter bound to a name and used as a list is collected | draft | none |
 | [0190](0190-int-where-a-bigint-is-expected.md) | An int where a bigint is expected reads as bigint(x) in Yan Agent | draft | none |
+| [0191](0191-places-and-loans.md) | Places and loans | accepted | none (rows land with #3360, #3374, #3561, #3562) |
