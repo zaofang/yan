@@ -10184,6 +10184,26 @@
    ]
   },
   {
+   "path": "yag/fail/types/e230_old_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1453"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E230",
+     "line": 5,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e230_out_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -10371,6 +10391,26 @@
      "code": "E273",
      "line": 10,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e273_become_with_post.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "14.1"
+   ],
+   "rows": [
+    "R1453"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E273",
+     "line": 10,
+     "col": 5
     }
    ]
   },
@@ -38258,6 +38298,64 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/post-old-in-comprehension-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1451"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1451"
+    ],
+    "note": "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the cranelift backend (RFC 0192)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/post-old-in-comprehension-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1451"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1451"
+    ],
+    "note": "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the interp backend (RFC 0192)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {

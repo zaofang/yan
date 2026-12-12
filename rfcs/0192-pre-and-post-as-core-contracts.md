@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the probes in this RFC's PR at main 44acd1c9, 2026-12-12 (#3518)
-- Rows: D1 and D2, numbered in the implementing PR
+- Rows: D1, D2 and D3, numbered in the implementing PR
 
 ## Summary
 
@@ -68,6 +68,22 @@ record nothing. They leave the closed set of spec 16 (R838).
 - Decision: standing acceptance (#2437), 2026-12-12
 - Row: numbered in the implementing PR
 
+### D3: the names a post reads, and become
+
+With D1, `old(p)` in a `post` is the name `old_p`, and `ensures` checks the result after the body
+returns. Two programs the `assert` lowering accepted now meet those facts. A parameter, or a
+comprehension or lambda name in the `post`, named `old_p` would read as the entry value; it is
+E230, as a parameter named `out` already is (13.1). A `become` leaves no frame for the `ensures`
+to check the result in, and checking it would grow the stack, which R260 forbids; with the
+`assert` lowering the `post` was not checked on that path at all (the probe printed 5 under
+`post out > 10`). Options: (1) check the `post` on the callee's result before the transfer, which
+cannot see `out`; (2) drop the tail call, against R260; (3) reject. Option 3 is chosen: `become`
+in a function with a `post` on values that are not ghost is E273. A ghost `post` is a proof
+obligation only (8.7) and keeps `become`.
+
+- Decision: standing acceptance (#2437), 2026-12-12
+- Row: numbered in the implementing PR
+
 ## Consequences
 
 - Item identity hashes change for functions with a `pre` of more than one operation or any `post`.
@@ -84,3 +100,4 @@ record nothing. They leave the closed set of spec 16 (R838).
 
 - 16.5 spelling marks: drop the `FromPre`, `FromPost` and `Out` rows (D2).
 - 14.1 contracts (R284): `pre` and `post` elaborate to `requires` and `ensures` (D1).
+- 3.5 (R260) and 13.1: `become` with a `post` is E273, a name `old_p` with `old(p)` is E230 (D3).

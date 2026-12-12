@@ -3834,6 +3834,11 @@ topic = "every `pre` elaborates to a Core `requires` and every `post` to an `ens
 sections = "14.1, 8.5"
 
 [[entry]]
+rows = "R1453"
+topic = "a parameter, or a name a `post` binds, named `old_p` on a function whose `post` reads `old(p)` is E230, and `become` in a function with a `post` on values that are not ghost is E273, since its `ensures` checks the result after the call (RFC 0192 D3; #3518)"
+sections = "3.5, 13.1"
+
+[[entry]]
 rows = "R1452"
 topic = "the spelling marks `FromPre`, `FromPost` and `Out` are retired: no `assert` comes from a contract and no atom stands for `out` (RFC 0192 D2; #3518)"
 sections = "16.5"
