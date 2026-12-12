@@ -233,7 +233,7 @@ fn bind_comptime_values(
 ) -> Result<(), Error> {
     let mut binds = Vec::new();
     let mut lits = HashMap::new();
-    let mut fns = HashSet::new();
+    let mut fns = HashMap::new();
     let mut vals = values.iter();
     let mut specs = specs.into_iter();
     let mut cap_params = Vec::new();
@@ -264,10 +264,12 @@ fn bind_comptime_values(
                     ty: t.clone(),
                 }));
                 binds.push(closure_bind(&spec, span));
-                fns.insert(name.clone());
+                if let Type::Fn(f) = ty {
+                    fns.insert(name.clone(), (*f.ret).clone());
+                }
                 return false;
             }
-            lits.insert(name.clone(), n.clone());
+            lits.insert(name.clone(), (n.clone(), ty.clone()));
             binds.push(Stmt {
                 kind: StmtKind::Let {
                     mutable: false,
@@ -287,15 +289,42 @@ fn bind_comptime_values(
     if let Some(b) = &mut def.body {
         b.stmts.splice(0..0, binds);
     }
+    // A measure with a component that is not an integer is unchecked and never taken (D3):
+    // one that calls a function parameter returning something else stays so as `true`.
+    for k in &mut def.contracts {
+        if let Contract::Decreases(es) = k
+            && es.iter().any(|e| calls_fn_param(e, &fns))
+            && es.iter().any(|e| not_integer(e, &fns))
+        {
+            *es = vec![Expr::Atom(Atom::Lit(Literal::Bool(true), span))];
+        }
+    }
     for e in contract_exprs(&mut def.contracts) {
         if let Expr::Call(c) = e
             && let [head] = c.path.as_slice()
-            && fns.contains(head)
+            && fns.contains_key(head)
         {
             return Err(Error::Unsupported(format!(
                 "a contract of `{}` that calls its `comptime` function parameter `{head}`",
                 def.path.join(".")
             )));
+        }
+        // A bare literal takes no type from its place, so one of another integer type than
+        // `i64` keeps its parameter's through a checked add of 0.
+        if let Expr::Atom(Atom::Name(n, s)) = e
+            && let Some((v, Type::Named(t))) = lits.get(n)
+            && let [t] = t.path.as_slice()
+            && INTS.contains(&t.as_str())
+            && t != "i64"
+        {
+            let lit = |v: &str| Arg::Value(Conv::Let, Atom::Lit(Literal::Int(v.into()), *s), *s);
+            *e = Expr::Call(Call {
+                path: vec![format!("add_checked_{t}")],
+                span: *s,
+                targs: Vec::new(),
+                args: vec![lit(v), lit("0")],
+            });
+            continue;
         }
         let atoms: Vec<&mut Atom> = match e {
             Expr::Atom(a) => vec![a],
@@ -310,19 +339,43 @@ fn bind_comptime_values(
         };
         for a in atoms {
             if let Atom::Name(n, s) = a {
-                if fns.contains(n) {
+                if fns.contains_key(n) {
                     return Err(Error::Unsupported(format!(
                         "a contract of `{}` over its `comptime` function parameter `{n}`",
                         def.path.join(".")
                     )));
                 }
-                if let Some(v) = lits.get(n) {
+                if let Some((v, _)) = lits.get(n) {
                     *a = Atom::Lit(Literal::Int(v.clone()), *s);
                 }
             }
         }
     }
     Ok(())
+}
+
+const INTS: [&str; 10] = [
+    "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128",
+];
+
+fn calls_fn_param(e: &Expr, fns: &HashMap<Name, Type>) -> bool {
+    matches!(e, Expr::Call(c) if matches!(c.path.as_slice(), [h] if fns.contains_key(h)))
+}
+
+fn is_int(t: &Type) -> bool {
+    matches!(t, Type::Named(t) if matches!(t.path.as_slice(), [n] if INTS.contains(&n.as_str()) || n == "bigint"))
+}
+
+/// Whether a measure component is plainly not an integer: a literal of another kind, or a call
+/// of a function parameter whose result is not an integer.
+fn not_integer(e: &Expr, fns: &HashMap<Name, Type>) -> bool {
+    match e {
+        Expr::Atom(Atom::Lit(l, _)) => !matches!(l, Literal::Int(_)),
+        Expr::Atom(Atom::Name(..)) => false,
+        Expr::Call(c) => {
+            matches!(c.path.as_slice(), [h] if fns.get(h).is_some_and(|ret| !is_int(ret)))
+        }
+    }
 }
 
 /// The expressions a contract evaluates in the parameters' scope; an `example` stands alone.
@@ -1040,6 +1093,29 @@ fn main() -> i64 {
             text.contains("decreases sub_checked_i64(let 5, let n), 5"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_bare_comptime_value_keeps_its_integer_type() {
+        let src = "module t\n\
+            fn f(comptime let k: u64, let n: u64) -> u64\n decreases k\n{\n ret n\n}\n\
+            fn main() -> Unit {\n let a: u64 = f(let 9223372036854775808, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(
+            text.contains("decreases add_checked_u64(let 9223372036854775808, let 0)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_measure_calling_a_comptime_predicate_stays_unchecked() {
+        let src = "module t\n\
+            fn apply(comptime let f: Fn(let i64) -> bool, let x: i64) -> i64\n\
+             decreases f(let x)\n{\n ret x\n}\n\
+            fn main() -> Unit {\n let g: Fn(let i64) -> bool = fn [] (let v: i64) -> bool {\n ret true\n}\n\
+             let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(text.contains("decreases true"), "{text}");
     }
 
     #[test]

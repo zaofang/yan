@@ -29525,6 +29525,36 @@
    "exit": 101
   },
   {
+   "path": "yir/run/fn_decreases_comptime_predicate.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_comptime_u64.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/fn_decreases_comptime_unchecked.yir",
    "kind": "run",
    "milestone": "M0",
