@@ -3817,3 +3817,8 @@ sections = "21.1"
 rows = "R1448"
 topic = "an `&` argument's place has exactly its parameter's type, a type parameter standing for what the argument binds it to; a narrower place lent to a wider `var` parameter is E201; `&x` of a name narrowed from an optional lends the optional when the parameter takes it, and the narrowing ends at the call (RFC 0191 D3; #3374, #3330, #3348)"
 sections = "4.1"
+
+[[entry]]
+rows = "R1450"
+topic = "the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281)"
+sections = "9.6.1"

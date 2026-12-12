@@ -449,7 +449,7 @@ rt_fns! {
     ClusterReplied = "cluster_replied" / 0 -> 1,
     SimCheck = "sim_check" / 3 -> 0,
     ClusterMonitor = "cluster_monitor" / 3 -> 0,
-    ClusterGroup = "cluster_group" / 1 -> 1,
+    ClusterGroup = "cluster_group" / 2 -> 1,
     GroupJoin = "group_join" / 2 -> 0,
     GroupLeave = "group_leave" / 2 -> 0,
     GroupMembers = "group_members" / 1 -> 1,

@@ -2539,6 +2539,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             let h = self.konst(crate::meta::handle(t.clone(), &self.g.types));
             self.code.sites[site as usize].args.push(ArgC::Val(h));
         }
+        // `group[A]` takes `A`'s identity after its written arguments (RFC 0176 D2).
+        if c.path == ["std", "cluster", "group"]
+            && let [TArg::Type(t)] = c.targs.as_slice()
+        {
+            let h = self.konst(Value::Str(yan_core::type_text(t).into()));
+            self.code.sites[site as usize].args.push(ArgC::Val(h));
+        }
         let s = &self.code.sites[site as usize];
         if typed
             && matches!(s.callee, Callee::Native)
