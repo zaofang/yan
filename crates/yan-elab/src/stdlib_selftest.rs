@@ -305,3 +305,14 @@ fn a_rand_state_restores_the_stream_and_at_seeks_into_it() {
     let second = lines[4].split(' ').nth(1).expect("two words");
     assert_eq!(lines[3], second, "{out}");
 }
+
+/// An intrinsic std method binds its arguments as any std method does: by the declared name, and a
+/// `StrView` where a `str` is expected as its copy (#3325).
+#[test]
+fn intrinsic_methods_take_names_and_views() {
+    let src = "pub def main() uses io:\n    s = \"abcabc\"\n    p: StrView = \"bc\"\n\
+               \x20   v: StrView = s\n    a = s.find(part=\"bc\")\n    b = s.rfind(p)\n\
+               \x20   c = v.find(part=p)\n    d = v.rfind(\"bc\")\n\
+               \x20   io.print(f\"{a} {b} {c} {d}\")\n";
+    assert_eq!(run(src), "1 4 1 4\n");
+}
