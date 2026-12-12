@@ -276,15 +276,27 @@ impl<'m> Fn<'_, 'm> {
         }) else {
             return Ok(());
         };
-        // Monomorphization drops a `comptime` parameter and binds its value with a `let` at the
-        // top of the body, which a recursive call's measure, taken from another instance's
-        // arguments, cannot see (#3607). A name the measure reads that is not a parameter and
-        // that the body binds is such a value, or a constant the body shadows.
-        let params = {
+        let clause = self.next_clause();
+        let fields = self.measure_fields(es, clause);
+        // A non-integer component leaves the whole measure unchecked (D3), whatever it reads.
+        for e in es {
+            if matches!(self.measure_shape(e), Ok(None)) {
+                return Ok(());
+            }
+        }
+        // Monomorphization drops a `comptime` parameter of an instance and binds its value with a
+        // `let` in the body, where a recursive call's measure, taken from another instance's
+        // arguments, cannot see it (#3607). In an instance, a name the measure reads that is not
+        // a parameter and that the body binds is such a value, or a constant the body shadows.
+        let (inst, params) = {
             let mono = self.mono.borrow();
             match mono.todo.get(self.me) {
-                Some(Todo::Def(d)) => measure_params(mono.defs[*d]),
-                _ => Vec::new(),
+                Some(Todo::Def(d)) => {
+                    let f = mono.defs[*d];
+                    let plain = mono.by_name.get(&super::key(&f.path, &[])) == Some(d);
+                    (mono.sources[*d].is_some() && !plain, measure_params(f))
+                }
+                _ => (false, Vec::new()),
             }
         };
         let bound = |n: &String| {
@@ -293,11 +305,9 @@ impl<'m> Fn<'_, 'm> {
                     |s| matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == n),
                 )
         };
-        if es.iter().flat_map(free_names).any(|n| bound(&n)) {
+        if inst && es.iter().flat_map(free_names).any(|n| bound(&n)) {
             return unsupported("a `decreases` measure over a `comptime` parameter");
         }
-        let clause = self.next_clause();
-        let fields = self.measure_fields(es, clause);
         let Some(entry) = self.eval_measure(es)? else {
             return Ok(());
         };

@@ -1,0 +1,18 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: the measure true, k has a non-integer component, so it is unchecked whatever k is, also natively where a measure over a comptime parameter is otherwise refused (RFC 0195 D3, #3519, #3607)
+-- stdout:
+-- exit: 0
+
+module conf.fn_decreases_comptime_unchecked
+
+fn f(comptime let k: i64, let n: i64) -> i64
+    decreases true, k
+{
+    ret n
+}
+
+fn main() -> Unit {
+    let x: i64 = f(let 5, let 1)
+    ret ()
+}
