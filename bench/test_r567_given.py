@@ -43,6 +43,7 @@ class GivenMissing(unittest.TestCase):
         for draft in (
             '"""Sums squares.\n\nsquare(x) returns x * x.\n"""\n\ndef f(): ...\n',
             '"""\ndef square(x): ...\n"""\ndef f(): ...\n',
+            '"""An escaped delimiter: \\"""\ndef square(x): ...\n"""\ndef f(): ...\n',
         ):
             self.assertEqual(hard.given_missing(prompt, draft), given)
 

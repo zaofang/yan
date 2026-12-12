@@ -24,7 +24,7 @@ DEFINES = (
     r"^(?:(?:pub|pkg)\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
 )
 NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
-STRINGS = re.compile(r"(\"\"\"|\'\'\').*?\1", re.S)
+STRINGS = re.compile(r"(\"\"\"|\'\'\')(?:\\.|(?!\1).)*\1", re.S)
 
 
 def given_missing(prompt: str | None, src: str) -> str:
