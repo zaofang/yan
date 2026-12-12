@@ -88,7 +88,7 @@ fn measure_params(f: &y::FnDef) -> Vec<(String, Option<y::Type>)> {
         .collect()
 }
 
-impl Fn<'_, '_> {
+impl<'m> Fn<'_, 'm> {
     /// The integer shape of measure component `e`, `Err` with the reason for an integer
     /// native code cannot check, or `None` for any other value: a sum or list is a structural
     /// measure (N05), and no non-integer measure has a run-time check (RFC 0195 D3).
@@ -262,7 +262,7 @@ impl Fn<'_, '_> {
     pub(super) fn fn_measure(
         &mut self,
         contracts: &[y::Contract],
-        body: &y::Block,
+        body: &'m y::Block,
         clause: i128,
     ) -> R<()> {
         let has = contracts
@@ -276,6 +276,23 @@ impl Fn<'_, '_> {
         }) else {
             return Ok(());
         };
+        // Monomorphization binds a `comptime` parameter's value as one of the body's first
+        // `let`s; bind those the measure names before it is taken. They are literals, so
+        // binding them again in the body is the same value.
+        let free: Vec<_> = es.iter().flat_map(free_names).collect();
+        for s in &body.stmts {
+            let y::StmtKind::Let {
+                pat: y::Pat::Bind(n),
+                rhs: y::Rhs::Atom(y::Atom::Lit(..)),
+                ..
+            } = &s.kind
+            else {
+                break;
+            };
+            if free.contains(n) && !self.names.contains_key(n) {
+                self.stmt(s)?;
+            }
+        }
         let clause = self.next_clause();
         let fields = self.measure_fields(es, clause);
         let Some(entry) = self.eval_measure(es)? else {

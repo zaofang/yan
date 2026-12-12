@@ -1,0 +1,26 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: a measure over a comptime parameter is checked natively as in the interpreter: k - n is 4 on entry and 5 at the call f(5, 0), which is not smaller, so the call panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_comptime_param
+
+fn f(comptime let k: i64, let n: i64) -> i64
+    decreases sub_checked_i64(let k, let n)
+{
+    let done: bool = ge_i64(let n, let 2)
+    if done {
+        ret n
+    }
+    let m: i64 = sub_checked_i64(let n, let 1)
+    let r: i64 = f(let 5, let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = f(let 5, let 1)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}
