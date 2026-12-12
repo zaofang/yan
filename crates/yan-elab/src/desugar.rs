@@ -470,8 +470,9 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
     })
 }
 
-/// The arguments of the `Package(...)` constant a module declares.
-fn package_args(m: &j::Module) -> Option<&[j::Arg]> {
+/// The arguments of the manifest constant (19.1), or `None` when a named
+/// argument repeats.
+pub fn package_args(m: &j::Module) -> Option<&[j::Arg]> {
     let (_, args) = package_call(m)?;
     let mut names = std::collections::HashSet::new();
     args.iter()
