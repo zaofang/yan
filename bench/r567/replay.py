@@ -107,7 +107,7 @@ def hidden_file(arm: str, src: str, task: taskset.Task) -> tuple[str, str]:
 def diagnose(arm: str, src: str, task: taskset.Task, yan: str) -> dict:
     """Errors on the hidden file: `yan check`, then, when that is clean, `yan test`, which also
     checks `ex` lines. `in_tests` marks errors inside the appended hidden cases."""
-    prompt = hard.given_prompt(task.id) if arm == "yag" else hard_yn.YN[task.id].prompt
+    prompt = hard.given_prompt(task.suite, task.id) if arm == "yag" else hard_yn.YN[task.id].prompt
     src = (src if arm == "yag" else src.rstrip()) + hard.given_missing(prompt, src)
     name, text = hidden_file(arm, src, task)
     n_draft = len((src if arm == "yag" else src.rstrip()).splitlines())

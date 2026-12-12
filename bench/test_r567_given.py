@@ -42,8 +42,15 @@ class GivenMissing(unittest.TestCase):
         self.assertIn("def square(x: int)", hard.with_given(PROMPT, "square: object\n"))
 
     def test_only_a_repository_task_adds_given_items(self):
-        self.assertIsNone(hard.given_prompt("HumanEval/0"))
-        self.assertEqual(hard.given_prompt(hard.TASKS[0].id), hard.TASKS[0].prompt)
+        first = hard.TASKS[0]
+        self.assertIsNone(hard.given_prompt("humaneval", "HumanEval/0"))
+        self.assertIsNone(hard.given_prompt("humaneval", first.id))
+        self.assertEqual(hard.given_prompt("hard", first.id), first.prompt)
+
+    def test_a_draft_the_parser_cannot_take_falls_back_to_text(self):
+        deep = "x = " + "(" * 100000 + ")" * 100000 + "\n"
+        self.assertIn("def square(x: int)", hard.with_given(PROMPT, deep))
+        self.assertIn("def square(x: int)", hard.with_given(PROMPT, "x = 1\0\n"))
 
     def test_adds_only_what_the_draft_leaves_out(self):
         draft = (

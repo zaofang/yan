@@ -47,9 +47,10 @@ def with_given(prompt: str | None, src: str) -> str:
     Parsed when it parses, so strings and nested scopes define nothing."""
     try:
         body: list[ast.stmt] | None = ast.parse(src).body
-    except SyntaxError:
-        body = None
-    out = missing(prompt, src, None if body is None else bound(body))
+        defined = bound(body or [])
+    except SyntaxError, ValueError, RecursionError, MemoryError:
+        body, defined = None, None  # the hidden run reports the draft's own error
+    out = missing(prompt, src, defined)
     imports = "".join(item + "\n" for item in out if IMPORT.match(item))
     rest = [item for item in out if not IMPORT.match(item)]
     n = max(
@@ -535,9 +536,11 @@ TASKS = [
 ]
 
 
-def given_prompt(task_id: str) -> str | None:
-    """The prompt whose Given block a hidden run may add: only a task this repository defines, so
-    a dataset or cached prompt never becomes source."""
+def given_prompt(suite: str, task_id: str) -> str | None:
+    """The prompt whose Given block a hidden run may add: only a hard-suite task this repository
+    defines, so a dataset or cached prompt never becomes source, even under a hard task's id."""
+    if suite != "hard":
+        return None
     return next((t.prompt for t in TASKS if t.id == task_id), None)
 
 
