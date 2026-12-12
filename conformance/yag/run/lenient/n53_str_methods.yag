@@ -18,4 +18,4 @@ def main() uses io:
     b = bigint(2) ** 70
     print(f"{b.to_str()} {digit_sum(b)}")
     xs = [bigint(1), bigint(22)]
-    print(f"{(7).to_string()} {1.5.__str__()} {True.to_str()} {Q(3).to_str()} {xs[1].to_str()} {'hi'.to_str()}")
+    print(f"{(7).to_string()} {(1.5).to_string()} {True.to_str()} {Q(3).to_str()} {xs[1].to_str()} {'hi'.to_str()}")
