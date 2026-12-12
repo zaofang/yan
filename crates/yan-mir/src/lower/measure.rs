@@ -439,3 +439,49 @@ impl<'m> Fn<'_, 'm> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(path: &str, targ: Option<&str>) -> y::Call {
+        let named = |n: &str| {
+            y::TArg::Type(y::Type::Named(y::Named {
+                path: vec![n.into()],
+                args: vec![],
+            }))
+        };
+        y::Call {
+            path: path.split('.').map(Into::into).collect(),
+            span: Default::default(),
+            targs: targ.into_iter().map(named).collect(),
+            args: vec![],
+        }
+    }
+
+    /// A generic builtin's `T` result is its type argument, whatever integer type that is.
+    #[test]
+    fn a_type_parameter_result_is_the_type_argument() {
+        for t in ["i64", "i128", "u128", "bigint"] {
+            let c = call("std.prelude.abs", Some(t));
+            let Some(Declared::Param(y::Type::Named(n))) = declared_ret("std.prelude.abs", &c)
+            else {
+                panic!("abs[{t}] is not its type argument");
+            };
+            assert_eq!(n.path, [t]);
+        }
+        assert!(declared_ret("std.prelude.abs", &call("std.prelude.abs", None)).is_none());
+    }
+
+    #[test]
+    fn integer_shapes_are_checked_and_bigint_refused() {
+        let rec = |n: &str| Some(Shape::Rec(n.into(), vec![]));
+        assert!(matches!(integer(Some(Shape::Scalar(I64))), Some(Ok(_))));
+        assert!(matches!(integer(rec("i128")), Some(Ok(_))));
+        assert!(matches!(integer(rec("u128")), Some(Ok(_))));
+        assert!(matches!(integer(Some(Shape::BigInt)), Some(Err(_))));
+        assert!(matches!(integer(None), Some(Err(_))));
+        assert!(integer(Some(Shape::Scalar(Ty::Bool))).is_none());
+        assert!(integer(rec("Point")).is_none());
+    }
+}
