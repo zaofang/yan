@@ -3839,6 +3839,11 @@ topic = "a workspace holds one package per name and compatibility major; two tha
 sections = "19.1, 25"
 
 [[entry]]
+rows = "R1453"
+topic = "N53 also reads, with no arguments, `x.to_str()` on any value but a `char`, `x.to_string()` and `x.__str__()` as `str(x)`, when 17.2's order finds no other function of that name; `--strict` keeps E203, and raise prints the method the source wrote (RFC 0194 D1, #3566)"
+sections = "14.4, 16.5"
+
+[[entry]]
 rows = "R1454"
 topic = "where a level checks a loop `invariant` at run time, it is evaluated each time control reaches the loop head, before the body: on entry and after the end of the body and each `continue` to the loop, the points R1300 and R1301 make goals; a false one panics with kind `contract` (RFC 0195 D1, #3519)"
 sections = "8.5"

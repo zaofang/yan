@@ -999,6 +999,7 @@
 "N51" = "`int(s)` normalized to `std.text.int_of(s)`"
 "N51.float_s_normalized" = "`float(s)` normalized to `std.text.float_of(s)`"
 "N53" = "`s.len()` normalized to `s.char_count()`"
+"N53.str_method" = "`x.{m}()` normalized to `str(x)`"
 "N54" = "`{module}.{m}(...)` normalized to `{m}(...)`"
 "N55" = "`\"...\".format(...)` normalized to an f-string"
 "N55.x_normalized_f" = "`\"...\" % x` normalized to an f-string"
