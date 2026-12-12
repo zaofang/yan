@@ -97,6 +97,15 @@ impl<'m> Fn<'_, 'm> {
             y::Expr::Atom(a) => Some(self.atom_any(a)?.1),
             y::Expr::Call(c) => match self.callee(c)? {
                 Some(f) => Some(self.sig(f).ret),
+                // A local function value answers to its name before a builtin, as in `call`.
+                None if let [_] = c.path.as_slice()
+                    && let Some(Var {
+                        shape: Shape::Fn(_, ret),
+                        ..
+                    }) = self.names.get(&c.path.join(".")) =>
+                {
+                    Some((**ret).clone())
+                }
                 None => {
                     let path = c.path.join(".");
                     let ty = match scalar(&path) {
