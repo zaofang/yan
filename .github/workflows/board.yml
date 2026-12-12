@@ -1,0 +1,24 @@
+# Sync queue labels to the yan project board. Skips without BOARD_TOKEN.
+name: board
+on:
+  issues: {types: [opened, reopened, closed, labeled, unlabeled, milestoned, demilestoned]}
+  pull_request: {types: [opened, reopened, closed]}
+  schedule: [{cron: "17 7 * * *"}]
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency:
+  group: board-${{ github.event.issue.number || github.event.pull_request.number || 'full' }}
+  cancel-in-progress: true
+jobs:
+  sync:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, sparse-checkout: tools/board_sync.py, sparse-checkout-cone-mode: false}
+      - env: {GH_TOKEN: "${{ secrets.BOARD_TOKEN }}", ISSUE: "${{ github.event.issue.number || github.event.pull_request.number }}"}
+        run: |
+          set -eu
+          [ -n "$GH_TOKEN" ] || { echo "::notice::no BOARD_TOKEN"; exit 0; }
+          python3 tools/board_sync.py sync --owner amteb --title Yan --repo "$GITHUB_REPOSITORY" ${ISSUE:+--issue "$ISSUE"}
