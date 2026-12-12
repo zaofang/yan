@@ -612,6 +612,43 @@ mod tests {
     }
 
     #[test]
+    fn an_unchecked_measure_records_no_clause() {
+        let src = "module t\n\
+            fn by_int(let n: i64) -> i64\n\
+                decreases n\n\
+            {\n\
+                ret n\n\
+            }\n\
+            fn by_bool(let b: bool) -> bool\n\
+                decreases b\n\
+            {\n\
+                ret b\n\
+            }\n\
+            fn test_both() -> bool {\n\
+                let x: i64 = by_int(let 1)\n\
+                let y: bool = by_bool(let true)\n\
+                ret true\n\
+            }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.unwrap();
+        collect_begin();
+        assert!(crate::test(&m, "test_both", crate::Limits::default(), &mut Vec::new()).unwrap());
+        let c = collect_end();
+        let held = |name| {
+            (code(&c, name).ops.iter())
+                .filter_map(|o| match o.kind {
+                    OpKind::Clause { taken, .. } => Some(taken),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // A bool measure is not checked (RFC 0195 D3): its clause is never counted as held.
+        assert_eq!(held("by_int"), [[0, 1]]);
+        assert_eq!(held("by_bool"), [[0, 0]]);
+    }
+
+    #[test]
     fn ops_no_path_reaches_are_marked_and_never_run() {
         let src = "module t\n\
             fn pick(let b: bool) -> i64 {\n\

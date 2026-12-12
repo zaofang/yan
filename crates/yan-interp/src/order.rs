@@ -169,34 +169,36 @@ fn integer(v: &Value) -> bool {
     matches!(v, Value::Int(_) | Value::U128(_) | Value::BigInt(_))
 }
 
-/// Every component of a `decreases` measure is at least 0 (RFC 0195 D1).
-pub(crate) fn measure_nonneg<'a>(now: impl Iterator<Item = &'a Value> + Clone) -> R<bool> {
+/// Every component of a `decreases` measure is at least 0 (RFC 0195 D1); `None` for a measure
+/// with a non-integer component (D3).
+pub(crate) fn measure_nonneg<'a>(now: impl Iterator<Item = &'a Value> + Clone) -> R<Option<bool>> {
     if !now.clone().all(integer) {
-        return Ok(true);
+        return Ok(None);
     }
-    Ok(now.into_iter().all(|v| match v {
+    Ok(Some(now.into_iter().all(|v| match v {
         Value::Int(x) => *x >= 0,
         Value::BigInt(x) => x.sign() != num_bigint::Sign::Minus,
         _ => true,
-    }))
+    })))
 }
 
-/// A `decreases` measure is lexicographically smaller than `prev` (RFC 0195 D1).
+/// A `decreases` measure is lexicographically smaller than `prev` (RFC 0195 D1); `None` for
+/// a measure with a non-integer component, which is not checked (D3).
 pub(crate) fn measure_below<'a>(
     now: impl Iterator<Item = &'a Value> + Clone,
     prev: impl Iterator<Item = &'a Value>,
-) -> R<bool> {
+) -> R<Option<bool>> {
     if !now.clone().all(integer) {
-        return Ok(true);
+        return Ok(None);
     }
     for (a, b) in now.zip(prev) {
         match order(a, b) {
             Ok(Ordering::Equal) => {}
-            Ok(o) => return Ok(o == Ordering::Less),
+            Ok(o) => return Ok(Some(o == Ordering::Less)),
             Err(m) => return unsupported(m),
         }
     }
-    Ok(false)
+    Ok(Some(false))
 }
 
 /// The order for sorting; the checker admits only `TotalOrd` element types. An order the interpreter

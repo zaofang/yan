@@ -1471,6 +1471,8 @@ impl<'o> Vm<'o> {
                     } else {
                         crate::order::measure_nonneg(c.now.iter().map(at))?
                     };
+                    // An unchecked measure records no clause event.
+                    let Some(held) = held else { continue };
                     if COV {
                         crate::cov::clause(code.id, *pc - 1, held);
                     }

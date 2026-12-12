@@ -21,9 +21,9 @@ pub(super) struct FnMeasure {
 
 /// The result of builtin call `c`, from its registry signature: a std declaration's
 /// `) -> int: ...` or a scalar op's `1 args -> i64`, a type parameter read from the call's
-/// type arguments. `Some(None)` for a known result that is not a scalar, `None` for a builtin
-/// the registry lacks or a type parameter the call does not give.
-fn declared_ret(path: &str, c: &y::Call) -> Option<Option<Ty>> {
+/// type arguments. `Some(None)` for a known result that is neither a scalar nor a `bigint`,
+/// `None` for a builtin the registry lacks or a type parameter the call does not give.
+fn declared_ret(path: &str, c: &y::Call) -> Option<Option<Shape>> {
     let sig = registry::entry(id(path)?).sig;
     let (head, ret) = sig
         .split_once(") -> ")
@@ -48,9 +48,20 @@ fn declared_ret(path: &str, c: &y::Call) -> Option<Option<Ty>> {
         None => ret.to_owned(),
     };
     Some(match ret.as_str() {
-        "int" => Some(I64),
-        r => scalar_ty(r),
+        "int" => Some(Shape::Scalar(I64)),
+        "bigint" => Some(Shape::BigInt),
+        r => scalar_ty(r).map(Shape::Scalar),
     })
+}
+
+/// An integer measure component's shape, or why native code cannot check it: a `bigint`
+/// (#3603) or a type it cannot tell. Any other shape is not an integer.
+fn integer_shape(s: Option<Shape>) -> Result<Shape, &'static str> {
+    match s {
+        Some(Shape::BigInt) => Err("a `bigint` `decreases` measure"),
+        Some(s) => Ok(s),
+        None => Err("a `decreases` measure of unknown type"),
+    }
 }
 
 /// A function's parameters, `None` for a capability's type.
@@ -114,7 +125,8 @@ impl Fn<'_, '_> {
                         )) => Some(Ty::Bool),
                         _ => match declared_ret(&path, c) {
                             Some(None) => return Ok(None),
-                            ty => ty.flatten(),
+                            Some(Some(s)) => return Ok(Some(integer_shape(Some(s)))),
+                            None => None,
                         },
                     };
                     ty.map(Shape::Scalar)
@@ -122,13 +134,16 @@ impl Fn<'_, '_> {
             },
         };
         Ok(match shape {
-            Some(s @ Shape::Scalar(Ty::Int(_))) => Some(Ok(s)),
-            Some(Shape::Rec(n, f)) if matches!(n.as_str(), "i128" | "u128") => {
-                Some(Ok(Shape::Rec(n, f)))
+            Some(s)
+                if !matches!(
+                    s,
+                    Shape::Scalar(Ty::Int(_)) | Shape::Rec(..) | Shape::BigInt
+                ) =>
+            {
+                None
             }
-            Some(Shape::BigInt) => Some(Err("a `bigint` `decreases` measure")),
-            Some(_) => None,
-            None => Some(Err("a `decreases` measure of unknown type")),
+            Some(Shape::Rec(ref n, _)) if !matches!(n.as_str(), "i128" | "u128") => None,
+            s => Some(integer_shape(s)),
         })
     }
 
@@ -349,6 +364,17 @@ impl Fn<'_, '_> {
         let now = self.eval_measure(&m.exprs);
         self.names = caller;
         if let Some(now) = now? {
+            // Another instance's measure can have other integer types: `g[i64]` calling
+            // `g[u128]` (#3607).
+            if !now
+                .iter()
+                .map(|(_, t)| t)
+                .eq(m.entry.iter().map(|(_, t)| t))
+            {
+                return unsupported(
+                    "a `decreases` measure whose recursive call is to an instance of another integer type",
+                );
+            }
             self.check_below(&now, &m.entry, fields);
         }
         Ok(())
