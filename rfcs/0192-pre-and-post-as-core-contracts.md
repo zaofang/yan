@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: the probes in this RFC's PR at main 44acd1c9, 2026-12-12 (#3518)
-- Rows: D1, D2 and D3, numbered in the implementing PR
+- Rows: R1453 (D1), R1454 (D2), R1455 (D3)
 
 ## Summary
 

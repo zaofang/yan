@@ -887,7 +887,7 @@ impl Lower<'_, '_, '_> {
         hit
     }
 
-    /// What a `post` gives meaning to (13.1, R1451): `out` is the result and `old_p` the entry
+    /// What a `post` gives meaning to (13.1, R1453): `out` is the result and `old_p` the entry
     /// value of `p` for each `old(p)` it reads, so a parameter or a name the `post` binds with
     /// one of those names is E230. With a `post`, no call is in tail position, as the `ensures`
     /// checks the result after it, so a `become` is E273.
