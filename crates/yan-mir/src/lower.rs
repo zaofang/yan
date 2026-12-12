@@ -167,13 +167,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
     let hashes = m
         .items
         .iter()
-        .any(|i| match &i.kind {
-            y::ItemKind::Fn(f) | y::ItemKind::Inst(y::Inst { def: f, .. }) => f
-                .contracts
-                .iter()
-                .any(|k| matches!(k, y::Contract::Requires(_))),
-            _ => false,
-        })
+        .any(yan_core::hash::checked_at_run_time)
         .then(|| yan_core::hash::hash_module(m))
         .transpose()
         .map_err(|e| e.to_string())?;
@@ -905,7 +899,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
-        self.fn_measure(contracts, params, clause)?;
+        self.fn_measure(contracts, params, body, clause)?;
         self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));

@@ -422,7 +422,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             } => {
                 let (head, exit) = (self.block_new(), self.block_new());
                 self.goto(head);
-                let measure = self.loop_head(invariants, decreases)?;
+                let measure = self.loop_head(s, invariants, decreases)?;
                 // With a `decreases`, `continue` and the end of the body reach the measure check
                 // before the edge back.
                 let latch = match measure {

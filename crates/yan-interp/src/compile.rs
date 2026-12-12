@@ -579,8 +579,9 @@ pub(crate) fn compile_for(
         hashes: m
             .items
             .iter()
-            .any(|i| matches!(&i.kind, ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) if has_requires(f)) || matches!(&i.kind, ItemKind::Impl(i) if i.fns.iter().any(has_requires)))
-            .then(|| yan_core::hash::hash_module(m)).transpose()?,
+            .any(yan_core::hash::checked_at_run_time)
+            .then(|| yan_core::hash::hash_module(m))
+            .transpose()?,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -710,12 +711,6 @@ pub(crate) fn compile_for(
         methods: g.methods,
         ranks: Rc::new(crate::order::Ranks::of(m)),
     })
-}
-
-fn has_requires(f: &FnDef) -> bool {
-    f.contracts
-        .iter()
-        .any(|k| matches!(k, Contract::Requires(_) | Contract::Ensures(_)))
 }
 
 /// The names a predicate reads, in first-use order.
@@ -934,6 +929,8 @@ struct FnC<'g, 'm> {
     fail_regs: Vec<(Name, Reg)>,
     /// The position the next loop or measure clause takes (RFC 0195 D2).
     clause: u32,
+    /// The first clause position of each checked loop, by the address of its statement.
+    loops: std::collections::HashMap<*const Stmt, u32>,
     /// The function's `decreases`, checked at each call of it by name.
     measure: Option<measure::FnMeasure>,
 }
@@ -982,6 +979,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             own: None,
             fail_regs: Vec::new(),
             clause: 0,
+            loops: Default::default(),
             measure: None,
         };
         for p in params {
@@ -1717,7 +1715,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 body,
             } => {
                 let start = self.pc();
-                let head = self.loop_head(invariants, decreases);
+                let head = self.loop_head(s, invariants, decreases);
                 self.scopes.push(Scope::Loop {
                     label: label.clone(),
                     start,

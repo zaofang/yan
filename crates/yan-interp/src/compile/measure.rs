@@ -7,7 +7,7 @@ use super::*;
 /// function by name must stay below.
 pub(super) struct FnMeasure {
     path: Path,
-    params: Vec<Name>,
+    params: Vec<(Name, Option<Type>)>,
     exprs: Vec<Expr>,
     entry: Vec<Reg>,
     clause: u32,
@@ -51,6 +51,13 @@ impl FnC<'_, '_> {
 
     /// Evaluate the function's `decreases` on entry and check each component is at least 0.
     pub(super) fn fn_measure(&mut self, f: &FnDef) {
+        let has = f
+            .contracts
+            .iter()
+            .any(|k| matches!(k, Contract::Decreases(_)));
+        if let Some(b) = &f.body {
+            self.loops = yan_core::path::loop_clauses(b, self.clause + u32::from(has));
+        }
         let Some(es) = f.contracts.iter().find_map(|k| match k {
             Contract::Decreases(es) => Some(es),
             _ => None,
@@ -66,7 +73,8 @@ impl FnC<'_, '_> {
             .params
             .iter()
             .map(|p| match p {
-                Param::Value { name, .. } | Param::Cap { name, .. } => name.clone(),
+                Param::Value { name, ty, .. } => (name.clone(), Some(ty.clone())),
+                Param::Cap { name, .. } => (name.clone(), None),
             })
             .collect();
         self.measure = Some(FnMeasure {
@@ -85,10 +93,11 @@ impl FnC<'_, '_> {
             return;
         };
         if c.path == m.path {
-            let mut saved = Vec::new();
-            for (p, a) in m.params.iter().zip(&c.args) {
+            // Every argument is read before any parameter is rebound: `f(b, a)` swaps them.
+            let mut args = Vec::new();
+            for ((p, ty), a) in m.params.iter().zip(&c.args) {
                 let Arg::Value(_, a, _) = a else { continue };
-                let src = match self.atom(a) {
+                let src = match self.typed_atom(a, ty.as_ref()) {
                     Ok(o) => o,
                     Err(e) => {
                         self.unsupported(e);
@@ -98,8 +107,11 @@ impl FnC<'_, '_> {
                 };
                 let dst = self.temp();
                 self.emit(Op::Move { dst, src });
-                saved.push((p.clone(), self.regs.insert(p.clone(), dst)));
+                args.push((p.clone(), dst));
             }
+            let saved: Vec<_> = (args.into_iter())
+                .map(|(p, dst)| (p.clone(), self.regs.insert(p, dst)))
+                .collect();
             let k = self.measure_clause(ClauseKind::Decreases, m.clause, &m.exprs);
             let now = self.eval_measure(&m.exprs);
             for (p, r) in saved.into_iter().rev() {
@@ -117,12 +129,21 @@ impl FnC<'_, '_> {
     /// registers and clause it returns.
     pub(super) fn loop_head(
         &mut self,
+        s: &Stmt,
         invariants: &[Expr],
         decreases: &[Expr],
     ) -> Option<(Vec<Reg>, u32)> {
-        for e in invariants {
-            let clause = self.clause;
-            self.clause += 1;
+        // A closure, whose loops no item numbered, counts on from its own clauses.
+        let n = (invariants.len() + usize::from(!decreases.is_empty())) as u32;
+        let first = match self.loops.get(&std::ptr::from_ref(s)) {
+            Some(&c) => c,
+            None => {
+                self.clause += n;
+                self.clause - n
+            }
+        };
+        for (i, e) in invariants.iter().enumerate() {
+            let clause = first + i as u32;
             let k = self.measure_clause(ClauseKind::Invariant, clause, std::slice::from_ref(e));
             let t = self.temp();
             self.expr(e, t);
@@ -133,8 +154,7 @@ impl FnC<'_, '_> {
         if decreases.is_empty() {
             return None;
         }
-        let clause = self.clause;
-        self.clause += 1;
+        let clause = first + invariants.len() as u32;
         let k = self.measure_clause(ClauseKind::Decreases, clause, decreases);
         let head = self.eval_measure(decreases);
         self.check_measure(k, head.clone(), Vec::new());

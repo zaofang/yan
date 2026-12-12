@@ -3,14 +3,15 @@
 
 use super::*;
 
-/// A measure's evaluated components, each with its scalar type.
+/// A measure's evaluated components, each with its scalar type. An `i128` or `u128` component
+/// is two words, `hi` then `lo`, compared in that order.
 type Measure = Vec<(Operand, Ty)>;
 
 /// A function's `decreases`: its value on entry, and what a call of the function by name must
 /// stay below.
 #[derive(Clone)]
 pub(super) struct FnMeasure {
-    params: Vec<String>,
+    params: Vec<(String, Option<y::Type>)>,
     exprs: Vec<y::Expr>,
     entry: Measure,
     clause: i128,
@@ -28,9 +29,10 @@ fn declared_ret(path: &str) -> Option<Ty> {
 }
 
 impl Fn<'_, '_> {
-    /// The integer type of measure component `e`, or `None` for a sum or list value: a
-    /// structural measure (N05), which has no run-time check (RFC 0195 D3).
-    fn measure_ty(&mut self, e: &y::Expr) -> R<Option<Ty>> {
+    /// The integer shape of measure component `e`, or `None` for any other value: a sum or
+    /// list is a structural measure (N05), and no non-integer measure has a run-time check
+    /// (RFC 0195 D3).
+    fn measure_shape(&mut self, e: &y::Expr) -> R<Option<Shape>> {
         let shape = match e {
             y::Expr::Atom(a) => Some(self.atom_any(a)?.1),
             y::Expr::Call(c) => match self.callee(c)? {
@@ -47,50 +49,91 @@ impl Fn<'_, '_> {
                             | ScalarOp::SubChecked
                             | ScalarOp::MulChecked
                             | ScalarOp::FloorDiv
-                            | ScalarOp::Mod,
+                            | ScalarOp::Mod
+                            | ScalarOp::And
+                            | ScalarOp::Or
+                            | ScalarOp::Xor
+                            | ScalarOp::Not
+                            | ScalarOp::Neg
+                            | ScalarOp::Add
+                            | ScalarOp::Sub
+                            | ScalarOp::Mul
+                            | ScalarOp::Shl
+                            | ScalarOp::Shr
+                            | ScalarOp::WrappingShl
+                            | ScalarOp::RotateLeft
+                            | ScalarOp::RotateRight
+                            | ScalarOp::SwapBytes
+                            | ScalarOp::ReverseBits,
                             t,
                         )) => t,
-                        Some(_) => None,
-                        None => declared_ret(&path),
+                        Some((ScalarOp::Div, _)) => Some(Ty::F64),
+                        Some((
+                            ScalarOp::Eq
+                            | ScalarOp::Ne
+                            | ScalarOp::Lt
+                            | ScalarOp::Le
+                            | ScalarOp::Gt
+                            | ScalarOp::Ge,
+                            _,
+                        )) => Some(Ty::Bool),
+                        _ => declared_ret(&path),
                     };
                     ty.map(Shape::Scalar)
                 }
             },
         };
         match shape {
-            Some(Shape::Scalar(t @ Ty::Int(_))) => Ok(Some(t)),
-            Some(
-                Shape::List(_)
-                | Shape::Sum(..)
-                | Shape::Rec(..)
-                | Shape::Named(_)
-                | Shape::Boxed(_),
-            ) => Ok(None),
-            Some(Shape::BigInt) => unsupported("a `bigint` `decreases` measure in native code"),
-            _ => unsupported("a `decreases` measure that is not an integer, a sum or a list"),
+            Some(s @ Shape::Scalar(Ty::Int(_))) => Ok(Some(s)),
+            Some(Shape::Rec(n, f)) if matches!(n.as_str(), "i128" | "u128") => {
+                Ok(Some(Shape::Rec(n, f)))
+            }
+            Some(Shape::BigInt) => unsupported("a `bigint` `decreases` measure"),
+            Some(_) => Ok(None),
+            None => unsupported("a `decreases` measure of unknown type"),
         }
+    }
+
+    /// The value of measure component `e` of integer shape `shape`, as its words.
+    fn measure_words(&mut self, e: &y::Expr, shape: Shape) -> R<Vec<(Operand, Ty)>> {
+        let tys = match &shape {
+            // `hi` compares as unsigned for a `u128`: the words are the two's-complement halves.
+            Shape::Rec(n, _) if n == "u128" => vec![time::U64, time::U64],
+            s => s.tys(),
+        };
+        let v = match e {
+            y::Expr::Atom(a) => self.atom(a, &shape)?,
+            y::Expr::Call(c) => {
+                let var = self.var(shape);
+                self.call(c, Some(var.clone()))?;
+                Self::ops(&var)
+            }
+        };
+        Ok(v.into_iter()
+            .zip(tys)
+            .map(|(v, ty)| {
+                let t = self.local(ty);
+                self.emit(Inst::Copy { dst: t, src: v });
+                (Operand::Local(t), ty)
+            })
+            .collect())
     }
 
     /// Evaluate a measure into fresh locals, as its value at this point; `None` for a
     /// structural measure.
     fn eval_measure(&mut self, es: &[y::Expr]) -> R<Option<Measure>> {
-        let mut tys = Vec::new();
+        let mut shapes = Vec::new();
         for e in es {
-            match self.measure_ty(e)? {
-                Some(t) => tys.push(t),
+            match self.measure_shape(e)? {
+                Some(s) => shapes.push(s),
                 None => return Ok(None),
             }
         }
-        es.iter()
-            .zip(tys)
-            .map(|(e, ty)| {
-                let v = self.expr_of(e, ty)?;
-                let t = self.local(ty);
-                self.emit(Inst::Copy { dst: t, src: v });
-                Ok((Operand::Local(t), ty))
-            })
-            .collect::<R<_>>()
-            .map(Some)
+        let mut out = Vec::new();
+        for (e, s) in es.iter().zip(shapes) {
+            out.extend(self.measure_words(e, s)?);
+        }
+        Ok(Some(out))
     }
 
     fn measure_fields(&mut self, es: &[y::Expr], clause: i128) -> Vec<(Operand, Operand)> {
@@ -152,13 +195,18 @@ impl Fn<'_, '_> {
     }
 
     /// Evaluate the function's `decreases` on entry, after its other clauses, and check each
-    /// component is at least 0.
+    /// component is at least 0. Number the loops of `body` after it, in source order.
     pub(super) fn fn_measure(
         &mut self,
         contracts: &[y::Contract],
         params: &[y::Param],
+        body: &y::Block,
         clause: i128,
     ) -> R<()> {
+        let has = contracts
+            .iter()
+            .any(|k| matches!(k, y::Contract::Decreases(_)));
+        self.ensures.loops = yan_core::path::loop_clauses(body, (clause + i128::from(has)) as u32);
         self.ensures.next = clause;
         let Some(es) = contracts.iter().find_map(|k| match k {
             y::Contract::Decreases(es) => Some(es),
@@ -175,7 +223,8 @@ impl Fn<'_, '_> {
         let params = params
             .iter()
             .map(|p| match p {
-                y::Param::Value { name, .. } | y::Param::Cap { name, .. } => name.clone(),
+                y::Param::Value { name, ty, .. } => (name.clone(), Some(ty.clone())),
+                y::Param::Cap { name, .. } => (name.clone(), None),
             })
             .collect();
         self.ensures.measure = Some(FnMeasure {
@@ -193,6 +242,19 @@ impl Fn<'_, '_> {
         c
     }
 
+    /// The first clause position of loop `s`; a closure, whose loops no item numbered, counts
+    /// on from its own clauses.
+    fn loop_clause(&mut self, s: &y::Stmt, n: usize) -> i128 {
+        match self.ensures.loops.get(&std::ptr::from_ref(s)) {
+            Some(&c) => i128::from(c),
+            None => {
+                let c = self.ensures.next;
+                self.ensures.next += n as i128;
+                c
+            }
+        }
+    }
+
     /// At a call of this function by name, the measure of the arguments must be below its
     /// value on entry.
     pub(super) fn call_measure(&mut self, func: FuncId, c: &y::Call) -> R<()> {
@@ -202,14 +264,25 @@ impl Fn<'_, '_> {
         let Some(m) = self.ensures.measure.clone() else {
             return Ok(());
         };
-        let mut saved = Vec::new();
-        for (p, a) in m.params.iter().zip(&c.args) {
+        // Every argument is read before any parameter is rebound: `f(b, a)` swaps them.
+        let mut args = Vec::new();
+        for ((p, ty), a) in m.params.iter().zip(&c.args) {
             let y::Arg::Value(_, a, _) = a else { continue };
-            let (v, shape) = self.atom_any(a)?;
+            let (v, shape) = match ty {
+                Some(ty) => {
+                    let shape = self.shape(ty)?;
+                    (self.atom(a, &shape)?, shape)
+                }
+                None => self.atom_any(a)?,
+            };
             let var = self.var(shape);
             self.copy_to(&var.locals.clone(), v);
-            saved.push((p.clone(), self.names.insert(p.clone(), var)));
+            args.push((p.clone(), var));
         }
+        let saved: Vec<_> = args
+            .into_iter()
+            .map(|(p, var)| (p.clone(), self.names.insert(p, var)))
+            .collect();
         let fields = self.measure_fields(&m.exprs, m.clause);
         let now = self.eval_measure(&m.exprs);
         for (p, old) in saved.into_iter().rev() {
@@ -228,17 +301,19 @@ impl Fn<'_, '_> {
     /// and clause it returns.
     pub(super) fn loop_head(
         &mut self,
+        s: &y::Stmt,
         invariants: &[y::Expr],
         decreases: &[y::Expr],
     ) -> R<Option<(Measure, i128)>> {
-        for e in invariants {
-            let clause = self.next_clause();
-            self.check_clause(e, clause)?;
+        let n = invariants.len() + usize::from(!decreases.is_empty());
+        let first = self.loop_clause(s, n);
+        for (k, e) in invariants.iter().enumerate() {
+            self.check_clause(e, first + k as i128)?;
         }
         if decreases.is_empty() {
             return Ok(None);
         }
-        let clause = self.next_clause();
+        let clause = first + invariants.len() as i128;
         let fields = self.measure_fields(decreases, clause);
         let Some(head) = self.eval_measure(decreases)? else {
             return Ok(None);

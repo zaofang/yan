@@ -3860,7 +3860,7 @@ sections = "8.5"
 
 [[entry]]
 rows = "R1457"
-topic = "a `contract` panic from a loop or measure clause names it after the item's `requires` and `ensures`: the function's `decreases`, then each loop's `invariant` clauses and then its `decreases`, in source order (amends R882; RFC 0195 D2, #3519)"
+topic = "a `contract` panic from a loop or measure clause names it after the item's `requires`, `ensures` and `cost` clauses: the function's `decreases`, then each loop's `invariant` clauses and then its `decreases`, in source order (amends R882; RFC 0195 D2, #3519)"
 sections = "8.3, 8.5"
 
 [[entry]]

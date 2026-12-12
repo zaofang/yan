@@ -82,6 +82,22 @@ impl fmt::Display for NestingLimit {
 
 impl std::error::Error for NestingLimit {}
 
+/// Whether `item` has a clause checked at run time whose failure names the item by its hash:
+/// `requires`, `ensures`, `decreases`, `cost`, or a loop `invariant` or `decreases` (RFC 0195).
+pub fn checked_at_run_time(item: &Item) -> bool {
+    let mut any = false;
+    crate::path::walk(item, &mut |_, n| {
+        any |= match n {
+            crate::path::Node::Contract(c) => !matches!(c, Contract::Example(..)),
+            crate::path::Node::Stmt(s) => {
+                matches!(&s.kind, StmtKind::Loop { invariants, decreases, .. } if !invariants.is_empty() || !decreases.is_empty())
+            }
+            _ => false,
+        }
+    });
+    any
+}
+
 /// The hashes of `m`'s items, in item order.
 pub fn hash_module(m: &Module) -> Result<Vec<Hashed>, NestingLimit> {
     hash_module_salted(m, SALT)

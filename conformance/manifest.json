@@ -29420,6 +29420,21 @@
    "exit": 101
   },
   {
+   "path": "yir/run/fn_decreases_bool.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/fn_decreases_negative.yir",
    "kind": "run",
    "milestone": "M0",
@@ -29447,6 +29462,36 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_swap.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_u64_literal.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0\n",
    "exit": 0
   },
   {
@@ -29586,6 +29631,36 @@
   },
   {
    "path": "yir/run/loop_decreases_stuck.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/loop_decreases_u128.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "18446744073709551614\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_decreases_u128_stuck.yir",
    "kind": "run",
    "milestone": "M0",
    "spec": [

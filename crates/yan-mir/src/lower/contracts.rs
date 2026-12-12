@@ -9,6 +9,8 @@ pub(super) struct Ensures {
     olds: Vec<(String, Var, bool)>,
     /// The position the next loop or measure clause takes (RFC 0195 D2).
     pub(super) next: i128,
+    /// The first clause position of each checked loop, by the address of its statement.
+    pub(super) loops: std::collections::HashMap<*const y::Stmt, u32>,
     /// The function's `decreases`, checked at each call of it by name.
     pub(super) measure: Option<super::measure::FnMeasure>,
 }

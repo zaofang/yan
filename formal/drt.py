@@ -48,6 +48,18 @@ class Run:
     def key(self) -> tuple[int, str, str]:
         return (self.exit, self.stdout, self.panic)
 
+    def outcome(self) -> str:
+        return f"panic {self.panic}" if self.panic else f"exit {self.exit}"
+
+
+@dataclass(frozen=True)
+class Allow:
+    """A known difference: its issue and the outcome each side must still give."""
+
+    issue: str
+    yan: str
+    yancore: str
+
 
 def run(cmd: str, file: Path) -> Run:
     try:
@@ -65,10 +77,13 @@ def run(cmd: str, file: Path) -> Run:
     return Run(p.returncode, p.stdout, panic)
 
 
-def allowed() -> dict[Path, str]:
-    """Known differences, each with its issue."""
+def allowed() -> dict[Path, Allow]:
+    """Known differences, each with its issue and pinned outcomes."""
     with ALLOW.open("rb") as fh:
-        return {ROOT / e["case"]: e["issue"] for e in tomllib.load(fh).get("allow", [])}
+        return {
+            ROOT / e["case"]: Allow(e["issue"], e["yan"], e["yancore"])
+            for e in tomllib.load(fh).get("allow", [])
+        }
 
 
 def compare(
@@ -76,25 +91,26 @@ def compare(
     yan: str,
     yancore: str,
     keep: Path | None,
-    allow: dict[Path, str] | None = None,
+    allow: dict[Path, Allow] | None = None,
 ) -> int:
     allow = allow or {}
     agree = skipped = 0
     outcomes: dict[str, int] = {}
     differ: list[tuple[Path, Run, Run]] = []
-    stale: list[Path] = []
+    stale: list[Path] = [f for f in allow if f not in files]
     for f in files:
         a, b = run(yan, f), run(yancore, f)
+        known = f in allow and (allow[f].yan, allow[f].yancore) == (a.outcome(), b.outcome())
         if f in allow and (a.exit == 2 or b.exit == 2 or a.key() == b.key()):
             stale.append(f)
         elif a.exit == 2 or b.exit == 2:
             skipped += 1
         elif a.key() == b.key():
             agree += 1
-            o = f"panic {a.panic}" if a.panic else f"exit {a.exit}"
+            o = a.outcome()
             outcomes[o] = outcomes.get(o, 0) + 1
-        elif f in allow:
-            print(f"KNOWN {f.name} ({allow[f]})")
+        elif known:
+            print(f"KNOWN {f.name} ({allow[f].issue})")
         else:
             differ.append((f, a, b))
             if keep:
@@ -109,7 +125,10 @@ def compare(
             print(f"  yan stdout:  {a.stdout[:200]!r}")
             print(f"  yancore stdout: {b.stdout[:200]!r}")
     for f in stale:
-        print(f"STALE {f.name}: listed in {ALLOW.name} ({allow[f]}) but no longer differs")
+        print(
+            f"STALE {f.name}: listed in {ALLOW.name} ({allow[f].issue}) but no longer differs"
+            " or is no longer a case"
+        )
     print(f"{agree} agree, {len(differ)} differ, {skipped} skipped (unsupported on one side)")
     print("agreed outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
     return 1 if differ or stale else 0

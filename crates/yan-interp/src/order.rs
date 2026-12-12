@@ -163,22 +163,16 @@ pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Val
     }
 }
 
-/// Whether `v` is a component the run-time check compares: an integer. A sum or list value is
-/// a structural measure (N05), which has no run-time check (RFC 0195 D3).
-fn integer(v: &Value) -> R<bool> {
-    match v {
-        Value::Int(_) | Value::U128(_) | Value::BigInt(_) => Ok(true),
-        Value::Data { .. } | Value::List(_) => Ok(false),
-        _ => unsupported("a `decreases` measure that is not an integer, a sum or a list"),
-    }
+/// Whether `v` is a component the run-time check compares: an integer. A measure with any other
+/// component, such as the structural measure of N05, has no run-time check (RFC 0195 D3).
+fn integer(v: &Value) -> bool {
+    matches!(v, Value::Int(_) | Value::U128(_) | Value::BigInt(_))
 }
 
 /// Every component of a `decreases` measure is at least 0 (RFC 0195 D1).
 pub(crate) fn measure_nonneg<'a>(now: impl Iterator<Item = &'a Value> + Clone) -> R<bool> {
-    for v in now.clone() {
-        if !integer(v)? {
-            return Ok(true);
-        }
+    if !now.clone().all(integer) {
+        return Ok(true);
     }
     Ok(now.into_iter().all(|v| match v {
         Value::Int(x) => *x >= 0,
@@ -192,10 +186,8 @@ pub(crate) fn measure_below<'a>(
     now: impl Iterator<Item = &'a Value> + Clone,
     prev: impl Iterator<Item = &'a Value>,
 ) -> R<bool> {
-    for v in now.clone() {
-        if !integer(v)? {
-            return Ok(true);
-        }
+    if !now.clone().all(integer) {
+        return Ok(true);
     }
     for (a, b) in now.zip(prev) {
         match order(a, b) {

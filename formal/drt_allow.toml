@@ -1,20 +1,29 @@
 # Known differences between `yan run` and the Lean model on conformance/yir/run cases. Each entry
-# needs an issue; an entry that no longer differs fails `formal/drt.py cases` as stale.
+# needs an issue and pins each side's outcome (`exit N` or `panic KIND`); any other difference on
+# the case fails as DIFFER, and an entry that no longer differs or names no case fails as STALE.
 
 # The model does not check loop invariant and decreases or function decreases at run time
 # (RFC 0195 D1).
 [[allow]]
 case = "conformance/yir/run/fn_decreases_become.yir"
 issue = "#3605"
+yan = "panic contract"
+yancore = "exit 0"
 
 [[allow]]
 case = "conformance/yir/run/fn_decreases_negative.yir"
 issue = "#3605"
+yan = "panic contract"
+yancore = "exit 0"
 
 [[allow]]
 case = "conformance/yir/run/loop_decreases_negative.yir"
 issue = "#3605"
+yan = "panic contract"
+yancore = "exit 0"
 
 [[allow]]
 case = "conformance/yir/run/loop_invariant_fails.yir"
 issue = "#3605"
+yan = "panic contract"
+yancore = "exit 0"
