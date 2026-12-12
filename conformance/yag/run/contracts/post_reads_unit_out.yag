@@ -1,0 +1,14 @@
+# spec: 14.1, 8.5
+# rows: R1459
+# note: a `post` of a function with no return annotation reads `out` as `None`, the `Unit` result (#3518)
+# stdout:
+# 2
+
+def f(var x: int):
+    post len([out]) == 1
+    x = x + 1
+
+def main() uses io:
+    a = 1
+    f(&a)
+    io.print(str(a))

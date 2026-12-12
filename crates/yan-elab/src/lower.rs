@@ -817,7 +817,7 @@ fn function_body_with(
         in_launch: false,
         sent_through: None,
         dict_places: Vec::new(),
-        last_use: last_use::LastUse::new(&body.stmts),
+        last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
         indexed: HashSet::new(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
         inferred: None,

@@ -132,3 +132,18 @@ fn a_lambda_parameter_shadows_a_sub_parameter_in_the_inlined_body() {
         \x20 0\n";
     assert_eq!(run(src), "13\n");
 }
+
+#[test]
+fn a_lambda_parameter_does_not_capture_a_substituted_argument() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   let f = (k) -> k + i\n\
+        \x20   yield self.cells[f(0)]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13])\n\
+        \x20 let k = 2\n\
+        \x20 print(g[k])\n\
+        \x20 0\n";
+    assert_eq!(run(src), "12\n");
+}

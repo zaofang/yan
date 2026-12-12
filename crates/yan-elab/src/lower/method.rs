@@ -858,6 +858,14 @@ impl Lower<'_, '_, '_> {
             self.last_use.mark_read(n);
         }
         let mut e = e.clone();
+        // The helper is a function of its own, so the instance's stage-0 values go in as
+        // literals (10.1).
+        let stage: HashMap<String, j::Expr> = self
+            .stage
+            .iter()
+            .map(|(n, v)| (n.clone(), stage_lit(*v, e.span)))
+            .collect();
+        super::subscript::subst(&mut e, &stage);
         let mut extra: Vec<(String, j::Type, Ty)> = Vec::new();
         if word == "post" {
             for p in super::olds(std::slice::from_ref(&e)) {
@@ -871,9 +879,10 @@ impl Lower<'_, '_, '_> {
                 }
             }
             unold(&mut e);
-            if read.iter().any(|n| n == "out")
-                && let Some(ty) = f.ret.as_ref().and_then(|r| r.ty.clone())
-            {
+            if read.iter().any(|n| n == "out") {
+                // No annotation is `Unit`, written `None` (6.1).
+                let ty = f.ret.as_ref().and_then(|r| r.ty.clone());
+                let ty = ty.unwrap_or(j::Type::None);
                 extra.insert(0, ("out".into(), ty, self.sig.ret.clone()));
             }
         }
@@ -1109,7 +1118,28 @@ impl Lower<'_, '_, '_> {
 }
 
 /// `old(p)` in a `post` as the name `old_p`, the entry value `ensures` reads (R882).
-fn unold(e: &mut j::Expr) {
+/// Stage-0 value `v` as a literal expression at `at`.
+fn stage_lit(v: super::Sv, at: Span) -> j::Expr {
+    let lit = |l| j::Expr {
+        kind: j::ExprKind::Lit(l),
+        span: at,
+        paren: false,
+    };
+    match v {
+        super::Sv::Bool(b) => lit(j::Lit::Bool(b)),
+        super::Sv::Int(n) if n < 0 => j::Expr {
+            kind: j::ExprKind::Unary(
+                "-",
+                Box::new(lit(j::Lit::Int(n.unsigned_abs().to_string()))),
+            ),
+            span: at,
+            paren: false,
+        },
+        super::Sv::Int(n) => lit(j::Lit::Int(n.to_string())),
+    }
+}
+
+pub(super) fn unold(e: &mut j::Expr) {
     if let j::ExprKind::Call(f, args) = &e.kind
         && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
         && let [

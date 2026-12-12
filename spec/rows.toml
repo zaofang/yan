@@ -3875,7 +3875,7 @@ sections = "14.1, 8.5"
 
 [[entry]]
 rows = "R1461"
-topic = "a parameter, or a name a `post` binds, named `old_p` on a function whose `post` reads `old(p)` is E230, and `become` in a function with a `post` on values that are not ghost is E273, since its `ensures` checks the result after the call (RFC 0192 D3; #3518)"
+topic = "a parameter, or a name a `post` binds, named `old_p` on a function whose `post` reads `old(p)` is E230, and `become` in a function with a `post` on values that are not ghost is E273, since its `ensures` checks the result after the call; a name a `post` reads outside `old(...)` is read at each return, so a value moved before it is E413 (RFC 0192 D3; #3518)"
 sections = "3.5, 13.1"
 
 [[entry]]

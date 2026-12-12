@@ -81,7 +81,7 @@ fn replace_first(e: &mut j::Expr, want: &mut dyn FnMut(&j::Expr) -> bool, with: 
 
 /// Each free name of `e` that `map` keys replaced by its value; a name a comprehension, closure
 /// or fallback binds is not free under it.
-fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
+pub(super) fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
     if let E::Name(n) = &e.kind
         && let Some(by) = map.get(n)
     {
@@ -147,6 +147,59 @@ fn rename(stmts: &mut [j::Stmt], map: &HashMap<String, j::Expr>) {
         exprs_mut(s).into_iter().for_each(|e| subst(e, map));
         blocks_mut(s).into_iter().for_each(|b| rename(b, map));
     }
+}
+
+/// Each name a closure, comprehension or fallback in `stmts` binds renamed `__subb{n}_<name>`, so
+/// an argument substituted under it cannot be captured.
+fn rebind_all(stmts: &mut [j::Stmt], n: u32) {
+    for s in stmts {
+        exprs_mut(s).into_iter().for_each(|e| rebind(e, n));
+        blocks_mut(s).into_iter().for_each(|b| rebind_all(b, n));
+    }
+}
+
+fn rebind(e: &mut j::Expr, n: u32) {
+    let span = e.span;
+    let fresh = |names: &mut [String]| -> HashMap<String, j::Expr> {
+        names
+            .iter_mut()
+            .map(|b| {
+                let to = format!("__subb{n}_{b}");
+                let by = j::Expr {
+                    kind: E::Name(to.clone()),
+                    span,
+                    paren: false,
+                };
+                (std::mem::replace(b, to), by)
+            })
+            .collect()
+    };
+    match &mut e.kind {
+        E::Lambda(params, body) => {
+            let m = fresh(params);
+            subst(body, &m);
+        }
+        E::Comp {
+            elem,
+            value,
+            cond,
+            target,
+            ..
+        } => {
+            let m = fresh(target);
+            subst(elem, &m);
+            value.iter_mut().for_each(|v| subst(v, &m));
+            cond.iter_mut().for_each(|c| subst(c, &m));
+        }
+        E::Fallback(_, fb) => {
+            if let j::Fallback::Bind(b, x) = &mut **fb {
+                let m = fresh(std::slice::from_mut(b));
+                subst(x, &m);
+            }
+        }
+        _ => {}
+    }
+    j::children_mut(e, &mut |c| rebind(c, n));
 }
 
 /// Each `yield p` replaced by the statements `k(p)`.
@@ -473,6 +526,7 @@ impl Lower<'_, '_, '_> {
             }
         }
         let mut stmts = body.stmts.clone();
+        rebind_all(&mut stmts, n);
         rename(&mut stmts, &map);
 
         let split = if write {
