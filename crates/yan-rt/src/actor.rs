@@ -994,6 +994,9 @@ pub fn end_root() {
         for (_, ch, _) in std::mem::take(&mut st.monitors) {
             crate::chan::checked(crate::chan::drop_end(ch as u64, true, None));
         }
+        // Groups and their element types belong to this program; the next run on this thread
+        // opens its own (R1450).
+        st.groups.clear();
     });
 }
 

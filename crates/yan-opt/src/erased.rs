@@ -76,6 +76,49 @@ pub fn has_typed_generic_sums(m: &Module) -> bool {
     found
 }
 
+/// Whether a generic function of `m` opens a cluster group at a type that mentions one of its own
+/// type parameters: the group's element type identity (R1450) is that parameter's instance, which
+/// the interpreter's erased body cannot spell.
+pub fn has_generic_groups(m: &Module) -> bool {
+    m.items.iter().any(|it| {
+        let (ItemKind::Fn(d) | ItemKind::Gen(d)) = &it.kind else {
+            return false;
+        };
+        if d.tparams.is_empty() {
+            return false;
+        }
+        let mut found = false;
+        walk(it, &mut |_, n| {
+            if let Node::Call(c) = n
+                && c.path.join(".") == "std.cluster.group"
+                && c.targs.iter().any(|t| mentions(t, &d.tparams))
+            {
+                found = true;
+            }
+        });
+        found
+    })
+}
+
+fn mentions(t: &TArg, ps: &[TParam]) -> bool {
+    fn ty(t: &Type, ps: &[TParam]) -> bool {
+        match t {
+            Type::Named(n) | Type::Dyn(n) => {
+                (n.path.len() == 1 && ps.iter().any(|p| p.name == n.path[0]))
+                    || n.args.iter().any(|a| mentions(a, ps))
+            }
+            Type::Tuple(xs) | Type::Union(xs) => xs.iter().any(|x| ty(x, ps)),
+            Type::Fn(f) => {
+                f.params.iter().any(|(_, x)| ty(x, ps))
+                    || ty(&f.ret, ps)
+                    || f.fail.as_deref().is_some_and(|x| ty(x, ps))
+            }
+            Type::Refined { ty: x, .. } => ty(x, ps),
+        }
+    }
+    matches!(t, TArg::Type(x) if ty(x, ps))
+}
+
 fn names_param(t: &TArg, ps: &[TParam]) -> bool {
     matches!(t, TArg::Type(Type::Named(n))
         if n.args.is_empty() && n.path.len() == 1 && ps.iter().any(|p| p.name == n.path[0]))

@@ -12383,7 +12383,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "1\n1\n",
+   "stdout": "1\n1\n1\n",
    "exit": 101,
    "panic": "contract: group `w` holds `Remote[Actor[Box]]`, so it cannot be opened as a group of `Remote[Actor[Other]]`"
   },
