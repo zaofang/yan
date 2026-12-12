@@ -214,8 +214,10 @@ impl<'p> Machine<'p> {
     fn run_main(&mut self) -> Result<Vec<Leak>, Stop> {
         yan_rt::actor::defer_disposal();
         yan_rt::actor::defer_stopped_text();
-        self.call(self.prog.main, vec![])?;
+        // The root's clusters end even when main stops (R1450): a later run starts with no group.
+        let r = self.call(self.prog.main, vec![]);
         yan_rt::actor::end_root();
+        r?;
         self.deliver_stopped();
         self.dispose()?;
         Ok(self
