@@ -238,7 +238,7 @@ fn deferred(s: &j::Stmt, used: &j::Expr) -> bool {
 }
 
 /// Whether a closure, comprehension or fallback handler around `used` in `s` binds a name its
-/// receiver `base` reads: the subscript was chosen by the type of the outer name it hides.
+/// receiver `base` reads: an `Index` subscript was chosen by the type of the outer name it hides.
 fn receiver_bound(s: &j::Stmt, used: &j::Expr, base: &j::Expr) -> bool {
     let mut names = Vec::new();
     walk(base, &mut |x| {
@@ -435,7 +435,7 @@ impl Lower<'_, '_, '_> {
             base,
             args,
         } = self.sub_use(used).expect("a subscript use");
-        if receiver_bound(s, used, &base) {
+        if matches!(used.kind, E::Index(..)) && receiver_bound(s, used, &base) {
             return unsupported(yan_diag::message("E017.subscript_receiver_bound", &[]));
         }
         if let E::Index(b, _) = &used.kind

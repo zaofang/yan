@@ -1175,10 +1175,12 @@ impl<'g, 'm> FnC<'g, 'm> {
         out
     }
 
-    /// Snapshot each parameter `p` that `e` reads as `old_p` (its entry value) before the body runs.
+    /// Snapshot each parameter `p` that `e` reads as `old_p` (its entry value) before the body runs;
+    /// a parameter itself named `old_p` is read as itself.
     fn bind_olds(&mut self, e: &Expr) {
         for n in free_vars(e) {
             if let Some(p) = n.strip_prefix("old_")
+                && !self.bound.contains(&n)
                 && !self.olds.iter().any(|(o, ..)| *o == n)
                 && let Some(src) = self.regs.get(p).copied()
             {

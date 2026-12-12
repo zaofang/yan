@@ -199,3 +199,16 @@ fn a_subscript_on_a_receiver_a_closure_binds_is_refused() {
     let (_, d) = yn(src);
     assert_eq!(d, ["E017 9:3"]);
 }
+
+/// A free `sub` is found by its name, not by its receiver's type, so a bound receiver is inlined.
+#[test]
+fn a_free_sub_on_a_closure_parameter_inlines() {
+    let src = "type Grid = { a: int }\n\n\
+        sub first(self: Grid) -> int =\n\
+        \x20 yield self.a\n\n\
+        main() uses io =\n\
+        \x20 let f = (g) -> g.first()\n\
+        \x20 print(f(Grid(a: 3)))\n\
+        \x20 0\n";
+    assert_eq!(run(src), "3\n");
+}
