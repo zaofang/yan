@@ -623,8 +623,21 @@ impl Lower<'_, '_, '_> {
         {
             self.mark_call(at, yan_surface::Mark::Method);
         }
+        let mut slash = None;
+        let mut names = Vec::new();
+        for p in &d.def.params {
+            match p {
+                j::Param::Value { name, default, .. } => {
+                    names.push((name.as_str(), default.as_ref()))
+                }
+                j::Param::Slash => slash = Some(names.len()),
+                _ => {}
+            }
+        }
+        names.remove(0);
         if let Some(stored) = d.method(&t).filter(|s| s.inout) {
-            self.note_store(b, args, &stored.params);
+            let written: Vec<_> = names.iter().map(|(n, _)| *n).collect();
+            self.note_store(b, args, &written, &stored.params);
         }
         if !d.intrinsic || d.typed_at_call() {
             // A receiver that is not a place was lowered into `p.root` above; naming it keeps
@@ -715,18 +728,6 @@ impl Lower<'_, '_, '_> {
         };
         // Arguments bind by position or by the declared name, as a non-intrinsic std method's
         // do; a parameter with a default may be left out (`s.split()`, `sc.drain()`).
-        let mut slash = None;
-        let mut names = Vec::new();
-        for p in &d.def.params {
-            match p {
-                j::Param::Value { name, default, .. } => {
-                    names.push((name.as_str(), default.as_ref()))
-                }
-                j::Param::Slash => slash = Some(names.len()),
-                _ => {}
-            }
-        }
-        names.remove(0);
         let positional = slash.map_or(0, |s| s.saturating_sub(1));
         let Some(xs) = self.bind_std(args, &names, positional, m, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), e(), None));

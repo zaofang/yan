@@ -811,16 +811,32 @@ impl Lower<'_, '_, '_> {
     /// its receiver, which outlives the statement and from then on borrows what the argument
     /// does: an argument that borrows a temporary, or a temporary taken where a view is
     /// expected, is E414 at the temporary (4.5, #3000).
-    pub(super) fn note_store(&mut self, recv: &j::Expr, args: &[j::Arg], params: &[(bool, Ty)]) {
+    pub(super) fn note_store(
+        &mut self,
+        recv: &j::Expr,
+        args: &[j::Arg],
+        names: &[&str],
+        params: &[(bool, Ty)],
+    ) {
         let Some(n) = super::root(recv) else {
             return;
         };
         let n = n.to_owned();
-        for (a, (take, pt)) in args.iter().zip(params) {
-            let j::ArgKind::Expr(x) = &a.kind else {
+        let mut next = 0;
+        for a in args {
+            // A keyword argument stores as its parameter does (`xs.append(x=v)`).
+            let i = match &a.name {
+                None => next,
+                Some(k) => match names.iter().position(|m| m == k) {
+                    Some(i) => i,
+                    None => continue,
+                },
+            };
+            next = i + 1;
+            let (Some((take, pt)), j::ArgKind::Expr(x)) = (params.get(i), &a.kind) else {
                 continue;
             };
-            if !take || a.name.is_some() {
+            if !take {
                 continue;
             }
             let mut from = self.sources(x).unwrap_or_default();
