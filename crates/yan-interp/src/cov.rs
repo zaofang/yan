@@ -403,7 +403,9 @@ fn resolve(codes: &[Rc<Code>], s: Option<&Session>) -> Coverage {
                     | Op::JmpIfNot { .. }
                     | Op::CmpJmp { .. }
                     | Op::Match { .. } => OpKind::Branch { taken: taken(pc) },
-                    Op::Check { info, .. } | Op::CostBegin { info, .. } => {
+                    Op::Check { info, .. }
+                    | Op::CostBegin { info, .. }
+                    | Op::Decreases { info, .. } => {
                         let k = &c.contracts[info as usize];
                         OpKind::Clause {
                             kind: k.kind,

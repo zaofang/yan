@@ -163,6 +163,50 @@ pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Val
     }
 }
 
+/// Whether `v` is a component the run-time check compares: an integer. A sum or list value is
+/// a structural measure (N05), which has no run-time check (RFC 0195 D3).
+fn integer(v: &Value) -> R<bool> {
+    match v {
+        Value::Int(_) | Value::U128(_) | Value::BigInt(_) => Ok(true),
+        Value::Data { .. } | Value::List(_) => Ok(false),
+        _ => unsupported("a `decreases` measure that is not an integer, a sum or a list"),
+    }
+}
+
+/// Every component of a `decreases` measure is at least 0 (RFC 0195 D1).
+pub(crate) fn measure_nonneg<'a>(now: impl Iterator<Item = &'a Value> + Clone) -> R<bool> {
+    for v in now.clone() {
+        if !integer(v)? {
+            return Ok(true);
+        }
+    }
+    Ok(now.into_iter().all(|v| match v {
+        Value::Int(x) => *x >= 0,
+        Value::BigInt(x) => x.sign() != num_bigint::Sign::Minus,
+        _ => true,
+    }))
+}
+
+/// A `decreases` measure is lexicographically smaller than `prev` (RFC 0195 D1).
+pub(crate) fn measure_below<'a>(
+    now: impl Iterator<Item = &'a Value> + Clone,
+    prev: impl Iterator<Item = &'a Value>,
+) -> R<bool> {
+    for v in now.clone() {
+        if !integer(v)? {
+            return Ok(true);
+        }
+    }
+    for (a, b) in now.zip(prev) {
+        match order(a, b) {
+            Ok(Ordering::Equal) => {}
+            Ok(o) => return Ok(o == Ordering::Less),
+            Err(m) => return unsupported(m),
+        }
+    }
+    Ok(false)
+}
+
 /// The order for sorting; the checker admits only `TotalOrd` element types. An order the interpreter
 /// cannot tell ties and is recorded, for [`check`].
 pub(crate) fn cmp(a: &Value, b: &Value) -> Ordering {

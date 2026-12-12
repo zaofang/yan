@@ -1,0 +1,23 @@
+-- spec: 8.5
+-- rows: R1454
+-- note: the continue at i = 2 goes back to the head without lowering 10 - i, so the decreases check at that edge panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.loop_decreases_stuck
+
+fn main() -> Unit {
+    var i: i64 = 0
+    loop 'l decreases sub_checked_i64(let 10, let i) {
+        let done: bool = ge_i64(let i, let 5)
+        if done {
+            break 'l
+        }
+        let two: bool = eq_i64(let i, let 2)
+        if two {
+            continue 'l
+        }
+        i = add_checked_i64(let i, let 1)
+    }
+    ret ()
+}

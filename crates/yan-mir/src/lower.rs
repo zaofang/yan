@@ -34,6 +34,7 @@ mod jsonvalue;
 mod knot;
 mod log;
 mod math;
+mod measure;
 mod metrics;
 mod moves;
 mod mutex;
@@ -904,6 +905,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
+        self.fn_measure(contracts, params, clause)?;
         self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));

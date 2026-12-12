@@ -3837,3 +3837,28 @@ sections = "7.1, 11.1, 17.3"
 rows = "R1452"
 topic = "a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280)"
 sections = "19.1, 25"
+
+[[entry]]
+rows = "R1453"
+topic = "where a level checks a loop `invariant` at run time, it is evaluated each time control reaches the loop head, before the body: on entry and after the end of the body and each `continue` to the loop, the points R1300 and R1301 make goals; a false one panics with kind `contract` (RFC 0195 D1, #3519)"
+sections = "8.5"
+
+[[entry]]
+rows = "R1454"
+topic = "where a level checks a loop `decreases M1, ..., Mk` at run time, it is evaluated at the head of the body after the invariants, where every component is `>= 0`, and at each edge back to the loop, where its value is lexicographically smaller than at that iteration's head; a failed check panics with kind `contract` (RFC 0195 D1, #3519)"
+sections = "8.5"
+
+[[entry]]
+rows = "R1455"
+topic = "where a level checks a function `decreases` at run time, it is evaluated on entry after the `requires`, where every component is `>= 0`, and at each call of the function by name in its body, a `become` included, the measure of the arguments, evaluated before the call, is lexicographically smaller than its value on entry; a failed check panics with kind `contract` (RFC 0195 D1, #3519)"
+sections = "8.5"
+
+[[entry]]
+rows = "R1456"
+topic = "a `contract` panic from a loop or measure clause names it after the item's `requires` and `ensures`: the function's `decreases`, then each loop's `invariant` clauses and then its `decreases`, in source order (amends R882; RFC 0195 D2, #3519)"
+sections = "8.3, 8.5"
+
+[[entry]]
+rows = "R1457"
+topic = "a `decreases` measure with a component that is not an integer, such as the structural measure the lenient reader infers for recursion over a sum (N05), is not checked at run time (RFC 0195 D3, #3519)"
+sections = "8.5"

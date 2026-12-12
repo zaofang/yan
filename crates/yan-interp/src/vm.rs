@@ -996,6 +996,23 @@ impl<'o> Vm<'o> {
         }
     }
 
+    /// A contract clause failed: panic kind `contract` naming it (R882) with the numeric
+    /// free variables it reads (R883).
+    #[cold]
+    fn contract_panic<T>(&self, c: &ContractC, base: usize) -> R<T> {
+        let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
+        if let Some(h) = c.item {
+            fields.push(("item".to_owned(), Operand::Hash(h)));
+        }
+        for (n, r) in &c.vars {
+            let o = Operand::of(&self.stack[base + *r as usize]);
+            if !matches!(o, Operand::Type(_)) {
+                fields.push((n.clone(), o));
+            }
+        }
+        panic_fields("contract", yan_rt::panic_text::generic("contract"), fields)
+    }
+
     /// `exec_from` under the profile sink (R307): the frame is on the profile's stack while it
     /// runs, a fresh call when it starts at its first op.
     #[cold]
@@ -1443,22 +1460,22 @@ impl<'o> Vm<'o> {
                         crate::cov::clause(code.id, *pc - 1, held);
                     }
                     if !held {
-                        let c = &code.contracts[info as usize];
-                        let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
-                        if let Some(h) = c.item {
-                            fields.push(("item".to_owned(), Operand::Hash(h)));
-                        }
-                        for (n, r) in &c.vars {
-                            let o = Operand::of(&self.stack[base + *r as usize]);
-                            if !matches!(o, Operand::Type(_)) {
-                                fields.push((n.clone(), o));
-                            }
-                        }
-                        return panic_fields(
-                            "contract",
-                            yan_rt::panic_text::generic("contract"),
-                            fields,
-                        );
+                        return self.contract_panic(&code.contracts[info as usize], base);
+                    }
+                }
+                Op::Decreases { info, back } => {
+                    let c = &code.contracts[info as usize];
+                    let at = |r: &Reg| &self.stack[base + *r as usize];
+                    let held = if back {
+                        crate::order::measure_below(c.now.iter().map(at), c.prev.iter().map(at))?
+                    } else {
+                        crate::order::measure_nonneg(c.now.iter().map(at))?
+                    };
+                    if COV {
+                        crate::cov::clause(code.id, *pc - 1, held);
+                    }
+                    if !held {
+                        return self.contract_panic(c, base);
                     }
                 }
                 Op::Assert { src, info } => {

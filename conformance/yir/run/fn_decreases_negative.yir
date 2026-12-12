@@ -1,0 +1,24 @@
+-- spec: 8.5
+-- rows: R1455
+-- note: down recurses until n is -2, so its decreases n is negative on entry at -1 and panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_negative
+
+fn down(let n: i64) -> i64
+    decreases n
+{
+    let z: bool = le_i64(let n, let -2)
+    if z {
+        ret n
+    }
+    let m: i64 = sub_checked_i64(let n, let 1)
+    let r: i64 = down(let m)
+    ret r
+}
+
+fn main() -> Unit {
+    let x: i64 = down(let 3)
+    ret ()
+}

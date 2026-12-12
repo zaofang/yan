@@ -13,6 +13,8 @@ use yan_std::registry::{self, Id};
 
 use crate::{Fnv, Map, Sym, Value, int_range, literal};
 
+mod measure;
+
 pub(crate) type Reg = u32;
 
 /// A register, or a constant when the top bit is set.
@@ -235,6 +237,12 @@ pub(crate) enum Op {
     Check {
         src: Reg,
         info: u32,
+    },
+    /// Check the `decreases` measure `code.contracts[info].now` (R882): each component is at
+    /// least 0, or, with `back`, the measure is lexicographically smaller than `prev`.
+    Decreases {
+        info: u32,
+        back: bool,
     },
     /// An `assert` of `src`, described by `code.asserts[info]`.
     Assert {
@@ -463,6 +471,9 @@ pub(crate) struct ContractC {
     pub clause: u32,
     pub kind: ClauseKind,
     pub vars: Vec<(Name, Reg)>,
+    /// For [`Op::Decreases`]: the measure checked, and the value it must be below.
+    pub now: Vec<Reg>,
+    pub prev: Vec<Reg>,
 }
 
 /// Which kind of contract clause a [`ContractC`] checks.
@@ -471,6 +482,8 @@ pub enum ClauseKind {
     Requires,
     Ensures,
     Cost,
+    Invariant,
+    Decreases,
 }
 
 /// Where an `assert` is, and the operands of the comparison it tests, if any.
@@ -851,6 +864,9 @@ enum Scope {
         label: Name,
         start: u32,
         breaks: Vec<usize>,
+        /// With a `decreases`, the `continue` jumps to patch to the measure check before the
+        /// edge back.
+        latch: Option<Vec<usize>>,
     },
     With {
         reg: Reg,
@@ -916,6 +932,10 @@ struct FnC<'g, 'm> {
     /// The hidden parameters that hold the failure names of the function's type parameters
     /// (`crate::fails::Generic`).
     fail_regs: Vec<(Name, Reg)>,
+    /// The position the next loop or measure clause takes (RFC 0195 D2).
+    clause: u32,
+    /// The function's `decreases`, checked at each call of it by name.
+    measure: Option<measure::FnMeasure>,
 }
 
 impl<'g, 'm> FnC<'g, 'm> {
@@ -961,6 +981,8 @@ impl<'g, 'm> FnC<'g, 'm> {
             ret: None,
             own: None,
             fail_regs: Vec::new(),
+            clause: 0,
+            measure: None,
         };
         for p in params {
             if let Param::Cap { name, ty } = p {
@@ -1031,6 +1053,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                         clause,
                         kind: ClauseKind::Requires,
                         vars,
+                        now: Vec::new(),
+                        prev: Vec::new(),
                     });
                     c.emit(Op::Check { src: t, info });
                     clause += 1;
@@ -1056,6 +1080,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                             clause,
                             kind: ClauseKind::Cost,
                             vars: Vec::new(),
+                            now: Vec::new(),
+                            prev: Vec::new(),
                         });
                         c.emit(Op::CostBegin {
                             src: t,
@@ -1068,6 +1094,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 _ => {}
             }
         }
+        c.clause = clause;
+        c.fn_measure(f);
         match &f.body {
             Some(b) => {
                 c.block(b);
@@ -1190,6 +1218,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 clause,
                 kind: ClauseKind::Ensures,
                 vars,
+                now: Vec::new(),
+                prev: Vec::new(),
             });
             self.emit(Op::Check { src: t, info });
         }
@@ -1680,18 +1710,32 @@ impl<'g, 'm> FnC<'g, 'm> {
                     self.patch(at, end);
                 }
             }
-            StmtKind::Loop { label, body, .. } => {
+            StmtKind::Loop {
+                label,
+                invariants,
+                decreases,
+                body,
+            } => {
                 let start = self.pc();
+                let head = self.loop_head(invariants, decreases);
                 self.scopes.push(Scope::Loop {
                     label: label.clone(),
                     start,
                     breaks: Vec::new(),
+                    latch: head.as_ref().map(|_| Vec::new()),
                 });
                 self.block(body);
-                self.emit(Op::Loop(start));
-                let Some(Scope::Loop { breaks, .. }) = self.scopes.pop() else {
+                let Some(Scope::Loop { breaks, latch, .. }) = self.scopes.pop() else {
                     unreachable!()
                 };
+                if let (Some(head), Some(conts)) = (head, latch) {
+                    let at = self.pc();
+                    for c in conts {
+                        self.patch(c, at);
+                    }
+                    self.loop_latch(decreases, head);
+                }
+                self.emit(Op::Loop(start));
                 let end = self.pc();
                 for at in breaks {
                     self.patch(at, end);
@@ -2022,11 +2066,19 @@ impl<'g, 'm> FnC<'g, 'm> {
             return false;
         }
         let at = self.branch(cond, true);
-        let Scope::Loop { start, breaks, .. } = &mut self.scopes[i] else {
+        let Scope::Loop {
+            start,
+            breaks,
+            latch,
+            ..
+        } = &mut self.scopes[i]
+        else {
             unreachable!()
         };
         if brk {
             breaks.push(at);
+        } else if let Some(conts) = latch {
+            conts.push(at);
         } else {
             let s = *start;
             self.patch(at, s);
@@ -2043,12 +2095,25 @@ impl<'g, 'm> FnC<'g, 'm> {
             return self.unsupported(format!("label `'{label}` outside its loop"));
         };
         self.unwind(i);
-        let at = self.emit(if brk { Op::Jmp(0) } else { Op::Loop(0) });
-        let Scope::Loop { start, breaks, .. } = &mut self.scopes[i] else {
+        let to_latch = matches!(&self.scopes[i], Scope::Loop { latch: Some(_), .. });
+        let at = self.emit(if brk || to_latch {
+            Op::Jmp(0)
+        } else {
+            Op::Loop(0)
+        });
+        let Scope::Loop {
+            start,
+            breaks,
+            latch,
+            ..
+        } = &mut self.scopes[i]
+        else {
             unreachable!()
         };
         if brk {
             breaks.push(at);
+        } else if let Some(conts) = latch {
+            conts.push(at);
         } else {
             let s = *start;
             self.patch(at, s);
@@ -2306,6 +2371,7 @@ impl<'g, 'm> FnC<'g, 'm> {
 
     /// Add a call site, or emit the op that fails as evaluating its arguments would.
     fn site(&mut self, c: &Call, mode: Mode) -> Option<u32> {
+        self.call_measure(c);
         let mut args = Vec::with_capacity(c.args.len());
         let declared = self.g.fns.contains_key(&instance_key(&c.path, &c.targs))
             || self.g.fns.contains_key(&c.path.join("."));

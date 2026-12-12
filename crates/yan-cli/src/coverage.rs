@@ -556,6 +556,8 @@ impl ItemReport {
             ClauseKind::Requires => "pre",
             ClauseKind::Ensures => "post",
             ClauseKind::Cost => "cost",
+            ClauseKind::Invariant => "invariant",
+            ClauseKind::Decreases => "decreases",
         };
         let at = |s: &Span| self.asserts.get(&(s.line, s.col));
         match &self.written {

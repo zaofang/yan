@@ -29369,6 +29369,51 @@
    "exit": 0
   },
   {
+   "path": "yir/run/fn_decreases_become.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_negative.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_structural.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1457"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/hello.yir",
    "kind": "run",
    "milestone": "M0",
@@ -29455,6 +29500,85 @@
    "expect": [],
    "stdout": "body\nmid\nbody\nkept\n",
    "exit": 0
+  },
+  {
+   "path": "yir/run/loop_contracts_hold.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1453",
+    "R1454",
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "30\n15\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_decreases_lex.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_decreases_negative.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/loop_decreases_stuck.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/loop_invariant_fails.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.3",
+    "8.5"
+   ],
+   "rows": [
+    "R1453",
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
   },
   {
    "path": "yir/run/overflow.yir",
