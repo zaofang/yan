@@ -68,7 +68,7 @@ def with_given(prompt: str | None, src: str) -> str:
 
 
 def bound(body: list[ast.stmt]) -> set[str]:
-    """The names a module's top-level statements bind, inside `if`, `try`, `with` and loops too."""
+    """The names a module's top-level statements bind, inside `if`, `try`, `with`, `match` and loops too."""
     names: set[str] = set()
     for s in body:
         if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -77,14 +77,17 @@ def bound(body: list[ast.stmt]) -> set[str]:
             names.update((a.asname or a.name).split(".")[0] for a in s.names)
         elif isinstance(s, ast.TypeAlias):
             names.update(n.id for n in ast.walk(s.name) if isinstance(n, ast.Name))
+        elif isinstance(s, ast.AnnAssign) and s.value is None:
+            pass  # an annotation alone binds nothing
         elif isinstance(s, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
             targets = s.targets if isinstance(s, ast.Assign) else [s.target]
             for t in targets:
                 names.update(n.id for n in ast.walk(t) if isinstance(n, ast.Name))
         else:
-            for field in ("body", "orelse", "finalbody", "handlers"):
+            for field in ("body", "orelse", "finalbody", "handlers", "cases"):
                 for b in getattr(s, field, []):
-                    names |= bound(b.body if isinstance(b, ast.ExceptHandler) else [b])
+                    inner = isinstance(b, (ast.ExceptHandler, ast.match_case))
+                    names |= bound(b.body if inner else [b])
     return names
 
 
@@ -530,6 +533,12 @@ TASKS = [
         ("<start:x:end>", "<start::end>"),
     ),
 ]
+
+
+def given_prompt(task_id: str) -> str | None:
+    """The prompt whose Given block a hidden run may add: only a task this repository defines, so
+    a dataset or cached prompt never becomes source."""
+    return next((t.prompt for t in TASKS if t.id == task_id), None)
 
 
 def task_file(t: Hard, body: str) -> str:

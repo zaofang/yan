@@ -305,7 +305,7 @@ def run_yn(task: taskset.Task, a: argparse.Namespace) -> dict:
 
 def yan_hidden(src: str, task: taskset.Task, yan: str) -> dict:
     total = task.n_tests
-    src += hard.given_missing(task.prompt, src)
+    src += hard.given_missing(hard.given_prompt(task.id), src)
     if task.expect:
         return hard.run_fixture(yan, "task.yag", src + taskset.yan_tests(task), task.expect)
     counts = hard.THREAD_COUNTS if task.category == "determinism" else (None,)

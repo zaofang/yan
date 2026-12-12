@@ -36,8 +36,14 @@ class GivenMissing(unittest.TestCase):
             '"""\'\'\'"""\n\ndef sum_squares(xs):\n    return sum(square(x) for x in xs)\n'
         )
         self.assertIn("def square(x: int)", hard.given_missing(PROMPT, draft))
-        for src in (draft, "if True:\n    def square(x):\n        return x\n"):
+        match = "match 1:\n    case 1:\n        def square(x):\n            return x\n"
+        for src in (draft, "if True:\n    def square(x):\n        return x\n", match):
             self.assertNotIn("def square(x: int)", hard.with_given(PROMPT, src))
+        self.assertIn("def square(x: int)", hard.with_given(PROMPT, "square: object\n"))
+
+    def test_only_a_repository_task_adds_given_items(self):
+        self.assertIsNone(hard.given_prompt("HumanEval/0"))
+        self.assertEqual(hard.given_prompt(hard.TASKS[0].id), hard.TASKS[0].prompt)
 
     def test_adds_only_what_the_draft_leaves_out(self):
         draft = (
