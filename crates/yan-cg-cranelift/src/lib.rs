@@ -3176,7 +3176,7 @@ fn rt_fn(
         RtFn::ClusterGroup => (
             "yan_rt_cluster_group",
             cluster::yan_rt_cluster_group as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::GroupJoin => (

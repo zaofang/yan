@@ -983,7 +983,8 @@ pub enum RtFn {
     SimCheck,
     /// `(actor, channel)`: the channel gets a `Stopped` when the actor stops.
     ClusterMonitor,
-    /// `(name) -> group`: the handle of the named group.
+    /// `(name, type) -> group`: the handle of the named group, whose element type identity is
+    /// `type` (RFC 0176 D2).
     ClusterGroup,
     /// `(group, member)`
     GroupJoin,
