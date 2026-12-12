@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/e345_duplicate_package_identity", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=[], members=["http", "web"], dependencies={"net": "@conf/http 1.0"})
