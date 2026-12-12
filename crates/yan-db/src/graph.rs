@@ -133,10 +133,9 @@ pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
         .filter(|p| p.role == Role::Root && same_dir(&p.root, ws))
         .flat_map(|p| &p.pins)
         .collect();
-    let member = |p: &Package| {
-        same_dir(&p.workspace, ws)
-            || p.role == Role::Locked && pins.iter().any(|r| same_dir(r, &p.root))
-    };
+    // A pin holds its source whatever role the database stored it under for another workspace.
+    let member =
+        |p: &Package| same_dir(&p.workspace, ws) || pins.iter().any(|r| same_dir(r, &p.root));
     let mut out: Vec<&Package> = Vec::new();
     for p in packages.iter().filter(|p| member(p)) {
         if !out.iter().any(|q| same_dir(&q.root, &p.root)) {
@@ -147,10 +146,25 @@ pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
 }
 
 /// Whether two spellings name one directory: the driver may give `.` for a root another path
-/// spells as empty.
+/// spells as empty, and a manifest may list a member as `a/../a`.
 pub fn same_dir(a: &Path, b: &Path) -> bool {
-    let parts = |p| Path::components(p).filter(|c| *c != std::path::Component::CurDir);
-    parts(a).eq(parts(b))
+    lexical(a) == lexical(b)
+}
+
+/// `p`'s components with each `.` dropped and each `..` folded into the name before it.
+fn lexical(p: &Path) -> Vec<std::path::Component<'_>> {
+    use std::path::Component;
+    let mut out = Vec::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if matches!(out.last(), Some(Component::Normal(_))) => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// The packages `pkg` names as dependencies, each with the package of the graph it resolves to

@@ -844,6 +844,56 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(e335, [temp.path().join("old/package.yag")]);
     }
 
+    /// Two members with one name and compatibility major are E345 on each `package.yag`.
+    #[test]
+    fn duplicate_members_are_e345_on_each_manifest() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        for m in ["a", "b"] {
+            std::fs::create_dir_all(root.join(m).join("src")).unwrap();
+            std::fs::write(root.join(m).join("package.yag"), manifest("@t/x", "")).unwrap();
+        }
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let members = ", members=[\"a\", \"b\"]";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", members)).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let mut e345: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E345")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        e345.sort();
+        assert_eq!(
+            e345,
+            [root.join("a/package.yag"), root.join("b/package.yag")]
+        );
+    }
+
+    /// A member listed only as `a/../a` is one package with the `a` its files are opened from,
+    /// so it is not a duplicate of itself.
+    #[test]
+    fn a_member_spelled_through_its_parent_is_not_e345() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let members = ", members=[\"a/../a\"]";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", members)).unwrap();
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        let entry = root.join("a/src/lib.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let codes: Vec<_> = db.graph_diagnostics().into_iter().map(|d| d.code).collect();
+        assert!(!codes.iter().any(|c| c == "E345"), "{codes:?}");
+    }
+
     /// Each package's name, role and workspace, by name.
     fn by_name(db: &yan_db::Database) -> Vec<(String, yan_db::Role, PathBuf)> {
         let mut r: Vec<_> = yan_db::PackageGraph::get(db)
