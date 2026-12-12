@@ -111,7 +111,7 @@ impl Lower<'_, '_, '_> {
     /// After `emit` pushed a statement: the copy-back of each lent temporary its call takes
     /// `inout`.
     pub(super) fn copy_back(&mut self) {
-        if self.writeback.is_empty() {
+        if self.writeback.is_empty() && self.dict_places.is_empty() {
             return;
         }
         let Some(last) = self.out.last() else { return };
@@ -132,11 +132,13 @@ impl Lower<'_, '_, '_> {
                 _ => None,
             })
             .collect();
+        let mut stored = lent.clone();
         for n in lent {
             let Some(k) = self.writeback.iter().position(|(t, ..)| *t == n) else {
                 continue;
             };
             let (t, place, at) = self.writeback.remove(k);
+            stored.push(place.root.clone());
             // The temp aliases the place: a projection moves nothing, so the place keeps
             // its owner and nothing is dropped or double-owned.
             let mut rhs = Rhs::Proj(Place {
@@ -160,6 +162,15 @@ impl Lower<'_, '_, '_> {
                 },
                 at,
             );
+        }
+        // A dict element the call wrote, lent itself (`f(&d[k])`) or through a projection of
+        // it (`f(&d[k][0])`), goes back into its dict once the copy-backs above have run.
+        let (keep, back): (Vec<_>, Vec<_>) = mem::take(&mut self.dict_places)
+            .into_iter()
+            .partition(|d| !stored.contains(&d.value));
+        self.dict_places = keep;
+        if let Some(at) = back.first().map(|d| d.root_span) {
+            self.store_dict_places(back, at);
         }
     }
 }

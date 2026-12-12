@@ -273,6 +273,8 @@ impl Lower<'_, '_, '_> {
             (x, tx, Some((y_, ty)))
         } else {
             let (x, tx) = self.atom(a, want)?;
+            // The left operand runs first (RFC 0191 D2): `x + bump(&x)` adds the old `x`.
+            let x = self.read_before(x, &tx, [b], a.span);
             (x, tx, None)
         };
         if op == "**" && tx == Ty::Float {

@@ -3819,6 +3819,11 @@ topic = "an `&` argument's place has exactly its parameter's type, a type parame
 sections = "4.1"
 
 [[entry]]
+rows = "R1449"
+topic = "evaluation runs left to right in Python's order: a call's receiver, then its written arguments in source order (keyword ones as written), then defaults, a lambda argument made last; operands, display parts (a dict entry's key before its value) and f-string parts left to right; an assignment's value before its target's index and key expressions, an augmented assignment's place once before its value (R457); an `&` argument's exclusive access begins just before the call (RFC 0191 D2; #3360)"
+sections = "14.1, 4.3"
+
+[[entry]]
 rows = "R1450"
 topic = "the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281)"
 sections = "9.6.1"
