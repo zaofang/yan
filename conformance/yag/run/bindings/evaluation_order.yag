@@ -19,19 +19,19 @@ def push(var xs: list[int], n: int) -> int:
     return len(xs)
 
 pub def main() uses io:
-    var log: list[str] = []
+    log: list[str] = []
     n = pair(b=tick(&log, "b"), a=tick(&log, "a"))
     m = tick(&log, "x") + tick(&log, "y")
     io.print(f"{n} {m} {log}")
-    var l1: list[str] = []
+    l1: list[str] = []
     d = {tick(&l1, "k1"): tick(&l1, "v1"), tick(&l1, "k2"): tick(&l1, "v2")}
     t = (tick(&l1, "t1"), tick(&l1, "t2"))
     s = f"{tick(&l1, 'f1')}{tick(&l1, 'f2')}"
     io.print(f"{len(d)} {t} {s} {l1}")
-    var xs: list[int] = [0, 0, 0, 0]
-    var l2: list[str] = []
+    xs: list[int] = [0, 0, 0, 0]
+    l2: list[str] = []
     xs[tick(&l2, "idx")] = tick(&l2, "val")
     io.print(f"{xs} {l2}")
-    var v: list[int] = [1, 2]
+    v: list[int] = [1, 2]
     _ = push(&v, len(v))
     io.print(v)
