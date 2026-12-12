@@ -1970,8 +1970,11 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ClusterGroup => {
-                let name = self.str_of(a[0].addr())?;
-                Val::I(i128::from(yan_rt::cluster::group(&name)))
+                let (name, ty) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+                match yan_rt::cluster::group(&name, &ty) {
+                    Ok(g) => Val::I(i128::from(g)),
+                    Err(msg) => return Err(Stop::panic_with("contract", msg)),
+                }
             }
             RtFn::GroupJoin => {
                 yan_rt::cluster::yan_rt_group_join(a[0].addr(), a[1].addr());

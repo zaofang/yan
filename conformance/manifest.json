@@ -12372,6 +12372,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/dist/cluster_group_element_type.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6.1"
+   ],
+   "rows": [
+    "R1450"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n1\n",
+   "exit": 101,
+   "panic": "contract: group `w` holds `Remote[Actor[Box]]`, so it cannot be opened as a group of `Remote[Actor[Other]]`"
+  },
+  {
    "path": "yag/run/dist/replay_cluster_ops.yag",
    "kind": "run",
    "milestone": "M1",

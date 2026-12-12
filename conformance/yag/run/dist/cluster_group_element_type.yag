@@ -1,0 +1,29 @@
+# spec: 9.6.1
+# rows: R1450
+# note: the first group[A](name) fixes the element type; opening that name at another type panics contract before any member is returned (RFC 0176 D2, #3281)
+# stdout:
+# 1
+# 1
+# exit: 101
+# panic: contract: group `w` holds `Remote[Actor[Box]]`, so it cannot be opened as a group of `Remote[Actor[Other]]`
+
+class Box:
+    n: int
+
+class Other:
+    n: int
+
+@remote
+def make(start: int) -> Box:
+    return Box(n=start)
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(2, 3):
+        a = cluster.spawn(ChildSpec(make, (1,), restart=temporary), placement=On(cluster.nodes()[1]))
+        g: Group[Remote[Actor[Box]]] = cluster.group("w")
+        g.join(a)
+        io.print(f"{len(g.members())}")
+        same: Group[Remote[Actor[Box]]] = cluster.group("w")
+        io.print(f"{len(same.members())}")
+        h: Group[Remote[Actor[Other]]] = cluster.group("w")
+        io.print(f"{len(h.members())}")

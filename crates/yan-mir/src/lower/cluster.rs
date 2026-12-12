@@ -317,7 +317,12 @@ impl<'m> Fn<'_, 'm> {
                     return unsupported("`cluster.group` without its result");
                 };
                 let name = self.scalar1(name)?;
-                let g = self.rt(RtFn::ClusterGroup, I64, vec![name]);
+                let [y::TArg::Type(t)] = c.targs.as_slice() else {
+                    return unsupported("`cluster.group` without its element type");
+                };
+                let ty = y::Atom::Lit(y::Literal::Str(yan_core::type_text(t)), c.span);
+                let ty = self.scalar1(&ty)?;
+                let g = self.rt(RtFn::ClusterGroup, I64, vec![name, ty]);
                 self.copy_to(&d.locals, vec![g]);
             }
             (id::STD_CLUSTER_GROUP_JOIN | id::STD_CLUSTER_GROUP_LEAVE, [(_, g), (_, m)]) => {
