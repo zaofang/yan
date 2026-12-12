@@ -24,9 +24,10 @@ DEFINES = (
     r"^(?:(?:pub|pkg)\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
 )
 NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
-# `[^\\]` keeps a backslash to the escape alternative: overlapping ones backtrack exponentially on
-# an unclosed string.
-STRINGS = re.compile(r"(\"\"\"|\'\'\')(?:\\.|(?!\1)[^\\])*\1", re.S)
+# Comments (`#`, Yan's `--`) and triple-quoted strings, matched left to right so a quote inside a
+# comment opens no string. `[^\\]` keeps a backslash to the escape alternative: overlapping ones
+# backtrack exponentially on an unclosed string.
+STRINGS = re.compile(r"#[^\n]*|--[^\n]*|(\"\"\"|\'\'\')(?:\\.|(?!\1)[^\\])*\1", re.S)
 IMPORT = re.compile(r"(?:import|from)\s")
 FUTURE = re.compile(r"^from\s+__future__\s+import\b.*\n?", re.M)
 
