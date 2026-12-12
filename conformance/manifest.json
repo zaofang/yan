@@ -12489,6 +12489,22 @@
    "exit": 101
   },
   {
+   "path": "yag/run/contracts/post_old_ignores_body_local.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "13.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101
+  },
+  {
    "path": "yag/run/contracts/post_reads_unit_out.yag",
    "kind": "run",
    "milestone": "M1",

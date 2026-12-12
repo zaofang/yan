@@ -182,3 +182,20 @@ fn a_subscript_of_one_expression_in_a_closure_reads_the_closure_names() {
         \x20 0\n";
     assert_eq!(run(src), "13\n");
 }
+
+/// A closure parameter that hides the receiver's outer name is refused: the subscript was chosen
+/// by the outer name's type.
+#[test]
+fn a_subscript_on_a_receiver_a_closure_binds_is_refused() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   yield self.cells[i + 1]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13])\n\
+        \x20 let f = (g) -> g[0]\n\
+        \x20 print(f(g))\n\
+        \x20 0\n";
+    let (_, d) = yn(src);
+    assert_eq!(d, ["E017 9:3"]);
+}

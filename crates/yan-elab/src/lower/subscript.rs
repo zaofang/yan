@@ -237,6 +237,24 @@ fn deferred(s: &j::Stmt, used: &j::Expr) -> bool {
     hit
 }
 
+/// Whether a closure, comprehension or fallback handler around `used` in `s` binds a name its
+/// receiver `base` reads: the subscript was chosen by the type of the outer name it hides.
+fn receiver_bound(s: &j::Stmt, used: &j::Expr, base: &j::Expr) -> bool {
+    let mut names = Vec::new();
+    walk(base, &mut |x| {
+        if let E::Name(n) = &x.kind {
+            names.push(n.as_str());
+        }
+    });
+    let mut hit = false;
+    for e in stmt_exprs(s) {
+        super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+            hit |= x == used && names.iter().any(|n| bound.contains(n));
+        });
+    }
+    hit
+}
+
 /// Each `yield p` replaced by the statements `k(p)`.
 fn weave(stmts: Vec<j::Stmt>, k: &mut dyn FnMut(j::Expr) -> Vec<j::Stmt>) -> Vec<j::Stmt> {
     let mut out = Vec::new();
@@ -417,6 +435,9 @@ impl Lower<'_, '_, '_> {
             base,
             args,
         } = self.sub_use(used).expect("a subscript use");
+        if receiver_bound(s, used, &base) {
+            return unsupported(yan_diag::message("E017.subscript_receiver_bound", &[]));
+        }
         if let E::Index(b, _) = &used.kind
             && let Some(t) = self.ty_of_local(b)
             && self.g.deprecated.contains(&format!("{t}.at"))
