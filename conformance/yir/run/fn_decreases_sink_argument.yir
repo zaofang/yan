@@ -1,0 +1,28 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: a measure reads its operands, so one that passes an argument by sink is still evaluated at each call: h(sink n) is 0 on entry and 1 at the call f(1), which is not smaller, so the call panics with kind contract; native code refuses such a measure (RFC 0195 D1, #3519, #3607)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_sink_argument
+
+fn h(sink n: i64) -> i64 {
+    ret n
+}
+
+fn f(let n: i64) -> i64
+    decreases h(sink n)
+{
+    let done: bool = ge_i64(let n, let 3)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = f(let m)
+    ret r
+}
+
+fn main() -> Unit {
+    let x: i64 = f(let 0)
+    ret ()
+}

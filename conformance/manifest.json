@@ -29405,6 +29405,351 @@
    "exit": 0
   },
   {
+   "path": "yir/run/fn_decreases_become.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_bool.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_bool_builtin.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_closure_named_builtin.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_comptime_bool_call.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_comptime_fn_head.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_comptime_param.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_comptime_unchecked.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_const_shadow.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_cross_instance.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "ok\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_generic_builtin.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_generic_literal.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_generic_unchecked_entry.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_list_measure.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_negative.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_other_instance.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_scalar_builtin.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_shadowed_param.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_sink_argument.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/fn_decreases_sink_bool.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_structural.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_swap.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fn_decreases_u64_literal.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/hello.yir",
    "kind": "run",
    "milestone": "M0",
@@ -29491,6 +29836,130 @@
    "expect": [],
    "stdout": "body\nmid\nbody\nkept\n",
    "exit": 0
+  },
+  {
+   "path": "yir/run/loop_contracts_hold.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454",
+    "R1455",
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "30\n15\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_decreases_lex.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_decreases_negative.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/loop_decreases_stuck.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/loop_decreases_u128.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "18446744073709551614\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_decreases_u128_stuck.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/loop_invariant_fails.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.3",
+    "8.5"
+   ],
+   "rows": [
+    "R1454",
+    "R1457"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101
+  },
+  {
+   "path": "yir/run/method_decreases_qualified.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1456"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": null,
+   "exit": 101
   },
   {
    "path": "yir/run/overflow.yir",

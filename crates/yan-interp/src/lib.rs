@@ -2167,6 +2167,34 @@ end
         assert!(run_src("ensures ge_i64(let out, let 0)").is_ok());
     }
 
+    /// Loop and measure clauses number after `requires` and `ensures` (RFC 0195 D2).
+    #[test]
+    fn loop_and_measure_clauses_number_after_requires_and_ensures() {
+        let clause = |ens: &str, dec: &str, lim: i64, top: i64| {
+            let src = format!(
+                "module t\nfn f(let n: i64) -> i64 requires ge_i64(let n, let 0) ensures {ens} decreases {dec} {{\n\
+                 var i: i64 = 0\n loop 'l invariant le_i64(let i, let {lim}) decreases sub_checked_i64(let {top}, let i) {{\n\
+                 let done: bool = ge_i64(let i, let 3)\n if done {{\n break 'l\n }}\n\
+                 i = add_checked_i64(let i, let 1)\n }}\n ret n\n}}\n\
+                 fn main() -> Unit {{\n let x: i64 = f(let 3)\n ret ()\n}}\n"
+            );
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            match run(&m.unwrap(), &mut Vec::new()) {
+                Ok(_) => None,
+                Err(Stop::Panic(p)) => Some(p.fields[0].1.clone()),
+                Err(e) => panic!("{e:?}"),
+            }
+        };
+        let ok = "ge_i64(let out, let 0)";
+        assert_eq!(clause(ok, "n", 3, 5), None);
+        let at = |c: i128| Some(Operand::Int(c));
+        assert_eq!(clause("lt_i64(let out, let 0)", "n", 3, 5), at(1));
+        assert_eq!(clause(ok, "sub_checked_i64(let n, let 9)", 3, 5), at(2));
+        assert_eq!(clause(ok, "n", 1, 5), at(3));
+        assert_eq!(clause(ok, "n", 3, 2), at(4));
+    }
+
     /// The postcondition's `out` is not the parameter named `out`: the sender is still dropped
     /// after the check, so its channel closes.
     #[test]

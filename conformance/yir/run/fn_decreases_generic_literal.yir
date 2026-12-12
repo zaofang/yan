@@ -1,0 +1,23 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: g[u128] entered with 2 calls g[u128](1): the literal is a u128 natively and an untyped integer on the interpreter, and the measure compares them by value, so 1 is below 2 and the run ends normally (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 0
+
+module conf.fn_decreases_generic_literal
+
+fn g[T: Type](let n: T, let stop: bool) -> Unit
+    decreases n
+{
+    if stop {
+        ret ()
+    }
+    g[u128](let 1, let true)
+    ret ()
+}
+
+fn main() -> Unit {
+    let x: u128 = 2
+    g[u128](let x, let false)
+    ret ()
+}

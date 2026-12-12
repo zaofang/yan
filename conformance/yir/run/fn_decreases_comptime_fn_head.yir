@@ -1,0 +1,27 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the measure calls the comptime parameter is_power_of_two_i64, a function value that shadows the builtin of that name and returns an integer, so it is checked: 0 on entry and 1 at the call f(g, 1), which is not smaller, so the call panics with kind contract; native code refuses a measure over a comptime parameter (RFC 0195 D1, #3519, #3607)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_comptime_fn_head
+
+fn f(comptime let is_power_of_two_i64: Fn(let i64) -> i64, let n: i64) -> i64
+    decreases is_power_of_two_i64(let n)
+{
+    let done: bool = ge_i64(let n, let 3)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = f(let is_power_of_two_i64, let m)
+    ret r
+}
+
+fn main() -> Unit {
+    let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        ret v
+    }
+    let x: i64 = f(let g, let 0)
+    ret ()
+}

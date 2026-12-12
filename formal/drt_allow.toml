@@ -1,0 +1,61 @@
+# Known differences between `yan run` and the Lean model on conformance/yir/run cases. Each entry
+# needs an issue and pins each side's whole result (exit status, stdout and panic kind, "" for
+# none); any other result on the case fails as DIFFER, and an entry that no longer differs or names
+# no case fails as STALE.
+
+# The model does not check loop invariant and decreases or function decreases at run time
+# (RFC 0195 D1).
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_become.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_negative.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/loop_decreases_negative.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/loop_decreases_u128_stuck.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/loop_invariant_fails.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_comptime_param.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_closure_named_builtin.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_sink_argument.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_comptime_fn_head.yir"
+issue = "#3605"
+yan = { exit = 101, stdout = "", panic = "contract" }
+yancore = { exit = 0, stdout = "", panic = "" }

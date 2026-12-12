@@ -1,0 +1,26 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: a measure that is a builtin's bool result over a comptime parameter is not an integer, so it is unchecked, also natively where a measure that needs the parameter's value is refused (RFC 0195 D3, #3519, #3607)
+-- stdout:
+-- 3
+
+module conf.fn_decreases_comptime_bool_call
+
+fn f(comptime let k: i64, let n: i64) -> i64
+    decreases is_power_of_two_i64(let k)
+{
+    let done: bool = ge_i64(let n, let 3)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = f(let 4, let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = f(let 4, let 0)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

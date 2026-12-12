@@ -1,0 +1,24 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: k - n is 4 on entry and 5 at the call f(5, 0), which is not smaller, so the call panics with kind contract (RFC 0195 D1, #3519); native code refuses a measure over a comptime parameter (#3607)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_comptime_param
+
+fn f(comptime let k: i64, let n: i64) -> i64
+    decreases sub_checked_i64(let k, let n)
+{
+    let done: bool = le_i64(let n, let -1)
+    if done {
+        ret n
+    }
+    let m: i64 = sub_checked_i64(let n, let 1)
+    let r: i64 = f(let 5, let m)
+    ret r
+}
+
+fn main() -> Unit {
+    let x: i64 = f(let 5, let 1)
+    ret ()
+}

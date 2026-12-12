@@ -1,0 +1,49 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: a recursive call evaluates the measure in the scope of its declaration: the parameter p is the argument W { v: 0 }, not the body local p of type Z that shadows it, so Score.score dispatches to W and the measure falls from 1 to 0 (RFC 0195 D1, #3519)
+-- stdout:
+-- 0
+
+module conf.fn_decreases_shadowed_param
+trait Score {
+    fn score(let self: Self) -> i64
+}
+
+record W { v: i64 }
+
+record Z { v: i64 }
+
+impl Score for W {
+    fn score(let self: W) -> i64 {
+        let v: i64 = self.v
+        ret v
+    }
+}
+
+impl Score for Z {
+    fn score(let self: Z) -> i64 {
+        ret 99
+    }
+}
+
+fn f(let p: W) -> i64
+    decreases Score.score(let p)
+{
+    let v: i64 = p.v
+    let done: bool = eq_i64(let v, let 0)
+    if done {
+        ret v
+    }
+    let w: W = W { v: 0 }
+    let p: Z = Z { v: 5 }
+    let r: i64 = f(let w)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let w: W = W { v: 1 }
+    let n: i64 = f(let w)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

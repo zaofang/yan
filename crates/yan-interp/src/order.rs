@@ -163,6 +163,68 @@ pub(crate) fn relate(a: &Value, b: &Value, holds: fn(Ordering) -> bool) -> R<Val
     }
 }
 
+/// Whether `v` is a component the run-time check compares: an integer. A measure with any other
+/// component, such as the structural measure of N05, has no run-time check (RFC 0195 D3).
+fn integer(v: &Value) -> bool {
+    matches!(v, Value::Int(_) | Value::U128(_) | Value::BigInt(_))
+}
+
+/// Every component of a `decreases` measure is at least 0 (RFC 0195 D1); `None` for a measure
+/// with a non-integer component (D3).
+pub(crate) fn measure_nonneg<'a>(now: impl Iterator<Item = &'a Value> + Clone) -> R<Option<bool>> {
+    if !now.clone().all(integer) {
+        return Ok(None);
+    }
+    Ok(Some(now.into_iter().all(|v| match v {
+        Value::Int(x) => *x >= 0,
+        Value::BigInt(x) => x.sign() != num_bigint::Sign::Minus,
+        _ => true,
+    })))
+}
+
+/// A `decreases` measure is lexicographically smaller than `prev` (RFC 0195 D1); `None` when
+/// either has a non-integer component, which is not checked (D3): a generic function entered
+/// with `g[bool]` may call `g[i64]`.
+pub(crate) fn measure_below<'a>(
+    now: impl Iterator<Item = &'a Value> + Clone,
+    prev: impl Iterator<Item = &'a Value> + Clone,
+) -> R<Option<bool>> {
+    if !now.clone().all(integer) || !prev.clone().all(integer) {
+        return Ok(None);
+    }
+    for (a, b) in now.zip(prev) {
+        let o = match by_value(a, b) {
+            Some(o) => o,
+            None => match order(a, b) {
+                Ok(o) => o,
+                Err(m) => return unsupported(m),
+            },
+        };
+        if o != Ordering::Equal {
+            return Ok(Some(o == Ordering::Less));
+        }
+    }
+    Ok(Some(false))
+}
+
+/// The order of two integers by value, whatever their representations: a literal passed for a
+/// type parameter is an `Int` on the interpreter, where a native instance gives it the
+/// argument's type (`g[u128](1)`).
+fn by_value(a: &Value, b: &Value) -> Option<Ordering> {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => return Some(x.cmp(y)),
+        (Value::U128(x), Value::U128(y)) => return Some(x.cmp(y)),
+        _ => {}
+    }
+    let big = |v: &Value| match v {
+        Value::Int(x) => Some(num_bigint::BigInt::from(*x)),
+        Value::U128(x) => Some(num_bigint::BigInt::from(*x)),
+        Value::BigInt(x) => Some(x.clone()),
+        _ => None,
+    };
+    Some(big(a)?.cmp(&big(b)?))
+}
+
 /// The order for sorting; the checker admits only `TotalOrd` element types. An order the interpreter
 /// cannot tell ties and is recorded, for [`check`].
 pub(crate) fn cmp(a: &Value, b: &Value) -> Ordering {

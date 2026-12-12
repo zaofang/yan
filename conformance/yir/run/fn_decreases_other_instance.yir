@@ -1,0 +1,26 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: instances of one generic function run one body, so a call from g[bool] to g[i64] is recursive and checks the measure: n + 1 is not smaller than n, so the call panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_other_instance
+
+fn g[T: Type](let n: i64) -> i64
+    decreases n
+{
+    let done: bool = ge_i64(let n, let 1)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = g[i64](let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = g[bool](let 0)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}
