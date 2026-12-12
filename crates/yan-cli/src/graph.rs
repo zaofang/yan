@@ -71,6 +71,7 @@ pub(crate) fn package(
         tools: manifest.tools.clone(),
         sub_item_lint: missing_sub_item_docs(&root, served),
         refused,
+        pins: Vec::new(),
         workspace: workspace.to_owned(),
         manifest,
         root,
@@ -268,6 +269,7 @@ fn locked(top: &Path, served: Option<&Path>) -> (Vec<Package>, Vec<Refused>) {
 /// refusals are kept on that root, whose workspace then stops with them.
 fn add_locked(out: &mut Vec<Package>, top: &Path, served: Option<&Path>) {
     let (pinned, refused) = locked(top, served);
+    out[0].pins = pinned.iter().map(|p| p.root.clone()).collect();
     out.extend(pinned);
     out[0].refused.extend(refused);
 }
@@ -680,6 +682,43 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
     }
 
     /// Each package's name, role and workspace, by name.
+    /// Two workspaces that pin one archive each resolve their requirement to it, though the
+    /// database holds the archive's package once, for the workspace it met first (RFC 0176 D1).
+    #[test]
+    fn two_workspaces_pinning_one_archive_each_resolve_to_it() {
+        install();
+        let d = tmp("shared-pin");
+        let dep = d.join("dep");
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        for w in ["one", "two"] {
+            let root = d.join(w);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+            std::fs::write(
+                root.join("package.yag"),
+                manifest(&format!("@t/{w}"), needs),
+            )
+            .unwrap();
+            let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+            std::fs::write(root.join("yan.lock"), lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+            db.open(&entry).unwrap();
+        }
+        let packages = yan_db::PackageGraph::get(&db).packages(&db);
+        assert_eq!(packages.iter().filter(|p| p.root == dep).count(), 1);
+        for w in ["one", "two"] {
+            let root = packages.iter().find(|p| p.root == d.join(w)).unwrap();
+            let found: Vec<_> = yan_db::dependency_roots(packages, root)
+                .into_iter()
+                .map(|(_, p)| p.map(|p| p.root.clone()))
+                .collect();
+            assert_eq!(found, [Some(dep.clone())], "{w}");
+        }
+    }
+
     fn by_name(db: &yan_db::Database) -> Vec<(String, yan_db::Role, PathBuf)> {
         let mut r: Vec<_> = yan_db::PackageGraph::get(db)
             .packages(db)

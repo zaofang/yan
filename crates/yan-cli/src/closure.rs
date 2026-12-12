@@ -7,13 +7,22 @@ use yan_diag::Diagnostic;
 
 use crate::lock::fail;
 
-/// E345 when two packages hold one name and major (RFC 0176 D1), then E314.
-pub(crate) fn check(nodes: &[Node]) -> Result<(), Box<Diagnostic>> {
-    if let Some((i, _)) = duplicates(nodes).into_iter().next() {
-        let (name, major) = nodes[i].key.clone().unwrap_or_default();
-        let message = yan_diag::message("E345.resolution", &[("name", &name), ("major", &major)]);
-        return Err(fail("E345", message));
+/// E345 when two packages hold one name and major (RFC 0176 D1).
+pub(crate) fn check_identity(nodes: &[Node]) -> Result<(), Box<Diagnostic>> {
+    match duplicates(nodes).into_iter().next() {
+        Some((i, _)) => {
+            let (name, major) = nodes[i].key.clone().unwrap_or_default();
+            let message =
+                yan_diag::message("E345.resolution", &[("name", &name), ("major", &major)]);
+            Err(fail("E345", message))
+        }
+        None => Ok(()),
     }
+}
+
+/// E345, then E314.
+pub(crate) fn check(nodes: &[Node]) -> Result<(), Box<Diagnostic>> {
+    check_identity(nodes)?;
     match violations(nodes).into_iter().next() {
         Some((_, message)) => Err(fail("E314", message)),
         None => Ok(()),

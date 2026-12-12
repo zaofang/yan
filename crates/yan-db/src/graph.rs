@@ -47,6 +47,9 @@ pub struct Package {
     /// workspace root its `yan.lock`. Each is reported on its file, and the modules of the
     /// package, or of the whole workspace for a root, stop with it.
     pub refused: Vec<Refused>,
+    /// For a workspace root, the source roots its `yan.lock` pins. The database holds one package
+    /// per source root, so an archive two workspaces pin is a member of each through this list.
+    pub pins: Vec<PathBuf>,
 }
 
 /// A package file the graph could not use, with the diagnostic it is reported under: E027 when
@@ -122,10 +125,20 @@ pub fn consented(packages: &[Package], pkg: &Package) -> bool {
 }
 
 /// The packages of the workspace at `ws`, one per source root: the graph its requirements resolve
-/// in. A requirement never resolves into another workspace the database also holds.
+/// in, with each archive its lock pins though another workspace holds it. A requirement never
+/// resolves into another workspace the database also holds.
 pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
+    let pins: Vec<&PathBuf> = packages
+        .iter()
+        .filter(|p| p.role == Role::Root && same_dir(&p.root, ws))
+        .flat_map(|p| &p.pins)
+        .collect();
+    let member = |p: &Package| {
+        same_dir(&p.workspace, ws)
+            || p.role == Role::Locked && pins.iter().any(|r| same_dir(r, &p.root))
+    };
     let mut out: Vec<&Package> = Vec::new();
-    for p in packages.iter().filter(|p| same_dir(&p.workspace, ws)) {
+    for p in packages.iter().filter(|p| member(p)) {
         if !out.iter().any(|q| same_dir(&q.root, &p.root)) {
             out.push(p);
         }
@@ -135,7 +148,7 @@ pub fn workspace<'a>(packages: &'a [Package], ws: &Path) -> Vec<&'a Package> {
 
 /// Whether two spellings name one directory: the driver may give `.` for a root another path
 /// spells as empty.
-fn same_dir(a: &Path, b: &Path) -> bool {
+pub fn same_dir(a: &Path, b: &Path) -> bool {
     let parts = |p| Path::components(p).filter(|c| *c != std::path::Component::CurDir);
     parts(a).eq(parts(b))
 }
@@ -163,8 +176,9 @@ pub fn dependency_roots<'a>(
 }
 
 /// E345 for each package of `ws` whose name and compatibility major another one also holds
-/// (RFC 0176 D1): on its `package.yag`, or for a pinned package on the workspace root's.
-fn duplicate_diagnostics(ws: &[&Package], nodes: &[Node], top: Span) -> Vec<Diagnostic> {
+/// (RFC 0176 D1): on its `package.yag`, or for a pinned package on the root's of `w`, the
+/// workspace that pins it.
+fn duplicate_diagnostics(w: &Path, ws: &[&Package], nodes: &[Node], top: Span) -> Vec<Diagnostic> {
     let place = |p: &Package| match p.role {
         Role::Locked => yan_diag::message("E345.locked", &[]),
         _ => {
@@ -177,7 +191,7 @@ fn duplicate_diagnostics(ws: &[&Package], nodes: &[Node], top: Span) -> Vec<Diag
         .map(|(i, j)| {
             let (p, q) = (ws[i], ws[j]);
             let file = match p.role {
-                Role::Locked => p.workspace.join("package.yag"),
+                Role::Locked => w.join("package.yag"),
                 _ => p.root.join("package.yag"),
             };
             let (name, major) = nodes[i].key.clone().unwrap_or_default();
@@ -255,7 +269,7 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
         seen.push(w);
         let ws = workspace(packages, w);
         let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
-        out.extend(duplicate_diagnostics(&ws, &nodes, top));
+        out.extend(duplicate_diagnostics(w, &ws, &nodes, top));
         for (i, message) in closure::dev_cycles(&nodes) {
             if local(ws[i]) {
                 out.push(Diagnostic::error("E334", &at(ws[i]), top, "", message));

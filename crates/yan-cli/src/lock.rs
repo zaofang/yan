@@ -567,13 +567,22 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
 /// Resolve every requirement of the package at `root` and of its members: against the members
 /// first (19.1: members share one lock), then against the indexes `registries` maps (R894,
 /// R895). A namespace with no mapping is E021.
-/// The manifests of the root's `members`, each with its directory; a missing one is E018.
+/// The manifests of the root's `members`, each with its directory, once per directory as the
+/// compiler's graph holds them; a missing one is E018.
 pub(crate) fn workspace_members(
     root: &Path,
     top: &yan_elab::Manifest,
 ) -> Result<Vec<(String, yan_elab::Manifest)>, Box<Diagnostic>> {
-    top.members
-        .iter()
+    let mut dirs: Vec<&String> = Vec::new();
+    for dir in &top.members {
+        if !dirs
+            .iter()
+            .any(|d| yan_db::same_dir(&root.join(d), &root.join(dir)))
+        {
+            dirs.push(dir);
+        }
+    }
+    dirs.into_iter()
         .map(|dir| {
             manifest_at(&root.join(dir))
                 .map(|m| (dir.clone(), m))
@@ -602,6 +611,8 @@ fn resolve(
     previous: &[toml::Value],
 ) -> Result<Vec<Locked>, Box<Diagnostic>> {
     let members = workspace_members(root, top)?;
+    // Two local packages of one identity are an error whatever their requirements resolve to.
+    closure::check_identity(&closure_nodes(root, top, &members, &BTreeMap::new()))?;
     let overrides = load_overrides(root, top)?;
     let pinned = |key: &Key| {
         previous.iter().find_map(|p| {
@@ -628,6 +639,24 @@ fn resolve(
             ));
         };
         let key = identity(name, version.trim());
+        // A member's requirement on the root resolves to the root, which the lock does not list.
+        let root_version = top
+            .name
+            .as_deref()
+            .zip(top.version.as_deref())
+            .filter(|&(n, v)| identity(n, v) == key);
+        if let Some((n, v)) = root_version {
+            if !local_satisfies(v, version.trim()) {
+                return Err(fail(
+                    "E021",
+                    yan_diag::message(
+                        "E021.member_below",
+                        &[("name", n), ("version", v), ("requirement", r)],
+                    ),
+                ));
+            }
+            continue;
+        }
         let found = members_providing(&members, &key)
             .next()
             .map(|(dir, n, v)| (dir, n.to_owned(), v.to_owned()));
@@ -1519,6 +1548,80 @@ pub(crate) fn install_lock(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A directory `members` lists twice is one member, as in the compiler's graph: it is not
+    /// two packages holding one identity (E345, RFC 0176 D1).
+    #[test]
+    fn a_member_listed_twice_is_one_member() {
+        let dir = tempfile::tempdir().unwrap();
+        let http = dir.path().join("http");
+        std::fs::create_dir_all(&http).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/http\", version=\"1.2.0\")\n";
+        std::fs::write(http.join("package.yag"), manifest).unwrap();
+        let top = yan_elab::Manifest {
+            members: vec!["http".into(), "./http".into(), "http".into()],
+            ..Default::default()
+        };
+        let members = workspace_members(dir.path(), &top).unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].0, "http");
+    }
+
+    /// A member's requirement on the root resolves to the root, not a registry, and locks nothing
+    /// (RFC 0176 D1).
+    #[test]
+    fn a_member_requiring_the_root_resolves_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = dir.path().join("m");
+        std::fs::create_dir_all(&m).unwrap();
+        let manifest = "package: Package = Package(name=\"@t/m\", version=\"0.1.0\", \
+                        dependencies={\"app\": \"@t/app 1.0.0\"})\n";
+        std::fs::write(m.join("package.yag"), manifest).unwrap();
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.2.0".into()),
+            members: vec!["m".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            workspace_members(dir.path(), &top).unwrap()[0]
+                .1
+                .requirements
+                .len(),
+            1
+        );
+        let registries = Registries::load(dir.path()).unwrap();
+        let locked = resolve(dir.path(), &top, &registries, &[]).unwrap();
+        assert!(
+            locked.is_empty(),
+            "{:?}",
+            locked.iter().map(|l| &l.name).collect::<Vec<_>>()
+        );
+    }
+
+    /// Two local packages of one identity are E345 before any requirement resolves.
+    #[test]
+    fn local_duplicates_are_e345_before_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        for (d, v) in [("a", "1.2.0"), ("b", "1.4.0")] {
+            let p = dir.path().join(d);
+            std::fs::create_dir_all(&p).unwrap();
+            let manifest = format!(
+                "package: Package = Package(name=\"@t/foo\", version=\"{v}\", \
+                 dependencies={{\"x\": \"@none/x 1.0.0\"}})\n"
+            );
+            std::fs::write(p.join("package.yag"), manifest).unwrap();
+        }
+        let top = yan_elab::Manifest {
+            members: vec!["a".into(), "b".into()],
+            ..Default::default()
+        };
+        let registries = Registries::load(dir.path()).unwrap();
+        let Err(err) = resolve(dir.path(), &top, &registries, &[]) else {
+            panic!("two members named @t/foo resolved");
+        };
+        assert_eq!(err.code, "E345", "{}", err.message);
+    }
 
     /// A kept override archive that is present but refused is E020 before any fetch, never
     /// replaced by a fresh `git archive` (RFC 0173 D6, R1420).
