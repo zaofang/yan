@@ -87,6 +87,10 @@ class GivenMissing(unittest.TestCase):
         draft = '"""' + "\\" * 40 + "!\ndef square(x): ...\n"
         self.assertNotIn("def square", hard.given_missing(PROMPT, draft))
 
+    def test_escaped_openers_after_an_unclosed_string_are_read_once(self):
+        draft = '"""' + '\\"""' * 20000 + "\ndef square(x): ...\n"
+        self.assertNotIn("def square", hard.given_missing(PROMPT, draft))
+
     def test_a_quote_in_a_comment_opens_no_string(self):
         for c in ("#", "--"):
             draft = f'{c} a """ quote\ndef square(x): ...\n\ndef f():\n    """Doc."""\n'

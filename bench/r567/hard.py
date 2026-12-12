@@ -25,11 +25,38 @@ DEFINES = (
     r"^(?:(?:pub|pkg)\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
 )
 NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
-# Comments (`#`, Yan's `--`) and triple-quoted strings, matched left to right so a quote inside a
-# comment opens no string. `[^\\]` keeps a backslash to the escape alternative: overlapping ones
-# backtrack exponentially on an unclosed string.
-STRINGS = re.compile(r"#[^\n]*|--[^\n]*|(\"\"\"|\'\'\')(?:\\.|(?!\1)[^\\])*\1", re.S)
 IMPORT = re.compile(r"(?:import|from)\s")
+
+
+def strip_strings(src: str) -> str:
+    """`src` without comments (`#`, Yan's `--`) and triple-quoted strings, read left to right so a
+    quote inside a comment opens no string. An opener with no closer is text, so it hides nothing.
+    Linear: the closer after each position is found once, from the right, not rescanned per opener."""
+    n = len(src)
+    close: dict[str, list[int]] = {}
+    for q in ('"""', "'''"):
+        at = [n] * (n + 2)  # at[k]: the first closer reached reading from k, n if none
+        for k in range(n - 1, -1, -1):
+            if src.startswith(q, k):
+                at[k] = k
+            elif src[k] == "\\":
+                at[k] = at[k + 2]
+            else:
+                at[k] = at[k + 1]
+        close[q] = at
+    out, p = [], 0
+    while p < n:
+        if src[p] == "#" or src.startswith("--", p):
+            p = src.find("\n", p)
+            p = n if p < 0 else p
+            continue
+        q = src[p : p + 3]
+        if q in close and close[q][p + 3] < n:
+            p = close[q][p + 3] + 3
+            continue
+        out.append(src[p])
+        p += 1
+    return "".join(out)
 
 
 def given_missing(prompt: str | None, src: str) -> str:
@@ -105,7 +132,7 @@ def missing(prompt: str | None, src: str, defined: set[str] | None = None) -> li
             items.append(line)
         else:
             items[-1] += "\n" + line
-    code = STRINGS.sub("", src)
+    code = strip_strings(src)
     out = []
     for item in items:
         if defined is not None:
