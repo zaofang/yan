@@ -80,6 +80,11 @@ class GivenMissing(unittest.TestCase):
         src = hard.with_given(prompt, future)
         self.assertTrue(src.startswith("from __future__ import annotations\nfrom dataclasses"))
         exec(compile(src, "draft", "exec"), {})
+        for head in (
+            "from __future__ import (\n    annotations,\n)\n",
+            '"""Example:\nfrom __future__ import annotations\n"""\n',
+        ):
+            exec(compile(hard.with_given(prompt, head + draft), "draft", "exec"), {})
 
     def test_no_given_block(self):
         self.assertEqual(hard.given_missing("Function: f() -> int", "def f(): ..."), "")

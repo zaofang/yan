@@ -9,6 +9,7 @@ hidden tests, so a task that no solution can pass never ships.
 usage: uv run python bench/r567/hard.py --validate target/release/yan
 """
 
+import ast
 import os
 import pathlib
 import re
@@ -29,7 +30,6 @@ NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
 # backtrack exponentially on an unclosed string.
 STRINGS = re.compile(r"#[^\n]*|--[^\n]*|(\"\"\"|\'\'\')(?:\\.|(?!\1)[^\\])*\1", re.S)
 IMPORT = re.compile(r"(?:import|from)\s")
-FUTURE = re.compile(r"^from\s+__future__\s+import\b.*\n?", re.M)
 
 
 def given_missing(prompt: str | None, src: str) -> str:
@@ -47,11 +47,28 @@ def with_given(prompt: str | None, src: str) -> str:
     out = missing(prompt, src)
     imports = "".join(item + "\n" for item in out if IMPORT.match(item))
     rest = [item for item in out if not IMPORT.match(item)]
-    at = max((m.end() for m in FUTURE.finditer(src)), default=0)
+    lines = src.splitlines(keepends=True)
+    n = future_end(src)
+    at = sum(len(ln) for ln in lines[:n])
     if imports and at and src[at - 1] != "\n":
         imports = "\n" + imports
     src = src[:at] + imports + src[at:]
     return src + ("".join("\n\n" + item for item in rest) + "\n" if rest else "")
+
+
+def future_end(src: str) -> int:
+    """The line after the last `from __future__` statement, parsed so a docstring example or a
+    parenthesized import is read as Python reads it. 0 when there is none or `src` does not parse."""
+    try:
+        body = ast.parse(src).body
+    except SyntaxError:
+        return 0
+    ends = [
+        n.end_lineno or 0
+        for n in body
+        if isinstance(n, ast.ImportFrom) and n.module == "__future__"
+    ]
+    return max(ends, default=0)
 
 
 def missing(prompt: str | None, src: str) -> list[str]:
