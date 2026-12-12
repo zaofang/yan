@@ -278,12 +278,6 @@ impl<'m> Fn<'_, 'm> {
         };
         let clause = self.next_clause();
         let fields = self.measure_fields(es, clause);
-        // A non-integer component leaves the whole measure unchecked (D3), whatever it reads.
-        for e in es {
-            if matches!(self.measure_shape(e), Ok(None)) {
-                return Ok(());
-            }
-        }
         // Monomorphization drops a `comptime` parameter of an instance and binds its value with a
         // `let` in the body, where a recursive call's measure, taken from another instance's
         // arguments, cannot see it (#3607). In an instance, a name the measure reads that is not
@@ -299,13 +293,22 @@ impl<'m> Fn<'_, 'm> {
                 _ => (false, Vec::new()),
             }
         };
-        let bound = |n: &String| {
-            !params.iter().any(|(p, _)| p == n)
-                && body.stmts.iter().any(
-                    |s| matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == n),
-                )
+        let bound = |e: &y::Expr| {
+            inst && free_names(e).iter().any(|n| {
+                !params.iter().any(|(p, _)| p == n)
+                    && body.stmts.iter().any(|s| {
+                        matches!(&s.kind, y::StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == n)
+                    })
+            })
         };
-        if inst && es.iter().flat_map(free_names).any(|n| bound(&n)) {
+        // A non-integer component leaves the whole measure unchecked (D3), whatever else it
+        // reads; a component that reads such a value cannot be classified from the scope here.
+        for e in es {
+            if !bound(e) && matches!(self.measure_shape(e), Ok(None)) {
+                return Ok(());
+            }
+        }
+        if es.iter().any(bound) {
             return unsupported("a `decreases` measure over a `comptime` parameter");
         }
         let Some(entry) = self.eval_measure(es)? else {
