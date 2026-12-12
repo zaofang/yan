@@ -19,11 +19,18 @@ pub(super) struct FnMeasure {
     clause: i128,
 }
 
+/// A builtin's declared result.
+enum Declared<'c> {
+    /// A named type: its shape, `None` for one that is neither a scalar nor a `bigint`.
+    Named(Option<Shape>),
+    /// A type parameter, as the call's type argument gives it.
+    Param(&'c y::Type),
+}
+
 /// The result of builtin call `c`, from its registry signature: a std declaration's
-/// `) -> int: ...` or a scalar op's `1 args -> i64`, a type parameter read from the call's
-/// type arguments. `Some(None)` for a known result that is neither a scalar nor a `bigint`,
-/// `None` for a builtin the registry lacks or a type parameter the call does not give.
-fn declared_ret(path: &str, c: &y::Call) -> Option<Option<Shape>> {
+/// `) -> int: ...` or a scalar op's `1 args -> i64`. `None` for a builtin the registry lacks,
+/// a type parameter the call does not give, or a named type this cannot shape.
+fn declared_ret<'c>(path: &str, c: &'c y::Call) -> Option<Declared<'c>> {
     let sig = registry::entry(id(path)?).sig;
     let (head, ret) = sig
         .split_once(") -> ")
@@ -38,29 +45,36 @@ fn declared_ret(path: &str, c: &y::Call) -> Option<Option<Shape>> {
         None => Vec::new(),
     };
     let name = |t: &str| t.split('[').next().unwrap_or(t).trim().to_owned();
-    let ret = match tparams.iter().position(|p| *p == name(ret)) {
-        Some(i) if ret == tparams[i] => match c.targs.get(i)? {
-            y::TArg::Type(t) => yan_core::type_text(t),
-            y::TArg::Nat(_) => return None,
+    Some(Declared::Named(
+        match tparams.iter().position(|p| *p == name(ret)) {
+            Some(i) if ret == tparams[i] => match c.targs.get(i)? {
+                y::TArg::Type(t) => return Some(Declared::Param(t)),
+                y::TArg::Nat(_) => return None,
+            },
+            // `list[T]` and the like are not integers whatever `T` is.
+            Some(_) => None,
+            None => match ret {
+                "int" => Some(Shape::Scalar(I64)),
+                "bigint" => Some(Shape::BigInt),
+                "i128" | "u128" => return None,
+                r => scalar_ty(r).map(Shape::Scalar),
+            },
         },
-        // `list[T]` and the like are not scalars whatever `T` is.
-        Some(_) => return Some(None),
-        None => ret.to_owned(),
-    };
-    Some(match ret.as_str() {
-        "int" => Some(Shape::Scalar(I64)),
-        "bigint" => Some(Shape::BigInt),
-        r => scalar_ty(r).map(Shape::Scalar),
-    })
+    ))
 }
 
-/// An integer measure component's shape, or why native code cannot check it: a `bigint`
-/// (#3603) or a type it cannot tell. Any other shape is not an integer.
-fn integer_shape(s: Option<Shape>) -> Result<Shape, &'static str> {
+/// A measure component's integer shape, `Err` with why native code cannot check it (a
+/// `bigint`, #3603, or a type it cannot tell), or `None` for a component that is not an
+/// integer.
+fn integer(s: Option<Shape>) -> Option<Result<Shape, &'static str>> {
     match s {
-        Some(Shape::BigInt) => Err("a `bigint` `decreases` measure"),
-        Some(s) => Ok(s),
-        None => Err("a `decreases` measure of unknown type"),
+        Some(s @ Shape::Scalar(Ty::Int(_))) => Some(Ok(s)),
+        Some(Shape::Rec(n, f)) if matches!(n.as_str(), "i128" | "u128") => {
+            Some(Ok(Shape::Rec(n, f)))
+        }
+        Some(Shape::BigInt) => Some(Err("a `bigint` `decreases` measure")),
+        Some(_) => None,
+        None => Some(Err("a `decreases` measure of unknown type")),
     }
 }
 
@@ -124,8 +138,9 @@ impl Fn<'_, '_> {
                             _,
                         )) => Some(Ty::Bool),
                         _ => match declared_ret(&path, c) {
-                            Some(None) => return Ok(None),
-                            Some(Some(s)) => return Ok(Some(integer_shape(Some(s)))),
+                            Some(Declared::Named(None)) => return Ok(None),
+                            Some(Declared::Named(s)) => return Ok(integer(s)),
+                            Some(Declared::Param(t)) => return Ok(integer(Some(self.shape(t)?))),
                             None => None,
                         },
                     };
@@ -133,18 +148,7 @@ impl Fn<'_, '_> {
                 }
             },
         };
-        Ok(match shape {
-            Some(s)
-                if !matches!(
-                    s,
-                    Shape::Scalar(Ty::Int(_)) | Shape::Rec(..) | Shape::BigInt
-                ) =>
-            {
-                None
-            }
-            Some(Shape::Rec(ref n, _)) if !matches!(n.as_str(), "i128" | "u128") => None,
-            s => Some(integer_shape(s)),
-        })
+        Ok(integer(shape))
     }
 
     /// The value of measure component `e` of integer shape `shape`, as its words.
