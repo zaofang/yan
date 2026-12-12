@@ -1,0 +1,20 @@
+# Known differences between `yan run` and the Lean model on conformance/yir/run cases. Each entry
+# needs an issue; an entry that no longer differs fails `formal/drt.py cases` as stale.
+
+# The model does not check loop invariant and decreases or function decreases at run time
+# (RFC 0195 D1).
+[[allow]]
+case = "conformance/yir/run/fn_decreases_become.yir"
+issue = "#3605"
+
+[[allow]]
+case = "conformance/yir/run/fn_decreases_negative.yir"
+issue = "#3605"
+
+[[allow]]
+case = "conformance/yir/run/loop_decreases_negative.yir"
+issue = "#3605"
+
+[[allow]]
+case = "conformance/yir/run/loop_invariant_fails.yir"
+issue = "#3605"
