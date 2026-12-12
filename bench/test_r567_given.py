@@ -58,6 +58,24 @@ class GivenMissing(unittest.TestCase):
             draft = f"{vis}square(x: int) -> int = x * x\n\nf() -> int = square(2)\n"
             self.assertEqual(hard.given_missing(prompt, draft), "")
 
+    def test_an_unclosed_string_of_backslashes_does_not_backtrack(self):
+        draft = '"""' + "\\" * 40 + "!\ndef square(x): ...\n"
+        self.assertNotIn("def square", hard.given_missing(PROMPT, draft))
+
+    def test_a_missing_import_goes_before_a_repeated_decorated_class(self):
+        prompt = (
+            "Area.\n\nGiven:\n\nfrom dataclasses import dataclass\n\n"
+            "@dataclass\nclass Rect:\n    w: int\n\nFunction: area(r: Rect) -> int"
+        )
+        draft = "@dataclass\nclass Rect:\n    w: int\n\ndef area(r): return r.w\n"
+        src = hard.with_given(prompt, draft)
+        self.assertTrue(src.startswith("from dataclasses import dataclass\n@dataclass"))
+        exec(compile(src, "draft", "exec"), {})
+        future = "from __future__ import annotations\n" + draft
+        src = hard.with_given(prompt, future)
+        self.assertTrue(src.startswith("from __future__ import annotations\nfrom dataclasses"))
+        exec(compile(src, "draft", "exec"), {})
+
     def test_no_given_block(self):
         self.assertEqual(hard.given_missing("Function: f() -> int", "def f(): ..."), "")
         self.assertEqual(hard.given_missing(None, ""), "")

@@ -24,7 +24,11 @@ DEFINES = (
     r"^(?:(?:pub|pkg)\s+)?(?:(?:(?:async\s+)?def|class|type)\s+{0}\b|{0}\b[^\n=]*(?<![<>!])=(?!=))"
 )
 NAME = r"^(?:(?:pub|pkg)\s+)?(?:(?:async\s+)?def\s+|class\s+|type\s+)?(\w+)"
-STRINGS = re.compile(r"(\"\"\"|\'\'\')(?:\\.|(?!\1).)*\1", re.S)
+# `[^\\]` keeps a backslash to the escape alternative: overlapping ones backtrack exponentially on
+# an unclosed string.
+STRINGS = re.compile(r"(\"\"\"|\'\'\')(?:\\.|(?!\1)[^\\])*\1", re.S)
+IMPORT = re.compile(r"(?:import|from)\s")
+FUTURE = re.compile(r"^from\s+__future__\s+import\b.*\n?", re.M)
 
 
 def given_missing(prompt: str | None, src: str) -> str:
@@ -32,9 +36,27 @@ def given_missing(prompt: str | None, src: str) -> str:
     A draft may call a given function without repeating it, so every arm's hidden run checks the
     draft with them (#3565). After, not before: a Given item may name one the draft repeated, and
     Python 3.14 evaluates annotations lazily (PEP 649)."""
+    out = missing(prompt, src)
+    return "".join("\n\n" + item for item in out) + "\n" if out else ""
+
+
+def with_given(prompt: str | None, src: str) -> str:
+    """Python `src` with the Given items it leaves out: imports before it, after any `__future__`
+    import, since a decorator on a declaration the draft repeated runs at once; the rest after."""
+    out = missing(prompt, src)
+    imports = "".join(item + "\n" for item in out if IMPORT.match(item))
+    rest = [item for item in out if not IMPORT.match(item)]
+    at = max((m.end() for m in FUTURE.finditer(src)), default=0)
+    if imports and at and src[at - 1] != "\n":
+        imports = "\n" + imports
+    src = src[:at] + imports + src[at:]
+    return src + ("".join("\n\n" + item for item in rest) + "\n" if rest else "")
+
+
+def missing(prompt: str | None, src: str) -> list[str]:
     m = GIVEN.search(prompt or "")
     if m is None:
-        return ""
+        return []
     items: list[str] = []
     for line in m.group(1).splitlines():
         decorated = items and items[-1].rsplit("\n", 1)[-1].startswith("@")
@@ -52,7 +74,7 @@ def given_missing(prompt: str | None, src: str) -> str:
                 out.append(item.strip())
         elif not re.search(DEFINES.format(re.escape(head[1])), code, re.M):
             out.append(item.strip())
-    return "".join("\n\n" + item for item in out) + "\n" if out else ""
+    return out
 
 
 @dataclass

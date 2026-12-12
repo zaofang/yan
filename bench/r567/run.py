@@ -142,7 +142,7 @@ def py_check(src: str, spec_phase: bool) -> dict:
 
 
 def py_hidden(src: str, task: taskset.Task) -> dict:
-    src += hard.given_missing(task.py_prompt, src)
+    src = hard.with_given(task.py_prompt, src)
     if task.py_tests:
         try:
             return hard_py.run_hidden(
