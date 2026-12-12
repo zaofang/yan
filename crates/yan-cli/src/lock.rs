@@ -626,16 +626,17 @@ pub(crate) fn malicious(index: &Index, name: &str, bad: &Info, advisory: &str) -
 }
 
 /// The manifests of the root's `members`, each with its directory, once per directory as the
-/// compiler's graph holds them; a missing one is E018.
+/// compiler's graph holds them, the root's own directory never; a missing one is E018.
 pub(crate) fn workspace_members(
     root: &Path,
     top: &yan_elab::Manifest,
 ) -> Result<Vec<(String, yan_elab::Manifest)>, Box<Diagnostic>> {
     let mut dirs: Vec<&String> = Vec::new();
     for dir in &top.members {
-        if !dirs
-            .iter()
-            .any(|d| crate::graph::same_member(&root.join(d), &root.join(dir)))
+        if !crate::graph::same_member(root, &root.join(dir))
+            && !dirs
+                .iter()
+                .any(|d| crate::graph::same_member(&root.join(d), &root.join(dir)))
         {
             dirs.push(dir);
         }
@@ -1659,6 +1660,28 @@ mod tests {
         let members = workspace_members(dir.path(), &top).unwrap();
         assert_eq!(members.len(), 1);
         assert_eq!(members[0].0, "http");
+    }
+
+    /// A root that lists its own directory among `members` is one package, as in the compiler's
+    /// graph: not two of one identity (E345, RFC 0176 D1).
+    #[test]
+    fn a_root_listed_as_its_own_member_is_the_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = "package: Package = Package(name=\"@t/app\", version=\"1.0.0\")\n";
+        std::fs::write(dir.path().join("package.yag"), manifest).unwrap();
+        let top = yan_elab::Manifest {
+            name: Some("@t/app".into()),
+            version: Some("1.0.0".into()),
+            members: vec![".".into(), "./".into()],
+            ..Default::default()
+        };
+        assert!(workspace_members(dir.path(), &top).unwrap().is_empty());
+        let registries = Registries::load(dir.path()).unwrap();
+        assert!(
+            resolve(dir.path(), &top, &registries, &[])
+                .unwrap()
+                .is_empty()
+        );
     }
 
     /// A member's requirement on the root resolves to the root, not a registry, and locks nothing

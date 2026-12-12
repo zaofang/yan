@@ -292,8 +292,9 @@ pub(crate) fn packages(top: &Path) -> Vec<Package> {
         return Vec::new();
     };
     let mut out = vec![root.clone()];
-    // One member per directory, however often or however spelled the manifest lists it.
-    let mut dirs: Vec<PathBuf> = Vec::new();
+    // One member per directory, however often or however spelled the manifest lists it, and
+    // never the root's own.
+    let mut dirs: Vec<PathBuf> = vec![top.to_owned()];
     for m in &root.manifest.members {
         let dir = top.join(m);
         if dirs.iter().any(|d| same_member(d, &dir)) {
