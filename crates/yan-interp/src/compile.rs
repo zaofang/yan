@@ -519,6 +519,9 @@ struct Globals<'m> {
     externs: crate::HashMap<String, Result<Rc<yan_mir::ffi::ExternFn>, String>>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
+    /// Each source function's items: itself and its instances, which a recursive call can
+    /// reach (RFC 0195 D1).
+    instances: Map<Name, Vec<(usize, &'m FnDef)>>,
     /// The module's records, sums and newtypes, built at the first `?` (`crate::fails`).
     decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
     /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
@@ -589,6 +592,7 @@ pub(crate) fn compile_for(
             .map(|(n, e)| (n, e.map(Rc::new)))
             .collect(),
         traits: yan_core::trait_call::Traits::of(m),
+        instances: Map::default(),
         decls: None,
         generics: Map::default(),
         ctors: yan_check::own::ctors(&m.items),
@@ -611,6 +615,7 @@ pub(crate) fn compile_for(
                     g.fns.insert(name.clone(), id);
                     name.clone()
                 };
+                g.instances.entry(name.clone()).or_default().push((id, f));
                 g.pending.push((id, name, declaring, f, ih));
             }
             ItemKind::Impl(i) => {

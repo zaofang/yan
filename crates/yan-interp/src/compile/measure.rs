@@ -6,18 +6,36 @@ use super::*;
 /// A function's `decreases`: the registers its value on entry is in, and what a call of the
 /// function by name must stay below.
 pub(super) struct FnMeasure {
-    /// The items a recursive call resolves to: the function's own, and for an instance the
-    /// generic its name maps to, as both run one body.
-    funcs: Vec<usize>,
-    params: Vec<(Name, Option<Type>)>,
+    /// The items a recursive call resolves to: the function's own, its generic and its other
+    /// instances, each with its own parameters and measure, which an instance of optimized
+    /// Yan Core has specialized.
+    funcs: Vec<(usize, Params, Vec<Expr>)>,
     /// The registers and types in scope on entry: a call evaluates the measure in its
     /// declaration's scope, with only the parameters rebound, whatever the body has bound
     /// since.
     regs: Map<Name, Reg>,
     tys: Map<Name, Type>,
-    exprs: Vec<Expr>,
     entry: Vec<Reg>,
     clause: u32,
+}
+
+type Params = Vec<(Name, Option<Type>)>;
+
+fn params(f: &FnDef) -> Params {
+    f.params
+        .iter()
+        .map(|p| match p {
+            Param::Value { name, ty, .. } => (name.clone(), Some(ty.clone())),
+            Param::Cap { name, .. } => (name.clone(), None),
+        })
+        .collect()
+}
+
+fn decreases(f: &FnDef) -> Option<&Vec<Expr>> {
+    f.contracts.iter().find_map(|k| match k {
+        Contract::Decreases(es) => Some(es),
+        _ => None,
+    })
 }
 
 impl FnC<'_, '_> {
@@ -65,37 +83,51 @@ impl FnC<'_, '_> {
         if let Some(b) = &f.body {
             self.loops = yan_core::path::loop_clauses(b, self.clause + u32::from(has));
         }
-        let Some(es) = f.contracts.iter().find_map(|k| match k {
-            Contract::Decreases(es) => Some(es),
-            _ => None,
-        }) else {
+        let Some(es) = decreases(f) else {
             return;
         };
         let clause = self.clause;
         self.clause += 1;
+        // Specialization binds a `comptime` parameter's value, or function value, by a `let`
+        // at the top of an instance's body, which has not run when the measure is taken.
+        let ps = params(f);
+        let bound = |n: &Name| {
+            !ps.iter().any(|(p, _)| p == n)
+                && f.body.as_ref().is_some_and(|b| {
+                    b.stmts.iter().any(
+                        |s| matches!(&s.kind, StmtKind::Let { pat: Pat::Bind(b), .. } if b == n),
+                    )
+                })
+        };
+        if self.code.declaring_item != self.code.name
+            && es.iter().any(|e| {
+                let head = match e {
+                    Expr::Call(c) if c.path.len() == 1 => Some(c.path[0].clone()),
+                    _ => None,
+                };
+                free_vars(e).iter().chain(head.iter()).any(bound)
+            })
+        {
+            self.unsupported("a `decreases` measure over a `comptime` parameter in an instance");
+            return;
+        }
         let k = self.measure_clause(ClauseKind::Decreases, clause, es);
         let entry = self.eval_measure(es);
         self.check_measure(k, entry.clone(), Vec::new());
-        let params = f
-            .params
-            .iter()
-            .map(|p| match p {
-                Param::Value { name, ty, .. } => (name.clone(), Some(ty.clone())),
-                Param::Cap { name, .. } => (name.clone(), None),
-            })
+        let funcs = self
+            .g
+            .instances
+            .get(self.code.name.as_str())
+            .into_iter()
+            .flatten()
+            .filter(|(id, _)| *id != func)
+            .filter_map(|&(id, g)| decreases(g).map(|es| (id, params(g), es.clone())))
+            .chain([(func, ps, es.clone())])
             .collect();
-        let mut funcs = vec![func];
-        if self.code.declaring_item != self.code.name
-            && let Some(&g) = self.g.fns.get(self.code.name.as_str())
-        {
-            funcs.push(g);
-        }
         self.measure = Some(FnMeasure {
             funcs,
-            params,
             regs: self.regs.clone(),
             tys: self.tys.clone(),
-            exprs: es.clone(),
             entry,
             clause,
         });
@@ -108,10 +140,10 @@ impl FnC<'_, '_> {
         let Some(m) = self.measure.take() else {
             return;
         };
-        if m.funcs.contains(&callee) {
+        if let Some((_, params, exprs)) = m.funcs.iter().find(|(id, ..)| *id == callee) {
             // Every argument is read before any parameter is rebound: `f(b, a)` swaps them.
             let mut args = Vec::new();
-            for ((p, ty), a) in m.params.iter().zip(&c.args) {
+            for ((p, ty), a) in params.iter().zip(&c.args) {
                 let Arg::Value(_, a, _) = a else { continue };
                 let src = match self.typed_atom(a, ty.as_ref()) {
                     Ok(o) => o,
@@ -128,8 +160,8 @@ impl FnC<'_, '_> {
             let regs = std::mem::replace(&mut self.regs, m.regs.clone());
             let tys = std::mem::replace(&mut self.tys, m.tys.clone());
             self.regs.extend(args);
-            let k = self.measure_clause(ClauseKind::Decreases, m.clause, &m.exprs);
-            let now = self.eval_measure(&m.exprs);
+            let k = self.measure_clause(ClauseKind::Decreases, m.clause, exprs);
+            let now = self.eval_measure(exprs);
             self.regs = regs;
             self.tys = tys;
             self.check_measure(k, now, m.entry.clone());
