@@ -73,6 +73,9 @@ record nothing. They leave the closed set of spec 16 (R838).
 - Item identity hashes change for functions with a `pre` of more than one operation or any `post`.
   W852 seeds its sampler from the identity hash, so its sampled figures for such functions move.
 - `yan test --coverage` counts a `post` as a clause, not a line.
+- A parameter that only a `pre` or `post` reads is read: on main 44acd1c9 it was W812, and that
+  W812 also made fix verification (R292) drop W852's `-y` fix for `x - (x + y)` under a `pre` on
+  `x`, since the fixed body no longer read `x`.
 - Not changed here: an `ensures` is still checked in `release` builds, as before for Core
   `ensures` (8.5 says not unless `@prove`), and the generic `contract` message reads
   "precondition failed" for a failed `ensures`. Both are follow-up issues.

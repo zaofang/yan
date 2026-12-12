@@ -1,0 +1,6 @@
+spec = "14.1"
+rows = ["R1451"]
+note = "a parameter that only a `pre` or a `post` reads is read, so it is no W812: each clause is a `requires` or `ensures` over the parameters (RFC 0192 D1)"
+command = ["check", "--format", "line", "m.yag"]
+exit = 0
+milestone = "M2a"
