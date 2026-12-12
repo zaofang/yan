@@ -216,7 +216,8 @@ impl Lower<'_, '_, '_> {
                     if let Some((r, rs)) = super::borrows::root_name(e) {
                         self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
                     }
-                    let (mut pl, mut t) = self.place(e)?;
+                    let (pl, mut t) = self.place(e)?;
+                    let mut pl = self.pin_indexes(pl, &written, sp);
                     if let Some((root, wide)) = self.lend_optional(e, &pl, &t, &p.ty) {
                         pl.root = root;
                         t = wide;
@@ -270,9 +271,9 @@ impl Lower<'_, '_, '_> {
                         }
                         elems.push((pl.root.clone(), i.clone()));
                     }
-                    // The place's indexes run here, in source order; its read waits for the
-                    // call (RFC 0191 D2), so another argument's write to it reaches the callee.
-                    let pl = self.pin_indexes(pl, &written, sp);
+                    // The place's indexes ran above, in source order, pinned; its read waits
+                    // for the call (RFC 0191 D2), so another argument's write to it reaches the
+                    // callee.
                     deferred.push((k, pl, t, sp));
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
@@ -362,7 +363,7 @@ impl Lower<'_, '_, '_> {
                     // read where it stands (RFC 0191 D2): `h(x, bump(&x))`, `g(&x, x)`.
                     if let Atom::Name(n, _) = &a
                         && t.is_copy()
-                        && written.contains(n)
+                        && self.may_change(&written, n)
                     {
                         let c = self.fresh("t");
                         self.bind(&c, false, &t, Rhs::Atom(a), sp, sp);
@@ -547,7 +548,7 @@ impl Lower<'_, '_, '_> {
     fn pin_indexes(&mut self, mut pl: Place, written: &HashSet<String>, at: Span) -> Place {
         for p in &mut pl.projs {
             if let Proj::Index(Atom::Name(n, _)) = p
-                && written.contains(n.as_str())
+                && self.may_change(written, n)
                 && let Some(t) = self.locals.get(n.as_str()).map(|l| l.ty.clone())
                 && t.is_copy()
             {
@@ -558,6 +559,12 @@ impl Lower<'_, '_, '_> {
             }
         }
         pl
+    }
+
+    /// Whether the call may change the local `n`: a name `written` holds, or the local a written
+    /// name is narrowed to.
+    fn may_change(&self, written: &HashSet<String>, n: &str) -> bool {
+        written.contains(n) || written.iter().any(|w| self.narrowed(w) == Some(n))
     }
 
     /// A lambda, a pending lambda's name, or a builtin named as a value (`key=len`): its type

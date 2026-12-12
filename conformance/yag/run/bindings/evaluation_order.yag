@@ -9,6 +9,7 @@
 # [1, 0] 11 21
 # [105, 2] [101, 2] 1
 # 0
+# 1 [1, 2] 1
 
 def tick(var log: list[str], s: str) -> int:
     log.append(s)
@@ -39,6 +40,9 @@ def put(var xs: list[int]) -> int:
 def step(var i: int) -> int:
     i = i + 1
     return 0
+
+def three(var a: int, b: int, var c: int) -> int:
+    return b
 
 def size[T](seed: T, xs: list[T]) -> int:
     _ = seed
@@ -73,3 +77,9 @@ pub def main() uses io:
     _ = observe(&ys[i], step(&i))
     io.print(f"{xs2} {ys} {i}")
     io.print(f"{size(xs=[], seed=1)}")
+    k = 0
+    zs2 = [1, 2]
+    _ = three(a=&zs2[k], b=step(&k), c=&zs2[1])
+    o: int | None = 1
+    if o is not None:
+        io.print(f"{add(o, bump(&o))} {zs2} {k}")
