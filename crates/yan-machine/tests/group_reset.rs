@@ -27,4 +27,5 @@ fn a_stopped_main_leaves_no_group_behind() {
     yan_rt::cluster::group("g", "int").unwrap();
     assert!(matches!(run(&p, false), Err(Stop::Panic { .. })));
     assert!(yan_rt::cluster::group("g", "str").is_ok());
+    assert!(yan_rt::actor::take_disposals().is_empty());
 }
