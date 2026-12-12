@@ -522,8 +522,14 @@ pub def comb(n: int, k: int) -> int:
     j = k if k <= n - k else n - k
     r = 1
     i = 1
+    # r * (n - j + i) is a multiple of i: divide out their common factor first, so no step
+    # exceeds the result.
     while i <= j:
-        r = r * (n - j + i) // i
+        d = r
+        e = i
+        while e != 0:
+            d, e = e, d % e
+        r = r // d * ((n - j + i) // (i // d))
         i += 1
     return r
 
