@@ -887,10 +887,10 @@ impl Lower<'_, '_, '_> {
         hit
     }
 
-    /// What a `post` gives meaning to (13.1, R1453): `out` is the result and `old_p` the entry
+    /// What a `post` gives meaning to (13.1, R1455): `out` is the result and `old_p` the entry
     /// value of `p` for each `old(p)` it reads, so a parameter or a name the `post` binds with
-    /// one of those names is E230. With a `post`, no call is in tail position, as the `ensures`
-    /// checks the result after it, so a `become` is E273.
+    /// one of those names is E230. A `post` on values that are not ghost is an `ensures`, which
+    /// checks the result after the body, so no call is in tail position (E273 at each `become`).
     pub(super) fn post_names(&mut self, body: &j::Body, sig: &Sig) {
         let posts: Vec<j::Expr> = body
             .contracts
@@ -908,11 +908,6 @@ impl Lower<'_, '_, '_> {
             self.cx
                 .err("E230", p.span, &item, yan_diag::message("E230", &[]));
         }
-        // A `post` on ghost values is a proof obligation only (8.7), with no `ensures`.
-        let posts: Vec<j::Expr> = posts.into_iter().filter(|e| !self.ghostly(e)).collect();
-        if posts.is_empty() {
-            return;
-        }
         for p in super::olds(&posts) {
             let old = format!("old_{p}");
             let message = || yan_diag::message("E230.old_name", &[("name", &old), ("p", &p)]);
@@ -924,6 +919,9 @@ impl Lower<'_, '_, '_> {
                     let binds = match &x.kind {
                         j::ExprKind::Comp { target, .. } => target.contains(&old),
                         j::ExprKind::Lambda(params, _) => params.contains(&old),
+                        j::ExprKind::Fallback(_, fb) => {
+                            matches!(&**fb, j::Fallback::Bind(n, _) if *n == old)
+                        }
                         _ => false,
                     };
                     if binds {
@@ -932,15 +930,15 @@ impl Lower<'_, '_, '_> {
                 });
             }
         }
-        let mut becomes = Vec::new();
-        tail_transfers(&body.stmts, &mut becomes);
-        for at in becomes {
-            self.cx.err(
-                "E273",
-                at,
-                &item,
-                yan_diag::message("E273.become_with_post", &[]),
-            );
+        // A `post` on ghost values is a proof obligation only (8.7), with no `ensures`.
+        self.ensures = posts.iter().any(|e| !self.ghostly(e));
+    }
+
+    /// E273 for a `become` at `at` in a function whose `ensures` checks the result after it
+    /// (R1455); lowering reaches only the taken branch of a stage-0 `if` (10.1).
+    pub(super) fn become_with_ensures(&mut self, at: Span) {
+        if self.ensures {
+            self.err("E273", at, yan_diag::message("E273.become_with_post", &[]));
         }
     }
 
@@ -1087,29 +1085,6 @@ impl Lower<'_, '_, '_> {
                 _ => None,
             },
             _ => None,
-        }
-    }
-}
-
-/// The spans of every `become`, as a statement or a constructor's argument, in `stmts`.
-fn tail_transfers(stmts: &[j::Stmt], out: &mut Vec<Span>) {
-    for s in stmts {
-        if let j::StmtKind::Become(_) = &s.kind {
-            out.push(s.span);
-        }
-        for e in super::stmt_exprs(s) {
-            super::walk(e, &mut |x| {
-                if let j::ExprKind::Call(_, args) = &x.kind {
-                    out.extend(
-                        args.iter()
-                            .filter(|a| matches!(a.kind, j::ArgKind::Become(_)))
-                            .map(|a| a.span),
-                    );
-                }
-            });
-        }
-        for b in super::sub_blocks(s) {
-            tail_transfers(b, out);
         }
     }
 }

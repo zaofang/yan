@@ -129,6 +129,8 @@ struct Lower<'a, 'c, 's> {
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
+    /// The function has an `ensures`, so a `become` is E273 (R1455).
+    ensures: bool,
     /// Dict elements that `place` copied out; a mutating caller stores them back.
     dict_places: Vec<DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
@@ -811,6 +813,7 @@ fn function_body_with(
         stage_jump: None,
         n: 0,
         in_become: false,
+        ensures: false,
         in_launch: false,
         sent_through: None,
         dict_places: Vec::new(),

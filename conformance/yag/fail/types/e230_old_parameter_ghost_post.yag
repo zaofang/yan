@@ -1,0 +1,7 @@
+# spec: 8.7, 13.1
+# rows: R1455
+# expect: E230 at 5:19
+
+def f(var x: int, old_x: int, ghost n: int):
+    post old(x) + n >= 0
+    x = x + old_x

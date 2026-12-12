@@ -53,15 +53,18 @@ pub(super) fn clause(x: &y::Expr, b: &mut Fold, params: &[String]) -> R<Expr> {
         Some(e) => e,
         None => b.pure(x)?,
     };
-    old(&mut e, params);
+    old(&mut e, params, &[]);
     Ok(e)
 }
 
-fn old(e: &mut Expr, params: &[String]) {
+/// Each free `old_p` of `e` for a parameter `p` as `old(p)`; `bound` are the names a
+/// comprehension, closure or fallback around `e` binds, which are not snapshots.
+fn old(e: &mut Expr, params: &[String], bound: &[String]) {
     if let ExprKind::Name(n) = &e.kind
         && let Some(p) = n.strip_prefix("old_")
         && params.iter().any(|q| q == p)
         && !params.contains(n)
+        && !bound.contains(n)
     {
         let arg = Arg {
             name: None,
@@ -71,5 +74,8 @@ fn old(e: &mut Expr, params: &[String]) {
         e.kind = ExprKind::Call(Box::new(name("old")), vec![arg]);
         return;
     }
-    children_mut(e, &mut |c| old(c, params));
+    children_scoped_mut(e, &mut |c, more| {
+        let bound: Vec<String> = bound.iter().chain(more).cloned().collect();
+        old(c, params, &bound);
+    });
 }

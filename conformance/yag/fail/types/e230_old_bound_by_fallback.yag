@@ -1,0 +1,15 @@
+# spec: 13.1, 14.1
+# rows: R1455
+# expect: E230 at 14:11
+
+class Bad:
+    code: int
+
+def probe(n: int) -> int fail Bad:
+    if n < 0:
+        fail Bad(code=n)
+    return n
+
+def f(var x: int):
+    post (probe(x) else old_x -> old_x.code) >= old(x)
+    x = x + 1

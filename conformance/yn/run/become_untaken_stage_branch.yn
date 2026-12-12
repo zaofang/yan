@@ -1,0 +1,16 @@
+-- spec: 3.5, 10.1
+-- rows: R1455
+-- note: only the taken branch of a stage-0 `#if` is lowered, so a `become` in the other one is not E273 (#3595)
+-- stdout:
+-- 5
+
+g() -> int = 5
+
+f[n: Nat]() -> int =
+  post out > 0
+  #if n > 4
+    become g()
+  5
+
+main() =
+  io.print("\(f[1]())")

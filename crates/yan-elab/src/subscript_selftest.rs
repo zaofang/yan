@@ -117,3 +117,18 @@ fn e423_when_the_inout_mode_cannot_write_the_yielded_value() {
         \x20 c[1]\n";
     assert_eq!(yn(src).1, ["E423 5:11"]);
 }
+
+#[test]
+fn a_lambda_parameter_shadows_a_sub_parameter_in_the_inlined_body() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   let f = (i) -> i\n\
+        \x20   let g = (k) -> k + i\n\
+        \x20   yield self.cells[f(0) + g(1)]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13, 14, 15])\n\
+        \x20 print(g[2])\n\
+        \x20 0\n";
+    assert_eq!(run(src), "13\n");
+}

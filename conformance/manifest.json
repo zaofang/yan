@@ -10184,12 +10184,52 @@
    ]
   },
   {
+   "path": "yag/fail/types/e230_old_bound_by_fallback.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E230",
+     "line": 14,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e230_old_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
    "spec": [
     "13.1",
     "14.1"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E230",
+     "line": 5,
+     "col": 19
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e230_old_parameter_ghost_post.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.7",
+    "13.1"
    ],
    "rows": [
     "R1455"
@@ -24964,6 +25004,22 @@
      "col": 1
     }
    ]
+  },
+  {
+   "path": "yn/run/become_untaken_stage_branch.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
   },
   {
    "path": "yn/run/clause_form.yn",

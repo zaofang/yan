@@ -308,6 +308,7 @@ impl Lower<'_, '_, '_> {
             K::Become(e) => {
                 // A `become` returns its callee's result, so it is checked as that value
                 // returned (#3343).
+                self.become_with_ensures(at);
                 let seen = self.cx.diags.len();
                 self.view_escape(e);
                 let checked = self.cx.diags.len() > seen;

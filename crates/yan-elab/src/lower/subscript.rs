@@ -79,6 +79,8 @@ fn replace_first(e: &mut j::Expr, want: &mut dyn FnMut(&j::Expr) -> bool, with: 
     done
 }
 
+/// Each free name of `e` that `map` keys replaced by its value; a name a comprehension, closure
+/// or fallback binds is not free under it.
 fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
     if let E::Name(n) = &e.kind
         && let Some(by) = map.get(n)
@@ -86,7 +88,15 @@ fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
         *e = by.clone();
         return;
     }
-    j::children_mut(e, &mut |c| subst(c, map));
+    j::children_scoped_mut(e, &mut |c, bound| {
+        if bound.iter().any(|b| map.contains_key(b)) {
+            let mut inner = map.clone();
+            bound.iter().for_each(|b| _ = inner.remove(b));
+            subst(c, &inner);
+        } else {
+            subst(c, map);
+        }
+    });
 }
 
 fn exprs_mut(s: &mut j::Stmt) -> Vec<&mut j::Expr> {
