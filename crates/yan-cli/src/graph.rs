@@ -826,10 +826,8 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         for (w, version) in [("new", "0.1.5"), ("old", "0.1.0")] {
             let root = temp.path().join(w);
             std::fs::create_dir_all(root.join("src")).unwrap();
-            let text = manifest("@t/p", needs).replace(
-                "version=\"0.1.0\"",
-                &format!("version=\"{version}\""),
-            );
+            let text = manifest("@t/p", needs)
+                .replace("version=\"0.1.0\"", &format!("version=\"{version}\""));
             std::fs::write(root.join("package.yag"), text).unwrap();
             let lock = format!("[[package]]\npath = '{}'\n", dep.display());
             std::fs::write(root.join("yan.lock"), lock).unwrap();
