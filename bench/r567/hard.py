@@ -43,7 +43,7 @@ def given_missing(prompt: str | None, src: str) -> str:
     code = STRINGS.sub("", src)
     out = []
     for item in items:
-        first = next(ln for ln in item.splitlines() if not ln.startswith("@"))
+        first = next((ln for ln in item.splitlines() if not ln.startswith("@")), "")
         head = re.match(NAME, first)
         if head is None or not re.match(DEFINES.format(re.escape(head[1])), first):
             if item.strip() not in src:

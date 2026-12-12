@@ -46,6 +46,11 @@ class GivenMissing(unittest.TestCase):
         ):
             self.assertEqual(hard.given_missing(prompt, draft), given)
 
+    def test_a_decorator_with_no_declaration_is_kept_as_written(self):
+        prompt = "Given:\n\n@dataclass\n\nFunction: f()"
+        self.assertEqual(hard.given_missing(prompt, "def f(): ...\n"), "\n\n@dataclass\n")
+        self.assertEqual(hard.given_missing(prompt, "@dataclass\ndef f(): ...\n"), "")
+
     def test_no_given_block(self):
         self.assertEqual(hard.given_missing("Function: f() -> int", "def f(): ..."), "")
         self.assertEqual(hard.given_missing(None, ""), "")
