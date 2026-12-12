@@ -29690,6 +29690,21 @@
    "exit": 101
   },
   {
+   "path": "yir/run/fn_decreases_sink_bool.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1458"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/fn_decreases_structural.yir",
    "kind": "run",
    "milestone": "M0",

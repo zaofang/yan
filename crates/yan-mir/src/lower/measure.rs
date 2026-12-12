@@ -93,18 +93,24 @@ impl<'m> Fn<'_, 'm> {
     /// native code cannot check, or `None` for any other value: a sum or list is a structural
     /// measure (N05), and no non-integer measure has a run-time check (RFC 0195 D3).
     fn measure_shape(&mut self, e: &y::Expr) -> R<Option<Result<Shape, &'static str>>> {
+        let class = self.measure_class(e)?;
+        // A checked measure reads its operands: one it moves or writes is dropped or changed
+        // twice. An unchecked one is never evaluated.
+        if let (Some(Ok(_)), y::Expr::Call(c)) = (&class, e)
+            && c.args
+                .iter()
+                .any(|a| matches!(a, y::Arg::Value(conv, ..) if *conv != y::Conv::Let))
+        {
+            return Ok(Some(Err(
+                "a `decreases` measure that passes an argument by `sink` or `inout`",
+            )));
+        }
+        Ok(class)
+    }
+
+    fn measure_class(&mut self, e: &y::Expr) -> R<Option<Result<Shape, &'static str>>> {
         let shape = match e {
             y::Expr::Atom(a) => Some(self.atom_any(a)?.1),
-            // A measure reads its operands: one it moves or writes is dropped or changed twice.
-            y::Expr::Call(c)
-                if c.args
-                    .iter()
-                    .any(|a| matches!(a, y::Arg::Value(conv, ..) if *conv != y::Conv::Let)) =>
-            {
-                return Ok(Some(Err(
-                    "a `decreases` measure that passes an argument by `sink` or `inout`",
-                )));
-            }
             y::Expr::Call(c) => match self.callee(c)? {
                 Some(f) => Some(self.sig(f).ret),
                 // A local function value answers to its name before a builtin, as in `call`.
