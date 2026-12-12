@@ -774,6 +774,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1450 | the first `cluster.group[A](name)` in a view fixes the group's element type to `A`'s identity; a later call with that name and another element type panics with kind `contract`, naming both types, before any member is joined or returned (RFC 0176 D2, #3281) | 9.6.1 |
 | R1451 | a `seeded(seed, Pcg64Dxsm())` handler splits like a ChaCha8 one in a `par`, a pool arm and `rand.split(k)`: branch `k` is Pcg64Dxsm seeded with R685's split seed, with no E402 and no run-time stop; 11.1 writes the call `seeded(seed, Pcg64Dxsm())` (amends R377; RFC 0193 D1, D2; #3529) | 7.1, 11.1, 17.3 |
 | R1452 | a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280) | 19.1, 25 |
+| R1453 | N53 also reads, with no arguments, `x.to_str()` on any value but a `char`, `x.to_string()` and `x.__str__()` as `str(x)`, when 17.2's order finds no other function of that name; `--strict` keeps E203, and raise prints the method the source wrote (RFC 0194 D1, #3566) | 14.4, 16.5 |
 
 <!-- /rows -->
 

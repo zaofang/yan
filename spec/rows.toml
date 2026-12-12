@@ -3837,3 +3837,8 @@ sections = "7.1, 11.1, 17.3"
 rows = "R1452"
 topic = "a workspace holds one package per name and compatibility major; two that share one are E345 on each `package.yag` (a pinned package's on the root's) at compile, `yan lock` and a locked build stop with E345, and a requirement of that identity resolves to neither; each requirement resolves once within its workspace, and module loading and the closure check read that one edge set (RFC 0176 D1, #3280)"
 sections = "19.1, 25"
+
+[[entry]]
+rows = "R1453"
+topic = "N53 also reads, with no arguments, `x.to_str()` on any value but a `char`, `x.to_string()` and `x.__str__()` as `str(x)`, when 17.2's order finds no other function of that name; `--strict` keeps E203, and raise prints the method the source wrote (RFC 0194 D1, #3566)"
+sections = "14.4, 16.5"

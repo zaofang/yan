@@ -15,6 +15,9 @@ pub const FIND_ALL: [&str; 3] = ["findall", "finditer", "find_all"];
 /// prelude name, these included.
 pub const COLLECTIONS: [&str; 4] = ["deque", "heap", "sorted_dict", "sorted_set"];
 
+/// The methods N53 reads as `str(x)` on a value that is not a `char` (`to_str`) or on any value.
+pub const STR_METHODS: [&str; 3] = ["to_str", "to_string", "__str__"];
+
 /// The codes this module undoes on a call, besides N56, which spans a fallback.
 const CALL_CODES: [&str; 7] = ["N12", "N34", "N50", "N51", "N53", "N54", "N57"];
 
@@ -198,6 +201,19 @@ fn unlenient(code: &str, callee: &str, alias: Option<&str>, x: Expr) -> Result<E
             Some(s) => Ok(call(attr(s.clone(), "len"), Vec::new())),
             None => Err(x),
         },
+        // `x.to_str()`, `x.to_string()` and `x.__str__()` are `str(x)`, printed `f"{x}"`.
+        ("N53", "std.fmt.show")
+            if alias.is_some_and(|a| STR_METHODS.contains(&a))
+                && matches!(&x.kind, ExprKind::FStr { pieces, .. } if matches!(pieces.as_slice(), [FPiece::Expr(_, None)])) =>
+        {
+            let ExprKind::FStr { pieces, .. } = x.kind else {
+                unreachable!("checked")
+            };
+            let Some(FPiece::Expr(v, None)) = pieces.into_iter().next() else {
+                unreachable!("checked")
+            };
+            Ok(call(attr(v, alias.expect("checked")), Vec::new()))
+        }
         // `fs.read_text(p)` is `fs.read(p)`.
         ("N57", "std.fs.read") => match &x.kind {
             ExprKind::Call(f, _) if matches!(&f.kind, ExprKind::Attr(r, g, _) if g == "read" && is_name(r, "fs")) =>

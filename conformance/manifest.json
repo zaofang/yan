@@ -9934,6 +9934,27 @@
    ]
   },
   {
+   "path": "yag/fail/types/e203_to_str_strict.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1453"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 8,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e210_keyword_required.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13580,6 +13601,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 3 12 7 7 [2, 3] 98\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/lenient/n53_str_methods.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1453"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1180591620717411303424 70\n7 1.5 True Q(x=3) 22 hi\n",
    "exit": 0
   },
   {
@@ -40890,6 +40926,34 @@
      "vendor/src/5b50660018d91b633974912cd14e9a49219a93bc9edca73df91049861c1091ae/ffi/native.yn",
      "yan.lock"
     ]
+   }
+  },
+  {
+   "path": "cli/view-strict-n53-str-methods",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1453"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1453"
+    ],
+    "note": "strict view prints the str method the source wrote, not str(x) (RFC 0194, #3566)",
+    "command": [
+     "view",
+     "--as",
+     "yag",
+     "--strict",
+     "m.yag"
+    ],
+    "milestone": "M2a"
    }
   },
   {
