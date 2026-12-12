@@ -237,22 +237,35 @@ fn deferred(s: &j::Stmt, used: &j::Expr) -> bool {
     hit
 }
 
-/// Whether a closure, comprehension or fallback handler around `used` in `s` binds a name its
-/// receiver `base` reads: an `Index` subscript was chosen by the type of the outer name it hides.
-fn receiver_bound(s: &j::Stmt, used: &j::Expr, base: &j::Expr) -> bool {
-    let mut names = Vec::new();
-    walk(base, &mut |x| {
-        if let E::Name(n) = &x.kind {
-            names.push(n.as_str());
-        }
-    });
+/// Whether a closure, comprehension or fallback handler around `used` in `s` binds one of `names`.
+fn bound_at(s: &j::Stmt, used: &j::Expr, names: &[String]) -> bool {
     let mut hit = false;
     for e in stmt_exprs(s) {
         super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
-            hit |= x == used && names.iter().any(|n| bound.contains(n));
+            hit |= x == used && names.iter().any(|n| bound.contains(&n.as_str()));
         });
     }
     hit
+}
+
+/// Every name read in `e`.
+fn names_in(e: &j::Expr, out: &mut Vec<String>) {
+    walk(e, &mut |x| {
+        if let E::Name(n) = &x.kind {
+            out.push(n.clone());
+        }
+    });
+}
+
+/// Every name read in `stmts` and their nested blocks.
+fn names_in_stmts(stmts: &[j::Stmt], out: &mut Vec<String>) {
+    for s in stmts {
+        let mut s = s.clone();
+        exprs_mut(&mut s).into_iter().for_each(|e| names_in(e, out));
+        for b in blocks_mut(&mut s) {
+            names_in_stmts(b, out);
+        }
+    }
 }
 
 /// Each `yield p` replaced by the statements `k(p)`.
@@ -435,9 +448,6 @@ impl Lower<'_, '_, '_> {
             base,
             args,
         } = self.sub_use(used).expect("a subscript use");
-        if matches!(used.kind, E::Index(..)) && receiver_bound(s, used, &base) {
-            return unsupported(yan_diag::message("E017.subscript_receiver_bound", &[]));
-        }
         if let E::Index(b, _) = &used.kind
             && let Some(t) = self.ty_of_local(b)
             && self.g.deprecated.contains(&format!("{t}.at"))
@@ -553,6 +563,16 @@ impl Lower<'_, '_, '_> {
         }
         let mut locals = Vec::new();
         binds(&body.stmts, &mut locals);
+        // A binder around the use must not take a name the inlined code reads: the receiver's
+        // (its type chose the subscript, and the subscript's `self` type constrains it) or a
+        // definition-scope name the body reads. Parameters and body locals are renamed.
+        let mut free = Vec::new();
+        names_in_stmts(&body.stmts, &mut free);
+        free.retain(|x| x != selfp && !keyps.iter().any(|(k, _)| k == x) && !locals.contains(x));
+        names_in(&map[selfp], &mut free);
+        if bound_at(s, used, &free) {
+            return unsupported(yan_diag::message("E017.subscript_name_bound", &[]));
+        }
         for l in locals {
             let name = format!("__sub{n}_{l}");
             map.insert(

@@ -200,9 +200,10 @@ fn a_subscript_on_a_receiver_a_closure_binds_is_refused() {
     assert_eq!(d, ["E017 9:3"]);
 }
 
-/// A free `sub` is found by its name, not by its receiver's type, so a bound receiver is inlined.
+/// A free `sub` on a closure parameter is refused: inlining it would drop the `self` type that
+/// constrains the parameter.
 #[test]
-fn a_free_sub_on_a_closure_parameter_inlines() {
+fn a_free_sub_on_a_closure_parameter_is_refused() {
     let src = "type Grid = { a: int }\n\n\
         sub first(self: Grid) -> int =\n\
         \x20 yield self.a\n\n\
@@ -210,5 +211,23 @@ fn a_free_sub_on_a_closure_parameter_inlines() {
         \x20 let f = (g) -> g.first()\n\
         \x20 print(f(Grid(a: 3)))\n\
         \x20 0\n";
-    assert_eq!(run(src), "3\n");
+    let (_, d) = yn(src);
+    assert_eq!(d, ["E017 7:3"]);
+}
+
+/// A closure parameter that takes the name of a function the subscript's body calls is refused.
+#[test]
+fn a_subscript_whose_body_name_a_closure_binds_is_refused() {
+    let src = "type Grid = { cells: List[int] }\n\n\
+        norm(i: int) -> int = i + 1\n\n\
+        impl Index[int] for Grid\n\
+        \x20 sub at(self, i: int) -> int =\n\
+        \x20   yield self.cells[norm(i)]\n\n\
+        main() uses io =\n\
+        \x20 let g = Grid(cells: [10, 11, 12, 13])\n\
+        \x20 let f = (norm) -> g[norm]\n\
+        \x20 print(f(1))\n\
+        \x20 0\n";
+    let (_, d) = yn(src);
+    assert_eq!(d, ["E017 11:3"]);
 }

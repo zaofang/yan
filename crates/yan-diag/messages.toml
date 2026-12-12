@@ -221,7 +221,7 @@
 "E017.std_trait_function_bound" = "`{m}` of std trait `{tr}` through a bound on `{t}`"
 "E017.std_trait_function_handler" = "`{m}` of std trait `{tr}` through a bound of `{callee}`, at the std handler type `{ty}`"
 "E017.subscript_deferred" = "a subscript whose body runs statements before its `yield`, or that is written, used in a closure, a comprehension or a fallback handler"
-"E017.subscript_receiver_bound" = "a subscript whose receiver is a name that a closure, a comprehension or a fallback handler around it binds"
+"E017.subscript_name_bound" = "a subscript whose receiver or body reads a name that a closure, a comprehension or a fallback handler around its use binds"
 "E017.subscript_without_body" = "a subscript without a body"
 "E017.subscript_without_self" = "a subscript without `self`"
 "E017.subscript_yielding_branch" = "a subscript yielding in a branch, read into a new name"
