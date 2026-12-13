@@ -103,6 +103,11 @@ enum Loan {
     },
     /// What a parameter holds when the function starts.
     Param(Bid),
+    /// A guard a closure captured: the closure value carries it wherever it goes (R1037).
+    Capture {
+        guard: Bid,
+        at: Span,
+    },
 }
 
 /// How deep a joined value keeps its parts apart.
@@ -339,6 +344,10 @@ struct Graph<'g, 'm> {
     captures: Vec<(usize, Bid, Span)>,
     /// Each binding passed `sink`, at the node of the call: it may outlive this body.
     sunk: Vec<(usize, Bid)>,
+    /// Guards a closure passed on `sink` inside a closure literal's body captured.
+    inner: Vec<(Span, Name)>,
+    /// What the closure literal just made passes on (`literal`).
+    closure_passes: Option<Vec<bool>>,
     /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
     tails: Vec<(usize, Bid, Span)>,
     /// An argument naming a binding an earlier argument of the same call also names, where one
@@ -374,6 +383,8 @@ impl<'g, 'm> Graph<'g, 'm> {
             consumed: HashSet::new(),
             captures: Vec::new(),
             sunk: Vec::new(),
+            inner: Vec::new(),
+            closure_passes: None,
             tails: Vec::new(),
             clashes: Vec::new(),
             fixed: HashSet::new(),
@@ -387,14 +398,17 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     /// Which parameters of the closure literal `c` reach what it returns: a literal's body
     /// shows what each parameter passes on (R1435), where its type alone would say any can.
-    fn literal_passes(&self, c: &Closure) -> Vec<bool> {
+    /// Also the guards its body passes on `sink` in a closure (`sunk_guards`).
+    fn literal(&self, c: &Closure) -> (Vec<bool>, Vec<(Span, Name)>) {
         let mut gr = Graph::new(self.g, self.tparams.clone());
         let entry = gr.node(Span::default(), None);
         let mut start = State::new();
         let mut types = HashMap::new();
-        // A capture shadows any global of its name; its value is unknown here.
+        // A capture shadows any global of its name; its value is unknown here, but a guard
+        // stays a guard.
         for (_, name, _) in &c.captures {
-            gr.declare(name, None, None);
+            let cb = gr.declare(name, None, None);
+            gr.binds[cb].guard = self.lookup(name).is_some_and(|b| self.binds[b].guard);
         }
         let mut params = Vec::new();
         for p in &c.params {
@@ -418,13 +432,20 @@ impl<'g, 'm> Graph<'g, 'm> {
                     reached.insert(match &gr.loans[l] {
                         Loan::Made { place, .. } => place.root,
                         Loan::Param(b) => *b,
+                        Loan::Capture { guard, .. } => *guard,
                     });
                 }
             }
         }
-        (params.iter())
+        let passes = (params.iter())
             .map(|b| b.is_some_and(|b| reached.contains(&b)))
-            .collect()
+            .collect();
+        (passes, sunk_guards(&gr, &ins, &types))
+    }
+
+    /// Whether a value of type `t` can hold a closure, and so a guard it captured.
+    fn holds_closure(&self, t: &Type) -> bool {
+        views::holds_fn(self.g, t) || own::mentions(t, &self.tparams)
     }
 
     fn node(&mut self, span: Span, pred: Option<usize>) -> usize {
@@ -692,10 +713,17 @@ impl<'g, 'm> Graph<'g, 'm> {
                             self.guard_ok = true;
                             self.access(n, b, Vec::new(), Kind::Read, *at);
                             self.captures.push((n, b, *at));
+                            if self.binds[b].guard {
+                                held.push(Ve::Loan(self.loans.len()));
+                                self.loans.push(Loan::Capture { guard: b, at: *at });
+                            }
                         }
                     }
                     held.push(Ve::Var(b, vec![None]));
                 }
+                let (passes, inner) = self.literal(c);
+                self.inner.extend(inner);
+                self.closure_passes = Some(passes);
                 Ve::Union(held)
             }
         }
@@ -741,6 +769,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut given = Vec::new();
         let mut named: Vec<(Bid, Conv)> = Vec::new();
         let mut clashed = false;
+        let mut sunk = Vec::new();
         for (k, a) in c.args.iter().enumerate() {
             let (conv, atom, at) = match a {
                 Arg::Value(conv, atom, at) => (*conv, atom, *at),
@@ -788,8 +817,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
                 _ => self.access(n, b, Vec::new(), kind, at),
             }
-            if conv == Conv::Sink {
-                self.sunk.push((n, b));
+            // One the result carries escapes only where the result goes.
+            if conv == Conv::Sink && !from {
+                sunk.push(b);
             }
             if lends {
                 let mode = if conv == Conv::Inout {
@@ -823,9 +853,11 @@ impl<'g, 'm> Graph<'g, 'm> {
                     && passes_into(self.g, &tps, ty, &f.ret)
                 {
                     held.push(Ve::Var(b, vec![None]));
+                    sunk.retain(|&x| x != b);
                 }
             }
         }
+        self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
         // A store into a container through `inout` adds what the call's other arguments hold.
         for &b in &inouts {
             if self.binds[b].carries {
@@ -1088,10 +1120,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                         }
                         // A `var` can be reassigned another closure, so only a `let` keeps
                         // what its literal passes on.
-                        if let Rhs::Closure(c) = rhs
+                        if let Rhs::Closure(_) = rhs
                             && !mutable
                         {
-                            self.binds[b].passes = Some(self.literal_passes(c));
+                            self.binds[b].passes = self.closure_passes.take();
                         }
                     }
                 }
@@ -1424,6 +1456,23 @@ impl<'g, 'm> Graph<'g, 'm> {
     }
 }
 
+/// The guards that values passed on `sink` carry in closures: each lock ends with its binding,
+/// and the closure may run later (R1037). With those that closure literals' bodies pass on.
+fn sunk_guards(gr: &Graph<'_, '_>, ins: &[State], types: &HashMap<Bid, Type>) -> Vec<(Span, Name)> {
+    let mut out = gr.inner.clone();
+    for &(n, b) in &gr.sunk {
+        if types.get(&b).is_some_and(|t| !gr.holds_closure(t)) {
+            continue;
+        }
+        for l in ins[n].get(&b).map(Val::flat).unwrap_or_default() {
+            if let Loan::Capture { guard, at } = gr.loans[l] {
+                out.push((at, gr.binds[guard].name.clone()));
+            }
+        }
+    }
+    out
+}
+
 /// The forward origins: the state before each node.
 /// Whether type `t` holds a closure other than through a declared record or sum: the callee
 /// checks a declared holder it returns or stores (R1416), not a closure it is handed.
@@ -1646,29 +1695,14 @@ pub(crate) fn check(
         let made = |&&(c, ..): &&(usize, Bid, Span)| matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r));
         gr.captures.iter().filter(holds).find(made)
     };
-    // A guard captured where its loan `l` is held: a closure that carries `l` out carries the
-    // guard, however it was copied on.
-    let guard_held = |l: Lid| {
-        (gr.captures.iter()).find(|&&(c, g, _)| {
-            gr.binds[g].guard && ins[c].get(&g).is_some_and(|v| v.flat().contains(&l))
-        })
-    };
     let name = |b: Bid| gr.binds[b].name.as_str();
-    // A closure passed on `sink` that captured a guard: the guard's lock ends with its binding,
-    // and the closure may run later (R1037). The capture is the one whose guard's loans the
-    // closure holds, or that made the closure.
-    for &(n, b) in &gr.sunk {
-        let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
-        let made = (gr.captures.iter())
-            .find(|&&(c, g, _)| gr.binds[g].guard && gr.nodes[c].defs.iter().any(|(d, _)| *d == b));
-        if let Some(&(_, g, at)) = made.or_else(|| held.into_iter().find_map(guard_held)) {
-            let msg = yan_diag::message("E406", &[("n", name(g))]);
-            found.push(("E406", at, msg, None));
-        }
+    for (at, g) in sunk_guards(&gr, &ins, &types) {
+        let msg = yan_diag::message("E406", &[("n", g.as_str())]);
+        found.push(("E406", at, msg, None));
     }
     let made_on = |l: Lid| match &gr.loans[l] {
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
-        Loan::Param(_) => None,
+        Loan::Param(_) | Loan::Capture { .. } => None,
     };
     for &(b, at) in &gr.clashes {
         let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", name(b))]);
@@ -1728,13 +1762,18 @@ pub(crate) fn check(
                 let root = match &gr.loans[l] {
                     Loan::Made { place, .. } => place.root,
                     Loan::Param(b) => *b,
+                    // A captured guard's lock ends with its binding, whatever `from` keeps
+                    // borrowed (R1037).
+                    &Loan::Capture { guard, at } => {
+                        if gr.holds_closure(&def.ret) {
+                            let msg = yan_diag::message("E406", &[("n", name(guard))]);
+                            found.push(("E406", at, msg, None));
+                        }
+                        continue;
+                    }
                 };
                 let local = gr.binds[root].param.is_none();
-                // A captured guard's lock ends with its binding, whatever `from` keeps borrowed
-                // (R1037).
-                let hit = (captured(l, ve))
-                    .filter(|&&(_, b, _)| local || !from.contains(&root) || gr.binds[b].guard)
-                    .or_else(|| guard_held(l));
+                let hit = (captured(l, ve)).filter(|_| local || !from.contains(&root));
                 if closure_ret && let Some(&(_, b, at)) = hit {
                     let msg = yan_diag::message("E406", &[("n", name(b))]);
                     found.push(("E406", at, msg, None));
@@ -2097,6 +2136,107 @@ fn probe(cap nondet: Nondet, let m: Mutex[i64]) -> i64 {
         assert_eq!(codes(&locked, ""), ["E406"]);
         // A closure that only runs here may read the guard.
         let local = items.replace("let k: i64 = run(sink f)", "let k: i64 = f()");
+        assert_eq!(codes(&local, ""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_guard_capture_goes_with_its_closure_only() {
+        // The capture goes where the closure value goes: not to a view that shares the guard's
+        // loan, and not past a reassignment that drops the closure (R1037).
+        let items = "fn eat(sink v: StrView) -> i64 {
+    ret 1
+}
+
+fn run(sink f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+
+fn probe(let m: Mutex[StrView]) -> i64 {
+    let g: MutexGuard[StrView] = std.sync.mutex.lock[StrView](let m)
+    let f: Fn() -> i64 = fn [let g]() -> i64 {
+        ret 1
+    }
+    let k: i64 = f()
+    let v: StrView = std.sync.mutex.guard.get[StrView](let g)
+    let e: i64 = eat(sink v)
+    ret k
+}
+";
+        assert_eq!(codes(items, ""), Vec::<String>::new());
+        let swapped = "fn run(sink f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+
+fn probe(let m: Mutex[i64]) -> i64 {
+    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    var f: Fn() -> i64 = fn [let g]() -> i64 {
+        let x: i64 = std.sync.mutex.guard.get[i64](let g)
+        ret x
+    }
+    let k: i64 = f()
+    f = fn []() -> i64 {
+        ret 2
+    }
+    let r: i64 = run(sink f)
+    ret r
+}
+";
+        assert_eq!(codes(swapped, ""), Vec::<String>::new());
+        let kept = swapped.replace("f = fn []() -> i64 {\n        ret 2\n    }\n", "");
+        assert_eq!(codes(&kept, ""), ["E406"]);
+    }
+
+    #[test]
+    fn a_sink_closure_carried_into_the_result_goes_where_the_result_goes() {
+        // `wrap` keeps `f` in its result: the closure escapes only if the result does (R1037).
+        let items = "fn wrap(sink f: Fn() -> i64) -> Fn() -> i64 from f {
+    ret f
+}
+
+fn probe(let m: Mutex[i64]) -> i64 {
+    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    let f: Fn() -> i64 = fn [let g]() -> i64 {
+        let x: i64 = std.sync.mutex.guard.get[i64](let g)
+        ret x
+    }
+    let h: Fn() -> i64 = wrap(sink f)
+    let r: i64 = h()
+    ret r
+}
+";
+        assert_eq!(codes(items, ""), Vec::<String>::new());
+        let leaked = items
+            .replace("-> i64 {\n    let g", "-> Fn() -> i64 from m {\n    let g")
+            .replace("    let r: i64 = h()\n    ret r\n", "    ret h\n");
+        assert_eq!(codes(&leaked, ""), ["E406"]);
+    }
+
+    #[test]
+    fn a_closure_body_does_not_sink_a_captured_guard() {
+        // Inside a closure, a captured guard is still a guard (R1037).
+        let items = "fn run(sink f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+
+fn probe(let m: Mutex[i64]) -> i64 {
+    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    let f: Fn() -> i64 = fn [let g]() -> i64 {
+        let h: Fn() -> i64 = fn [let g]() -> i64 {
+            let x: i64 = std.sync.mutex.guard.get[i64](let g)
+            ret x
+        }
+        let k: i64 = run(sink h)
+        ret k
+    }
+    let r: i64 = f()
+    ret r
+}
+";
+        assert_eq!(codes(items, ""), ["E406"]);
+        let local = items.replace("run(sink h)", "h()");
         assert_eq!(codes(&local, ""), Vec::<String>::new());
     }
 
