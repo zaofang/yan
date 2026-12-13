@@ -298,6 +298,8 @@ struct Graph<'g, 'm> {
     consumed: HashSet<Name>,
     /// Each binding a closure captures by `let`, at the node that makes the closure.
     captures: Vec<(usize, Bid, Span)>,
+    /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
+    tails: Vec<(usize, Bid, Span)>,
     /// The body's type parameters: a closure parameter of such a type passes its sources on.
     tparams: HashSet<String>,
 }
@@ -314,6 +316,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             jps: Vec::new(),
             consumed: HashSet::new(),
             captures: Vec::new(),
+            tails: Vec::new(),
             tparams,
         }
     }
@@ -1087,6 +1090,13 @@ impl<'g, 'm> Graph<'g, 'm> {
             StmtKind::Become(c) => {
                 // A tail call returns its callee's result.
                 let n = self.node(sp, cur);
+                for a in &c.args {
+                    if let Arg::Value(_, Atom::Name(x, _), at) = a
+                        && let Some(b) = self.lookup(x)
+                    {
+                        self.tails.push((n, b, *at));
+                    }
+                }
                 let v = self.call(n, c);
                 self.nodes[n].ret = Some((v, sp));
                 self.nodes[n].exit = true;
@@ -1301,13 +1311,7 @@ fn transfer(n: &Node, st: &State) -> State {
     let weak: Vec<_> = (n.weak.iter())
         .map(|(b, path, e)| (*b, path, eval(e, st)))
         .collect();
-    for (b, v) in strong {
-        if v.is_empty() {
-            out.remove(&b);
-        } else {
-            out.insert(b, v);
-        }
-    }
+    // A call's `inout` stores land before its result is assigned, which replaces them.
     for (b, path, v) in weak {
         let j = match path.as_slice() {
             [] => out.get(&b).map_or_else(|| v.clone(), |o| o.join(&v)),
@@ -1322,6 +1326,13 @@ fn transfer(n: &Node, st: &State) -> State {
             out.remove(&b);
         } else {
             out.insert(b, j);
+        }
+    }
+    for (b, v) in strong {
+        if v.is_empty() {
+            out.remove(&b);
+        } else {
+            out.insert(b, v);
         }
     }
     out
@@ -1424,6 +1435,8 @@ pub(crate) fn check(
     let live = live_out(&gr.nodes);
     // A returned closure that captures a view its `from` does not name: E406 at the capture.
     let closure_ret = views::holds_fn(g, &def.ret) && !views::holds_view(g, &def.ret);
+    // A result whose type holds no loan returns none, whatever a `become` callee was given.
+    let ret_carries = views::carries_view(g, &def.ret) || views::holds_ref(&g.ctors, &def.ret);
     // The capture that brings loan `l` into the closure `ret` names, made in this body.
     let captured = |l: Lid, ret: &Ve| {
         let holds = |&&(c, b, _): &&(usize, Bid, Span)| {
@@ -1437,6 +1450,20 @@ pub(crate) fn check(
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
         Loan::Param(_) => None,
     };
+    // A `become` argument that holds a view of a caller local, which ends before the transfer
+    // (R260); one that is such a local itself is E420 in `check_in`.
+    if !reported.contains("E420") {
+        for &(n, b, at) in &gr.tails {
+            let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
+            if let Some(root) = (held.into_iter())
+                .filter_map(|l| made_on(l).map(|(p, ..)| p.root))
+                .find(|&r| gr.binds[r].param.is_none())
+            {
+                let msg = yan_diag::message("E420.become_argument_borrows", &[("n", name(root))]);
+                found.push(("E420", at, msg, None));
+            }
+        }
+    }
     for (i, n) in gr.nodes.iter().enumerate() {
         for a in &n.acc {
             let mut holders: Vec<(Bid, &State)> = live[i].iter().map(|&b| (b, &outs[i])).collect();
@@ -1472,7 +1499,7 @@ pub(crate) fn check(
                 found.push(("E414", at, msg, next_use(&gr.nodes, i, h)));
             }
         }
-        if let Some((ve, at)) = &n.ret {
+        if ret_carries && let Some((ve, at)) = &n.ret {
             for l in eval(ve, &ins[i]).flat() {
                 let root = match &gr.loans[l] {
                     Loan::Made { place, .. } => place.root,
@@ -1773,6 +1800,47 @@ fn f(inout d: StrView) -> Unit fail Cancelled {
         let got = found(items, "");
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].2.contains("through `d`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_tail_argument_may_not_view_a_caller_local() {
+        // `v` views `s`, which ends before `become` hands over to `g` (R260).
+        let items = "fn g(let v: StrView) -> i64 {
+    ret 1
+}
+fn f(let a: StrView) -> i64 {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    become g(let v)
+}
+fn h(let a: StrView) -> i64 {
+    become g(let a)
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E420", "{got:?}");
+        assert!(got[0].2.contains("`s`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_result_replaces_what_inout_stored() {
+        // The call stores `x` through `o`, then its result `y` is assigned to `d`: `d` holds
+        // only `w`'s source, so writing `v`'s source is no conflict.
+        let body = "var s: Str = \"a\"
+let t: Str = \"b\"
+let v: StrView = std.text.view(let s)
+let w: StrView = std.text.view(let t)
+var d: StrView = w
+let f: Fn(inout StrView, let StrView, let StrView) -> StrView = fn [] (inout o: StrView, let x: StrView, let y: StrView) -> StrView {
+    o = x
+    ret y
+}
+d = f(inout d, let v, let w)
+s = \"c\"
+show(cap io, let d)";
+        let got = codes("", body);
+        assert!(got.is_empty(), "{got:?}");
     }
 
     #[test]
