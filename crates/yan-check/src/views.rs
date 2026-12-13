@@ -41,13 +41,13 @@ use yan_diag::{Diagnostic, Span};
 use super::{Globals, error, own};
 
 /// A view, or a type containing one, including fields of a declared record or sum.
-fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_view(t))
 }
 
 /// A closure or a lazy iterator, or a type containing one, including fields of a declared
 /// record or sum. A lazy iterator holds the closures and views it was built from (4.5, R1335).
-fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |_, t| {
         matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
     })

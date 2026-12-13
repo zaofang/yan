@@ -1191,8 +1191,10 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
             let path = file.path(db).display().to_string();
             let module = m.path.join(".");
             let files = module_files(db, file);
+            let release = Settings::get(db).release(db);
+            let checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
             d.extend(
-                yan_check::check_in(&path, file.text(db), &m, Settings::get(db).release(db))
+                checked
                     .into_iter()
                     .map(|x| unlink_pulled(x, &module, &files)),
             );

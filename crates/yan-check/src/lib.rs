@@ -88,14 +88,27 @@ pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
 
 /// [`check`] for `--level release` (8.5) when `release` is set.
 pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnostic> {
-    run(file, src, m, release, Loans::Beside).0
+    run(file, src, m, release, Loans::Off).0
 }
 
-/// Where the loan analysis (#3561) runs while it lives beside the old view pass.
-#[derive(Clone, Copy, PartialEq)]
-enum Loans {
-    /// Only where the old passes report no E402, E406 or E414 in the body.
-    Beside,
+/// [`check_in`] with the loan analysis (#3561 step 1) beside the old passes. `prior` holds the
+/// elaborator's diagnostics: a body the surface pass already reports a borrow error in is left
+/// to it.
+pub fn check_after(
+    file: &str,
+    src: &str,
+    m: &Module,
+    release: bool,
+    prior: &[Diagnostic],
+) -> Vec<Diagnostic> {
+    run(file, src, m, release, Loans::Beside(prior)).0
+}
+
+/// Where the loan analysis (#3561) runs while it lives beside the old passes.
+#[derive(Clone, Copy)]
+enum Loans<'a> {
+    /// Only in a body where neither the old passes nor `prior` report E402, E406 or E414.
+    Beside(&'a [Diagnostic]),
     /// Not at all.
     Off,
     /// In every body, its findings kept apart.
@@ -118,7 +131,7 @@ fn run(
     src: &str,
     m: &Module,
     release: bool,
-    loans: Loans,
+    loans: Loans<'_>,
 ) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let g = Globals::new(m);
     let mut diags = Vec::new();
@@ -156,9 +169,13 @@ fn run(
         has_invariant.set(has_invariant.get() || cx.has_invariant);
         diags.append(&mut cx.diags);
         match loans {
-            Loans::Beside => {
-                let reported: HashSet<String> =
-                    diags[start..].iter().map(|d| d.code.clone()).collect();
+            Loans::Beside(prior) => {
+                let elaborated = prior
+                    .iter()
+                    .filter(|d| d.item == item || format!("{module}.{}", d.item) == item);
+                let reported: HashSet<String> = (diags[start..].iter().chain(elaborated))
+                    .map(|d| d.code.clone())
+                    .collect();
                 loans::check(&g, file, src, &item, def, &reported, diags);
             }
             Loans::Off => {}

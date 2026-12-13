@@ -69,6 +69,9 @@ enum Loan {
     Param(Bid),
 }
 
+/// How deep a joined value keeps its parts apart.
+const DEPTH: usize = 4;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Val {
     Flat(BTreeSet<Lid>),
@@ -97,14 +100,32 @@ impl Val {
         }
     }
 
+    /// The join, with parts deeper than [`DEPTH`] flattened, so that a loop that wraps a value
+    /// in a recursive sum reaches a fixed point.
     fn join(&self, o: &Val) -> Val {
+        self.join_parts(o).capped(DEPTH)
+    }
+
+    fn capped(self, depth: usize) -> Val {
+        match self {
+            Val::Parts(_) if depth == 0 => Val::Flat(self.flat()),
+            Val::Parts(vs) => Val::Parts(
+                (vs.into_iter())
+                    .map(|(k, v)| (k, v.capped(depth - 1)))
+                    .collect(),
+            ),
+            v => v,
+        }
+    }
+
+    fn join_parts(&self, o: &Val) -> Val {
         match (self, o) {
             _ if o.is_empty() => self.clone(),
             _ if self.is_empty() => o.clone(),
             (Val::Parts(a), Val::Parts(b)) => {
                 let mut out = a.clone();
                 for (k, v) in b {
-                    let j = out.get(k).map_or_else(|| v.clone(), |o| o.join(v));
+                    let j = out.get(k).map_or_else(|| v.clone(), |o| o.join_parts(v));
                     out.insert(k.clone(), j);
                 }
                 Val::Parts(out)
@@ -739,6 +760,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                     let o = self.block(b, Some(a), types);
                     outs.push(self.die(depth, sp, o));
                     self.scopes.truncate(depth);
+                    // The arms after a catch-all are never taken.
+                    if matches!(p, Pat::Wild | Pat::Bind(_)) {
+                        break;
+                    }
                 }
                 self.join(sp, &outs)
             }
@@ -1100,9 +1125,13 @@ pub(crate) fn check(
         if def.from.contains(name) {
             from.insert(b);
         }
-        // A closure or `sink` parameter is passed on as itself: returning it names no source
-        // (#3299).
-        let itself = conv == Some(Conv::Sink) || ty.is_some_and(|t| matches!(t, Type::Fn(_)));
+        // As `views::Fx::lends`: a `sink` parameter, and one that holds no view but holds
+        // closures or iterators or is returned where no view is, is passed on as itself (#3299).
+        let itself = conv == Some(Conv::Sink)
+            || ty.is_some_and(|t| {
+                !views::holds_view(g, t)
+                    && (views::holds_fn(g, t) || !views::holds_view(g, &def.ret))
+            });
         if ty.is_some() && !itself && gr.binds[b].carries {
             let l = gr.loans.len();
             gr.loans.push(Loan::Param(b));
@@ -1308,6 +1337,30 @@ show(cap io, let d)";
         assert!(got[0].2.contains("`d` keeps a view of `s`"), "{got:?}");
         // Not read after the branch: nothing outlives `s`.
         assert!(codes("", &body.replace("show(cap io, let d)", "")).is_empty());
+    }
+
+    #[test]
+    fn a_loop_wrapping_a_recursive_sum_ends() {
+        let body = "let y: Str = \"hel\"
+let v: StrView = std.text.view(let y)
+var x: Chain = Leaf { value: v }
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 3)
+    if c {
+        break 'l
+    }
+    let old: Chain = x
+    x = Link { next: old }
+    i = add_checked_i64(let i, let 1)
+}";
+        assert!(
+            codes(
+                "sum Chain { Leaf { value: StrView }, Link { next: Chain } }",
+                body
+            )
+            .is_empty()
+        );
     }
 
     #[test]
