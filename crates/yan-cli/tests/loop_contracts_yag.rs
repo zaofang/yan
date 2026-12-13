@@ -105,10 +105,10 @@ fn clauses_that_hold_run_clean() {
     }
 }
 
-/// `yan check` of `src` in `file` fails with E017 that the clause reads the loop target.
-fn reads_target(file: &str, src: &str) {
+/// `yan check` of `src` in `file` (in a directory of its own, `name`) fails with E017 whose message contains `what`.
+fn unsupported(name: &str, file: &str, src: &str, what: &str) {
     let dir = std::env::temp_dir().join(format!(
-        "yan-loop-contracts-{}-target-{file}",
+        "yan-loop-contracts-{}-{name}-{file}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
@@ -127,7 +127,7 @@ fn reads_target(file: &str, src: &str) {
     );
     assert_ne!(r.status.code(), Some(0), "{all}");
     assert!(
-        all.contains("E017") && all.contains("reads the loop target"),
+        all.contains("E017") && all.contains(what) && !all.contains("E201"),
         "{all}"
     );
 }
@@ -141,7 +141,7 @@ fn a_for_clause_reading_the_target_is_not_supported_yet() {
         t = t + 1
     io.print(str(t))
 ";
-    reads_target("main.yag", src);
+    unsupported("for", "main.yag", src, "reads the loop target");
 }
 
 /// `for var x in xs` loops over an index, so a clause naming `x` would read an outer `x`.
@@ -155,7 +155,7 @@ fn a_for_var_clause_reading_the_element_is_not_supported_yet() {
     x += 1
   io.print(str(xs.len()))
 ";
-    reads_target("main.yn", src);
+    unsupported("for-var", "main.yn", src, "reads the loop target");
 }
 
 /// A literal compared with a sized integer takes its type, as in any comparison.
@@ -188,4 +188,18 @@ fn a_var_named_as_an_ended_ghost_is_checked() {
     io.print(str(x))
 ";
     checked_then_skipped("ghost-shadow", src, "loop invariant failed", "2\n");
+}
+
+/// A literal compared with a sized float is not typed as an integer, so it is not out of range.
+#[test]
+fn a_literal_beside_a_sized_float_is_not_an_integer() {
+    let src = "main() -> () uses io =
+  let y: f128 = 2.0
+  var i = 0
+  while i < 3
+    invariant y < 18446744073709551616
+    i += 1
+  io.print(str(i))
+";
+    unsupported("float", "main.yn", src, "not one comparison");
 }
