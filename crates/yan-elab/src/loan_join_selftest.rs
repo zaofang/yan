@@ -10,7 +10,7 @@ fn codes(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (m, d) =
         elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("supported");
-    let checked = yan_check::check("t.yag", src, &m);
+    let checked = yan_check::check_after("t.yag", src, &m, false, &d);
     d.iter()
         .chain(&checked)
         .filter(|d| d.code.starts_with('E'))

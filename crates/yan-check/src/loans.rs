@@ -249,6 +249,9 @@ struct Node {
     exit: bool,
     /// Loans made here.
     made: Vec<Lid>,
+    /// Entered with its predecessor's state, not its output: the failing edge of `x = f()?`,
+    /// on which `x` is never assigned. It carries the call's own stores (`inout` effects).
+    before: bool,
 }
 
 struct Binding {
@@ -261,6 +264,8 @@ struct Binding {
     param: Option<Conv>,
     /// A `match` binder names a part of its scrutinee: this place (D1).
     alias: Option<Pl>,
+    /// A closure: whether each parameter passes its argument's sources to the result (R1435).
+    passes: Option<Vec<bool>>,
 }
 
 struct LoopCx {
@@ -277,6 +282,8 @@ struct JpCx {
     end: Option<usize>,
     depth: usize,
     jumped: bool,
+    /// The join points its body jumps to: where their bodies fall through, it resumes.
+    chain: Vec<usize>,
 }
 
 struct Graph<'g, 'm> {
@@ -289,9 +296,73 @@ struct Graph<'g, 'm> {
     jps: Vec<JpCx>,
     /// The names the statement being built consumes (`own::consumed`).
     consumed: HashSet<Name>,
+    /// Each binding a closure captures by `let`, at the node that makes the closure.
+    captures: Vec<(usize, Bid, Span)>,
+    /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
+    tails: Vec<(usize, Bid, Span)>,
+    /// The body's type parameters: a closure parameter of such a type passes its sources on.
+    tparams: HashSet<String>,
 }
 
 impl<'g, 'm> Graph<'g, 'm> {
+    fn new(g: &'g Globals<'m>, tparams: HashSet<String>) -> Self {
+        Graph {
+            g,
+            nodes: Vec::new(),
+            binds: Vec::new(),
+            loans: Vec::new(),
+            scopes: vec![Vec::new()],
+            loops: Vec::new(),
+            jps: Vec::new(),
+            consumed: HashSet::new(),
+            captures: Vec::new(),
+            tails: Vec::new(),
+            tparams,
+        }
+    }
+
+    /// Which parameters of the closure literal `c` reach what it returns: a literal's body
+    /// shows what each parameter passes on (R1435), where its type alone would say any can.
+    fn literal_passes(&self, c: &Closure) -> Vec<bool> {
+        let mut gr = Graph::new(self.g, self.tparams.clone());
+        let entry = gr.node(Span::default(), None);
+        let mut start = State::new();
+        let mut types = HashMap::new();
+        // A capture shadows any global of its name; its value is unknown here.
+        for (_, name, _) in &c.captures {
+            gr.declare(name, None, None);
+        }
+        let mut params = Vec::new();
+        for p in &c.params {
+            let Param::Value { name, ty, conv, .. } = p else {
+                params.push(None);
+                continue;
+            };
+            let b = gr.declare(name, Some(ty), Some(*conv));
+            types.insert(b, ty.clone());
+            let l = gr.loans.len();
+            gr.loans.push(Loan::Param(b));
+            start.insert(b, Val::Flat(BTreeSet::from([l])));
+            params.push(Some(b));
+        }
+        gr.block(&c.body, Some(entry), &mut types);
+        let ins = origins(&gr.nodes, start);
+        let mut reached = HashSet::new();
+        for (n, st) in gr.nodes.iter().zip(&ins) {
+            if let Some((ve, _)) = &n.ret {
+                for l in eval(ve, st).flat() {
+                    reached.insert(match &gr.loans[l] {
+                        Loan::Made { place, .. } => place.root,
+                        Loan::Param(b) => *b,
+                    });
+                }
+            }
+        }
+        (params.iter())
+            .map(|b| b.is_some_and(|b| reached.contains(&b)))
+            .collect()
+    }
+
     fn node(&mut self, span: Span, pred: Option<usize>) -> usize {
         let n = self.nodes.len();
         self.nodes.push(Node {
@@ -322,6 +393,18 @@ impl<'g, 'm> Graph<'g, 'm> {
             ty.is_none_or(|t| views::carries_view(self.g, t) || views::holds_ref(&self.g.ctors, t));
         let copy = ty.is_some_and(|t| self.g.ctors.is_copy(t));
         let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
+        let passes = match ty {
+            Some(Type::Fn(f)) => Some(
+                (f.params.iter())
+                    .map(|(_, t)| {
+                        views::carries_view(self.g, t)
+                            || views::holds_ref(&self.g.ctors, t)
+                            || own::mentions(t, &self.tparams)
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        };
         self.binds.push(Binding {
             name: name.to_owned(),
             carries,
@@ -329,6 +412,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             owns,
             param,
             alias: None,
+            passes,
         });
         self.scopes
             .last_mut()
@@ -440,7 +524,16 @@ impl<'g, 'm> Graph<'g, 'm> {
                         self.nodes[n].uses.push(b);
                     }
                 }
-                self.call(n, call)
+                let k = self.nodes[n].weak.len();
+                let v = self.call(n, call);
+                // The failing edge leaves the function after the call, with its effects.
+                let effects = self.nodes[n].weak[k..].to_vec();
+                let e = self.node(call.span, Some(n));
+                self.nodes[e].before = true;
+                self.nodes[e].weak = effects;
+                let f = self.node(call.span, Some(e));
+                self.nodes[f].exit = true;
+                v
             }
             Rhs::Rest { root, .. } => match self.lookup(root) {
                 Some(b) => {
@@ -490,7 +583,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                         Conv::Sink if !self.binds[b].copy => {
                             self.access(n, b, Vec::new(), Kind::Move, *at)
                         }
-                        _ => self.access(n, b, Vec::new(), Kind::Read, *at),
+                        _ => {
+                            self.access(n, b, Vec::new(), Kind::Read, *at);
+                            self.captures.push((n, b, *at));
+                        }
                     }
                     held.push(Ve::Var(b, vec![None]));
                 }
@@ -502,14 +598,19 @@ impl<'g, 'm> Graph<'g, 'm> {
     fn call(&mut self, n: usize, c: &Call) -> Ve {
         let lent = views::lent_positions(self.g, c, |x| self.lookup(x).is_some());
         let mut held = Vec::new();
+        // A call of a local closure returns what it captured and what its parameters that pass
+        // sources through (R1435) were given.
+        let mut passes = None;
         if c.path.len() == 1
             && let Some(b) = self.lookup(&c.path[0])
         {
             self.access(n, b, Vec::new(), Kind::Read, c.span);
             held.push(Ve::Var(b, vec![None]));
+            passes = self.binds[b].passes.clone();
         }
         let mut inouts = Vec::new();
         let mut values = Vec::new();
+        let mut returned = Vec::new();
         for (k, a) in c.args.iter().enumerate() {
             let (conv, atom, at) = match a {
                 Arg::Value(conv, atom, at) => (*conv, atom, *at),
@@ -555,6 +656,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                 inouts.push(b);
             }
             values.push(b);
+            if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
+                returned.push(b);
+            }
         }
         // A store into a container through `inout` adds what the call's other arguments hold.
         for &b in &inouts {
@@ -567,8 +671,20 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
             }
         }
+        // `std.arena.ref.set` stores its second argument in the first's slot.
+        if yan_std::registry::id(&c.path.join("."))
+            == Some(yan_std::registry::id::STD_ARENA_REF_SET)
+            && matches!(c.targs.as_slice(), [TArg::Type(t)] if views::holds_view(self.g, t))
+            && let [
+                Arg::Value(_, Atom::Name(d, _), _),
+                Arg::Value(_, Atom::Name(x, _), _),
+            ] = c.args.as_slice()
+            && let (Some(d), Some(x)) = (self.lookup(d), self.lookup(x))
+        {
+            self.weak(n, d, Vec::new(), Ve::Var(x, vec![None]));
+        }
         if lent.is_none() {
-            held.extend(values.iter().map(|&v| Ve::Var(v, vec![None])));
+            held.extend(returned.iter().map(|&v| Ve::Var(v, vec![None])));
         }
         Ve::Union(held)
     }
@@ -678,14 +794,37 @@ impl<'g, 'm> Graph<'g, 'm> {
         Some(n)
     }
 
+    /// Marks `k` jumped to, and the join points its body falls through by.
+    fn mark(&mut self, k: usize) {
+        if std::mem::replace(&mut self.jps[k].jumped, true) {
+            return;
+        }
+        for i in self.jps[k].chain.clone() {
+            self.mark(i);
+        }
+    }
+
     fn block(
         &mut self,
         b: &Block,
         cur: Option<usize>,
         types: &mut HashMap<Bid, Type>,
     ) -> Option<usize> {
+        self.scoped(b, cur, types, true)
+    }
+
+    /// A block; an unscoped one binds into the enclosing scope (a par that exports).
+    fn scoped(
+        &mut self,
+        b: &Block,
+        cur: Option<usize>,
+        types: &mut HashMap<Bid, Type>,
+        scope: bool,
+    ) -> Option<usize> {
         let depth = self.scopes.len();
-        self.scopes.push(Vec::new());
+        if scope {
+            self.scopes.push(Vec::new());
+        }
         let base = self.jps.len();
         let mut cur = cur;
         let mut end = Span::default();
@@ -708,6 +847,9 @@ impl<'g, 'm> Graph<'g, 'm> {
             cur = reached.then_some(after);
         }
         self.jps.truncate(base);
+        if !scope {
+            return cur;
+        }
         let out = self.die(depth, end, cur);
         self.scopes.truncate(depth);
         out
@@ -722,7 +864,13 @@ impl<'g, 'm> Graph<'g, 'm> {
         self.consumed = own::consumed(&s.kind).into_iter().cloned().collect();
         let sp = s.span;
         match &s.kind {
-            StmtKind::Let { pat, ty, rhs, .. } => {
+            StmtKind::Let {
+                mutable,
+                pat,
+                ty,
+                rhs,
+                ..
+            } => {
                 let n = self.node(sp, cur);
                 let v = self.rhs(n, rhs);
                 let before = self.binds.len();
@@ -730,6 +878,13 @@ impl<'g, 'm> Graph<'g, 'm> {
                 if let Pat::Bind(_) = pat {
                     for b in before..self.binds.len() {
                         types.insert(b, ty.clone());
+                        // A `var` can be reassigned another closure, so only a `let` keeps
+                        // what its literal passes on.
+                        if let Rhs::Closure(c) = rhs
+                            && !mutable
+                        {
+                            self.binds[b].passes = Some(self.literal_passes(c));
+                        }
                     }
                 }
                 Some(n)
@@ -862,14 +1017,23 @@ impl<'g, 'm> Graph<'g, 'm> {
                     end: None,
                     depth,
                     jumped: false,
+                    chain: Vec::new(),
                 });
                 let k = self.jps.len() - 1;
+                let before: Vec<bool> = (self.jps[..k].iter_mut())
+                    .map(|j| std::mem::replace(&mut j.jumped, false))
+                    .collect();
                 // The body sees the parameters; their scope is the body's.
                 let o = self.block(body, Some(entry), types);
                 let o = self.die(depth, sp, o);
                 self.scopes.truncate(depth);
                 self.jps[k].end = o;
                 self.jps[k].jumped = false;
+                for (i, was) in before.into_iter().enumerate() {
+                    if std::mem::replace(&mut self.jps[i].jumped, was) {
+                        self.jps[k].chain.push(i);
+                    }
+                }
                 cur
             }
             StmtKind::Jump { name, args } => {
@@ -885,13 +1049,13 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
                 let entry = self.jps[k].entry;
                 self.edge(Some(set), entry);
-                self.jps[k].jumped = true;
+                self.mark(k);
                 None
             }
             StmtKind::Ret(a) => {
                 let n = self.node(sp, cur);
                 let v = self.atom(n, a).unwrap_or(Ve::Union(Vec::new()));
-                self.nodes[n].ret = Some((v, a.span()));
+                self.nodes[n].ret = Some((v, sp));
                 self.nodes[n].exit = true;
                 None
             }
@@ -907,8 +1071,18 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Some(n)
             }
             StmtKind::Become(c) => {
+                // A tail call returns its callee's result.
                 let n = self.node(sp, cur);
-                self.call(n, c);
+                for a in &c.args {
+                    if let Arg::Value(_, Atom::Name(x, _), at) = a
+                        && let Some(b) = self.lookup(x)
+                    {
+                        self.tails.push((n, b, *at));
+                    }
+                }
+                let v = self.call(n, c);
+                self.nodes[n].ret = Some((v, sp));
+                self.nodes[n].exit = true;
                 None
             }
             StmtKind::With {
@@ -936,9 +1110,16 @@ impl<'g, 'm> Graph<'g, 'm> {
             StmtKind::Unsafe(body) => self.block(body, cur, types),
             StmtKind::Par { blocks, .. } => {
                 let n = self.node(sp, cur);
-                let outs: Vec<_> = (blocks.iter())
-                    .map(|b| self.block(b, Some(n), types))
-                    .collect();
+                let scope = !views::par_exports(blocks);
+                let mut exported = Vec::new();
+                let mut outs = Vec::new();
+                for b in blocks {
+                    let mark = self.scopes.last().map_or(0, Vec::len);
+                    outs.push(self.scoped(b, Some(n), types, scope));
+                    let top = self.scopes.last_mut().expect("a scope");
+                    exported.extend(top.drain(mark..));
+                }
+                self.scopes.last_mut().expect("a scope").extend(exported);
                 self.join(sp, &outs)
             }
             StmtKind::ComptimeFor {
@@ -1040,11 +1221,13 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
     queued[0] = true;
     while let Some(n) = work.pop_front() {
         queued[n] = false;
-        let out = transfer(&nodes[n], ins[n].as_ref().expect("reached"));
+        let inn = ins[n].clone().expect("reached");
+        let out = transfer(&nodes[n], &inn);
         for &s in &nodes[n].succ {
+            let st = if nodes[s].before { &inn } else { &out };
             let next = match &ins[s] {
-                None => out.clone(),
-                Some(old) => join_state(old, &out),
+                None => st.clone(),
+                Some(old) => join_state(old, st),
             };
             if ins[s].as_ref() != Some(&next) {
                 ins[s] = Some(next);
@@ -1064,13 +1247,7 @@ fn transfer(n: &Node, st: &State) -> State {
     let weak: Vec<_> = (n.weak.iter())
         .map(|(b, path, e)| (*b, path, eval(e, st)))
         .collect();
-    for (b, v) in strong {
-        if v.is_empty() {
-            out.remove(&b);
-        } else {
-            out.insert(b, v);
-        }
-    }
+    // A call's `inout` stores land before its result is assigned, which replaces them.
     for (b, path, v) in weak {
         let j = match path.as_slice() {
             [] => out.get(&b).map_or_else(|| v.clone(), |o| o.join(&v)),
@@ -1085,6 +1262,13 @@ fn transfer(n: &Node, st: &State) -> State {
             out.remove(&b);
         } else {
             out.insert(b, j);
+        }
+    }
+    for (b, v) in strong {
+        if v.is_empty() {
+            out.remove(&b);
+        } else {
+            out.insert(b, v);
         }
     }
     out
@@ -1144,16 +1328,7 @@ pub(crate) fn check(
     if super::BORROW_CODES.iter().any(|c| reported.contains(*c)) {
         return;
     }
-    let mut gr = Graph {
-        g,
-        nodes: Vec::new(),
-        binds: Vec::new(),
-        loans: Vec::new(),
-        scopes: vec![Vec::new()],
-        loops: Vec::new(),
-        jps: Vec::new(),
-        consumed: HashSet::new(),
-    };
+    let mut gr = Graph::new(g, def.tparams.iter().map(|t| t.name.clone()).collect());
     let entry = gr.node(def.name_span, None);
     let mut start = State::new();
     let mut types = HashMap::new();
@@ -1194,18 +1369,45 @@ pub(crate) fn check(
         .map(|(n, s)| transfer(n, s))
         .collect();
     let live = live_out(&gr.nodes);
+    // A returned closure that captures a view its `from` does not name: E406 at the capture.
+    let closure_ret = views::holds_fn(g, &def.ret) && !views::holds_view(g, &def.ret);
+    // A result whose type holds no loan returns none, whatever a `become` callee was given.
+    let ret_carries = views::carries_view(g, &def.ret) || views::holds_ref(&g.ctors, &def.ret);
+    // The capture that brings loan `l` into the closure `ret` names, made in this body.
+    let captured = |l: Lid, ret: &Ve| {
+        let holds = |&&(c, b, _): &&(usize, Bid, Span)| {
+            ins[c].get(&b).is_some_and(|v| v.flat().contains(&l))
+        };
+        let made = |&&(c, ..): &&(usize, Bid, Span)| matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r));
+        gr.captures.iter().filter(holds).find(made)
+    };
     let name = |b: Bid| gr.binds[b].name.as_str();
     let made_on = |l: Lid| match &gr.loans[l] {
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
         Loan::Param(_) => None,
     };
+    // A `become` argument that holds a view of a caller local, which ends before the transfer
+    // (R260); one that is such a local itself is E420 in `check_in`.
+    if !reported.contains("E420") {
+        for &(n, b, at) in &gr.tails {
+            let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
+            if let Some(root) = (held.into_iter())
+                .filter_map(|l| made_on(l).map(|(p, ..)| p.root))
+                .find(|&r| gr.binds[r].param.is_none())
+            {
+                let msg = yan_diag::message("E420.become_argument_borrows", &[("n", name(root))]);
+                found.push(("E420", at, msg, None));
+            }
+        }
+    }
     for (i, n) in gr.nodes.iter().enumerate() {
         for a in &n.acc {
             let mut holders: Vec<(Bid, &State)> = live[i].iter().map(|&b| (b, &outs[i])).collect();
             if !a.after {
                 holders.extend(n.uses.iter().map(|&b| (b, &ins[i])));
             }
-            let hit = holders.into_iter().find_map(|(h, st)| {
+            // One finding per view that holds a conflicting loan, as each names its view.
+            let hits = holders.into_iter().filter_map(|(h, st)| {
                 let v = st.get(&h)?;
                 v.flat().into_iter().find_map(|l| {
                     let (place, mode, _) = made_on(l)?;
@@ -1213,7 +1415,7 @@ pub(crate) fn check(
                         .then_some((h, place.root))
                 })
             });
-            if let Some((h, src)) = hit {
+            for (h, src) in hits.collect::<Vec<_>>() {
                 let msg = yan_diag::message(a.kind.key(), &[("n", name(src)), ("v", name(h))]);
                 found.push(("E402", a.at, msg, next_use(&gr.nodes, i, h)));
             }
@@ -1233,13 +1435,22 @@ pub(crate) fn check(
                 found.push(("E414", at, msg, next_use(&gr.nodes, i, h)));
             }
         }
-        if let Some((ve, at)) = &n.ret {
+        if ret_carries && let Some((ve, at)) = &n.ret {
             for l in eval(ve, &ins[i]).flat() {
                 let root = match &gr.loans[l] {
                     Loan::Made { place, .. } => place.root,
                     Loan::Param(b) => *b,
                 };
-                let msg = if gr.binds[root].param.is_none() {
+                let local = gr.binds[root].param.is_none();
+                if (local || !from.contains(&root))
+                    && closure_ret
+                    && let Some(&(_, b, at)) = captured(l, ve)
+                {
+                    let msg = yan_diag::message("E406", &[("n", name(b))]);
+                    found.push(("E406", at, msg, None));
+                    continue;
+                }
+                let msg = if local {
                     yan_diag::message("E414.value_borrows_from", &[("root", name(root))])
                 } else if !from.contains(&root) {
                     let v = match ve {
@@ -1382,6 +1593,285 @@ show(cap io, let d)";
         assert!(got[0].2.contains("`d` keeps a view of `s`"), "{got:?}");
         // Not read after the branch: nothing outlives `s`.
         assert!(codes("", &body.replace("show(cap io, let d)", "")).is_empty());
+    }
+
+    #[test]
+    fn a_failing_call_leaves_with_what_its_inout_slots_hold() {
+        // #3625 item 1: the `?` edge leaves while `d` still views the local `s`.
+        let items = "record Cancelled {}
+fn g() -> Unit fail Cancelled {
+    ret ()
+}
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    d = v
+    g()?
+    d = w
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("through `d`"), "{got:?}");
+        // Without the failing call, `d` is restored before every exit.
+        assert!(found(&items.replace("    g()?\n", ""), "").is_empty());
+    }
+
+    #[test]
+    fn a_failing_call_skips_the_store_of_its_result() {
+        // On the `?` edge `d` was never assigned: it still views the local `s`.
+        let items = "record Cancelled {}
+fn restore(let w: StrView) -> StrView from w fail Cancelled {
+    ret w
+}
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    d = v
+    d = restore(let w)?
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("through `d`"), "{got:?}");
+        assert!(found(&items.replace("restore(let w)?", "w"), "").is_empty());
+    }
+
+    #[test]
+    fn a_qualified_call_lends_only_its_from_parameters() {
+        let items = "fn choose(let a: StrView, let b: StrView) -> StrView from a {
+    ret a
+}
+";
+        let body = "let s: Str = \"a\"
+var r: Str = \"b\"
+let a: StrView = std.text.view(let s)
+let b: StrView = std.text.view(let r)
+let c: StrView = t.choose(let a, let b)
+r = \"c\"
+show(cap io, let c)";
+        assert_eq!(codes(items, body), Vec::<String>::new());
+        assert_eq!(
+            codes(items, &body.replace("let a, let b", "let b, let a")),
+            ["E402"]
+        );
+    }
+
+    #[test]
+    fn a_closure_view_parameter_passes_its_origin_on() {
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+let f: Fn(let StrView) -> StrView = fn [] (let x: StrView) -> StrView {
+    ret x
+}
+let u: StrView = f(let v)
+t = \"b\"
+show(cap io, let u)";
+        assert_eq!(codes("", body), ["E402"]);
+        // A literal that returns something else passes nothing of `x` on.
+        let other = body
+            .replace("fn [] (", "fn [let w] (")
+            .replace("    ret x", "    ret w")
+            .replace(
+                "let f:",
+                "let w: StrView = std.text.view(let \"c\")\nlet f:",
+            );
+        assert_eq!(codes("", &other), Vec::<String>::new());
+        // Through a parameter only the type is known, so the view passes on.
+        let items = "fn apply(cap io: Io, let f: Fn(let StrView) -> StrView) -> Unit {
+    var t: Str = \"a\"
+    let v: StrView = std.text.view(let t)
+    let u: StrView = f(let v)
+    t = \"b\"
+    show(cap io, let u)
+    ret ()
+}
+";
+        assert_eq!(codes(items, ""), ["E402"]);
+    }
+
+    #[test]
+    fn a_literal_capture_shadows_a_global() {
+        // Inside `f`, `g` is the captured closure, which passes `x` on, not the global `g`.
+        let items = "fn g(let a: StrView, let b: StrView) -> StrView from b {
+    ret b
+}
+";
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+let w: StrView = std.text.view(let \"c\")
+let g: Fn(let StrView, let StrView) -> StrView = fn [] (let a: StrView, let b: StrView) -> StrView {
+    ret a
+}
+let f: Fn(let StrView) -> StrView = fn [let g let w] (let x: StrView) -> StrView {
+    let y: StrView = g(let x, let w)
+    ret y
+}
+let u: StrView = f(let v)
+t = \"b\"
+show(cap io, let u)";
+        assert_eq!(codes(items, body), ["E402"]);
+    }
+
+    #[test]
+    fn a_failing_call_keeps_its_inout_effects() {
+        // On the `?` edge `d` keeps what `put` stored in it: a view of the local `s`.
+        let items = "record Cancelled {}
+fn put(inout d: StrView, let v: StrView) -> Unit fail Cancelled {
+    ret ()
+}
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    let u: Unit = put(inout d, let v)?
+    d = w
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("through `d`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_tail_argument_may_not_view_a_caller_local() {
+        // `v` views `s`, which ends before `become` hands over to `g` (R260).
+        let items = "fn g(let v: StrView) -> i64 {
+    ret 1
+}
+fn f(let a: StrView) -> i64 {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    become g(let v)
+}
+fn h(let a: StrView) -> i64 {
+    become g(let a)
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E420", "{got:?}");
+        assert!(got[0].2.contains("`s`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_result_replaces_what_inout_stored() {
+        // The call stores `x` through `o`, then its result `y` is assigned to `d`: `d` holds
+        // only `w`'s source, so writing `v`'s source is no conflict.
+        let body = "var s: Str = \"a\"
+let t: Str = \"b\"
+let v: StrView = std.text.view(let s)
+let w: StrView = std.text.view(let t)
+var d: StrView = w
+let f: Fn(inout StrView, let StrView, let StrView) -> StrView = fn [] (inout o: StrView, let x: StrView, let y: StrView) -> StrView {
+    o = x
+    ret y
+}
+d = f(inout d, let v, let w)
+s = \"c\"
+show(cap io, let d)";
+        let got = codes("", body);
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn a_var_closure_passes_what_its_type_says() {
+        // `f` is reassigned a literal that passes `x` on, so its first literal does not decide.
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+let w: StrView = std.text.view(let \"c\")
+var f: Fn(let StrView) -> StrView = fn [let w] (let x: StrView) -> StrView {
+    ret w
+}
+f = fn [] (let x: StrView) -> StrView {
+    ret x
+}
+let u: StrView = f(let v)
+t = \"b\"
+show(cap io, let u)";
+        assert_eq!(codes("", body), ["E402"]);
+        assert_eq!(
+            codes(
+                "",
+                &body.replace("var f:", "let f:").replace(
+                    "f = fn [] (let x: StrView) -> StrView {\n    ret x\n}\n",
+                    ""
+                )
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_literal_stores_through_inout_whatever_it_returns() {
+        // `f` returns nothing, but stores `x` into `o`: `d` then views `t`.
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+var d: StrView = std.text.view(let \"c\")
+let f: Fn(inout StrView, let StrView) -> Unit = fn [] (inout o: StrView, let x: StrView) -> Unit {
+    o = x
+    ret ()
+}
+let u: Unit = f(inout d, let v)
+t = \"b\"
+show(cap io, let d)";
+        assert_eq!(codes("", body), ["E402"]);
+    }
+
+    #[test]
+    fn a_signature_reports_each_clause_error_once() {
+        let src = "module t\n\nfn g(let a: StrView) -> StrView from b, b {\n    ret a\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty());
+        let m = m.expect("parses");
+        let g = super::super::Globals::new(&m);
+        let mut diags = Vec::new();
+        for it in &m.items {
+            if let ItemKind::Fn(def) = &it.kind {
+                super::super::views::signature(&g, "t.yir", src, "t", def, &mut diags);
+            }
+        }
+        assert_eq!(diags.len(), 1, "{diags:?}");
+    }
+
+    #[test]
+    fn a_sibling_join_point_resumes_after_the_first_jump() {
+        // #3625 item 2: `k` falls through to after the `if`, where `v` is read.
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+jp k() {
+    t = \"b\"
+}
+jp m() {
+    jump k()
+}
+let c: bool = true
+if c { jump m() } else { jump m() }
+show(cap io, let v)
+";
+        assert_eq!(codes("", body), ["E402"]);
+        assert!(codes("", &body.replace("show(cap io, let v)\n", "")).is_empty());
+    }
+
+    #[test]
+    fn a_par_that_exports_keeps_its_bindings() {
+        // #3625 item 3: `v` outlives the branch, so writing `t` before reading `v` conflicts.
+        let body = "var t: Str = \"a\"
+par {
+    {
+        let v: StrView = std.text.view(let t)
+    }
+}
+t = \"b\"
+show(cap io, let v)
+";
+        assert_eq!(codes("", body), ["E402"]);
+        assert!(codes("", &body.replace("t = \"b\"\n", "")).is_empty());
     }
 
     #[test]

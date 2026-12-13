@@ -498,7 +498,7 @@ fn named_in(t: &Type, set: &HashSet<String>) -> bool {
     }
 }
 
-fn mentions(t: &Type, set: &HashSet<String>) -> bool {
+pub(crate) fn mentions(t: &Type, set: &HashSet<String>) -> bool {
     match t {
         Type::Named(n) => {
             n.path.last().is_some_and(|b| set.contains(b))

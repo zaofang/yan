@@ -245,7 +245,7 @@ pub(super) fn lent_positions(
         return None;
     }
     let path = c.path.join(".");
-    if let Some(f) = g.fns.get(&path) {
+    if let Some((_, f)) = g.function(&path) {
         if !carries_view(g, &f.ret) {
             return None;
         }
@@ -414,6 +414,26 @@ struct Fx<'g, 'a> {
     errs406: RefCell<Vec<(Span, String)>>,
 }
 
+/// The `from` rules (E414) on the signature of `def`, as the item `item`: the part of
+/// [`check`] that is no loan analysis.
+pub(crate) fn signature(
+    g: &Globals<'_>,
+    file: &str,
+    src: &str,
+    item: &str,
+    def: &FnDef,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let fx = Fx::new(g, def);
+    fx.clause_rules();
+    let mut seen = HashSet::new();
+    for (at, msg) in fx.errs414.take() {
+        if seen.insert((at.line, at.col, msg.clone())) {
+            diags.push(error(file, src, item, "E414", at, msg));
+        }
+    }
+}
+
 /// E402 and E414 for the body `def`, as the item `item`.
 pub(crate) fn check(
     g: &Globals<'_>,
@@ -423,27 +443,7 @@ pub(crate) fn check(
     def: &FnDef,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let mut fx = Fx {
-        g,
-        def,
-        stmts: HashMap::new(),
-        blocks: HashMap::new(),
-        carried: RefCell::new(HashMap::new()),
-        in_loop: Cell::new(0),
-        ty: HashMap::new(),
-        jp_names: HashMap::new(),
-        jp_stack: Vec::new(),
-        jump_to: HashMap::new(),
-        jp_visiting: RefCell::new(Vec::new()),
-        broken: RefCell::new(Vec::new()),
-        errs414: RefCell::default(),
-        errs406: RefCell::default(),
-    };
-    for p in &def.params {
-        if let Param::Value { name, ty, .. } = p {
-            fx.ty.entry(name).or_insert(ty);
-        }
-    }
+    let mut fx = Fx::new(g, def);
     if let Some(b) = &def.body {
         fx.block_info(b);
     }
@@ -471,6 +471,33 @@ pub(crate) fn check(
             Some(u) => d.with_label(u, yan_diag::message("E402.label_view_used_here", &[])),
             None => d,
         });
+    }
+}
+
+impl<'g, 'a> Fx<'g, 'a> {
+    fn new(g: &'g Globals<'a>, def: &'a FnDef) -> Self {
+        let mut fx = Fx {
+            g,
+            def,
+            stmts: HashMap::new(),
+            blocks: HashMap::new(),
+            carried: RefCell::new(HashMap::new()),
+            in_loop: Cell::new(0),
+            ty: HashMap::new(),
+            jp_names: HashMap::new(),
+            jp_stack: Vec::new(),
+            jump_to: HashMap::new(),
+            jp_visiting: RefCell::new(Vec::new()),
+            broken: RefCell::new(Vec::new()),
+            errs414: RefCell::default(),
+            errs406: RefCell::default(),
+        };
+        for p in &def.params {
+            if let Param::Value { name, ty, .. } = p {
+                fx.ty.entry(name).or_insert(ty);
+            }
+        }
+        fx
     }
 }
 
@@ -2551,7 +2578,8 @@ fn eat(sink t: Str) -> Unit {
         assert!(e402(&format!(
             "var t: Str = \"a\"\nlet v: StrView = std.text.view(let t)\nvar i: i64 = 0\nloop 'l {{\n    let c: bool = ge_i64(let i, let 2)\n    if c {{ break 'l }}\n    show(cap io, let v)\n    t = \"b\"\n{tail}"
         )));
-        assert!(e402(&format!(
+        // A `let` in the loop body ends with the iteration, so the next one reads the outer `v`.
+        assert!(!e402(&format!(
             "var t: Str = \"a\"\nlet s: Str = \"z\"\nlet v: StrView = std.text.view(let s)\nvar i: i64 = 0\nloop 'l {{\n    let c: bool = ge_i64(let i, let 2)\n    if c {{ break 'l }}\n    show(cap io, let v)\n    let v: StrView = std.text.view(let t)\n    t = \"b\"\n{tail}"
         )));
         assert!(e402(
@@ -3240,7 +3268,8 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
         let arm = "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
                    a => {\n            RET\n        }\n    }\n    ret a\n}\n";
         assert_eq!(e414(&arm.replace("RET", "let u: StrView = a")), 1);
-        assert_eq!(e414(&arm.replace("RET", "ret a")), 1);
+        // The arm binds anything, so the `ret a` after the match is never reached.
+        assert_eq!(e414(&arm.replace("RET", "ret a")), 0);
         assert_eq!(
             e414(
                 "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
@@ -3380,8 +3409,8 @@ fn unit(let tag: Flag, let s: View[Fn(let i64) -> i64]) -> View[Fn(let i64) -> i
             .map(|d| d.message)
             .collect();
         assert_eq!(got.len(), 1, "{got:?}");
-        // The local `A` holds `fresh`, as it would under any other name.
-        assert!(got[0].contains("local `fresh`"), "{got:?}");
+        // `fresh` moved into the local `A`, which the view points into.
+        assert!(got[0].contains("local `A`"), "{got:?}");
     }
 
     #[test]

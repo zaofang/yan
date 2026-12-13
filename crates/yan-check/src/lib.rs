@@ -88,7 +88,7 @@ pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
 
 /// [`check`] for `--level release` (8.5) when `release` is set.
 pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnostic> {
-    run(file, src, m, release, Loans::Off).0
+    run(file, src, m, release, Loans::Beside(&[])).0
 }
 
 /// [`check_in`] with the loan analysis (#3561 step 1) beside the old passes. `prior` holds the
@@ -117,13 +117,21 @@ enum Loans<'a> {
 
 const BORROW_CODES: [&str; 3] = ["E402", "E406", "E414"];
 
-/// The borrow findings (E402, E406, E414) of the old passes and of the loan analysis run alone
-/// in every body: the two verdicts the differential gate of #3561 compares.
-pub fn borrow_verdicts(file: &str, src: &str, m: &Module) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
-    let borrow = |d: &Diagnostic| BORROW_CODES.contains(&d.code.as_str());
+/// The borrow findings (E402, E406, E414) the differential gate of #3561 compares.
+pub struct BorrowVerdicts {
+    /// The old passes' in this crate.
+    pub old: Vec<Diagnostic>,
+    /// The part of `old` the view pass reports, which step 3 switches off.
+    pub views: Vec<Diagnostic>,
+    /// The loan analysis's, run alone in every body.
+    pub loans: Vec<Diagnostic>,
+}
+
+pub fn borrow_verdicts(file: &str, src: &str, m: &Module) -> BorrowVerdicts {
     let mut old = run(file, src, m, false, Loans::Off).0;
-    old.retain(borrow);
-    (old, run(file, src, m, false, Loans::Alone).1)
+    old.retain(|d| BORROW_CODES.contains(&d.code.as_str()));
+    let (_, loans, views) = run(file, src, m, false, Loans::Alone);
+    BorrowVerdicts { old, views, loans }
 }
 
 fn run(
@@ -132,10 +140,11 @@ fn run(
     m: &Module,
     release: bool,
     loans: Loans<'_>,
-) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
+) -> (Vec<Diagnostic>, Vec<Diagnostic>, Vec<Diagnostic>) {
     let g = Globals::new(m);
     let mut diags = Vec::new();
     let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
+    let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
@@ -157,7 +166,19 @@ fn run(
                 diags: &mut Vec<Diagnostic>| {
         ex_panics::check(file, src, &item, def, diags);
         let start = diags.len();
-        views::check(&g, file, src, &item, def, diags);
+        match loans {
+            Loans::Beside(_) => views::signature(&g, file, src, &item, def, diags),
+            _ => views::check(&g, file, src, &item, def, diags),
+        }
+        // The `from` rules are on the signature and leave the body to the loan analysis.
+        let body_start = diags.len();
+        if matches!(loans, Loans::Alone) {
+            let mut sig = Vec::new();
+            views::signature(&g, file, src, &item, def, &mut sig);
+            let borrow = (diags[start..].iter())
+                .filter(|d| BORROW_CODES.contains(&d.code.as_str()) && !sig.contains(d));
+            viewed.borrow_mut().extend(borrow.cloned());
+        }
         let mut cx = Cx::new(&g, file, src, item.clone(), def, is_gen);
         cx.outer = outer;
         cx.key = key.clone();
@@ -173,7 +194,7 @@ fn run(
                 let elaborated = prior
                     .iter()
                     .filter(|d| d.item == item || format!("{module}.{}", d.item) == item);
-                let reported: HashSet<String> = (diags[start..].iter().chain(elaborated))
+                let reported: HashSet<String> = (diags[body_start..].iter().chain(elaborated))
                     .map(|d| d.code.clone())
                     .collect();
                 loans::check(&g, file, src, &item, def, &reported, diags);
@@ -406,7 +427,7 @@ fn run(
             ));
         }
     }
-    (diags, alone.take())
+    (diags, alone.take(), viewed.take())
 }
 
 /// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type has no `Drop`.

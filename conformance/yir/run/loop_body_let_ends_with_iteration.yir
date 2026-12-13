@@ -1,0 +1,30 @@
+-- spec: 4.5, 3.5
+-- rows: R1462
+-- note: the `let v` in the loop body ends with each iteration, so the read at the top of the next one is the outer `v`, a view of `s`; writing `t` conflicts with no live loan
+-- stdout:
+-- z
+-- z
+
+module conf.loop_body_let_ends_with_iteration
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    var t: Str = "a"
+    let s: Str = "z"
+    let v: StrView = std.text.view(let s)
+    var i: i64 = 0
+    loop 'l {
+        let c: bool = ge_i64(let i, let 2)
+        if c { break 'l }
+        show(cap io, let v)
+        let v: StrView = std.text.view(let t)
+        t = "b"
+        i = add_checked_i64(let i, let 1)
+    }
+    ret ()
+}
