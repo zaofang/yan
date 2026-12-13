@@ -750,7 +750,15 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     /// Declares the binders of `p`, matched against a value computed by `v` of type `ty`, and
     /// defines each at node `n`.
-    fn bind_pat(&mut self, n: usize, p: &Pat, ty: Option<&Type>, v: Ve, site: Site) {
+    /// Binds `p` to `v` at node `n`; returns each binder with the type the pattern gives it.
+    fn bind_pat(
+        &mut self,
+        n: usize,
+        p: &Pat,
+        ty: Option<&Type>,
+        v: Ve,
+        site: Site,
+    ) -> Vec<(Bid, Type)> {
         let mut typed: HashMap<String, Type> = HashMap::new();
         if let Some(t) = ty {
             yan_core::bindings::bind(self.g.ast, p, t, site, &mut |x, t| {
@@ -758,12 +766,17 @@ impl<'g, 'm> Graph<'g, 'm> {
             });
         }
         let mut out = Vec::new();
+        let mut bound = Vec::new();
         Self::pat_vals(p, v, &mut out);
         for (x, ve) in out {
             if ty.is_some() && !typed.contains_key(x.as_str()) {
                 continue;
             }
-            let b = self.declare(&x, typed.get(x.as_str()), None);
+            let t = typed.get(x.as_str());
+            let b = self.declare(&x, t, None);
+            if let Some(t) = t {
+                bound.push((b, t.clone()));
+            }
             if site == Site::Test
                 && let Ve::Var(root, sel) = &ve
             {
@@ -774,6 +787,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             self.def(n, b, ve);
         }
+        bound
     }
 
     fn pat_vals(p: &Pat, v: Ve, out: &mut Vec<(Name, Ve)>) {
@@ -944,7 +958,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 let n = self.node(sp, cur);
                 let v = self.rhs(n, rhs);
                 let before = self.binds.len();
-                self.bind_pat(n, pat, Some(ty), v, Site::Let);
+                types.extend(self.bind_pat(n, pat, Some(ty), v, Site::Let));
                 if let (Pat::Bind(_), Rhs::Call(c)) = (pat, rhs)
                     && yan_std::registry::id(&c.path.join("."))
                         == Some(yan_std::registry::id::STD_SYNC_MUTEX_TRY_LOCK)
@@ -954,7 +968,6 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
                 if let Pat::Bind(_) = pat {
                     for b in before..self.binds.len() {
-                        types.insert(b, ty.clone());
                         // A `var` can be reassigned another closure, so only a `let` keeps
                         // what its literal passes on.
                         if let Rhs::Closure(c) = rhs
@@ -1012,7 +1025,8 @@ impl<'g, 'm> Graph<'g, 'm> {
                     let depth = self.scopes.len();
                     self.scopes.push(Vec::new());
                     let a = self.node(sp, Some(n));
-                    self.bind_pat(a, p, ty.as_ref(), v.clone(), Site::Test);
+                    // A nested `match` on a binder needs its type, as a guard's does (R1023).
+                    types.extend(self.bind_pat(a, p, ty.as_ref(), v.clone(), Site::Test));
                     let o = self.block(b, Some(a), types);
                     outs.push(self.die(depth, sp, o));
                     self.scopes.truncate(depth);
@@ -1572,9 +1586,11 @@ pub(crate) fn check(
                     Loan::Param(b) => *b,
                 };
                 let local = gr.binds[root].param.is_none();
-                if (local || !from.contains(&root))
-                    && closure_ret
+                // A captured guard's lock ends with its binding, whatever `from` keeps borrowed
+                // (R1037).
+                if closure_ret
                     && let Some(&(_, b, at)) = captured(l, ve)
+                    && (local || !from.contains(&root) || gr.binds[b].guard)
                 {
                     let msg = yan_diag::message("E406", &[("n", name(b))]);
                     found.push(("E406", at, msg, None));
@@ -1891,6 +1907,28 @@ let b: i64 = g.value";
 }
 ";
         assert_eq!(codes(items, ""), ["E406"]);
+        // Naming the mutex in `from` keeps it borrowed, not the guard's lock held (R1037).
+        let named = items.replace("-> Fn() -> i64 {", "-> Fn() -> i64 from m {");
+        assert_eq!(codes(&named, ""), ["E406"]);
+    }
+
+    #[test]
+    fn a_match_binder_of_a_guard_is_a_guard() {
+        // A nested `match` sees the outer binder's type, so `j` is still the guard (R1023).
+        let items = "fn leak(let m: Mutex[i64]) -> MutexGuard[i64] from m {
+    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    match g {
+        h => {
+            match h {
+                j => {
+                    ret j
+                }
+            }
+        }
+    }
+}
+";
+        assert_eq!(codes(items, ""), ["E414"]);
     }
 
     #[test]
