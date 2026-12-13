@@ -375,9 +375,10 @@ impl Lower<'_, '_, '_> {
             K::While {
                 label: name,
                 cond,
+                contracts,
                 body,
-                ..
             } => {
+                let clauses = self.loop_clauses(contracts, &[])?;
                 self.unnarrow_loop(name.as_deref(), Some(cond), &[], body);
                 let label = self.label();
                 self.loops
@@ -415,8 +416,8 @@ impl Lower<'_, '_, '_> {
                 self.emit(
                     StmtKind::Loop {
                         label,
-                        invariants: Vec::new(),
-                        decreases: Vec::new(),
+                        invariants: clauses.0,
+                        decreases: clauses.1,
                         body,
                     },
                     at,
@@ -426,14 +427,17 @@ impl Lower<'_, '_, '_> {
                 label,
                 target,
                 iter,
+                contracts,
                 body,
-                ..
-            } => self.for_(label.as_deref(), target, iter, at, |l| {
-                l.unnarrow_loop(label.as_deref(), None, target, body);
-                l.stmts(body)?;
-                l.body_ends = super::reaches_end(body, &l.stage);
-                Ok(())
-            })?,
+            } => {
+                let clauses = self.loop_clauses(contracts, target)?;
+                self.for_(label.as_deref(), target, iter, at, clauses, |l| {
+                    l.unnarrow_loop(label.as_deref(), None, target, body);
+                    l.stmts(body)?;
+                    l.body_ends = super::reaches_end(body, &l.stage);
+                    Ok(())
+                })?
+            }
             K::Match { scrutinee, cases } => self.match_(scrutinee, cases, at)?,
             K::Par {
                 concurrent,

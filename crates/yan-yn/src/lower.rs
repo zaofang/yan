@@ -1763,6 +1763,12 @@ impl Lower<'_> {
         if continues(body) {
             return unsupported(yan_diag::message("E017.continue_var_body", &[]));
         }
+        // The loop's target is the index, so a clause naming the element would read an outer `x`.
+        let mut read = Names::new();
+        (invariants.iter()).for_each(|c| expr_names(&c.expr, &mut read, &mut HashSet::new()));
+        if read.contains_key(x) {
+            return unsupported(yan_diag::message("E017.loop_contract_reads_target", &[]));
+        }
         let mut used = Names::new();
         body.iter()
             .for_each(|s| stmt_names(s, &mut used, &mut HashSet::new()));

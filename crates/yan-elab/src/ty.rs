@@ -359,9 +359,12 @@ impl Ty {
         }
     }
 
-    /// A binary floating-point type: `float` or a sized one (`f16`, `bf16`, `f32`, `f64`).
+    /// A binary floating-point type: `float` or a sized one (`f16`, `bf16`, `f32`, `f64`, `f128`).
     pub fn is_float(&self) -> bool {
-        matches!(self, Ty::Float | Ty::Fixed("f16" | "bf16" | "f32" | "f64"))
+        matches!(
+            self,
+            Ty::Float | Ty::Fixed("f16" | "bf16" | "f32" | "f64" | "f128")
+        )
     }
 
     /// The suffix of the Y4 intrinsic for this scalar, if it has one.
