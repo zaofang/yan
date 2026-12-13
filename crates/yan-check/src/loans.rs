@@ -337,6 +337,8 @@ struct Graph<'g, 'm> {
     consumed: HashSet<Name>,
     /// Each binding a closure captures by `let`, at the node that makes the closure.
     captures: Vec<(usize, Bid, Span)>,
+    /// Each binding passed `sink`, at the node of the call: it may outlive this body.
+    sunk: Vec<(usize, Bid)>,
     /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
     tails: Vec<(usize, Bid, Span)>,
     /// An argument naming a binding an earlier argument of the same call also names, where one
@@ -371,6 +373,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             jps: Vec::new(),
             consumed: HashSet::new(),
             captures: Vec::new(),
+            sunk: Vec::new(),
             tails: Vec::new(),
             clashes: Vec::new(),
             fixed: HashSet::new(),
@@ -784,6 +787,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                     held.push(Ve::Loan(self.loan(n, self.pl(b, place), Mode::Unique, at)));
                 }
                 _ => self.access(n, b, Vec::new(), kind, at),
+            }
+            if conv == Conv::Sink {
+                self.sunk.push((n, b));
             }
             if lends {
                 let mode = if conv == Conv::Inout {
@@ -1640,7 +1646,26 @@ pub(crate) fn check(
         let made = |&&(c, ..): &&(usize, Bid, Span)| matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r));
         gr.captures.iter().filter(holds).find(made)
     };
+    // A guard captured where its loan `l` is held: a closure that carries `l` out carries the
+    // guard, however it was copied on.
+    let guard_held = |l: Lid| {
+        (gr.captures.iter()).find(|&&(c, g, _)| {
+            gr.binds[g].guard && ins[c].get(&g).is_some_and(|v| v.flat().contains(&l))
+        })
+    };
     let name = |b: Bid| gr.binds[b].name.as_str();
+    // A closure passed on `sink` that captured a guard: the guard's lock ends with its binding,
+    // and the closure may run later (R1037). The capture is the one whose guard's loans the
+    // closure holds, or that made the closure.
+    for &(n, b) in &gr.sunk {
+        let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
+        let made = (gr.captures.iter())
+            .find(|&&(c, g, _)| gr.binds[g].guard && gr.nodes[c].defs.iter().any(|(d, _)| *d == b));
+        if let Some(&(_, g, at)) = made.or_else(|| held.into_iter().find_map(guard_held)) {
+            let msg = yan_diag::message("E406", &[("n", name(g))]);
+            found.push(("E406", at, msg, None));
+        }
+    }
     let made_on = |l: Lid| match &gr.loans[l] {
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
         Loan::Param(_) => None,
@@ -1707,10 +1732,10 @@ pub(crate) fn check(
                 let local = gr.binds[root].param.is_none();
                 // A captured guard's lock ends with its binding, whatever `from` keeps borrowed
                 // (R1037).
-                if closure_ret
-                    && let Some(&(_, b, at)) = captured(l, ve)
-                    && (local || !from.contains(&root) || gr.binds[b].guard)
-                {
+                let hit = (captured(l, ve))
+                    .filter(|&&(_, b, _)| local || !from.contains(&root) || gr.binds[b].guard)
+                    .or_else(|| guard_held(l));
+                if closure_ret && let Some(&(_, b, at)) = hit {
                     let msg = yan_diag::message("E406", &[("n", name(b))]);
                     found.push(("E406", at, msg, None));
                     continue;
@@ -2029,6 +2054,50 @@ let b: i64 = g.value";
         // Naming the mutex in `from` keeps it borrowed, not the guard's lock held (R1037).
         let named = items.replace("-> Fn() -> i64 {", "-> Fn() -> i64 from m {");
         assert_eq!(codes(&named, ""), ["E406"]);
+        // A copy of the closure still holds the guard's loan.
+        let copied = named.replace(
+            "    ret f\n",
+            "    let h: Fn() -> i64 = copy f\n    ret h\n",
+        );
+        assert_eq!(codes(&copied, ""), ["E406"]);
+    }
+
+    #[test]
+    fn a_closure_passed_on_by_sink_does_not_capture_a_guard() {
+        // A `sink` closure may outlive the guard's binding, as a returned one does (R1037).
+        let items = "fn run(sink f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+
+fn probe(cap nondet: Nondet, let m: Mutex[i64]) -> i64 {
+    let r: Option[MutexGuard[i64]] = std.sync.mutex.try_lock[i64](let m)
+    match r {
+        Some { value: g } => {
+            let f: Fn() -> i64 = fn [let g]() -> i64 {
+                let x: i64 = std.sync.mutex.guard.get[i64](let g)
+                ret x
+            }
+            let k: i64 = run(sink f)
+        }
+        None => {}
+    }
+    ret 1
+}
+";
+        assert_eq!(codes(items, ""), ["E406"]);
+        let locked = items.replace(
+            "    let r: Option[MutexGuard[i64]] = std.sync.mutex.try_lock[i64](let m)
+    match r {
+        Some { value: g } => {",
+            "    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    match g {
+        _ => {",
+        );
+        assert_eq!(codes(&locked, ""), ["E406"]);
+        // A closure that only runs here may read the guard.
+        let local = items.replace("let k: i64 = run(sink f)", "let k: i64 = f()");
+        assert_eq!(codes(&local, ""), Vec::<String>::new());
     }
 
     #[test]
