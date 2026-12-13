@@ -81,6 +81,18 @@ finding = "miss"
 issue = 3625
 
 [[case]]
+program = "conformance/yir/fail/e402_same_place_twice.yir"
+side = "old"
+finding = "miss"
+issue = 3625
+
+[[case]]
+program = "conformance/yir/fail/e414_from_names_scalar.yir"
+side = "old"
+finding = "miss"
+issue = 3625
+
+[[case]]
 program = "conformance/yn/fail/ownership/e402_closure_through_closure_parameter.yn"
 side = "old"
 finding = "miss"

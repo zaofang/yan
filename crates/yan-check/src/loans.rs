@@ -137,6 +137,23 @@ impl Val {
         }
     }
 
+    /// `self` with `v` stored at `path`: a field part is replaced, and from the first element
+    /// step, or a part not kept apart, `v` is added.
+    fn put(self, path: &[Step], v: Val) -> Val {
+        match (path, self) {
+            ([], _) => v,
+            ([Step::Field(f), rest @ ..], Val::Parts(mut vs)) => {
+                let p = vs.remove(f).unwrap_or_default().put(rest, v);
+                vs.insert(f.clone(), p);
+                Val::Parts(vs)
+            }
+            ([Step::Field(f), rest @ ..], o) if o.is_empty() => {
+                Val::Parts(BTreeMap::from([(f.clone(), Val::default().put(rest, v))]))
+            }
+            (_, o) => o.join(&v),
+        }
+    }
+
     fn part(&self, f: &str) -> Val {
         match self {
             Val::Parts(vs) => vs.get(f).cloned().unwrap_or_default(),
@@ -222,8 +239,9 @@ struct Node {
     acc: Vec<Access>,
     /// Strong definitions, which replace the binding's value.
     defs: Vec<(Bid, Ve)>,
-    /// Weak definitions, which add to it.
-    weak: Vec<(Bid, Ve)>,
+    /// Stores at a path in a binding: through known fields they replace that part, and from
+    /// the first element step on they add to it.
+    weak: Vec<(Bid, Vec<Step>, Ve)>,
     /// Bindings whose scope ends here.
     dead: Vec<Bid>,
     ret: Option<(Ve, Span)>,
@@ -329,10 +347,10 @@ impl<'g, 'm> Graph<'g, 'm> {
         self.nodes[n].defs.push((b, v));
     }
 
-    /// Adds the value `v` to what `b` holds at node `n`.
-    fn weak(&mut self, n: usize, b: Bid, v: Ve) {
+    /// Stores the value `v` at `path` in `b` at node `n`; with no path, adds it to what `b` holds.
+    fn weak(&mut self, n: usize, b: Bid, path: Vec<Step>, v: Ve) {
         if self.binds[b].carries {
-            self.nodes[n].weak.push((b, v));
+            self.nodes[n].weak.push((b, path, v));
         }
     }
 
@@ -545,7 +563,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     .map(|&v| Ve::Var(v, vec![None]))
                     .collect::<Vec<_>>();
                 if !others.is_empty() {
-                    self.weak(n, b, Ve::Union(others));
+                    self.weak(n, b, Vec::new(), Ve::Union(others));
                 }
             }
         }
@@ -725,7 +743,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     } else {
                         Kind::Write
                     };
-                    let place = self.pl(b, path);
+                    let place = self.pl(b, path.clone());
                     self.nodes[n].acc.push(Access {
                         place,
                         kind,
@@ -735,7 +753,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     if kind == Kind::Assign {
                         self.def(n, b, v);
                     } else {
-                        self.weak(n, b, v);
+                        self.weak(n, b, path, v);
                     }
                 }
                 Some(n)
@@ -1043,7 +1061,9 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
 fn transfer(n: &Node, st: &State) -> State {
     let mut out = st.clone();
     let strong: Vec<_> = n.defs.iter().map(|(b, e)| (*b, eval(e, st))).collect();
-    let weak: Vec<_> = n.weak.iter().map(|(b, e)| (*b, eval(e, st))).collect();
+    let weak: Vec<_> = (n.weak.iter())
+        .map(|(b, path, e)| (*b, path, eval(e, st)))
+        .collect();
     for (b, v) in strong {
         if v.is_empty() {
             out.remove(&b);
@@ -1051,9 +1071,19 @@ fn transfer(n: &Node, st: &State) -> State {
             out.insert(b, v);
         }
     }
-    for (b, v) in weak {
-        let j = out.get(&b).map_or_else(|| v.clone(), |o| o.join(&v));
-        if !j.is_empty() {
+    for (b, path, v) in weak {
+        let j = match path.as_slice() {
+            [] => out.get(&b).map_or_else(|| v.clone(), |o| o.join(&v)),
+            _ => out
+                .get(&b)
+                .cloned()
+                .unwrap_or_default()
+                .put(path, v)
+                .capped(DEPTH),
+        };
+        if j.is_empty() {
+            out.remove(&b);
+        } else {
             out.insert(b, j);
         }
     }
@@ -1442,6 +1472,36 @@ show(cap io, let u)";
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402");
         assert!(got[0].2.contains("view `bx`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_field_store_replaces_that_part() {
+        // A store through a known field replaces its origin: `u` holds `z`, not `y`.
+        let base = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let z)
+var bx: Box = Box { value: v }
+bx.value = w
+let u: StrView = bx.value
+y = \"bye\"
+show(cap io, let u)";
+        assert!(codes("record Box { value: StrView }", base).is_empty());
+        // A record stored in a field keeps its own parts there.
+        let items = "record Inner { value: StrView }
+record Outer { inner: Inner, k: i64 }";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let z)
+let first: Inner = Inner { value: w }
+var outer: Outer = Outer { inner: first, k: 0 }
+let second: Inner = Inner { value: v }
+outer.inner = second
+let u: StrView = outer.inner.value
+y = \"bye\"
+show(cap io, let u)";
+        assert_eq!(codes(items, body), ["E402"]);
     }
 
     #[test]

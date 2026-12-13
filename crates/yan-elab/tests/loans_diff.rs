@@ -49,7 +49,7 @@ fn corpus() -> Vec<(String, String)> {
     for p in files {
         let name = p.strip_prefix(&root).unwrap_or(&p).display().to_string();
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if ext == "yag" || ext == "yn" {
+        if ext == "yag" || ext == "yn" || ext == "yir" {
             if let Ok(src) = std::fs::read_to_string(&p) {
                 seen.insert(src.clone());
                 out.push((name, src));
@@ -83,7 +83,7 @@ enum Verdict {
     Skipped(&'static str),
     /// Elaboration stopped on a borrow error before Yan Core existed.
     Stopped,
-    /// The checker panicked: a failure of the gate.
+    /// The elaborator or the checker panicked: a failure of the gate.
     Panicked,
     Checked {
         old: BTreeSet<(String, u32)>,
@@ -103,6 +103,13 @@ fn is_error(ds: &[Diagnostic]) -> bool {
 }
 
 fn verdict(name: &str, src: &str) -> Verdict {
+    if name.ends_with(".yir") {
+        let (m, d) = yan_core::parse("t.yir", src);
+        let Some(m) = m.filter(|_| !is_error(&d)) else {
+            return Verdict::Skipped("yir parse");
+        };
+        return checked("t.yir", src, &m, &[]);
+    }
     let yn = name.ends_with(".yn");
     let file = if yn { "t.yn" } else { "t.yag" };
     let opts = Options {
@@ -134,18 +141,23 @@ fn verdict(name: &str, src: &str) -> Verdict {
             }
             return Verdict::Skipped("elab unsupported");
         }
-        Err(_) => return Verdict::Skipped("elab panic"),
+        Err(_) => return Verdict::Panicked,
     };
     let errors = d.iter().filter(|d| d.severity == Severity::Error);
     if errors.clone().any(|d| !BORROW.contains(&d.code.as_str())) {
         return Verdict::Skipped("elab error");
     }
-    let Ok((old, new)) = std::panic::catch_unwind(|| yan_check::borrow_verdicts(file, src, &m))
+    checked(file, src, &m, &d)
+}
+
+/// The verdicts of the checkers on `m`, with `d` the elaborator's diagnostics.
+fn checked(file: &str, src: &str, m: &yan_core::ast::Module, d: &[Diagnostic]) -> Verdict {
+    let Ok((old, new)) = std::panic::catch_unwind(|| yan_check::borrow_verdicts(file, src, m))
     else {
         return Verdict::Panicked;
     };
     Verdict::Checked {
-        old: found(&d).union(&found(&old)).cloned().collect(),
+        old: found(d).union(&found(&old)).cloned().collect(),
         new: found(&new),
     }
 }
