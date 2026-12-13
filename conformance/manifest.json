@@ -30315,6 +30315,45 @@
    "exit": 0
   },
   {
+   "path": "yir/run/release_skips_ensures.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "8.5"
+   ],
+   "rows": [
+    "R882"
+   ],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 101,
+   "panic": "contract: precondition failed"
+  },
+  {
+   "path": "yir/run/release_skips_invariant.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454",
+    "R1457"
+   ],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/requires_fails.yir",
    "kind": "run",
    "milestone": "M0",
