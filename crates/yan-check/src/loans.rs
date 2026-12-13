@@ -289,6 +289,8 @@ struct Graph<'g, 'm> {
     jps: Vec<JpCx>,
     /// The names the statement being built consumes (`own::consumed`).
     consumed: HashSet<Name>,
+    /// Each binding a closure captures by `let`, at the node that makes the closure.
+    captures: Vec<(usize, Bid, Span)>,
 }
 
 impl<'g, 'm> Graph<'g, 'm> {
@@ -490,7 +492,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                         Conv::Sink if !self.binds[b].copy => {
                             self.access(n, b, Vec::new(), Kind::Move, *at)
                         }
-                        _ => self.access(n, b, Vec::new(), Kind::Read, *at),
+                        _ => {
+                            self.access(n, b, Vec::new(), Kind::Read, *at);
+                            self.captures.push((n, b, *at));
+                        }
                     }
                     held.push(Ve::Var(b, vec![None]));
                 }
@@ -891,7 +896,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             StmtKind::Ret(a) => {
                 let n = self.node(sp, cur);
                 let v = self.atom(n, a).unwrap_or(Ve::Union(Vec::new()));
-                self.nodes[n].ret = Some((v, a.span()));
+                self.nodes[n].ret = Some((v, sp));
                 self.nodes[n].exit = true;
                 None
             }
@@ -907,8 +912,11 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Some(n)
             }
             StmtKind::Become(c) => {
+                // A tail call returns its callee's result.
                 let n = self.node(sp, cur);
-                self.call(n, c);
+                let v = self.call(n, c);
+                self.nodes[n].ret = Some((v, sp));
+                self.nodes[n].exit = true;
                 None
             }
             StmtKind::With {
@@ -1153,6 +1161,7 @@ pub(crate) fn check(
         loops: Vec::new(),
         jps: Vec::new(),
         consumed: HashSet::new(),
+        captures: Vec::new(),
     };
     let entry = gr.node(def.name_span, None);
     let mut start = State::new();
@@ -1194,6 +1203,16 @@ pub(crate) fn check(
         .map(|(n, s)| transfer(n, s))
         .collect();
     let live = live_out(&gr.nodes);
+    // A returned closure that captures a view its `from` does not name: E406 at the capture.
+    let closure_ret = views::holds_fn(g, &def.ret) && !views::holds_view(g, &def.ret);
+    // The capture that brings loan `l` into the closure `ret` names, made in this body.
+    let captured = |l: Lid, ret: &Ve| {
+        let holds = |&&(c, b, _): &&(usize, Bid, Span)| {
+            ins[c].get(&b).is_some_and(|v| v.flat().contains(&l))
+        };
+        let made = |&&(c, ..): &&(usize, Bid, Span)| matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r));
+        gr.captures.iter().filter(holds).find(made)
+    };
     let name = |b: Bid| gr.binds[b].name.as_str();
     let made_on = |l: Lid| match &gr.loans[l] {
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
@@ -1205,7 +1224,8 @@ pub(crate) fn check(
             if !a.after {
                 holders.extend(n.uses.iter().map(|&b| (b, &ins[i])));
             }
-            let hit = holders.into_iter().find_map(|(h, st)| {
+            // One finding per view that holds a conflicting loan, as each names its view.
+            let hits = holders.into_iter().filter_map(|(h, st)| {
                 let v = st.get(&h)?;
                 v.flat().into_iter().find_map(|l| {
                     let (place, mode, _) = made_on(l)?;
@@ -1213,7 +1233,7 @@ pub(crate) fn check(
                         .then_some((h, place.root))
                 })
             });
-            if let Some((h, src)) = hit {
+            for (h, src) in hits.collect::<Vec<_>>() {
                 let msg = yan_diag::message(a.kind.key(), &[("n", name(src)), ("v", name(h))]);
                 found.push(("E402", a.at, msg, next_use(&gr.nodes, i, h)));
             }
@@ -1239,7 +1259,16 @@ pub(crate) fn check(
                     Loan::Made { place, .. } => place.root,
                     Loan::Param(b) => *b,
                 };
-                let msg = if gr.binds[root].param.is_none() {
+                let local = gr.binds[root].param.is_none();
+                if (local || !from.contains(&root))
+                    && closure_ret
+                    && let Some(&(_, b, at)) = captured(l, ve)
+                {
+                    let msg = yan_diag::message("E406", &[("n", name(b))]);
+                    found.push(("E406", at, msg, None));
+                    continue;
+                }
+                let msg = if local {
                     yan_diag::message("E414.value_borrows_from", &[("root", name(root))])
                 } else if !from.contains(&root) {
                     let v = match ve {

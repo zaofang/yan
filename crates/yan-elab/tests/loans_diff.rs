@@ -87,6 +87,9 @@ enum Verdict {
     Panicked,
     Checked {
         old: BTreeSet<(String, u32)>,
+        /// The part of `old` the view pass reports: what step 3 of #3561 leaves to the loan
+        /// analysis when it switches that pass off.
+        views: BTreeSet<(String, u32)>,
         new: BTreeSet<(String, u32)>,
     },
 }
@@ -152,13 +155,13 @@ fn verdict(name: &str, src: &str) -> Verdict {
 
 /// The verdicts of the checkers on `m`, with `d` the elaborator's diagnostics.
 fn checked(file: &str, src: &str, m: &yan_core::ast::Module, d: &[Diagnostic]) -> Verdict {
-    let Ok((old, new)) = std::panic::catch_unwind(|| yan_check::borrow_verdicts(file, src, m))
-    else {
+    let Ok(v) = std::panic::catch_unwind(|| yan_check::borrow_verdicts(file, src, m)) else {
         return Verdict::Panicked;
     };
     Verdict::Checked {
-        old: found(d).union(&found(&old)).cloned().collect(),
-        new: found(&new),
+        old: found(d).union(&found(&v.old)).cloned().collect(),
+        views: found(&v.views),
+        new: found(&v.loans),
     }
 }
 
@@ -213,6 +216,7 @@ fn old_and_new_borrow_checks_agree() {
         .collect();
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
     let mut table = String::from("| program | old | new |\n|---|---|---|\n");
+    let mut lacks = String::from("| program | views | new |\n|---|---|---|\n");
     let mut bad = Vec::new();
     let mut seen = BTreeSet::new();
     for (name, src) in corpus() {
@@ -229,7 +233,15 @@ fn old_and_new_borrow_checks_agree() {
                 bad.push(format!("{name}: the checker panicked"));
                 continue;
             }
-            Verdict::Checked { old, new } => (old, new),
+            Verdict::Checked { old, views, new } => {
+                if !views.is_subset(&new) {
+                    *tally
+                        .entry("view pass finding the loan analysis lacks")
+                        .or_default() += 1;
+                    lacks += &format!("| {name} | {} | {} |\n", codes(&views), codes(&new));
+                }
+                (old, new)
+            }
         };
         let side = match (old.is_empty(), new.is_empty()) {
             (true, true) => "both accept",
@@ -263,7 +275,7 @@ fn old_and_new_borrow_checks_agree() {
         .copied()
         .collect();
     let summary: Vec<String> = tally.iter().map(|(k, v)| format!("{k}: {v}")).collect();
-    let report = format!("{}\n\n{table}", summary.join("\n"));
+    let report = format!("{}\n\n{table}\n{lacks}", summary.join("\n"));
     if let Ok(out) = std::env::var("LOANS_DIFF_OUT") {
         std::fs::write(out, &report).expect("writes the report");
     }

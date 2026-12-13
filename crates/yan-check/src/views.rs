@@ -414,6 +414,23 @@ struct Fx<'g, 'a> {
     errs406: RefCell<Vec<(Span, String)>>,
 }
 
+/// The `from` rules (E414) on the signature of `def`, as the item `item`: the part of
+/// [`check`] that is no loan analysis.
+pub(crate) fn signature(
+    g: &Globals<'_>,
+    file: &str,
+    src: &str,
+    item: &str,
+    def: &FnDef,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let fx = Fx::new(g, def);
+    fx.clause_rules();
+    for (at, msg) in fx.errs414.take() {
+        diags.push(error(file, src, item, "E414", at, msg));
+    }
+}
+
 /// E402 and E414 for the body `def`, as the item `item`.
 pub(crate) fn check(
     g: &Globals<'_>,
@@ -423,27 +440,7 @@ pub(crate) fn check(
     def: &FnDef,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let mut fx = Fx {
-        g,
-        def,
-        stmts: HashMap::new(),
-        blocks: HashMap::new(),
-        carried: RefCell::new(HashMap::new()),
-        in_loop: Cell::new(0),
-        ty: HashMap::new(),
-        jp_names: HashMap::new(),
-        jp_stack: Vec::new(),
-        jump_to: HashMap::new(),
-        jp_visiting: RefCell::new(Vec::new()),
-        broken: RefCell::new(Vec::new()),
-        errs414: RefCell::default(),
-        errs406: RefCell::default(),
-    };
-    for p in &def.params {
-        if let Param::Value { name, ty, .. } = p {
-            fx.ty.entry(name).or_insert(ty);
-        }
-    }
+    let mut fx = Fx::new(g, def);
     if let Some(b) = &def.body {
         fx.block_info(b);
     }
@@ -471,6 +468,33 @@ pub(crate) fn check(
             Some(u) => d.with_label(u, yan_diag::message("E402.label_view_used_here", &[])),
             None => d,
         });
+    }
+}
+
+impl<'g, 'a> Fx<'g, 'a> {
+    fn new(g: &'g Globals<'a>, def: &'a FnDef) -> Self {
+        let mut fx = Fx {
+            g,
+            def,
+            stmts: HashMap::new(),
+            blocks: HashMap::new(),
+            carried: RefCell::new(HashMap::new()),
+            in_loop: Cell::new(0),
+            ty: HashMap::new(),
+            jp_names: HashMap::new(),
+            jp_stack: Vec::new(),
+            jump_to: HashMap::new(),
+            jp_visiting: RefCell::new(Vec::new()),
+            broken: RefCell::new(Vec::new()),
+            errs414: RefCell::default(),
+            errs406: RefCell::default(),
+        };
+        for p in &def.params {
+            if let Param::Value { name, ty, .. } = p {
+                fx.ty.entry(name).or_insert(ty);
+            }
+        }
+        fx
     }
 }
 
