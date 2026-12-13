@@ -5,7 +5,7 @@
 [[case]]
 program = "bench/s5/programs/graph/arena.yn"
 side = "old"
-finding = "miss"
+finding = "over"
 issue = 3625
 
 [[case]]
