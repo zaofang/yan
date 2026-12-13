@@ -1,0 +1,26 @@
+-- spec: 8.4, 8.5
+-- rows: R882
+-- flags: --level release
+-- note: at release the failed `ensures` of the first call is skipped and only the `requires` clauses run, so `3` prints and the second call fails `requires` clause 2; at check the same program panics on the postcondition before printing (8.5 build-mode table, #3596)
+-- stdout:
+-- 3
+-- exit: 101
+-- panic: contract: precondition failed
+
+module conf.release_skips_ensures
+
+fn f(let n: i64) -> i64
+    requires ge_i64(let n, let 0)
+    ensures gt_i64(let out, let 100)
+    requires lt_i64(let n, let 5)
+{
+    ret n
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: i64 = f(let 3)
+    let s: Str = std.fmt.show[i64](let a)
+    std.io.print(cap io, let s)
+    let b: i64 = f(let 7)
+    ret ()
+}
