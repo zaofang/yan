@@ -249,8 +249,8 @@ struct Node {
     exit: bool,
     /// Loans made here.
     made: Vec<Lid>,
-    /// Entered with its predecessor's state before that node's stores: the failing edge of
-    /// `x = f()?`, on which `x` is never assigned.
+    /// Entered with its predecessor's state, not its output: the failing edge of `x = f()?`,
+    /// on which `x` is never assigned. It carries the call's own stores (`inout` effects).
     before: bool,
 }
 
@@ -340,6 +340,10 @@ impl<'g, 'm> Graph<'g, 'm> {
         let entry = gr.node(Span::default(), None);
         let mut start = State::new();
         let mut types = HashMap::new();
+        // A capture shadows any global of its name; its value is unknown here.
+        for (_, name, _) in &c.captures {
+            gr.declare(name, None, None);
+        }
         let mut params = Vec::new();
         for p in &c.params {
             let Param::Value { name, ty, conv, .. } = p else {
@@ -547,11 +551,15 @@ impl<'g, 'm> Graph<'g, 'm> {
                         self.nodes[n].uses.push(b);
                     }
                 }
+                let k = self.nodes[n].weak.len();
                 let v = self.call(n, call);
-                // The failing edge leaves the function after the call.
-                let f = self.node(call.span, Some(n));
+                // The failing edge leaves the function after the call, with its effects.
+                let effects = self.nodes[n].weak[k..].to_vec();
+                let e = self.node(call.span, Some(n));
+                self.nodes[e].before = true;
+                self.nodes[e].weak = effects;
+                let f = self.node(call.span, Some(e));
                 self.nodes[f].exit = true;
-                self.nodes[f].before = true;
                 v
             }
             Rhs::Rest { root, .. } => match self.lookup(root) {
@@ -640,6 +648,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
         let mut inouts = Vec::new();
         let mut values = Vec::new();
+        let mut returned = Vec::new();
         let mut given = Vec::new();
         for (k, a) in c.args.iter().enumerate() {
             let (conv, atom, at) = match a {
@@ -686,8 +695,9 @@ impl<'g, 'm> Graph<'g, 'm> {
             if conv == Conv::Inout {
                 inouts.push(b);
             }
+            values.push(b);
             if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
-                values.push(b);
+                returned.push(b);
             }
             given.push((k, b));
         }
@@ -730,7 +740,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             self.weak(n, d, Vec::new(), Ve::Var(x, vec![None]));
         }
         if lent.is_none() {
-            held.extend(values.iter().map(|&v| Ve::Var(v, vec![None])));
+            held.extend(returned.iter().map(|&v| Ve::Var(v, vec![None])));
         }
         Ve::Union(held)
     }
@@ -921,7 +931,13 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
         }
         match &s.kind {
-            StmtKind::Let { pat, ty, rhs, .. } => {
+            StmtKind::Let {
+                mutable,
+                pat,
+                ty,
+                rhs,
+                ..
+            } => {
                 let n = self.node(sp, cur);
                 let v = self.rhs(n, rhs);
                 let before = self.binds.len();
@@ -936,7 +952,11 @@ impl<'g, 'm> Graph<'g, 'm> {
                 if let Pat::Bind(_) = pat {
                     for b in before..self.binds.len() {
                         types.insert(b, ty.clone());
-                        if let Rhs::Closure(c) = rhs {
+                        // A `var` can be reassigned another closure, so only a `let` keeps
+                        // what its literal passes on.
+                        if let Rhs::Closure(c) = rhs
+                            && !mutable
+                        {
                             self.binds[b].passes = Some(self.literal_passes(c));
                         }
                     }
@@ -1844,6 +1864,110 @@ let b: i64 = g.value";
 }
 ";
         assert_eq!(codes(items, ""), ["E406"]);
+    }
+
+    #[test]
+    fn a_literal_capture_shadows_a_global() {
+        // Inside `f`, `g` is the captured closure, which passes `x` on, not the global `g`.
+        let items = "fn g(let a: StrView, let b: StrView) -> StrView from b {
+    ret b
+}
+";
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+let w: StrView = std.text.view(let \"c\")
+let g: Fn(let StrView, let StrView) -> StrView = fn [] (let a: StrView, let b: StrView) -> StrView {
+    ret a
+}
+let f: Fn(let StrView) -> StrView = fn [let g let w] (let x: StrView) -> StrView {
+    let y: StrView = g(let x, let w)
+    ret y
+}
+let u: StrView = f(let v)
+t = \"b\"
+show(cap io, let u)";
+        assert_eq!(codes(items, body), ["E402"]);
+    }
+
+    #[test]
+    fn a_failing_call_keeps_its_inout_effects() {
+        // On the `?` edge `d` keeps what `put` stored in it: a view of the local `s`.
+        let items = "record Cancelled {}
+fn put(inout d: StrView, let v: StrView) -> Unit fail Cancelled {
+    ret ()
+}
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    let u: Unit = put(inout d, let v)?
+    d = w
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("through `d`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_var_closure_passes_what_its_type_says() {
+        // `f` is reassigned a literal that passes `x` on, so its first literal does not decide.
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+let w: StrView = std.text.view(let \"c\")
+var f: Fn(let StrView) -> StrView = fn [let w] (let x: StrView) -> StrView {
+    ret w
+}
+f = fn [] (let x: StrView) -> StrView {
+    ret x
+}
+let u: StrView = f(let v)
+t = \"b\"
+show(cap io, let u)";
+        assert_eq!(codes("", body), ["E402"]);
+        assert_eq!(
+            codes(
+                "",
+                &body.replace("var f:", "let f:").replace(
+                    "f = fn [] (let x: StrView) -> StrView {\n    ret x\n}\n",
+                    ""
+                )
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_literal_stores_through_inout_whatever_it_returns() {
+        // `f` returns nothing, but stores `x` into `o`: `d` then views `t`.
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+var d: StrView = std.text.view(let \"c\")
+let f: Fn(inout StrView, let StrView) -> Unit = fn [] (inout o: StrView, let x: StrView) -> Unit {
+    o = x
+    ret ()
+}
+let u: Unit = f(inout d, let v)
+t = \"b\"
+show(cap io, let d)";
+        assert_eq!(codes("", body), ["E402"]);
+    }
+
+    #[test]
+    fn a_signature_reports_each_clause_error_once() {
+        let src = "module t\n\nfn g(let a: StrView) -> StrView from b, b {\n    ret a\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty());
+        let m = m.expect("parses");
+        let g = super::super::Globals::new(&m);
+        let mut diags = Vec::new();
+        for it in &m.items {
+            if let ItemKind::Fn(def) = &it.kind {
+                super::super::views::signature(&g, "t.yir", src, "t", def, &mut diags);
+            }
+        }
+        assert_eq!(diags.len(), 1, "{diags:?}");
     }
 
     #[test]
