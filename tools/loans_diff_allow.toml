@@ -93,6 +93,18 @@ finding = "miss"
 issue = 3625
 
 [[case]]
+program = "conformance/yir/fail/e414_failing_call_leaves_view_in_inout.yir"
+side = "new"
+finding = "unsound"
+issue = 3625
+
+[[case]]
+program = "conformance/yir/run/loop_body_let_ends_with_iteration.yir"
+side = "old"
+finding = "over"
+issue = 3625
+
+[[case]]
 program = "conformance/yn/fail/ownership/e402_closure_through_closure_parameter.yn"
 side = "old"
 finding = "miss"
