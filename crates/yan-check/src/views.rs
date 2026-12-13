@@ -426,8 +426,11 @@ pub(crate) fn signature(
 ) {
     let fx = Fx::new(g, def);
     fx.clause_rules();
+    let mut seen = HashSet::new();
     for (at, msg) in fx.errs414.take() {
-        diags.push(error(file, src, item, "E414", at, msg));
+        if seen.insert((at.line, at.col, msg.clone())) {
+            diags.push(error(file, src, item, "E414", at, msg));
+        }
     }
 }
 
