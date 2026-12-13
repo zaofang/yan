@@ -323,7 +323,7 @@ loop 'l {
     ),
     (
         "loop_read_before_remade",
-        True,
+        False,
         """var t: Str = "a"
 let s: Str = "z"
 let v: StrView = std.text.view(let s)
@@ -907,6 +907,16 @@ match r {
 ]
 
 
+# Probes the Lean model still rejects by decision #3045's rule that a read before a loop body
+# remakes a view counts as a later read of it. RFC 0191 D1 keys a place by its binding, so a read
+# of the outer binding the body's `let` shadows keeps nothing borrowed (R1462): `yan` accepts and
+# runs these. Until #3562 brings the model to D4, `yancore` reports E402 and each pinned result
+# must still hold.
+MODEL_LAGS = {
+    "loop_read_before_remade": Allow("#3562", Run(0, "z\nz\n", ""), Run(1, "", "")),
+}
+
+
 def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
     f = d / f"borrow_{name}.yir"
     main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
@@ -925,11 +935,13 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     """`yancore check` and `yan check` each report E402, and only E402, exactly on the probes
     that break the caller's borrow (#3044)."""
     wrong = 0
-    for f, bad in probes:
+    for f, ok_bad in probes:
         for name, cmd, out, mark in [
             ("yancore", yancore, "stderr", "error[E402]"),
             ("yan", yan, "stdout", "E402 "),
         ]:
+            lags = name == "yancore" and f.stem.removeprefix("borrow_") in MODEL_LAGS
+            bad = ok_bad or lags
             p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
             lines = getattr(p, out).splitlines()
             e402 = bool(lines) and all(ln.startswith(mark) for ln in lines)
@@ -1440,7 +1452,8 @@ def main() -> int:
         rc = compare(files, a.yan, a.yancore, a.keep, allowed())
         with tempfile.TemporaryDirectory() as d:
             probes = borrow_programs(Path(d))
-            rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep)
+            lags = {Path(d) / f"borrow_{n}.yir": e for n, e in MODEL_LAGS.items()}
+            rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep, lags)
             rc |= borrow_check(probes, a.yan, a.yancore)
             rc |= scope_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
