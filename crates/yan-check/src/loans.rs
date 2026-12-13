@@ -103,6 +103,9 @@ impl Val {
     /// The join, with parts deeper than [`DEPTH`] flattened, so that a loop that wraps a value
     /// in a recursive sum reaches a fixed point.
     fn join(&self, o: &Val) -> Val {
+        if self == o {
+            return self.clone();
+        }
         self.join_parts(o).capped(DEPTH)
     }
 
@@ -760,8 +763,20 @@ impl<'g, 'm> Graph<'g, 'm> {
                     let o = self.block(b, Some(a), types);
                     outs.push(self.die(depth, sp, o));
                     self.scopes.truncate(depth);
-                    // The arms after a catch-all are never taken.
-                    if matches!(p, Pat::Wild | Pat::Bind(_)) {
+                    // The arms after a catch-all are never taken. A bare name that tests a variant
+                    // binds nothing and is no catch-all.
+                    let all = match p {
+                        Pat::Wild => true,
+                        Pat::Bind(x) => ty.as_ref().is_some_and(|t| {
+                            let mut binds = false;
+                            yan_core::bindings::bind(self.g.ast, p, t, Site::Test, &mut |y, _| {
+                                binds |= y == x
+                            });
+                            binds
+                        }),
+                        _ => false,
+                    };
+                    if all {
                         break;
                     }
                 }
@@ -1361,6 +1376,56 @@ loop 'l {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn an_arm_after_a_variant_name_is_built() {
+        // `A` tests a variant and binds nothing, so the arm `B` is still taken.
+        let body = "var y: Str = \"hello\"
+let v: StrView = std.text.view(let y)
+let f: Flag = B
+match f {
+    A => {
+    }
+    B => {
+        y = \"bye\"
+    }
+}
+show(cap io, let v)";
+        assert_eq!(codes("sum Flag { A, B }", body), ["E402"]);
+    }
+
+    #[test]
+    fn joining_a_value_with_itself_keeps_its_parts() {
+        // An empty branch joins two equal values: the depth cap must not flatten them, or the
+        // part of `z` would carry the loan on `y` too.
+        let y = "Tuple(StrView, StrView)";
+        let p1 = format!("Tuple({y}, i64)");
+        let p2 = format!("Tuple({p1}, i64)");
+        let p3 = format!("Tuple({p2}, i64)");
+        let p4 = format!("Tuple({p3}, i64)");
+        let body = format!(
+            "var y: Str = \"hello\"
+let z: Str = \"z\"
+let a: StrView = std.text.view(let y)
+let b: StrView = std.text.view(let z)
+let p0: {y} = (a, b)
+let p1: {p1} = (p0, 0)
+let p2: {p2} = (p1, 0)
+let p3: {p3} = (p2, 0)
+let p4: {p4} = (p3, 0)
+let c: bool = true
+if c {{
+}}
+let (q3, n4): {p4} = p4
+let (q2, n3): {p3} = q3
+let (q1, n2): {p2} = q2
+let (q0, n1): {p1} = q1
+let (r, s): {y} = q0
+y = \"bye\"
+show(cap io, let s)"
+        );
+        assert!(codes("", &body).is_empty());
     }
 
     #[test]

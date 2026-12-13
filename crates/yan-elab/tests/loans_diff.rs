@@ -83,6 +83,8 @@ enum Verdict {
     Skipped(&'static str),
     /// Elaboration stopped on a borrow error before Yan Core existed.
     Stopped,
+    /// The checker panicked: a failure of the gate.
+    Panicked,
     Checked {
         old: BTreeSet<(String, u32)>,
         new: BTreeSet<(String, u32)>,
@@ -140,7 +142,7 @@ fn verdict(name: &str, src: &str) -> Verdict {
     }
     let Ok((old, new)) = std::panic::catch_unwind(|| yan_check::borrow_verdicts(file, src, &m))
     else {
-        return Verdict::Skipped("check panic");
+        return Verdict::Panicked;
     };
     Verdict::Checked {
         old: found(&d).union(&found(&old)).cloned().collect(),
@@ -209,6 +211,10 @@ fn old_and_new_borrow_checks_agree() {
             }
             Verdict::Stopped => {
                 *tally.entry("stopped in elaboration").or_default() += 1;
+                continue;
+            }
+            Verdict::Panicked => {
+                bad.push(format!("{name}: the checker panicked"));
                 continue;
             }
             Verdict::Checked { old, new } => (old, new),
