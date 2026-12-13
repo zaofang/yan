@@ -653,7 +653,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         // argument's origin on to the result (R1435); a std function keeps its own signature.
         if lent.is_some()
             && c.path.first().is_some_and(|s| s != "std")
-            && let Some(f) = self.g.fns.get(&c.path.join("."))
+            && let Some((_, f)) = self.g.function(&c.path.join("."))
         {
             let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
             for &(k, b) in &given {
