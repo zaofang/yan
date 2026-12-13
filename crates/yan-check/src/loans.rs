@@ -406,7 +406,7 @@ impl<'g, 'm> Graph<'g, 'm> {
     /// literal's body shows what each parameter passes on (R1435), where its type alone would
     /// say any can. Also the guard captures its body lets escape (`guard_escapes`) and the
     /// guards it misplaces.
-    fn literal(&self, n: usize, c: &Closure) -> Literal {
+    fn literal(&self, n: usize, c: &Closure) -> LiteralScan {
         let mut gr = Graph::new(self.g, self.tparams.clone());
         gr.outer = n;
         let entry = gr.node(Span::default(), None);
@@ -1481,7 +1481,7 @@ enum Esc {
 }
 
 /// What `Graph::literal` finds in a closure literal's body.
-type Literal = (Vec<bool>, Vec<Esc>, Vec<(Span, &'static str)>);
+type LiteralScan = (Vec<bool>, Vec<Esc>, Vec<(Span, &'static str)>);
 
 /// The guard captures among loans `ls` of a value in `gr`: each lock ends with its binding,
 /// and a closure that carries the capture may run later (R1037).
