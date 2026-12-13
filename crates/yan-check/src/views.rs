@@ -105,7 +105,7 @@ fn field_trail<'a>(g: &Globals<'_>, p: &'a Pat, n: &str) -> Option<Vec<&'a str>>
 /// closure, a value of a type that is neither a copy type nor declared here, such as a `List` or
 /// a `Str`. A view only points at what another value owns, and a closure's captures are out of
 /// reach of a view, so neither counts; a declared type owns what its fields own.
-fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
     use yan_core::facts::Body;
     /// `seen` and `done` as in [`holds_decl`]: a declaration reached along several paths is
     /// followed once.
@@ -229,8 +229,44 @@ fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Globals<'_>, &Type) -> bool) 
 /// A type whose values can carry a view's sources: one that holds a view, or a closure, which
 /// holds the views it captures (4.6, R1416). A closure's type does not say what it captured, so
 /// its bindings decide what it borrows; this only says it can borrow.
-fn carries_view(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn carries_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_view(g, t) || holds_fn(g, t)
+}
+
+/// The arguments a call passes at the `from` positions of a callee that returns a view, as
+/// positions; `None` when the callee is not known to return one. `local` says whether a name is
+/// a local of the calling function, so a one-name path is a call through a closure it holds.
+pub(super) fn lent_positions(
+    g: &Globals<'_>,
+    c: &Call,
+    local: impl Fn(&str) -> bool,
+) -> Option<Vec<usize>> {
+    if c.path.len() == 1 && local(&c.path[0]) {
+        return None;
+    }
+    let path = c.path.join(".");
+    if let Some(f) = g.fns.get(&path) {
+        if !carries_view(g, &f.ret) {
+            return None;
+        }
+        let names = f.params.iter().map(|p| match p {
+            Param::Value { name, .. } | Param::Cap { name, .. } => name,
+        });
+        return Some(
+            names
+                .enumerate()
+                .filter(|(_, n)| f.from.contains(n))
+                .map(|(k, _)| k)
+                .collect(),
+        );
+    }
+    let id = yan_std::registry::id(&path)?;
+    if id == yan_std::registry::id::STD_ARENA_REF_GET
+        && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(&g.ctors, t))
+    {
+        return Some(vec![0]);
+    }
+    yan_std::registry::view_from(yan_std::registry::entry(id))
 }
 
 /// The built-in arena reference, or a type whose arguments hold one.
@@ -803,35 +839,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// The arguments a call passes at the `from` positions of a callee that returns a view,
-    /// as positions; `None` when the callee is not known to return one.
     fn lent_positions(&self, c: &Call) -> Option<Vec<usize>> {
-        if self.via_var(c) {
-            return None;
-        }
-        let path = c.path.join(".");
-        if let Some(f) = self.g.fns.get(&path) {
-            if !carries_view(self.g, &f.ret) {
-                return None;
-            }
-            let names = f.params.iter().map(|p| match p {
-                Param::Value { name, .. } | Param::Cap { name, .. } => name,
-            });
-            return Some(
-                names
-                    .enumerate()
-                    .filter(|(_, n)| f.from.contains(n))
-                    .map(|(k, _)| k)
-                    .collect(),
-            );
-        }
-        let id = yan_std::registry::id(&path)?;
-        if id == yan_std::registry::id::STD_ARENA_REF_GET
-            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(&self.g.ctors, t))
-        {
-            return Some(vec![0]);
-        }
-        yan_std::registry::view_from(yan_std::registry::entry(id))
+        lent_positions(self.g, c, |n| self.local(n))
     }
 
     fn call_srcs(&self, c: &'a Call) -> Vec<&'a str> {

@@ -10,6 +10,7 @@ mod flags;
 mod float_keys;
 mod flow;
 mod inst;
+mod loans;
 mod methods;
 mod once_tasks;
 pub mod own;
@@ -109,8 +110,9 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 item: String,
                 diags: &mut Vec<Diagnostic>| {
         ex_panics::check(file, src, &item, def, diags);
+        let start = diags.len();
         views::check(&g, file, src, &item, def, diags);
-        let mut cx = Cx::new(&g, file, src, item, def, is_gen);
+        let mut cx = Cx::new(&g, file, src, item.clone(), def, is_gen);
         cx.outer = outer;
         cx.key = key.clone();
         if let Some(b) = &def.body {
@@ -120,6 +122,8 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         cx.flow_findings();
         has_invariant.set(has_invariant.get() || cx.has_invariant);
         diags.append(&mut cx.diags);
+        let reported: HashSet<String> = diags[start..].iter().map(|d| d.code.clone()).collect();
+        loans::check(&g, file, src, &item, def, &reported, diags);
         let sends = mem::take(&mut cx.sent)
             .into_iter()
             .map(|t| ((type_text(&t), ()), t));

@@ -1,0 +1,1395 @@
+//! Places and loans over Yan Core (RFC 0191 D4): one loan analysis on a control-flow graph.
+//!
+//! A place is a binding, by binding id, and a path of fields and elements (D1). A loan is a place
+//! lent shared (a `let` argument at a `from` position) or unique (an `inout` one, or a closure's
+//! `inout` capture), made at one program point (D4.1). Every value that can hold a view carries
+//! an origin, the set of loans it holds, inferred and never written (D4.2): building a value
+//! unions its parts' origins, with a tuple or record keeping one origin per part; reading a part,
+//! matching and copying give the whole's origin; a call with no `from` clause gives its result
+//! the origins of its arguments, and an `inout` argument takes the origins of the call's other
+//! arguments, as a store into a container does (D4.3). A view made from a view is a loan on the
+//! outer view's binding, and holds what that view holds (D4.4).
+//!
+//! A loan is live while a binding whose origin holds it may still be read, decided by binding
+//! liveness on the graph. An access conflicts with a live loan on an overlapping place when the
+//! modes conflict (E402); a live loan on a binding whose scope ends, a returned value, or an
+//! `inout` parameter left holding a loan on a local, is E414 (D4.5).
+//!
+//! `views.rs` still runs; this pass reports only for functions where that one reports nothing,
+//! until the differential gate of #3561 retires it.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+
+use yan_core::ast::*;
+use yan_core::bindings::Site;
+use yan_diag::{Diagnostic, Span};
+
+use super::{Globals, error, own, views};
+
+type Bid = usize;
+type Lid = usize;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Step {
+    Field(Name),
+    Index,
+}
+
+#[derive(Clone, Debug)]
+struct Pl {
+    root: Bid,
+    path: Vec<Step>,
+}
+
+impl Pl {
+    /// 4.3's prefix rule: one path is a prefix of the other. An element overlaps every other
+    /// step at its position.
+    fn overlaps(&self, o: &Pl) -> bool {
+        self.root == o.root
+            && (self.path.iter().zip(&o.path)).all(|(a, b)| match (a, b) {
+                (Step::Field(x), Step::Field(y)) => x == y,
+                _ => true,
+            })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Shared,
+    Unique,
+}
+
+enum Loan {
+    Made {
+        place: Pl,
+        mode: Mode,
+        at: Span,
+    },
+    /// What a parameter holds when the function starts.
+    Param(Bid),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Val {
+    Flat(BTreeSet<Lid>),
+    /// A tuple's or record's origin per part, by field (`_0` for a tuple's first).
+    Parts(BTreeMap<Name, Val>),
+}
+
+impl Default for Val {
+    fn default() -> Self {
+        Val::Flat(BTreeSet::new())
+    }
+}
+
+impl Val {
+    fn flat(&self) -> BTreeSet<Lid> {
+        match self {
+            Val::Flat(s) => s.clone(),
+            Val::Parts(vs) => vs.values().flat_map(Val::flat).collect(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Val::Flat(s) => s.is_empty(),
+            Val::Parts(vs) => vs.values().all(Val::is_empty),
+        }
+    }
+
+    fn join(&self, o: &Val) -> Val {
+        match (self, o) {
+            _ if o.is_empty() => self.clone(),
+            _ if self.is_empty() => o.clone(),
+            (Val::Parts(a), Val::Parts(b)) => {
+                let mut out = a.clone();
+                for (k, v) in b {
+                    let j = out.get(k).map_or_else(|| v.clone(), |o| o.join(v));
+                    out.insert(k.clone(), j);
+                }
+                Val::Parts(out)
+            }
+            _ => Val::Flat(&self.flat() | &o.flat()),
+        }
+    }
+
+    fn part(&self, f: &str) -> Val {
+        match self {
+            Val::Parts(vs) => vs.get(f).cloned().unwrap_or_default(),
+            v => v.clone(),
+        }
+    }
+}
+
+/// How a value is computed from the bindings before a node.
+#[derive(Clone, Debug)]
+enum Ve {
+    /// A binding's value, then a part (`Some`) or the whole flattened (`None`) per step.
+    Var(Bid, Vec<Option<Name>>),
+    Parts(Vec<(Name, Ve)>),
+    Union(Vec<Ve>),
+    Loan(Lid),
+}
+
+type State = HashMap<Bid, Val>;
+
+fn eval(e: &Ve, st: &State) -> Val {
+    match e {
+        Ve::Var(b, sel) => {
+            let mut v = st.get(b).cloned().unwrap_or_default();
+            for s in sel {
+                v = match s {
+                    Some(f) => v.part(f),
+                    None => Val::Flat(v.flat()),
+                };
+            }
+            v
+        }
+        Ve::Parts(xs) => Val::Parts(xs.iter().map(|(f, x)| (f.clone(), eval(x, st))).collect()),
+        Ve::Union(xs) => Val::Flat(xs.iter().flat_map(|x| eval(x, st).flat()).collect()),
+        Ve::Loan(l) => Val::Flat(BTreeSet::from([*l])),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Read,
+    Write,
+    Assign,
+    Move,
+    Lend(Mode),
+}
+
+impl Kind {
+    /// Whether this access conflicts with a live loan of mode `m`. A plain read conflicts with
+    /// none: a list is read while a `MutView` of it is live (R1411), as the older pass allows.
+    fn conflicts(self, m: Mode) -> bool {
+        match self {
+            Kind::Read => false,
+            Kind::Lend(Mode::Shared) => m == Mode::Unique,
+            _ => true,
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Kind::Read | Kind::Lend(Mode::Shared) => "E402.source_lent",
+            Kind::Write | Kind::Lend(Mode::Unique) => "E402.source_written",
+            Kind::Assign => "E402.source_assigned",
+            Kind::Move => "E402.source_moved",
+        }
+    }
+}
+
+struct Access {
+    place: Pl,
+    kind: Kind,
+    at: Span,
+    /// The access happens after the node's own reads (the target of an assignment), so only
+    /// what is read later keeps a loan against it.
+    after: bool,
+}
+
+#[derive(Default)]
+struct Node {
+    span: Span,
+    succ: Vec<usize>,
+    uses: Vec<Bid>,
+    acc: Vec<Access>,
+    /// Strong definitions, which replace the binding's value.
+    defs: Vec<(Bid, Ve)>,
+    /// Weak definitions, which add to it.
+    weak: Vec<(Bid, Ve)>,
+    /// Bindings whose scope ends here.
+    dead: Vec<Bid>,
+    ret: Option<(Ve, Span)>,
+    /// The function ends here, so its `inout` parameters go back to the caller.
+    exit: bool,
+    /// Loans made here.
+    made: Vec<Lid>,
+}
+
+struct Binding {
+    name: Name,
+    /// Its type can hold a loan: a view, a closure, an arena reference, or one containing one.
+    carries: bool,
+    copy: bool,
+    /// Its type owns storage a view can point into (`views::owns_storage`); unknown counts.
+    owns: bool,
+    param: Option<Conv>,
+    /// A `match` binder names a part of its scrutinee: this place (D1).
+    alias: Option<Pl>,
+}
+
+struct LoopCx {
+    label: Name,
+    head: usize,
+    exit: usize,
+    depth: usize,
+}
+
+struct JpCx {
+    name: Name,
+    params: Vec<Bid>,
+    entry: usize,
+    end: Option<usize>,
+    depth: usize,
+    jumped: bool,
+}
+
+struct Graph<'g, 'm> {
+    g: &'g Globals<'m>,
+    nodes: Vec<Node>,
+    binds: Vec<Binding>,
+    loans: Vec<Loan>,
+    scopes: Vec<Vec<(Name, Bid)>>,
+    loops: Vec<LoopCx>,
+    jps: Vec<JpCx>,
+    /// The names the statement being built consumes (`own::consumed`).
+    consumed: HashSet<Name>,
+}
+
+impl<'g, 'm> Graph<'g, 'm> {
+    fn node(&mut self, span: Span, pred: Option<usize>) -> usize {
+        let n = self.nodes.len();
+        self.nodes.push(Node {
+            span,
+            ..Node::default()
+        });
+        if let Some(p) = pred {
+            self.nodes[p].succ.push(n);
+        }
+        n
+    }
+
+    fn edge(&mut self, from: Option<usize>, to: usize) {
+        if let Some(f) = from {
+            self.nodes[f].succ.push(to);
+        }
+    }
+
+    fn lookup(&self, n: &str) -> Option<Bid> {
+        (self.scopes.iter().rev().flat_map(|s| s.iter().rev()))
+            .find(|(m, _)| m == n)
+            .map(|&(_, b)| b)
+    }
+
+    fn declare(&mut self, name: &str, ty: Option<&Type>, param: Option<Conv>) -> Bid {
+        let b = self.binds.len();
+        let carries =
+            ty.is_none_or(|t| views::carries_view(self.g, t) || views::holds_ref(&self.g.ctors, t));
+        let copy = ty.is_some_and(|t| self.g.ctors.is_copy(t));
+        let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
+        self.binds.push(Binding {
+            name: name.to_owned(),
+            carries,
+            copy,
+            owns,
+            param,
+            alias: None,
+        });
+        self.scopes
+            .last_mut()
+            .expect("a scope")
+            .push((name.to_owned(), b));
+        b
+    }
+
+    /// Gives `b` the value `v` at node `n`, as nothing when its type holds no loan.
+    fn def(&mut self, n: usize, b: Bid, v: Ve) {
+        let v = if self.binds[b].carries {
+            v
+        } else {
+            Ve::Union(Vec::new())
+        };
+        self.nodes[n].defs.push((b, v));
+    }
+
+    /// Adds the value `v` to what `b` holds at node `n`.
+    fn weak(&mut self, n: usize, b: Bid, v: Ve) {
+        if self.binds[b].carries {
+            self.nodes[n].weak.push((b, v));
+        }
+    }
+
+    fn loan(&mut self, n: usize, place: Pl, mode: Mode, at: Span) -> Lid {
+        let l = self.loans.len();
+        self.loans.push(Loan::Made { place, mode, at });
+        self.nodes[n].made.push(l);
+        l
+    }
+
+    /// Reads (or, where the statement consumes it, moves) the name `a` at node `n`.
+    fn atom(&mut self, n: usize, a: &Atom) -> Option<Ve> {
+        let Atom::Name(x, at) = a else {
+            return None;
+        };
+        let b = self.lookup(x)?;
+        let kind = if self.consumed.contains(x) && !self.binds[b].copy {
+            Kind::Move
+        } else {
+            Kind::Read
+        };
+        self.access(n, b, Vec::new(), kind, *at);
+        Some(Ve::Var(b, Vec::new()))
+    }
+
+    fn access(&mut self, n: usize, b: Bid, path: Vec<Step>, kind: Kind, at: Span) {
+        self.nodes[n].uses.push(b);
+        let place = self.pl(b, path);
+        self.nodes[n].acc.push(Access {
+            place,
+            kind,
+            at,
+            after: false,
+        });
+    }
+
+    /// The place `path` in `b`, through the part of a scrutinee `b` names.
+    fn pl(&self, b: Bid, path: Vec<Step>) -> Pl {
+        match &self.binds[b].alias {
+            Some(a) => Pl {
+                root: a.root,
+                path: a.path.iter().cloned().chain(path).collect(),
+            },
+            None => Pl { root: b, path },
+        }
+    }
+
+    /// The place `p` at node `n`, with its index operands read; `None` for a global.
+    fn place(&mut self, n: usize, p: &Place) -> Option<(Bid, Vec<Step>, Vec<Option<Name>>)> {
+        let mut path = Vec::new();
+        let mut sel = Vec::new();
+        for pr in &p.projs {
+            match pr {
+                Proj::Field(f, _) => {
+                    sel.push(Some(f.clone()));
+                    path.push(Step::Field(f.clone()));
+                }
+                Proj::Index(a) => {
+                    self.atom(n, a);
+                    sel.push(None);
+                    path.push(Step::Index);
+                }
+            }
+        }
+        Some((self.lookup(&p.root)?, path, sel))
+    }
+
+    fn read_place(&mut self, n: usize, p: &Place, kind: Kind) -> Option<Ve> {
+        let (b, path, sel) = self.place(n, p)?;
+        let kind = if kind == Kind::Move && self.binds[b].copy {
+            Kind::Read
+        } else {
+            kind
+        };
+        self.access(n, b, path, kind, p.root_span);
+        Some(Ve::Var(b, sel))
+    }
+
+    fn rhs(&mut self, n: usize, r: &Rhs) -> Ve {
+        let none = || Ve::Union(Vec::new());
+        match r {
+            Rhs::Atom(a) => self.atom(n, a).unwrap_or_else(none),
+            Rhs::Call(c) | Rhs::Try(c) => self.call(n, c),
+            Rhs::Propagate { call, drops, .. } => {
+                for d in drops {
+                    if let Some(b) = self.lookup(d) {
+                        self.nodes[n].uses.push(b);
+                    }
+                }
+                self.call(n, call)
+            }
+            Rhs::Rest { root, .. } => match self.lookup(root) {
+                Some(b) => {
+                    self.access(n, b, Vec::new(), Kind::Move, self.nodes[n].span);
+                    Ve::Var(b, vec![None])
+                }
+                None => none(),
+            },
+            Rhs::Ctor(Ctor::Named { fields, .. }) => Ve::Parts(
+                (fields.iter())
+                    .filter_map(|(f, a)| Some((f.clone(), self.atom(n, a)?)))
+                    .collect(),
+            ),
+            Rhs::Ctor(Ctor::Tuple(xs)) => Ve::Parts(
+                (xs.iter().enumerate())
+                    .filter_map(|(i, a)| Some((format!("_{i}"), self.atom(n, a)?)))
+                    .collect(),
+            ),
+            Rhs::Proj(p) | Rhs::Copy(p) => self.read_place(n, p, Kind::Read).unwrap_or_else(none),
+            Rhs::Move(p) => self.read_place(n, p, Kind::Move).unwrap_or_else(none),
+            Rhs::Dyn { copy, place } | Rhs::Widen { copy, place } => {
+                let kind = if *copy { Kind::Read } else { Kind::Move };
+                match self.read_place(n, place, kind) {
+                    Some(Ve::Var(b, mut sel)) => {
+                        sel.push(None);
+                        Ve::Var(b, sel)
+                    }
+                    _ => none(),
+                }
+            }
+            Rhs::Closure(c) => {
+                let mut held = Vec::new();
+                for (conv, name, at) in &c.captures {
+                    let Some(b) = self.lookup(name) else {
+                        continue;
+                    };
+                    match conv {
+                        Conv::Inout => {
+                            self.access(n, b, Vec::new(), Kind::Lend(Mode::Unique), *at);
+                            held.push(Ve::Loan(self.loan(
+                                n,
+                                self.pl(b, Vec::new()),
+                                Mode::Unique,
+                                *at,
+                            )));
+                        }
+                        Conv::Sink if !self.binds[b].copy => {
+                            self.access(n, b, Vec::new(), Kind::Move, *at)
+                        }
+                        _ => self.access(n, b, Vec::new(), Kind::Read, *at),
+                    }
+                    held.push(Ve::Var(b, vec![None]));
+                }
+                Ve::Union(held)
+            }
+        }
+    }
+
+    fn call(&mut self, n: usize, c: &Call) -> Ve {
+        let lent = views::lent_positions(self.g, c, |x| self.lookup(x).is_some());
+        let mut held = Vec::new();
+        if c.path.len() == 1
+            && let Some(b) = self.lookup(&c.path[0])
+        {
+            self.access(n, b, Vec::new(), Kind::Read, c.span);
+            held.push(Ve::Var(b, vec![None]));
+        }
+        let mut inouts = Vec::new();
+        let mut values = Vec::new();
+        for (k, a) in c.args.iter().enumerate() {
+            let (conv, atom, at) = match a {
+                Arg::Value(conv, atom, at) => (*conv, atom, *at),
+                Arg::Cap(name, at) => {
+                    if let Some(b) = self.lookup(name) {
+                        self.access(n, b, Vec::new(), Kind::Read, *at);
+                    }
+                    continue;
+                }
+            };
+            let Atom::Name(x, _) = atom else {
+                continue;
+            };
+            let Some(b) = self.lookup(x) else {
+                continue;
+            };
+            let from = lent.as_ref().is_some_and(|l| l.contains(&k));
+            // A `sink` argument moves into the result, and one that owns no storage (a view, a
+            // closure, a record of them) has nothing of its own to point into: the result holds
+            // what they hold, with no loan on them.
+            let lends = from && conv != Conv::Sink && self.binds[b].owns;
+            let kind = match conv {
+                Conv::Let if lends => Kind::Lend(Mode::Shared),
+                Conv::Let => Kind::Read,
+                Conv::Inout if lends => Kind::Lend(Mode::Unique),
+                Conv::Inout => Kind::Write,
+                Conv::Sink if self.binds[b].copy => Kind::Read,
+                Conv::Sink => Kind::Move,
+            };
+            self.access(n, b, Vec::new(), kind, at);
+            if lends {
+                let mode = if conv == Conv::Inout {
+                    Mode::Unique
+                } else {
+                    Mode::Shared
+                };
+                held.push(Ve::Loan(self.loan(n, self.pl(b, Vec::new()), mode, at)));
+            }
+            if from {
+                held.push(Ve::Var(b, vec![None]));
+            }
+            if conv == Conv::Inout {
+                inouts.push(b);
+            }
+            values.push(b);
+        }
+        // A store into a container through `inout` adds what the call's other arguments hold.
+        for &b in &inouts {
+            if self.binds[b].carries {
+                let others = (values.iter().filter(|&&v| v != b && self.binds[v].carries))
+                    .map(|&v| Ve::Var(v, vec![None]))
+                    .collect::<Vec<_>>();
+                if !others.is_empty() {
+                    self.weak(n, b, Ve::Union(others));
+                }
+            }
+        }
+        if lent.is_none() {
+            held.extend(values.iter().map(|&v| Ve::Var(v, vec![None])));
+        }
+        Ve::Union(held)
+    }
+
+    /// Declares the binders of `p`, matched against a value computed by `v` of type `ty`, and
+    /// defines each at node `n`.
+    fn bind_pat(&mut self, n: usize, p: &Pat, ty: Option<&Type>, v: Ve, site: Site) {
+        let mut typed: HashMap<String, Type> = HashMap::new();
+        if let Some(t) = ty {
+            yan_core::bindings::bind(self.g.ast, p, t, site, &mut |x, t| {
+                typed.insert(x.clone(), t.clone());
+            });
+        }
+        let mut out = Vec::new();
+        Self::pat_vals(p, v, &mut out);
+        for (x, ve) in out {
+            if ty.is_some() && !typed.contains_key(x.as_str()) {
+                continue;
+            }
+            let b = self.declare(&x, typed.get(x.as_str()), None);
+            if site == Site::Test
+                && let Ve::Var(root, sel) = &ve
+            {
+                let path = (sel.iter())
+                    .map(|f| f.clone().map_or(Step::Index, Step::Field))
+                    .collect();
+                self.binds[b].alias = Some(self.pl(*root, path));
+            }
+            self.def(n, b, ve);
+        }
+    }
+
+    fn pat_vals(p: &Pat, v: Ve, out: &mut Vec<(Name, Ve)>) {
+        let flat = |v: &Ve| match v {
+            Ve::Var(b, sel) => {
+                let mut sel = sel.clone();
+                sel.push(None);
+                Ve::Var(*b, sel)
+            }
+            v => Ve::Union(vec![v.clone()]),
+        };
+        match p {
+            Pat::Bind(x) => out.push((x.clone(), v)),
+            Pat::Tuple(ps) => {
+                for (i, p) in ps.iter().enumerate() {
+                    Self::pat_vals(p, Self::part(&v, &format!("_{i}")), out);
+                }
+            }
+            Pat::Ctor {
+                fields: Some((fs, _)),
+                ..
+            } => {
+                for (f, p) in fs {
+                    Self::pat_vals(p, Self::part(&v, f), out);
+                }
+            }
+            Pat::Or(ps) => {
+                for p in ps {
+                    Self::pat_vals(p, flat(&v), out);
+                }
+            }
+            Pat::Slice { elems, rest } => {
+                for p in elems {
+                    Self::pat_vals(p, flat(&v), out);
+                }
+                if let Some(Some(r)) = rest {
+                    out.push((r.clone(), flat(&v)));
+                }
+            }
+            Pat::Wild | Pat::Lit(_) | Pat::Range(..) | Pat::Ctor { fields: None, .. } => {}
+        }
+    }
+
+    fn part(v: &Ve, f: &str) -> Ve {
+        match v {
+            Ve::Var(b, sel) => {
+                let mut sel = sel.clone();
+                sel.push(Some(f.to_owned()));
+                Ve::Var(*b, sel)
+            }
+            Ve::Parts(xs) => {
+                (xs.iter().find(|(g, _)| g == f)).map_or(Ve::Union(Vec::new()), |(_, x)| x.clone())
+            }
+            v => v.clone(),
+        }
+    }
+
+    fn type_of(&self, a: &Atom, types: &HashMap<Bid, Type>) -> Option<Type> {
+        match a {
+            Atom::Name(x, _) => types.get(&self.lookup(x)?).cloned(),
+            Atom::Lit(..) => None,
+        }
+    }
+
+    /// The bindings of the scopes from `depth` on, innermost first.
+    fn dying(&self, depth: usize) -> Vec<Bid> {
+        (self.scopes[depth..].iter().rev())
+            .flat_map(|s| s.iter().rev().map(|&(_, b)| b))
+            .collect()
+    }
+
+    fn die(&mut self, depth: usize, span: Span, cur: Option<usize>) -> Option<usize> {
+        let dead = self.dying(depth);
+        let cur = cur?;
+        let n = self.node(span, Some(cur));
+        self.nodes[n].dead = dead;
+        Some(n)
+    }
+
+    fn block(
+        &mut self,
+        b: &Block,
+        cur: Option<usize>,
+        types: &mut HashMap<Bid, Type>,
+    ) -> Option<usize> {
+        let depth = self.scopes.len();
+        self.scopes.push(Vec::new());
+        let base = self.jps.len();
+        let mut cur = cur;
+        let mut end = Span::default();
+        for s in &b.stmts {
+            end = s.span;
+            for j in &mut self.jps[base..] {
+                j.jumped = false;
+            }
+            let out = self.stmt(s, cur, types);
+            let after = self.node(s.span, out);
+            let mut reached = out.is_some();
+            let ends: Vec<usize> = (self.jps[base..].iter())
+                .filter(|j| j.jumped)
+                .filter_map(|j| j.end)
+                .collect();
+            for e in ends {
+                self.edge(Some(e), after);
+                reached = true;
+            }
+            cur = reached.then_some(after);
+        }
+        self.jps.truncate(base);
+        let out = self.die(depth, end, cur);
+        self.scopes.truncate(depth);
+        out
+    }
+
+    fn stmt(
+        &mut self,
+        s: &Stmt,
+        cur: Option<usize>,
+        types: &mut HashMap<Bid, Type>,
+    ) -> Option<usize> {
+        self.consumed = own::consumed(&s.kind).into_iter().cloned().collect();
+        let sp = s.span;
+        match &s.kind {
+            StmtKind::Let { pat, ty, rhs, .. } => {
+                let n = self.node(sp, cur);
+                let v = self.rhs(n, rhs);
+                let before = self.binds.len();
+                self.bind_pat(n, pat, Some(ty), v, Site::Let);
+                if let Pat::Bind(_) = pat {
+                    for b in before..self.binds.len() {
+                        types.insert(b, ty.clone());
+                    }
+                }
+                Some(n)
+            }
+            StmtKind::Assign { place, rhs, .. } => {
+                let n = self.node(sp, cur);
+                let v = self.rhs(n, rhs);
+                if let Some((b, path, _)) = self.place(n, place) {
+                    let kind = if path.is_empty() {
+                        Kind::Assign
+                    } else {
+                        Kind::Write
+                    };
+                    let place = self.pl(b, path);
+                    self.nodes[n].acc.push(Access {
+                        place,
+                        kind,
+                        at: sp,
+                        after: true,
+                    });
+                    if kind == Kind::Assign {
+                        self.def(n, b, v);
+                    } else {
+                        self.weak(n, b, v);
+                    }
+                }
+                Some(n)
+            }
+            StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
+                let n = self.node(sp, cur);
+                self.atom(n, cond);
+                let t = self.block(then, Some(n), types);
+                let e = match els {
+                    Some(e) => self.block(e, Some(n), types),
+                    None => Some(n),
+                };
+                self.join(sp, &[t, e])
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let n = self.node(sp, cur);
+                let v = self.atom(n, scrutinee).unwrap_or(Ve::Union(Vec::new()));
+                let ty = self.type_of(scrutinee, types);
+                let mut outs = Vec::new();
+                for (p, b) in arms {
+                    let depth = self.scopes.len();
+                    self.scopes.push(Vec::new());
+                    let a = self.node(sp, Some(n));
+                    self.bind_pat(a, p, ty.as_ref(), v.clone(), Site::Test);
+                    let o = self.block(b, Some(a), types);
+                    outs.push(self.die(depth, sp, o));
+                    self.scopes.truncate(depth);
+                }
+                self.join(sp, &outs)
+            }
+            StmtKind::Loop {
+                label,
+                invariants,
+                decreases,
+                body,
+            } => {
+                let head = self.node(sp, cur);
+                for e in invariants.iter().chain(decreases) {
+                    self.expr(head, e);
+                }
+                let exit = self.node(sp, None);
+                self.loops.push(LoopCx {
+                    label: label.clone(),
+                    head,
+                    exit,
+                    depth: self.scopes.len(),
+                });
+                let end = self.block(body, Some(head), types);
+                self.edge(end, head);
+                self.loops.pop();
+                Some(exit)
+            }
+            StmtKind::Break { label, value } => {
+                let n = self.node(sp, cur);
+                if let Some(v) = value {
+                    self.atom(n, v);
+                }
+                let (depth, exit) = self.target(label, |l| (l.depth, l.exit))?;
+                let d = self.die(depth, sp, Some(n));
+                self.edge(d, exit);
+                None
+            }
+            StmtKind::Continue { label } => {
+                let (depth, head) = self.target(label, |l| (l.depth, l.head))?;
+                let d = self.die(depth, sp, cur);
+                self.edge(d, head);
+                None
+            }
+            StmtKind::Jp { name, params, body } => {
+                let entry = self.node(sp, None);
+                let depth = self.scopes.len();
+                self.scopes.push(Vec::new());
+                let mut ps = Vec::new();
+                for p in params {
+                    let (Param::Value { name, .. } | Param::Cap { name, .. }) = p;
+                    let ty = match p {
+                        Param::Value { ty, .. } => Some(ty),
+                        Param::Cap { .. } => None,
+                    };
+                    let b = self.declare(name, ty, None);
+                    if let Some(t) = ty {
+                        types.insert(b, t.clone());
+                    }
+                    ps.push(b);
+                }
+                self.jps.push(JpCx {
+                    name: name.clone(),
+                    params: ps,
+                    entry,
+                    end: None,
+                    depth,
+                    jumped: false,
+                });
+                let k = self.jps.len() - 1;
+                // The body sees the parameters; their scope is the body's.
+                let o = self.block(body, Some(entry), types);
+                let o = self.die(depth, sp, o);
+                self.scopes.truncate(depth);
+                self.jps[k].end = o;
+                self.jps[k].jumped = false;
+                cur
+            }
+            StmtKind::Jump { name, args } => {
+                let k = self.jps.iter().rposition(|j| &j.name == name)?;
+                let n = self.node(sp, cur);
+                let vals: Vec<_> = args.iter().map(|a| self.atom(n, a)).collect();
+                let depth = self.jps[k].depth;
+                let d = self.die(depth, sp, Some(n));
+                let set = self.node(sp, d);
+                let params = self.jps[k].params.clone();
+                for (p, v) in params.into_iter().zip(vals) {
+                    self.def(set, p, v.unwrap_or(Ve::Union(Vec::new())));
+                }
+                let entry = self.jps[k].entry;
+                self.edge(Some(set), entry);
+                self.jps[k].jumped = true;
+                None
+            }
+            StmtKind::Ret(a) => {
+                let n = self.node(sp, cur);
+                let v = self.atom(n, a).unwrap_or(Ve::Union(Vec::new()));
+                self.nodes[n].ret = Some((v, a.span()));
+                self.nodes[n].exit = true;
+                None
+            }
+            StmtKind::Fail(a) => {
+                let n = self.node(sp, cur);
+                self.atom(n, a);
+                self.nodes[n].exit = true;
+                None
+            }
+            StmtKind::Yield(a) => {
+                let n = self.node(sp, cur);
+                self.atom(n, a);
+                Some(n)
+            }
+            StmtKind::Become(c) => {
+                let n = self.node(sp, cur);
+                self.call(n, c);
+                None
+            }
+            StmtKind::With {
+                name,
+                handler,
+                body,
+                ..
+            } => {
+                let n = self.node(sp, cur);
+                let v = self.atom(n, handler).unwrap_or(Ve::Union(Vec::new()));
+                let depth = self.scopes.len();
+                self.scopes.push(Vec::new());
+                let b = self.declare(name, None, None);
+                self.def(n, b, v);
+                let o = self.block(body, Some(n), types);
+                let o = self.die(depth, sp, o);
+                self.scopes.truncate(depth);
+                o
+            }
+            StmtKind::Deadline { at, body, .. } => {
+                let n = self.node(sp, cur);
+                self.atom(n, at);
+                self.block(body, Some(n), types)
+            }
+            StmtKind::Unsafe(body) => self.block(body, cur, types),
+            StmtKind::Par { blocks, .. } => {
+                let n = self.node(sp, cur);
+                let outs: Vec<_> = (blocks.iter())
+                    .map(|b| self.block(b, Some(n), types))
+                    .collect();
+                self.join(sp, &outs)
+            }
+            StmtKind::ComptimeFor {
+                name, iter, body, ..
+            } => {
+                let head = self.node(sp, cur);
+                let v = self.atom(head, iter).unwrap_or(Ve::Union(Vec::new()));
+                let depth = self.scopes.len();
+                self.scopes.push(Vec::new());
+                let n = self.node(sp, Some(head));
+                let b = self.declare(name, None, None);
+                self.def(n, b, Ve::Union(vec![v]));
+                let o = self.block(body, Some(n), types);
+                let o = self.die(depth, sp, o);
+                self.scopes.truncate(depth);
+                self.edge(o, head);
+                Some(head)
+            }
+            StmtKind::Assert(e) => {
+                let n = self.node(sp, cur);
+                self.expr(n, e);
+                Some(n)
+            }
+            StmtKind::Unreachable => None,
+            StmtKind::Asm { operands, .. } => {
+                let n = self.node(sp, cur);
+                for o in operands {
+                    if let AsmOperand::Reg { dir, value, .. } = o
+                        && let Atom::Name(x, at) = value
+                        && let Some(b) = self.lookup(x)
+                    {
+                        let kind = if *dir == AsmDir::In {
+                            Kind::Read
+                        } else {
+                            Kind::Write
+                        };
+                        self.access(n, b, Vec::new(), kind, *at);
+                    }
+                }
+                Some(n)
+            }
+            StmtKind::Drop(x) => {
+                let n = self.node(sp, cur);
+                if let Some(b) = self.lookup(x) {
+                    self.access(n, b, Vec::new(), Kind::Move, sp);
+                }
+                Some(n)
+            }
+            StmtKind::Reuse { name, ctor } => {
+                let n = self.node(sp, cur);
+                let v = self.rhs(n, &Rhs::Ctor(ctor.clone()));
+                if let Some(b) = self.lookup(name) {
+                    self.access(n, b, Vec::new(), Kind::Move, sp);
+                    self.def(n, b, v);
+                }
+                Some(n)
+            }
+            StmtKind::Rhs(r) => {
+                let n = self.node(sp, cur);
+                self.rhs(n, r);
+                Some(n)
+            }
+        }
+    }
+
+    fn expr(&mut self, n: usize, e: &Expr) {
+        match e {
+            Expr::Atom(a) => {
+                self.atom(n, a);
+            }
+            Expr::Call(c) => {
+                self.call(n, c);
+            }
+        }
+    }
+
+    fn target<T>(&self, label: &str, f: impl Fn(&LoopCx) -> T) -> Option<T> {
+        self.loops.iter().rev().find(|l| l.label == label).map(f)
+    }
+
+    fn join(&mut self, span: Span, outs: &[Option<usize>]) -> Option<usize> {
+        if outs.iter().all(Option::is_none) {
+            return None;
+        }
+        let j = self.node(span, None);
+        for &o in outs {
+            self.edge(o, j);
+        }
+        Some(j)
+    }
+}
+
+/// The forward origins: the state before each node.
+fn origins(nodes: &[Node], start: State) -> Vec<State> {
+    let mut ins: Vec<Option<State>> = vec![None; nodes.len()];
+    ins[0] = Some(start);
+    let mut work: VecDeque<usize> = VecDeque::from([0]);
+    let mut queued = vec![false; nodes.len()];
+    queued[0] = true;
+    while let Some(n) = work.pop_front() {
+        queued[n] = false;
+        let out = transfer(&nodes[n], ins[n].as_ref().expect("reached"));
+        for &s in &nodes[n].succ {
+            let next = match &ins[s] {
+                None => out.clone(),
+                Some(old) => join_state(old, &out),
+            };
+            if ins[s].as_ref() != Some(&next) {
+                ins[s] = Some(next);
+                if !queued[s] {
+                    queued[s] = true;
+                    work.push_back(s);
+                }
+            }
+        }
+    }
+    ins.into_iter().map(Option::unwrap_or_default).collect()
+}
+
+fn transfer(n: &Node, st: &State) -> State {
+    let mut out = st.clone();
+    let strong: Vec<_> = n.defs.iter().map(|(b, e)| (*b, eval(e, st))).collect();
+    let weak: Vec<_> = n.weak.iter().map(|(b, e)| (*b, eval(e, st))).collect();
+    for (b, v) in strong {
+        if v.is_empty() {
+            out.remove(&b);
+        } else {
+            out.insert(b, v);
+        }
+    }
+    for (b, v) in weak {
+        let j = out.get(&b).map_or_else(|| v.clone(), |o| o.join(&v));
+        if !j.is_empty() {
+            out.insert(b, j);
+        }
+    }
+    out
+}
+
+fn join_state(a: &State, b: &State) -> State {
+    let mut out = a.clone();
+    for (k, v) in b {
+        let j = out.get(k).map_or_else(|| v.clone(), |o| o.join(v));
+        out.insert(*k, j);
+    }
+    out
+}
+
+/// The bindings live after each node: read on some path before being replaced.
+fn live_out(nodes: &[Node]) -> Vec<BTreeSet<Bid>> {
+    let mut lin: Vec<BTreeSet<Bid>> = vec![BTreeSet::new(); nodes.len()];
+    let mut lout: Vec<BTreeSet<Bid>> = vec![BTreeSet::new(); nodes.len()];
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for n in (0..nodes.len()).rev() {
+            let out: BTreeSet<Bid> = (nodes[n].succ.iter())
+                .flat_map(|&s| lin[s].iter().copied())
+                .collect();
+            let killed: HashSet<Bid> = nodes[n].defs.iter().map(|(b, _)| *b).collect();
+            let mut inn: BTreeSet<Bid> = out
+                .iter()
+                .filter(|b| !killed.contains(b))
+                .copied()
+                .collect();
+            inn.extend(nodes[n].uses.iter().copied());
+            if inn != lin[n] {
+                lin[n] = inn;
+                changed = true;
+            }
+            lout[n] = out;
+        }
+    }
+    lout
+}
+
+/// E402 and E414 from the loan analysis for the body `def`. Reports nothing when the older
+/// checks already reported a borrow error (E402, E406, E414) for it, the codes in `reported`.
+pub(crate) fn check(
+    g: &Globals<'_>,
+    file: &str,
+    src: &str,
+    item: &str,
+    def: &FnDef,
+    reported: &HashSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let Some(body) = &def.body else {
+        return;
+    };
+    if ["E402", "E406", "E414"]
+        .iter()
+        .any(|c| reported.contains(*c))
+    {
+        return;
+    }
+    let mut gr = Graph {
+        g,
+        nodes: Vec::new(),
+        binds: Vec::new(),
+        loans: Vec::new(),
+        scopes: vec![Vec::new()],
+        loops: Vec::new(),
+        jps: Vec::new(),
+        consumed: HashSet::new(),
+    };
+    let entry = gr.node(def.name_span, None);
+    let mut start = State::new();
+    let mut types = HashMap::new();
+    let mut from = HashSet::new();
+    for p in &def.params {
+        let (name, ty, conv) = match p {
+            Param::Value { name, ty, conv, .. } => (name, Some(ty), Some(*conv)),
+            Param::Cap { name, .. } => (name, None, None),
+        };
+        let b = gr.declare(name, ty, conv);
+        if let Some(t) = ty {
+            types.insert(b, t.clone());
+        }
+        if def.from.contains(name) {
+            from.insert(b);
+        }
+        // A closure or `sink` parameter is passed on as itself: returning it names no source
+        // (#3299).
+        let itself = conv == Some(Conv::Sink) || ty.is_some_and(|t| matches!(t, Type::Fn(_)));
+        if ty.is_some() && !itself && gr.binds[b].carries {
+            let l = gr.loans.len();
+            gr.loans.push(Loan::Param(b));
+            start.insert(b, Val::Flat(BTreeSet::from([l])));
+        }
+    }
+    let end = gr.block(body, Some(entry), &mut types);
+    if let Some(e) = end {
+        let x = gr.node(def.name_span, Some(e));
+        gr.nodes[x].exit = true;
+    }
+    let mut found: Vec<(&'static str, Span, String, Option<Span>)> = Vec::new();
+    let ins = origins(&gr.nodes, start);
+    let outs: Vec<State> = (gr.nodes.iter().zip(&ins))
+        .map(|(n, s)| transfer(n, s))
+        .collect();
+    let live = live_out(&gr.nodes);
+    let name = |b: Bid| gr.binds[b].name.as_str();
+    let made_on = |l: Lid| match &gr.loans[l] {
+        Loan::Made { place, mode, at } => Some((place, *mode, *at)),
+        Loan::Param(_) => None,
+    };
+    for (i, n) in gr.nodes.iter().enumerate() {
+        for a in &n.acc {
+            let mut holders: Vec<(Bid, &State)> = live[i].iter().map(|&b| (b, &outs[i])).collect();
+            if !a.after {
+                holders.extend(n.uses.iter().map(|&b| (b, &ins[i])));
+            }
+            let hit = holders.into_iter().find_map(|(h, st)| {
+                let v = st.get(&h)?;
+                v.flat().into_iter().find_map(|l| {
+                    let (place, mode, _) = made_on(l)?;
+                    (!n.made.contains(&l) && place.overlaps(&a.place) && a.kind.conflicts(mode))
+                        .then_some((h, place.root))
+                })
+            });
+            if let Some((h, src)) = hit {
+                let msg = yan_diag::message(a.kind.key(), &[("n", name(src)), ("v", name(h))]);
+                found.push(("E402", a.at, msg, next_use(&gr.nodes, i, h)));
+            }
+        }
+        if !n.dead.is_empty() {
+            let dying: HashSet<Bid> = n.dead.iter().copied().collect();
+            let hit = (live[i].iter().filter(|h| !dying.contains(h))).find_map(|&h| {
+                let v = outs[i].get(&h)?;
+                v.flat().into_iter().find_map(|l| {
+                    let (place, _, at) = made_on(l)?;
+                    dying.contains(&place.root).then_some((h, place.root, at))
+                })
+            });
+            if let Some((h, src, at)) = hit {
+                let msg =
+                    yan_diag::message("E414.outlives_binding", &[("n", name(src)), ("v", name(h))]);
+                found.push(("E414", at, msg, next_use(&gr.nodes, i, h)));
+            }
+        }
+        if let Some((ve, at)) = &n.ret {
+            for l in eval(ve, &ins[i]).flat() {
+                let root = match &gr.loans[l] {
+                    Loan::Made { place, .. } => place.root,
+                    Loan::Param(b) => *b,
+                };
+                let msg = if gr.binds[root].param.is_none() {
+                    yan_diag::message("E414.value_borrows_from", &[("root", name(root))])
+                } else if !from.contains(&root) {
+                    let v = match ve {
+                        Ve::Var(b, _) => name(*b),
+                        _ => "",
+                    };
+                    yan_diag::message(
+                        "E414.returns_unnamed_source",
+                        &[("v", v), ("n", name(root))],
+                    )
+                } else {
+                    continue;
+                };
+                found.push(("E414", *at, msg, None));
+            }
+        }
+        if n.exit {
+            for (b, bd) in gr.binds.iter().enumerate() {
+                if bd.param != Some(Conv::Inout) {
+                    continue;
+                }
+                let held = ins[i].get(&b).map(Val::flat).unwrap_or_default();
+                for l in held {
+                    if let Some((place, _, at)) = made_on(l)
+                        && gr.binds[place.root].param.is_none()
+                    {
+                        let msg = yan_diag::message(
+                            "E414.stored_through_parameter",
+                            &[("root", name(place.root)), ("p", name(b))],
+                        );
+                        found.push(("E414", at, msg, None));
+                    }
+                }
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    for (code, at, msg, used) in found {
+        if !seen.insert((code, at.line, at.col, msg.clone())) {
+            continue;
+        }
+        let d = error(file, src, item, code, at, msg);
+        diags.push(match used {
+            Some(u) => d.with_label(u, yan_diag::message("E402.label_view_used_here", &[])),
+            None => d,
+        });
+    }
+}
+
+/// The span of the first node after `from` that reads `h`.
+fn next_use(nodes: &[Node], from: usize, h: Bid) -> Option<Span> {
+    let mut seen = vec![false; nodes.len()];
+    let mut work: VecDeque<usize> = nodes[from].succ.iter().copied().collect();
+    while let Some(n) = work.pop_front() {
+        if std::mem::replace(&mut seen[n], true) {
+            continue;
+        }
+        if nodes[n].uses.contains(&h) {
+            return Some(nodes[n].span);
+        }
+        work.extend(nodes[n].succ.iter().copied());
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use yan_core::ast::ItemKind;
+
+    /// The functions the borrow probes call, as `formal/drt.py` declares them.
+    const FNS: &str = "fn whole(let t: Str) -> StrView from t {
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn put(let v: StrView, inout t: Str) -> Unit {
+    t = std.text.of_view(let v)
+    ret ()
+}
+
+fn eat(sink t: Str) -> Unit {
+    ret ()
+}
+";
+
+    /// The messages this pass alone reports for `main` with `body`, each with its code and line.
+    fn found(items: &str, body: &str) -> Vec<(String, u32, String)> {
+        let body: String = body.lines().map(|l| format!("    {l}\n")).collect();
+        let src = format!(
+            "module t\n\n{items}\n{FNS}\nfn main(cap io: Io) -> Unit {{\n{body}    ret ()\n}}\n"
+        );
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(
+            d.is_empty(),
+            "{:?}",
+            (d.iter()).map(|d| d.render_line(None)).collect::<Vec<_>>()
+        );
+        let m = m.expect("parses");
+        let g = super::super::Globals::new(&m);
+        let mut diags = Vec::new();
+        for it in &m.items {
+            if let ItemKind::Fn(def) = &it.kind {
+                super::check(&g, "t.yir", &src, "t", def, &HashSet::new(), &mut diags);
+            }
+        }
+        (diags.into_iter())
+            .map(|d| (d.code, d.span.line, d.message))
+            .collect()
+    }
+
+    fn codes(items: &str, body: &str) -> Vec<String> {
+        found(items, body).into_iter().map(|(c, ..)| c).collect()
+    }
+
+    #[test]
+    fn a_view_out_of_a_branch_outlives_its_source() {
+        // #3139: `d` holds a view of `s`, which ends with the branch.
+        let body = "let h: Str = \"hel\"
+let z: Str = \"zz\"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let b: bool = true
+if b {
+    let s: Str = std.text.concat(let h, let \"lo\")
+    let v: StrView = std.text.view(let s)
+    d = v
+}
+show(cap io, let d)";
+        let got = found("", body);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E414");
+        assert!(got[0].2.contains("`d` keeps a view of `s`"), "{got:?}");
+        // Not read after the branch: nothing outlives `s`.
+        assert!(codes("", &body.replace("show(cap io, let d)", "")).is_empty());
+    }
+
+    #[test]
+    fn a_view_in_a_record_keeps_its_source() {
+        // #3141: the record `bx` holds the view of `y`.
+        let body = "let h: Str = \"hel\"
+var y: Str = std.text.concat(let h, let \"lo\")
+let v: StrView = std.text.view(let y)
+let bx: Box = Box { value: v }
+y = std.text.concat(let h, let \"XX\")
+let u: StrView = bx.value
+show(cap io, let u)";
+        let got = found("record Box { value: StrView }", body);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402");
+        assert!(got[0].2.contains("view `bx`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_tuple_keeps_one_origin_per_part() {
+        // #3162: a tuple holding a view keeps its source; the other part does not (#3620).
+        let items = "";
+        let base = "var y: Str = \"hello\"
+let k: Str = \"k\"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let k)
+let p: Tuple(StrView, StrView) = (v, w)
+let (a, b): Tuple(StrView, StrView) = p
+y = \"bye\"
+";
+        assert_eq!(
+            codes(items, &format!("{base}show(cap io, let a)")),
+            ["E402"]
+        );
+        assert!(codes(items, &format!("{base}show(cap io, let b)")).is_empty());
+    }
+
+    #[test]
+    fn a_store_through_inout_carries_the_view() {
+        // #3048 item 2 and #3162: storing a view in a container through `inout`.
+        let body = "var y: Str = \"hello\"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+std.list.append[StrView](inout xs, let v)
+y = \"bye\"
+let n: int = std.list.len[StrView](let xs)";
+        assert_eq!(codes("", body), ["E402"]);
+    }
+
+    #[test]
+    fn a_dead_view_lets_its_source_change() {
+        let body = "var t: Str = \"hello\"
+let v: StrView = whole(let t)
+show(cap io, let v)
+t = \"bye\"
+eat(sink t)";
+        assert!(codes("", body).is_empty());
+    }
+
+    #[test]
+    fn a_live_view_stops_a_write_a_move_and_a_lend() {
+        for act in ["t = \"bye\"", "eat(sink t)", "put(let \"x\", inout t)"] {
+            let body = format!(
+                "var t: Str = \"hello\"\nlet v: StrView = whole(let t)\n{act}\nshow(cap io, let v)"
+            );
+            assert_eq!(codes("", &body), ["E402"], "{act}");
+        }
+    }
+
+    #[test]
+    fn a_returned_view_of_a_local_is_e414() {
+        let got = codes(
+            "fn bad(let t: Str) -> StrView from t {
+    let s: Str = \"x\"
+    let v: StrView = std.text.view(let s)
+    ret v
+}",
+            "",
+        );
+        assert_eq!(got, ["E414"]);
+    }
+}
