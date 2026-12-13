@@ -33,6 +33,41 @@ type Lid = usize;
 enum Step {
     Field(Name),
     Index,
+    /// The run `[lo:hi]` of a `MutView`, from `std.mut_slices.slice_clamped` (D1).
+    Slice(Bound, Bound),
+}
+
+/// A slice bound, as far as it is known to hold one value (D1: a place's bounds are evaluated
+/// once).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Bound {
+    /// `None`: the run starts at 0 or ends at the end.
+    Open,
+    Lit(i128),
+    /// The value of an immutable `i64` binding.
+    Val(Bid),
+    /// A bound that may change, or may be `None`, so it proves no split.
+    Unknown,
+}
+
+/// Whether two runs of one view are disjoint whatever the values: one ends where the other
+/// starts, at one known position (`m[:k]` and `m[k:]` split at one position however `k` clamps),
+/// or both are runs of non-negative literals that do not meet.
+fn disjoint((lo1, hi1): (&Bound, &Bound), (lo2, hi2): (&Bound, &Bound)) -> bool {
+    let at = |b: &Bound| matches!(b, Bound::Lit(_) | Bound::Val(_));
+    if (at(hi1) && hi1 == lo2) || (at(hi2) && hi2 == lo1) {
+        return true;
+    }
+    let lit = |b: &Bound, open: i128| match b {
+        Bound::Open => Some(open),
+        Bound::Lit(v) if *v >= 0 => Some(*v),
+        _ => None,
+    };
+    let end = i128::MAX;
+    match (lit(lo1, 0), lit(hi1, end), lit(lo2, 0), lit(hi2, end)) {
+        (Some(a), Some(b), Some(c), Some(d)) => b <= c || d <= a,
+        _ => false,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -48,6 +83,7 @@ impl Pl {
         self.root == o.root
             && (self.path.iter().zip(&o.path)).all(|(a, b)| match (a, b) {
                 (Step::Field(x), Step::Field(y)) => x == y,
+                (Step::Slice(a, b), Step::Slice(c, d)) => !disjoint((a, b), (c, d)),
                 _ => true,
             })
     }
@@ -306,6 +342,10 @@ struct Graph<'g, 'm> {
     /// An argument naming a binding an earlier argument of the same call also names, where one
     /// of the two is `inout` (4.3): the call's own accesses conflict.
     clashes: Vec<(Bid, Span)>,
+    /// Bindings that hold one value for their whole scope: `let` locals and `let` parameters.
+    fixed: HashSet<Bid>,
+    /// An immutable `Option[i64]` binding made as `Some { value: x }`: the bound `x` gives.
+    somes: HashMap<Bid, Bound>,
     /// The body's type parameters: a closure parameter of such a type passes its sources on.
     tparams: HashSet<String>,
     /// The next access is one a guard allows: a guard function's `let` argument, a `match`
@@ -333,6 +373,8 @@ impl<'g, 'm> Graph<'g, 'm> {
             captures: Vec::new(),
             tails: Vec::new(),
             clashes: Vec::new(),
+            fixed: HashSet::new(),
+            somes: HashMap::new(),
             tparams,
             guard_ok: false,
             try_lock: None,
@@ -506,6 +548,32 @@ impl<'g, 'm> Graph<'g, 'm> {
     }
 
     /// The place `path` in `b`, through the part of a scrutinee `b` names.
+    /// The bound an `i64` atom gives: a literal, or an immutable binding's value.
+    fn int_bound(&self, a: &Atom) -> Bound {
+        match a {
+            Atom::Lit(Literal::Int(t), _) => int_parts(t)
+                .and_then(|(neg, m)| i128::try_from(m).ok().map(|v| if neg { -v } else { v }))
+                .map_or(Bound::Unknown, Bound::Lit),
+            Atom::Name(x, _) => match self.lookup(x) {
+                Some(b) if self.fixed.contains(&b) => Bound::Val(b),
+                _ => Bound::Unknown,
+            },
+            Atom::Lit(..) => Bound::Unknown,
+        }
+    }
+
+    /// The bound an `Option[i64]` atom gives: `None` is open, `Some { value: x }` is `x`'s.
+    fn opt_bound(&self, a: &Atom) -> Bound {
+        match a {
+            Atom::Name(x, _) => match self.lookup(x) {
+                Some(b) => self.somes.get(&b).cloned().unwrap_or(Bound::Unknown),
+                None if x == "None" => Bound::Open,
+                None => Bound::Unknown,
+            },
+            Atom::Lit(..) => Bound::Unknown,
+        }
+    }
+
     fn pl(&self, b: Bid, path: Vec<Step>) -> Pl {
         match &self.binds[b].alias {
             Some(a) => Pl {
@@ -641,6 +709,17 @@ impl<'g, 'm> Graph<'g, 'm> {
         } else {
             views::lent_positions(self.g, c, |x| self.lookup(x).is_some())
         };
+        // A run of a `MutView` is a unique loan on that run of the view's place (D1, D4.4).
+        let slice = match c.args.as_slice() {
+            [
+                Arg::Value(_, Atom::Name(m, _), _),
+                Arg::Value(_, lo, _),
+                Arg::Value(_, hi, _),
+            ] if callee == Some(std_id::STD_MUT_SLICES_SLICE_CLAMPED) => self
+                .lookup(m)
+                .map(|m| (m, Step::Slice(self.opt_bound(lo), self.opt_bound(hi)))),
+            _ => None,
+        };
         let guard_fn = c.path.len() == 5 && c.path[..4] == ["std", "sync", "mutex", "guard"];
         let mut held = Vec::new();
         // A call of a local closure returns what it captured and what its parameters that pass
@@ -676,7 +755,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                 continue;
             };
             if !clashed
-                && named.iter().any(|&(o, oc)| o == b && (oc == Conv::Inout || conv == Conv::Inout))
+                && named
+                    .iter()
+                    .any(|&(o, oc)| o == b && (oc == Conv::Inout || conv == Conv::Inout))
             {
                 clashed = true;
                 self.clashes.push((b, at));
@@ -696,7 +777,14 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Conv::Sink if self.binds[b].copy => Kind::Read,
                 Conv::Sink => Kind::Move,
             };
-            self.access(n, b, Vec::new(), kind, at);
+            match &slice {
+                Some((m, step)) if k == 0 && *m == b => {
+                    let place = vec![step.clone()];
+                    self.access(n, b, place.clone(), Kind::Lend(Mode::Unique), at);
+                    held.push(Ve::Loan(self.loan(n, self.pl(b, place), Mode::Unique, at)));
+                }
+                _ => self.access(n, b, Vec::new(), kind, at),
+            }
             if lends {
                 let mode = if conv == Conv::Inout {
                     Mode::Unique
@@ -967,6 +1055,17 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
                 if let Pat::Bind(_) = pat {
                     for b in before..self.binds.len() {
+                        if !mutable {
+                            self.fixed.insert(b);
+                            if let Rhs::Ctor(Ctor::Named { path, fields, .. }) = rhs
+                                && path.len() == 1
+                                && path[0] == "Some"
+                                && let [(_, x)] = fields.as_slice()
+                            {
+                                let v = self.int_bound(x);
+                                self.somes.insert(b, v);
+                            }
+                        }
                         types.insert(b, ty.clone());
                         // A `var` can be reassigned another closure, so only a `let` keeps
                         // what its literal passes on.
@@ -1479,6 +1578,9 @@ pub(crate) fn check(
             Param::Cap { name, .. } => (name, None, None),
         };
         let b = gr.declare(name, ty, conv);
+        if conv == Some(Conv::Let) {
+            gr.fixed.insert(b);
+        }
         if let Some(t) = ty {
             types.insert(b, t.clone());
         }
@@ -1973,6 +2075,68 @@ swap(inout a, inout a)";
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402", "{got:?}");
         assert!(got[0].2.contains("`a`"), "{got:?}");
+    }
+
+    /// `both` and a body that takes two runs `lo1:hi1` and `lo2:hi2` of `m` into one call.
+    fn slices(
+        params: &str,
+        pre: &str,
+        b1: (&str, &str),
+        b2: (&str, &str),
+    ) -> Vec<(String, u32, String)> {
+        let items = format!(
+            "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {{
+    ret 1
+}}
+fn f({params}) -> i64 {{
+{pre}    let _r1: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let {}, let {})
+    let _r2: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let {}, let {})
+    let n: i64 = both(let _r1, let _r2)
+    ret n
+}}
+",
+            b1.0, b1.1, b2.0, b2.1
+        );
+        found(&items, "let z: i64 = 0")
+    }
+
+    #[test]
+    fn runs_of_one_view_overlap_unless_a_bound_splits_them() {
+        // D1: a run of a `MutView` is a place; two unique runs that share an element conflict.
+        let lit = "    let _a: Option[i64] = Some { value: 0 }
+    let _b: Option[i64] = Some { value: 2 }
+    let _c: Option[i64] = Some { value: 1 }
+    let _d: Option[i64] = Some { value: 3 }
+";
+        let p = "let m: MutView[i64]";
+        let got = slices(p, lit, ("_a", "_b"), ("_c", "_d"));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
+        let got = slices(p, lit, ("_a", "_c"), ("_c", "_d"));
+        assert!(got.is_empty(), "{got:?}");
+        let got = slices(p, lit, ("None", "_a"), ("_b", "None"));
+        assert!(got.is_empty(), "{got:?}");
+        // `m[:k]` and `m[k:]` with one fixed `k` meet at `k`.
+        let split = "    let _a: Option[i64] = Some { value: k }
+";
+        let p = "let m: MutView[i64], let k: i64";
+        let got = slices(p, split, ("None", "_a"), ("_a", "None"));
+        assert!(got.is_empty(), "{got:?}");
+        // With `k: Option[i64]`, `None` makes both runs the whole view.
+        let p = "let m: MutView[i64], let k: Option[i64]";
+        let got = slices(p, "", ("None", "k"), ("k", "None"));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
+        // A `var` bound can change between the runs.
+        let var = "    var j: i64 = k
+    let _a: Option[i64] = Some { value: j }
+    j = 0
+    let _b: Option[i64] = Some { value: j }
+";
+        let p = "let m: MutView[i64], let k: i64";
+        let got = slices(p, var, ("None", "_a"), ("_b", "None"));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
     }
 
     #[test]
