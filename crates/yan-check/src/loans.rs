@@ -1531,26 +1531,24 @@ pub(crate) fn check(
         let made = |&&(c, ..): &&(usize, Bid, Span)| matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r));
         gr.captures.iter().filter(holds).find(made)
     };
+    // A guard captured where its loan `l` is held: a closure that carries `l` out carries the
+    // guard, however it was copied on.
+    let guard_held = |l: Lid| {
+        (gr.captures.iter()).find(|&&(c, g, _)| {
+            gr.binds[g].guard && ins[c].get(&g).is_some_and(|v| v.flat().contains(&l))
+        })
+    };
     let name = |b: Bid| gr.binds[b].name.as_str();
     // A closure passed on `sink` that captured a guard: the guard's lock ends with its binding,
     // and the closure may run later (R1037). The capture is the one whose guard's loans the
     // closure holds, or that made the closure.
     for &(n, b) in &gr.sunk {
         let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
-        let hit = gr.captures.iter().find(|&&(c, g, _)| {
-            gr.binds[g].guard
-                && (gr.nodes[c].defs.iter().any(|(d, _)| *d == b)
-                    || ins[c]
-                        .get(&g)
-                        .is_some_and(|v| v.flat().iter().any(|l| held.contains(l))))
-        });
-        if let Some(&(_, g, at)) = hit {
-            found.push((
-                "E406",
-                at,
-                yan_diag::message("E406", &[("n", name(g))]),
-                None,
-            ));
+        let made = (gr.captures.iter())
+            .find(|&&(c, g, _)| gr.binds[g].guard && gr.nodes[c].defs.iter().any(|(d, _)| *d == b));
+        if let Some(&(_, g, at)) = made.or_else(|| held.into_iter().find_map(guard_held)) {
+            let msg = yan_diag::message("E406", &[("n", name(g))]);
+            found.push(("E406", at, msg, None));
         }
     }
     let made_on = |l: Lid| match &gr.loans[l] {
@@ -1615,10 +1613,10 @@ pub(crate) fn check(
                 let local = gr.binds[root].param.is_none();
                 // A captured guard's lock ends with its binding, whatever `from` keeps borrowed
                 // (R1037).
-                if closure_ret
-                    && let Some(&(_, b, at)) = captured(l, ve)
-                    && (local || !from.contains(&root) || gr.binds[b].guard)
-                {
+                let hit = (captured(l, ve))
+                    .filter(|&&(_, b, _)| local || !from.contains(&root) || gr.binds[b].guard)
+                    .or_else(|| guard_held(l));
+                if closure_ret && let Some(&(_, b, at)) = hit {
                     let msg = yan_diag::message("E406", &[("n", name(b))]);
                     found.push(("E406", at, msg, None));
                     continue;
@@ -1937,6 +1935,12 @@ let b: i64 = g.value";
         // Naming the mutex in `from` keeps it borrowed, not the guard's lock held (R1037).
         let named = items.replace("-> Fn() -> i64 {", "-> Fn() -> i64 from m {");
         assert_eq!(codes(&named, ""), ["E406"]);
+        // A copy of the closure still holds the guard's loan.
+        let copied = named.replace(
+            "    ret f\n",
+            "    let h: Fn() -> i64 = copy f\n    ret h\n",
+        );
+        assert_eq!(codes(&copied, ""), ["E406"]);
     }
 
     #[test]
