@@ -148,3 +148,75 @@ fn release_runs_requires_and_skips_ensures_invariant_and_decreases() {
     prints("loop", LOOP_MEASURE, "release", "5\n");
     prints("call", CALL_MEASURE, "release", "3\n");
 }
+
+/// `f`'s `ensures` fails, and `main` writes through a pointer, so `yan run` picks the machine.
+const RAW: &str = r#"module raw
+fn f(let n: i64) -> i64
+    ensures gt_i64(let out, let 100)
+{
+    ret n
+}
+fn main(cap io: Io) -> Unit {
+    var x: i64 = 3
+    let p: Ptr[i64] = std.ptr.of[i64](inout x)
+    unsafe {
+        let a: i64 = f(let x)
+        std.ptr.write[i64](let p, let a)
+    }
+    let s: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let s)
+    ret ()
+}"#;
+
+/// `yan run` with `extra` on `src`, written as `ffi/raw.yir` under a fresh directory.
+fn run_default(name: &str, src: &str, extra: &[&str]) -> std::process::Output {
+    let dir =
+        std::env::temp_dir().join(format!("yan-contract-levels-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(dir.join("ffi")).unwrap();
+    let file = dir.join("ffi").join("raw.yir");
+    std::fs::write(&file, src).unwrap();
+    let out = Command::new(common::yan())
+        .arg("run")
+        .args(extra)
+        .arg(&file)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    out
+}
+
+#[test]
+fn a_program_routed_to_the_machine_runs_in_the_selected_mode() {
+    let check = run_default("raw-check", RAW, &["--level", "check"]);
+    assert_eq!(check.status.code(), Some(101));
+    let err = String::from_utf8_lossy(&check.stderr);
+    assert_eq!(
+        err.lines().next(),
+        Some("panic(contract): postcondition failed")
+    );
+    let release = run_default("raw-release", RAW, &["--level", "release"]);
+    assert_eq!(release.status.code(), Some(0), "{release:?}");
+    assert_eq!(String::from_utf8_lossy(&release.stdout), "3\n");
+}
+
+#[test]
+fn recording_at_release_is_refused() {
+    let dir = std::env::temp_dir().join(format!("yan-contract-levels-{}-rec", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let trace = dir.join("t.trace");
+    let file = dir.join("main.yir");
+    std::fs::write(&file, CLAUSES).unwrap();
+    let out = Command::new(common::yan())
+        .args(["run", "--level", "release", "--record"])
+        .arg(&trace)
+        .arg(&file)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_ne!(out.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("`--record` at `--level release`"),
+        "{out:?}"
+    );
+    assert!(out.stdout.is_empty());
+}

@@ -1910,6 +1910,12 @@ fn run_program(
     if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
         return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }
+    if record.is_some() && build != yan_core::build_mode::BuildMode::CheckedAll {
+        return tool_failure(
+            "not supported yet: `--record` at `--level release`, whose trace does not name the \
+             build mode `yan debug` replays it in (#3615)",
+        );
+    }
     yan_rt::signal::yan_rt_signals();
     yan_rt::envhandler::set_program_args(args.clone());
     if backend == Backend::Cranelift {
@@ -1931,7 +1937,7 @@ fn run_program(
     }
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
-        && let Ok(p) = yan_mir::lower(&m)
+        && let Ok((p, _)) = yan_mir::lower_in(&m, build)
         && touches_raw_memory(&p)
         && record.is_none()
     {
