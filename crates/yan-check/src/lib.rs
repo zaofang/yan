@@ -10,6 +10,7 @@ mod flags;
 mod float_keys;
 mod flow;
 mod inst;
+mod loans;
 mod methods;
 mod once_tasks;
 pub mod own;
@@ -87,8 +88,54 @@ pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
 
 /// [`check`] for `--level release` (8.5) when `release` is set.
 pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnostic> {
+    run(file, src, m, release, Loans::Off).0
+}
+
+/// [`check_in`] with the loan analysis (#3561 step 1) beside the old passes. `prior` holds the
+/// elaborator's diagnostics: a body the surface pass already reports a borrow error in is left
+/// to it.
+pub fn check_after(
+    file: &str,
+    src: &str,
+    m: &Module,
+    release: bool,
+    prior: &[Diagnostic],
+) -> Vec<Diagnostic> {
+    run(file, src, m, release, Loans::Beside(prior)).0
+}
+
+/// Where the loan analysis (#3561) runs while it lives beside the old passes.
+#[derive(Clone, Copy)]
+enum Loans<'a> {
+    /// Only in a body where neither the old passes nor `prior` report E402, E406 or E414.
+    Beside(&'a [Diagnostic]),
+    /// Not at all.
+    Off,
+    /// In every body, its findings kept apart.
+    Alone,
+}
+
+const BORROW_CODES: [&str; 3] = ["E402", "E406", "E414"];
+
+/// The borrow findings (E402, E406, E414) of the old passes and of the loan analysis run alone
+/// in every body: the two verdicts the differential gate of #3561 compares.
+pub fn borrow_verdicts(file: &str, src: &str, m: &Module) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
+    let borrow = |d: &Diagnostic| BORROW_CODES.contains(&d.code.as_str());
+    let mut old = run(file, src, m, false, Loans::Off).0;
+    old.retain(borrow);
+    (old, run(file, src, m, false, Loans::Alone).1)
+}
+
+fn run(
+    file: &str,
+    src: &str,
+    m: &Module,
+    release: bool,
+    loans: Loans<'_>,
+) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let g = Globals::new(m);
     let mut diags = Vec::new();
+    let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
@@ -109,8 +156,9 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                 item: String,
                 diags: &mut Vec<Diagnostic>| {
         ex_panics::check(file, src, &item, def, diags);
+        let start = diags.len();
         views::check(&g, file, src, &item, def, diags);
-        let mut cx = Cx::new(&g, file, src, item, def, is_gen);
+        let mut cx = Cx::new(&g, file, src, item.clone(), def, is_gen);
         cx.outer = outer;
         cx.key = key.clone();
         if let Some(b) = &def.body {
@@ -120,6 +168,22 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         cx.flow_findings();
         has_invariant.set(has_invariant.get() || cx.has_invariant);
         diags.append(&mut cx.diags);
+        match loans {
+            Loans::Beside(prior) => {
+                let elaborated = prior
+                    .iter()
+                    .filter(|d| d.item == item || format!("{module}.{}", d.item) == item);
+                let reported: HashSet<String> = (diags[start..].iter().chain(elaborated))
+                    .map(|d| d.code.clone())
+                    .collect();
+                loans::check(&g, file, src, &item, def, &reported, diags);
+            }
+            Loans::Off => {}
+            Loans::Alone => {
+                let none = HashSet::new();
+                loans::check(&g, file, src, &item, def, &none, &mut alone.borrow_mut());
+            }
+        }
         let sends = mem::take(&mut cx.sent)
             .into_iter()
             .map(|t| ((type_text(&t), ()), t));
@@ -342,7 +406,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             ));
         }
     }
-    diags
+    (diags, alone.take())
 }
 
 /// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type has no `Drop`.
