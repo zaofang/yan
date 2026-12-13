@@ -50,7 +50,7 @@ pub(crate) fn run(m: &y::Module, fname: &str, file: &str, seed: u64) -> Result<R
         yan_opt::Error::Diag(d) => Refused::Diag(d),
         yan_opt::Error::Unsupported(w) => Refused::Unsupported(format!("{w} under `--ub`")),
     })?;
-    let program = yan_mir::lower_located(&module)
+    let program = yan_mir::lower_located(&module, Default::default())
         .map(|(p, _)| p)
         .map_err(|r| {
             Refused::Unsupported(match r.item {

@@ -21,6 +21,7 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     if verify && emit == Emit::Mir {
         return tool_failure("--verify applies to executables, not to --emit mir");
     }
+    let build = db.build_mode();
     let files = db
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
@@ -30,7 +31,7 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         Err(code) => return code,
     };
     let (program, inline) =
-        match lower_native_reporting(&file.display().to_string(), &files, module) {
+        match lower_native_reporting(&file.display().to_string(), &files, module, build) {
             Ok(p) => p,
             Err(code) => return code,
         };

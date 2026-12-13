@@ -253,7 +253,7 @@ impl<'m> Fn<'_, 'm> {
         Operand::Local(t)
     }
 
-    /// Panic with kind `contract` unless every signed component of `now` is at least 0.
+    /// Panic with kind `contract` (a `decreases` site) unless every signed component of `now` is at least 0.
     fn check_nonneg(&mut self, now: &[(Operand, Ty)], fields: Vec<(Operand, Operand)>) {
         let mut ok = Operand::Bool(true);
         for (v, ty) in now {
@@ -262,7 +262,7 @@ impl<'m> Fn<'_, 'm> {
                 ok = self.cmp(ScalarOp::And, Ty::Bool, ok, ge);
             }
         }
-        self.check_fields(ok, "contract", fields);
+        self.check_fields(ok, "contract.decreases", fields);
     }
 
     /// Panic with kind `contract` unless `now` is lexicographically smaller than `prev`.
@@ -279,7 +279,7 @@ impl<'m> Fn<'_, 'm> {
             let rest = self.cmp(ScalarOp::And, Ty::Bool, eq, ok);
             ok = self.cmp(ScalarOp::Or, Ty::Bool, lt, rest);
         }
-        self.check_fields(ok, "contract", fields);
+        self.check_fields(ok, "contract.decreases", fields);
     }
 
     /// Evaluate the function's `decreases` on entry, after its other clauses, and check each
@@ -302,6 +302,10 @@ impl<'m> Fn<'_, 'm> {
             return Ok(());
         };
         let clause = self.next_clause();
+        // In `unchecked-proven` the clause keeps its position and is not checked (8.5).
+        if !self.checks_ensures {
+            return Ok(());
+        }
         let fields = self.measure_fields(es, clause);
         // A non-integer component leaves the whole measure unchecked (D3), whatever else it
         // reads.
@@ -445,8 +449,12 @@ impl<'m> Fn<'_, 'm> {
     ) -> R<Option<(Measure, i128)>> {
         let n = invariants.len() + usize::from(!decreases.is_empty());
         let first = self.loop_clause(s, n);
+        // In `unchecked-proven` the clauses keep their positions and are not checked (8.5).
+        if !self.checks_ensures {
+            return Ok(None);
+        }
         for (k, e) in invariants.iter().enumerate() {
-            self.check_clause(e, first + k as i128)?;
+            self.check_clause(e, first + k as i128, "contract.invariant")?;
         }
         if decreases.is_empty() {
             return Ok(None);

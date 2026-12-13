@@ -997,7 +997,7 @@ impl<'o> Vm<'o> {
     }
 
     /// A contract clause failed: panic kind `contract` naming it (R882) with the numeric
-    /// free variables it reads (R883).
+    /// free variables it reads (R883), and a message that says which kind of clause it is.
     #[cold]
     fn contract_panic<T>(&self, c: &ContractC, base: usize) -> R<T> {
         let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
@@ -1010,7 +1010,8 @@ impl<'o> Vm<'o> {
                 fields.push((n.clone(), o));
             }
         }
-        panic_fields("contract", yan_rt::panic_text::generic("contract"), fields)
+        let (kind, text) = yan_rt::panic_text::describe(c.kind.site(), &[]);
+        panic_fields(kind, text, fields)
     }
 
     /// `exec_from` under the profile sink (R307): the frame is on the profile's stack while it

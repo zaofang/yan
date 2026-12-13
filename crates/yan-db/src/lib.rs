@@ -247,6 +247,15 @@ impl Database {
         self
     }
 
+    /// The build mode its programs run in: `unchecked-proven` at `--level release` (8.5).
+    pub fn build_mode(&self) -> yan_core::build_mode::BuildMode {
+        if Settings::get(self).release(self) {
+            yan_core::build_mode::BuildMode::UncheckedProven
+        } else {
+            yan_core::build_mode::BuildMode::CheckedAll
+        }
+    }
+
     /// Elaborate public functions as tools (RFC 0062).
     pub fn tools(mut self) -> Self {
         use salsa::Setter;

@@ -1663,7 +1663,8 @@ fn view_mir(file: &Path, check: bool) -> ExitCode {
         Ok(m) => m,
         Err(code) => return code,
     };
-    match lower_native_reporting(&file.display().to_string(), &files, module) {
+    let build = yan_core::build_mode::BuildMode::CheckedAll;
+    match lower_native_reporting(&file.display().to_string(), &files, module, build) {
         Ok((p, inline)) => {
             print!("{p}");
             print_diags(&inline_arms(&file.display().to_string(), &inline));
@@ -1893,6 +1894,7 @@ fn run_program(
     ub: Option<UbRun>,
     record: Option<&Path>,
 ) -> ExitCode {
+    let build = db.build_mode();
     let files = db
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
@@ -1911,11 +1913,18 @@ fn run_program(
     yan_rt::signal::yan_rt_signals();
     yan_rt::envhandler::set_program_args(args.clone());
     if backend == Backend::Cranelift {
-        return native(&file.display().to_string(), &files, module, jit, record);
+        return native(
+            &file.display().to_string(),
+            &files,
+            module,
+            build,
+            jit,
+            record,
+        );
     }
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
-        return match lower_native(&name, &files, module) {
+        return match lower_native(&name, &files, module, build) {
             Ok(p) => machine(&p, ub),
             Err(code) => code,
         };
@@ -1961,13 +1970,13 @@ fn run_program(
     let mut out = std::io::stdout().lock();
     let run = match record {
         Some(path) => {
-            let (run, trace) = yan_interp::run_recording(module, &mut out, args);
+            let (run, trace) = yan_interp::run_recording(module, &mut out, args, build);
             if let Err(e) = std::fs::write(path, trace) {
                 return tool_failure(&format!("cannot write `{}`: {e}", path.display()));
             }
             run
         }
-        None => yan_interp::run_reporting(module, &mut out, args),
+        None => yan_interp::run_in(module, &mut out, args, build),
     };
     run_exit(run, file, &files)
 }
@@ -2263,8 +2272,9 @@ fn lower_native(
     file: &str,
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
+    build: yan_core::build_mode::BuildMode,
 ) -> Result<yan_mir::Program, ExitCode> {
-    lower_native_reporting(file, files, m).map(|(p, _)| p)
+    lower_native_reporting(file, files, m, build).map(|(p, _)| p)
 }
 
 /// [`lower_native`], with the plain `par` blocks whose arms stay off the worker pool.
@@ -2272,6 +2282,7 @@ fn lower_native_reporting(
     file: &str,
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
+    build: yan_core::build_mode::BuildMode,
 ) -> Result<(yan_mir::Program, Vec<yan_mir::Inline>), ExitCode> {
     let m = match yan_opt::optimize(file, m) {
         Ok(m) => m,
@@ -2285,7 +2296,7 @@ fn lower_native_reporting(
             )));
         }
     };
-    yan_mir::lower_located(&m).map_err(|r| {
+    yan_mir::lower_located(&m, build).map_err(|r| {
         print_diags(&[native_refusal(file, files, &r)]);
         ExitCode::FAILURE
     })
@@ -2381,6 +2392,7 @@ fn native(
     file: &str,
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
+    build: yan_core::build_mode::BuildMode,
     jit: Jit,
     record: Option<&Path>,
 ) -> ExitCode {
@@ -2388,7 +2400,7 @@ fn native(
         Jit::Lazy => yan_cg_cranelift::Jit::Lazy,
         Jit::Eager => yan_cg_cranelift::Jit::Eager,
     };
-    let program = match lower_native(file, files, m) {
+    let program = match lower_native(file, files, m, build) {
         Ok(p) => p,
         Err(code) => return code,
     };

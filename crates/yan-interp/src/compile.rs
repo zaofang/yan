@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use yan_core::ast::*;
+use yan_core::build_mode::BuildMode;
 use yan_diag::Span;
 use yan_std::registry::{self, Id};
 
@@ -486,6 +487,18 @@ pub enum ClauseKind {
     Decreases,
 }
 
+impl ClauseKind {
+    /// The panic site of a failed clause of this kind (`yan_rt::panic_text::SITES`).
+    pub fn site(self) -> &'static str {
+        match self {
+            Self::Requires | Self::Cost => "contract",
+            Self::Ensures => "contract.ensures",
+            Self::Invariant => "contract.invariant",
+            Self::Decreases => "contract.decreases",
+        }
+    }
+}
+
 /// Where an `assert` is, and the operands of the comparison it tests, if any.
 #[derive(Debug)]
 pub(crate) struct AssertC {
@@ -528,6 +541,8 @@ struct Globals<'m> {
     generics: Map<usize, Rc<crate::fails::Generic>>,
     /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`).
     ctors: yan_check::own::Ctors,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
 }
 
 type PendingCode<'m> = (usize, Name, Name, &'m FnDef, Option<[u8; 32]>);
@@ -562,15 +577,16 @@ pub fn instance_key(path: &[String], args: &[TArg]) -> String {
 }
 
 pub(crate) fn compile(m: &Module) -> Result<Program, yan_core::hash::NestingLimit> {
-    compile_for(m, m, None)
+    compile_for(m, m, None, BuildMode::CheckedAll)
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
-/// `entry` is written over.
+/// `entry` is written over. `build` decides which contracts run (8.5).
 pub(crate) fn compile_for(
     m: &Module,
     written: &Module,
     entry: Option<&str>,
+    build: BuildMode,
 ) -> Result<Program, yan_core::hash::NestingLimit> {
     let mut g = Globals {
         fns: Map::default(),
@@ -596,6 +612,7 @@ pub(crate) fn compile_for(
         decls: None,
         generics: Map::default(),
         ctors: yan_check::own::ctors(&m.items),
+        checks_ensures: build.checks_ensures(),
     };
     for (ix, item) in m.items.iter().enumerate() {
         let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
@@ -1067,8 +1084,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                     clause += 1;
                 }
                 Contract::Ensures(e) => {
-                    c.bind_olds(e);
-                    c.ensures.push((e.clone(), clause));
+                    // In `unchecked-proven` the clause keeps its position and is not checked
+                    // (8.5).
+                    if c.g.checks_ensures {
+                        c.bind_olds(e);
+                        c.ensures.push((e.clone(), clause));
+                    }
                     clause += 1;
                 }
                 Contract::Cost { steps, alloc } => {

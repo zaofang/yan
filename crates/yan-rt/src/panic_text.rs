@@ -74,6 +74,9 @@ pub const SITES: &[Site] = &[
         "bounds",
         "pop from an empty bytearray",
     ),
+    site("contract.ensures", "contract", "postcondition failed"),
+    site("contract.invariant", "contract", "loop invariant failed"),
+    site("contract.decreases", "contract", "decreases measure failed"),
     site(
         "contract.sender_closed",
         "contract",

@@ -13,6 +13,7 @@ use yan_rt::panic_text::Arith;
 use indexmap::{IndexMap, IndexSet};
 use num_bigint::BigInt;
 use yan_core::ast::*;
+use yan_core::build_mode::BuildMode;
 use yan_diag::Span;
 
 /// The value of an outcome `R<Result<T, Value>>`, or return the failure `Err(e)` from the
@@ -464,8 +465,13 @@ fn stage0_here(
     if limits.heap == usize::MAX {
         limits.heap = Limits::stage0().heap;
     }
-    let program =
-        compile::compile_for(m, written, Some(f)).map_err(|e| Stop::Unsupported(e.to_string()))?;
+    let program = compile::compile_for(
+        m,
+        written,
+        Some(f),
+        yan_core::build_mode::BuildMode::CheckedAll,
+    )
+    .map_err(|e| Stop::Unsupported(e.to_string()))?;
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };
@@ -937,29 +943,16 @@ pub fn run_with(m: &Module, out: &mut dyn Write, args: Vec<String>) -> R<i32> {
     run_reporting(m, out, args).map(|(status, _)| status)
 }
 
-/// [`run_reporting`], also returning the trace file of the run (7.6, R305): the header and every
+/// [`run_in`], also returning the trace file of the run (7.6, R305): the header and every
 /// capability operation with its result, as `Wire` bytes. Written even when `main` fails.
 pub fn run_recording(
     m: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
+    build: BuildMode,
 ) -> (R<(i32, Option<String>)>, Vec<u8>) {
-    let mut code = None;
     let mut trace = Vec::new();
-    let r = entry(
-        m,
-        "main",
-        out,
-        None,
-        args,
-        &mut 0,
-        Mode::Record(&mut trace),
-        &mut code,
-    )
-    .map(|r| match r {
-        Ok(_) => (0, None),
-        Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
-    });
+    let r = run_main(m, out, args, build, Mode::Record(&mut trace));
     (r, trace)
 }
 
@@ -969,9 +962,31 @@ pub fn run_reporting(
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> R<(i32, Option<String>)> {
+    run_in(m, out, args, BuildMode::CheckedAll)
+}
+
+/// [`run_reporting`] in build mode `build`, which decides which contracts run (8.5).
+pub fn run_in(
+    m: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+    build: BuildMode,
+) -> R<(i32, Option<String>)> {
+    run_main(m, out, args, build, Mode::Run)
+}
+
+fn run_main(
+    m: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+    build: BuildMode,
+    mode: Mode,
+) -> R<(i32, Option<String>)> {
+    let program =
+        compile::compile_for(m, m, None, build).map_err(|e| Stop::Unsupported(e.to_string()))?;
     let mut code = None;
     Ok(
-        match entry(m, "main", out, None, args, &mut 0, Mode::Run, &mut code)? {
+        match entry_in(m, program, "main", out, None, args, &mut 0, mode, &mut code)? {
             Ok(_) => (0, None),
             Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
         },
@@ -1747,6 +1762,32 @@ mod selftest {
         let (m, d) = yan_core::parse("t.yir", &format!("module t\n{body}"));
         assert!(d.is_empty(), "{d:?}");
         m.unwrap()
+    }
+
+    /// A failed `requires` names the same item hash and clause position in every build mode,
+    /// and `unchecked-proven` skips the `ensures` that `checked-all` stops at (8.5, R882).
+    #[test]
+    fn a_build_mode_changes_which_clauses_run_and_not_how_they_are_named() {
+        let src = "fn f(let n: i64) -> i64\n requires ge_i64(let n, let 0)\n\
+             ensures gt_i64(let out, let 100)\n requires lt_i64(let n, let 5)\n{\n ret n\n}\n\
+             fn main() -> Unit {\n let a: i64 = f(let ARG)\n ret ()\n}\n";
+        let at = |arg: &str, build| {
+            let m = checked_module(&src.replace("ARG", arg));
+            match run_in(&m, &mut Vec::new(), Vec::new(), build) {
+                Err(Stop::Panic(p)) => Some((p.message, p.fields)),
+                Ok(_) => None,
+                Err(e) => panic!("{e:?}"),
+            }
+        };
+        let checked = at("7", BuildMode::CheckedAll).expect("the second `requires` fails");
+        let release = at("7", BuildMode::UncheckedProven).expect("it fails in release too");
+        assert_eq!(checked, release);
+        assert_eq!(checked.0, "precondition failed");
+        assert!(checked.1.contains(&("clause".to_owned(), Operand::Int(2))));
+        let ensures = at("3", BuildMode::CheckedAll).expect("the `ensures` fails");
+        assert_eq!(ensures.0, "postcondition failed");
+        assert!(ensures.1.contains(&("clause".to_owned(), Operand::Int(1))));
+        assert_eq!(at("3", BuildMode::UncheckedProven), None);
     }
 
     #[test]

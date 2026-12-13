@@ -71,6 +71,7 @@ pub use shape::Shape;
 use shape::*;
 
 use yan_core::ast as y;
+use yan_core::build_mode::BuildMode;
 use yan_std::registry::{self, id};
 
 use crate::*;
@@ -156,6 +157,11 @@ pub fn lower(m: &y::Module) -> R<Program> {
 
 /// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
 pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
+    lower_in(m, BuildMode::CheckedAll)
+}
+
+/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5).
+pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
@@ -245,6 +251,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
         walks: HashMap::new(),
         chan_layouts: HashMap::new(),
         costing,
+        checks_ensures: mode.checks_ensures(),
         consts,
         traits: yan_core::trait_call::Traits::of(m),
     });
@@ -320,6 +327,8 @@ struct Mono<'m> {
     chan_layouts: HashMap<String, usize>,
     /// Some function has a `cost` bound, so every function counts steps and allocations.
     costing: bool,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
     consts: Vec<&'m y::Const>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
@@ -686,6 +695,8 @@ struct Fn<'a, 'm> {
     flags: HashMap<String, String>,
     /// Whether the program counts steps and allocations for `cost` bounds (R610).
     costing: bool,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
     /// The tokens of this function's `cost` counters, ended on every exit.
     cost_tokens: Vec<Operand>,
     pinned: Vec<Vec<Local>>,
@@ -743,6 +754,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             replay_drops: Vec::new(),
             flags: HashMap::new(),
             costing: mono.borrow().costing,
+            checks_ensures: mono.borrow().checks_ensures,
             cost_tokens: Vec::new(),
             pinned: Vec::new(),
             sup_depth: None,
@@ -883,11 +895,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         for c in contracts {
             match c {
                 y::Contract::Requires(e) => {
-                    self.check_clause(e, clause)?;
+                    self.check_clause(e, clause, "contract")?;
                     clause += 1;
                 }
                 y::Contract::Ensures(e) => {
-                    self.ensures.clauses.push((e.clone(), clause));
+                    if self.checks_ensures {
+                        self.ensures.clauses.push((e.clone(), clause));
+                    }
                     clause += 1;
                 }
                 y::Contract::Cost { steps, alloc } => {
