@@ -88,6 +88,10 @@ impl FnC<'_, '_> {
         };
         let clause = self.clause;
         self.clause += 1;
+        // In `unchecked-proven` the clause keeps its position and is not checked (8.5).
+        if !self.g.checks_ensures {
+            return;
+        }
         let ps = params(f);
         let k = self.measure_clause(ClauseKind::Decreases, clause, es);
         let entry = self.eval_measure(es);
@@ -170,6 +174,10 @@ impl FnC<'_, '_> {
                 self.clause - n
             }
         };
+        // In `unchecked-proven` the clauses keep their positions and are not checked (8.5).
+        if !self.g.checks_ensures {
+            return None;
+        }
         for (i, e) in invariants.iter().enumerate() {
             let clause = first + i as u32;
             let k = self.measure_clause(ClauseKind::Invariant, clause, std::slice::from_ref(e));

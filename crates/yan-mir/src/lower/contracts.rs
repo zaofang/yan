@@ -22,8 +22,8 @@ impl Ensures {
 }
 
 impl Fn<'_, '_> {
-    /// Panic with kind `contract` unless predicate `e`, clause `clause` of the item, holds.
-    pub(super) fn check_clause(&mut self, e: &y::Expr, clause: i128) -> R<()> {
+    /// Panic at contract site `site` unless predicate `e`, clause `clause` of the item, holds.
+    pub(super) fn check_clause(&mut self, e: &y::Expr, clause: i128, site: &'static str) -> R<()> {
         let t = self.expr(e)?;
         let mut fields = vec![("clause".to_owned(), Operand::Int(clause))];
         if let Some(h) = self.item.clone() {
@@ -35,7 +35,7 @@ impl Fn<'_, '_> {
             }
         }
         let fields = fields.into_iter().map(|(n, v)| (self.lit(&n), v)).collect();
-        self.check_fields(t, "contract", fields);
+        self.check_fields(t, site, fields);
         Ok(())
     }
 
@@ -129,7 +129,7 @@ impl Fn<'_, '_> {
             })
             .collect();
         for (e, clause) in self.ensures.clauses.clone() {
-            self.check_clause(&e, clause)?;
+            self.check_clause(&e, clause, "contract.ensures")?;
         }
         for (n, old) in shadowed {
             if let Some(old) = old {
@@ -180,5 +180,62 @@ mod tests {
                 )
             });
         assert!(copies, "the snapshot copies the closure's environment");
+    }
+
+    /// The contract sites a module raises at in `mode`, each with its clause position.
+    fn sites(mode: yan_core::build_mode::BuildMode) -> Vec<(&'static str, i128)> {
+        let src = "module t\nfn f(let n: i64) -> i64\n requires ge_i64(let n, let 0)\n\
+             ensures gt_i64(let out, let 100)\n requires lt_i64(let n, let 5)\n decreases n\n{\n\
+             var i: i64 = 0\n loop 'l invariant le_i64(let i, let 9) decreases sub_checked_i64(let 9, let i) {\n\
+             let done: bool = ge_i64(let i, let n)\n if done {\n break 'l\n }\n\
+             i = add_checked_i64(let i, let 1)\n }\n ret i\n}\n\
+             fn main() -> Unit {\n let r: i64 = f(let 3)\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let (p, _) = crate::lower_in(&m.unwrap(), mode).expect("lowers");
+        let mut out: Vec<_> = p
+            .funcs
+            .iter()
+            .flat_map(|f| &f.blocks)
+            .filter_map(|b| match &b.term {
+                crate::Term::PanicFields { kind, fields } if kind.starts_with("contract") => {
+                    let clause = fields.iter().find_map(|(n, v)| match (n, v) {
+                        (crate::Operand::Str(i), crate::Operand::Int(c))
+                            if p.strings[*i as usize] == "clause" =>
+                        {
+                            Some(*c)
+                        }
+                        _ => None,
+                    });
+                    Some((*kind, clause.expect("a clause field")))
+                }
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// `checked-all` checks every clause at its site; `unchecked-proven` keeps only the
+    /// `requires`, at the positions they have in every mode (8.5, R882, R1457).
+    #[test]
+    fn release_keeps_requires_at_their_positions_and_drops_the_rest() {
+        use yan_core::build_mode::BuildMode;
+        assert_eq!(
+            sites(BuildMode::CheckedAll),
+            [
+                ("contract", 0),
+                ("contract", 2),
+                ("contract.decreases", 3),
+                ("contract.decreases", 5),
+                ("contract.ensures", 1),
+                ("contract.invariant", 4),
+            ]
+        );
+        assert_eq!(
+            sites(BuildMode::UncheckedProven),
+            [("contract", 0), ("contract", 2)]
+        );
     }
 }

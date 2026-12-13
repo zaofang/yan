@@ -6,6 +6,7 @@ pub mod attrs;
 pub mod auto_traits;
 pub mod bindings;
 pub mod budget;
+pub mod build_mode;
 mod depth;
 pub mod derive;
 pub mod discovery;
