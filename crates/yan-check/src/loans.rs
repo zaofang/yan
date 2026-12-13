@@ -277,6 +277,8 @@ struct JpCx {
     end: Option<usize>,
     depth: usize,
     jumped: bool,
+    /// The join points its body jumps to: where their bodies fall through, it resumes.
+    chain: Vec<usize>,
 }
 
 struct Graph<'g, 'm> {
@@ -442,7 +444,11 @@ impl<'g, 'm> Graph<'g, 'm> {
                         self.nodes[n].uses.push(b);
                     }
                 }
-                self.call(n, call)
+                let v = self.call(n, call);
+                // The failing edge leaves the function after the call.
+                let f = self.node(call.span, Some(n));
+                self.nodes[f].exit = true;
+                v
             }
             Rhs::Rest { root, .. } => match self.lookup(root) {
                 Some(b) => {
@@ -572,6 +578,15 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
             }
         }
+        // `std.arena.ref.set` stores its second argument in the first's slot.
+        if yan_std::registry::id(&c.path.join(".")) == Some(yan_std::registry::id::STD_ARENA_REF_SET)
+            && matches!(c.targs.as_slice(), [TArg::Type(t)] if views::holds_view(self.g, t))
+            && let [Arg::Value(_, Atom::Name(d, _), _), Arg::Value(_, Atom::Name(x, _), _)] =
+                c.args.as_slice()
+            && let (Some(d), Some(x)) = (self.lookup(d), self.lookup(x))
+        {
+            self.weak(n, d, Vec::new(), Ve::Var(x, vec![None]));
+        }
         if lent.is_none() {
             held.extend(values.iter().map(|&v| Ve::Var(v, vec![None])));
         }
@@ -683,14 +698,37 @@ impl<'g, 'm> Graph<'g, 'm> {
         Some(n)
     }
 
+    /// Marks `k` jumped to, and the join points its body falls through by.
+    fn mark(&mut self, k: usize) {
+        if std::mem::replace(&mut self.jps[k].jumped, true) {
+            return;
+        }
+        for i in self.jps[k].chain.clone() {
+            self.mark(i);
+        }
+    }
+
     fn block(
         &mut self,
         b: &Block,
         cur: Option<usize>,
         types: &mut HashMap<Bid, Type>,
     ) -> Option<usize> {
+        self.scoped(b, cur, types, true)
+    }
+
+    /// A block; an unscoped one binds into the enclosing scope (a par that exports).
+    fn scoped(
+        &mut self,
+        b: &Block,
+        cur: Option<usize>,
+        types: &mut HashMap<Bid, Type>,
+        scope: bool,
+    ) -> Option<usize> {
         let depth = self.scopes.len();
-        self.scopes.push(Vec::new());
+        if scope {
+            self.scopes.push(Vec::new());
+        }
         let base = self.jps.len();
         let mut cur = cur;
         let mut end = Span::default();
@@ -713,6 +751,9 @@ impl<'g, 'm> Graph<'g, 'm> {
             cur = reached.then_some(after);
         }
         self.jps.truncate(base);
+        if !scope {
+            return cur;
+        }
         let out = self.die(depth, end, cur);
         self.scopes.truncate(depth);
         out
@@ -867,14 +908,23 @@ impl<'g, 'm> Graph<'g, 'm> {
                     end: None,
                     depth,
                     jumped: false,
+                    chain: Vec::new(),
                 });
                 let k = self.jps.len() - 1;
+                let before: Vec<bool> = (self.jps[..k].iter_mut())
+                    .map(|j| std::mem::replace(&mut j.jumped, false))
+                    .collect();
                 // The body sees the parameters; their scope is the body's.
                 let o = self.block(body, Some(entry), types);
                 let o = self.die(depth, sp, o);
                 self.scopes.truncate(depth);
                 self.jps[k].end = o;
                 self.jps[k].jumped = false;
+                for (i, was) in before.into_iter().enumerate() {
+                    if std::mem::replace(&mut self.jps[i].jumped, was) {
+                        self.jps[k].chain.push(i);
+                    }
+                }
                 cur
             }
             StmtKind::Jump { name, args } => {
@@ -890,7 +940,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
                 let entry = self.jps[k].entry;
                 self.edge(Some(set), entry);
-                self.jps[k].jumped = true;
+                self.mark(k);
                 None
             }
             StmtKind::Ret(a) => {
@@ -944,9 +994,16 @@ impl<'g, 'm> Graph<'g, 'm> {
             StmtKind::Unsafe(body) => self.block(body, cur, types),
             StmtKind::Par { blocks, .. } => {
                 let n = self.node(sp, cur);
-                let outs: Vec<_> = (blocks.iter())
-                    .map(|b| self.block(b, Some(n), types))
-                    .collect();
+                let scope = !views::par_exports(blocks);
+                let mut exported = Vec::new();
+                let mut outs = Vec::new();
+                for b in blocks {
+                    let mark = self.scopes.last().map_or(0, Vec::len);
+                    outs.push(self.scoped(b, Some(n), types, scope));
+                    let top = self.scopes.last_mut().expect("a scope");
+                    exported.extend(top.drain(mark..));
+                }
+                self.scopes.last_mut().expect("a scope").extend(exported);
                 self.join(sp, &outs)
             }
             StmtKind::ComptimeFor {
@@ -1411,6 +1468,65 @@ show(cap io, let d)";
         assert!(got[0].2.contains("`d` keeps a view of `s`"), "{got:?}");
         // Not read after the branch: nothing outlives `s`.
         assert!(codes("", &body.replace("show(cap io, let d)", "")).is_empty());
+    }
+
+    #[test]
+    fn a_failing_call_leaves_with_what_its_inout_slots_hold() {
+        // #3625 item 1: the `?` edge leaves while `d` still views the local `s`.
+        let items = "record Cancelled {}
+fn g() -> Unit fail Cancelled {
+    ret ()
+}
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    d = v
+    g()?
+    d = w
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("through `d`"), "{got:?}");
+        // Without the failing call, `d` is restored before every exit.
+        assert!(found(&items.replace("    g()?\n", ""), "").is_empty());
+    }
+
+    #[test]
+    fn a_sibling_join_point_resumes_after_the_first_jump() {
+        // #3625 item 2: `k` falls through to after the `if`, where `v` is read.
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+jp k() {
+    t = \"b\"
+}
+jp m() {
+    jump k()
+}
+let c: bool = true
+if c { jump m() } else { jump m() }
+show(cap io, let v)
+";
+        assert_eq!(codes("", body), ["E402"]);
+        assert!(codes("", &body.replace("show(cap io, let v)\n", "")).is_empty());
+    }
+
+    #[test]
+    fn a_par_that_exports_keeps_its_bindings() {
+        // #3625 item 3: `v` outlives the branch, so writing `t` before reading `v` conflicts.
+        let body = "var t: Str = \"a\"
+par {
+    {
+        let v: StrView = std.text.view(let t)
+    }
+}
+t = \"b\"
+show(cap io, let v)
+";
+        assert_eq!(codes("", body), ["E402"]);
+        assert!(codes("", &body.replace("t = \"b\"\n", "")).is_empty());
     }
 
     #[test]

@@ -170,6 +170,8 @@ fn run(
             Loans::Beside(_) => views::signature(&g, file, src, &item, def, diags),
             _ => views::check(&g, file, src, &item, def, diags),
         }
+        // The `from` rules are on the signature and leave the body to the loan analysis.
+        let body_start = diags.len();
         if matches!(loans, Loans::Alone) {
             let mut sig = Vec::new();
             views::signature(&g, file, src, &item, def, &mut sig);
@@ -192,7 +194,7 @@ fn run(
                 let elaborated = prior
                     .iter()
                     .filter(|d| d.item == item || format!("{module}.{}", d.item) == item);
-                let reported: HashSet<String> = (diags[start..].iter().chain(elaborated))
+                let reported: HashSet<String> = (diags[body_start..].iter().chain(elaborated))
                     .map(|d| d.code.clone())
                     .collect();
                 loans::check(&g, file, src, &item, def, &reported, diags);

@@ -2575,7 +2575,8 @@ fn eat(sink t: Str) -> Unit {
         assert!(e402(&format!(
             "var t: Str = \"a\"\nlet v: StrView = std.text.view(let t)\nvar i: i64 = 0\nloop 'l {{\n    let c: bool = ge_i64(let i, let 2)\n    if c {{ break 'l }}\n    show(cap io, let v)\n    t = \"b\"\n{tail}"
         )));
-        assert!(e402(&format!(
+        // A `let` in the loop body ends with the iteration, so the next one reads the outer `v`.
+        assert!(!e402(&format!(
             "var t: Str = \"a\"\nlet s: Str = \"z\"\nlet v: StrView = std.text.view(let s)\nvar i: i64 = 0\nloop 'l {{\n    let c: bool = ge_i64(let i, let 2)\n    if c {{ break 'l }}\n    show(cap io, let v)\n    let v: StrView = std.text.view(let t)\n    t = \"b\"\n{tail}"
         )));
         assert!(e402(
@@ -3264,7 +3265,8 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
         let arm = "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
                    a => {\n            RET\n        }\n    }\n    ret a\n}\n";
         assert_eq!(e414(&arm.replace("RET", "let u: StrView = a")), 1);
-        assert_eq!(e414(&arm.replace("RET", "ret a")), 1);
+        // The arm binds anything, so the `ret a` after the match is never reached.
+        assert_eq!(e414(&arm.replace("RET", "ret a")), 0);
         assert_eq!(
             e414(
                 "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
@@ -3404,8 +3406,8 @@ fn unit(let tag: Flag, let s: View[Fn(let i64) -> i64]) -> View[Fn(let i64) -> i
             .map(|d| d.message)
             .collect();
         assert_eq!(got.len(), 1, "{got:?}");
-        // The local `A` holds `fresh`, as it would under any other name.
-        assert!(got[0].contains("local `fresh`"), "{got:?}");
+        // `fresh` moved into the local `A`, which the view points into.
+        assert!(got[0].contains("local `A`"), "{got:?}");
     }
 
     #[test]
