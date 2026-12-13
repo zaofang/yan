@@ -105,23 +105,18 @@ fn clauses_that_hold_run_clean() {
     }
 }
 
-#[test]
-fn a_for_clause_reading_the_target_is_not_supported_yet() {
-    let src = "pub def main() uses io:
-    var t = 0
-    for x in range(5):
-        invariant x < 3
-        t = t + 1
-    io.print(str(t))
-";
-    let dir =
-        std::env::temp_dir().join(format!("yan-loop-contracts-{}-target", std::process::id()));
+/// `yan check` of `src` in `file` fails with E017 that the clause reads the loop target.
+fn reads_target(file: &str, src: &str) {
+    let dir = std::env::temp_dir().join(format!(
+        "yan-loop-contracts-{}-target-{file}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("main.yag");
-    std::fs::write(&file, src).unwrap();
+    let path = dir.join(file);
+    std::fs::write(&path, src).unwrap();
     let r = Command::new(common::yan())
         .arg("check")
-        .arg(&file)
+        .arg(&path)
         .output()
         .unwrap();
     std::fs::remove_dir_all(dir).unwrap();
@@ -135,4 +130,62 @@ fn a_for_clause_reading_the_target_is_not_supported_yet() {
         all.contains("E017") && all.contains("reads the loop target"),
         "{all}"
     );
+}
+
+#[test]
+fn a_for_clause_reading_the_target_is_not_supported_yet() {
+    let src = "pub def main() uses io:
+    var t = 0
+    for x in range(5):
+        invariant x < 3
+        t = t + 1
+    io.print(str(t))
+";
+    reads_target("main.yag", src);
+}
+
+/// `for var x in xs` loops over an index, so a clause naming `x` would read an outer `x`.
+#[test]
+fn a_for_var_clause_reading_the_element_is_not_supported_yet() {
+    let src = "main() -> () uses io =
+  var x = 100
+  var xs = [1, 2, 3]
+  for var x in xs
+    invariant x < 50
+    x += 1
+  io.print(str(xs.len()))
+";
+    reads_target("main.yn", src);
+}
+
+/// A literal compared with a sized integer takes its type, as in any comparison.
+#[test]
+fn a_literal_takes_the_sized_type() {
+    let src = "def f(x: uint8) -> int:
+    var i = 0
+    while i < 3:
+        invariant x >= 0
+        invariant x < 4
+        i = i + 1
+    return i
+
+pub def main() uses io:
+    io.print(str(f(4)))
+";
+    checked_then_skipped("sized", src, "loop invariant failed", "3\n");
+}
+
+/// A `var` that shadows a ghost of an ended block is checked, not taken for the ghost.
+#[test]
+fn a_var_named_as_an_ended_ghost_is_checked() {
+    let src = "pub def main() uses io:
+    if True:
+        ghost x = 0
+    var x = 0
+    while x < 2:
+        invariant x < 1
+        x = x + 1
+    io.print(str(x))
+";
+    checked_then_skipped("ghost-shadow", src, "loop invariant failed", "2\n");
 }

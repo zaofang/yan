@@ -806,6 +806,9 @@ impl Lower<'_, '_, '_> {
         let (Some((x, tx)), Some((y_, ty))) = (self.pure_atom(a), self.pure_atom(b)) else {
             return Ok(None);
         };
+        // An integer literal takes the other operand's integer type, as a comparison's does.
+        let tx = self.pure_lit(&x, tx, &ty);
+        let ty = self.pure_lit(&y_, ty, &tx);
         if tx != ty {
             return Ok(None);
         }
@@ -914,7 +917,8 @@ impl Lower<'_, '_, '_> {
     pub(super) fn ghostly(&self, e: &j::Expr) -> bool {
         let mut hit = false;
         super::walk(e, &mut |x| {
-            hit |= matches!(&x.kind, j::ExprKind::Name(n) if self.ghosts.contains(n))
+            hit |= matches!(&x.kind, j::ExprKind::Name(n)
+                if self.ghosts.contains(n) && !self.locals.contains_key(n))
         });
         hit
     }
@@ -1101,6 +1105,17 @@ impl Lower<'_, '_, '_> {
             });
         }
         Ok(y::Expr::Call(call(&name, targs, args, e.span)))
+    }
+
+    fn pure_lit(&mut self, a: &Atom, t: Ty, other: &Ty) -> Ty {
+        match (a, other) {
+            (Atom::Lit(Literal::Int(s), at), Ty::Fixed(n))
+                if t == Ty::Int && !n.starts_with('f') =>
+            {
+                self.int_lit_ty(s, Some(other), *at)
+            }
+            _ => t,
+        }
     }
 
     pub(super) fn pure_atom(&self, e: &j::Expr) -> Option<(Atom, Ty)> {
