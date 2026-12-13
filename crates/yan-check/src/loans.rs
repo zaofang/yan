@@ -2498,6 +2498,27 @@ let w: StrView = ident[StrView](let v)
 s = \"bye\"
 show(cap io, let w)";
         assert_eq!(codes(items, body), ["E402"]);
+        // `from v` names only the view; `x: T` reaches the result through its type alone.
+        let items = format!(
+            "{items}
+fn pair[T: Type](let x: T, let v: StrView) -> Tuple(T, StrView) from v {{
+    let y: T = copy x
+    let r: Tuple(T, StrView) = (y, v)
+    ret r
+}}
+
+fn keep[T: Type](let x: T) -> Unit {{
+    ret ()
+}}
+"
+        );
+        let body = "var s: Str = \"hello\"
+let v: StrView = std.text.view(let s)
+let u: StrView = std.text.view(let \"x\")
+let p: Tuple(StrView, StrView) = pair[StrView](let v, let u)
+s = \"bye\"
+keep[Tuple(StrView, StrView)](let p)";
+        assert_eq!(codes(&items, body), ["E402"]);
     }
 
     #[test]
