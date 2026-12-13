@@ -611,6 +611,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut inouts = Vec::new();
         let mut values = Vec::new();
         let mut returned = Vec::new();
+        let mut given = Vec::new();
         for (k, a) in c.args.iter().enumerate() {
             let (conv, atom, at) = match a {
                 Arg::Value(conv, atom, at) => (*conv, atom, *at),
@@ -658,6 +659,22 @@ impl<'g, 'm> Graph<'g, 'm> {
             values.push(b);
             if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
                 returned.push(b);
+            }
+            given.push((k, b));
+        }
+        // A user function's parameter whose type does not show what it holds passes its
+        // argument's origin on to the result (R1435); a std function keeps its own signature.
+        if lent.is_some()
+            && c.path.first().is_some_and(|s| s != "std")
+            && let Some((_, f)) = self.g.function(&c.path.join("."))
+        {
+            let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
+            for &(k, b) in &given {
+                if let Some(Param::Value { ty, .. }) = f.params.get(k)
+                    && passes_into(self.g, &tps, ty, &f.ret)
+                {
+                    held.push(Ve::Var(b, vec![None]));
+                }
             }
         }
         // A store into a container through `inout` adds what the call's other arguments hold.
@@ -1213,6 +1230,53 @@ impl<'g, 'm> Graph<'g, 'm> {
 }
 
 /// The forward origins: the state before each node.
+/// Whether type `t` holds a closure other than through a declared record or sum: the callee
+/// checks a declared holder it returns or stores (R1416), not a closure it is handed.
+fn bare_fn(t: &Type) -> bool {
+    match t {
+        Type::Fn(_) => true,
+        Type::Named(n) if is_container(n) => {
+            (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if bare_fn(t)))
+        }
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(bare_fn),
+        Type::Refined { ty, .. } => bare_fn(ty),
+        _ => false,
+    }
+}
+
+/// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
+/// closure that returns one. The types a closure takes are not what it holds.
+fn yields(t: &Type, p: &str) -> bool {
+    match t {
+        Type::Named(n) if n.args.is_empty() && n.path.len() == 1 && n.path[0] == p => true,
+        Type::Named(n)
+            if is_container(n)
+                || matches!(n.path.as_slice(), [b] if b == "View" || b == "MutView") =>
+        {
+            (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if yields(t, p)))
+        }
+        Type::Fn(f) => yields(&f.ret, p),
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| yields(t, p)),
+        Type::Refined { ty, .. } => yields(ty, p),
+        _ => false,
+    }
+}
+
+/// A built-in container, whose type shows what it holds only through its arguments.
+fn is_container(n: &Named) -> bool {
+    matches!(n.path.as_slice(), [b] if ["List", "Set", "Map", "Option", "Result"].contains(&b.as_str()))
+}
+
+/// Whether a parameter of type `p`, of a function with type parameters `tps`, passes what its
+/// argument holds into a value of type `to` while its own type does not show it (R1435): a
+/// closure reaches a value that can hold a closure or a view; a value of a type parameter
+/// reaches one that can hold a closure, or whose type mentions a parameter it yields.
+fn passes_into(g: &Globals<'_>, tps: &HashSet<String>, p: &Type, to: &Type) -> bool {
+    bare_fn(p) && views::carries_view(g, to)
+        || own::mentions(p, tps) && views::holds_fn(g, to)
+        || (tps.iter()).any(|n| yields(p, n) && own::mentions(to, &HashSet::from([n.clone()])))
+}
+
 fn origins(nodes: &[Node], start: State) -> Vec<State> {
     let mut ins: Vec<Option<State>> = vec![None; nodes.len()];
     ins[0] = Some(start);
@@ -2023,6 +2087,42 @@ std.list.append[StrView](inout xs, let v)
 y = \"bye\"
 let n: int = std.list.len[StrView](let xs)";
         assert_eq!(codes("", body), ["E402"]);
+    }
+
+    #[test]
+    fn a_closure_or_generic_parameter_passes_its_origin_on() {
+        // R1435: `pass` and `ident` return what they are given without a `from` clause.
+        let items = "fn pass(let f: Fn() -> Unit) -> Fn() -> Unit {
+    let g: Fn() -> Unit = copy f
+    ret g
+}
+
+fn ident[T: Type](let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+
+fn wrap(let v: StrView) -> Fn() -> Unit from v {
+    let c: Fn() -> Unit = fn [let v]() -> Unit {
+        let o: Str = std.text.of_view(let v)
+        ret ()
+    }
+    ret c
+}
+";
+        let body = "var s: Str = \"hello\"
+let v: StrView = std.text.view(let s)
+let c: Fn() -> Unit = wrap(let v)
+let h: Fn() -> Unit = pass(let c)
+s = \"bye\"
+h()";
+        assert_eq!(codes(items, body), ["E402"]);
+        let body = "var s: Str = \"hello\"
+let v: StrView = std.text.view(let s)
+let w: StrView = ident[StrView](let v)
+s = \"bye\"
+show(cap io, let w)";
+        assert_eq!(codes(items, body), ["E402"]);
     }
 
     #[test]

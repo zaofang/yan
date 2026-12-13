@@ -15,12 +15,6 @@ finding = "miss"
 issue = 3625
 
 [[case]]
-program = "conformance/yag/fail/ownership/e402_closure_through_closure_parameter.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
 program = "conformance/yag/fail/ownership/e402_conditional_part_aliases_part.yag"
 side = "old"
 finding = "miss"
@@ -52,12 +46,6 @@ issue = 3625
 
 [[case]]
 program = "conformance/yag/fail/ownership/e406_guard_in_escaping_closure.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
-program = "conformance/yag/fail/ownership/e414_closure_through_closure_parameter_borrows_local.yag"
 side = "old"
 finding = "miss"
 issue = 3625
@@ -102,12 +90,6 @@ issue = 3625
 program = "conformance/yir/run/loop_body_let_ends_with_iteration.yir"
 side = "old"
 finding = "over"
-issue = 3625
-
-[[case]]
-program = "conformance/yn/fail/ownership/e402_closure_through_closure_parameter.yn"
-side = "old"
-finding = "miss"
 issue = 3625
 
 [[case]]
