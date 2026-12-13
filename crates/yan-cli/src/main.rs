@@ -1976,7 +1976,7 @@ fn run_program(
     let mut out = std::io::stdout().lock();
     let run = match record {
         Some(path) => {
-            let (run, trace) = yan_interp::run_recording(module, &mut out, args, build);
+            let (run, trace) = yan_interp::run_recording(module, &mut out, args);
             if let Err(e) = std::fs::write(path, trace) {
                 return tool_failure(&format!("cannot write `{}`: {e}", path.display()));
             }

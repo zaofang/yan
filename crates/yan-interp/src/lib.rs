@@ -943,16 +943,22 @@ pub fn run_with(m: &Module, out: &mut dyn Write, args: Vec<String>) -> R<i32> {
     run_reporting(m, out, args).map(|(status, _)| status)
 }
 
-/// [`run_in`], also returning the trace file of the run (7.6, R305): the header and every
-/// capability operation with its result, as `Wire` bytes. Written even when `main` fails.
+/// [`run_reporting`], also returning the trace file of the run (7.6, R305): the header and every
+/// capability operation with its result, as `Wire` bytes. Written even when `main` fails. Always
+/// `checked-all`, the mode `yan debug` replays in, since a trace names no build mode (#3615).
 pub fn run_recording(
     m: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
-    build: BuildMode,
 ) -> (R<(i32, Option<String>)>, Vec<u8>) {
     let mut trace = Vec::new();
-    let r = run_main(m, out, args, build, Mode::Record(&mut trace));
+    let r = run_main(
+        m,
+        out,
+        args,
+        BuildMode::CheckedAll,
+        Mode::Record(&mut trace),
+    );
     (r, trace)
 }
 
