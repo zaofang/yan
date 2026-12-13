@@ -245,7 +245,7 @@ pub(super) fn lent_positions(
         return None;
     }
     let path = c.path.join(".");
-    if let Some(f) = g.fns.get(&path) {
+    if let Some((_, f)) = g.function(&path) {
         if !carries_view(g, &f.ret) {
             return None;
         }
