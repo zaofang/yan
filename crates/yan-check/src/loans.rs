@@ -261,6 +261,8 @@ struct Binding {
     param: Option<Conv>,
     /// A `match` binder names a part of its scrutinee: this place (D1).
     alias: Option<Pl>,
+    /// A closure: whether each parameter passes its argument's sources to the result (R1435).
+    passes: Option<Vec<bool>>,
 }
 
 struct LoopCx {
@@ -293,6 +295,8 @@ struct Graph<'g, 'm> {
     consumed: HashSet<Name>,
     /// Each binding a closure captures by `let`, at the node that makes the closure.
     captures: Vec<(usize, Bid, Span)>,
+    /// The body's type parameters: a closure parameter of such a type passes its sources on.
+    tparams: HashSet<String>,
 }
 
 impl<'g, 'm> Graph<'g, 'm> {
@@ -326,6 +330,14 @@ impl<'g, 'm> Graph<'g, 'm> {
             ty.is_none_or(|t| views::carries_view(self.g, t) || views::holds_ref(&self.g.ctors, t));
         let copy = ty.is_some_and(|t| self.g.ctors.is_copy(t));
         let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
+        let passes = match ty {
+            Some(Type::Fn(f)) => Some(
+                (f.params.iter())
+                    .map(|(_, t)| views::holds_fn(self.g, t) || own::mentions(t, &self.tparams))
+                    .collect(),
+            ),
+            _ => None,
+        };
         self.binds.push(Binding {
             name: name.to_owned(),
             carries,
@@ -333,6 +345,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             owns,
             param,
             alias: None,
+            passes,
         });
         self.scopes
             .last_mut()
@@ -513,11 +526,15 @@ impl<'g, 'm> Graph<'g, 'm> {
     fn call(&mut self, n: usize, c: &Call) -> Ve {
         let lent = views::lent_positions(self.g, c, |x| self.lookup(x).is_some());
         let mut held = Vec::new();
+        // A call of a local closure returns what it captured and what its parameters that pass
+        // sources through (R1435) were given.
+        let mut passes = None;
         if c.path.len() == 1
             && let Some(b) = self.lookup(&c.path[0])
         {
             self.access(n, b, Vec::new(), Kind::Read, c.span);
             held.push(Ve::Var(b, vec![None]));
+            passes = self.binds[b].passes.clone();
         }
         let mut inouts = Vec::new();
         let mut values = Vec::new();
@@ -565,7 +582,9 @@ impl<'g, 'm> Graph<'g, 'm> {
             if conv == Conv::Inout {
                 inouts.push(b);
             }
-            values.push(b);
+            if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
+                values.push(b);
+            }
         }
         // A store into a container through `inout` adds what the call's other arguments hold.
         for &b in &inouts {
@@ -579,10 +598,13 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
         }
         // `std.arena.ref.set` stores its second argument in the first's slot.
-        if yan_std::registry::id(&c.path.join(".")) == Some(yan_std::registry::id::STD_ARENA_REF_SET)
+        if yan_std::registry::id(&c.path.join("."))
+            == Some(yan_std::registry::id::STD_ARENA_REF_SET)
             && matches!(c.targs.as_slice(), [TArg::Type(t)] if views::holds_view(self.g, t))
-            && let [Arg::Value(_, Atom::Name(d, _), _), Arg::Value(_, Atom::Name(x, _), _)] =
-                c.args.as_slice()
+            && let [
+                Arg::Value(_, Atom::Name(d, _), _),
+                Arg::Value(_, Atom::Name(x, _), _),
+            ] = c.args.as_slice()
             && let (Some(d), Some(x)) = (self.lookup(d), self.lookup(x))
         {
             self.weak(n, d, Vec::new(), Ve::Var(x, vec![None]));
@@ -1219,6 +1241,7 @@ pub(crate) fn check(
         jps: Vec::new(),
         consumed: HashSet::new(),
         captures: Vec::new(),
+        tparams: def.tparams.iter().map(|t| t.name.clone()).collect(),
     };
     let entry = gr.node(def.name_span, None);
     let mut start = State::new();
