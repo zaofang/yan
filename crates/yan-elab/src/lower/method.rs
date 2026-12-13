@@ -1109,9 +1109,7 @@ impl Lower<'_, '_, '_> {
 
     fn pure_lit(&mut self, a: &Atom, t: Ty, other: &Ty) -> Ty {
         match (a, other) {
-            (Atom::Lit(Literal::Int(s), at), Ty::Fixed(n))
-                if t == Ty::Int && !n.starts_with('f') =>
-            {
+            (Atom::Lit(Literal::Int(s), at), Ty::Fixed(_)) if t == Ty::Int && !other.is_float() => {
                 self.int_lit_ty(s, Some(other), *at)
             }
             _ => t,
