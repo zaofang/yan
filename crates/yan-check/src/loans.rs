@@ -303,6 +303,9 @@ struct Graph<'g, 'm> {
     captures: Vec<(usize, Bid, Span)>,
     /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
     tails: Vec<(usize, Bid, Span)>,
+    /// An argument naming a binding an earlier argument of the same call also names, where one
+    /// of the two is `inout` (4.3): the call's own accesses conflict.
+    clashes: Vec<(Bid, Span)>,
     /// The body's type parameters: a closure parameter of such a type passes its sources on.
     tparams: HashSet<String>,
     /// The next access is one a guard allows: a guard function's `let` argument, a `match`
@@ -329,6 +332,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             consumed: HashSet::new(),
             captures: Vec::new(),
             tails: Vec::new(),
+            clashes: Vec::new(),
             tparams,
             guard_ok: false,
             try_lock: None,
@@ -653,6 +657,8 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut values = Vec::new();
         let mut returned = Vec::new();
         let mut given = Vec::new();
+        let mut named: Vec<(Bid, Conv)> = Vec::new();
+        let mut clashed = false;
         for (k, a) in c.args.iter().enumerate() {
             let (conv, atom, at) = match a {
                 Arg::Value(conv, atom, at) => (*conv, atom, *at),
@@ -669,6 +675,13 @@ impl<'g, 'm> Graph<'g, 'm> {
             let Some(b) = self.lookup(x) else {
                 continue;
             };
+            if !clashed
+                && named.iter().any(|&(o, oc)| o == b && (oc == Conv::Inout || conv == Conv::Inout))
+            {
+                clashed = true;
+                self.clashes.push((b, at));
+            }
+            named.push((b, conv));
             let from = lent.as_ref().is_some_and(|l| l.contains(&k));
             self.guard_ok = guard_fn && conv == Conv::Let;
             // A `sink` argument moves into the result, and one that owns no storage (a view, a
@@ -1516,6 +1529,10 @@ pub(crate) fn check(
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
         Loan::Param(_) => None,
     };
+    for &(b, at) in &gr.clashes {
+        let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", name(b))]);
+        found.push(("E402", at, msg, None));
+    }
     // A `become` argument that holds a view of a caller local, which ends before the transfer
     // (R260); one that is such a local itself is E420 in `check_in`.
     if !reported.contains("E420") {
@@ -1935,6 +1952,27 @@ fn f(inout d: StrView) -> Unit fail Cancelled {
         let got = found(items, "");
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].2.contains("through `d`"), "{got:?}");
+    }
+
+    #[test]
+    fn one_call_may_not_pass_a_place_twice_for_mutation() {
+        // 4.3: `inout a` and another argument naming `a` in one call; two `let`s are fine.
+        let items = "fn swap(inout x: i64, inout y: i64) -> Unit {
+    ret ()
+}
+fn add(let x: i64, let y: i64) -> i64 {
+    ret x
+}
+";
+        let body = "var a: i64 = 1
+var b: i64 = 2
+swap(inout a, inout b)
+let s: i64 = add(let a, let a)
+swap(inout a, inout a)";
+        let got = found(items, body);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
+        assert!(got[0].2.contains("`a`"), "{got:?}");
     }
 
     #[test]

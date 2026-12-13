@@ -39,12 +39,6 @@ finding = "miss"
 issue = 3625
 
 [[case]]
-program = "conformance/yag/fail/ownership/e402_same_place_twice.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
 program = "conformance/yag/fail/ownership/e414_guard_escapes.yag"
 side = "new"
 finding = "unsound"
@@ -55,12 +49,6 @@ program = "conformance/yag/fail/ownership/e414_guard_in_record.yag"
 side = "new"
 finding = "unsound"
 issue = 3630
-
-[[case]]
-program = "conformance/yir/fail/e402_same_place_twice.yir"
-side = "old"
-finding = "miss"
-issue = 3625
 
 [[case]]
 program = "conformance/yir/fail/e414_failing_call_leaves_view_in_inout.yir"
@@ -78,12 +66,6 @@ issue = 3625
 program = "conformance/yir/run/loop_body_let_ends_with_iteration.yir"
 side = "old"
 finding = "over"
-issue = 3625
-
-[[case]]
-program = "conformance/yn/fail/ownership/e402_same_place_twice.yn"
-side = "old"
-finding = "miss"
 issue = 3625
 
 [[case]]
