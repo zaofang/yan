@@ -183,7 +183,6 @@ impl Lower<'_, '_, '_> {
                 };
                 let mut borrowed = self.assigned_by(target, value, ann);
                 let mut parts = self.unpacked(target, value);
-                self.guard_escape_expr(value);
                 self.try_lock_named(value);
                 self.target_exclusive(target, false, at);
                 self.assign(target, ty.as_ref(), value, at)?;
@@ -231,7 +230,6 @@ impl Lower<'_, '_, '_> {
                     paren: false,
                 };
                 let mut borrowed = self.borrowed_by(value, ty.as_ref());
-                self.guard_escape_expr(value);
                 if !target
                     .strip_prefix('_')
                     .is_some_and(|t| t.starts_with(super::matching::TRY_LOCK_TMP))
@@ -285,7 +283,6 @@ impl Lower<'_, '_, '_> {
                         let lowered = &self.become_in_ctor(e, true);
                         let (a, t) = self.atom(lowered, Some(&want))?;
                         self.expect(&t, &want, lowered.span);
-                        self.guard_escape(&t, lowered.span);
                         self.implicit_copy(&a, &t, lowered.span);
                         self.escape_after_call(lowered, checked);
                         a

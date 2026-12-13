@@ -370,7 +370,6 @@ impl Lower<'_, '_, '_> {
                     // read where it stands (RFC 0191 D2): `h(x, bump(&x))`, `g(&x, x)`.
                     let a = self.pin_name(a, &t, &written, sp);
                     self.expect(&t, &p.ty, sp);
-                    self.guard_escape(&t, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
                     if conv == Conv::Sink {
                         self.implicit_copy(&a, &t, sp);
@@ -425,36 +424,6 @@ impl Lower<'_, '_, '_> {
             self.err("E402", sp, msg);
         }
         views.push((src, cut));
-    }
-
-    /// `guard_escape` for a bound value: a guard name, or one held directly by a list, set,
-    /// tuple or dict literal (R1037).
-    pub(super) fn guard_escape_expr(&mut self, e: &j::Expr) {
-        match &e.kind {
-            j::ExprKind::Name(_) => {
-                if let Some(t) = self.ty_of_local(e) {
-                    self.guard_escape(&t, e.span);
-                }
-            }
-            j::ExprKind::List(xs) | j::ExprKind::Set(xs) | j::ExprKind::Tuple(xs) => {
-                xs.iter().for_each(|x| self.guard_escape_expr(x));
-            }
-            j::ExprKind::Dict(kvs) => kvs.iter().for_each(|(_, v)| self.guard_escape_expr(v)),
-            _ => {}
-        }
-    }
-
-    /// E414: a `MutexGuard` is second-class (6.3, 4.5): it is used through its own methods, and
-    /// never passed on, returned or stored.
-    pub(super) fn guard_escape(&mut self, t: &Ty, at: Span) {
-        let held = |t: &Ty| matches!(t, Ty::Coll("MutexGuard", _));
-        if held(t) || matches!(t, Ty::Option(i) if held(i)) {
-            self.err(
-                "E414",
-                at,
-                yan_diag::message("E414.mutexguard_passed_returned", &[]),
-            );
-        }
     }
 
     /// E414: the option `try_lock` returns is only a `match` scrutinee (R1038).

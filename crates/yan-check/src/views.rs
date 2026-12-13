@@ -45,6 +45,12 @@ pub(super) fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_view(t))
 }
 
+/// A `MutexGuard`, or a type containing one (`Option[MutexGuard[T]]` from `try_lock`), including
+/// fields of a declared record or sum.
+pub(super) fn holds_guard(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |g, t| g.ctors.is_guard(t))
+}
+
 /// A closure or a lazy iterator, or a type containing one, including fields of a declared
 /// record or sum. A lazy iterator holds the closures and views it was built from (4.5, R1335).
 pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {

@@ -266,6 +266,9 @@ struct Binding {
     alias: Option<Pl>,
     /// A closure: whether each parameter passes its argument's sources to the result (R1435).
     passes: Option<Vec<bool>>,
+    /// Its type holds a `MutexGuard`: read only by the guard's own functions or as a `match`
+    /// scrutinee (R1023, R1038).
+    guard: bool,
 }
 
 struct LoopCx {
@@ -300,6 +303,15 @@ struct Graph<'g, 'm> {
     captures: Vec<(usize, Bid, Span)>,
     /// The body's type parameters: a closure parameter of such a type passes its sources on.
     tparams: HashSet<String>,
+    /// The next access is one a guard allows: a guard function's `let` argument, a `match`
+    /// scrutinee, or a closure capture (escape is the loans' rule, R1037).
+    guard_ok: bool,
+    /// The `try_lock` option the previous statement bound, with its call: the statement after
+    /// it must match on it (R1038).
+    try_lock: Option<(Bid, Span)>,
+    /// A guard passed on, returned, rebound or stored (R1023), and a `try_lock` option not
+    /// matched where it is made (R1038), each with its message key.
+    misplaced: Vec<(Span, &'static str)>,
 }
 
 impl<'g, 'm> Graph<'g, 'm> {
@@ -315,6 +327,9 @@ impl<'g, 'm> Graph<'g, 'm> {
             consumed: HashSet::new(),
             captures: Vec::new(),
             tparams,
+            guard_ok: false,
+            try_lock: None,
+            misplaced: Vec::new(),
         }
     }
 
@@ -382,8 +397,18 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     fn declare(&mut self, name: &str, ty: Option<&Type>, param: Option<Conv>) -> Bid {
         let b = self.binds.len();
-        let carries =
-            ty.is_none_or(|t| views::carries_view(self.g, t) || views::holds_ref(&self.g.ctors, t));
+        // A guard, or the option `try_lock` returns; a container that holds one was already
+        // reported where the guard was stored in it.
+        let is_guard = |t: &Type| self.g.ctors.is_guard(t);
+        let guard = ty.is_some_and(|t| {
+            is_guard(t)
+                || matches!(t, Type::Named(n) if n.path == ["Option"]
+                    && matches!(n.args.as_slice(), [TArg::Type(a)] if is_guard(a)))
+        });
+        let carries = ty.is_some_and(|t| views::holds_guard(self.g, t))
+            || ty.is_none_or(|t| {
+                views::carries_view(self.g, t) || views::holds_ref(&self.g.ctors, t)
+            });
         let copy = ty.is_some_and(|t| self.g.ctors.is_copy(t));
         let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
         let passes = match ty {
@@ -406,6 +431,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             param,
             alias: None,
             passes,
+            guard,
         });
         self.scopes
             .last_mut()
@@ -454,6 +480,10 @@ impl<'g, 'm> Graph<'g, 'm> {
     }
 
     fn access(&mut self, n: usize, b: Bid, path: Vec<Step>, kind: Kind, at: Span) {
+        // Through `g.value` the guard is a place (R1035); only the whole guard is second-class.
+        if !std::mem::take(&mut self.guard_ok) && self.binds[b].guard && path.is_empty() {
+            self.misplaced.push((at, "E414.mutexguard_passed_returned"));
+        }
         self.nodes[n].uses.push(b);
         let place = self.pl(b, path);
         self.nodes[n].acc.push(Access {
@@ -573,6 +603,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                             self.access(n, b, Vec::new(), Kind::Move, *at)
                         }
                         _ => {
+                            self.guard_ok = true;
                             self.access(n, b, Vec::new(), Kind::Read, *at);
                             self.captures.push((n, b, *at));
                         }
@@ -585,7 +616,17 @@ impl<'g, 'm> Graph<'g, 'm> {
     }
 
     fn call(&mut self, n: usize, c: &Call) -> Ve {
-        let lent = views::lent_positions(self.g, c, |x| self.lookup(x).is_some());
+        use yan_std::registry::id as std_id;
+        let callee = std_id(&c.path.join("."));
+        // A guard is a view of the mutex it locked (R1037).
+        let lent = if callee.is_some_and(|i| {
+            i == std_id::STD_SYNC_MUTEX_LOCK || i == std_id::STD_SYNC_MUTEX_TRY_LOCK
+        }) {
+            Some(vec![0])
+        } else {
+            views::lent_positions(self.g, c, |x| self.lookup(x).is_some())
+        };
+        let guard_fn = c.path.len() == 5 && c.path[..4] == ["std", "sync", "mutex", "guard"];
         let mut held = Vec::new();
         // A call of a local closure returns what it captured and what its parameters that pass
         // sources through (R1435) were given.
@@ -617,6 +658,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 continue;
             };
             let from = lent.as_ref().is_some_and(|l| l.contains(&k));
+            self.guard_ok = guard_fn && conv == Conv::Let;
             // A `sink` argument moves into the result, and one that owns no storage (a view, a
             // closure, a record of them) has nothing of its own to point into: the result holds
             // what they hold, with no loan on them.
@@ -850,6 +892,9 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             cur = reached.then_some(after);
         }
+        if let Some((_, at)) = self.try_lock.take() {
+            self.misplaced.push((at, "E414"));
+        }
         self.jps.truncate(base);
         if !scope {
             return cur;
@@ -867,12 +912,27 @@ impl<'g, 'm> Graph<'g, 'm> {
     ) -> Option<usize> {
         self.consumed = own::consumed(&s.kind).into_iter().cloned().collect();
         let sp = s.span;
+        // R1038: the `try_lock` option is the scrutinee of the statement after its `let`.
+        if let Some((b, at)) = self.try_lock.take() {
+            let matched = matches!(&s.kind, StmtKind::Match { scrutinee: Atom::Name(x, _), .. }
+                if self.lookup(x) == Some(b));
+            if !matched {
+                self.misplaced.push((at, "E414"));
+            }
+        }
         match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 let n = self.node(sp, cur);
                 let v = self.rhs(n, rhs);
                 let before = self.binds.len();
                 self.bind_pat(n, pat, Some(ty), v, Site::Let);
+                if let (Pat::Bind(_), Rhs::Call(c)) = (pat, rhs)
+                    && yan_std::registry::id(&c.path.join("."))
+                        == Some(yan_std::registry::id::STD_SYNC_MUTEX_TRY_LOCK)
+                    && before < self.binds.len()
+                {
+                    self.try_lock = Some((before, c.span));
+                }
                 if let Pat::Bind(_) = pat {
                     for b in before..self.binds.len() {
                         types.insert(b, ty.clone());
@@ -919,7 +979,10 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             StmtKind::Match { scrutinee, arms } => {
                 let n = self.node(sp, cur);
+                // A `try_lock` option is matched, and where is the rule above (R1038).
+                self.guard_ok = true;
                 let v = self.atom(n, scrutinee).unwrap_or(Ve::Union(Vec::new()));
+                self.guard_ok = false;
                 let ty = self.type_of(scrutinee, types);
                 let mut outs = Vec::new();
                 for (p, b) in arms {
@@ -1397,6 +1460,9 @@ pub(crate) fn check(
         gr.nodes[x].exit = true;
     }
     let mut found: Vec<(&'static str, Span, String, Option<Span>)> = Vec::new();
+    for &(at, key) in &gr.misplaced {
+        found.push(("E414", at, yan_diag::message(key, &[]), None));
+    }
     let ins = origins(&gr.nodes, start);
     let outs: Vec<State> = (gr.nodes.iter().zip(&ins))
         .map(|(n, s)| transfer(n, s))
@@ -1709,6 +1775,75 @@ show(cap io, let u)";
 }
 ";
         assert_eq!(codes(items, ""), ["E402"]);
+    }
+
+    #[test]
+    fn a_guard_is_used_only_through_its_functions() {
+        // R1023, R1038 over Yan Core (#3630).
+        let ok = "let m: Mutex[i64] = std.sync.mutex.Mutex[i64](sink 0)
+var g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+let a: i64 = std.sync.mutex.guard.get[i64](let g)
+g.value = add_checked_i64(let a, let 1)
+let b: i64 = g.value";
+        assert_eq!(codes("", ok), Vec::<String>::new());
+        for bad in [
+            "let h: MutexGuard[i64] = move g",
+            "let o: Option[MutexGuard[i64]] = Some { value: g }",
+            "eat_guard(sink g)",
+        ] {
+            let items = "fn eat_guard(sink g: MutexGuard[i64]) -> Unit {
+    ret ()
+}
+";
+            let got = found(items, &format!("{ok}\n{bad}"));
+            assert_eq!(got.len(), 1, "{bad}: {got:?}");
+            assert!(got[0].2.contains("`MutexGuard`"), "{got:?}");
+        }
+        let items = "fn leak(let m: Mutex[i64]) -> MutexGuard[i64] from m {
+    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    ret g
+}
+";
+        assert_eq!(codes(items, ""), ["E414"]);
+    }
+
+    #[test]
+    fn a_try_lock_option_is_matched_where_it_is_made() {
+        let items = "fn probe(cap nondet: Nondet, let m: Mutex[i64]) -> i64 {
+    let r: Option[MutexGuard[i64]] = std.sync.mutex.try_lock[i64](let m)
+    MATCH
+    ret 1
+}
+";
+        let arms = "match r {
+        Some { value: g } => {
+            std.sync.mutex.guard.set[i64](let g, sink 1)
+        }
+        None => {}
+    }";
+        assert_eq!(
+            codes(&items.replace("MATCH", arms), ""),
+            Vec::<String>::new()
+        );
+        let got = found(&items.replace("    MATCH\n", ""), "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("`try_lock`"), "{got:?}");
+        let later = format!("let k: i64 = 1\n    {arms}");
+        assert_eq!(codes(&items.replace("MATCH", &later), ""), ["E414"]);
+    }
+
+    #[test]
+    fn an_escaping_closure_does_not_capture_a_guard() {
+        let items = "fn make(let m: Mutex[i64]) -> Fn() -> i64 {
+    let g: MutexGuard[i64] = std.sync.mutex.lock[i64](let m)
+    let f: Fn() -> i64 = fn [let g]() -> i64 {
+        let x: i64 = std.sync.mutex.guard.get[i64](let g)
+        ret x
+    }
+    ret f
+}
+";
+        assert_eq!(codes(items, ""), ["E406"]);
     }
 
     #[test]
