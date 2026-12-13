@@ -1,0 +1,138 @@
+//! A Yan Agent loop's `invariant` and `decreases` reach Yan Core and are checked at run time on
+//! every backend at `check`, and skipped at `release` (8.5, R1454, R1455, #3519).
+
+mod common;
+
+use std::process::Command;
+
+const BACKENDS: [&str; 3] = ["interp", "machine", "cranelift"];
+
+/// The stdout, the first line of stderr and the status of `src` run at `level` on `backend`.
+fn run(name: &str, src: &str, level: &str, backend: &str) -> (String, String, Option<i32>) {
+    let dir = std::env::temp_dir().join(format!(
+        "yan-loop-contracts-{}-{name}-{level}-{backend}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("main.yag");
+    std::fs::write(&file, src).unwrap();
+    let r = Command::new(common::yan())
+        .args(["run", "--level", level, "--backend", backend])
+        .arg(&file)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    let err = String::from_utf8_lossy(&r.stderr);
+    let first = err.lines().next().unwrap_or("").to_owned();
+    (
+        String::from_utf8_lossy(&r.stdout).into_owned(),
+        first,
+        r.status.code(),
+    )
+}
+
+/// `src` panics with `message` at `check` and prints `released` at `release`, on every backend.
+fn checked_then_skipped(name: &str, src: &str, message: &str, released: &str) {
+    for backend in BACKENDS {
+        let (out, err, code) = run(name, src, "check", backend);
+        assert_eq!(code, Some(101), "{name} check {backend}: {err}");
+        assert_eq!(out, "", "{name} check {backend}");
+        assert_eq!(
+            err,
+            format!("panic(contract): {message}"),
+            "{name} {backend}"
+        );
+        let (out, err, code) = run(name, src, "release", backend);
+        assert_eq!(code, Some(0), "{name} release {backend}: {err}");
+        assert_eq!(out, released, "{name} release {backend}");
+    }
+}
+
+#[test]
+fn a_while_invariant_is_checked() {
+    let src = "pub def main() uses io:
+    var i = 0
+    while i < 5:
+        invariant i < 3
+        i = i + 1
+    io.print(str(i))
+";
+    checked_then_skipped("while-invariant", src, "loop invariant failed", "5\n");
+}
+
+#[test]
+fn a_while_decreases_is_checked() {
+    let src = "pub def main() uses io:
+    var i = 0
+    while i < 5:
+        decreases i
+        i = i + 1
+    io.print(str(i))
+";
+    checked_then_skipped("while-decreases", src, "decreases measure failed", "5\n");
+}
+
+#[test]
+fn a_for_invariant_is_checked() {
+    let src = "pub def main() uses io:
+    var t = 0
+    for x in range(5):
+        invariant t < 3
+        t = t + x
+    io.print(str(t))
+";
+    checked_then_skipped("for-invariant", src, "loop invariant failed", "10\n");
+}
+
+#[test]
+fn clauses_that_hold_run_clean() {
+    let src = "pub def main() uses io:
+    var i = 0
+    var n = 5
+    while i < n:
+        invariant i >= 0
+        invariant i <= n
+        decreases n - i
+        i = i + 1
+    io.print(str(i))
+";
+    for backend in BACKENDS {
+        assert_eq!(
+            run("hold", src, "check", backend),
+            ("5\n".into(), String::new(), Some(0)),
+            "{backend}"
+        );
+    }
+}
+
+#[test]
+fn a_for_clause_reading_the_target_is_not_supported_yet() {
+    let src = "pub def main() uses io:
+    var t = 0
+    for x in range(5):
+        invariant x < 3
+        t = t + 1
+    io.print(str(t))
+";
+    let dir =
+        std::env::temp_dir().join(format!("yan-loop-contracts-{}-target", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("main.yag");
+    std::fs::write(&file, src).unwrap();
+    let r = Command::new(common::yan())
+        .arg("check")
+        .arg(&file)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&r.stdout),
+        String::from_utf8_lossy(&r.stderr)
+    );
+    assert_ne!(r.status.code(), Some(0), "{all}");
+    assert!(
+        all.contains("E017") && all.contains("reads the loop target"),
+        "{all}"
+    );
+}

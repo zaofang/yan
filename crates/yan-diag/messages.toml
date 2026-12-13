@@ -140,6 +140,8 @@
 "E017.literal_2" = "`{n}` of a literal"
 "E017.literal_3" = "`.{m}()` on a literal"
 "E017.literal_pattern" = "this literal pattern"
+"E017.loop_contract_reads_target" = "a `for` loop `invariant` or `decreases` that reads the loop target"
+"E017.loop_invariant_one" = "a loop `invariant` that is not one comparison"
 "E017.loop_pattern" = "this loop pattern"
 "E017.message" = "`{name}`"
 "E017.message_2" = "`{op}=`"

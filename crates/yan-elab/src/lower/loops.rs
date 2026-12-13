@@ -1,6 +1,44 @@
 use super::*;
 
+/// A loop's `invariant` and `decreases` clauses, as Yan Core checks them at its head (R1454,
+/// R1455).
+pub(super) type Clauses = (Vec<y::Expr>, Vec<y::Expr>);
+
 impl Lower<'_, '_, '_> {
+    /// The clauses of `cs`, read where the loop starts, before any `target` of a `for` is bound.
+    /// An `invariant` on ghost values is a proof obligation only (8.7).
+    pub(super) fn loop_clauses(&mut self, cs: &[j::LoopContract], target: &[String]) -> R<Clauses> {
+        let mut clauses = Clauses::default();
+        for c in cs {
+            let (j::LoopContract::Invariant(e) | j::LoopContract::Decreases(e)) = c;
+            let mut reads_target = false;
+            super::walk(e, &mut |x| {
+                reads_target |= matches!(&x.kind, j::ExprKind::Name(n) if target.contains(n))
+            });
+            if reads_target {
+                return unsupported(yan_diag::message("E017.loop_contract_reads_target", &[]));
+            }
+            match c {
+                j::LoopContract::Invariant(_) if self.ghostly(e) => {}
+                j::LoopContract::Invariant(_) => {
+                    let boolean = matches!(e.kind, j::ExprKind::Compare(..))
+                        || self.pure_atom(e).is_some_and(|(_, t)| t == Ty::Bool);
+                    match self.pure(e)? {
+                        Some(x) if boolean => clauses.0.push(x),
+                        _ => return unsupported(yan_diag::message("E017.loop_invariant_one", &[])),
+                    }
+                }
+                j::LoopContract::Decreases(_) => match self.pure(e)? {
+                    Some(x) => clauses.1.push(x),
+                    None => {
+                        return unsupported(yan_diag::message("E017.decreases_measure_one", &[]));
+                    }
+                },
+            }
+        }
+        Ok(clauses)
+    }
+
     /// `for` over an `iter[T]`: pull until it is done (R515).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn for_iter(
@@ -12,6 +50,7 @@ impl Lower<'_, '_, '_> {
         e: Ty,
         span: Span,
         at: Span,
+        clauses: Clauses,
         body: impl FnOnce(&mut Self) -> R<()>,
     ) -> R<()> {
         // The loop pulls `it` by `done`, a call that takes the failing closures it holds; no
@@ -64,8 +103,8 @@ impl Lower<'_, '_, '_> {
         self.emit(
             StmtKind::Loop {
                 label,
-                invariants: Vec::new(),
-                decreases: Vec::new(),
+                invariants: clauses.0,
+                decreases: clauses.1,
                 body,
             },
             at,
@@ -79,6 +118,7 @@ impl Lower<'_, '_, '_> {
         target: &[String],
         iter: &j::Expr,
         at: Span,
+        clauses: Clauses,
         body: impl FnOnce(&mut Self) -> R<()>,
     ) -> R<()> {
         let label = self.label();
@@ -153,7 +193,7 @@ impl Lower<'_, '_, '_> {
             let (mut xs, t) = self.str_of_view(&Ty::Str, xs, t, iter.span);
             if let Ty::Coll("iter", ts) = &t {
                 let e = ts[0].clone();
-                return self.for_iter(label, name, target, xs, e, iter.span, at, body);
+                return self.for_iter(label, name, target, xs, e, iter.span, at, clauses, body);
             }
             let mut len_path = "std.list.len".to_owned();
             let e = match &t {
@@ -214,7 +254,17 @@ impl Lower<'_, '_, '_> {
                     let chars = call("std.text.chars", vec![], vec![let_arg(xs)], at);
                     let it = Ty::Coll("iter", vec![Ty::Char]);
                     let it = self.tmp(&it, Rhs::Call(chars), at);
-                    return self.for_iter(label, name, target, it, Ty::Char, iter.span, at, body);
+                    return self.for_iter(
+                        label,
+                        name,
+                        target,
+                        it,
+                        Ty::Char,
+                        iter.span,
+                        at,
+                        clauses,
+                        body,
+                    );
                 }
                 // A set iterates in insertion order (17.3).
                 Ty::Set(e) => {
@@ -225,7 +275,7 @@ impl Lower<'_, '_, '_> {
                         .origins
                         .push((at, yan_surface::Inserted::Conversion));
                     let it = self.tmp(&Ty::Coll("iter", vec![e.clone()]), Rhs::Call(get), at);
-                    return self.for_iter(label, name, target, it, e, iter.span, at, body);
+                    return self.for_iter(label, name, target, it, e, iter.span, at, clauses, body);
                 }
                 // A tuple of one type iterates as a list of its elements (R810).
                 Ty::Tuple(ts) if tuple_seq::one_type(&t).is_some() => {
@@ -328,8 +378,8 @@ impl Lower<'_, '_, '_> {
         self.emit(
             StmtKind::Loop {
                 label,
-                invariants: Vec::new(),
-                decreases: Vec::new(),
+                invariants: clauses.0,
+                decreases: clauses.1,
                 body,
             },
             at,
@@ -383,7 +433,7 @@ impl Lower<'_, '_, '_> {
         });
         let mut found: Option<(Ty, Option<Ty>)> = None;
         let acc_arg = Arg::Value(Conv::Inout, Atom::Name(acc.clone(), at), at);
-        self.for_(None, target, iter, at, |l| {
+        self.for_(None, target, iter, at, Clauses::default(), |l| {
             let mut push = |l: &mut Self| -> R<()> {
                 let (x, xt) = l.atom(elem, None)?;
                 let (x, xt) = l.widen_atom(x, xt, &elem_want, elem.span)?;
