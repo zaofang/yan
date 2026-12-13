@@ -60,22 +60,6 @@ impl Lower<'_, '_, '_> {
                 let (a, t) = v.atom(at);
                 (Rhs::Atom(a), t)
             }
-            K::Call(f, args)
-                if matches!(&f.kind, K::Name(o) if o == "old")
-                    && let [
-                        j::Arg {
-                            name: None,
-                            kind: j::ArgKind::Expr(x),
-                            ..
-                        },
-                    ] = args.as_slice()
-                    && let K::Name(p) = &x.kind
-                    && let Some((_, v)) = self.olds.iter().find(|(q, _)| q == p) =>
-            {
-                let v = v.clone();
-                let t = self.locals[&v].ty.clone();
-                (Rhs::Atom(Atom::Name(v, at)), t)
-            }
             K::Reflect(_, f) => {
                 self.last_use.mark_read(f);
                 self.err("E291", at, yan_diag::message("E291", &[("f", f)]));
@@ -94,14 +78,6 @@ impl Lower<'_, '_, '_> {
                 let m = self.narrowed(n).expect("checked").to_owned();
                 self.last_use.mark_read(n);
                 let t = self.locals[&m].ty.clone();
-                if n == "out" {
-                    self.cx.marks.push(crate::marks::Pending {
-                        span: at,
-                        kind: crate::marks::Kind::Out,
-                        call: None,
-                        mark: yan_surface::Mark::Out,
-                    });
-                }
                 (Rhs::Atom(Atom::Name(m, at)), t)
             }
             K::Name(n) => {

@@ -831,6 +831,30 @@ pub def main() uses io:
     assert!(unused.is_empty(), "{unused:?}");
 }
 
+/// A `pre` or `post` of more than one operation lowers to a call of a helper and raises back
+/// to the clause as written, `out` and `old(xs)` included (#3518).
+#[test]
+fn clauses_through_helpers_raise_as_written() {
+    let src = "\
+def first(xs: list[int]) -> int:
+    pre len(xs) > 0 and xs[0] >= 0
+    post out == xs[0]
+    return xs[0]
+
+def grow(var xs: list[int]):
+    post len(xs) == len(old(xs)) + 1
+    xs.append(1)
+
+pub def main() uses io:
+    ys = [1]
+    grow(&ys)
+    io.print(f\"{first(ys)}\")
+";
+    let (text, unused) = raised_marked(src);
+    assert_eq!(text, src);
+    assert!(unused.is_empty(), "{unused:?}");
+}
+
 #[test]
 fn literal_spellings_restore_non_decimal_integers() {
     let src = "\

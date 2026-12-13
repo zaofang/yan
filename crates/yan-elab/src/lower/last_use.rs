@@ -23,23 +23,40 @@ pub(super) struct LastUse {
 }
 
 impl LastUse {
-    pub(super) fn new(stmts: &[j::Stmt]) -> Self {
+    /// `contracts` are the function's: each `post` that runs (not ghost) reads its names, outside
+    /// `old(...)`, at every return (8.4, R1459), so a value it reads must not be moved before.
+    pub(super) fn new(
+        stmts: &[j::Stmt],
+        contracts: &[j::Contract],
+        ghosts: &[(usize, String)],
+    ) -> Self {
         let (mut spans, mut read) = (Vec::new(), HashSet::new());
         collect(stmts, &mut spans, &mut read);
+        let posts = run_posts(contracts, ghosts);
+        let mut post_reads = Vec::new();
+        for e in &posts {
+            post_reads_of(e, &mut post_reads);
+        }
+        spans.extend(post_reads.iter().map(|(_, sp)| *sp));
         spans.sort_by_key(|s| (s.line, s.col));
         let mut cfg = Cfg::new();
         let cur = cfg.node();
         let exit = cfg.node();
+        let ret = cfg.node();
         let mut b = Build {
             cfg,
             cur,
             exit,
+            ret,
             names: HashMap::new(),
             after: HashMap::new(),
             spans: &spans,
             loops: Vec::new(),
         };
         b.stmts(stmts);
+        b.jump(Some(b.ret));
+        b.cur = b.ret;
+        b.read_all(post_reads);
         let (cfg, names, after) = (b.cfg, b.names, b.after);
         Self {
             cfg,
@@ -102,6 +119,47 @@ fn expr_reads<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
     });
 }
 
+/// What `post` `e` reads at a return: its free names but the result `out`, outside `old(...)`,
+/// which reads its argument on entry.
+fn post_reads_of<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
+    let mut entry = Vec::new();
+    walk(e, &mut |x| {
+        if let j::ExprKind::Call(f, _) = &x.kind
+            && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
+        {
+            walk(x, &mut |y| entry.push(y.span));
+        }
+    });
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        if let j::ExprKind::Name(n) = &x.kind
+            && n != "out"
+            && !bound.contains(&n.as_str())
+            && !entry.contains(&x.span)
+        {
+            out.push((n, x.span));
+        }
+    });
+}
+
+/// The `post` clauses that run.
+fn run_posts(contracts: &[j::Contract], ghosts: &[(usize, String)]) -> Vec<j::Expr> {
+    let ghost = |n: &str| ghosts.iter().any(|(_, g)| g == n);
+    let ghostly = |e: &j::Expr| {
+        let mut hit = false;
+        walk(e, &mut |x| {
+            hit |= matches!(&x.kind, j::ExprKind::Name(n) if ghost(n))
+        });
+        hit
+    };
+    contracts
+        .iter()
+        .filter_map(|c| match c {
+            j::Contract::Post(e) if !ghostly(e) => Some(e.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn collect(stmts: &[j::Stmt], spans: &mut Vec<Span>, names: &mut HashSet<String>) {
     for s in stmts {
         for (n, sp) in reads(s) {
@@ -148,6 +206,8 @@ struct Build<'a> {
     cfg: Cfg,
     cur: Node,
     exit: Node,
+    /// Where a normal return goes: a `post` reads its names here.
+    ret: Node,
     names: HashMap<String, Binding>,
     after: HashMap<(u32, u32), Point>,
     spans: &'a [Span],
@@ -379,11 +439,15 @@ impl<'a> Build<'a> {
                 self.reads(s);
                 self.def(target);
             }
-            K::Return(_) | K::Fail(_) | K::Become(_) | K::Unreachable => {
+            K::Return(_) => {
+                self.reads(s);
+                self.jump(Some(self.ret));
+            }
+            K::Fail(_) | K::Become(_) | K::Unreachable => {
                 self.reads(s);
                 self.jump(Some(self.exit));
             }
-            K::Expr(_) if is_hole(s) => self.jump(Some(self.exit)),
+            K::Expr(_) if is_hole(s) => self.jump(Some(self.ret)),
             K::Break | K::BreakTo(_) | K::Continue | K::ContinueTo(_) => {
                 let (label, cont) = match &s.kind {
                     K::BreakTo(l) => (Some(l.as_str()), false),
@@ -438,5 +502,40 @@ mod tests {
     fn a_read_in_a_match_guard_counts() {
         let src = "type Light = Red() | Amber()\n\ndef wait(l: Light, slow: bool, unused: int) -> int:\n    match l:\n        case Red() if slow:\n            return 60\n        case Red():\n            return 30\n        case Amber():\n            return 5\n";
         assert_eq!(diags(src), [("W812".to_owned(), 3)]);
+    }
+
+    /// A `post` reads its names at each return (R1461): moving one before is E413, moving
+    /// another parameter is not.
+    #[test]
+    fn a_post_reads_at_each_return() {
+        let head = "def sink(take s: str) -> int:\n    return s.char_count()\n\n";
+        let moved = format!(
+            "{head}def f(take s: str, n: int) -> int:\n    post s.char_count() == n\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&moved), [("E413".to_owned(), 6)]);
+        let other = format!(
+            "{head}def f(take s: str, n: int) -> int:\n    post out >= n\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&other), []);
+    }
+
+    /// A name the `post` binds, the result `out` and a name under `old(...)` are not the body's
+    /// names, so moving a body value of the same name before the return is no E413.
+    #[test]
+    fn a_post_reads_only_its_free_names() {
+        let head = "def sink(take s: str) -> int:\n    return s.char_count()\n\n\
+                    def keep(take s: str) -> str:\n    return s\n\n";
+        let bound = format!(
+            "{head}def f(take s: str) -> int:\n    post len([s for s in [1]]) == 1\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&bound), []);
+        let result = format!(
+            "{head}def f(n: int) -> str:\n    post out.char_count() >= n\n    out = \"x\".upper()\n    return keep(out)\n"
+        );
+        assert_eq!(diags(&result), []);
+        let entry = format!(
+            "{head}def f(var s: str) -> int:\n    post old(s).char_count() >= 0\n    old_s = \"x\".upper()\n    return sink(old_s)\n"
+        );
+        assert_eq!(diags(&entry), []);
     }
 }

@@ -2088,6 +2088,28 @@
    ]
   },
   {
+   "path": "yag/fail/contracts/e201_clause_not_bool_strict.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 10
+    }
+   ]
+  },
+  {
    "path": "yag/fail/contracts/e201_ex_literal_does_not_fit.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2123,6 +2145,26 @@
      "code": "E405",
      "line": 7,
      "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/contracts/e413_post_reads_moved_param.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1461"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 11,
+     "col": 17
     }
    ]
   },
@@ -10205,6 +10247,66 @@
    ]
   },
   {
+   "path": "yag/fail/types/e230_old_bound_by_fallback.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1461"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E230",
+     "line": 14,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e230_old_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "14.1"
+   ],
+   "rows": [
+    "R1461"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E230",
+     "line": 5,
+     "col": 19
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e230_old_parameter_ghost_post.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.7",
+    "13.1"
+   ],
+   "rows": [
+    "R1461"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E230",
+     "line": 5,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e230_out_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -10392,6 +10494,26 @@
      "code": "E273",
      "line": 10,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e273_become_with_post.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "14.1"
+   ],
+   "rows": [
+    "R1461"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E273",
+     "line": 10,
+     "col": 5
     }
    ]
   },
@@ -12348,6 +12470,86 @@
    "flags": [],
    "expect": [],
    "stdout": "a\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/contracts/clause_is_a_condition.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/contracts/post_old_ignores_body_local.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "13.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/contracts/post_reads_parameter_named_old.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "13.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101
+  },
+  {
+   "path": "yag/run/contracts/post_reads_unit_out.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/contracts/pre_reads_stage_parameter.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "10.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n4\n",
    "exit": 101
   },
   {
@@ -24960,6 +25162,22 @@
      "col": 1
     }
    ]
+  },
+  {
+   "path": "yn/run/become_untaken_stage_branch.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1461"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
   },
   {
    "path": "yn/run/clause_form.yn",
@@ -38894,6 +39112,64 @@
    }
   },
   {
+   "path": "cli/post-old-in-comprehension-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1459"
+    ],
+    "note": "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the cranelift backend (RFC 0192)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/post-old-in-comprehension-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1459"
+    ],
+    "note": "a `post` reads `old(x)` inside a comprehension and a generator, and a generic function's `pre` of two operations calls its helper with the function's type arguments, on the interp backend (RFC 0192)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "m.yag"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/profile-bench-count",
    "kind": "cli",
    "milestone": "M1",
@@ -40830,6 +41106,38 @@
    }
   },
   {
+   "path": "cli/test-pre-post-panics-contract",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1459",
+    "R1460",
+    "R1337"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1459",
+     "R1460",
+     "R1337"
+    ],
+    "note": "a `pre` of more than one operation and every `post` lower to `requires` and `ensures` (RFC 0192), so each failure panics with kind `contract`, not `assert`: an `and` precondition, a `post` that reads `out`, and a `post` that reads `old(p)` of a `var` parameter",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-snap-changed",
    "kind": "cli",
    "milestone": "M1",
@@ -41637,6 +41945,34 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/w812-param-read-by-contract",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1459"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1",
+    "rows": [
+     "R1459"
+    ],
+    "note": "a parameter that only a `pre` or a `post` reads is read, so it is no W812: each clause is a `requires` or `ensures` over the parameters (RFC 0192 D1)",
+    "command": [
+     "check",
+     "--format",
+     "line",
+     "m.yag"
+    ],
+    "exit": 0,
+    "milestone": "M2a"
    }
   },
   {

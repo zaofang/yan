@@ -1,0 +1,14 @@
+# spec: 14.1, 4.2
+# rows: R1461
+# expect: E413 at 11:17
+# note: a `post` reads `s` at the return, after `sink` has taken it (#3518)
+
+def sink(take s: str) -> int:
+    return s.char_count()
+
+def f(take s: str) -> int:
+    post s.char_count() == 1
+    return sink(s)
+
+def main() uses io:
+    io.print(str(f("x".upper())))

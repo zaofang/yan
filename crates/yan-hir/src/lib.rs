@@ -751,6 +751,87 @@ pub fn byte_escape(c: char, quote: char) -> String {
     }
 }
 
+/// Calls `f` on each expression directly under `e`, inside closures and comprehensions too; a
+/// `Fallback::Block` is statements, and is left out.
+pub fn children_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
+    children_scoped_mut(e, &mut |c, _| f(c));
+}
+
+/// `children_mut` with the names `e` binds around each child: a comprehension's targets in its
+/// element, value and condition (not its iterable), a closure's parameters in its body, and a
+/// fallback's bound name in its handler.
+pub fn children_scoped_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr, &[Name])) {
+    match &mut e.kind {
+        ExprKind::Tuple(xs) | ExprKind::List(xs) | ExprKind::Set(xs) => {
+            xs.iter_mut().for_each(|x| f(x, &[]))
+        }
+        ExprKind::FStr { pieces, .. } => {
+            for p in pieces {
+                if let FPiece::Expr(x, _) = p {
+                    f(x, &[]);
+                }
+            }
+        }
+        ExprKind::Dict(kvs) => kvs.iter_mut().for_each(|(k, v)| {
+            f(k, &[]);
+            f(v, &[]);
+        }),
+        ExprKind::Attr(b, ..)
+        | ExprKind::Reflect(b, _)
+        | ExprKind::Try(b)
+        | ExprKind::Unary(_, b)
+        | ExprKind::Not(b)
+        | ExprKind::Reify(b)
+        | ExprKind::Stage(b)
+        | ExprKind::Cast(b, _) => f(b, &[]),
+        ExprKind::Lambda(params, b) => f(b, params),
+        ExprKind::Comp {
+            elem,
+            value,
+            iter,
+            cond,
+            target,
+            ..
+        } => {
+            f(elem, target);
+            value.iter_mut().for_each(|v| f(v, target));
+            f(iter, &[]);
+            cond.iter_mut().for_each(|c| f(c, target));
+        }
+        ExprKind::Fallback(a, fb) => {
+            f(a, &[]);
+            match &mut **fb {
+                Fallback::Value(x) | Fallback::Fail(x) => f(x, &[]),
+                Fallback::Bind(n, x) => f(x, std::slice::from_ref(n)),
+                Fallback::Return(x) => x.iter_mut().for_each(|x| f(x, &[])),
+                Fallback::Break | Fallback::Continue | Fallback::Block(..) => {}
+            }
+        }
+        ExprKind::Call(c, args) => {
+            f(c, &[]);
+            for a in args {
+                match &mut a.kind {
+                    ArgKind::Expr(x) | ArgKind::Ref(x) | ArgKind::Become(x) => f(x, &[]),
+                }
+            }
+        }
+        ExprKind::Index(a, b) | ExprKind::Binary(_, a, b) | ExprKind::Compare(_, a, b) => {
+            f(a, &[]);
+            f(b, &[]);
+        }
+        ExprKind::Cond { then, cond, els } => {
+            f(then, &[]);
+            f(cond, &[]);
+            f(els, &[]);
+        }
+        ExprKind::Slice(b, parts, _) => {
+            f(b, &[]);
+            parts.iter_mut().flatten().for_each(|p| f(p, &[]));
+        }
+        ExprKind::Name(_) | ExprKind::Lit(_) | ExprKind::Hole | ExprKind::Wild => {}
+    }
+}
+
 #[cfg(test)]
 mod byte_string_tests {
     use super::byte_string;

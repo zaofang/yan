@@ -836,6 +836,7 @@ impl Lower<'_, '_, '_> {
                 let tail = last && k + 1 == n;
                 let kind = match &a.kind {
                     j::ArgKind::Become(x) => {
+                        self.become_with_ensures(a.span);
                         if !tail {
                             self.err(
                                 "E143",

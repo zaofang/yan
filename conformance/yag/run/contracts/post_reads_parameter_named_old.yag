@@ -1,0 +1,14 @@
+# spec: 14.1, 13.1
+# rows: R1459
+# note: a parameter named `old_x` is read as itself in a `post` that does not use `old(x)`; `f(7, 1)` fails its `post` (#3518)
+# stdout:
+# 1
+# exit: 101
+
+def f(x: int, old_x: int) -> int:
+    post old_x == 7
+    return x
+
+pub def main() uses io:
+    io.print(f(1, 7))
+    io.print(f(7, 1))

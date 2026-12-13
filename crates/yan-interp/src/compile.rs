@@ -915,6 +915,9 @@ struct FnC<'g, 'm> {
     cmps: Map<Name, [Atom; 2]>,
     /// `ensures` predicates with their clause position, checked at every `ret` (R882).
     ensures: Vec<(Expr, u32)>,
+    /// The entry value of each parameter `p` an `ensures` reads as `old_p`, with its type, in a
+    /// register outside `regs`: a body binding named `old_p` cannot overwrite it (R882).
+    olds: Vec<(Name, Reg, Option<Type>)>,
     flags: std::collections::HashMap<Name, Name>,
     item: Option<[u8; 32]>,
     /// The names each enclosing `par concurrent` task binds, innermost last.
@@ -974,6 +977,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             at: Span::default(),
             cmps: Map::default(),
             ensures: Vec::new(),
+            olds: Vec::new(),
             flags,
             item: None,
             task_binds: Vec::new(),
@@ -1171,18 +1175,22 @@ impl<'g, 'm> FnC<'g, 'm> {
         out
     }
 
-    /// Snapshot each parameter `p` that `e` reads as `old_p` (its entry value) before the body runs.
+    /// Snapshot each parameter `p` that `e` reads as `old_p` (its entry value) before the body runs;
+    /// a parameter itself named `old_p` is read as itself.
     fn bind_olds(&mut self, e: &Expr) {
         for n in free_vars(e) {
             if let Some(p) = n.strip_prefix("old_")
-                && !self.regs.contains_key(&n)
+                && !self.bound.contains(&n)
+                && !self.olds.iter().any(|(o, ..)| *o == n)
                 && let Some(src) = self.regs.get(p).copied()
             {
-                let dst = self.reg_of(&n);
+                let dst = self.temp();
                 self.emit(Op::Move {
                     dst,
                     src: Opnd(src),
                 });
+                let ty = self.tys.get(p).cloned();
+                self.olds.push((n, dst, ty));
             }
         }
     }
@@ -1208,6 +1216,15 @@ impl<'g, 'm> FnC<'g, 'm> {
         let name = "out".to_owned();
         let shadowed = self.rebind(&name, Some(out));
         self.emit(Op::Move { dst: out, src: o });
+        let mut body = Vec::new();
+        for (n, r, ty) in self.olds.clone() {
+            let had = self.rebind(&n, Some(r));
+            let had_ty = match ty {
+                Some(t) => self.tys.insert(n.clone(), t),
+                None => self.tys.remove(&n),
+            };
+            body.push((n, had, had_ty));
+        }
         for (e, clause) in self.ensures.clone() {
             let t = self.temp();
             self.expr(&e, t);
@@ -1225,6 +1242,13 @@ impl<'g, 'm> FnC<'g, 'm> {
                 prev: Vec::new(),
             });
             self.emit(Op::Check { src: t, info });
+        }
+        for (n, had, had_ty) in body {
+            self.rebind(&n, had);
+            match had_ty {
+                Some(t) => self.tys.insert(n, t),
+                None => self.tys.remove(&n),
+            };
         }
         match shadowed {
             Some(r) => self.rebind(&name, Some(r)),

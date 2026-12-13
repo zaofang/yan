@@ -20,8 +20,6 @@ pub enum Kind {
     /// An `assert` statement.
     Assert,
     Call,
-    /// A name atom that was `out`, joined by the span of the atom.
-    Out,
     Arg,
     /// Field `k` of a constructor, joined by the span of its atom.
     Field(usize),
@@ -147,9 +145,6 @@ impl<'a> Placer<'a> {
                     let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = &fields[k].1;
                     cands.push((Kind::Field(k), *sp));
                     cands.push((Kind::Value, *sp));
-                    if matches!(fields[k].1, Atom::Name(..)) {
-                        cands.push((Kind::Out, *sp));
-                    }
                 }
                 Node::Literal(_, span) => {
                     if let Some(&i) = lits_at(&span).iter().find(|i| !lit_claimed.contains(*i)) {
@@ -187,9 +182,6 @@ impl<'a> Placer<'a> {
                     cands.push((Kind::Arg, *s));
                     if let Arg::Value(_, x, _) = a {
                         cands.push((Kind::Value, x.span()));
-                    }
-                    if let Arg::Value(_, Atom::Name(_, sp), _) = a {
-                        cands.push((Kind::Out, *sp));
                     }
                 }
                 _ => return,

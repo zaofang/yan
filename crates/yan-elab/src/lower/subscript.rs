@@ -65,53 +65,13 @@ fn yields_of(s: &j::Stmt) -> u8 {
     }
 }
 
-fn children_mut(e: &mut j::Expr, f: &mut dyn FnMut(&mut j::Expr)) {
-    match &mut e.kind {
-        E::Tuple(xs) | E::List(xs) | E::Set(xs) => xs.iter_mut().for_each(f),
-        E::FStr { pieces, .. } => {
-            for p in pieces {
-                if let j::FPiece::Expr(x, _) = p {
-                    f(x);
-                }
-            }
-        }
-        E::Dict(kvs) => kvs.iter_mut().for_each(|(k, v)| {
-            f(k);
-            f(v);
-        }),
-        E::Attr(b, ..) | E::Try(b) | E::Unary(_, b) | E::Not(b) | E::Cast(b, _) => f(b),
-        E::Call(c, args) => {
-            f(c);
-            for a in args {
-                match &mut a.kind {
-                    j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => f(x),
-                }
-            }
-        }
-        E::Index(a, b) | E::Binary(_, a, b) | E::Compare(_, a, b) => {
-            f(a);
-            f(b);
-        }
-        E::Cond { then, cond, els } => {
-            f(then);
-            f(cond);
-            f(els);
-        }
-        E::Slice(b, parts, _) => {
-            f(b);
-            parts.iter_mut().flatten().for_each(|p| f(p));
-        }
-        _ => {}
-    }
-}
-
 fn replace_first(e: &mut j::Expr, want: &mut dyn FnMut(&j::Expr) -> bool, with: &j::Expr) -> bool {
     if want(e) {
         *e = with.clone();
         return true;
     }
     let mut done = false;
-    children_mut(e, &mut |c| {
+    j::children_mut(e, &mut |c| {
         if !done {
             done = replace_first(c, &mut *want, with);
         }
@@ -119,14 +79,24 @@ fn replace_first(e: &mut j::Expr, want: &mut dyn FnMut(&j::Expr) -> bool, with: 
     done
 }
 
-fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
+/// Each free name of `e` that `map` keys replaced by its value; a name a comprehension, closure
+/// or fallback binds is not free under it.
+pub(super) fn subst(e: &mut j::Expr, map: &HashMap<String, j::Expr>) {
     if let E::Name(n) = &e.kind
         && let Some(by) = map.get(n)
     {
         *e = by.clone();
         return;
     }
-    children_mut(e, &mut |c| subst(c, map));
+    j::children_scoped_mut(e, &mut |c, bound| {
+        if bound.iter().any(|b| map.contains_key(b)) {
+            let mut inner = map.clone();
+            bound.iter().for_each(|b| _ = inner.remove(b));
+            subst(c, &inner);
+        } else {
+            subst(c, map);
+        }
+    });
 }
 
 fn exprs_mut(s: &mut j::Stmt) -> Vec<&mut j::Expr> {
@@ -176,6 +146,127 @@ fn rename(stmts: &mut [j::Stmt], map: &HashMap<String, j::Expr>) {
         }
         exprs_mut(s).into_iter().for_each(|e| subst(e, map));
         blocks_mut(s).into_iter().for_each(|b| rename(b, map));
+    }
+}
+
+/// Each name a closure, comprehension or fallback in `stmts` binds renamed `__subb{n}_<name>`, so
+/// an argument substituted under it cannot be captured.
+fn rebind_all(stmts: &mut [j::Stmt], n: u32) {
+    for s in stmts {
+        exprs_mut(s).into_iter().for_each(|e| rebind(e, n));
+        blocks_mut(s).into_iter().for_each(|b| rebind_all(b, n));
+    }
+}
+
+fn rebind(e: &mut j::Expr, n: u32) {
+    let span = e.span;
+    let fresh = |names: &mut [String]| -> HashMap<String, j::Expr> {
+        names
+            .iter_mut()
+            .map(|b| {
+                let to = format!("__subb{n}_{b}");
+                let by = j::Expr {
+                    kind: E::Name(to.clone()),
+                    span,
+                    paren: false,
+                };
+                (std::mem::replace(b, to), by)
+            })
+            .collect()
+    };
+    match &mut e.kind {
+        E::Lambda(params, body) => {
+            let m = fresh(params);
+            subst(body, &m);
+        }
+        E::Comp {
+            elem,
+            value,
+            cond,
+            target,
+            ..
+        } => {
+            let m = fresh(target);
+            subst(elem, &m);
+            value.iter_mut().for_each(|v| subst(v, &m));
+            cond.iter_mut().for_each(|c| subst(c, &m));
+        }
+        E::Fallback(_, fb) => {
+            if let j::Fallback::Bind(b, x) = &mut **fb {
+                let m = fresh(std::slice::from_mut(b));
+                subst(x, &m);
+            }
+        }
+        _ => {}
+    }
+    j::children_mut(e, &mut |c| rebind(c, n));
+}
+
+/// Whether `s` holds `used` where it runs later, per item or only on failure: a closure's body,
+/// a comprehension's element, value or condition, or a fallback's handler. Statements hoisted
+/// before `s` for such a use would run at the wrong time, or read the wrong names.
+fn deferred(s: &j::Stmt, used: &j::Expr) -> bool {
+    let has = |x: &j::Expr| {
+        let mut hit = false;
+        walk(x, &mut |y| hit |= y == used);
+        hit
+    };
+    let mut hit = false;
+    for e in stmt_exprs(s) {
+        walk(e, &mut |x| {
+            hit |= match &x.kind {
+                E::Lambda(_, b) => has(b),
+                E::Comp {
+                    elem, value, cond, ..
+                } => {
+                    has(elem)
+                        || value.as_deref().is_some_and(has)
+                        || cond.as_deref().is_some_and(has)
+                }
+                E::Fallback(_, fb) => match &**fb {
+                    j::Fallback::Value(x) | j::Fallback::Fail(x) | j::Fallback::Bind(_, x) => {
+                        has(x)
+                    }
+                    j::Fallback::Return(xs) => xs.iter().any(has),
+                    _ => false,
+                },
+                _ => false,
+            }
+        });
+    }
+    hit
+}
+
+/// Whether a closure, comprehension or fallback handler around `used` in `s` binds one of `names`.
+fn bound_at(s: &j::Stmt, used: &j::Expr, names: &[String]) -> bool {
+    let mut hit = false;
+    for e in stmt_exprs(s) {
+        super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+            hit |= x == used && names.iter().any(|n| bound.contains(&n.as_str()));
+        });
+    }
+    hit
+}
+
+/// Every name read in `e` that no closure, comprehension or fallback handler inside `e` binds.
+fn names_in(e: &j::Expr, out: &mut Vec<String>) {
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        if let E::Name(n) = &x.kind
+            && !bound.contains(&n.as_str())
+        {
+            out.push(n.clone());
+        }
+    });
+}
+
+/// Every name read in `stmts` and their nested blocks.
+fn names_in_stmts(stmts: &[j::Stmt], out: &mut Vec<String>) {
+    for s in stmts {
+        let mut s = s.clone();
+        exprs_mut(&mut s).into_iter().for_each(|e| names_in(e, out));
+        for b in blocks_mut(&mut s) {
+            names_in_stmts(b, out);
+        }
     }
 }
 
@@ -474,6 +565,16 @@ impl Lower<'_, '_, '_> {
         }
         let mut locals = Vec::new();
         binds(&body.stmts, &mut locals);
+        // A binder around the use must not take a name the inlined code reads: the receiver's
+        // (its type chose the subscript, and the subscript's `self` type constrains it) or a
+        // definition-scope name the body reads. Parameters and body locals are renamed.
+        let mut free = Vec::new();
+        names_in_stmts(&body.stmts, &mut free);
+        free.retain(|x| x != selfp && !keyps.iter().any(|(k, _)| k == x) && !locals.contains(x));
+        names_in(&map[selfp], &mut free);
+        if bound_at(s, used, &free) {
+            return unsupported(yan_diag::message("E017.subscript_name_bound", &[]));
+        }
         for l in locals {
             let name = format!("__sub{n}_{l}");
             map.insert(
@@ -503,6 +604,7 @@ impl Lower<'_, '_, '_> {
             }
         }
         let mut stmts = body.stmts.clone();
+        rebind_all(&mut stmts, n);
         rename(&mut stmts, &map);
 
         let split = if write {
@@ -511,6 +613,9 @@ impl Lower<'_, '_, '_> {
             stmts.iter().take_while(|x| yields_of(x) == ZERO).count()
         };
         let read = if write { None } else { select(&stmts[split..]) };
+        if (write || read.is_none() || split > 0 || !out.is_empty()) && deferred(s, used) {
+            return unsupported(yan_diag::message("E017.subscript_deferred", &[]));
+        }
         if let Some(sel) = read {
             out.extend(stmts.drain(..split));
             for e in exprs_mut(s) {

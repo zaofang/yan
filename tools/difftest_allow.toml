@@ -13,16 +13,6 @@ backend = "machine"
 issue = "#2721"
 
 [[allow]]
-program = "conformance/yag/run/contracts/pre_violation_panics.yag"
-backend = "cranelift"
-issue = "#2721"
-
-[[allow]]
-program = "conformance/yag/run/contracts/pre_violation_panics.yag"
-backend = "machine"
-issue = "#2721"
-
-[[allow]]
 program = "conformance/yir/run/assert_fails.yir"
 backend = "cranelift"
 issue = "#2721"

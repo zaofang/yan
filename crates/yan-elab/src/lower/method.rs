@@ -836,11 +836,17 @@ impl Lower<'_, '_, '_> {
         self.operation(f, e, name, "i64", false)
     }
 
-    /// A `pre` of an `unsafe fn` as one Yan Core `requires`, so every backend sees the clause and
-    /// `--ub` can report it as item 16 (RFC 0076 D5): itself when it is one operation, else a
-    /// call of a generated `__pre_<f>_<k>` over `f`'s value parameters that returns it.
-    pub(super) fn unsafe_pre(&mut self, f: &j::FuncDef, k: usize, e: &j::Expr) -> R<y::Expr> {
-        let name = format!("__pre_{}_{k}", f.name);
+    /// A `pre` or `post` as one Yan Core `requires` or `ensures`, so a violation panics with kind
+    /// `contract` naming its clause on every backend (8.5, R882): itself when it is one
+    /// operation, else a call of a generated helper that returns it, over the value parameters
+    /// it reads and, for a `post`, `out` and each `old_p` it reads (`word` is `pre` or `post`).
+    pub(super) fn clause(
+        &mut self,
+        f: &j::FuncDef,
+        word: &str,
+        k: usize,
+        e: &j::Expr,
+    ) -> R<y::Expr> {
         let mut read = Vec::new();
         super::walk(e, &mut |x| {
             if let j::ExprKind::Name(n) = &x.kind {
@@ -851,7 +857,121 @@ impl Lower<'_, '_, '_> {
         for n in &read {
             self.last_use.mark_read(n);
         }
-        self.operation(f, e, name, "bool", true)
+        let mut e = e.clone();
+        // The helper is a function of its own, so the instance's stage-0 values go in as
+        // literals (10.1).
+        let stage: HashMap<String, j::Expr> = self
+            .stage
+            .iter()
+            .map(|(n, v)| (n.clone(), stage_lit(*v, e.span)))
+            .collect();
+        super::subscript::subst(&mut e, &stage);
+        let mut extra: Vec<(String, j::Type, Ty)> = Vec::new();
+        if word == "post" {
+            for p in super::olds(std::slice::from_ref(&e)) {
+                let ty = f.params.iter().find_map(|q| match q {
+                    j::Param::Value { name, ty, .. } if *name == p => Some(ty.clone()),
+                    _ => None,
+                });
+                let core = self.sig.params.iter().find(|q| q.name == p);
+                if let (Some(ty), Some(q)) = (ty, core) {
+                    extra.push((format!("old_{p}"), ty, q.ty.clone()));
+                }
+            }
+            unold(&mut e);
+            if read.iter().any(|n| n == "out") {
+                // No annotation is `Unit`, written `None` (6.1).
+                let ty = f.ret.as_ref().and_then(|r| r.ty.clone());
+                let ty = ty.unwrap_or(j::Type::None);
+                extra.insert(0, ("out".into(), ty, self.sig.ret.clone()));
+            }
+        }
+        self.clause_names = extra
+            .iter()
+            .map(|(n, _, t)| (n.clone(), t.clone()))
+            .collect();
+        // Only a `bool` is a clause as it stands; the helper takes any other through the
+        // condition rule (N15, or E201 under `--strict`).
+        let boolean = matches!(e.kind, j::ExprKind::Compare(..))
+            || self.pure_atom(&e).is_some_and(|(_, t)| t == Ty::Bool);
+        let pure = if boolean { self.pure(&e) } else { Ok(None) };
+        self.clause_names.clear();
+        if let Some(x) = pure? {
+            return Ok(x);
+        }
+        let extra = extra.into_iter().map(|(n, t, _)| (n, t)).collect();
+        self.helper(
+            f,
+            &e,
+            &format!("__{word}_{}_{k}", f.name),
+            "bool",
+            true,
+            extra,
+        )
+    }
+
+    /// Whether contract `e` reads a ghost value, so it is a proof obligation only (8.7).
+    pub(super) fn ghostly(&self, e: &j::Expr) -> bool {
+        let mut hit = false;
+        super::walk(e, &mut |x| {
+            hit |= matches!(&x.kind, j::ExprKind::Name(n) if self.ghosts.contains(n))
+        });
+        hit
+    }
+
+    /// What a `post` gives meaning to (13.1, R1461): `out` is the result and `old_p` the entry
+    /// value of `p` for each `old(p)` it reads, so a parameter or a name the `post` binds with
+    /// one of those names is E230. A `post` on values that are not ghost is an `ensures`, which
+    /// checks the result after the body, so no call is in tail position (E273 at each `become`).
+    pub(super) fn post_names(&mut self, body: &j::Body, sig: &Sig) {
+        let posts: Vec<j::Expr> = body
+            .contracts
+            .iter()
+            .filter_map(|c| match c {
+                j::Contract::Post(e) => Some(e.clone()),
+                _ => None,
+            })
+            .collect();
+        if posts.is_empty() {
+            return;
+        }
+        let item = self.item.clone();
+        if let Some(p) = sig.params.iter().find(|p| p.name == "out") {
+            self.cx
+                .err("E230", p.span, &item, yan_diag::message("E230", &[]));
+        }
+        for p in super::olds(&posts) {
+            let old = format!("old_{p}");
+            let message = || yan_diag::message("E230.old_name", &[("name", &old), ("p", &p)]);
+            if let Some(q) = sig.params.iter().find(|q| q.name == old) {
+                self.cx.err("E230", q.span, &item, message());
+            }
+            for e in &posts {
+                super::walk(e, &mut |x| {
+                    let binds = match &x.kind {
+                        j::ExprKind::Comp { target, .. } => target.contains(&old),
+                        j::ExprKind::Lambda(params, _) => params.contains(&old),
+                        j::ExprKind::Fallback(_, fb) => {
+                            matches!(&**fb, j::Fallback::Bind(n, _) if *n == old)
+                        }
+                        _ => false,
+                    };
+                    if binds {
+                        self.cx.err("E230", x.span, &item, message());
+                    }
+                });
+            }
+        }
+        // A `post` on ghost values is a proof obligation only (8.7), with no `ensures`.
+        self.ensures = posts.iter().any(|e| !self.ghostly(e));
+    }
+
+    /// E273 for a `become` at `at` in a function whose `ensures` checks the result after it
+    /// (R1461); lowering reaches only the taken branch of a stage-0 `if` (10.1).
+    pub(super) fn become_with_ensures(&mut self, at: Span) {
+        if self.ensures {
+            self.err("E273", at, yan_diag::message("E273.become_with_post", &[]));
+        }
     }
 
     fn operation(
@@ -862,6 +982,24 @@ impl Lower<'_, '_, '_> {
         ret: &str,
         only_read: bool,
     ) -> R<y::Expr> {
+        if let Some(x) = self.pure(e)? {
+            return Ok(x);
+        }
+        self.helper(f, e, &name, ret, only_read, Vec::new())
+    }
+
+    /// A generated function returning `e` over `f`'s value parameters (those `e` reads when
+    /// `only_read`) and then `extra`, and its call. A clause's helper (`only_read`) is named
+    /// `prefix` plus its content hash, so two of one name are one function.
+    fn helper(
+        &mut self,
+        f: &j::FuncDef,
+        e: &j::Expr,
+        prefix: &str,
+        ret: &str,
+        only_read: bool,
+        extra: Vec<(String, j::Type)>,
+    ) -> R<y::Expr> {
         let mut read = HashSet::new();
         if only_read {
             super::walk(e, &mut |x| {
@@ -869,9 +1007,6 @@ impl Lower<'_, '_, '_> {
                     read.insert(n.clone());
                 }
             });
-        }
-        if let Some(x) = self.pure(e)? {
-            return Ok(x);
         }
         let params: Vec<j::Param> = f
             .params
@@ -888,6 +1023,13 @@ impl Lower<'_, '_, '_> {
                 }
                 _ => None,
             })
+            .chain(extra.into_iter().map(|(name, ty)| j::Param::Value {
+                conv: None,
+                name,
+                span: e.span,
+                ty,
+                default: None,
+            }))
             .collect();
         let args = params
             .iter()
@@ -900,7 +1042,7 @@ impl Lower<'_, '_, '_> {
             .collect();
         let h = j::FuncDef {
             unsafe_at: None,
-            name: name.clone(),
+            name: prefix.to_owned(),
             name_span: e.span,
             tparams: f.tparams.clone(),
             params,
@@ -925,10 +1067,28 @@ impl Lower<'_, '_, '_> {
         };
         // The helper has no source of its own, so it leaves no spelling marks.
         let kept = self.cx.spelling();
-        let sig = crate::sig(self.g, &h, self.cx)?;
+        let mut sig = crate::sig(self.g, &h, self.cx)?;
+        sig.cond_ret = ret == "bool";
+        // The helper takes the enclosing function's type parameters, and the call passes them on.
+        let targs = sig
+            .tparams
+            .iter()
+            .map(|(n, _)| Ty::Param(n.clone()).targ())
+            .collect();
+        let seen = self.cx.diags.len();
         let fd = function(self.g, &h, &sig, false, self.cx);
+        // What the helper reports is about its clause, in the enclosing function.
+        for d in &mut self.cx.diags[seen..] {
+            d.item = self.item.clone();
+        }
         self.cx.restore_spelling(kept);
-        let fd = fd?;
+        let mut fd = fd?;
+        let name = if only_read {
+            content_name(prefix, &fd)
+        } else {
+            prefix.to_owned()
+        };
+        fd.path = vec![name.clone()];
         let mut generated = self.g.generated.borrow_mut();
         if !generated
             .iter()
@@ -940,15 +1100,18 @@ impl Lower<'_, '_, '_> {
                 span: e.span,
             });
         }
-        Ok(y::Expr::Call(call(&name, Vec::new(), args, e.span)))
+        Ok(y::Expr::Call(call(&name, targs, args, e.span)))
     }
 
     pub(super) fn pure_atom(&self, e: &j::Expr) -> Option<(Atom, Ty)> {
         match &e.kind {
             j::ExprKind::Name(n) => self
-                .locals
-                .get(n)
-                .map(|l| (Atom::Name(n.clone(), e.span), l.ty.clone())),
+                .clause_names
+                .iter()
+                .find(|(c, _)| c == n)
+                .map(|(_, t)| t.clone())
+                .or_else(|| self.locals.get(n).map(|l| l.ty.clone()))
+                .map(|t| (Atom::Name(n.clone(), e.span), t)),
             j::ExprKind::Lit(l) if !matches!(l, j::Lit::None) => {
                 Some((Atom::Lit(literal(l).ok()?, e.span), lit_ty(l)))
             }
@@ -962,4 +1125,62 @@ impl Lower<'_, '_, '_> {
             _ => None,
         }
     }
+}
+
+/// `old(p)` in a `post` as the name `old_p`, the entry value `ensures` reads (R882).
+/// Stage-0 value `v` as a literal expression at `at`.
+fn stage_lit(v: super::Sv, at: Span) -> j::Expr {
+    let lit = |l| j::Expr {
+        kind: j::ExprKind::Lit(l),
+        span: at,
+        paren: false,
+    };
+    match v {
+        super::Sv::Bool(b) => lit(j::Lit::Bool(b)),
+        super::Sv::Int(n) if n < 0 => j::Expr {
+            kind: j::ExprKind::Unary(
+                "-",
+                Box::new(lit(j::Lit::Int(n.unsigned_abs().to_string()))),
+            ),
+            span: at,
+            paren: false,
+        },
+        super::Sv::Int(n) => lit(j::Lit::Int(n.to_string())),
+    }
+}
+
+fn unold(e: &mut j::Expr) {
+    if let j::ExprKind::Call(f, args) = &e.kind
+        && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
+        && let [
+            j::Arg {
+                kind: j::ArgKind::Expr(x),
+                ..
+            },
+        ] = args.as_slice()
+        && let j::ExprKind::Name(p) = &x.kind
+    {
+        e.kind = j::ExprKind::Name(format!("old_{p}"));
+        return;
+    }
+    j::children_mut(e, &mut unold);
+}
+
+/// `prefix` and the first 8 hex digits of the hash of helper `fd`, so a name fixes its body.
+fn content_name(prefix: &str, fd: &y::FnDef) -> String {
+    let m = y::Module {
+        header: Vec::new(),
+        path: Default::default(),
+        items: vec![y::Item {
+            attrs: Vec::new(),
+            kind: y::ItemKind::Fn(fd.clone()),
+            span: Default::default(),
+        }],
+    };
+    let h = yan_core::hash::hash_module(&m)
+        .ok()
+        .and_then(|h| h.into_iter().next())
+        .map(|h| h.identity.to_string())
+        .unwrap_or_default();
+    format!("{prefix}_{}", &h[..h.len().min(8)])
 }
