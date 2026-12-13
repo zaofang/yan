@@ -1071,10 +1071,7 @@ pub(crate) fn check(
     let Some(body) = &def.body else {
         return;
     };
-    if ["E402", "E406", "E414"]
-        .iter()
-        .any(|c| reported.contains(*c))
-    {
+    if super::BORROW_CODES.iter().any(|c| reported.contains(*c)) {
         return;
     }
     let mut gr = Graph {
