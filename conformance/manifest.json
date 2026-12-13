@@ -28733,6 +28733,46 @@
    ]
   },
   {
+   "path": "yir/fail/e402_loan_live_after_sibling_join_point.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "3.5"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 18,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_par_exported_view_written.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "9.2"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 21,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_same_place_twice.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -28987,6 +29027,26 @@
      "code": "E412",
      "line": 11,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e414_failing_call_leaves_view_in_inout.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "8.1"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 16,
+     "col": 36
     }
    ]
   },
@@ -30158,6 +30218,22 @@
    "flags": [],
    "expect": [],
    "stdout": "body\nmid\nbody\nkept\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/loop_body_let_ends_with_iteration.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "3.5"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "z\nz\n",
    "exit": 0
   },
   {
