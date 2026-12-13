@@ -249,6 +249,9 @@ struct Node {
     exit: bool,
     /// Loans made here.
     made: Vec<Lid>,
+    /// Entered with its predecessor's state before that node's stores: the failing edge of
+    /// `x = f()?`, on which `x` is never assigned.
+    before: bool,
 }
 
 struct Binding {
@@ -300,6 +303,59 @@ struct Graph<'g, 'm> {
 }
 
 impl<'g, 'm> Graph<'g, 'm> {
+    fn new(g: &'g Globals<'m>, tparams: HashSet<String>) -> Self {
+        Graph {
+            g,
+            nodes: Vec::new(),
+            binds: Vec::new(),
+            loans: Vec::new(),
+            scopes: vec![Vec::new()],
+            loops: Vec::new(),
+            jps: Vec::new(),
+            consumed: HashSet::new(),
+            captures: Vec::new(),
+            tparams,
+        }
+    }
+
+    /// Which parameters of the closure literal `c` reach what it returns: a literal's body
+    /// shows what each parameter passes on (R1435), where its type alone would say any can.
+    fn literal_passes(&self, c: &Closure) -> Vec<bool> {
+        let mut gr = Graph::new(self.g, self.tparams.clone());
+        let entry = gr.node(Span::default(), None);
+        let mut start = State::new();
+        let mut types = HashMap::new();
+        let mut params = Vec::new();
+        for p in &c.params {
+            let Param::Value { name, ty, conv, .. } = p else {
+                params.push(None);
+                continue;
+            };
+            let b = gr.declare(name, Some(ty), Some(*conv));
+            types.insert(b, ty.clone());
+            let l = gr.loans.len();
+            gr.loans.push(Loan::Param(b));
+            start.insert(b, Val::Flat(BTreeSet::from([l])));
+            params.push(Some(b));
+        }
+        gr.block(&c.body, Some(entry), &mut types);
+        let ins = origins(&gr.nodes, start);
+        let mut reached = HashSet::new();
+        for (n, st) in gr.nodes.iter().zip(&ins) {
+            if let Some((ve, _)) = &n.ret {
+                for l in eval(ve, st).flat() {
+                    reached.insert(match &gr.loans[l] {
+                        Loan::Made { place, .. } => place.root,
+                        Loan::Param(b) => *b,
+                    });
+                }
+            }
+        }
+        (params.iter())
+            .map(|b| b.is_some_and(|b| reached.contains(&b)))
+            .collect()
+    }
+
     fn node(&mut self, span: Span, pred: Option<usize>) -> usize {
         let n = self.nodes.len();
         self.nodes.push(Node {
@@ -333,7 +389,11 @@ impl<'g, 'm> Graph<'g, 'm> {
         let passes = match ty {
             Some(Type::Fn(f)) => Some(
                 (f.params.iter())
-                    .map(|(_, t)| views::holds_fn(self.g, t) || own::mentions(t, &self.tparams))
+                    .map(|(_, t)| {
+                        views::carries_view(self.g, t)
+                            || views::holds_ref(&self.g.ctors, t)
+                            || own::mentions(t, &self.tparams)
+                    })
                     .collect(),
             ),
             _ => None,
@@ -461,6 +521,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 // The failing edge leaves the function after the call.
                 let f = self.node(call.span, Some(n));
                 self.nodes[f].exit = true;
+                self.nodes[f].before = true;
                 v
             }
             Rhs::Rest { root, .. } => match self.lookup(root) {
@@ -798,6 +859,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                 if let Pat::Bind(_) = pat {
                     for b in before..self.binds.len() {
                         types.insert(b, ty.clone());
+                        if let Rhs::Closure(c) = rhs {
+                            self.binds[b].passes = Some(self.literal_passes(c));
+                        }
                     }
                 }
                 Some(n)
@@ -1127,11 +1191,13 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
     queued[0] = true;
     while let Some(n) = work.pop_front() {
         queued[n] = false;
-        let out = transfer(&nodes[n], ins[n].as_ref().expect("reached"));
+        let inn = ins[n].clone().expect("reached");
+        let out = transfer(&nodes[n], &inn);
         for &s in &nodes[n].succ {
+            let st = if nodes[s].before { &inn } else { &out };
             let next = match &ins[s] {
-                None => out.clone(),
-                Some(old) => join_state(old, &out),
+                None => st.clone(),
+                Some(old) => join_state(old, st),
             };
             if ins[s].as_ref() != Some(&next) {
                 ins[s] = Some(next);
@@ -1231,18 +1297,7 @@ pub(crate) fn check(
     if super::BORROW_CODES.iter().any(|c| reported.contains(*c)) {
         return;
     }
-    let mut gr = Graph {
-        g,
-        nodes: Vec::new(),
-        binds: Vec::new(),
-        loans: Vec::new(),
-        scopes: vec![Vec::new()],
-        loops: Vec::new(),
-        jps: Vec::new(),
-        consumed: HashSet::new(),
-        captures: Vec::new(),
-        tparams: def.tparams.iter().map(|t| t.name.clone()).collect(),
-    };
+    let mut gr = Graph::new(g, def.tparams.iter().map(|t| t.name.clone()).collect());
     let entry = gr.node(def.name_span, None);
     let mut start = State::new();
     let mut types = HashMap::new();
@@ -1515,6 +1570,81 @@ fn f(inout d: StrView) -> Unit fail Cancelled {
         assert!(got[0].2.contains("through `d`"), "{got:?}");
         // Without the failing call, `d` is restored before every exit.
         assert!(found(&items.replace("    g()?\n", ""), "").is_empty());
+    }
+
+    #[test]
+    fn a_failing_call_skips_the_store_of_its_result() {
+        // On the `?` edge `d` was never assigned: it still views the local `s`.
+        let items = "record Cancelled {}
+fn restore(let w: StrView) -> StrView from w fail Cancelled {
+    ret w
+}
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = \"hello\"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    d = v
+    d = restore(let w)?
+    ret ()
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].2.contains("through `d`"), "{got:?}");
+        assert!(found(&items.replace("restore(let w)?", "w"), "").is_empty());
+    }
+
+    #[test]
+    fn a_qualified_call_lends_only_its_from_parameters() {
+        let items = "fn choose(let a: StrView, let b: StrView) -> StrView from a {
+    ret a
+}
+";
+        let body = "let s: Str = \"a\"
+var r: Str = \"b\"
+let a: StrView = std.text.view(let s)
+let b: StrView = std.text.view(let r)
+let c: StrView = t.choose(let a, let b)
+r = \"c\"
+show(cap io, let c)";
+        assert_eq!(codes(items, body), Vec::<String>::new());
+        assert_eq!(
+            codes(items, &body.replace("let a, let b", "let b, let a")),
+            ["E402"]
+        );
+    }
+
+    #[test]
+    fn a_closure_view_parameter_passes_its_origin_on() {
+        let body = "var t: Str = \"a\"
+let v: StrView = std.text.view(let t)
+let f: Fn(let StrView) -> StrView = fn [] (let x: StrView) -> StrView {
+    ret x
+}
+let u: StrView = f(let v)
+t = \"b\"
+show(cap io, let u)";
+        assert_eq!(codes("", body), ["E402"]);
+        // A literal that returns something else passes nothing of `x` on.
+        let other = body
+            .replace("fn [] (", "fn [let w] (")
+            .replace("    ret x", "    ret w")
+            .replace(
+                "let f:",
+                "let w: StrView = std.text.view(let \"c\")\nlet f:",
+            );
+        assert_eq!(codes("", &other), Vec::<String>::new());
+        // Through a parameter only the type is known, so the view passes on.
+        let items = "fn apply(cap io: Io, let f: Fn(let StrView) -> StrView) -> Unit {
+    var t: Str = \"a\"
+    let v: StrView = std.text.view(let t)
+    let u: StrView = f(let v)
+    t = \"b\"
+    show(cap io, let u)
+    ret ()
+}
+";
+        assert_eq!(codes(items, ""), ["E402"]);
     }
 
     #[test]
