@@ -4,17 +4,27 @@
 
 use super::*;
 
+/// The body's N37 state.
+#[derive(Default)]
+pub(super) struct N37 {
+    /// Names the body uses as a list, which N37 collects when bound to an `iter`.
+    pub listed: HashSet<String>,
+    /// Set while a value that reaches an unbounded source is stored: nothing collects it.
+    pub off: bool,
+}
+
 /// Methods `list` has and `iter` lacks.
 const LIST_ONLY: [&str; 9] = [
     "sort", "reverse", "append", "extend", "insert", "pop", "remove", "clear", "get",
 ];
 
-/// Names used as `n[i]`, `n[a:b]`, `len(n)`, `n.len()`, or with a method of [`LIST_ONLY`].
+/// Names used as `n[i]`, `n[a:b]`, `len(n)`, `n.len()`, or with a method of [`LIST_ONLY`]; a
+/// lambda or comprehension variable of the same name is another binding.
 pub(super) fn listed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
     use j::ExprKind as K;
     for s in stmts {
         for e in stmt_exprs(s) {
-            walk(e, &mut |e| {
+            super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |e, bound| {
                 let b = match &e.kind {
                     K::Index(b, _) | K::Slice(b, ..) => b,
                     K::Call(f, args) => match (&f.kind, args.as_slice()) {
@@ -28,7 +38,9 @@ pub(super) fn listed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
                     },
                     _ => return,
                 };
-                if let K::Name(n) = &b.kind {
+                if let K::Name(n) = &b.kind
+                    && !bound.contains(&n.as_str())
+                {
                     out.insert(n.clone());
                 }
             });
@@ -40,7 +52,7 @@ pub(super) fn listed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
 }
 
 /// Whether `e` reaches an unbounded source of `std.iter` (R509): `iter.count(...)`, or
-/// `iter.repeat(x)` without `n`. Collecting one would not end.
+/// `iter.repeat(x)` without `n` or with `n=None`. Collecting one would not end.
 pub(super) fn unbounded(e: &j::Expr) -> bool {
     let mut hit = false;
     walk(e, &mut |x| {
@@ -48,7 +60,10 @@ pub(super) fn unbounded(e: &j::Expr) -> bool {
             && let j::ExprKind::Attr(m, name, _) = &f.kind
             && matches!(&m.kind, j::ExprKind::Name(n) if n == "iter")
         {
-            let sized = args.len() > 1 || args.iter().any(|a| a.name.as_deref() == Some("n"));
+            let none = |a: &j::Arg| matches!(&a.kind, j::ArgKind::Expr(e) if matches!(e.kind, j::ExprKind::Lit(j::Lit::None)));
+            let sized = args.iter().enumerate().any(|(i, a)| {
+                (a.name.as_deref() == Some("n") || a.name.is_none() && i == 1) && !none(a)
+            });
             hit |= name == "count" || name == "repeat" && !sized;
         }
     });

@@ -490,9 +490,10 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// Whether std's `collect` is loaded, which it is when the module names an `iter` source.
+    /// Whether std's `collect` is loaded, which it is when the module names an `iter` source,
+    /// and the value at hand reaches no unbounded source (RFC 0189 D1).
     pub(super) fn can_collect(&self) -> bool {
-        self.g.fns.contains_key("std.iter.ops.collect")
+        !self.n37.off && self.g.fns.contains_key("std.iter.ops.collect")
     }
 
     pub(super) fn collect(&mut self, r: Rhs, t: &Ty, at: Span) -> R<(Rhs, Ty)> {

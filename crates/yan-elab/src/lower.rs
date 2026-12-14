@@ -137,8 +137,7 @@ struct Lower<'a, 'c, 's> {
     dict_places: Vec<DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
-    /// Names the body uses as a list, which N37 collects when bound to an `iter`.
-    listed: HashSet<String>,
+    n37: n37::N37,
     ghosts: HashSet<String>,
     /// The parameter N05 took as the measure.
     inferred: Option<String>,
@@ -791,7 +790,7 @@ fn function_body_with(
         sent_through: None,
         dict_places: Vec::new(),
         last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
-        listed: HashSet::new(),
+        n37: n37::N37::default(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
         inferred: None,
         bound: Vec::new(),
@@ -842,7 +841,7 @@ fn function_body_with(
         body_ends: true,
         open: HashMap::new(),
     };
-    n37::listed_names(&body.stmts, &mut l.listed);
+    n37::listed_names(&body.stmts, &mut l.n37.listed);
     let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
     let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
     borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);

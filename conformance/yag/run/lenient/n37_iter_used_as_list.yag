@@ -1,9 +1,10 @@
 # spec: 14.4, 17.2
 # rows: R831, R1463
-# note: N37 collects a bound iter that the body calls with a list method: sort, reverse, get
+# note: N37 collects a bound iter that the body calls with a list method: sort, reverse, get; a lambda parameter of the same name is another binding
 # stdout:
 # abc cba z
 # 1 1 3
+# b
 
 def sorted_text(s: str) -> str:
     cs = s.chars()
@@ -24,7 +25,14 @@ def bounded() -> list[int]:
     xs.sort()
     return xs
 
+def shadowed(s: str) -> iter[char]:
+    cs = s.chars()
+    _ = [[1]].map(lambda cs: cs.get(0) else 0)
+    return cs
+
 pub def main() uses io:
     io.print(f"{sorted_text('cba')} {reversed_text('abc')} {first_or('', 'z')}")
     xs = bounded()
     io.print(f"{xs[0]} {xs[1]} {xs[2]}")
+    for c in shadowed("b"):
+        io.print(f"{c}")

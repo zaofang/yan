@@ -1,8 +1,11 @@
 # spec: 14.4, 17.2
 # rows: R831, R1463
-# note: N37 does not collect a bound iter that reaches iter.count or iter.repeat without n
-# expect: E203 at 9:8
-# expect: E201 at 14:12
+# note: N37 does not collect a bound or reassigned iter that reaches iter.count, or iter.repeat without n or with n=None
+# expect: E203 at 12:8
+# expect: E201 at 17:12
+# expect: E203 at 21:8
+# expect: N37 at 25:10
+# expect: E201 at 26:10
 
 def sorted_head() -> int:
     xs = [5, 6].iter().chain(iter.count(0))
@@ -12,3 +15,15 @@ def sorted_head() -> int:
 def first() -> int:
     xs = [5].iter().chain(iter.repeat(1))
     return xs[0]
+
+def none_bound() -> int:
+    xs = [5].iter().chain(iter.repeat(1, n=None))
+    xs.sort()
+    return 0
+
+def reassigned(flag: bool) -> int:
+    xs = [1].iter()
+    xs = iter.repeat(1)
+    if flag:
+        xs.sort()
+    return 0
