@@ -9,12 +9,6 @@ finding = "over"
 issue = 3625
 
 [[case]]
-program = "conformance/yag/fail/ownership/e402_conditional_part_aliases_part.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
 program = "conformance/yag/fail/ownership/e402_overlapping_fields.yag"
 side = "old"
 finding = "miss"
