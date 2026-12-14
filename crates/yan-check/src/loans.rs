@@ -316,13 +316,6 @@ struct Binding {
     guard: bool,
 }
 
-impl Binding {
-    /// A unique view, or a copy value holding one: a loan on it lends only what it holds.
-    fn relent(&self) -> bool {
-        self.unique && !self.owns
-    }
-}
-
 struct LoopCx {
     label: Name,
     head: usize,
@@ -346,6 +339,9 @@ struct Graph<'g, 'm> {
     nodes: Vec<Node>,
     binds: Vec<Binding>,
     loans: Vec<Loan>,
+    /// Loans that lend a unique view again (D4.4): each borrows only what that view holds,
+    /// which the value holds too, so it can conflict but outlives nothing.
+    relent: HashSet<Lid>,
     scopes: Vec<Vec<(Name, Bid)>>,
     loops: Vec<LoopCx>,
     jps: Vec<JpCx>,
@@ -395,6 +391,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             nodes: Vec::new(),
             binds: Vec::new(),
             loans: Vec::new(),
+            relent: HashSet::new(),
             scopes: vec![Vec::new()],
             loops: Vec::new(),
             jps: Vec::new(),
@@ -619,7 +616,29 @@ impl<'g, 'm> Graph<'g, 'm> {
         };
         a.kind = Kind::Lend(Mode::Unique);
         let (place, at) = (a.place.clone(), a.at);
-        Ve::Union(vec![v, Ve::Loan(self.loan(n, place, Mode::Unique, at))])
+        let l = self.loan(n, place, Mode::Unique, at);
+        self.relent.insert(l);
+        Ve::Union(vec![v, Ve::Loan(l)])
+    }
+
+    /// Drops from `v` its loans that lend `b` again: `b` replaced by a copy of itself keeps
+    /// what it held and holds no loan on itself.
+    fn unlend(&self, b: Bid, v: Ve) -> Ve {
+        match v {
+            Ve::Loan(l)
+                if self.relent.contains(&l)
+                    && matches!(&self.loans[l], Loan::Made { place, .. } if place.root == b) =>
+            {
+                Ve::Union(Vec::new())
+            }
+            Ve::Parts(xs) => Ve::Parts(
+                xs.into_iter()
+                    .map(|(f, x)| (f, self.unlend(b, x)))
+                    .collect(),
+            ),
+            Ve::Union(xs) => Ve::Union(xs.into_iter().map(|x| self.unlend(b, x)).collect()),
+            v => v,
+        }
     }
 
     /// Reads the name `a` at node `n` as a copy of its value: of a unique view, a reborrow.
@@ -902,6 +921,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     self.access(n, b, Vec::new(), kind, at);
                     if reborrows {
                         let l = self.loan(n, self.pl(b, Vec::new()), Mode::Unique, at);
+                        self.relent.insert(l);
                         reloans.insert(b, l);
                     }
                 }
@@ -1257,6 +1277,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                         after: true,
                     });
                     if kind == Kind::Assign {
+                        let v = self.unlend(b, v);
                         self.def(n, b, v);
                     } else {
                         self.weak(n, b, path, v);
@@ -1859,9 +1880,7 @@ pub(crate) fn check(
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
         Loan::Param(_) | Loan::Capture { .. } => None,
     };
-    // A loan on a unique view lent again borrows only what that view holds, which the value
-    // holds too: it can conflict, but it outlives nothing (D4.4).
-    let stored = |l: Lid| made_on(l).filter(|(p, ..)| !gr.binds[p.root].relent());
+    let stored = |l: Lid| made_on(l).filter(|_| !gr.relent.contains(&l));
     for &(b, at) in &gr.clashes {
         let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", name(b))]);
         found.push(("E402", at, msg, None));
@@ -1918,7 +1937,7 @@ pub(crate) fn check(
         if ret_carries && let Some((ve, at)) = &n.ret {
             for l in eval(ve, &ins[i]).flat() {
                 let root = match &gr.loans[l] {
-                    Loan::Made { place, .. } if gr.binds[place.root].relent() => continue,
+                    Loan::Made { .. } if gr.relent.contains(&l) => continue,
                     Loan::Made { place, .. } => place.root,
                     Loan::Param(b) => *b,
                     // A captured guard's lock ends with its binding, whatever `from` keeps
@@ -2667,6 +2686,37 @@ fn f({params}) -> i64 {{
         let got = slices(p, var, ("None", "_a"), ("_b", "None"));
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402", "{got:?}");
+    }
+
+    #[test]
+    fn a_copied_mut_view_part_outlives_nothing_of_its_record() {
+        // D4.4: copying `p.view` lends `p` again, but the copy points where `m` does, so it may
+        // be returned `from m` whatever else `p` owns.
+        for (label, lit) in [("Str", "\"x\""), ("i64", "0")] {
+            let items = format!(
+                "record P {{ view: MutView[i64], label: {label} }}
+fn g(let m: MutView[i64]) -> MutView[i64] from m {{
+    let p: P = P {{ view: m, label: {lit} }}
+    let v: MutView[i64] = p.view
+    ret v
+}}"
+            );
+            assert!(codes(&items, "let z: i64 = 0").is_empty(), "{label}");
+        }
+    }
+
+    #[test]
+    fn a_unique_view_assigned_itself_holds_no_loan_on_itself() {
+        let items = "fn peek(let a: MutView[i64]) -> i64 {
+    ret 1
+}
+fn h(let m: MutView[i64]) -> i64 {
+    var a: MutView[i64] = m
+    a = a
+    let n: i64 = peek(let a)
+    ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
     }
 
     #[test]
