@@ -745,7 +745,7 @@ impl Lower<'_, '_, '_> {
                         .ty_of_local(x)
                         .is_some_and(|t| self.g.views.holds_ty(&t)))
                     && !(from_ok && self.lent_from(n))
-                    || self.mutable.contains(n) && self.locals.contains_key(n))
+                    || self.captured_var(n))
                 && !ps.contains(n)
             {
                 hit = Some((n.clone(), x.span));
