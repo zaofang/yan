@@ -110,6 +110,8 @@ impl Unshadow<'_> {
     /// Unshadows the blocks inside `k`. A `par` whose branches all fall through keeps what they
     /// bind to the end of the enclosing block (R427, `yan_check::par_exports`): those names go
     /// to `bound`, and the renames their branches made are returned for the statements after it.
+    /// `yan_check` binds a `par`'s branches in order in one environment, so a later branch sees
+    /// what an earlier one bound, renamed as there.
     fn nested(&mut self, k: &mut StmtKind, vis: &HashSet<Name>, bound: &mut Vec<Name>) -> Vec<Ren> {
         match k {
             StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
@@ -148,14 +150,20 @@ impl Unshadow<'_> {
             }
             StmtKind::Par { blocks, .. } => {
                 let exports = yan_check::par_exports(blocks);
-                let mut made = Vec::new();
+                let mut made: Vec<Ren> = Vec::new();
+                let mut seen = vis.clone();
                 for b in blocks {
-                    let (end, renames) = self.block(b, vis);
-                    if exports {
-                        bound.extend(end.into_iter().filter(|n| !vis.contains(n)));
-                        made.extend(renames);
+                    for r in &made {
+                        r.block(b);
                     }
+                    let (end, renames) = self.block(b, &seen);
+                    made.extend(renames);
+                    seen = end;
                 }
+                if !exports {
+                    return Vec::new();
+                }
+                bound.extend(seen.into_iter().filter(|n| !vis.contains(n)));
                 return made;
             }
             _ => {}
@@ -351,9 +359,17 @@ impl Ren {
             }
             StmtKind::Jump { args, .. } => args.iter_mut().for_each(|a| self.atom(a)),
             StmtKind::Become(c) => self.call(c),
-            StmtKind::With { handler, body, .. } => {
+            // `with x = h { .. }` binds `x` over its body, so there `x` is not this local.
+            StmtKind::With {
+                name,
+                handler,
+                body,
+                ..
+            } => {
                 self.atom(handler);
-                self.block(body);
+                if *name != self.x {
+                    self.block(body);
+                }
             }
             StmtKind::Deadline { at, body, .. } => {
                 self.atom(at);
@@ -421,6 +437,57 @@ mod tests {
             }",
         );
         has(&t, &["let x_1: i64 = two()", "ret x_1"]);
+    }
+
+    #[test]
+    fn two_par_branches_that_bind_one_name_export_the_later() {
+        let t = unshadowed(
+            "module t
+            fn f() -> i64 {
+                par {
+                    { let x: i64 = 1 }
+                    { let x: i64 = 2 }
+                }
+                ret x
+            }",
+        );
+        has(&t, &["let x: i64 = 1", "let x_1: i64 = 2", "ret x_1"]);
+    }
+
+    #[test]
+    fn a_par_branch_that_rebinds_twice_exports_its_last() {
+        let t = unshadowed(
+            "module t
+            fn f() -> i64 {
+                let x: i64 = 0
+                par {
+                    { let x: i64 = 1
+                      let x: i64 = 2 }
+                    { let w: i64 = 3 }
+                }
+                ret x
+            }",
+        );
+        has(&t, &["let x_1: i64 = 1", "let x_1_1: i64 = 2", "ret x_1_1"]);
+    }
+
+    #[test]
+    fn a_with_that_binds_the_name_keeps_it_in_its_body() {
+        let t = unshadowed(
+            "module t
+            fn f() -> i64 {
+                let k: i64 = 1
+                let k: i64 = 2
+                with k = k {
+                    ret k
+                }
+                ret k
+            }",
+        );
+        has(
+            &t,
+            &["let k_1: i64 = 2", "with k = k_1 {", "ret k", "ret k_1"],
+        );
     }
 
     #[test]
