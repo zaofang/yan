@@ -1855,7 +1855,7 @@ fn checked_or<'a>(
             let mut diags = yan_ide::diagnostics(db, f).map_err(Err)?;
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
-            for dep in yan_db::dependency_modules(db, f) {
+            for dep in yan_db::named_modules(db, f) {
                 diags.extend(dependency_errors(db, dep).map_err(Err)?);
             }
             let diags = finish(diags, DEFAULT_MAX_ERRORS);
@@ -1872,15 +1872,19 @@ fn checked_or<'a>(
     }
 }
 
-/// The errors of dependency module `dep`; a failure to check it names the dependency's file.
+/// Add `d` to `diags` unless a diagnostic with its code, file and span is there.
+fn push_new(diags: &mut Vec<Diagnostic>, d: Diagnostic) {
+    if !diags
+        .iter()
+        .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
+    {
+        diags.push(d);
+    }
+}
+
+/// The errors of linked module `dep`; a failure to check it names the module's file.
 fn dependency_errors(db: &Database, dep: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
-    yan_ide::diagnostics(db, dep)
-        .map(|d| {
-            d.into_iter()
-                .filter(|d| d.severity == Severity::Error)
-                .collect()
-        })
-        .map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
+    yan_ide::errors(db, dep).map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2101,22 +2105,17 @@ fn check(
             Err(msg) => return tool_failure(&msg),
         }
     }
-    // A module of another package that a checked file names is judged by its own package's
-    // manifest and ceiling; only its errors are reported here.
+    // A module a checked file names, of its own package or another, is judged by its own check
+    // under its own package's manifest and ceiling; only its errors are reported here (#2785).
     let opened: Vec<_> = files.iter().filter_map(|f| db.open(f).ok()).collect();
     for f in &opened {
         for d in yan_db::export_collisions(&db, *f) {
-            if !diags
-                .iter()
-                .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
-            {
-                diags.push(d);
-            }
+            push_new(&mut diags, d);
         }
     }
     let named: Vec<_> = opened
         .iter()
-        .flat_map(|f| yan_db::dependency_modules(&db, *f))
+        .flat_map(|f| yan_db::named_modules(&db, *f))
         .collect();
     for dep in named {
         let key = dep.path(&db).display().to_string();
@@ -2124,8 +2123,9 @@ fn check(
             continue;
         }
         texts.insert(key, dep.text(&db).clone());
+        // A checked file stopped by a module's front end already carries that module's errors.
         match dependency_errors(&db, dep) {
-            Ok(d) => diags.extend(d),
+            Ok(d) => d.into_iter().for_each(|d| push_new(&mut diags, d)),
             Err(msg) => return tool_failure(&msg),
         }
     }
@@ -2139,6 +2139,8 @@ fn check(
             Err(msg) => failed.push(format!("{}: {}", file.display(), examples::failure(&msg))),
         }
     }
+    // The cap limits what is shown, never whether the check fails (18.2).
+    let failing = diags.iter().any(|d| d.severity == Severity::Error);
     let diags = finish(diags, max_errors);
     let format = format.unwrap_or(if std::io::stdout().is_terminal() {
         Format::Prose
@@ -2174,7 +2176,7 @@ fn check(
     if let Some(last) = failed.pop() {
         failed.iter().for_each(|m| eprintln!("yan: {m}"));
         tool_failure(&last)
-    } else if diags.iter().any(|d| d.severity == Severity::Error) {
+    } else if failing {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
@@ -2488,9 +2490,10 @@ mod tests {
 
     #[test]
     fn a_dependency_check_failure_names_the_dependency() {
-        // Each unread parameter carries a verified fix; more than the verification budget fail.
-        let params: Vec<_> = (0..65).map(|i| format!("a{i}: int")).collect();
-        let src = format!("def f({}) -> int:\n    return 0\n", params.join(", "));
+        // Each misspelt name is an error with a fix to verify; more than the budget fail.
+        let src: String = (0..65)
+            .map(|i| format!("def f{i}(count: int) -> int:\n    return coutn\n"))
+            .collect();
         let mut db = Database::new(false, false);
         let dep = db.file(Path::new("vendor/dep/m.yag"), &src);
         let err = dependency_errors(&db, dep).unwrap_err();

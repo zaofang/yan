@@ -57,6 +57,12 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
     diagnostics_where(db, file, |_| true)
 }
 
+/// The error diagnostics of `file`; warnings go before any fix is verified, so a module's
+/// warnings never spend the verification budget of a build that only asks for its errors.
+pub fn errors(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
+    diagnostics_where(db, file, |d| d.severity == yan_diag::Severity::Error)
+}
+
 /// `diagnostics`, keeping only those `keep` holds before any fix is verified. A fix still counts
 /// every diagnostic of the file when it is re-checked.
 pub(crate) fn diagnostics_where(
