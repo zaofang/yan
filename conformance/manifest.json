@@ -3952,28 +3952,72 @@
    "expect": [
     {
      "code": "E203",
-     "line": 12,
+     "line": 20,
      "col": 8
     },
     {
      "code": "E201",
-     "line": 17,
+     "line": 25,
      "col": 12
     },
     {
      "code": "E203",
-     "line": 21,
+     "line": 29,
      "col": 8
     },
     {
-     "code": "N37",
-     "line": 25,
-     "col": 10
+     "code": "E203",
+     "line": 36,
+     "col": 12
+    },
+    {
+     "code": "E203",
+     "line": 41,
+     "col": 8
+    },
+    {
+     "code": "E203",
+     "line": 48,
+     "col": 12
+    },
+    {
+     "code": "E203",
+     "line": 55,
+     "col": 12
     },
     {
      "code": "E201",
-     "line": 26,
-     "col": 10
+     "line": 59,
+     "col": 17
+    },
+    {
+     "code": "E203",
+     "line": 63,
+     "col": 8
+    },
+    {
+     "code": "E203",
+     "line": 68,
+     "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lenient/n37_unbounded_through_adapter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1463"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 10,
+     "col": 12
     }
    ]
   },
@@ -13709,7 +13753,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "abc cba z\n1 1 3\nb\n",
+   "stdout": "abc cba z\n1 1 3\nb\n4\n",
    "exit": 0
   },
   {

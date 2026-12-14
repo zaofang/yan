@@ -73,7 +73,11 @@ impl Lower<'_, '_, '_> {
     /// borrows that stand before it, and checked after, beside what its calls report (E402).
     pub(super) fn stmt_inner(&mut self, s: &j::Stmt) -> R<()> {
         let loans = self.statement_loans(s);
+        // N37 collects nothing in a statement that reaches an unbounded iterator (RFC 0189 D1).
+        let reaches = self.n37.reaches(s);
+        let off = std::mem::replace(&mut self.n37.off, reaches);
         let r = self.stmt_lowered(s);
+        self.n37.off = off;
         self.report_loans(loans);
         r
     }

@@ -841,7 +841,7 @@ fn function_body_with(
         body_ends: true,
         open: HashMap::new(),
     };
-    n37::listed_names(&body.stmts, &|m| g.fns.contains_key(m), &mut l.n37.listed);
+    l.n37 = n37::N37::new(&body.stmts, &|m| g.fns.contains_key(m));
     let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
     let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
     borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);

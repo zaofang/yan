@@ -222,11 +222,7 @@ impl Lower<'_, '_, '_> {
                         "",
                     );
                 }
-                // N37 does not collect an unbounded iterator, bound or reassigned (RFC 0189 D1).
-                let off = std::mem::replace(&mut self.n37.off, super::n37::unbounded(value));
-                let stored = self.store(target, ann, r, t, value.span);
-                self.n37.off = off;
-                stored
+                self.store(target, ann, r, t, value.span)
             }
             _ => {
                 // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`.
@@ -358,7 +354,10 @@ impl Lower<'_, '_, '_> {
                     None if matches!(t, Ty::Coll("iter", _))
                         && !self.cx.strict
                         && self.can_collect()
-                        && !matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
+                        && !matches!(
+                            r,
+                            Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_) | Rhs::Move(_)
+                        )
                         && self.n37.listed.contains(n) =>
                     {
                         self.lenient("N37", at, &yan_diag::message("N37", &[]));

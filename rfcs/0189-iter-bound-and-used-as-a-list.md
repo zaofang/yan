@@ -56,8 +56,9 @@ Options weighed:
    recovered, none broken, by replay.
 
 - Decision: accepted, 2026-12-14, under the lead's standing acceptance (#2437); #3643. The
-  finiteness limit is written as a deny-list: a binding whose value reaches `iter.count` or
-  `iter.repeat` without `n`, anywhere in its expression, is not collected. An allow-list of known
+  finiteness limit is written as a deny-list: nothing is collected in a statement that reaches
+  `iter.count`, or `iter.repeat` whose `n` is not a non-negative integer literal, anywhere in its expressions or
+  through a name a binding of which reaches one (review of #3646). An allow-list of known
   finite sources would also refuse the iter results of user functions, which N37 collects today;
   the user function that returns an unbounded iterator is left as a gap (#3645).
 - Row: R1463
