@@ -906,11 +906,13 @@ impl<'g, 'm> Graph<'g, 'm> {
             let Some(b) = self.lookup(x) else {
                 continue;
             };
-            if !clashed
-                && named
-                    .iter()
-                    .any(|&(o, oc)| o == b && (oc == Conv::Inout || conv == Conv::Inout))
-            {
+            // A unique view passed twice is lent uniquely twice (D4.4).
+            let twice = |oc: Conv| {
+                oc == Conv::Inout
+                    || conv == Conv::Inout
+                    || (self.binds[b].unique && oc == Conv::Let && conv == Conv::Let)
+            };
+            if !clashed && named.iter().any(|&(o, oc)| o == b && twice(oc)) {
                 clashed = true;
                 self.clashes.push((b, at));
             }
@@ -1000,11 +1002,15 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
         }
         self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
-        // A store into a container through `inout` adds what the call's other arguments hold.
+        // A store into a container through `inout` adds what the call's other arguments hold,
+        // a unique view's with its reborrow.
         for &b in &inouts {
             if self.binds[b].carries {
                 let others = (values.iter().filter(|&&v| v != b && self.binds[v].carries))
-                    .map(|&v| Ve::Var(v, vec![None]))
+                    .flat_map(|&v| {
+                        std::iter::once(Ve::Var(v, vec![None]))
+                            .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
+                    })
                     .collect::<Vec<_>>();
                 if !others.is_empty() {
                     self.weak(n, b, Vec::new(), Ve::Union(others));
@@ -2660,6 +2666,40 @@ swap(inout a, inout a)";
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402", "{got:?}");
         assert!(got[0].2.contains("`a`"), "{got:?}");
+    }
+
+    #[test]
+    fn a_unique_view_passed_twice_is_lent_twice() {
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64]) -> i64 {
+    let n: i64 = both(let m, let m)
+    ret n
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
+    }
+
+    #[test]
+    fn a_view_stored_through_inout_keeps_its_reborrow() {
+        // `hold` stores `x` in `d`, so `d` is a copy of `a` and `both` gets two views of a run.
+        let items = "fn hold(inout d: MutView[i64], let x: MutView[i64]) -> Unit {
+    d = x
+    ret ()
+}
+fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let k: i64) -> i64 {
+    let _k: Option[i64] = Some { value: k }
+    let a: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _k)
+    let b: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _k, let None)
+    var d: MutView[i64] = b
+    hold(inout d, let a)
+    let n: i64 = both(let d, let a)
+    ret n
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
     }
 
     /// `both` and a body that takes two runs `lo1:hi1` and `lo2:hi2` of `m` into one call.
