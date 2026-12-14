@@ -48,9 +48,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                     id::STD_TEST_METRICS_STDERR => 0,
                     id::STD_TEST_METRICS_STDOUT => 1,
                     _ => 2,
-                };
+                } | yan_rt::metricshandler::MADE;
                 if let Some(d) = &dst {
-                    self.copy_to(&d.locals.clone(), vec![Operand::Int(sink)]);
+                    self.copy_to(&d.locals.clone(), vec![Operand::Int(sink.into())]);
                 }
             }
             _ => return Ok(false),
