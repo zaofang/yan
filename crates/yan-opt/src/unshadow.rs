@@ -22,7 +22,9 @@ pub(crate) fn module(m: &Module) -> Module {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => u.fn_def(f),
             ItemKind::Impl(i) => i.fns.iter_mut().for_each(|f| u.fn_def(f)),
-            ItemKind::Test(t) => u.block(&mut t.body, &HashSet::new()),
+            ItemKind::Test(t) => {
+                u.block(&mut t.body, &HashSet::new());
+            }
             _ => {}
         }
     }
@@ -42,33 +44,44 @@ impl Unshadow<'_> {
         }
     }
 
-    fn fresh(&mut self, x: &Name) -> Name {
-        self.names.fresh(&format!("{x}_"), 1)
+    /// Renames the binders of `b` that hide a name of `outer`, and returns the names visible at
+    /// its end with the renames made at its top level, in order, for a `par` that exports them.
+    fn block(&mut self, b: &mut Block, outer: &HashSet<Name>) -> (HashSet<Name>, Vec<Ren>) {
+        let mut vis = outer.clone();
+        let mut made = Vec::new();
+        for i in 0..b.stmts.len() {
+            let mut bound = Vec::new();
+            let mut renames = self.nested(&mut b.stmts[i].kind, &vis, &mut bound);
+            if let StmtKind::Let { pat, .. } = &b.stmts[i].kind {
+                binders(pat, true, self.units, &mut bound);
+            }
+            for x in bound {
+                if !vis.contains(&x) {
+                    vis.insert(x);
+                    continue;
+                }
+                let r = self.ren(&x);
+                if let StmtKind::Let { pat, .. } = &mut b.stmts[i].kind {
+                    r.pat(pat, true);
+                }
+                vis.insert(r.y.clone());
+                renames.push(r);
+            }
+            for r in &renames {
+                b.stmts[i + 1..]
+                    .iter_mut()
+                    .for_each(|s| r.stmt(&mut s.kind));
+            }
+            made.extend(renames);
+        }
+        (vis, made)
     }
 
-    fn block(&mut self, b: &mut Block, outer: &HashSet<Name>) {
-        let mut vis = outer.clone();
-        for i in 0..b.stmts.len() {
-            self.nested(&mut b.stmts[i].kind, &vis);
-            let StmtKind::Let { pat, .. } = &mut b.stmts[i].kind else {
-                continue;
-            };
-            let mut bound = Vec::new();
-            binders(pat, true, self.units, &mut bound);
-            for x in bound {
-                if vis.contains(&x) {
-                    let y = self.fresh(&x);
-                    if let StmtKind::Let { pat, .. } = &mut b.stmts[i].kind {
-                        pat_rename(pat, &x, &y);
-                    }
-                    for s in &mut b.stmts[i + 1..] {
-                        stmt(&mut s.kind, &x, &y);
-                    }
-                    vis.insert(y);
-                } else {
-                    vis.insert(x);
-                }
-            }
+    fn ren(&mut self, x: &Name) -> Ren {
+        Ren {
+            y: self.names.fresh(&format!("{x}_"), 1),
+            unit: self.units.contains(x),
+            x: x.clone(),
         }
     }
 
@@ -78,15 +91,15 @@ impl Unshadow<'_> {
         bound: Vec<Name>,
         body: &mut Block,
         vis: &HashSet<Name>,
-        rename: &mut dyn FnMut(&Name, &Name),
+        rename: &mut dyn FnMut(&Ren),
     ) {
         let mut inner = vis.clone();
         for x in bound {
             if inner.contains(&x) {
-                let y = self.fresh(&x);
-                rename(&x, &y);
-                block(body, &x, &y);
-                inner.insert(y);
+                let r = self.ren(&x);
+                rename(&r);
+                r.block(body);
+                inner.insert(r.y);
             } else {
                 inner.insert(x);
             }
@@ -94,15 +107,16 @@ impl Unshadow<'_> {
         self.block(body, &inner);
     }
 
-    fn nested(&mut self, k: &mut StmtKind, vis: &HashSet<Name>) {
+    /// Unshadows the blocks inside `k`. A `par` whose branches all fall through keeps what they
+    /// bind to the end of the enclosing block (R427, `yan_check::par_exports`): those names go
+    /// to `bound`, and the renames their branches made are returned for the statements after it.
+    fn nested(&mut self, k: &mut StmtKind, vis: &HashSet<Name>, bound: &mut Vec<Name>) -> Vec<Ren> {
         match k {
             StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
                 if let Rhs::Closure(c) = rhs {
-                    let bound = c.params.iter().map(|p| param_name(p).clone()).collect();
+                    let names = c.params.iter().map(|p| param_name(p).clone()).collect();
                     let params = &mut c.params;
-                    self.scope(bound, &mut c.body, vis, &mut |x, y| {
-                        params_rename(params, x, y)
-                    });
+                    self.scope(names, &mut c.body, vis, &mut |r| r.params(params));
                 }
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
@@ -113,26 +127,40 @@ impl Unshadow<'_> {
             }
             StmtKind::Match { arms, .. } => {
                 for (p, b) in arms {
-                    let mut bound = Vec::new();
-                    binders(p, false, self.units, &mut bound);
-                    self.scope(bound, b, vis, &mut |x, y| pat_rename(p, x, y));
+                    let mut names = Vec::new();
+                    binders(p, false, self.units, &mut names);
+                    self.scope(names, b, vis, &mut |r| r.pat(p, false));
                 }
             }
             StmtKind::Jp { params, body, .. } => {
-                let bound = params.iter().map(|p| param_name(p).clone()).collect();
-                self.scope(bound, body, vis, &mut |x, y| params_rename(params, x, y));
+                let names = params.iter().map(|p| param_name(p).clone()).collect();
+                self.scope(names, body, vis, &mut |r| r.params(params));
             }
             StmtKind::ComptimeFor { name, body, .. } => {
-                let bound = vec![name.clone()];
-                self.scope(bound, body, vis, &mut |_, y| *name = y.clone());
+                let names = vec![name.clone()];
+                self.scope(names, body, vis, &mut |r| *name = r.y.clone());
             }
             StmtKind::Loop { body, .. }
             | StmtKind::With { body, .. }
             | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => self.block(body, vis),
-            StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| self.block(b, vis)),
+            | StmtKind::Unsafe(body) => {
+                self.block(body, vis);
+            }
+            StmtKind::Par { blocks, .. } => {
+                let exports = yan_check::par_exports(blocks);
+                let mut made = Vec::new();
+                for b in blocks {
+                    let (end, renames) = self.block(b, vis);
+                    if exports {
+                        bound.extend(end.into_iter().filter(|n| !vis.contains(n)));
+                        made.extend(renames);
+                    }
+                }
+                return made;
+            }
             _ => {}
         }
+        Vec::new()
     }
 }
 
@@ -164,185 +192,271 @@ fn binders(p: &Pat, whole: bool, units: &HashSet<Name>, out: &mut Vec<Name>) {
     }
 }
 
-fn name(n: &mut Name, x: &Name, y: &Name) {
-    if n == x {
-        *n = y.clone();
-    }
+/// Renames local `x` to `y`. A bare name that is a variant without fields tests for it at a
+/// `match` arm or inside a pattern (`bindings::Site`), so there it is never the local.
+struct Ren {
+    x: Name,
+    y: Name,
+    unit: bool,
 }
 
-fn pat_rename(p: &mut Pat, x: &Name, y: &Name) {
-    match p {
-        Pat::Bind(n) => name(n, x, y),
-        Pat::Ctor {
-            fields: Some((fs, _)),
-            ..
-        } => fs.iter_mut().for_each(|(_, p)| pat_rename(p, x, y)),
-        Pat::Tuple(ps) | Pat::Or(ps) => ps.iter_mut().for_each(|p| pat_rename(p, x, y)),
-        Pat::Slice { elems, rest } => {
-            elems.iter_mut().for_each(|p| pat_rename(p, x, y));
-            if let Some(Some(n)) = rest {
-                name(n, x, y);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn params_rename(ps: &mut [Param], x: &Name, y: &Name) {
-    for p in ps {
-        if let Param::Value { name: n, .. } = p {
-            name(n, x, y);
+impl Ren {
+    fn name(&self, n: &mut Name) {
+        if *n == self.x {
+            *n = self.y.clone();
         }
     }
-}
 
-fn atom(a: &mut Atom, x: &Name, y: &Name) {
-    if let Atom::Name(n, _) = a {
-        name(n, x, y);
-    }
-}
-
-fn place(p: &mut Place, x: &Name, y: &Name) {
-    name(&mut p.root, x, y);
-    for pr in &mut p.projs {
-        if let Proj::Index(a) = pr {
-            atom(a, x, y);
-        }
-    }
-}
-
-fn call(c: &mut Call, x: &Name, y: &Name) {
-    for a in &mut c.args {
-        if let Arg::Value(_, a, _) = a {
-            atom(a, x, y);
-        }
-    }
-}
-
-fn ctor(c: &mut Ctor, x: &Name, y: &Name) {
-    match c {
-        Ctor::Named { fields, .. } => fields.iter_mut().for_each(|(_, a)| atom(a, x, y)),
-        Ctor::Tuple(xs) => xs.iter_mut().for_each(|a| atom(a, x, y)),
-    }
-}
-
-fn expr(e: &mut Expr, x: &Name, y: &Name) {
-    match e {
-        Expr::Atom(a) => atom(a, x, y),
-        Expr::Call(c) => call(c, x, y),
-    }
-}
-
-fn rhs(r: &mut Rhs, x: &Name, y: &Name) {
-    match r {
-        Rhs::Atom(a) => atom(a, x, y),
-        Rhs::Call(c) | Rhs::Try(c) => call(c, x, y),
-        Rhs::Propagate { call: c, drops, .. } => {
-            call(c, x, y);
-            drops.iter_mut().for_each(|n| name(n, x, y));
-        }
-        Rhs::Rest { root, .. } => name(root, x, y),
-        Rhs::Ctor(c) => ctor(c, x, y),
-        Rhs::Proj(p)
-        | Rhs::Copy(p)
-        | Rhs::Move(p)
-        | Rhs::Dyn { place: p, .. }
-        | Rhs::Widen { place: p, .. } => place(p, x, y),
-        Rhs::Closure(c) => {
-            c.captures.iter_mut().for_each(|(_, n, _)| name(n, x, y));
-            params_rename(&mut c.params, x, y);
-            block(&mut c.body, x, y);
-        }
-    }
-}
-
-fn block(b: &mut Block, x: &Name, y: &Name) {
-    b.stmts.iter_mut().for_each(|s| stmt(&mut s.kind, x, y));
-}
-
-/// Renames every local `x` in `k`, binders included: the caller renames from where the binding
-/// `x` hides another to the end of its scope.
-fn stmt(k: &mut StmtKind, x: &Name, y: &Name) {
-    match k {
-        StmtKind::Let { pat, rhs: r, .. } => {
-            pat_rename(pat, x, y);
-            rhs(r, x, y);
-        }
-        StmtKind::Assign {
-            place: p, rhs: r, ..
-        } => {
-            place(p, x, y);
-            rhs(r, x, y);
-        }
-        StmtKind::Rhs(r) => rhs(r, x, y),
-        StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
-            atom(cond, x, y);
-            block(then, x, y);
-            if let Some(e) = els {
-                block(e, x, y);
-            }
-        }
-        StmtKind::Match { scrutinee, arms } => {
-            atom(scrutinee, x, y);
-            for (p, b) in arms {
-                pat_rename(p, x, y);
-                block(b, x, y);
-            }
-        }
-        StmtKind::Loop {
-            invariants,
-            decreases,
-            body,
-            ..
-        } => {
-            invariants.iter_mut().for_each(|e| expr(e, x, y));
-            decreases.iter_mut().for_each(|e| expr(e, x, y));
-            block(body, x, y);
-        }
-        StmtKind::Break { value: Some(a), .. }
-        | StmtKind::Ret(a)
-        | StmtKind::Fail(a)
-        | StmtKind::Yield(a) => atom(a, x, y),
-        StmtKind::Jp { params, body, .. } => {
-            params_rename(params, x, y);
-            block(body, x, y);
-        }
-        StmtKind::Jump { args, .. } => args.iter_mut().for_each(|a| atom(a, x, y)),
-        StmtKind::Become(c) => call(c, x, y),
-        StmtKind::With { handler, body, .. } => {
-            atom(handler, x, y);
-            block(body, x, y);
-        }
-        StmtKind::Deadline { at, body, .. } => {
-            atom(at, x, y);
-            block(body, x, y);
-        }
-        StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| block(b, x, y)),
-        StmtKind::ComptimeFor {
-            name: n,
-            iter,
-            body,
-            ..
-        } => {
-            name(n, x, y);
-            atom(iter, x, y);
-            block(body, x, y);
-        }
-        StmtKind::Assert(e) => expr(e, x, y),
-        StmtKind::Unsafe(b) => block(b, x, y),
-        StmtKind::Asm { operands, .. } => {
-            for o in operands {
-                if let AsmOperand::Reg { value, .. } = o {
-                    atom(value, x, y);
+    fn pat(&self, p: &mut Pat, whole: bool) {
+        match p {
+            Pat::Bind(n) if whole || !self.unit => self.name(n),
+            Pat::Ctor {
+                fields: Some((fs, _)),
+                ..
+            } => fs.iter_mut().for_each(|(_, p)| self.pat(p, false)),
+            Pat::Tuple(ps) | Pat::Or(ps) => ps.iter_mut().for_each(|p| self.pat(p, false)),
+            Pat::Slice { elems, rest } => {
+                elems.iter_mut().for_each(|p| self.pat(p, false));
+                if let Some(Some(n)) = rest {
+                    self.name(n);
                 }
             }
+            _ => {}
         }
-        StmtKind::Drop(n) => name(n, x, y),
-        StmtKind::Reuse { name: n, ctor: c } => {
-            name(n, x, y);
-            ctor(c, x, y);
+    }
+
+    fn params(&self, ps: &mut [Param]) {
+        for p in ps {
+            if let Param::Value { name: n, .. } = p {
+                self.name(n);
+            }
         }
-        StmtKind::Break { value: None, .. } | StmtKind::Continue { .. } | StmtKind::Unreachable => {
+    }
+
+    fn atom(&self, a: &mut Atom) {
+        if let Atom::Name(n, _) = a {
+            self.name(n);
         }
+    }
+
+    fn place(&self, p: &mut Place) {
+        self.name(&mut p.root);
+        for pr in &mut p.projs {
+            if let Proj::Index(a) = pr {
+                self.atom(a);
+            }
+        }
+    }
+
+    /// A one-segment callee that names a local calls that local (`yan_check`'s environment
+    /// comes before functions).
+    fn call(&self, c: &mut Call) {
+        if let [f] = c.path.as_mut_slice() {
+            self.name(f);
+        }
+        for a in &mut c.args {
+            if let Arg::Value(_, a, _) = a {
+                self.atom(a);
+            }
+        }
+    }
+
+    fn ctor(&self, c: &mut Ctor) {
+        match c {
+            Ctor::Named { fields, .. } => fields.iter_mut().for_each(|(_, a)| self.atom(a)),
+            Ctor::Tuple(xs) => xs.iter_mut().for_each(|a| self.atom(a)),
+        }
+    }
+
+    fn expr(&self, e: &mut Expr) {
+        match e {
+            Expr::Atom(a) => self.atom(a),
+            Expr::Call(c) => self.call(c),
+        }
+    }
+
+    fn rhs(&self, r: &mut Rhs) {
+        match r {
+            Rhs::Atom(a) => self.atom(a),
+            Rhs::Call(c) | Rhs::Try(c) => self.call(c),
+            Rhs::Propagate { call: c, drops, .. } => {
+                self.call(c);
+                drops.iter_mut().for_each(|n| self.name(n));
+            }
+            Rhs::Rest { root, .. } => self.name(root),
+            Rhs::Ctor(c) => self.ctor(c),
+            Rhs::Proj(p)
+            | Rhs::Copy(p)
+            | Rhs::Move(p)
+            | Rhs::Dyn { place: p, .. }
+            | Rhs::Widen { place: p, .. } => self.place(p),
+            Rhs::Closure(c) => {
+                c.captures.iter_mut().for_each(|(_, n, _)| self.name(n));
+                self.params(&mut c.params);
+                self.block(&mut c.body);
+            }
+        }
+    }
+
+    fn block(&self, b: &mut Block) {
+        b.stmts.iter_mut().for_each(|s| self.stmt(&mut s.kind));
+    }
+
+    /// Renames every local `x` in `k`, binders included: the caller renames from where the binding
+    /// `x` hides another to the end of its scope.
+    fn stmt(&self, k: &mut StmtKind) {
+        match k {
+            StmtKind::Let { pat, rhs: r, .. } => {
+                self.pat(pat, true);
+                self.rhs(r);
+            }
+            StmtKind::Assign {
+                place: p, rhs: r, ..
+            } => {
+                self.place(p);
+                self.rhs(r);
+            }
+            StmtKind::Rhs(r) => self.rhs(r),
+            StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
+                self.atom(cond);
+                self.block(then);
+                if let Some(e) = els {
+                    self.block(e);
+                }
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                self.atom(scrutinee);
+                for (p, b) in arms {
+                    self.pat(p, false);
+                    self.block(b);
+                }
+            }
+            StmtKind::Loop {
+                invariants,
+                decreases,
+                body,
+                ..
+            } => {
+                invariants.iter_mut().for_each(|e| self.expr(e));
+                decreases.iter_mut().for_each(|e| self.expr(e));
+                self.block(body);
+            }
+            StmtKind::Break { value: Some(a), .. }
+            | StmtKind::Ret(a)
+            | StmtKind::Fail(a)
+            | StmtKind::Yield(a) => self.atom(a),
+            StmtKind::Jp { params, body, .. } => {
+                self.params(params);
+                self.block(body);
+            }
+            StmtKind::Jump { args, .. } => args.iter_mut().for_each(|a| self.atom(a)),
+            StmtKind::Become(c) => self.call(c),
+            StmtKind::With { handler, body, .. } => {
+                self.atom(handler);
+                self.block(body);
+            }
+            StmtKind::Deadline { at, body, .. } => {
+                self.atom(at);
+                self.block(body);
+            }
+            StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| self.block(b)),
+            StmtKind::ComptimeFor {
+                name: n,
+                iter,
+                body,
+                ..
+            } => {
+                self.name(n);
+                self.atom(iter);
+                self.block(body);
+            }
+            StmtKind::Assert(e) => self.expr(e),
+            StmtKind::Unsafe(b) => self.block(b),
+            StmtKind::Asm { operands, .. } => {
+                for o in operands {
+                    if let AsmOperand::Reg { value, .. } = o {
+                        self.atom(value);
+                    }
+                }
+            }
+            StmtKind::Drop(n) => self.name(n),
+            StmtKind::Reuse { name: n, ctor: c } => {
+                self.name(n);
+                self.ctor(c);
+            }
+            StmtKind::Break { value: None, .. }
+            | StmtKind::Continue { .. }
+            | StmtKind::Unreachable => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn unshadowed(src: &str) -> String {
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        yan_core::print(&super::module(&m.expect("parses")))
+    }
+
+    fn has(text: &str, lines: &[&str]) {
+        let got: Vec<&str> = text.lines().map(str::trim).collect();
+        for l in lines {
+            assert!(got.contains(l), "`{l}` missing in\n{text}");
+        }
+    }
+
+    #[test]
+    fn what_a_falling_through_par_binds_is_read_after_it() {
+        let t = unshadowed(
+            "module t
+            fn two() -> i64 { ret 2 }
+            fn f() -> i64 {
+                let x: i64 = 1
+                par {
+                    { let x: i64 = two() }
+                    { let w: i64 = two() }
+                }
+                ret x
+            }",
+        );
+        has(&t, &["let x_1: i64 = two()", "ret x_1"]);
+    }
+
+    #[test]
+    fn a_call_of_a_local_closure_calls_the_one_in_scope() {
+        let t = unshadowed(
+            "module t
+            fn f() -> i64 {
+                let f: Fn() -> i64 = fn []() -> i64 { ret 1 }
+                let f: Fn() -> i64 = fn []() -> i64 { ret 2 }
+                let r: i64 = f()
+                ret r
+            }",
+        );
+        has(
+            &t,
+            &[
+                "let f_1: Fn() -> i64 = fn []() -> i64 {",
+                "let r: i64 = f_1()",
+            ],
+        );
+    }
+
+    #[test]
+    fn an_arm_that_tests_a_variant_keeps_its_name() {
+        let t = unshadowed(
+            "module t
+            sum S { A, B }
+            fn f(let v: S) -> i64 {
+                let A: i64 = 1
+                let A: i64 = 2
+                match v {
+                    A => { ret A }
+                    B => { ret 0 }
+                }
+            }",
+        );
+        has(&t, &["let A_1: i64 = 2", "A => {", "ret A_1"]);
     }
 }
