@@ -309,7 +309,8 @@ struct Node {
     weak: Vec<(Bid, Vec<Step>, Ve)>,
     /// Bindings whose scope ends here.
     dead: Vec<Bid>,
-    ret: Option<(Ve, Span)>,
+    /// What a `ret` or `become` returns, the statement and the value returned.
+    ret: Option<(Ve, Span, Span)>,
     /// The function ends here, so its `inout` parameters go back to the caller.
     exit: bool,
     /// Loans made here.
@@ -332,6 +333,11 @@ struct Binding {
     owns: bool,
     /// Its type holds a `MutView`: a copy of it is a unique view, made by lending it (D4.4).
     unique: bool,
+    /// Its type keeps views in it (`keeps_views`, R1433).
+    keeps: bool,
+    /// Its type holds a `MutView` or an arena `Ref`, in a field included, or is unknown: a
+    /// store through a copy of one lands in it without being a store into it.
+    indirect: bool,
     param: Option<Conv>,
     /// A `match` binder names a part of its scrutinee: this place (D1).
     alias: Option<Pl>,
@@ -370,6 +376,9 @@ struct Graph<'g, 'm> {
     /// Loans that lend a unique view again (D4.4): each borrows only what that view holds,
     /// which the value holds too, so it can conflict but outlives nothing.
     relent: HashSet<Lid>,
+    /// Each store into an `inout` parameter: its node, the parameter, the value stored and
+    /// where that value is written.
+    into: Vec<(usize, Bid, Ve, Span)>,
     scopes: Vec<Vec<(Name, Bid)>>,
     loops: Vec<LoopCx>,
     jps: Vec<JpCx>,
@@ -417,6 +426,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             binds: Vec::new(),
             loans: Vec::new(),
             relent: HashSet::new(),
+            into: Vec::new(),
             scopes: vec![Vec::new()],
             loops: Vec::new(),
             jps: Vec::new(),
@@ -490,7 +500,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let ins = origins(&gr.nodes, start);
         let mut reached = HashSet::new();
         for (n, st) in gr.nodes.iter().zip(&ins) {
-            if let Some((ve, _)) = &n.ret {
+            if let Some((ve, ..)) = &n.ret {
                 for l in eval(ve, st).flat() {
                     reached.insert(match &gr.loans[l] {
                         Loan::Made { place, .. } => place.root,
@@ -567,13 +577,13 @@ impl<'g, 'm> Graph<'g, 'm> {
                 || matches!(t, Type::Named(n) if n.path == ["Option"]
                     && matches!(n.args.as_slice(), [TArg::Type(a)] if is_guard(a)))
         });
-        let carries = ty.is_some_and(|t| views::holds_guard(self.g, t))
-            || ty.is_none_or(|t| {
-                views::carries_view(self.g, t) || views::holds_ref(&self.g.ctors, t)
-            });
+        let carries = ty.is_none_or(|t| carries(self.g, t));
         let copy = ty.is_some_and(|t| self.g.ctors.is_copy(t));
         let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
         let unique = ty.is_some_and(|t| views::holds_mut_view(self.g, t));
+        let keeps = ty.is_some_and(|t| keeps_views(self.g, t));
+        let indirect = ty
+            .is_none_or(|t| views::holds_mut_view(self.g, t) || views::holds_arena_ref(self.g, t));
         let passes = match ty {
             Some(Type::Fn(f)) => Some(
                 (f.params.iter())
@@ -592,6 +602,8 @@ impl<'g, 'm> Graph<'g, 'm> {
             copy,
             owns,
             unique,
+            keeps,
+            indirect,
             param,
             alias: None,
             passes,
@@ -619,6 +631,13 @@ impl<'g, 'm> Graph<'g, 'm> {
     fn weak(&mut self, n: usize, b: Bid, path: Vec<Step>, v: Ve) {
         if self.binds[b].carries {
             self.nodes[n].weak.push((b, path, v));
+        }
+    }
+
+    /// Notes that node `n` stores `v`, written at `at`, in `b`, if `b` is an `inout` parameter.
+    fn store_into(&mut self, n: usize, b: Bid, v: &Ve, at: Span) {
+        if self.binds[b].param == Some(Conv::Inout) && self.binds[b].carries {
+            self.into.push((n, b, v.clone(), at));
         }
     }
 
@@ -884,6 +903,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut values = Vec::new();
         let mut returned = Vec::new();
         let mut given = Vec::new();
+        let mut spans = HashMap::new();
         let mut sunk = Vec::new();
         let mut reloans = HashMap::new();
         for (k, a) in c.args.iter().enumerate() {
@@ -920,10 +940,11 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Conv::Sink => Kind::Move,
             };
             match &slice {
+                // The run is the slice written, where the view of it is made.
                 Some((m, step)) if k == 0 && *m == b => {
                     let place = vec![step.clone()];
-                    self.access(n, b, place.clone(), Kind::Lend(Mode::Unique), at);
-                    let l = self.loan(n, self.pl(b, place), Mode::Unique, at);
+                    self.access(n, b, place.clone(), Kind::Lend(Mode::Unique), c.span);
+                    let l = self.loan(n, self.pl(b, place), Mode::Unique, c.span);
                     // A run of a view lends that view again.
                     if !self.binds[b].owns {
                         self.relent.insert(l);
@@ -964,6 +985,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 inouts.push(b);
             }
             values.push(b);
+            spans.insert(b, atom.span());
             if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
                 returned.push(b);
             }
@@ -989,14 +1011,43 @@ impl<'g, 'm> Graph<'g, 'm> {
         self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
         // A store into a container through `inout` adds what the call's other arguments hold,
         // a unique view's with its reborrow.
+        // A user function whose parameter's type keeps views may not store a parameter it holds
+        // a loan on there (R1433), which its own body shows; what it holds no loan on (a `sink`
+        // or a type parameter's value, R1435), a closure, and a view replaced whole it may.
+        let local = c.path.len() == 1 && self.lookup(&c.path[0]).is_some();
+        let mut checked = HashSet::new();
+        let mut unseen = HashSet::new();
+        if let Some((_, f)) = self.g.function(&c.path.join("."))
+            && !local
+            && c.path.first().is_some_and(|s| s != "std")
+        {
+            for &(k, b) in &given {
+                if let Some(Param::Value { conv, ty, .. }) = f.params.get(k) {
+                    // A unique view or `Ref` inside the argument, as instantiated, is written
+                    // through a copy, a store its body does not show as one into the parameter.
+                    if keeps_views(self.g, ty) && !self.binds[b].indirect {
+                        checked.insert(b);
+                    }
+                    if !loaned(self.g, *conv, ty, &f.ret) {
+                        unseen.insert(b);
+                    }
+                }
+            }
+        }
         for &b in &inouts {
             if self.binds[b].carries {
-                let others = (values.iter().filter(|&&v| v != b && self.binds[v].carries))
+                let others = (values.iter())
+                    .filter(|&&v| v != b && self.binds[v].carries)
+                    .filter(|v| !checked.contains(&b) || unseen.contains(*v))
                     .flat_map(|&v| {
                         std::iter::once(Ve::Var(v, vec![None]))
                             .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
                     })
                     .collect::<Vec<_>>();
+                for o in &others {
+                    let Ve::Var(v, _) = o else { continue };
+                    self.store_into(n, b, o, spans[v]);
+                }
                 if !others.is_empty() {
                     self.weak(n, b, Vec::new(), Ve::Union(others));
                 }
@@ -1294,6 +1345,12 @@ impl<'g, 'm> Graph<'g, 'm> {
                         at: sp,
                         after: true,
                     });
+                    let at = match rhs {
+                        Rhs::Atom(a) => a.span(),
+                        Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => p.root_span,
+                        _ => sp,
+                    };
+                    self.store_into(n, b, &v, at);
                     if kind == Kind::Assign {
                         self.nodes[n].unlend.push((b, BTreeSet::new()));
                         self.def(n, b, v);
@@ -1462,7 +1519,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             StmtKind::Ret(a) => {
                 let n = self.node(sp, cur);
                 let v = self.atom(n, a).unwrap_or(Ve::Union(Vec::new()));
-                self.nodes[n].ret = Some((v, sp));
+                self.nodes[n].ret = Some((v, sp, a.span()));
                 self.nodes[n].exit = true;
                 None
             }
@@ -1488,7 +1545,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     }
                 }
                 let v = self.call(n, c);
-                self.nodes[n].ret = Some((v, sp));
+                self.nodes[n].ret = Some((v, sp, sp));
                 self.nodes[n].exit = true;
                 None
             }
@@ -1669,7 +1726,7 @@ fn guard_escapes(
     // An argument the literal returns goes where its call's result goes (`passes`).
     if ret.is_some_and(|t| gr.holds_closure(t)) {
         for (node, st) in gr.nodes.iter().zip(ins) {
-            if let Some((ve, _)) = &node.ret {
+            if let Some((ve, ..)) = &node.ret {
                 let es = escapes(gr, eval(ve, st).flat());
                 out.extend(es.into_iter().filter(|e| !matches!(e, Esc::Arg(_))));
             }
@@ -1754,6 +1811,12 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
     ins.into_iter().map(Option::unwrap_or_default).collect()
 }
 
+/// A container of views (R1433): a type that holds a view and is not itself one. A view
+/// parameter replaced whole is not a store into a container; its caller sees the link.
+fn keeps_views(g: &Globals<'_>, t: &Type) -> bool {
+    views::holds_view(g, t) && !g.ctors.is_view(t)
+}
+
 fn transfer(n: &Node, st: &State) -> State {
     let mut out = st.clone();
     let strong: Vec<_> = (n.defs.iter())
@@ -1832,6 +1895,24 @@ fn live_out(nodes: &[Node]) -> Vec<BTreeSet<Bid>> {
     lout
 }
 
+/// A value of type `t` may hold a loan: a view, a `Ref` or a guard.
+fn carries(g: &Globals<'_>, t: &Type) -> bool {
+    views::holds_guard(g, t) || views::carries_view(g, t) || views::holds_ref(&g.ctors, t)
+}
+
+/// The callee holds a loan of its own on the parameter, so its body shows where it goes.
+fn loaned(g: &Globals<'_>, conv: Conv, ty: &Type, ret: &Type) -> bool {
+    !passed_as_itself(g, conv, ty, ret) && carries(g, ty)
+}
+
+/// As `views::Fx::lends`: a `sink` parameter, and one that holds no view but holds closures or
+/// iterators or is returned where no view is, is passed on as itself (#3299), with no loan of
+/// its own in the callee.
+fn passed_as_itself(g: &Globals<'_>, conv: Conv, ty: &Type, ret: &Type) -> bool {
+    conv == Conv::Sink
+        || (!views::holds_view(g, ty) && (views::holds_fn(g, ty) || !views::holds_view(g, ret)))
+}
+
 /// E402 and E414 from the loan analysis for the body `def`. Reports nothing when the older
 /// checks already reported a borrow error (E402, E406, E414) for it, the codes in `reported`.
 pub(crate) fn check(
@@ -1869,14 +1950,7 @@ pub(crate) fn check(
         if def.from.contains(name) {
             from.insert(b);
         }
-        // As `views::Fx::lends`: a `sink` parameter, and one that holds no view but holds
-        // closures or iterators or is returned where no view is, is passed on as itself (#3299).
-        let itself = conv == Some(Conv::Sink)
-            || ty.is_some_and(|t| {
-                !views::holds_view(g, t)
-                    && (views::holds_fn(g, t) || !views::holds_view(g, &def.ret))
-            });
-        if ty.is_some() && !itself && gr.binds[b].carries {
+        if ty.is_some_and(|t| loaned(g, conv.unwrap_or(Conv::Let), t, &def.ret)) {
             let l = gr.loans.len();
             gr.loans.push(Loan::Param(b));
             start.insert(b, Val::Flat(BTreeSet::from([l])));
@@ -1898,15 +1972,21 @@ pub(crate) fn check(
         .collect();
     let live = live_out(&gr.nodes);
     // A returned closure that captures a view its `from` does not name: E406 at the capture.
+    // The closure is the returned expression itself, where lowering puts the value returned;
+    // a closure named first is a returned value that holds it, E414 at the return (R1416).
     let closure_ret = views::holds_fn(g, &def.ret) && !views::holds_view(g, &def.ret);
     // A result whose type holds no loan returns none, whatever a `become` callee was given.
     let ret_carries = views::carries_view(g, &def.ret) || views::holds_ref(&g.ctors, &def.ret);
     // The capture that brings loan `l` into the closure `ret` names, made in this body.
-    let captured = |l: Lid, ret: &Ve| {
+    let captured = |l: Lid, ret: &Ve, value: Span| {
         let holds = |&&(c, b, _): &&(usize, Bid, Span)| {
             ins[c].get(&b).is_some_and(|v| v.flat().contains(&l))
         };
-        let made = |&&(c, ..): &&(usize, Bid, Span)| matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r));
+        let made = |&&(c, ..): &&(usize, Bid, Span)| {
+            let at = gr.nodes[c].span;
+            (at.line, at.col) == (value.line, value.col)
+                && matches!(ret, Ve::Var(r, _) if gr.nodes[c].defs.iter().any(|(d, _)| d == r))
+        };
         gr.captures.iter().filter(holds).find(made)
     };
     let name = |b: Bid| gr.binds[b].name.as_str();
@@ -1962,7 +2042,8 @@ pub(crate) fn check(
             if !a.after {
                 holders.extend(n.uses.iter().map(|&b| (b, &ins[i])));
             }
-            // One finding per view that holds a conflicting loan, as each names its view.
+            // One cause, one diagnostic: an access is reported once, naming the earliest declared
+            // view that holds a conflicting loan.
             let hits = holders.into_iter().filter_map(|(h, st)| {
                 let v = st.get(&h)?;
                 v.flat().into_iter().find_map(|l| {
@@ -1971,7 +2052,7 @@ pub(crate) fn check(
                         .then_some((h, place.root))
                 })
             });
-            for (h, src) in hits.collect::<Vec<_>>() {
+            if let Some((h, src)) = hits.min_by_key(|&(h, _)| h) {
                 let msg = yan_diag::message(a.kind.key(), &[("n", name(src)), ("v", name(h))]);
                 found.push(("E402", a.at, msg, next_use(&gr.nodes, i, h)));
             }
@@ -1991,8 +2072,12 @@ pub(crate) fn check(
                 found.push(("E414", at, msg, next_use(&gr.nodes, i, h)));
             }
         }
-        if ret_carries && let Some((ve, at)) = &n.ret {
-            for l in eval(ve, &ins[i]).flat() {
+        if ret_carries && let Some((ve, at, value)) = &n.ret {
+            let held = eval(ve, &ins[i]).flat();
+            // A returned closure that captured a guard is that one finding.
+            let guarded = gr.holds_closure(&def.ret)
+                && (held.iter()).any(|&l| matches!(gr.loans[l], Loan::Capture { .. }));
+            for l in held {
                 let root = match &gr.loans[l] {
                     Loan::Made { .. } if gr.relent.contains(&l) => continue,
                     Loan::Made { place, .. } => place.root,
@@ -2007,8 +2092,11 @@ pub(crate) fn check(
                         continue;
                     }
                 };
+                if guarded {
+                    continue;
+                }
                 let local = gr.binds[root].param.is_none();
-                let hit = (captured(l, ve)).filter(|_| local || !from.contains(&root));
+                let hit = (captured(l, ve, *value)).filter(|_| local || !from.contains(&root));
                 if closure_ret && let Some(&(_, b, at)) = hit {
                     let msg = yan_diag::message("E406", &[("n", name(b))]);
                     found.push(("E406", at, msg, None));
@@ -2036,7 +2124,14 @@ pub(crate) fn check(
                 if bd.param != Some(Conv::Inout) {
                     continue;
                 }
-                let held = ins[i].get(&b).map(Val::flat).unwrap_or_default();
+                // After the exit's own effects, a `become`'s store among them.
+                let held = outs[i].get(&b).map(Val::flat).unwrap_or_default();
+                // Where the value holding `l` was written into `b`.
+                let site = |l: Lid| {
+                    (gr.into.iter())
+                        .find(|(m, p, ve, _)| *p == b && eval(ve, &ins[*m]).flat().contains(&l))
+                        .map(|&(.., at)| at)
+                };
                 for l in held {
                     if let Some((place, _, at)) = stored(l)
                         && gr.binds[place.root].param.is_none()
@@ -2044,6 +2139,19 @@ pub(crate) fn check(
                         let msg = yan_diag::message(
                             "E414.stored_through_parameter",
                             &[("root", name(place.root)), ("p", name(b))],
+                        );
+                        found.push(("E414", at, msg, None));
+                    }
+                    // Another parameter's source is the caller's, and the caller cannot see that
+                    // `b` now keeps it borrowed (R1433).
+                    if let Loan::Param(q) = gr.loans[l]
+                        && q != b
+                        && bd.keeps
+                        && let Some(at) = site(l)
+                    {
+                        let msg = yan_diag::message(
+                            "E414.stored_parameter_through_parameter",
+                            &[("p", name(b)), ("q", name(q))],
                         );
                         found.push(("E414", at, msg, None));
                     }
@@ -3255,6 +3363,230 @@ std.list.append[StrView](inout xs, let v)
 y = \"bye\"
 let n: int = std.list.len[StrView](let xs)";
         assert_eq!(codes("", body), ["E402"]);
+    }
+
+    #[test]
+    fn a_parameter_stored_through_inout_escapes_the_callers_sight() {
+        // R1433: `keep` stores what `a` views where the caller reads `out`, which the caller
+        // cannot see, so it is E414 in `keep`; a type parameter's value may go there (R1435),
+        // and its caller sees the link.
+        let body = "var y: Str = \"hello\"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+CALL
+y = \"bye\"
+let n: int = std.list.len[StrView](let xs)";
+        let keep = "fn keep(inout out: List[StrView], let a: StrView) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}";
+        let call = body.replace("CALL", "keep(inout xs, let v)");
+        let f = found(keep, &call);
+        let at: Vec<_> = f.iter().map(|(c, l, _)| (c.as_str(), *l)).collect();
+        assert_eq!(at, [("E414", 4)]);
+        assert!(f[0].2.contains("parameter `a`"), "{}", f[0].2);
+        let stash = "fn stash[T: Type](inout ys: List[T], let x: T) -> Unit {
+    std.list.append[T](inout ys, let x)
+    ret ()
+}";
+        let call = body.replace("CALL", "stash[StrView](inout xs, let v)");
+        assert_eq!(codes(stash, &call), ["E402"]);
+    }
+
+    #[test]
+    fn a_store_the_callee_cannot_see_stays_with_the_caller() {
+        // The callee reports only a parameter it holds a loan on; a `sink` view, a type
+        // parameter's value and a closure's store show only where the call is made.
+        let body = "var y: Str = \"hello\"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+CALL
+y = \"bye\"
+let n: int = std.list.len[StrView](let xs)";
+        let sunk = "fn keep(inout out: List[StrView], sink a: StrView) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}";
+        let call = body.replace("CALL", "keep(inout xs, sink v)");
+        assert_eq!(codes(sunk, &call), ["E402"]);
+        let global = "fn keep(inout out: List[StrView], let a: StrView) -> Unit {
+    ret ()
+}";
+        let closure = "let keep: Fn(inout List[StrView], let StrView) -> Unit = fn [] (inout out: List[StrView], let a: StrView) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}
+keep(inout xs, let v)";
+        assert_eq!(codes(global, &body.replace("CALL", closure)), ["E402"]);
+        let boxed = "record Box[T: Type] { anchor: StrView, value: T }
+
+fn stash[T: Type](inout out: Box[T], let x: T) -> Unit {
+    out.value = x
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let w: StrView = std.text.view(let z)
+var bx: Box[StrView] = Box[StrView] { anchor: w, value: w }
+let v: StrView = std.text.view(let y)
+stash[StrView](inout bx, let v)
+y = \"bye\"
+let u: StrView = bx.value
+show(cap io, let u)";
+        assert_eq!(codes(boxed, body), ["E402"]);
+        // The same store from a callee that returns a view of another parameter.
+        let named = "record Box[T: Type] { anchor: StrView, value: T }
+
+fn stash[T: Type](inout out: Box[T], let x: T, let w: StrView) -> StrView from w {
+    out.value = x
+    ret w
+}";
+        let call = body.replace(
+            "stash[StrView](inout bx, let v)",
+            "let r: StrView = stash[StrView](inout bx, let v, let w)",
+        );
+        assert_eq!(codes(named, &call), ["E402"]);
+        // A unique view inside the destination is written through a copy of it, which the
+        // callee does not see as a store into its parameter.
+        let through = "record Slot { view: MutView[StrView] }
+
+fn keep(inout out: Slot, let a: StrView) -> Unit {
+    let m: MutView[StrView] = out.view
+    m[0] = a
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+var ys: List[StrView] = std.list.new[StrView]()
+let w: StrView = std.text.view(let z)
+std.list.append[StrView](inout ys, let w)
+let mv: MutView[StrView] = std.list.mut_view[StrView](inout ys)
+var s: Slot = Slot { view: mv }
+let v: StrView = std.text.view(let y)
+keep(inout s, let v)
+y = \"bye\"
+let sv: MutView[StrView] = s.view
+let u: StrView = sv[0]
+show(cap io, let u)";
+        assert!(codes(through, body).contains(&"E402".to_owned()));
+        // The same through a type parameter instantiated as one: the argument's type decides.
+        let hidden = "record Box[T: Type] { anchor: StrView, value: T }
+
+fn keep[T: Type](inout out: Box[T], let store: Fn(let T, let StrView) -> Unit, let a: StrView) -> Unit {
+    let m: T = copy out.value
+    store(let m, let a)
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+var ys: List[StrView] = std.list.new[StrView]()
+let w: StrView = std.text.view(let z)
+std.list.append[StrView](inout ys, let w)
+let mv: MutView[StrView] = std.list.mut_view[StrView](inout ys)
+var bx: Box[MutView[StrView]] = Box[MutView[StrView]] { anchor: w, value: mv }
+let set: Fn(let MutView[StrView], let StrView) -> Unit = fn [] (let m: MutView[StrView], let x: StrView) -> Unit {
+    m[0] = x
+    ret ()
+}
+let v: StrView = std.text.view(let y)
+keep[MutView[StrView]](inout bx, let set, let v)
+y = \"bye\"
+let sv: MutView[StrView] = bx.value
+let u: StrView = sv[0]
+show(cap io, let u)";
+        assert!(codes(hidden, body).contains(&"E402".to_owned()));
+        // An arena `Ref` in a field is written through a copy as well.
+        let cell = "record Cell { anchor: StrView, cell: Ref[StrView] }
+
+fn keep(inout out: Cell, let a: StrView) -> Unit {
+    let r: Ref[StrView] = out.cell
+    std.arena.ref.set[StrView](let r, sink a)
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let w: StrView = std.text.view(let z)
+let ar: Arena = std.arena.Arena()
+let r: Ref[StrView] = std.arena.alloc[StrView](let ar, sink w)
+var c: Cell = Cell { anchor: w, cell: r }
+let v: StrView = std.text.view(let y)
+keep(inout c, let v)
+y = \"bye\"
+let q: Ref[StrView] = c.cell
+let u: StrView = std.arena.ref.get[StrView](let q)
+show(cap io, let u)";
+        assert!(codes(cell, body).contains(&"E402".to_owned()));
+        // A destination that names no type parameter can still take a `T` turned into a view
+        // by a callback, and the same argument may also come through a `sink` view.
+        let convert = "fn keep[T: Type](inout out: List[StrView], let x: T, let f: Fn(let T) -> StrView) -> Unit {
+    let w: StrView = f(let x)
+    std.list.append[StrView](inout out, let w)
+    ret ()
+}";
+        let twice =
+            "fn keep[T: Type](inout out: List[StrView], sink a: StrView, let unused: T) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}";
+        let tail = "y = \"bye\"
+let u: StrView = std.list.get[StrView](let xs, let 0)
+show(cap io, let u)";
+        let head = "var y: Str = \"hello\"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+";
+        let id = "let f: Fn(let StrView) -> StrView = fn [] (let x: StrView) -> StrView {
+    ret x
+}
+keep[StrView](inout xs, let v, let f)
+";
+        assert!(codes(convert, &format!("{head}{id}{tail}")).contains(&"E402".to_owned()));
+        let call = "keep[StrView](inout xs, sink v, let v)\n";
+        assert!(codes(twice, &format!("{head}{call}{tail}")).contains(&"E402".to_owned()));
+    }
+
+    #[test]
+    fn a_type_parameter_value_stored_by_the_callee_is_seen_by_the_wrapper() {
+        // `v` reaches `out` through `helper`, where `wrap`'s caller reads it.
+        let items = "fn helper[T: Type](inout out: List[T], let x: T) -> Unit {
+    std.list.append[T](inout out, let x)
+    ret ()
+}
+
+fn wrap(inout out: List[StrView], let v: StrView) -> Unit {
+    helper[StrView](inout out, let v)
+    ret ()
+}";
+        let got = found(items, "");
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 9)]
+        );
+    }
+
+    #[test]
+    fn a_tail_call_store_through_inout_is_checked_at_the_exit() {
+        // The store a `become` makes is the exit's own effect.
+        let keep = "fn keep(inout out: List[StrView], let a: StrView) -> Unit {
+    become std.list.append[StrView](inout out, let a)
+}";
+        let f = found(keep, "");
+        let at: Vec<_> = f.iter().map(|(c, l, _)| (c.as_str(), *l)).collect();
+        assert_eq!(at, [("E414", 4)]);
+    }
+
+    #[test]
+    fn an_access_is_reported_once_whatever_views_it_breaks() {
+        // One cause, one diagnostic: the earliest declared view is named.
+        let body = "var y: Str = \"hello\"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let y)
+y = \"bye\"
+show(cap io, let v)
+show(cap io, let w)";
+        let f = found("", body);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].2.contains("`v`"), "{}", f[0].2);
     }
 
     #[test]

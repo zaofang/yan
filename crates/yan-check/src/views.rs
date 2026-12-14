@@ -50,6 +50,11 @@ pub(super) fn holds_mut_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_mut_view(t))
 }
 
+/// An arena `Ref`, or a type containing one, including fields of a declared record or sum.
+pub(super) fn holds_arena_ref(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |g, t| g.ctors.is_arena_ref(t))
+}
+
 /// A `MutexGuard`, or a type containing one (`Option[MutexGuard[T]]` from `try_lock`), including
 /// fields of a declared record or sum.
 pub(super) fn holds_guard(g: &Globals<'_>, t: &Type) -> bool {
@@ -1711,6 +1716,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         let def = self.def;
         let f = def.path.join(".");
         let at = def.name_span;
+        // A value of a copy type that is no view owns nothing a view could point into, and a
+        // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
+        let lends = |conv: Conv, ty: &Type| {
+            conv != Conv::Sink && (holds_view(self.g, ty) || !self.g.ctors.is_copy(ty))
+        };
         for n in &def.from {
             let p = def.params.iter().find_map(|p| match p {
                 Param::Value { conv, name, ty, .. } if name == n => Some((*conv, ty)),
@@ -1720,14 +1730,17 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.err414(at, "E414.from_not_parameter", &[("n", n), ("f", &f)]);
                 continue;
             };
-            // A value of a copy type that is no view owns nothing a view could point into, and a
-            // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
-            let data = holds_view(self.g, ty) || !self.g.ctors.is_copy(ty);
-            if conv == Conv::Sink || !data {
+            if !lends(conv, ty) {
                 self.err414(at, "E414.from_not_lent", &[("n", n)]);
             }
         }
-        if holds_view(self.g, &def.ret) && def.from.is_empty() {
+        // With no parameter that lends or holds a view, there is nothing to name: what the
+        // function returns is checked against its empty `from` at the return (R1462), the one
+        // finding. A view passed in is a source the body holds no loan on.
+        let lent = (def.params.iter()).any(|p| {
+            matches!(p, Param::Value { conv, ty, .. } if lends(*conv, ty) || holds_view(self.g, ty))
+        });
+        if holds_view(self.g, &def.ret) && def.from.is_empty() && lent {
             self.err414(at, "E414.view_without_from", &[("f", &f)]);
         }
         if def.fail.as_ref().is_some_and(|t| holds_view(self.g, t)) {
@@ -2920,8 +2933,9 @@ fn eat(sink t: Str) -> Unit {
 
     #[test]
     fn a_closure_returned_from_a_view_borrows_and_needs_from() {
-        // #3253: a closure that captures a view parameter is returned only `from` it (E406
-        // otherwise), and the caller's `from` argument stays borrowed while it is live (E402).
+        // #3253: a closure that captures a view parameter is returned only `from` it, and the
+        // caller's `from` argument stays borrowed while it is live (E402). Named before it is
+        // returned, it is a returned value that holds the closure: E414 at the return (R1416).
         let adder = |from: &str| {
             format!(
                 "fn adder(let s: View[i64]) -> Fn(let i64) -> i64{from} {{
@@ -2954,7 +2968,7 @@ fn eat(sink t: Str) -> Unit {
     std.list.append[i64](inout xs, sink 3)
     ret r
 ";
-        assert_eq!(codes(&adder("")), [("E406".to_owned(), 4)]);
+        assert_eq!(codes(&adder("")), [("E414".to_owned(), 8)]);
         assert_eq!(
             codes(&format!("{}\n{}", adder(" from s"), main(late))),
             [("E402".to_owned(), 17)]
@@ -3005,7 +3019,8 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
 ";
         assert!(codes(owned).is_empty(), "{:?}", codes(owned));
         // A view of a parameter that holds none still borrows it: a returned closure that
-        // captures that view, directly or through another closure, needs `from` (E406).
+        // captures that view, directly or through another closure, needs `from` (E414 at the
+        // return, R1416).
         let viewed = |from: &str| {
             format!(
                 "fn adder(let xs: List[i64]) -> Fn(let i64) -> i64{from} {{
@@ -3023,7 +3038,7 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
 "
             )
         };
-        assert_eq!(codes(&viewed("")), [("E406".to_owned(), 9)]);
+        assert_eq!(codes(&viewed("")), [("E414".to_owned(), 13)]);
         let fine = viewed(" from xs");
         assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
         // An owned member of an aggregate that also holds a view is not a borrow of storage:
@@ -3059,7 +3074,7 @@ fn take(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> List[Fn(let i64) -
         assert_eq!(codes(other), [("E414".to_owned(), 7)]);
         // A call's result views the owned storage its `from` arguments hold, however it is
         // bound and whatever views they hold beside it: a returned closure that captures it
-        // needs `from` naming that storage's parameter (E406).
+        // needs `from` naming that storage's parameter (E414 at the return).
         let destructured = "fn borrow(let xs: List[i64]) -> Tuple(View[i64], i64) from xs {
     let a: View[i64] = std.list.view[i64](let xs)
     let pair: Tuple(View[i64], i64) = (a, 0)
@@ -3076,7 +3091,7 @@ fn adder(let xs: List[i64]) -> Fn(let i64) -> i64 {
     ret f
 }
 ";
-        assert_eq!(codes(destructured), [("E406".to_owned(), 12)]);
+        assert_eq!(codes(destructured), [("E414".to_owned(), 16)]);
         let mixed = "fn first(let p: Tuple(List[Fn(let i64) -> i64], StrView)) -> View[Fn(let i64) -> i64] from p {
     let fs: List[Fn(let i64) -> i64] = p._0
     let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
@@ -3096,11 +3111,11 @@ fn escape(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Fn(let i64) -> i
         // `first` views its own copy of the field, a local (E414, as for a `List[i64]`).
         assert_eq!(
             codes(mixed),
-            [("E414".to_owned(), 6), ("E406".to_owned(), 12)]
+            [("E414".to_owned(), 6), ("E414".to_owned(), 16)]
         );
         // A local list of closures has storage of its own beside what its closures carry: a
         // view of it borrows that local (E414), and so does a returned closure that captures
-        // the view (E406).
+        // the view (E414 at the return).
         let local = "fn bad(let s: StrView) -> View[Fn(let i64) -> i64] from s {
     let fs: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
     let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
@@ -3119,7 +3134,7 @@ fn worse(let s: StrView) -> Fn(let i64) -> i64 from s {
 ";
         assert_eq!(
             codes(local),
-            [("E414".to_owned(), 6), ("E406".to_owned(), 12)]
+            [("E414".to_owned(), 6), ("E414".to_owned(), 16)]
         );
         // A local that hides a parameter of its name owns its own storage (E414).
         let hides = "fn bad(let fs: List[Fn(let i64) -> i64], let s: StrView) -> View[Fn(let i64) -> i64] from s {
@@ -3323,7 +3338,7 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
 
     #[test]
     fn a_returned_closure_is_checked_where_it_captures() {
-        // `f` captures `s` while `s` still views what it was given, so the capture is E406 even
+        // `f` captures `s` while `s` still views what it was given, so returning it is E414 even
         // though `s` views `t` by the return; a closure made after `s = t` captures `t`.
         let src = "fn f(inout s: View[i64], let t: View[i64]) -> Fn(let i64) -> i64 from t {
     BODY
@@ -3340,7 +3355,7 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
                 .iter()
                 .map(|(c, _)| c.as_str())
                 .collect::<Vec<_>>(),
-            ["E406"]
+            ["E414"]
         );
         let after = src.replace("BODY", &format!("s = t\n    {made}"));
         assert!(codes(&after).is_empty(), "{:?}", codes(&after));
@@ -3474,6 +3489,25 @@ fn f(let A: Str) -> StrView from A {
             1
         );
         assert_eq!(e414(&ok.replace("let t: Str", "sink t: Str")), 1);
+        // With no parameter that lends there is nothing for `from` to name: the return is the
+        // one finding.
+        assert_eq!(
+            e414(
+                "fn leak() -> StrView {\n    let s: Str = \"x\"\n    let v: StrView = std.text.view(let s)\n    ret v\n}\n"
+            ),
+            1
+        );
+        assert_eq!(
+            e414(
+                "fn leak(let n: i64, sink t: Str) -> StrView {\n    let v: StrView = std.text.view(let t)\n    ret v\n}\n"
+            ),
+            1
+        );
+        // A view passed in is a source `from` cannot name, so its function needs a `from`.
+        assert_eq!(
+            e414("fn leak(sink v: StrView) -> StrView {\n    ret v\n}\n"),
+            1
+        );
         // A view of a local, and a view of a parameter `from` does not name.
         assert_eq!(
             e414(
