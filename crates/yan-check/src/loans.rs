@@ -391,9 +391,6 @@ struct Graph<'g, 'm> {
     closure_sinks: Option<Vec<bool>>,
     /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
     tails: Vec<(usize, Bid, Span)>,
-    /// An argument naming a binding an earlier argument of the same call also names, where one
-    /// of the two is `inout` (4.3): the call's own accesses conflict.
-    clashes: Vec<(Bid, Span)>,
     /// Bindings that hold one value for their whole scope: `let` locals and `let` parameters.
     fixed: HashSet<Bid>,
     /// An immutable `Option[i64]` binding made as `Some { value: x }`: the bound `x` gives.
@@ -432,7 +429,6 @@ impl<'g, 'm> Graph<'g, 'm> {
             closure_passes: None,
             closure_sinks: None,
             tails: Vec::new(),
-            clashes: Vec::new(),
             fixed: HashSet::new(),
             somes: HashMap::new(),
             tparams,
@@ -886,8 +882,6 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut values = Vec::new();
         let mut returned = Vec::new();
         let mut given = Vec::new();
-        let mut named: Vec<(Bid, Conv)> = Vec::new();
-        let mut clashed = false;
         let mut sunk = Vec::new();
         let mut reloans = HashMap::new();
         for (k, a) in c.args.iter().enumerate() {
@@ -906,17 +900,6 @@ impl<'g, 'm> Graph<'g, 'm> {
             let Some(b) = self.lookup(x) else {
                 continue;
             };
-            // A unique view passed twice is lent uniquely twice (D4.4).
-            let twice = |oc: Conv| {
-                oc == Conv::Inout
-                    || conv == Conv::Inout
-                    || (self.binds[b].unique && oc == Conv::Let && conv == Conv::Let)
-            };
-            if !clashed && named.iter().any(|&(o, oc)| o == b && twice(oc)) {
-                clashed = true;
-                self.clashes.push((b, at));
-            }
-            named.push((b, conv));
             let from = lent.as_ref().is_some_and(|l| l.contains(&k));
             self.guard_ok = guard_fn && conv == Conv::Let;
             // A `sink` argument moves into the result, and one that owns no storage (a view, a
@@ -1454,6 +1437,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 let set = self.node(sp, d);
                 let params = self.jps[k].params.clone();
                 for (p, v) in params.into_iter().zip(vals) {
+                    self.nodes[set].unlend.push((p, BTreeSet::new()));
                     self.def(set, p, v.unwrap_or(Ve::Union(Vec::new())));
                 }
                 let entry = self.jps[k].entry;
@@ -1923,9 +1907,26 @@ pub(crate) fn check(
         Loan::Param(_) | Loan::Capture { .. } => None,
     };
     let stored = |l: Lid| made_on(l).filter(|_| !gr.relent.contains(&l));
-    for &(b, at) in &gr.clashes {
-        let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", name(b))]);
-        found.push(("E402", at, msg, None));
+    // One statement's operands are taken together: a place written or lent uniquely is not
+    // also taken by another (4.3, D4.4), through any name for it.
+    for n in &gr.nodes {
+        let acc: Vec<&Access> = n.acc.iter().filter(|a| !a.after).collect();
+        let mutates = |k: Kind| matches!(k, Kind::Write | Kind::Lend(Mode::Unique));
+        let clash = (1..acc.len()).find_map(|j| {
+            acc[..j]
+                .iter()
+                .any(|i| {
+                    (mutates(i.kind) || mutates(acc[j].kind)) && i.place.overlaps(&acc[j].place)
+                })
+                .then_some(acc[j])
+        });
+        if let Some(a) = clash {
+            let msg = yan_diag::message(
+                "E402.passed_mutation_accessed",
+                &[("nj", name(a.place.root))],
+            );
+            found.push(("E402", a.at, msg, None));
+        }
     }
     // A `become` argument that holds a view of a caller local, which ends before the transfer
     // (R260); one that is such a local itself is E420 in `check_in`.
@@ -2678,6 +2679,45 @@ fn f(let m: MutView[i64]) -> i64 {
     ret n
 }";
         assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
+    }
+
+    #[test]
+    fn a_unique_view_is_lent_once_per_statement_by_any_name() {
+        // A `match` binder names its scrutinee; a tuple of one view twice lends it twice.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64]) -> i64 {
+    match m {
+        x => {
+            let n: i64 = both(let x, let m)
+            ret n
+        }
+    }
+}
+fn g(let m: MutView[i64]) -> i64 {
+    let p: Tuple(MutView[i64], MutView[i64]) = (m, m)
+    ret 1
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402", "E402"]);
+    }
+
+    #[test]
+    fn a_join_point_parameter_holds_no_loan_on_itself() {
+        let items = "fn peek(let a: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let c: bool) -> i64 {
+    jp k(let v: MutView[i64]) {
+        let n: i64 = peek(let v)
+        if c {
+            jump k(v)
+        }
+        ret n
+    }
+    jump k(m)
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
     }
 
     #[test]
