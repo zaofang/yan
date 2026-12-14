@@ -1287,10 +1287,16 @@ mod tests {
             refused: Vec::new(),
             pins: Vec::new(),
         };
-        let known = [package(&top, Role::Root), package(&top.join("a"), Role::Member)];
+        let known = [
+            package(&top, Role::Root),
+            package(&top.join("a"), Role::Member),
+        ];
         assert!(!nothing_new(&member, Some(&top), &known[..1]));
         assert!(nothing_new(&member, Some(&top), &known));
-        let as_member = [package(&top, Role::Member), package(&top.join("a"), Role::Member)];
+        let as_member = [
+            package(&top, Role::Member),
+            package(&top.join("a"), Role::Member),
+        ];
         assert!(!nothing_new(&member, Some(&top), &as_member));
         std::fs::create_dir_all(top.join("a/x/src")).unwrap();
         std::os::unix::fs::symlink(temp.path().join("gone"), top.join("a/x/package.yag")).unwrap();
