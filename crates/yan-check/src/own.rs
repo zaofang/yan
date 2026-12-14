@@ -227,6 +227,11 @@ impl Ctors {
         self.is_arena_ref(t) || self.builtin(t, &VIEWS).is_some()
     }
 
+    /// The built-in `MutexGuard[T]` (6.3).
+    pub fn is_guard(&self, t: &Type) -> bool {
+        self.builtin(t, &["MutexGuard"]).is_some()
+    }
+
     /// The built-in arena reference `Ref[T]` (4.7), not a record or sum the module declares by
     /// that name, which moves and is dropped like any other.
     pub fn is_arena_ref(&self, t: &Type) -> bool {

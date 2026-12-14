@@ -745,8 +745,7 @@ impl Lower<'_, '_, '_> {
                         .ty_of_local(x)
                         .is_some_and(|t| self.g.views.holds_ty(&t)))
                     && !(from_ok && self.lent_from(n))
-                    || self.mutable.contains(n) && self.locals.contains_key(n)
-                    || matches!(self.ty_of_local(x), Some(Ty::Coll("MutexGuard", _))))
+                    || self.mutable.contains(n) && self.locals.contains_key(n))
                 && !ps.contains(n)
             {
                 hit = Some((n.clone(), x.span));

@@ -3,7 +3,7 @@
 //! conformance suite, `bench/`, `examples/` and the stored S1 drafts. Every program one side
 //! rejects with E402, E406 or E414 and the other accepts is a disagreement; each must be listed in
 //! `tools/loans_diff_allow.toml` with its finding (`unsound`: the old pass misses a real error;
-//! `over`: the new analysis over-rejects; `miss`: the new analysis misses one), and an entry no
+//! `over`: the rejecting side over-rejects; `miss`: the new analysis misses one), and an entry no
 //! run disagrees on is stale.
 //!
 //! `cargo test --release -p yan-elab --test loans_diff -- --ignored`; `LOANS_DIFF_OUT=FILE`

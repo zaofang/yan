@@ -5,7 +5,7 @@
 [[case]]
 program = "bench/s5/programs/graph/arena.yn"
 side = "old"
-finding = "miss"
+finding = "over"
 issue = 3625
 
 [[case]]
@@ -45,28 +45,16 @@ finding = "miss"
 issue = 3625
 
 [[case]]
-program = "conformance/yag/fail/ownership/e406_guard_in_escaping_closure.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
 program = "conformance/yag/fail/ownership/e414_guard_escapes.yag"
-side = "old"
-finding = "miss"
-issue = 3625
+side = "new"
+finding = "unsound"
+issue = 3630
 
 [[case]]
 program = "conformance/yag/fail/ownership/e414_guard_in_record.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
-program = "conformance/yag/fail/ownership/e414_try_lock_option_named.yag"
-side = "old"
-finding = "miss"
-issue = 3625
+side = "new"
+finding = "unsound"
+issue = 3630
 
 [[case]]
 program = "conformance/yir/fail/e402_same_place_twice.yir"
@@ -75,15 +63,15 @@ finding = "miss"
 issue = 3625
 
 [[case]]
-program = "conformance/yir/fail/e414_from_names_scalar.yir"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
 program = "conformance/yir/fail/e414_failing_call_leaves_view_in_inout.yir"
 side = "new"
 finding = "unsound"
+issue = 3625
+
+[[case]]
+program = "conformance/yir/fail/e414_from_names_scalar.yir"
+side = "old"
+finding = "miss"
 issue = 3625
 
 [[case]]
@@ -102,10 +90,4 @@ issue = 3625
 program = "conformance/yn/fail/ownership/e406_escaping_captures_var.yn"
 side = "old"
 finding = "miss"
-issue = 3625
-
-[[case]]
-program = "conformance/yn/fail/ownership/e414_try_lock_option_named.yn"
-side = "old"
-finding = "miss"
-issue = 3625
+issue = 3630
