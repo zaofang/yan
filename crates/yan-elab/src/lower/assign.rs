@@ -222,7 +222,13 @@ impl Lower<'_, '_, '_> {
                         "",
                     );
                 }
-                self.store(target, ann, r, t, value.span)
+                // N37 does not collect an unbounded iterator (RFC 0189 D1).
+                let unbounded = super::n37::unbounded(value) && self.listed.remove(n);
+                let stored = self.store(target, ann, r, t, value.span);
+                if unbounded {
+                    self.listed.insert(n.clone());
+                }
+                stored
             }
             _ => {
                 // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`.
@@ -355,7 +361,7 @@ impl Lower<'_, '_, '_> {
                         && !self.cx.strict
                         && self.can_collect()
                         && !matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
-                        && self.indexed.contains(n) =>
+                        && self.listed.contains(n) =>
                     {
                         self.lenient("N37", at, &yan_diag::message("N37", &[]));
                         self.collect(r, &t, at)?

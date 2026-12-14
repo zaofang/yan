@@ -247,8 +247,8 @@ fn messages_name_the_real_problem() {
     );
     let (_, d) = lower("def f(d: dict[str, int]) -> int:\n    return d.get(\"a\") + 1\n");
     assert!(d[0].message.contains("may be `None`"), "{d:?}");
-    // #3201: a list method on an `iter` says to collect it first.
-    let (_, d) = lower("def f(s: str) -> str:\n    cs = s.chars()\n    cs.sort()\n    return s\n");
+    // #3201: a list method on an `iter` N37 does not collect says to collect it first.
+    let (_, d) = lower("def f(s: str) -> str:\n    s.chars().sort()\n    return s\n");
     assert_eq!(d[0].code, "E203", "{d:?}");
     assert!(
         d[0].message.contains("`.collect()` it to a list first"),

@@ -1,0 +1,30 @@
+# spec: 14.4, 17.2
+# rows: R831, R1463
+# note: N37 collects a bound iter that the body calls with a list method: sort, reverse, get
+# stdout:
+# abc cba z
+# 1 1 3
+
+def sorted_text(s: str) -> str:
+    cs = s.chars()
+    cs.sort()
+    return "".join(cs)
+
+def reversed_text(s: str) -> str:
+    cs = s.chars()
+    cs.reverse()
+    return "".join(cs)
+
+def first_or(s: str, d: char) -> char:
+    cs = s.chars()
+    return cs.get(0) else d
+
+def bounded() -> list[int]:
+    xs = [3].iter().chain(iter.repeat(1, 2))
+    xs.sort()
+    return xs
+
+pub def main() uses io:
+    io.print(f"{sorted_text('cba')} {reversed_text('abc')} {first_or('', 'z')}")
+    xs = bounded()
+    io.print(f"{xs[0]} {xs[1]} {xs[2]}")

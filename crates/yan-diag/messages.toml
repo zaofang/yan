@@ -980,7 +980,7 @@
 "N34.group_normalized_group" = "`group()` normalized to `group(0)`"
 "N35" = "`re.{m}(pattern, ...)` normalized to `regex.compile(pattern).{meth}(...)`"
 "N36" = "a `char` where `str` is expected normalized to `.to_str()`"
-"N37" = "an `iter` bound to a name that is indexed or measured normalized to `.collect()`"
+"N37" = "an `iter` bound to a name that is indexed, measured or used as a list normalized to `.collect()`"
 "N37.indexed_iter_normalized" = "an indexed `iter` normalized to `.collect()`"
 "N37.iter_where_list" = "an `iter` where a `list` is expected normalized to `.collect()`"
 "N37.list_normalized_collect" = "`list(it)` normalized to `it.collect()`"

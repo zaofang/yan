@@ -1,0 +1,14 @@
+# spec: 14.4, 17.2
+# rows: R831, R1463
+# note: N37 does not collect a bound iter that reaches iter.count or iter.repeat without n
+# expect: E203 at 9:8
+# expect: E201 at 14:12
+
+def sorted_head() -> int:
+    xs = [5, 6].iter().chain(iter.count(0))
+    xs.sort()
+    return 0
+
+def first() -> int:
+    xs = [5].iter().chain(iter.repeat(1))
+    return xs[0]
