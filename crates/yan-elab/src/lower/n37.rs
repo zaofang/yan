@@ -18,9 +18,15 @@ const LIST_ONLY: [&str; 9] = [
     "sort", "reverse", "append", "extend", "insert", "pop", "remove", "clear", "get",
 ];
 
-/// Names used as `n[i]`, `n[a:b]`, `len(n)`, `n.len()`, or with a method of [`LIST_ONLY`]; a
-/// lambda or comprehension variable of the same name is another binding.
-pub(super) fn listed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
+/// Names used as `n[i]`, `n[a:b]`, `len(n)`, `n.len()`, or with a method of [`LIST_ONLY`] that
+/// no function of the module answers (`module_fn`): an `iter` receiver already reaches that
+/// function (17.2, R1028), and collecting would send the call to `list`'s method. A lambda or
+/// comprehension variable of the same name is another binding.
+pub(super) fn listed_names(
+    stmts: &[j::Stmt],
+    module_fn: &dyn Fn(&str) -> bool,
+    out: &mut HashSet<String>,
+) {
     use j::ExprKind as K;
     for s in stmts {
         for e in stmt_exprs(s) {
@@ -33,7 +39,11 @@ pub(super) fn listed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
                             _ => return,
                         },
                         (K::Attr(b, m, _), []) if m == "len" => b,
-                        (K::Attr(b, m, _), _) if LIST_ONLY.contains(&m.as_str()) => b,
+                        (K::Attr(b, m, _), _)
+                            if LIST_ONLY.contains(&m.as_str()) && !module_fn(m) =>
+                        {
+                            b
+                        }
                         _ => return,
                     },
                     _ => return,
@@ -46,7 +56,7 @@ pub(super) fn listed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
             });
         }
         for b in sub_blocks(s) {
-            listed_names(b, out);
+            listed_names(b, module_fn, out);
         }
     }
 }
