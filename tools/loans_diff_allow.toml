@@ -9,25 +9,7 @@ finding = "over"
 issue = 3625
 
 [[case]]
-program = "conformance/yag/fail/ownership/e402_bound_changed_between_slices.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
 program = "conformance/yag/fail/ownership/e402_conditional_part_aliases_part.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
-program = "conformance/yag/fail/ownership/e402_mut_views_overlap.yag"
-side = "old"
-finding = "miss"
-issue = 3625
-
-[[case]]
-program = "conformance/yag/fail/ownership/e402_optional_bound_splits_nothing.yag"
 side = "old"
 finding = "miss"
 issue = 3625
@@ -36,13 +18,7 @@ issue = 3625
 program = "conformance/yag/fail/ownership/e402_overlapping_fields.yag"
 side = "old"
 finding = "miss"
-issue = 3625
-
-[[case]]
-program = "conformance/yag/fail/ownership/e402_same_place_twice.yag"
-side = "old"
-finding = "miss"
-issue = 3625
+issue = 3633
 
 [[case]]
 program = "conformance/yag/fail/ownership/e414_guard_escapes.yag"
@@ -55,12 +31,6 @@ program = "conformance/yag/fail/ownership/e414_guard_in_record.yag"
 side = "new"
 finding = "unsound"
 issue = 3630
-
-[[case]]
-program = "conformance/yir/fail/e402_same_place_twice.yir"
-side = "old"
-finding = "miss"
-issue = 3625
 
 [[case]]
 program = "conformance/yir/fail/e414_failing_call_leaves_view_in_inout.yir"
@@ -78,12 +48,6 @@ issue = 3625
 program = "conformance/yir/run/loop_body_let_ends_with_iteration.yir"
 side = "old"
 finding = "over"
-issue = 3625
-
-[[case]]
-program = "conformance/yn/fail/ownership/e402_same_place_twice.yn"
-side = "old"
-finding = "miss"
 issue = 3625
 
 [[case]]
