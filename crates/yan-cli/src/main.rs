@@ -2139,6 +2139,8 @@ fn check(
             Err(msg) => failed.push(format!("{}: {}", file.display(), examples::failure(&msg))),
         }
     }
+    // The cap limits what is shown, never whether the check fails (18.2).
+    let failing = diags.iter().any(|d| d.severity == Severity::Error);
     let diags = finish(diags, max_errors);
     let format = format.unwrap_or(if std::io::stdout().is_terminal() {
         Format::Prose
@@ -2174,7 +2176,7 @@ fn check(
     if let Some(last) = failed.pop() {
         failed.iter().for_each(|m| eprintln!("yan: {m}"));
         tool_failure(&last)
-    } else if diags.iter().any(|d| d.severity == Severity::Error) {
+    } else if failing {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

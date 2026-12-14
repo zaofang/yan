@@ -23,6 +23,11 @@ fn linked(cmd: &str, sib: &str) -> (Output, String) {
 
 /// `cmd src/main.yag` in a package of `files`.
 fn package(cmd: &str, files: &[(&str, &str)]) -> (Output, String) {
+    package_with(&[cmd, "src/main.yag"], files)
+}
+
+/// `yan args` in a package of `files`.
+fn package_with(args: &[&str], files: &[(&str, &str)]) -> (Output, String) {
     let dir = tempfile::tempdir().unwrap();
     let write = |rel: &str, text: &str| {
         let file = dir.path().join(rel);
@@ -34,7 +39,7 @@ fn package(cmd: &str, files: &[(&str, &str)]) -> (Output, String) {
         write(rel, text);
     }
     let out = Command::new(common::yan())
-        .args([cmd, "src/main.yag"])
+        .args(args)
         .current_dir(dir.path())
         .output()
         .unwrap();
@@ -125,4 +130,15 @@ fn check_reports_a_linked_modules_front_end_error_once() {
     let mut unique = errors.clone();
     unique.dedup();
     assert_eq!(errors, unique, "{text}");
+}
+
+#[test]
+fn check_fails_on_a_linked_error_whatever_the_cap() {
+    let files = [
+        ("src/main.yag", MAIN),
+        ("src/mid.yag", MID),
+        ("src/sib.yag", BAD),
+    ];
+    let (out, text) = package_with(&["check", "--max-errors", "0", "src/main.yag"], &files);
+    assert!(!out.status.success(), "{text}");
 }
