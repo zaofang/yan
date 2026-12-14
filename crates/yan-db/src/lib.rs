@@ -941,19 +941,12 @@ fn module_options(db: &dyn Db, path: &Path) -> yan_elab::ModuleOptions {
     }
 }
 
-/// The modules of other packages that `file` names, directly or through each other, so a build
-/// of `file` can report what those modules' own manifests and ceilings reject (RFC 0084 D12
-/// step 3).
-pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    let packages = PackageGraph::get(db).packages(db);
-    let Some(home) = owner(packages, file.path(db)) else {
-        return Vec::new();
-    };
-    linked_modules(db, file)
-        .into_iter()
-        .skip(1)
-        .filter(|sf| owner(packages, sf.path(db)).is_some_and(|o| o.root != home.root))
-        .collect()
+/// The other modules `file` names, directly or through each other, in its own package or another,
+/// so a build of `file` reports their errors. Each is judged by its own check, under its own
+/// package's manifest and ceilings (RFC 0084 D12 step 3): a linked module with errors stops the
+/// build (#2785).
+pub fn named_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    linked_modules(db, file).into_iter().skip(1).collect()
 }
 
 /// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through

@@ -1855,7 +1855,7 @@ fn checked_or<'a>(
             let mut diags = yan_ide::diagnostics(db, f).map_err(Err)?;
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
-            for dep in yan_db::dependency_modules(db, f) {
+            for dep in yan_db::named_modules(db, f) {
                 diags.extend(dependency_errors(db, dep).map_err(Err)?);
             }
             let diags = finish(diags, DEFAULT_MAX_ERRORS);
@@ -1872,7 +1872,7 @@ fn checked_or<'a>(
     }
 }
 
-/// The errors of dependency module `dep`; a failure to check it names the dependency's file.
+/// The errors of linked module `dep`; a failure to check it names the module's file.
 fn dependency_errors(db: &Database, dep: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
     yan_ide::diagnostics(db, dep)
         .map(|d| {
@@ -2101,8 +2101,8 @@ fn check(
             Err(msg) => return tool_failure(&msg),
         }
     }
-    // A module of another package that a checked file names is judged by its own package's
-    // manifest and ceiling; only its errors are reported here.
+    // A module a checked file names, of its own package or another, is judged by its own check
+    // under its own package's manifest and ceiling; only its errors are reported here (#2785).
     let opened: Vec<_> = files.iter().filter_map(|f| db.open(f).ok()).collect();
     for f in &opened {
         for d in yan_db::export_collisions(&db, *f) {
@@ -2116,7 +2116,7 @@ fn check(
     }
     let named: Vec<_> = opened
         .iter()
-        .flat_map(|f| yan_db::dependency_modules(&db, *f))
+        .flat_map(|f| yan_db::named_modules(&db, *f))
         .collect();
     for dep in named {
         let key = dep.path(&db).display().to_string();
