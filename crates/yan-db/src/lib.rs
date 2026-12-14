@@ -828,6 +828,82 @@ fn elaborate(
         library: own.library,
     };
     let name = path.display().to_string();
+    package_env(db, file, |env, modules| {
+        if let Some(env) = env {
+            // A module that names one the front end stopped on stops with that module's errors.
+            for used in yan_elab::referenced(m, &env.modules) {
+                let Some((_, f)) = modules.iter().find(|(n, _)| *n == used) else {
+                    continue;
+                };
+                if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
+                    return Err(error.clone());
+                }
+                if let Some(sf) = FileIndex::get(db).by_path(db).get(f)
+                    && let Ok(Front::Stopped(d)) = front(db, *sf)
+                {
+                    return Ok(Loaded::Stopped(d.clone()));
+                }
+            }
+        }
+        Ok(
+            match yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+                yan_elab::with_analysis(settings.analysis(db), || {
+                    yan_elab::elaborate_pkg(
+                        &name,
+                        file.text(db),
+                        m,
+                        opts,
+                        package_manifest(packages, path),
+                        env,
+                    )
+                })
+            }) {
+                Err(u) => Loaded::Stopped(unsupported(
+                    &name,
+                    file.text(db),
+                    &u.what,
+                    u.at,
+                    u.code,
+                    diags,
+                )),
+                Ok((y, table, mut errs)) => {
+                    let stop = has_error(&errs);
+                    errs.extend(diags);
+                    if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
+                        errs.extend(docs::lint(
+                            &name,
+                            index,
+                            m,
+                            sf,
+                            match pkg {
+                                Some(p) => p.sub_item_lint,
+                                None => {
+                                    lone_sub_item_lint(path, settings.served_root(db).as_deref())?
+                                }
+                            },
+                        ));
+                    }
+                    if stop {
+                        Loaded::Stopped(errs)
+                    } else {
+                        Loaded::Ready(y, table, errs)
+                    }
+                }
+            },
+        )
+    })
+}
+
+/// The package `file` is a module of, as the linker sees it: its sibling and dependency modules,
+/// each loaded through the front end, with the files they stand for; `None` outside a package.
+fn package_env<R>(
+    db: &dyn Db,
+    file: SourceFile,
+    f: impl FnOnce(Option<&yan_elab::PackageEnv>, &[(String, PathBuf)]) -> R,
+) -> R {
+    let path = file.path(db);
+    let packages = PackageGraph::get(db).packages(db);
+    let pkg = owner(packages, path);
     let modules = pkg
         .map(|p| visible_modules(packages, p, path))
         .unwrap_or_default();
@@ -862,66 +938,7 @@ fn elaborate(
             .collect(),
         load: &sibling,
     });
-    if let Some(env) = &env {
-        // A module that names one the front end stopped on stops with that module's errors.
-        for used in yan_elab::referenced(m, &env.modules) {
-            let Some((_, f)) = modules.iter().find(|(n, _)| *n == used) else {
-                continue;
-            };
-            if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
-                return Err(error.clone());
-            }
-            if let Some(sf) = index.get(f)
-                && let Ok(Front::Stopped(d)) = front(db, *sf)
-            {
-                return Ok(Loaded::Stopped(d.clone()));
-            }
-        }
-    }
-    Ok(
-        match yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
-            yan_elab::with_analysis(settings.analysis(db), || {
-                yan_elab::elaborate_pkg(
-                    &name,
-                    file.text(db),
-                    m,
-                    opts,
-                    package_manifest(packages, path),
-                    env.as_ref(),
-                )
-            })
-        }) {
-            Err(u) => Loaded::Stopped(unsupported(
-                &name,
-                file.text(db),
-                &u.what,
-                u.at,
-                u.code,
-                diags,
-            )),
-            Ok((y, table, mut errs)) => {
-                let stop = has_error(&errs);
-                errs.extend(diags);
-                if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
-                    errs.extend(docs::lint(
-                        &name,
-                        index,
-                        m,
-                        sf,
-                        match pkg {
-                            Some(p) => p.sub_item_lint,
-                            None => lone_sub_item_lint(path, settings.served_root(db).as_deref())?,
-                        },
-                    ));
-                }
-                if stop {
-                    Loaded::Stopped(errs)
-                } else {
-                    Loaded::Ready(y, table, errs)
-                }
-            }
-        },
-    )
+    f(env.as_ref(), &modules)
 }
 
 /// The options the module at `path` has as its own: its surface, its package's `ffi/` directory
@@ -969,33 +986,30 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
         .map(|(_, f)| f.as_path())
 }
 
-/// `file` and every module of any package it names, directly or through each other.
+/// `file` and every module of any package its link copies from or names, directly or through
+/// each other: a module holding an impl of a linked type counts though nothing names it.
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    let packages = PackageGraph::get(db).packages(db);
     let index = FileIndex::get(db).by_path(db);
     let mut seen: Vec<SourceFile> = vec![file];
     let mut work = vec![file];
     while let Some(f) = work.pop() {
-        let path = f.path(db);
-        let Some(pkg) = owner(packages, path) else {
-            continue;
-        };
         let Ok(Front::Hir(h, _)) = front(db, f) else {
             continue;
         };
-        let modules = visible_modules(packages, pkg, path);
-        let names: Vec<String> = modules.iter().map(|(n, _)| n.clone()).collect();
-        for used in yan_elab::referenced(h, &names) {
-            let Some(sf) = modules
-                .iter()
-                .find(|(n, _)| *n == used)
-                .and_then(|(_, p)| index.get(p))
-            else {
-                continue;
+        let files: Vec<SourceFile> = package_env(db, f, |env, modules| {
+            let Some(env) = env else {
+                return Vec::new();
             };
-            if !seen.contains(sf) {
-                seen.push(*sf);
-                work.push(*sf);
+            yan_elab::linked(h, env)
+                .iter()
+                .filter_map(|used| modules.iter().find(|(n, _)| n == used))
+                .filter_map(|(_, p)| index.get(p).copied())
+                .collect()
+        });
+        for sf in files {
+            if !seen.contains(&sf) {
+                seen.push(sf);
+                work.push(sf);
             }
         }
     }

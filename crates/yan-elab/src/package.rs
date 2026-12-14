@@ -363,8 +363,19 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     l.used.into_iter().collect()
 }
 
+/// The modules a link of `m` copies items or impls from, with those it names in a path: the
+/// modules whose errors a build of `m` reports (#2785).
+pub fn linked(m: &j::Module, env: &PackageEnv) -> Vec<String> {
+    link_from(&mut m.clone(), env).1
+}
+
 /// Copy into `m` the items of the sibling modules it references.
 pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkError> {
+    link_from(m, env).0
+}
+
+/// [`link`], with the modules it copied from or named.
+fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Vec<String>) {
     let mut l = Linker::new(env);
     let own: HashSet<&str> = m
         .items
@@ -390,10 +401,15 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
     // An impl has no name to pull it by: it comes in with its type, or with its trait when its
     // type is not the package's (10.2, 17.2), and what it names may bring in more items and
     // impls, so the two alternate until neither adds one.
-    loop {
+    'link: loop {
         while let Some((module, name)) = l.queue.pop() {
-            if let Some(it) = l.pull(&module, &name)? {
-                pulled.push(it);
+            match l.pull(&module, &name) {
+                Ok(Some(it)) => pulled.push(it),
+                Ok(None) => {}
+                Err(e) => {
+                    l.error = Some(e);
+                    break 'link;
+                }
             }
         }
         let due = l.impls_due();
@@ -404,20 +420,30 @@ pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkEr
             pulled.push(l.pull_impl(&module, it));
         }
     }
+    let modules = l
+        .used
+        .iter()
+        .chain(&l.pulled_from)
+        .filter(|n| **n != env.this)
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     if let Some(e) = l.error {
-        return Err(e);
+        return (Err(e), modules);
     }
     merge_externs(&mut pulled, &l.homes);
     pulled.append(&mut m.items);
     m.items = pulled;
-    Ok(Linked {
+    let linked = Linked {
         this: Some(env.this.clone()),
         unwritten: l.unwritten,
         homes: l.homes,
         body_home: None,
         reflected: l.reflected,
         options: env.options.iter().cloned().collect(),
-    })
+    };
+    (Ok(linked), modules)
 }
 
 /// The visibility of the type, record, function or constant `item` (or sum variant) of `items`.
@@ -956,33 +982,18 @@ impl<'a> Linker<'a> {
         self.at = None;
     }
 
-    /// The impls of the modules items were copied from that the linked module now needs, by
-    /// module and position: each one whose type of the package is linked, and each one for a std
-    /// or built-in type whose trait is. Coherence puts an impl in the module of its trait or of
-    /// its type (10.2).
+    /// The impls the linked module now needs, by module and position: of the modules items were
+    /// copied from, each one whose type of the package is linked, and each one for a std or
+    /// built-in type whose trait is; of any other module, each impl of its own trait for a linked
+    /// type, since a type has the methods of all its impls (R1342) wherever its trait lives.
+    /// Coherence puts an impl in the module of its trait or of its type (10.2).
     fn impls_due(&mut self) -> Vec<(String, usize)> {
         let mut due = Vec::new();
         for module in self.pulled_from.clone() {
-            let Some(m) = self.module(&module) else {
-                continue;
-            };
-            let impls: Vec<(usize, j::Path, j::Type)> = m
-                .items
-                .iter()
-                .enumerate()
-                .filter_map(|(k, it)| match &it.kind {
-                    j::ItemKind::Impl(i) => Some((k, i.trait_.clone(), i.for_ty.clone())),
-                    _ => None,
-                })
-                .collect();
-            for (k, tr, for_ty) in impls {
+            for (k, tr, for_path) in self.impl_heads(&module) {
                 if self.impls_done.contains(&(module.clone(), k)) {
                     continue;
                 }
-                let for_path = match &for_ty {
-                    j::Type::Named { path, .. } => path.clone(),
-                    _ => Vec::new(),
-                };
                 // The impls of a type of the package come with the type (17.2); one for a std
                 // or built-in type comes with its trait.
                 let needed = match self.package_name(&module, &for_path) {
@@ -997,7 +1008,53 @@ impl<'a> Linker<'a> {
                 }
             }
         }
+        let others: Vec<String> = self
+            .env
+            .modules
+            .iter()
+            .filter(|m| **m != self.env.this && !self.pulled_from.contains(*m))
+            .cloned()
+            .collect();
+        for module in others {
+            for (k, tr, for_path) in self.impl_heads(&module) {
+                if self.impls_done.contains(&(module.clone(), k)) {
+                    continue;
+                }
+                let own_trait = self
+                    .package_name(&module, &tr)
+                    .is_some_and(|t| t.rsplit_once('.').is_some_and(|(m, _)| m == module));
+                let linked_type = self
+                    .package_name(&module, &for_path)
+                    .is_some_and(|ty| self.homes.contains_key(&ty));
+                if own_trait && linked_type {
+                    self.impls_done.insert((module.clone(), k));
+                    due.push((module.clone(), k));
+                }
+            }
+        }
         due
+    }
+
+    /// The impls of `module`, by position, with the trait and the path of the type as written.
+    fn impl_heads(&mut self, module: &str) -> Vec<(usize, j::Path, j::Path)> {
+        let Some(m) = self.module(module) else {
+            return Vec::new();
+        };
+        m.items
+            .iter()
+            .enumerate()
+            .filter_map(|(k, it)| match &it.kind {
+                j::ItemKind::Impl(i) => Some((
+                    k,
+                    i.trait_.clone(),
+                    match &i.for_ty {
+                        j::Type::Named { path, .. } => path.clone(),
+                        _ => Vec::new(),
+                    },
+                )),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The name in the linked module of the trait or type `path` as `module` writes it, when it

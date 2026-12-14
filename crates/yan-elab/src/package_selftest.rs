@@ -422,3 +422,53 @@ fn a_synthetic_converter_keeps_the_implementation_modules_home() {
     let home = &links.homes[&def.path.join(".")].home;
     assert_eq!(home.module, "origin");
 }
+
+/// `main` linked beside `shapes`, a type's module, and modules that implement traits for it.
+fn link_shapes(main: &str, others: &[(&str, &str)]) -> (j::Module, Vec<String>) {
+    let shapes = "pkg type R = { w: int }\n\npkg mk(w: int) -> R = R(w: w)\n";
+    let load = |n: &str| match n {
+        "shapes" => Some(parse_yn(shapes)),
+        _ => others
+            .iter()
+            .find(|(name, _)| *name == n)
+            .map(|(_, src)| parse_yn(src)),
+    };
+    let mut modules = vec!["main".to_owned(), "shapes".to_owned()];
+    modules.extend(others.iter().map(|(n, _)| (*n).to_owned()));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules,
+        options: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let mut m = parse_yn(main);
+    let linked = package::linked(&m, &env);
+    package::link(&mut m, &env)
+        .map_err(|e| e.what)
+        .expect("links");
+    (m, linked)
+}
+
+#[test]
+fn an_impl_in_its_traits_module_comes_with_its_type_unnamed() {
+    // Main names only `shapes`: the impl `traits` writes for `shapes.R` comes with the type and
+    // brings its trait (#2785), and `traits` is among the modules the link reaches.
+    let main = "pub main() uses io =\n  io.print(str(shapes.mk(3).size()))\n";
+    let traits = "pkg trait Size\n  size(self) -> int\n\nimpl Size for shapes.R\n  size(self) -> int = self.w\n";
+    let (m, linked) = link_shapes(main, &[("traits", traits)]);
+    assert_eq!(impl_heads(&m), ["traits.Size for shapes.R"]);
+    assert_eq!(linked, ["shapes", "traits"]);
+}
+
+#[test]
+fn an_impl_of_another_modules_trait_in_a_third_module_stays_out() {
+    // Coherence puts an impl in its trait's or its type's module (10.2): `stray` holds neither,
+    // so its impl is not copied for an unnamed module.
+    let main = "pub main() uses io =\n  io.print(str(shapes.mk(3).w))\n";
+    let traits = "pkg trait Size\n  size(self) -> int\n";
+    let stray = "impl traits.Size for shapes.R\n  size(self) -> int = self.w\n";
+    let (m, linked) = link_shapes(main, &[("traits", traits), ("stray", stray)]);
+    assert!(impl_heads(&m).is_empty(), "{:?}", impl_heads(&m));
+    assert_eq!(linked, ["shapes"]);
+}
