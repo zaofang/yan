@@ -315,7 +315,8 @@ struct Node {
     /// Loans made here.
     made: Vec<Lid>,
     /// Bindings replaced here, each with the loans that lend it again (D4.4), which its new
-    /// value drops: a binding holds no loan on itself. `Graph::seal` fills the loans in.
+    /// value drops: a binding holds no loan on itself, nor a jump's parameter on another
+    /// parameter that the jump rebinds. `Graph::seal` adds the loans rooted at the binding.
     unlend: Vec<(Bid, BTreeSet<Lid>)>,
     /// Entered with its predecessor's state, not its output: the failing edge of `x = f()?`,
     /// on which `x` is never assigned. It carries the call's own stores (`inout` effects).
@@ -536,15 +537,16 @@ impl<'g, 'm> Graph<'g, 'm> {
         n
     }
 
-    /// Fills in each node's `unlend` loans, once every loan is made.
+    /// Adds to each node's `unlend` loans the reborrows rooted at its binding, once every loan
+    /// is made.
     fn seal(&mut self) {
         let loans = &self.loans;
         let relent = &self.relent;
         for node in &mut self.nodes {
             for (b, drop) in &mut node.unlend {
-                *drop = (relent.iter().copied())
-                    .filter(|&l| matches!(&loans[l], Loan::Made { place, .. } if place.root == *b))
-                    .collect();
+                drop.extend((relent.iter().copied()).filter(
+                    |&l| matches!(&loans[l], Loan::Made { place, .. } if place.root == *b),
+                ));
             }
         }
     }
@@ -1477,8 +1479,20 @@ impl<'g, 'm> Graph<'g, 'm> {
                 let d = self.die(depth, sp, Some(n));
                 let set = self.node(sp, d);
                 let params = self.jps[k].params.clone();
+                // The parameters are rebound together, so a parameter's old value passed on
+                // lives on only in its new slot: a reborrow of it lends nothing that remains.
+                let moved: BTreeSet<Lid> = (args.iter().zip(&vals))
+                    .filter_map(|(a, v)| match (a, v) {
+                        (Atom::Name(x, _), Some(Ve::With(_, l)))
+                            if self.lookup(x).is_some_and(|b| params.contains(&b)) =>
+                        {
+                            Some(*l)
+                        }
+                        _ => None,
+                    })
+                    .collect();
                 for (p, v) in params.into_iter().zip(vals) {
-                    self.nodes[set].unlend.push((p, BTreeSet::new()));
+                    self.nodes[set].unlend.push((p, moved.clone()));
                     self.def(set, p, v.unwrap_or(Ve::Union(Vec::new())));
                 }
                 let entry = self.jps[k].entry;
@@ -2785,6 +2799,31 @@ fn f(let m: MutView[i64], let c: bool) -> i64 {
     jump k(m)
 }";
         assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn crossed_join_point_arguments_keep_no_loan_on_each_other() {
+        // `jump k(w, v)` swaps two disjoint views: each new parameter is the other's old
+        // value, so neither still lends the slot it came from.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let o: MutView[i64], let c: bool) -> i64 {
+    jp k(let v: MutView[i64], let w: MutView[i64]) {
+        let n: i64 = both(let v, let w)
+        if c {
+            jump k(w, v)
+        }
+        ret n
+    }
+    jump k(m, o)
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+        // One view passed for both parameters is still lent twice.
+        assert_eq!(
+            codes(&items.replace("jump k(w, v)", "jump k(w, w)"), ""),
+            ["E402"]
+        );
     }
 
     #[test]
