@@ -27,6 +27,18 @@ finding = "unsound"
 issue = 3630
 
 [[case]]
+program = "conformance/yir/fail/e402_place_argument_elements.yir"
+side = "new"
+finding = "unsound"
+issue = 3629
+
+[[case]]
+program = "conformance/yir/fail/e402_place_argument_overlap.yir"
+side = "new"
+finding = "unsound"
+issue = 3629
+
+[[case]]
 program = "conformance/yir/fail/e414_failing_call_leaves_view_in_inout.yir"
 side = "new"
 finding = "unsound"
