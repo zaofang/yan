@@ -1288,6 +1288,34 @@ impl<'a, 'm> Fn<'a, 'm> {
                     None => self.glue(e, &v),
                 }
             }
+            (id::STD_LIST_GET, [(_, a), (_, i)]) => {
+                let Some(d) = &dst else {
+                    return Ok(());
+                };
+                let (ds, locals) = (d.shape.clone(), d.locals.clone());
+                let (l, s) = self.atom_any(a)?;
+                let Shape::List(e) = &s else {
+                    return unsupported(format!("call of `{name}`"));
+                };
+                let list = l[0].clone();
+                let i = self.scalar1(i)?;
+                let n = self.rt(RtFn::ListLen, I64, vec![list.clone()]);
+                let join = self.block_new();
+                let below = self.scalar_op(ScalarOp::Lt, I64, vec![i.clone(), Operand::Int(0)]);
+                let (neg, rest) = self.branch(below);
+                self.cur = rest;
+                let past = self.scalar_op(ScalarOp::Ge, I64, vec![i.clone(), n]);
+                let (over, some) = self.branch(past);
+                for b in [neg, over] {
+                    self.cur = b;
+                    self.copy_to(&locals, Self::variant_value(&ds, "None", vec![]));
+                    self.goto(join);
+                }
+                self.cur = some;
+                let v = self.element(&list, i, e)?;
+                self.copy_to(&locals, Self::variant_value(&ds, "Some", v));
+                self.goto(join);
+            }
             (id::STD_LIST_INSERT, [(_, y::Atom::Name(l, _)), (_, i), (_, x)]) => {
                 let list = self.name(l)?.clone();
                 let Shape::List(e) = &list.shape else {
