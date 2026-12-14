@@ -810,6 +810,54 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         assert_eq!(e335, [root.join("package.yag")]);
     }
 
+    /// A foreign package that two workspaces pin is consented to by each one's own root
+    /// (R1018): the one that does not name it gets E023, whichever was opened first.
+    #[test]
+    fn each_workspace_pinning_a_foreign_package_must_consent_to_it() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(dep.join("ffi")).unwrap();
+        let caps = ", capabilities=[\"io\", \"c\"]";
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", caps)).unwrap();
+        let ext = "unsafe extern \"C\" lib c link \"c\"\n  safe getpid() -> c_int uses none\n";
+        std::fs::write(dep.join("ffi/z.yn"), ext).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        let main = "pub def f() -> int:\n    return 1\n";
+        let mut entries = Vec::new();
+        for (name, extra) in [("a", ", allow_ffi=[\"@t/dep\"]"), ("b", "")] {
+            let root = temp.path().join(name);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let needs = format!(", dependencies={{\"dep\": \"@t/dep 0.1.0\"}}{extra}");
+            std::fs::write(
+                root.join("package.yag"),
+                manifest(&format!("@t/{name}"), &needs),
+            )
+            .unwrap();
+            std::fs::write(root.join("yan.lock"), &lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, main).unwrap();
+            entries.push(entry);
+        }
+        let e023 = |order: &[usize]| {
+            let mut db = yan_db::Database::new(false, false);
+            for &i in order {
+                db.open(&entries[i]).unwrap();
+            }
+            let mut at: Vec<_> = db
+                .graph_diagnostics()
+                .into_iter()
+                .filter(|d| d.code == "E023")
+                .map(|d| PathBuf::from(d.file))
+                .collect();
+            at.dedup();
+            at
+        };
+        let b = temp.path().join("b/package.yag");
+        assert_eq!(e023(&[0, 1]), std::slice::from_ref(&b));
+        assert_eq!(e023(&[1, 0]), std::slice::from_ref(&b));
+    }
+
     /// A member listed under several spellings of one directory is one member of the workspace.
     #[test]
     fn a_member_listed_under_several_spellings_is_one_package() {

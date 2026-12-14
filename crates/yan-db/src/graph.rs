@@ -115,12 +115,17 @@ pub fn owner<'a>(packages: &'a [Package], path: &Path) -> Option<&'a Package> {
 /// R1018: a package is consented to when the root of its workspace names it in `allow_ffi`. A
 /// package without a name cannot be named there, so it is never consented to.
 pub fn consented(packages: &[Package], pkg: &Package) -> bool {
+    consented_in(packages, &pkg.workspace, pkg)
+}
+
+/// Whether the root of the workspace at `ws` names `pkg` in `allow_ffi`.
+fn consented_in(packages: &[Package], ws: &Path, pkg: &Package) -> bool {
     let Some(name) = &pkg.name else {
         return false;
     };
     packages
         .iter()
-        .find(|p| p.role == Role::Root && p.root == pkg.workspace)
+        .find(|p| p.role == Role::Root && same_dir(&p.root, ws))
         .is_none_or(|root| root.manifest.allow_ffi.contains(name))
 }
 
@@ -282,6 +287,25 @@ pub fn graph_diagnostics(db: &dyn Db, graph: PackageGraph) -> Vec<Diagnostic> {
         let local = |p: &Package| local(p) && same_dir(&p.workspace, w);
         let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
         out.extend(duplicate_diagnostics(w, &ws, &nodes, top));
+        // A foreign source another workspace holds is pinned here too, so `w`'s root consents to
+        // it as well, whichever workspace the database stored it under (R1018).
+        for p in ws.iter().filter(|p| {
+            !same_dir(&p.workspace, w)
+                && !p.foreign.is_empty()
+                && p.refused.is_empty()
+                && !consented_in(packages, w, p)
+        }) {
+            out.push(Diagnostic::error(
+                "E023",
+                &w.join("package.yag").display().to_string(),
+                top,
+                "",
+                yan_diag::message(
+                    "E023.locked",
+                    &[("package", p.name.as_deref().unwrap_or("."))],
+                ),
+            ));
+        }
         for (i, message) in closure::dev_cycles(&nodes) {
             if local(ws[i]) {
                 out.push(Diagnostic::error("E334", &at(ws[i]), top, "", message));
