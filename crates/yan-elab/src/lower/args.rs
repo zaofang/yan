@@ -374,7 +374,8 @@ impl Lower<'_, '_, '_> {
         // in raise reads arguments as values.
         let indexed = |pl: &Place| pl.projs.iter().any(|p| matches!(p, Proj::Index(_)));
         let shared = (deferred.iter()).any(|(k, pl, ..)| {
-            indexed(pl) && (deferred.iter()).any(|(j, q, ..)| j != k && q.root == pl.root && indexed(q))
+            indexed(pl)
+                && (deferred.iter()).any(|(j, q, ..)| j != k && q.root == pl.root && indexed(q))
         });
         let temps = std || shared;
         // Those variables hide the places from the loan analysis, so the call's `inout`

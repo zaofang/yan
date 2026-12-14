@@ -1356,7 +1356,11 @@ impl<'a> Fold<'a> {
                 y::Arg::Place(p, _) => ArgKind::Ref(self.place(p)?),
                 y::Arg::Cap(..) => continue,
             };
-            out.push(Arg { name: None, kind, span: AT });
+            out.push(Arg {
+                name: None,
+                kind,
+                span: AT,
+            });
         }
         Ok(out)
     }
