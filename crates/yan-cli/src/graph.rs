@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use yan_db::{Package, Refused, Role};
+use yan_db::{Package, Refused, Role, lexical};
 
 use crate::lock::{manifest_at, parse_manifest, parse_records, records};
 
@@ -76,34 +76,6 @@ pub(crate) fn package(
         manifest,
         root,
     })
-}
-
-/// `path` with `.` and `..` resolved without reading the filesystem. A path written from `.`
-/// keeps that start while it stays beneath it, so it still lies under a served root of `.`; one
-/// that climbs above it starts with `..` and is refused by the confined reads.
-fn lexical(path: &Path) -> PathBuf {
-    use std::path::Component;
-    let mut out = PathBuf::new();
-    let mut names = 0usize;
-    for c in path.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir if names > 0 => {
-                out.pop();
-                names -= 1;
-            }
-            Component::Normal(_) => {
-                out.push(c);
-                names += 1;
-            }
-            c => out.push(c),
-        }
-    }
-    let here = path.components().next() == Some(Component::CurDir);
-    if here && !out.starts_with("..") {
-        return Path::new(".").join(out.as_path()).components().collect();
-    }
-    out
 }
 
 /// The packages of the workspace that holds `path`: every `package.yag` above it, the members of the
@@ -226,63 +198,63 @@ fn pinned_source(
 fn locked_package(
     top: &Path,
     r: &toml::Value,
-    roots: Option<&[PathBuf]>,
+    dir: PathBuf,
     served: Option<&Path>,
-) -> Result<Option<Package>, Box<yan_diag::Diagnostic>> {
-    let Some(dir) = pinned_source(top, r, roots)? else {
-        return Ok(None);
-    };
-    let Some(mut p) = package(dir, top, Role::Locked, served) else {
-        return Ok(None);
-    };
+) -> Option<Package> {
+    let mut p = package(dir, top, Role::Locked, served)?;
     // The graph uses the identity recorded in the lock: an archive that calls itself something
     // else must not drop out of the closure its dependents are checked against.
     let field = |k: &str| r.get(k).and_then(toml::Value::as_str).map(str::to_owned);
     p.name = field("name").or(p.name);
     p.manifest.version = field("version").or(p.manifest.version);
-    Ok(Some(p))
+    Some(p)
 }
 
 pub(crate) fn member_package(top: &Path, member: &str) -> Option<Package> {
     package(top.join(member), top, Role::Member, None)
 }
 
-/// The packages `yan.lock` pins whose source is on disk, and the lock's refusals: beneath a
-/// served root a `yan.lock` the confined reader refuses (RFC 0173 D1, R1414), and a pinned
-/// archive whose stored copy fails verification.
-fn locked(top: &Path, served: Option<&Path>) -> (Vec<Package>, Vec<Refused>) {
+/// The source roots `yan.lock` pins, found or not, the packages among them whose source is on
+/// disk, and the lock's refusals: beneath a served root a `yan.lock` the confined reader refuses
+/// (RFC 0173 D1, R1414), and a pinned archive whose stored copy fails verification.
+fn locked(top: &Path, served: Option<&Path>) -> (Vec<PathBuf>, Vec<Package>, Vec<Refused>) {
     let roots = served.is_none().then(|| crate::store::workspace_roots(top));
     let lock = top.join("yan.lock");
     let records = match served {
         Some(root) => match read_served(root, &lock) {
             Ok(text) => text.map_or_else(Vec::new, |s| parse_records(&s)),
-            Err(r) => return (Vec::new(), vec![r]),
+            Err(r) => return (Vec::new(), Vec::new(), vec![r]),
         },
         None => records(top),
     };
-    let mut refused = Vec::new();
-    let pinned = records
-        .iter()
-        .filter_map(|r| match locked_package(top, r, roots.as_deref(), served) {
-            Ok(p) => p,
-            Err(d) => {
-                refused.push(Refused {
-                    file: lock.clone(),
-                    code: d.code,
-                    message: d.message,
+    let (mut pins, mut pinned, mut refused) = (Vec::new(), Vec::new(), Vec::new());
+    for r in &records {
+        match pinned_source(top, r, roots.as_deref()) {
+            Ok(Some(dir)) => {
+                // A pin names its package by the root `package` gives it, so `workspace` matches it.
+                pins.push(match served {
+                    Some(_) => lexical(&dir),
+                    None => dir.clone(),
                 });
-                None
+                pinned.extend(locked_package(top, r, dir, served));
             }
-        })
-        .collect();
-    (pinned, refused)
+            Ok(None) => {}
+            Err(d) => refused.push(Refused {
+                file: lock.clone(),
+                code: d.code,
+                message: d.message,
+            }),
+        }
+    }
+    (pins, pinned, refused)
 }
 
 /// Add what the lock pins to `out`, whose first package is the workspace root; the lock's
-/// refusals are kept on that root, whose workspace then stops with them.
+/// refusals are kept on that root, whose workspace then stops with them. A pinned root whose
+/// package is missing stays among the root's pins, so a session watches its manifest (#3509).
 fn add_locked(out: &mut Vec<Package>, top: &Path, served: Option<&Path>) {
-    let (pinned, refused) = locked(top, served);
-    out[0].pins = pinned.iter().map(|p| p.root.clone()).collect();
+    let (pins, pinned, refused) = locked(top, served);
+    out[0].pins = pins;
     out.extend(pinned);
     out[0].refused.extend(refused);
 }
@@ -748,6 +720,38 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         }
     }
 
+    /// Beneath a served root, a pin written with `..` resolves to the package another workspace
+    /// of the session already holds (#3509).
+    #[cfg(unix)]
+    #[test]
+    fn a_served_pin_written_with_dotdot_resolves_to_a_held_package() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let served = temp.path().join("served");
+        let dep = served.join("dep");
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let dep_entry = dep.join("src/main.yag");
+        std::fs::write(&dep_entry, "pub def g() -> int:\n    return 2\n").unwrap();
+        let app = served.join("app");
+        std::fs::create_dir_all(app.join("src")).unwrap();
+        let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+        std::fs::write(app.join("package.yag"), manifest("@t/app", needs)).unwrap();
+        std::fs::write(app.join("yan.lock"), "[[package]]\npath = '../dep'\n").unwrap();
+        let entry = app.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&served);
+        db.open(&dep_entry).unwrap();
+        db.open(&entry).unwrap();
+        let packages = yan_db::PackageGraph::get(&db).packages(&db);
+        let root = packages.iter().find(|p| p.root == app).unwrap();
+        let found: Vec<_> = yan_db::dependency_roots(packages, root)
+            .into_iter()
+            .map(|(_, p)| p.map(|p| p.root.clone()))
+            .collect();
+        assert_eq!(found, [Some(dep)]);
+    }
+
     /// A member's requirement on the root binds to the root, so a root below its minimum is
     /// E335 on the member, as `yan lock` reports it.
     #[test]
@@ -804,6 +808,54 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
             .map(|d| PathBuf::from(d.file))
             .collect();
         assert_eq!(e335, [root.join("package.yag")]);
+    }
+
+    /// A foreign package that two workspaces pin is consented to by each one's own root
+    /// (R1018): the one that does not name it gets E023, whichever was opened first.
+    #[test]
+    fn each_workspace_pinning_a_foreign_package_must_consent_to_it() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(dep.join("ffi")).unwrap();
+        let caps = ", capabilities=[\"io\", \"c\"]";
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", caps)).unwrap();
+        let ext = "unsafe extern \"C\" lib c link \"c\"\n  safe getpid() -> c_int uses none\n";
+        std::fs::write(dep.join("ffi/z.yn"), ext).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        let main = "pub def f() -> int:\n    return 1\n";
+        let mut entries = Vec::new();
+        for (name, extra) in [("a", ", allow_ffi=[\"@t/dep\"]"), ("b", "")] {
+            let root = temp.path().join(name);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let needs = format!(", dependencies={{\"dep\": \"@t/dep 0.1.0\"}}{extra}");
+            std::fs::write(
+                root.join("package.yag"),
+                manifest(&format!("@t/{name}"), &needs),
+            )
+            .unwrap();
+            std::fs::write(root.join("yan.lock"), &lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, main).unwrap();
+            entries.push(entry);
+        }
+        let e023 = |order: &[usize]| {
+            let mut db = yan_db::Database::new(false, false);
+            for &i in order {
+                db.open(&entries[i]).unwrap();
+            }
+            let mut at: Vec<_> = db
+                .graph_diagnostics()
+                .into_iter()
+                .filter(|d| d.code == "E023")
+                .map(|d| PathBuf::from(d.file))
+                .collect();
+            at.dedup();
+            at
+        };
+        let b = temp.path().join("b/package.yag");
+        assert_eq!(e023(&[0, 1]), std::slice::from_ref(&b));
+        assert_eq!(e023(&[1, 0]), std::slice::from_ref(&b));
     }
 
     /// A member listed under several spellings of one directory is one member of the workspace.
@@ -1223,6 +1275,157 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         db.file(&entry, main);
         assert!(
             by_name(&db).contains(&dep(yan_db::Role::Root, root.join("dep"))),
+            "{:?}",
+            by_name(&db)
+        );
+    }
+
+    /// The graph a fresh session builds when asked about `entries` in order.
+    fn fresh(
+        confined: Option<&Path>,
+        entries: &[(&Path, &str)],
+    ) -> Vec<(String, yan_db::Role, PathBuf)> {
+        let mut db = yan_db::Database::new(false, false);
+        if let Some(root) = confined {
+            db = db.confined(root);
+        }
+        for (entry, text) in entries {
+            db.open(entry).unwrap();
+            db.file(entry, text);
+        }
+        by_name(&db)
+    }
+
+    /// The root manifest's return takes back a member outside its directory, as a fresh session
+    /// finds it (#3509).
+    #[test]
+    fn a_member_outside_its_root_rejoins_when_the_root_manifest_returns() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("app/src")).unwrap();
+        std::fs::create_dir_all(root.join("dep/src")).unwrap();
+        let app_yag = root.join("app/package.yag");
+        let app = manifest("@t/app", ", members=[\"../dep\"]");
+        std::fs::write(&app_yag, &app).unwrap();
+        std::fs::write(root.join("dep/package.yag"), manifest("@t/dep", "")).unwrap();
+        let entry = root.join("app/src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        std::fs::remove_file(&app_yag).unwrap();
+        db.file(&entry, main);
+        std::fs::write(&app_yag, &app).unwrap();
+        db.file(&entry, main);
+        let dep = ("@t/dep".to_owned(), yan_db::Role::Member, root.join("app"));
+        assert!(by_name(&db).contains(&dep), "{:?}", by_name(&db));
+        assert_eq!(by_name(&db), fresh(Some(&root), &[(&entry, main)]));
+    }
+
+    /// A package only the lock pinned leaves the graph once the lock no longer pins it (#3509).
+    #[test]
+    fn a_package_the_lock_stops_pinning_leaves_the_graph() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(root.join("package.yag"), manifest("@t/p", "")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        std::fs::write(root.join("yan.lock"), lock).unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        let pinned = |db: &yan_db::Database| by_name(db).iter().any(|p| p.0 == "@t/dep");
+        assert!(pinned(&db), "{:?}", by_name(&db));
+        std::fs::write(root.join("yan.lock"), "").unwrap();
+        db.file(&entry, main);
+        assert!(!pinned(&db), "{:?}", by_name(&db));
+        assert_eq!(by_name(&db), fresh(None, &[(&entry, main)]));
+    }
+
+    /// A pinned package whose manifest goes and comes back under a pin the lock keeps rejoins
+    /// the graph, as a fresh session finds it (#3509).
+    #[test]
+    fn a_pinned_package_whose_manifest_returns_rejoins_the_graph() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(root.join("package.yag"), manifest("@t/p", "")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        std::fs::write(root.join("yan.lock"), lock).unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        let pinned = |db: &yan_db::Database| by_name(db).iter().any(|p| p.0 == "@t/dep");
+        assert!(pinned(&db), "{:?}", by_name(&db));
+        std::fs::remove_file(dep.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        assert!(!pinned(&db), "{:?}", by_name(&db));
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        db.file(&entry, main);
+        assert!(pinned(&db), "{:?}", by_name(&db));
+        assert_eq!(by_name(&db), fresh(None, &[(&entry, main)]));
+    }
+
+    /// A member whose manifest goes after its returning root took it in leaves the graph, as a
+    /// fresh session finds it (#3509).
+    #[test]
+    fn a_member_whose_manifest_goes_after_the_root_returns_leaves_the_graph() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        db.file(&entry, main);
+        std::fs::remove_file(root.join("a/package.yag")).unwrap();
+        db.file(&entry, main);
+        assert!(
+            !by_name(&db).iter().any(|p| p.0 == "@t/a"),
+            "{:?}",
+            by_name(&db)
+        );
+        assert_eq!(by_name(&db), fresh(Some(&root), &[(&entry, main)]));
+    }
+
+    /// An edit to a member that became a workspace of its own when its root's manifest went is
+    /// read at the next check (#3509).
+    #[test]
+    fn an_edit_to_a_member_left_on_its_own_is_read() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("app/src")).unwrap();
+        std::fs::create_dir_all(root.join("dep/src")).unwrap();
+        let app_yag = root.join("app/package.yag");
+        std::fs::write(&app_yag, manifest("@t/app", ", members=[\"../dep\"]")).unwrap();
+        std::fs::write(root.join("dep/package.yag"), manifest("@t/dep", "")).unwrap();
+        let entry = root.join("app/src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        std::fs::remove_file(&app_yag).unwrap();
+        db.file(&entry, main);
+        std::fs::write(root.join("dep/package.yag"), manifest("@t/dep2", "")).unwrap();
+        db.file(&entry, main);
+        assert!(
+            by_name(&db).iter().any(|p| p.0 == "@t/dep2"),
             "{:?}",
             by_name(&db)
         );
