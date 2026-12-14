@@ -3937,6 +3937,91 @@
    ]
   },
   {
+   "path": "yag/fail/lenient/n37_unbounded_not_collected.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R831",
+    "R1463"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 20,
+     "col": 8
+    },
+    {
+     "code": "E201",
+     "line": 25,
+     "col": 12
+    },
+    {
+     "code": "E203",
+     "line": 29,
+     "col": 8
+    },
+    {
+     "code": "E203",
+     "line": 36,
+     "col": 12
+    },
+    {
+     "code": "E203",
+     "line": 41,
+     "col": 8
+    },
+    {
+     "code": "E203",
+     "line": 48,
+     "col": 12
+    },
+    {
+     "code": "E203",
+     "line": 55,
+     "col": 12
+    },
+    {
+     "code": "E201",
+     "line": 59,
+     "col": 17
+    },
+    {
+     "code": "E203",
+     "line": 63,
+     "col": 8
+    },
+    {
+     "code": "E203",
+     "line": 68,
+     "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/lenient/n37_unbounded_through_adapter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1463"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 10,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lenient/n38_int_as_float_notes.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -9920,6 +10005,28 @@
    ]
   },
   {
+   "path": "yag/fail/types/e203_iter_list_method_strict.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R1463"
+   ],
+   "flags": [
+    "--strict"
+   ],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 9,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e203_no_such_field.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13630,6 +13737,40 @@
    "flags": [],
    "expect": [],
    "stdout": "[('a', 'x'), ('b', 'y')]\na 3 c\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/lenient/n37_iter_used_as_list.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R831",
+    "R1463"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "abc cba z\n1 1 3\nb\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/lenient/n37_module_fn_kept.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R1028",
+    "R1463"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
    "exit": 0
   },
   {

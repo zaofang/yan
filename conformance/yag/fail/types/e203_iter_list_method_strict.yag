@@ -1,0 +1,10 @@
+# spec: 14.4, 17.2
+# rows: R1463
+# note: --strict keeps E203 for a bound iter called with a list method
+# flags: --strict
+# expect: E203 at 9:8
+
+def count_sorted(s: str) -> int:
+    cs = s.chars()
+    cs.sort()
+    return 0

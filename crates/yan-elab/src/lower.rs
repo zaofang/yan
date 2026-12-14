@@ -52,6 +52,7 @@ mod layout_query;
 mod loops;
 mod matching;
 mod method;
+mod n37;
 mod narrow;
 mod probe;
 mod propagate;
@@ -136,8 +137,7 @@ struct Lower<'a, 'c, 's> {
     dict_places: Vec<DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
-    /// Names the body indexes or measures, which N37 collects when bound to an `iter`.
-    indexed: HashSet<String>,
+    n37: n37::N37,
     ghosts: HashSet<String>,
     /// The parameter N05 took as the measure.
     inferred: Option<String>,
@@ -389,35 +389,6 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
             })
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-/// Names used as `n[i]`, `n[a:b]`, `len(n)` or `n.len()`.
-fn indexed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
-    use j::ExprKind as K;
-    for s in stmts {
-        for e in stmt_exprs(s) {
-            walk(e, &mut |e| {
-                let b = match &e.kind {
-                    K::Index(b, _) | K::Slice(b, ..) => b,
-                    K::Call(f, args) => match (&f.kind, args.as_slice()) {
-                        (K::Name(n), [a]) if n == "len" => match &a.kind {
-                            j::ArgKind::Expr(x) => x,
-                            _ => return,
-                        },
-                        (K::Attr(b, m, _), []) if m == "len" => b,
-                        _ => return,
-                    },
-                    _ => return,
-                };
-                if let K::Name(n) = &b.kind {
-                    out.insert(n.clone());
-                }
-            });
-        }
-        for b in sub_blocks(s) {
-            indexed_names(b, out);
-        }
     }
 }
 
@@ -819,7 +790,7 @@ fn function_body_with(
         sent_through: None,
         dict_places: Vec::new(),
         last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
-        indexed: HashSet::new(),
+        n37: n37::N37::default(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
         inferred: None,
         bound: Vec::new(),
@@ -870,7 +841,7 @@ fn function_body_with(
         body_ends: true,
         open: HashMap::new(),
     };
-    indexed_names(&body.stmts, &mut l.indexed);
+    l.n37 = n37::N37::new(&body.stmts, &|m| g.fns.contains_key(m));
     let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
     let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
     borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);

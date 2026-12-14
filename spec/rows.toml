@@ -3889,6 +3889,11 @@ topic = "loans and origins: a loan is a place lent shared or unique at one point
 sections = "4.5, 4.6"
 
 [[entry]]
+rows = "R1463"
+topic = "N37 also collects a name bound without annotation to an `iter` call result when the body calls a method on it that `list` has and `iter` lacks (`sort`, `reverse`, `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `get`); nothing is collected, for this use, indexing, `len` or an argument, in a statement that reaches `iter.count`, or `iter.repeat` whose `n` is not a non-negative integer literal, which may never end, directly or through a name a binding of which reaches one, and such a name keeps its error; a loop target, `with` name, case binding, lambda or comprehension parameter of the same name is another binding; a method that a function of the module answers (17.2, R1028) is no list use; `--strict` keeps E203 (RFC 0189 D1, #3201)"
+sections = "14.4"
+
+[[entry]]
 rows = "R1464"
 topic = "`str.isascii()` is true when every char is ASCII, U+0000 to U+007F, so also for the empty string (Python's meaning) (RFC 0196 D2; #3201)"
 sections = "17.3"
