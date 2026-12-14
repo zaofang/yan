@@ -201,6 +201,27 @@ impl Val {
             v => v.clone(),
         }
     }
+
+    /// `self` with the loan `l` in every part.
+    fn with(self, l: Lid) -> Val {
+        match self {
+            Val::Flat(mut s) => {
+                s.insert(l);
+                Val::Flat(s)
+            }
+            Val::Parts(vs) => Val::Parts(vs.into_iter().map(|(k, v)| (k, v.with(l))).collect()),
+        }
+    }
+
+    /// `self` without the loans in `drop`.
+    fn without(self, drop: &BTreeSet<Lid>) -> Val {
+        match self {
+            Val::Flat(s) => Val::Flat(&s - drop),
+            Val::Parts(vs) => {
+                Val::Parts(vs.into_iter().map(|(k, v)| (k, v.without(drop))).collect())
+            }
+        }
+    }
 }
 
 /// How a value is computed from the bindings before a node.
@@ -211,6 +232,8 @@ enum Ve {
     Parts(Vec<(Name, Ve)>),
     Union(Vec<Ve>),
     Loan(Lid),
+    /// The value with the loan in every part: a reborrow keeps its parts apart.
+    With(Box<Ve>, Lid),
 }
 
 type State = HashMap<Bid, Val>;
@@ -230,6 +253,7 @@ fn eval(e: &Ve, st: &State) -> Val {
         Ve::Parts(xs) => Val::Parts(xs.iter().map(|(f, x)| (f.clone(), eval(x, st))).collect()),
         Ve::Union(xs) => Val::Flat(xs.iter().flat_map(|x| eval(x, st).flat()).collect()),
         Ve::Loan(l) => Val::Flat(BTreeSet::from([*l])),
+        Ve::With(x, l) => eval(x, st).with(*l),
     }
 }
 
@@ -290,6 +314,10 @@ struct Node {
     exit: bool,
     /// Loans made here.
     made: Vec<Lid>,
+    /// Bindings replaced here, each with the loans that lend it again (D4.4), which its new
+    /// value drops: a binding holds no loan on itself, nor a jump's parameter on another
+    /// parameter that the jump rebinds. `Graph::seal` adds the loans rooted at the binding.
+    unlend: Vec<(Bid, BTreeSet<Lid>)>,
     /// Entered with its predecessor's state, not its output: the failing edge of `x = f()?`,
     /// on which `x` is never assigned. It carries the call's own stores (`inout` effects).
     before: bool,
@@ -302,6 +330,8 @@ struct Binding {
     copy: bool,
     /// Its type owns storage a view can point into (`views::owns_storage`); unknown counts.
     owns: bool,
+    /// Its type holds a `MutView`: a copy of it is a unique view, made by lending it (D4.4).
+    unique: bool,
     param: Option<Conv>,
     /// A `match` binder names a part of its scrutinee: this place (D1).
     alias: Option<Pl>,
@@ -337,6 +367,9 @@ struct Graph<'g, 'm> {
     nodes: Vec<Node>,
     binds: Vec<Binding>,
     loans: Vec<Loan>,
+    /// Loans that lend a unique view again (D4.4): each borrows only what that view holds,
+    /// which the value holds too, so it can conflict but outlives nothing.
+    relent: HashSet<Lid>,
     scopes: Vec<Vec<(Name, Bid)>>,
     loops: Vec<LoopCx>,
     jps: Vec<JpCx>,
@@ -359,9 +392,6 @@ struct Graph<'g, 'm> {
     closure_sinks: Option<Vec<bool>>,
     /// Each argument of a `become`, at its node: none may borrow a caller local (R260).
     tails: Vec<(usize, Bid, Span)>,
-    /// An argument naming a binding an earlier argument of the same call also names, where one
-    /// of the two is `inout` (4.3): the call's own accesses conflict.
-    clashes: Vec<(Bid, Span)>,
     /// Bindings that hold one value for their whole scope: `let` locals and `let` parameters.
     fixed: HashSet<Bid>,
     /// An immutable `Option[i64]` binding made as `Some { value: x }`: the bound `x` gives.
@@ -386,6 +416,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             nodes: Vec::new(),
             binds: Vec::new(),
             loans: Vec::new(),
+            relent: HashSet::new(),
             scopes: vec![Vec::new()],
             loops: Vec::new(),
             jps: Vec::new(),
@@ -399,7 +430,6 @@ impl<'g, 'm> Graph<'g, 'm> {
             closure_passes: None,
             closure_sinks: None,
             tails: Vec::new(),
-            clashes: Vec::new(),
             fixed: HashSet::new(),
             somes: HashMap::new(),
             tparams,
@@ -456,6 +486,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             params.push(Some(b));
         }
         gr.block(&c.body, Some(entry), &mut types);
+        gr.seal();
         let ins = origins(&gr.nodes, start);
         let mut reached = HashSet::new();
         for (n, st) in gr.nodes.iter().zip(&ins) {
@@ -500,6 +531,20 @@ impl<'g, 'm> Graph<'g, 'm> {
         n
     }
 
+    /// Adds to each node's `unlend` loans the reborrows rooted at its binding, once every loan
+    /// is made.
+    fn seal(&mut self) {
+        let loans = &self.loans;
+        let relent = &self.relent;
+        for node in &mut self.nodes {
+            for (b, drop) in &mut node.unlend {
+                drop.extend((relent.iter().copied()).filter(
+                    |&l| matches!(&loans[l], Loan::Made { place, .. } if place.root == *b),
+                ));
+            }
+        }
+    }
+
     fn edge(&mut self, from: Option<usize>, to: usize) {
         if let Some(f) = from {
             self.nodes[f].succ.push(to);
@@ -528,6 +573,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             });
         let copy = ty.is_some_and(|t| self.g.ctors.is_copy(t));
         let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
+        let unique = ty.is_some_and(|t| views::holds_mut_view(self.g, t));
         let passes = match ty {
             Some(Type::Fn(f)) => Some(
                 (f.params.iter())
@@ -545,6 +591,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             carries,
             copy,
             owns,
+            unique,
             param,
             alias: None,
             passes,
@@ -595,6 +642,31 @@ impl<'g, 'm> Graph<'g, 'm> {
         };
         self.access(n, b, Vec::new(), kind, *at);
         Some(Ve::Var(b, Vec::new()))
+    }
+
+    /// A copy of a unique view is itself one, so it is made by lending the place copied from
+    /// uniquely (D4.4): two unique views held in distinct places then never overlap unnoticed.
+    /// The copy holds that loan beside what the original holds. The copy's accesses at node `n`
+    /// begin at `from`; the last read among them is of the place copied.
+    fn reborrow(&mut self, n: usize, from: usize, v: Ve) -> Ve {
+        let Some(a) = (self.nodes[n].acc[from..].iter_mut().rev()).find(|a| a.kind == Kind::Read)
+        else {
+            return v;
+        };
+        a.kind = Kind::Lend(Mode::Unique);
+        let (place, at) = (a.place.clone(), a.at);
+        let l = self.loan(n, place, Mode::Unique, at);
+        self.relent.insert(l);
+        Ve::With(Box::new(v), l)
+    }
+
+    /// Reads the name `a` at node `n` as a copy of its value: of a unique view, a reborrow.
+    fn copy_atom(&mut self, n: usize, a: &Atom) -> Option<Ve> {
+        let from = self.nodes[n].acc.len();
+        let v = self.atom(n, a)?;
+        let unique =
+            matches!(a, Atom::Name(x, _) if self.lookup(x).is_some_and(|b| self.binds[b].unique));
+        Some(if unique { self.reborrow(n, from, v) } else { v })
     }
 
     fn access(&mut self, n: usize, b: Bid, path: Vec<Step>, kind: Kind, at: Span) {
@@ -683,7 +755,7 @@ impl<'g, 'm> Graph<'g, 'm> {
     fn rhs(&mut self, n: usize, r: &Rhs, types: &HashMap<Bid, Type>) -> Ve {
         let none = || Ve::Union(Vec::new());
         match r {
-            Rhs::Atom(a) => self.atom(n, a).unwrap_or_else(none),
+            Rhs::Atom(a) => self.copy_atom(n, a).unwrap_or_else(none),
             Rhs::Call(c) | Rhs::Try(c) => self.call(n, c),
             Rhs::Propagate { call, drops, .. } => {
                 for d in drops {
@@ -711,12 +783,12 @@ impl<'g, 'm> Graph<'g, 'm> {
             },
             Rhs::Ctor(Ctor::Named { fields, .. }) => Ve::Parts(
                 (fields.iter())
-                    .filter_map(|(f, a)| Some((f.clone(), self.atom(n, a)?)))
+                    .filter_map(|(f, a)| Some((f.clone(), self.copy_atom(n, a)?)))
                     .collect(),
             ),
             Rhs::Ctor(Ctor::Tuple(xs)) => Ve::Parts(
                 (xs.iter().enumerate())
-                    .filter_map(|(i, a)| Some((format!("_{i}"), self.atom(n, a)?)))
+                    .filter_map(|(i, a)| Some((format!("_{i}"), self.copy_atom(n, a)?)))
                     .collect(),
             ),
             Rhs::Proj(p) | Rhs::Copy(p) => self.read_place(n, p, Kind::Read).unwrap_or_else(none),
@@ -812,9 +884,8 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut values = Vec::new();
         let mut returned = Vec::new();
         let mut given = Vec::new();
-        let mut named: Vec<(Bid, Conv)> = Vec::new();
-        let mut clashed = false;
         let mut sunk = Vec::new();
+        let mut reloans = HashMap::new();
         for (k, a) in c.args.iter().enumerate() {
             let (conv, atom, at) = match a {
                 Arg::Value(conv, atom, at) => (*conv, atom, *at),
@@ -831,23 +902,17 @@ impl<'g, 'm> Graph<'g, 'm> {
             let Some(b) = self.lookup(x) else {
                 continue;
             };
-            if !clashed
-                && named
-                    .iter()
-                    .any(|&(o, oc)| o == b && (oc == Conv::Inout || conv == Conv::Inout))
-            {
-                clashed = true;
-                self.clashes.push((b, at));
-            }
-            named.push((b, conv));
             let from = lent.as_ref().is_some_and(|l| l.contains(&k));
             self.guard_ok = guard_fn && conv == Conv::Let;
             // A `sink` argument moves into the result, and one that owns no storage (a view, a
             // closure, a record of them) has nothing of its own to point into: the result holds
             // what they hold, with no loan on them.
             let lends = from && conv != Conv::Sink && self.binds[b].owns;
+            // A unique view passed on is a copy of it, lent uniquely for the call (D4.4).
+            let reborrows = conv == Conv::Let && self.binds[b].unique && !lends;
             let kind = match conv {
                 Conv::Let if lends => Kind::Lend(Mode::Shared),
+                Conv::Let if reborrows => Kind::Lend(Mode::Unique),
                 Conv::Let => Kind::Read,
                 Conv::Inout if lends => Kind::Lend(Mode::Unique),
                 Conv::Inout => Kind::Write,
@@ -858,9 +923,21 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Some((m, step)) if k == 0 && *m == b => {
                     let place = vec![step.clone()];
                     self.access(n, b, place.clone(), Kind::Lend(Mode::Unique), at);
-                    held.push(Ve::Loan(self.loan(n, self.pl(b, place), Mode::Unique, at)));
+                    let l = self.loan(n, self.pl(b, place), Mode::Unique, at);
+                    // A run of a view lends that view again.
+                    if !self.binds[b].owns {
+                        self.relent.insert(l);
+                    }
+                    held.push(Ve::Loan(l));
                 }
-                _ => self.access(n, b, Vec::new(), kind, at),
+                _ => {
+                    self.access(n, b, Vec::new(), kind, at);
+                    if reborrows {
+                        let l = self.loan(n, self.pl(b, Vec::new()), Mode::Unique, at);
+                        self.relent.insert(l);
+                        reloans.insert(b, l);
+                    }
+                }
             }
             // One the result carries escapes only where the result goes. A closure literal's
             // body shows which of its arguments escape.
@@ -881,6 +958,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             if from {
                 held.push(Ve::Var(b, vec![None]));
+                held.extend(reloans.get(&b).map(|&l| Ve::Loan(l)));
             }
             if conv == Conv::Inout {
                 inouts.push(b);
@@ -903,16 +981,21 @@ impl<'g, 'm> Graph<'g, 'm> {
                     && passes_into(self.g, &tps, ty, &f.ret)
                 {
                     held.push(Ve::Var(b, vec![None]));
+                    held.extend(reloans.get(&b).map(|&l| Ve::Loan(l)));
                     sunk.retain(|&x| x != b);
                 }
             }
         }
         self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
-        // A store into a container through `inout` adds what the call's other arguments hold.
+        // A store into a container through `inout` adds what the call's other arguments hold,
+        // a unique view's with its reborrow.
         for &b in &inouts {
             if self.binds[b].carries {
                 let others = (values.iter().filter(|&&v| v != b && self.binds[v].carries))
-                    .map(|&v| Ve::Var(v, vec![None]))
+                    .flat_map(|&v| {
+                        std::iter::once(Ve::Var(v, vec![None]))
+                            .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
+                    })
                     .collect::<Vec<_>>();
                 if !others.is_empty() {
                     self.weak(n, b, Vec::new(), Ve::Union(others));
@@ -933,6 +1016,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
         if lent.is_none() {
             held.extend(returned.iter().map(|&v| Ve::Var(v, vec![None])));
+            held.extend((returned.iter()).filter_map(|v| reloans.get(v).map(|&l| Ve::Loan(l))));
         }
         Ve::Union(held)
     }
@@ -1030,6 +1114,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             Ve::Parts(xs) => {
                 (xs.iter().find(|(g, _)| g == f)).map_or(Ve::Union(Vec::new()), |(_, x)| x.clone())
             }
+            Ve::With(x, l) => Ve::With(Box::new(Self::part(x, f)), *l),
             v => v.clone(),
         }
     }
@@ -1145,7 +1230,11 @@ impl<'g, 'm> Graph<'g, 'm> {
                 ..
             } => {
                 let n = self.node(sp, cur);
-                let v = self.rhs(n, rhs, types);
+                let from = self.nodes[n].acc.len();
+                let mut v = self.rhs(n, rhs, types);
+                if matches!(rhs, Rhs::Proj(_) | Rhs::Copy(_)) && views::holds_mut_view(self.g, ty) {
+                    v = self.reborrow(n, from, v);
+                }
                 let before = self.binds.len();
                 types.extend(self.bind_pat(n, pat, Some(ty), v, Site::Let));
                 if let (Pat::Bind(_), Rhs::Call(c)) = (pat, rhs)
@@ -1182,7 +1271,16 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             StmtKind::Assign { place, rhs, .. } => {
                 let n = self.node(sp, cur);
-                let v = self.rhs(n, rhs, types);
+                let from = self.nodes[n].acc.len();
+                let mut v = self.rhs(n, rhs, types);
+                if matches!(rhs, Rhs::Proj(_) | Rhs::Copy(_))
+                    && place.projs.is_empty()
+                    && self
+                        .lookup(&place.root)
+                        .is_some_and(|b| self.binds[b].unique)
+                {
+                    v = self.reborrow(n, from, v);
+                }
                 if let Some((b, path, _)) = self.place(n, place) {
                     let kind = if path.is_empty() {
                         Kind::Assign
@@ -1197,6 +1295,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                         after: true,
                     });
                     if kind == Kind::Assign {
+                        self.nodes[n].unlend.push((b, BTreeSet::new()));
                         self.def(n, b, v);
                     } else {
                         self.weak(n, b, path, v);
@@ -1334,12 +1433,25 @@ impl<'g, 'm> Graph<'g, 'm> {
             StmtKind::Jump { name, args } => {
                 let k = self.jps.iter().rposition(|j| &j.name == name)?;
                 let n = self.node(sp, cur);
-                let vals: Vec<_> = args.iter().map(|a| self.atom(n, a)).collect();
+                let vals: Vec<_> = args.iter().map(|a| self.copy_atom(n, a)).collect();
                 let depth = self.jps[k].depth;
                 let d = self.die(depth, sp, Some(n));
                 let set = self.node(sp, d);
                 let params = self.jps[k].params.clone();
+                // The parameters are rebound together, so a parameter's old value passed on
+                // lives on only in its new slot: a reborrow of it lends nothing that remains.
+                let moved: BTreeSet<Lid> = (args.iter().zip(&vals))
+                    .filter_map(|(a, v)| match (a, v) {
+                        (Atom::Name(x, _), Some(Ve::With(_, l)))
+                            if self.lookup(x).is_some_and(|b| params.contains(&b)) =>
+                        {
+                            Some(*l)
+                        }
+                        _ => None,
+                    })
+                    .collect();
                 for (p, v) in params.into_iter().zip(vals) {
+                    self.nodes[set].unlend.push((p, moved.clone()));
                     self.def(set, p, v.unwrap_or(Ve::Union(Vec::new())));
                 }
                 let entry = self.jps[k].entry;
@@ -1644,7 +1756,15 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
 
 fn transfer(n: &Node, st: &State) -> State {
     let mut out = st.clone();
-    let strong: Vec<_> = n.defs.iter().map(|(b, e)| (*b, eval(e, st))).collect();
+    let strong: Vec<_> = (n.defs.iter())
+        .map(|(b, e)| {
+            let v = eval(e, st);
+            match n.unlend.iter().find(|(x, _)| x == b) {
+                Some((_, drop)) => (*b, v.without(drop)),
+                None => (*b, v),
+            }
+        })
+        .collect();
     let weak: Vec<_> = (n.weak.iter())
         .map(|(b, path, e)| (*b, path, eval(e, st)))
         .collect();
@@ -1771,6 +1891,7 @@ pub(crate) fn check(
     for &(at, key) in &gr.misplaced {
         found.push(("E414", at, yan_diag::message(key, &[]), None));
     }
+    gr.seal();
     let ins = origins(&gr.nodes, start);
     let outs: Vec<State> = (gr.nodes.iter().zip(&ins))
         .map(|(n, s)| transfer(n, s))
@@ -1799,9 +1920,27 @@ pub(crate) fn check(
         Loan::Made { place, mode, at } => Some((place, *mode, *at)),
         Loan::Param(_) | Loan::Capture { .. } => None,
     };
-    for &(b, at) in &gr.clashes {
-        let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", name(b))]);
-        found.push(("E402", at, msg, None));
+    let stored = |l: Lid| made_on(l).filter(|_| !gr.relent.contains(&l));
+    // One statement's operands are taken together: a place written or lent uniquely is not
+    // also taken by another (4.3, D4.4), through any name for it.
+    for n in &gr.nodes {
+        let acc: Vec<&Access> = n.acc.iter().filter(|a| !a.after).collect();
+        let mutates = |k: Kind| matches!(k, Kind::Write | Kind::Lend(Mode::Unique));
+        let clash = (1..acc.len()).find_map(|j| {
+            acc[..j]
+                .iter()
+                .any(|i| {
+                    (mutates(i.kind) || mutates(acc[j].kind)) && i.place.overlaps(&acc[j].place)
+                })
+                .then_some(acc[j])
+        });
+        if let Some(a) = clash {
+            let msg = yan_diag::message(
+                "E402.passed_mutation_accessed",
+                &[("nj", name(a.place.root))],
+            );
+            found.push(("E402", a.at, msg, None));
+        }
     }
     // A `become` argument that holds a view of a caller local, which ends before the transfer
     // (R260); one that is such a local itself is E420 in `check_in`.
@@ -1809,7 +1948,7 @@ pub(crate) fn check(
         for &(n, b, at) in &gr.tails {
             let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
             if let Some(root) = (held.into_iter())
-                .filter_map(|l| made_on(l).map(|(p, ..)| p.root))
+                .filter_map(|l| stored(l).map(|(p, ..)| p.root))
                 .find(|&r| gr.binds[r].param.is_none())
             {
                 let msg = yan_diag::message("E420.become_argument_borrows", &[("n", name(root))]);
@@ -1842,7 +1981,7 @@ pub(crate) fn check(
             let hit = (live[i].iter().filter(|h| !dying.contains(h))).find_map(|&h| {
                 let v = outs[i].get(&h)?;
                 v.flat().into_iter().find_map(|l| {
-                    let (place, _, at) = made_on(l)?;
+                    let (place, _, at) = stored(l)?;
                     dying.contains(&place.root).then_some((h, place.root, at))
                 })
             });
@@ -1855,6 +1994,7 @@ pub(crate) fn check(
         if ret_carries && let Some((ve, at)) = &n.ret {
             for l in eval(ve, &ins[i]).flat() {
                 let root = match &gr.loans[l] {
+                    Loan::Made { .. } if gr.relent.contains(&l) => continue,
                     Loan::Made { place, .. } => place.root,
                     Loan::Param(b) => *b,
                     // A captured guard's lock ends with its binding, whatever `from` keeps
@@ -1898,7 +2038,7 @@ pub(crate) fn check(
                 }
                 let held = ins[i].get(&b).map(Val::flat).unwrap_or_default();
                 for l in held {
-                    if let Some((place, _, at)) = made_on(l)
+                    if let Some((place, _, at)) = stored(l)
                         && gr.binds[place.root].param.is_none()
                     {
                         let msg = yan_diag::message(
@@ -2543,6 +2683,104 @@ swap(inout a, inout a)";
         assert!(got[0].2.contains("`a`"), "{got:?}");
     }
 
+    #[test]
+    fn a_unique_view_passed_twice_is_lent_twice() {
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64]) -> i64 {
+    let n: i64 = both(let m, let m)
+    ret n
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
+    }
+
+    #[test]
+    fn a_unique_view_is_lent_once_per_statement_by_any_name() {
+        // A `match` binder names its scrutinee; a tuple of one view twice lends it twice.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64]) -> i64 {
+    match m {
+        x => {
+            let n: i64 = both(let x, let m)
+            ret n
+        }
+    }
+}
+fn g(let m: MutView[i64]) -> i64 {
+    let p: Tuple(MutView[i64], MutView[i64]) = (m, m)
+    ret 1
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402", "E402"]);
+    }
+
+    #[test]
+    fn a_join_point_parameter_holds_no_loan_on_itself() {
+        let items = "fn peek(let a: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let c: bool) -> i64 {
+    jp k(let v: MutView[i64]) {
+        let n: i64 = peek(let v)
+        if c {
+            jump k(v)
+        }
+        ret n
+    }
+    jump k(m)
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn crossed_join_point_arguments_keep_no_loan_on_each_other() {
+        // `jump k(w, v)` swaps two disjoint views: each new parameter is the other's old
+        // value, so neither still lends the slot it came from.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let o: MutView[i64], let c: bool) -> i64 {
+    jp k(let v: MutView[i64], let w: MutView[i64]) {
+        let n: i64 = both(let v, let w)
+        if c {
+            jump k(w, v)
+        }
+        ret n
+    }
+    jump k(m, o)
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+        // One view passed for both parameters is still lent twice.
+        assert_eq!(
+            codes(&items.replace("jump k(w, v)", "jump k(w, w)"), ""),
+            ["E402"]
+        );
+    }
+
+    #[test]
+    fn a_view_stored_through_inout_keeps_its_reborrow() {
+        // `hold` stores `x` in `d`, so `d` is a copy of `a` and `both` gets two views of a run.
+        let items = "fn hold(inout d: MutView[i64], let x: MutView[i64]) -> Unit {
+    d = x
+    ret ()
+}
+fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let k: i64) -> i64 {
+    let _k: Option[i64] = Some { value: k }
+    let a: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _k)
+    let b: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _k, let None)
+    var d: MutView[i64] = b
+    hold(inout d, let a)
+    let n: i64 = both(let d, let a)
+    ret n
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
+    }
+
     /// `both` and a body that takes two runs `lo1:hi1` and `lo2:hi2` of `m` into one call.
     fn slices(
         params: &str,
@@ -2603,6 +2841,133 @@ fn f({params}) -> i64 {{
         let got = slices(p, var, ("None", "_a"), ("_b", "None"));
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402", "{got:?}");
+    }
+
+    #[test]
+    fn a_copied_mut_view_part_outlives_nothing_of_its_record() {
+        // D4.4: copying `p.view` lends `p` again, but the copy points where `m` does, so it may
+        // be returned `from m` whatever else `p` owns.
+        for (label, lit) in [("Str", "\"x\""), ("i64", "0")] {
+            let items = format!(
+                "record P {{ view: MutView[i64], label: {label} }}
+fn g(let m: MutView[i64]) -> MutView[i64] from m {{
+    let p: P = P {{ view: m, label: {lit} }}
+    let v: MutView[i64] = p.view
+    ret v
+}}"
+            );
+            assert!(codes(&items, "let z: i64 = 0").is_empty(), "{label}");
+        }
+    }
+
+    #[test]
+    fn a_unique_view_assigned_itself_holds_no_loan_on_itself() {
+        let items = "fn peek(let a: MutView[i64]) -> i64 {
+    ret 1
+}
+fn h(let m: MutView[i64]) -> i64 {
+    var a: MutView[i64] = m
+    a = a
+    let n: i64 = peek(let a)
+    ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_unique_view_reassigned_from_its_copy_holds_no_loan_on_itself() {
+        let items = "fn peek(let a: MutView[i64]) -> i64 {
+    ret 1
+}
+fn h(let m: MutView[i64]) -> i64 {
+    var a: MutView[i64] = m
+    let b: MutView[i64] = a
+    a = b
+    let n: i64 = peek(let a)
+    ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_reborrowed_tuple_keeps_its_parts_apart() {
+        // Copying `p` lends `p`; `x` is `p`'s first part and holds nothing of `b`.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let k: i64) -> i64 {
+    let _k: Option[i64] = Some { value: k }
+    let a: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _k)
+    let b: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _k, let None)
+    let p: Tuple(MutView[i64], MutView[i64]) = (a, b)
+    let (x, y): Tuple(MutView[i64], MutView[i64]) = p
+    let n: i64 = both(let x, let b)
+    ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_run_of_a_local_view_outlives_nothing_of_it() {
+        let items = "fn g(let m: MutView[i64]) -> MutView[i64] from m {
+    let a: MutView[i64] = m
+    let v: MutView[i64] = std.mut_slices.slice_clamped[i64](let a, let None, let None)
+    ret v
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_copied_mut_view_is_a_unique_loan_on_what_it_copies() {
+        // D4.4: a unique view is made only by lending a place uniquely, so a copy of `a` lends
+        // `a`: `c` may be `a`, and a view of `c` beside one of `a` may alias it.
+        let run = |tail: &str| {
+            let items = format!(
+                "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {{
+    ret 1
+}}
+fn f(let m: MutView[i64], let k: i64, let flag: bool) -> i64 {{
+    let _k: Option[i64] = Some {{ value: k }}
+    let a: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _k)
+    let b: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _k, let None)
+{tail}}}
+"
+            );
+            codes(&items, "let z: i64 = 0")
+        };
+        let joined = |x: &str, y: &str| {
+            run(&format!(
+                "    jp _j(sink v: MutView[i64]) {{
+        var c: MutView[i64] = v
+        let n: i64 = both(let {x}, let {y})
+        ret n
+    }}
+    if flag {{
+        jump _j(a)
+    }} else {{
+        jump _j(b)
+    }}
+"
+            ))
+        };
+        assert_eq!(joined("c", "a"), ["E402"]);
+        assert_eq!(joined("c", "b"), ["E402"]);
+        let direct = |y: &str| {
+            run(&format!(
+                "    let c: MutView[i64] = a
+    let n: i64 = both(let c, let {y})
+    ret n
+"
+            ))
+        };
+        assert_eq!(direct("a"), ["E402"]);
+        assert!(direct("b").is_empty());
+        // The parts of one split stay disjoint, and a copy no longer read holds nothing.
+        let n = run("    let c: MutView[i64] = a
+    let n: i64 = both(let a, let b)
+    ret n
+");
+        assert!(n.is_empty(), "{n:?}");
     }
 
     #[test]
