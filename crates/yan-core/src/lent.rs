@@ -124,6 +124,13 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
         while let Type::Refined { ty, .. } = t {
             t = *ty;
         }
+        // A tuple's parts are its fields `_0`, `_1`, ...
+        if let (Type::Tuple(ts), Proj::Field(f, _)) = (&t, pr) {
+            t = (f.strip_prefix('_').and_then(|k| k.parse::<usize>().ok()))
+                .and_then(|k| ts.get(k))
+                .cloned()?;
+            continue;
+        }
         let Type::Named(n) = &t else { return None };
         t = match pr {
             Proj::Field(f, _) => match newtype(m, n) {
@@ -149,6 +156,11 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
         };
     }
     Some(t)
+}
+
+/// Whether `n` names a module constant.
+fn is_const(m: &Module, n: &str) -> bool {
+    (m.items.iter()).any(|it| matches!(&it.kind, ItemKind::Const(c) if c.path.join(".") == n))
 }
 
 /// The type a newtype `n` wraps, at `n`'s arguments.
@@ -327,8 +339,10 @@ impl Walk<'_> {
         for a in &c.args {
             let Arg::Place(p, at) = a else { continue };
             let ty = env.get(&p.root).and_then(|t| place_ty(self.m, t, &p.projs));
-            let indexes = (p.projs.iter())
-                .all(|pr| !matches!(pr, Proj::Index(Atom::Name(i, _)) if !env.contains_key(i)));
+            let indexes = (p.projs.iter()).all(|pr| {
+                !matches!(pr, Proj::Index(Atom::Name(i, _))
+                    if !env.contains_key(i) && !is_const(self.m, i))
+            });
             let what = if bound.contains(&p.root) {
                 "E017.place_argument_rebound"
             } else {
@@ -356,11 +370,14 @@ impl Walk<'_> {
             let Arg::Place(p, at) = a else { continue };
             let (at, ty) = (*at, tys.next().expect("one type per place"));
             // Its index atoms are read with it (R1467), so a `let` or assignment that rebinds
-            // one does not move the store.
+            // one does not move the store. A constant is never rebound.
             for pr in &mut p.projs {
                 let Proj::Index(Atom::Name(i, isp)) = pr else {
                     continue;
                 };
+                if !env.contains_key(i.as_str()) {
+                    continue;
+                }
                 let k = self.fresh();
                 reads.push(Stmt {
                     kind: StmtKind::Let {
@@ -479,6 +496,33 @@ fn f(let i: i64) -> Unit {
                 "    xs[_lent1] = _lent2",
             ]
         );
+    }
+
+    #[test]
+    fn a_tuple_part_and_a_constant_index_are_places() {
+        let src = "module m
+
+const K: i64 = 0
+
+fn bump(inout x: i64) -> Unit {
+    ret ()
+}
+
+fn f() -> Unit {
+    var p: Tuple(i64, i64) = (1, 2)
+    var xs: List[i64] = std.list.new[i64]()
+    bump(inout p._1)
+    bump(inout xs[K])
+    ret ()
+}
+";
+        let m = crate::parse("m.yir", src).0.expect("parses");
+        let (out, errs) = unlend(&m);
+        assert!(errs.is_empty(), "{errs:?}");
+        let text = crate::print(&out);
+        assert!(text.contains("    var _lent0: i64 = p._1\n"), "{text}");
+        assert!(text.contains("    var _lent1: i64 = xs[K]\n"), "{text}");
+        assert!(text.contains("    xs[K] = _lent1\n"), "{text}");
     }
 
     #[test]

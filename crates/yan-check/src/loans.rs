@@ -1040,21 +1040,21 @@ impl<'g, 'm> Graph<'g, 'm> {
                     // A unique view or `Ref` inside the argument, as instantiated, is written
                     // through a copy, a store its body does not show as one into the parameter.
                     if keeps_views(self.g, ty) && !self.binds[b].indirect {
-                        checked.insert(b);
+                        checked.insert(k);
                     }
                     if !loaned(self.g, *conv, ty, &f.ret) {
-                        unseen.insert(b);
+                        unseen.insert(k);
                     }
                 }
             }
         }
         // Another argument is another argument, not another root: `swap(inout r.a, inout r.b)`
-        // may store each field in the other.
+        // may store each field in the other, and each is checked or unseen by its own parameter.
         for (k, b, path, sel) in inouts {
             if self.binds[b].carries {
                 let mut others = (values.iter())
                     .filter(|&&(j, v, _)| j != k && self.binds[v].carries)
-                    .filter(|(_, v, _)| !checked.contains(&b) || unseen.contains(v))
+                    .filter(|(j, _, _)| !checked.contains(&k) || unseen.contains(j))
                     .flat_map(|(_, v, vsel)| {
                         let part = if *v == b { vsel.clone() } else { vec![None] };
                         std::iter::once(Ve::Var(*v, part))
@@ -3410,6 +3410,28 @@ r.b = v
 z = \"bye\"
 let u: StrView = r.a
 show(cap io, let u)";
+        assert_eq!(codes(items, body), ["E402"]);
+    }
+
+    #[test]
+    fn a_sibling_argument_does_not_hide_a_store() {
+        // `set` may store `v`'s view of `z` in `r.a`; `r.b`, a container of views passed beside
+        // it, does not make `r.a` checked.
+        let items = "record R { a: StrView, b: List[StrView] }
+fn set(inout a: StrView, inout unused: List[StrView], let v: StrView) -> Unit {
+    a = v
+    ret ()
+}";
+        let body = "let y: Str = \"hello\"
+var z: Str = \"z\"
+let u: StrView = std.text.view(let y)
+let v: StrView = std.text.view(let z)
+let xs: List[StrView] = std.list.new[StrView]()
+var r: R = R { a: u, b: xs }
+set(inout r.a, inout r.b, let v)
+z = \"bye\"
+let t: StrView = r.a
+show(cap io, let t)";
         assert_eq!(codes(items, body), ["E402"]);
     }
 

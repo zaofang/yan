@@ -2247,6 +2247,12 @@ fn walk_mut<'v, 's>(
                     None => return unsupported(format!("no field `{f}`")),
                 }
             }
+            (Proj_::Field(f), Value::Tuple(xs)) => {
+                match f.strip_prefix('_').and_then(|i| i.parse::<usize>().ok()) {
+                    Some(i) if i < xs.len() => &mut xs[i],
+                    _ => return unsupported(format!("tuple field `{f}`")),
+                }
+            }
             (Proj_::Index(i), xs @ (Value::List(_) | Value::Deque(..))) => {
                 let Value::Int(i) = index(i) else {
                     unreachable!("indices are checked first")
