@@ -286,6 +286,11 @@ pub def islower(self: str) -> bool: ...
 @since("1.0")
 pub def isspace(self: str) -> bool: ...
 
+@since("1.0")
+pub def isascii(self: str) -> bool:
+    """True when every char is ASCII, so also for `""` (Python's `str.isascii`)."""
+    return self.byte_len() == self.char_count()
+
 @intrinsic
 @since("1.0")
 pub def is_digit(self: char) -> bool: ...

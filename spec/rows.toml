@@ -3887,3 +3887,8 @@ sections = "16.5"
 rows = "R1462"
 topic = "loans and origins: a loan is a place lent shared or unique at one point; a value that can hold a view has an inferred origin, the loans it may hold, which construction unions, projection, matching and copying keep, an `inout` store adds to, and instantiation substitutes; an access conflicts with a live loan on an overlapping place in a conflicting mode (E402), a loan being live while a value holding it may still be read before it is overwritten; a live loan on a place whose binding ends, or a returned origin outside the `from` loans, is E414; R1415, R1416, R1433, R1435, R1037 and the `Ref` rule are instances (RFC 0191 D4; #3561)"
 sections = "4.5, 4.6"
+
+[[entry]]
+rows = "R1464"
+topic = "`str.isascii()` is true when every char is ASCII, U+0000 to U+007F, so also for the empty string (Python's meaning) (RFC 0196 D2; #3201)"
+sections = "17.3"
