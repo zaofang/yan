@@ -29,9 +29,24 @@ pub struct Unlent {
 
 /// Whether any call in `m` takes a place argument.
 pub fn has_places(m: &Module) -> bool {
+    use crate::path::Node;
     let mut found = false;
-    let mut see = |_: &[u32], n: crate::path::Node| {
-        found |= matches!(n, crate::path::Node::Arg(Arg::Place(..)));
+    // The walk visits a contract, an assertion and a loop as nodes, not their expressions.
+    let mut see = |_: &[u32], n: Node| {
+        found |= match n {
+            Node::Arg(a) => matches!(a, Arg::Place(..)),
+            Node::Contract(c) => contract_exprs(c).any(placed),
+            Node::Stmt(s) => match &s.kind {
+                StmtKind::Assert(e) => placed(e),
+                StmtKind::Loop {
+                    invariants,
+                    decreases,
+                    ..
+                } => invariants.iter().chain(decreases).any(placed),
+                _ => false,
+            },
+            _ => false,
+        };
     };
     for it in &m.items {
         crate::path::walk(it, &mut see);
@@ -48,6 +63,21 @@ pub fn has_places(m: &Module) -> bool {
         }
     }
     found
+}
+
+/// The expressions of contract `c`.
+fn contract_exprs(c: &Contract) -> impl Iterator<Item = &Expr> {
+    let es: Vec<&Expr> = match c {
+        Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => vec![e],
+        Contract::Decreases(es) => es.iter().collect(),
+        Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
+    };
+    es.into_iter()
+}
+
+/// Whether `e` is a call that takes a place argument.
+fn placed(e: &Expr) -> bool {
+    matches!(e, Expr::Call(c) if c.args.iter().any(|a| matches!(a, Arg::Place(..))))
 }
 
 /// `m` with every place argument passed through a variable, as the module comment says, and
@@ -98,7 +128,14 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
         t = match pr {
             Proj::Field(f, _) => match newtype(m, n) {
                 Some(base) if f == "value" => base,
-                _ => bindings::field(m, n, n.path.last()?, f)?,
+                _ => match (bindings::field(m, n, n.path.last()?, f), n.args.as_slice()) {
+                    (Some(t), _) => t,
+                    // The built-in `MutexGuard[T]` holds its value (6.3).
+                    (None, [TArg::Type(t)]) if n.path == ["MutexGuard"] && f == "value" => {
+                        t.clone()
+                    }
+                    _ => return None,
+                },
             },
             Proj::Index(_) => match (n.path.as_slice(), n.args.as_slice()) {
                 ([c], [TArg::Type(e)])
@@ -139,10 +176,8 @@ impl Walk<'_> {
         self.item = f.path.join(".");
         let mut env = Env::new();
         params(&f.params, &mut env);
-        for c in &f.contracts {
-            if let Contract::Requires(e) | Contract::Ensures(e) = c {
-                self.expr(e);
-            }
+        for e in f.contracts.iter().flat_map(contract_exprs) {
+            self.expr(e);
         }
         if let Some(b) = &mut f.body {
             self.block(b, &mut env);
@@ -202,8 +237,8 @@ impl Walk<'_> {
     }
 
     /// The blocks inside `s`, each in its own scope.
-    fn nested(&mut self, s: &mut Stmt, env: &Env) {
-        let scoped = |w: &mut Self, b: &mut Block| w.block(b, &mut env.clone());
+    fn nested(&mut self, s: &mut Stmt, env: &mut Env) {
+        let scoped = |w: &mut Self, b: &mut Block, env: &Env| w.block(b, &mut env.clone());
         match &mut s.kind {
             StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
                 if let Rhs::Closure(c) = rhs {
@@ -213,8 +248,8 @@ impl Walk<'_> {
                 }
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                scoped(self, then);
-                els.iter_mut().for_each(|b| scoped(self, b));
+                scoped(self, then, env);
+                els.iter_mut().for_each(|b| scoped(self, b, env));
             }
             StmtKind::Match { scrutinee, arms } => {
                 let t = match scrutinee {
@@ -241,7 +276,7 @@ impl Walk<'_> {
                     .iter()
                     .chain(decreases.iter())
                     .for_each(|e| self.expr(e));
-                scoped(self, body);
+                scoped(self, body, env);
             }
             StmtKind::Jp {
                 params: ps, body, ..
@@ -257,8 +292,12 @@ impl Walk<'_> {
             }
             StmtKind::With { body, .. }
             | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => scoped(self, body),
-            StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| scoped(self, b)),
+            | StmtKind::Unsafe(body) => scoped(self, body, env),
+            // A `par` that exports binds its branches' names in the enclosing block.
+            StmtKind::Par { blocks, .. } if crate::bindings::par_exports(blocks) => {
+                blocks.iter_mut().for_each(|b| self.block(b, env))
+            }
+            StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| scoped(self, b, env)),
             StmtKind::Become(c) => self.leaves(c),
             StmtKind::Assert(e) => self.expr(e),
             _ => {}
@@ -287,10 +326,13 @@ impl Walk<'_> {
         let mut tys = Vec::new();
         for a in &c.args {
             let Arg::Place(p, at) = a else { continue };
+            let ty = env.get(&p.root).and_then(|t| place_ty(self.m, t, &p.projs));
+            let indexes = (p.projs.iter())
+                .all(|pr| !matches!(pr, Proj::Index(Atom::Name(i, _)) if !env.contains_key(i)));
             let what = if bound.contains(&p.root) {
                 "E017.place_argument_rebound"
             } else {
-                match env.get(&p.root).and_then(|t| place_ty(self.m, t, &p.projs)) {
+                match ty.filter(|_| indexes) {
                     Some(t) => {
                         tys.push(t);
                         continue;
@@ -313,6 +355,26 @@ impl Walk<'_> {
         for a in &mut c.args {
             let Arg::Place(p, at) = a else { continue };
             let (at, ty) = (*at, tys.next().expect("one type per place"));
+            // Its index atoms are read with it (R1467), so a `let` or assignment that rebinds
+            // one does not move the store.
+            for pr in &mut p.projs {
+                let Proj::Index(Atom::Name(i, isp)) = pr else {
+                    continue;
+                };
+                let k = self.fresh();
+                reads.push(Stmt {
+                    kind: StmtKind::Let {
+                        mutable: false,
+                        pat: Pat::Bind(k.clone()),
+                        pat_span: *isp,
+                        ty: env[i.as_str()].clone(),
+                        rhs: Rhs::Atom(Atom::Name(i.clone(), *isp)),
+                        rhs_span: *isp,
+                    },
+                    span: s.span,
+                });
+                *i = k;
+            }
             let w = self.fresh();
             reads.push(Stmt {
                 kind: StmtKind::Let {
@@ -406,16 +468,39 @@ fn f(let i: i64) -> Unit {
             .skip_while(|l| !l.starts_with("fn f"))
             .collect();
         assert_eq!(
-            body[3..9],
+            body[3..10],
             [
                 "    var _lent0: i64 = q.a",
                 "    bump(inout _lent0)",
                 "    q.a = _lent0",
-                "    var _lent1: i64 = xs[i]",
-                "    bump(inout _lent1)",
-                "    xs[i] = _lent1",
+                "    let _lent1: i64 = i",
+                "    var _lent2: i64 = xs[_lent1]",
+                "    bump(inout _lent2)",
+                "    xs[_lent1] = _lent2",
             ]
         );
+    }
+
+    #[test]
+    fn a_place_only_in_an_assertion_is_reported() {
+        let src = "module m
+
+record P { a: i64 }
+
+fn pos(inout x: i64) -> bool {
+    ret true
+}
+
+fn f() -> Unit {
+    var q: P = P { a: 1 }
+    assert pos(inout q.a)
+    ret ()
+}
+";
+        let m = crate::parse("m.yir", src).0.expect("parses");
+        let (_, errs) = unlend(&m);
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert_eq!(errs[0].what, "E017.place_argument_leaves");
     }
 
     #[test]

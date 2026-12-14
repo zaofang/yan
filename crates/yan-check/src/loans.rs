@@ -775,7 +775,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let none = || Ve::Union(Vec::new());
         match r {
             Rhs::Atom(a) => self.copy_atom(n, a).unwrap_or_else(none),
-            Rhs::Call(c) | Rhs::Try(c) => self.call(n, c),
+            Rhs::Call(c) | Rhs::Try(c) => self.call(n, c, types),
             Rhs::Propagate { call, drops, .. } => {
                 for d in drops {
                     if let Some(b) = self.lookup(d) {
@@ -783,7 +783,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     }
                 }
                 let k = self.nodes[n].weak.len();
-                let v = self.call(n, call);
+                let v = self.call(n, call, types);
                 // The failing edge leaves the function after the call, with its effects.
                 let effects = self.nodes[n].weak[k..].to_vec();
                 let e = self.node(call.span, Some(n));
@@ -863,7 +863,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
     }
 
-    fn call(&mut self, n: usize, c: &Call) -> Ve {
+    fn call(&mut self, n: usize, c: &Call, types: &HashMap<Bid, Type>) -> Ve {
         use yan_std::registry::id as std_id;
         let callee = std_id(&c.path.join("."));
         // A guard is a view of the mutex it locked (R1037).
@@ -908,7 +908,8 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut reloans = HashMap::new();
         for (k, a) in c.args.iter().enumerate() {
             // A place argument is its root's field or element, written for the call (RFC 0191).
-            let (conv, b, path, sel, at, span) = match a {
+            // Whether the argument owns storage is a fact of its own type, not its root's.
+            let (conv, b, path, sel, owns, at, span) = match a {
                 Arg::Value(conv, atom, at) => {
                     let Atom::Name(x, _) = atom else {
                         continue;
@@ -916,13 +917,17 @@ impl<'g, 'm> Graph<'g, 'm> {
                     let Some(b) = self.lookup(x) else {
                         continue;
                     };
-                    (*conv, b, Vec::new(), vec![None], *at, atom.span())
+                    let owns = self.binds[b].owns;
+                    (*conv, b, Vec::new(), vec![None], owns, *at, atom.span())
                 }
                 Arg::Place(p, at) => {
                     let Some((b, path, sel)) = self.place(n, p) else {
                         continue;
                     };
-                    (Conv::Inout, b, path, sel, *at, p.root_span)
+                    let owns = (types.get(&b))
+                        .and_then(|t| yan_core::lent::place_ty(self.g.ast, t, &p.projs))
+                        .map_or(self.binds[b].owns, |t| views::owns_storage(self.g, &t));
+                    (Conv::Inout, b, path, sel, owns, *at, p.root_span)
                 }
                 Arg::Cap(name, at) => {
                     if let Some(b) = self.lookup(name) {
@@ -936,7 +941,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             // A `sink` argument moves into the result, and one that owns no storage (a view, a
             // closure, a record of them) has nothing of its own to point into: the result holds
             // what they hold, with no loan on them.
-            let lends = from && conv != Conv::Sink && self.binds[b].owns;
+            let lends = from && conv != Conv::Sink && owns;
             // A unique view passed on is a copy of it, lent uniquely for the call (D4.4).
             let reborrows = conv == Conv::Let && self.binds[b].unique && !lends;
             let kind = match conv {
@@ -991,9 +996,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                 held.extend(reloans.get(&b).map(|&l| Ve::Loan(l)));
             }
             if conv == Conv::Inout {
-                inouts.push((b, path));
+                inouts.push((k, b, path, sel.clone()));
             }
-            values.push(b);
+            values.push((k, b, sel));
             spans.insert(b, span);
             if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
                 returned.push(b);
@@ -1043,21 +1048,31 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
             }
         }
-        for (b, path) in inouts {
+        // Another argument is another argument, not another root: `swap(inout r.a, inout r.b)`
+        // may store each field in the other.
+        for (k, b, path, sel) in inouts {
             if self.binds[b].carries {
-                let others = (values.iter())
-                    .filter(|&&v| v != b && self.binds[v].carries)
-                    .filter(|v| !checked.contains(&b) || unseen.contains(*v))
-                    .flat_map(|&v| {
-                        std::iter::once(Ve::Var(v, vec![None]))
-                            .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
+                let mut others = (values.iter())
+                    .filter(|&&(j, v, _)| j != k && self.binds[v].carries)
+                    .filter(|(_, v, _)| !checked.contains(&b) || unseen.contains(v))
+                    .flat_map(|(_, v, vsel)| {
+                        let part = if *v == b { vsel.clone() } else { vec![None] };
+                        std::iter::once(Ve::Var(*v, part))
+                            .chain(reloans.get(v).map(|&l| Ve::Loan(l)))
                     })
                     .collect::<Vec<_>>();
                 for o in &others {
                     let Ve::Var(v, _) = o else { continue };
-                    self.store_into(n, b, o, spans[v]);
+                    if *v != b {
+                        self.store_into(n, b, o, spans[v]);
+                    }
                 }
                 if !others.is_empty() {
+                    // The call may leave a field as it was, and a store at a field path
+                    // replaces it, so the field keeps what it held.
+                    if !path.is_empty() {
+                        others.push(Ve::Var(b, sel));
+                    }
                     self.weak(n, b, path, Ve::Union(others));
                 }
             }
@@ -1423,7 +1438,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             } => {
                 let head = self.node(sp, cur);
                 for e in invariants.iter().chain(decreases) {
-                    self.expr(head, e);
+                    self.expr(head, e, types);
                 }
                 let exit = self.node(sp, None);
                 self.loops.push(LoopCx {
@@ -1553,7 +1568,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                         self.tails.push((n, b, *at));
                     }
                 }
-                let v = self.call(n, c);
+                let v = self.call(n, c, types);
                 self.nodes[n].ret = Some((v, sp, sp));
                 self.nodes[n].exit = true;
                 None
@@ -1613,7 +1628,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             StmtKind::Assert(e) => {
                 let n = self.node(sp, cur);
-                self.expr(n, e);
+                self.expr(n, e, types);
                 Some(n)
             }
             StmtKind::Unreachable => None,
@@ -1658,13 +1673,13 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
     }
 
-    fn expr(&mut self, n: usize, e: &Expr) {
+    fn expr(&mut self, n: usize, e: &Expr, types: &HashMap<Bid, Type>) {
         match e {
             Expr::Atom(a) => {
                 self.atom(n, a);
             }
             Expr::Call(c) => {
-                self.call(n, c);
+                self.call(n, c, types);
             }
         }
     }
@@ -3339,6 +3354,61 @@ let second: Inner = Inner { value: v }
 outer.inner = second
 let u: StrView = outer.inner.value
 y = \"bye\"
+show(cap io, let u)";
+        assert_eq!(codes(items, body), ["E402"]);
+    }
+
+    #[test]
+    fn a_call_may_leave_an_inout_field_as_it_was() {
+        // `keep` need not store `w` in `r.value`, which may still view `y`.
+        let items = "record Box { value: StrView }
+fn keep(inout x: StrView, let v: StrView) -> Unit {
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let z)
+var r: Box = Box { value: v }
+keep(inout r.value, let w)
+y = \"bye\"
+let u: StrView = r.value
+show(cap io, let u)";
+        assert_eq!(codes(items, body), ["E402"]);
+    }
+
+    #[test]
+    fn a_view_field_lent_out_owns_nothing() {
+        // `r.a` is a view: the result of `pick` holds what it holds, no loan on local `r`,
+        // though `r`'s other field owns storage.
+        let items = "record R { a: StrView, b: Str }
+fn pick(inout x: StrView) -> StrView from x {
+    ret x
+}
+fn f(let s: StrView) -> StrView from s {
+    var r: R = R { a: s, b: \"k\" }
+    let v: StrView = pick(inout r.a)
+    ret v
+}";
+        assert_eq!(codes(items, "let z: i64 = 0"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn two_fields_of_one_root_may_swap() {
+        // `swap` may store `r.b`'s view of `z` in `r.a`.
+        let items = "record Pair { a: StrView, b: StrView }
+fn swap(inout x: StrView, inout y: StrView) -> Unit {
+    ret ()
+}";
+        let body = "let y: Str = \"hello\"
+var z: Str = \"z\"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let z)
+var r: Pair = Pair { a: v, b: w }
+swap(inout r.a, inout r.b)
+r.b = v
+z = \"bye\"
+let u: StrView = r.a
 show(cap io, let u)";
         assert_eq!(codes(items, body), ["E402"]);
     }

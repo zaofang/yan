@@ -1,10 +1,10 @@
 -- spec: 3.5, 4.3
 -- rows: R1467
--- note: a field and an element passed `inout` as places: each is read into a variable, the call writes the variable, and it is stored back after the call; two fields of one record do not overlap (#3629)
+-- note: a field and an element passed `inout` as places: each is read into a variable, the call writes the variable, and it is stored back after the call; two fields of one record do not overlap; an index is read with its element, so the call's result may rebind it (#3629)
 -- stdout:
 -- 10
 -- 2
--- [6]
+-- [7, 20]
 
 module conf.place_argument
 
@@ -23,6 +23,11 @@ fn swap(inout x: i64, inout y: i64) -> Unit {
     ret ()
 }
 
+fn choose(inout x: i64) -> i64 {
+    x = 7
+    ret 1
+}
+
 pub fn main(cap io: Io) -> Unit {
     var q: P = P { a: 1, b: 10 }
     bump(inout q.a)
@@ -31,6 +36,9 @@ pub fn main(cap io: Io) -> Unit {
     std.list.append[i64](inout xs, sink 5)
     let i: i64 = 0
     bump(inout xs[i])
+    std.list.append[i64](inout xs, sink 20)
+    var j: i64 = 0
+    j = choose(inout xs[j])
     let a: i64 = q.a
     let b: i64 = q.b
     let s: Str = std.fmt.show[i64](let a)
