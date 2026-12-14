@@ -1,0 +1,19 @@
+-- spec: 3.5, 4.1
+-- rows: R1467, R765
+-- note: a place argument to a call that propagates its failure would miss its store, which R765 requires (#3629)
+-- expect: E017 at 17:20
+
+module conf.place_leaves
+
+record P { a: i64 }
+
+fn g(inout x: i64) -> i64 fail Str {
+    x = 2
+    ret x
+}
+
+fn f() -> i64 fail Str {
+    var q: P = P { a: 1 }
+    let n: i64 = g(inout q.a)?
+    ret n
+}

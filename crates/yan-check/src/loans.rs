@@ -907,20 +907,29 @@ impl<'g, 'm> Graph<'g, 'm> {
         let mut sunk = Vec::new();
         let mut reloans = HashMap::new();
         for (k, a) in c.args.iter().enumerate() {
-            let (conv, atom, at) = match a {
-                Arg::Value(conv, atom, at) => (*conv, atom, *at),
+            // A place argument is its root's field or element, written for the call (RFC 0191).
+            let (conv, b, path, sel, at, span) = match a {
+                Arg::Value(conv, atom, at) => {
+                    let Atom::Name(x, _) = atom else {
+                        continue;
+                    };
+                    let Some(b) = self.lookup(x) else {
+                        continue;
+                    };
+                    (*conv, b, Vec::new(), vec![None], *at, atom.span())
+                }
+                Arg::Place(p, at) => {
+                    let Some((b, path, sel)) = self.place(n, p) else {
+                        continue;
+                    };
+                    (Conv::Inout, b, path, sel, *at, p.root_span)
+                }
                 Arg::Cap(name, at) => {
                     if let Some(b) = self.lookup(name) {
                         self.access(n, b, Vec::new(), Kind::Read, *at);
                     }
                     continue;
                 }
-            };
-            let Atom::Name(x, _) = atom else {
-                continue;
-            };
-            let Some(b) = self.lookup(x) else {
-                continue;
             };
             let from = lent.as_ref().is_some_and(|l| l.contains(&k));
             self.guard_ok = guard_fn && conv == Conv::Let;
@@ -952,7 +961,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     held.push(Ve::Loan(l));
                 }
                 _ => {
-                    self.access(n, b, Vec::new(), kind, at);
+                    self.access(n, b, path.clone(), kind, at);
                     if reborrows {
                         let l = self.loan(n, self.pl(b, Vec::new()), Mode::Unique, at);
                         self.relent.insert(l);
@@ -975,17 +984,17 @@ impl<'g, 'm> Graph<'g, 'm> {
                 } else {
                     Mode::Shared
                 };
-                held.push(Ve::Loan(self.loan(n, self.pl(b, Vec::new()), mode, at)));
+                held.push(Ve::Loan(self.loan(n, self.pl(b, path.clone()), mode, at)));
             }
             if from {
-                held.push(Ve::Var(b, vec![None]));
+                held.push(Ve::Var(b, sel.clone()));
                 held.extend(reloans.get(&b).map(|&l| Ve::Loan(l)));
             }
             if conv == Conv::Inout {
-                inouts.push(b);
+                inouts.push((b, path));
             }
             values.push(b);
-            spans.insert(b, atom.span());
+            spans.insert(b, span);
             if passes.as_ref().is_none_or(|p| p.get(k).is_none_or(|&x| x)) {
                 returned.push(b);
             }
@@ -1034,7 +1043,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
             }
         }
-        for &b in &inouts {
+        for (b, path) in inouts {
             if self.binds[b].carries {
                 let others = (values.iter())
                     .filter(|&&v| v != b && self.binds[v].carries)
@@ -1049,7 +1058,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     self.store_into(n, b, o, spans[v]);
                 }
                 if !others.is_empty() {
-                    self.weak(n, b, Vec::new(), Ve::Union(others));
+                    self.weak(n, b, path, Ve::Union(others));
                 }
             }
         }

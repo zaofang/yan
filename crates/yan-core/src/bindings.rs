@@ -83,7 +83,7 @@ fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
 
 /// The record or sum `n` names: the one declared at its whole path, else one whose last segment
 /// is its last, as a name the module refers to unqualified.
-fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
+pub(crate) fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
     let head = n.path.last()?;
     let path = |k: &'m ItemKind| match k {
         ItemKind::Record(r) => Some(&r.path),
@@ -96,7 +96,7 @@ fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
 }
 
 /// The type of field `f` of constructor `ctor` in a value of type `n`.
-fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
+pub(crate) fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
     let (tparams, fields) = match item(m, n)? {
         ItemKind::Record(r) => (&r.tparams, &r.fields),
         ItemKind::Sum(s) => {

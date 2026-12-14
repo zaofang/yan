@@ -116,6 +116,9 @@ pub struct Raised {
 /// `m` as HIR, reading spelling marks from `trivia` (RFC 0034). Items elaboration copied in from
 /// std are left out.
 pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
+    if yan_core::lent::has_places(m) {
+        return no("an `inout` place argument (RFC 0191), which raise does not take yet (#3629)");
+    }
     let hashes = yan_core::hash::hash_module(m).map_err(|e| Unraised(e.to_string(), Some(e.0)))?;
     let fns: HashMap<_, _> = signatures(m)
         .into_iter()
@@ -1371,7 +1374,8 @@ impl<'a> Fold<'a> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(_, a, _) => Some(a),
-                y::Arg::Cap(..) => None,
+                // `raise` takes no module with a place argument.
+                y::Arg::Place(..) | y::Arg::Cap(..) => None,
             })
             .collect()
     }

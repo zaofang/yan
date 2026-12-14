@@ -50,7 +50,12 @@ pub fn has_instance_impls(m: &Module) -> bool {
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
-    let m = failinst::instantiate(file, &monomorphize(file, m)?)?;
+    // The backends pass a place argument by value-result through a variable (RFC 0191).
+    let (m, unlent) = yan_core::lent::unlend(m);
+    if let Some(u) = unlent.first() {
+        return Err(Error::Unsupported(yan_diag::message(u.what, &[])));
+    }
+    let m = failinst::instantiate(file, &monomorphize(file, &m)?)?;
     let out = drops::elaborate_in(file, &unshadow::module(&m))?;
     match yan_check::check_optimized(file, &out).into_iter().next() {
         None => Ok(out),

@@ -1,0 +1,430 @@
+//! `inout` place arguments (RFC 0191 D1). A call may take a field or element `inout`; the
+//! backends pass it by value-result, which under exclusivity (4.3) gives the result passing
+//! by reference would. [`unlend`] writes each such call as the read of the place into a
+//! fresh variable, the call taking that variable `inout`, and the store of the variable back
+//! into the place, in argument order: the read runs after the call's other arguments, which
+//! are atoms, and the store runs once the call has returned.
+//!
+//! A call that propagates its failure (`?`) or ends the function (`become`) would leave before
+//! the store, and a `let` that binds a place's root, or an assignment into one, would run
+//! between the call and the store; Yan Core has none of these (E017), as elaboration catches
+//! such a call with `try` or into a temporary first (R765).
+
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+
+use yan_diag::Span;
+
+use crate::ast::*;
+use crate::bindings::{self, Site};
+
+/// Why a place argument cannot be passed: the E017 text and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unlent {
+    pub what: &'static str,
+    /// The function or test, by its path in the module.
+    pub item: String,
+    pub at: Span,
+}
+
+/// Whether any call in `m` takes a place argument.
+pub fn has_places(m: &Module) -> bool {
+    let mut found = false;
+    let mut see = |_: &[u32], n: crate::path::Node| {
+        found |= matches!(n, crate::path::Node::Arg(Arg::Place(..)));
+    };
+    for it in &m.items {
+        crate::path::walk(it, &mut see);
+        // A trait's `derived` methods are in impl form, which the walk does not reach.
+        if let ItemKind::Trait(t) = &it.kind {
+            for f in t.derived.iter().flatten() {
+                let it = Item {
+                    attrs: Vec::new(),
+                    kind: ItemKind::Fn(f.clone()),
+                    span: it.span,
+                };
+                crate::path::walk(&it, &mut see);
+            }
+        }
+    }
+    found
+}
+
+/// `m` with every place argument passed through a variable, as the module comment says, and
+/// E017 for each call whose places cannot be: that call keeps them.
+pub fn unlend(m: &Module) -> (Cow<'_, Module>, Vec<Unlent>) {
+    if !has_places(m) {
+        return (Cow::Borrowed(m), Vec::new());
+    }
+    let text = crate::print(m);
+    let taken: HashSet<&str> = text
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .collect();
+    let mut out = m.clone();
+    let mut w = Walk {
+        m,
+        taken: &taken,
+        next: 0,
+        item: String::new(),
+        errs: Vec::new(),
+    };
+    for it in &mut out.items {
+        match &mut it.kind {
+            ItemKind::Fn(f) | ItemKind::Gen(f) => w.func(f),
+            ItemKind::Inst(i) => w.func(&mut i.def),
+            ItemKind::Impl(i) => i.fns.iter_mut().for_each(|f| w.func(f)),
+            ItemKind::Trait(t) => (t.sigs.iter_mut())
+                .chain(t.derived.iter_mut().flatten())
+                .for_each(|f| w.func(f)),
+            ItemKind::Test(t) => {
+                w.item = t.path.join(".");
+                w.block(&mut t.body, &mut HashMap::new());
+            }
+            _ => {}
+        }
+    }
+    (Cow::Owned(out), w.errs)
+}
+
+/// The type of the place `p` whose root has type `root`; `None` where Yan Core does not
+/// show it.
+pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
+    let mut t = root.clone();
+    for pr in projs {
+        while let Type::Refined { ty, .. } = t {
+            t = *ty;
+        }
+        let Type::Named(n) = &t else { return None };
+        t = match pr {
+            Proj::Field(f, _) => match newtype(m, n) {
+                Some(base) if f == "value" => base,
+                _ => bindings::field(m, n, n.path.last()?, f)?,
+            },
+            Proj::Index(_) => match (n.path.as_slice(), n.args.as_slice()) {
+                ([c], [TArg::Type(e)])
+                    if ["List", "View", "MutView", "Deque"].contains(&c.as_str()) =>
+                {
+                    e.clone()
+                }
+                ([c], [.., TArg::Type(e)]) if c == "Array" => e.clone(),
+                _ => return None,
+            },
+        };
+    }
+    Some(t)
+}
+
+/// The type a newtype `n` wraps, at `n`'s arguments.
+fn newtype(m: &Module, n: &Named) -> Option<Type> {
+    m.items.iter().find_map(|it| match &it.kind {
+        ItemKind::Newtype(t) if t.path == n.path => {
+            Some(crate::subst::apply(&t.ty, &t.tparams, &n.args))
+        }
+        _ => None,
+    })
+}
+
+type Env = HashMap<Name, Type>;
+
+struct Walk<'a> {
+    m: &'a Module,
+    taken: &'a HashSet<&'a str>,
+    next: usize,
+    item: String,
+    errs: Vec<Unlent>,
+}
+
+impl Walk<'_> {
+    fn func(&mut self, f: &mut FnDef) {
+        self.item = f.path.join(".");
+        let mut env = Env::new();
+        params(&f.params, &mut env);
+        for c in &f.contracts {
+            if let Contract::Requires(e) | Contract::Ensures(e) = c {
+                self.expr(e);
+            }
+        }
+        if let Some(b) = &mut f.body {
+            self.block(b, &mut env);
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) {
+        if let Expr::Call(c) = e {
+            self.leaves(c);
+        }
+    }
+
+    /// E017 where the call `c` takes a place: it leaves before a store would run.
+    fn leaves(&mut self, c: &Call) {
+        if let Some(at) = c.args.iter().find_map(|a| match a {
+            Arg::Place(_, at) => Some(*at),
+            _ => None,
+        }) {
+            self.errs.push(Unlent {
+                what: "E017.place_argument_leaves",
+                item: self.item.clone(),
+                at,
+            });
+        }
+    }
+
+    fn fresh(&mut self) -> Name {
+        loop {
+            let n = format!("_lent{}", self.next);
+            self.next += 1;
+            if !self.taken.contains(n.as_str()) {
+                return n;
+            }
+        }
+    }
+
+    fn block(&mut self, b: &mut Block, env: &mut Env) {
+        let mut out = Vec::with_capacity(b.stmts.len());
+        for mut s in std::mem::take(&mut b.stmts) {
+            self.nested(&mut s, env);
+            let split = self.split(&mut s, env);
+            if let StmtKind::Let { pat, ty, .. } = &s.kind {
+                bindings::bind(self.m, pat, ty, Site::Let, &mut |n, t| {
+                    env.insert(n.clone(), t.clone());
+                });
+            }
+            match split {
+                Some((reads, writes)) => {
+                    out.extend(reads);
+                    out.push(s);
+                    out.extend(writes);
+                }
+                None => out.push(s),
+            }
+        }
+        b.stmts = out;
+    }
+
+    /// The blocks inside `s`, each in its own scope.
+    fn nested(&mut self, s: &mut Stmt, env: &Env) {
+        let scoped = |w: &mut Self, b: &mut Block| w.block(b, &mut env.clone());
+        match &mut s.kind {
+            StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
+                if let Rhs::Closure(c) = rhs {
+                    let mut inner = env.clone();
+                    params(&c.params, &mut inner);
+                    self.block(&mut c.body, &mut inner);
+                }
+            }
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                scoped(self, then);
+                els.iter_mut().for_each(|b| scoped(self, b));
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let t = match scrutinee {
+                    Atom::Name(n, _) => env.get(n).cloned(),
+                    Atom::Lit(..) => None,
+                };
+                for (p, b) in arms {
+                    let mut inner = env.clone();
+                    if let Some(t) = &t {
+                        bindings::bind(self.m, p, t, Site::Test, &mut |n, t| {
+                            inner.insert(n.clone(), t.clone());
+                        });
+                    }
+                    self.block(b, &mut inner);
+                }
+            }
+            StmtKind::Loop {
+                invariants,
+                decreases,
+                body,
+                ..
+            } => {
+                invariants
+                    .iter()
+                    .chain(decreases.iter())
+                    .for_each(|e| self.expr(e));
+                scoped(self, body);
+            }
+            StmtKind::Jp {
+                params: ps, body, ..
+            } => {
+                let mut inner = env.clone();
+                params(ps, &mut inner);
+                self.block(body, &mut inner);
+            }
+            StmtKind::ComptimeFor { name, ty, body, .. } => {
+                let mut inner = env.clone();
+                inner.insert(name.clone(), ty.clone());
+                self.block(body, &mut inner);
+            }
+            StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::Unsafe(body) => scoped(self, body),
+            StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| scoped(self, b)),
+            StmtKind::Become(c) => self.leaves(c),
+            StmtKind::Assert(e) => self.expr(e),
+            _ => {}
+        }
+    }
+
+    /// The reads before `s` and the stores after it, when its call takes places; `s` then
+    /// takes the variables instead.
+    fn split(&mut self, s: &mut Stmt, env: &Env) -> Option<(Vec<Stmt>, Vec<Stmt>)> {
+        let (call, bound) = match &mut s.kind {
+            StmtKind::Let { pat, rhs, .. } => (rhs, pat_names(pat)),
+            StmtKind::Assign { place, rhs, .. } => (rhs, vec![place.root.clone()]),
+            StmtKind::Rhs(rhs) => (rhs, Vec::new()),
+            _ => return None,
+        };
+        let c = match call {
+            Rhs::Call(c) | Rhs::Try(c) => c,
+            Rhs::Propagate { call, .. } => {
+                self.leaves(call);
+                return None;
+            }
+            _ => return None,
+        };
+        // Every place is typed before any is replaced, so a call either keeps all its places
+        // or takes all of them through variables.
+        let mut tys = Vec::new();
+        for a in &c.args {
+            let Arg::Place(p, at) = a else { continue };
+            let what = if bound.contains(&p.root) {
+                "E017.place_argument_rebound"
+            } else {
+                match env.get(&p.root).and_then(|t| place_ty(self.m, t, &p.projs)) {
+                    Some(t) => {
+                        tys.push(t);
+                        continue;
+                    }
+                    None => "E017.place_argument_type",
+                }
+            };
+            self.errs.push(Unlent {
+                what,
+                item: self.item.clone(),
+                at: *at,
+            });
+            return None;
+        }
+        if tys.is_empty() {
+            return None;
+        }
+        let (mut reads, mut writes) = (Vec::new(), Vec::new());
+        let mut tys = tys.into_iter();
+        for a in &mut c.args {
+            let Arg::Place(p, at) = a else { continue };
+            let (at, ty) = (*at, tys.next().expect("one type per place"));
+            let w = self.fresh();
+            reads.push(Stmt {
+                kind: StmtKind::Let {
+                    mutable: true,
+                    pat: Pat::Bind(w.clone()),
+                    pat_span: at,
+                    ty,
+                    rhs: Rhs::Proj(p.clone()),
+                    rhs_span: at,
+                },
+                span: s.span,
+            });
+            writes.push(Stmt {
+                kind: StmtKind::Assign {
+                    place: p.clone(),
+                    rhs: Rhs::Proj(Place {
+                        root: w.clone(),
+                        root_span: at,
+                        projs: Vec::new(),
+                    }),
+                    rhs_span: at,
+                },
+                span: s.span,
+            });
+            *a = Arg::Value(Conv::Inout, Atom::Name(w, at), at);
+        }
+        Some((reads, writes))
+    }
+}
+
+fn params(ps: &[Param], env: &mut Env) {
+    for p in ps {
+        if let Param::Value { name, ty, .. } = p {
+            env.insert(name.clone(), ty.clone());
+        }
+    }
+}
+
+/// Every name `p` could bind: a name that tests for a variant is kept too, which only makes
+/// E017 report a `let` that rebinds nothing.
+fn pat_names(p: &Pat) -> Vec<Name> {
+    let mut out = Vec::new();
+    fn go(p: &Pat, out: &mut Vec<Name>) {
+        match p {
+            Pat::Bind(n) => out.push(n.clone()),
+            Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| go(p, out)),
+            Pat::Ctor {
+                fields: Some((fs, _)),
+                ..
+            } => fs.iter().for_each(|(_, p)| go(p, out)),
+            Pat::Slice { elems, rest } => {
+                elems.iter().for_each(|p| go(p, out));
+                out.extend(rest.iter().flatten().cloned());
+            }
+            _ => {}
+        }
+    }
+    go(p, &mut out);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SRC: &str = "module m
+
+record P { a: i64 }
+
+fn bump(inout x: i64) -> Unit {
+    ret ()
+}
+
+fn f(let i: i64) -> Unit {
+    var q: P = P { a: 1 }
+    var xs: List[i64] = std.list.new[i64]()
+    bump(inout q.a)
+    bump(inout xs[i])
+    ret ()
+}
+";
+
+    #[test]
+    fn reads_calls_and_stores_in_order() {
+        let m = crate::parse("m.yir", SRC).0.expect("parses");
+        let (out, errs) = unlend(&m);
+        assert!(errs.is_empty(), "{errs:?}");
+        let text = crate::print(&out);
+        let body: Vec<&str> = text
+            .lines()
+            .skip_while(|l| !l.starts_with("fn f"))
+            .collect();
+        assert_eq!(
+            body[3..9],
+            [
+                "    var _lent0: i64 = q.a",
+                "    bump(inout _lent0)",
+                "    q.a = _lent0",
+                "    var _lent1: i64 = xs[i]",
+                "    bump(inout _lent1)",
+                "    xs[i] = _lent1",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rebound_root_is_reported() {
+        let src = SRC.replace("    bump(inout q.a)", "    q = bump(inout q.a)");
+        let m = crate::parse("m.yir", &src).0.expect("parses");
+        let (_, errs) = unlend(&m);
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].what, "E017.place_argument_rebound");
+        assert_eq!(errs[0].item, "f");
+    }
+}

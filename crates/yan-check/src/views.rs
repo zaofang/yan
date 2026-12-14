@@ -635,6 +635,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         for a in &c.args {
             match a {
                 Arg::Value(_, a, _) => out.extend(atom_name(a)),
+                Arg::Place(p, _) => {
+                    out.insert(&p.root);
+                    out.extend(p.projs.iter().filter_map(|pr| match pr {
+                        Proj::Index(a) => atom_name(a),
+                        Proj::Field(..) => None,
+                    }));
+                }
                 Arg::Cap(n, _) => {
                     out.insert(n);
                 }
@@ -893,6 +900,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         at.iter()
             .filter_map(|&k| match c.args.get(k)? {
                 Arg::Value(_, a, _) => atom_name(a),
+                Arg::Place(p, _) => Some(p.root.as_str()),
                 Arg::Cap(..) => None,
             })
             .collect()

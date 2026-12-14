@@ -61,7 +61,7 @@ pub(super) fn clause(x: &y::Expr, b: &mut Fold, params: &[String]) -> R<Expr> {
                 names.len() == c.args.len()
                     && c.args.iter().zip(names).all(|(a, n)| match a {
                         y::Arg::Value(_, y::Atom::Name(m, _), _) | y::Arg::Cap(m, _) => m == n,
-                        y::Arg::Value(..) => false,
+                        y::Arg::Value(..) | y::Arg::Place(..) => false,
                     })
             })
             .map(|(_, e)| e),

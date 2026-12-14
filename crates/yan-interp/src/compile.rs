@@ -588,6 +588,14 @@ pub(crate) fn compile_for(
     entry: Option<&str>,
     build: BuildMode,
 ) -> Result<Program, yan_core::hash::NestingLimit> {
+    let hashes = (m.items.iter())
+        .any(yan_core::hash::checked_at_run_time)
+        .then(|| yan_core::hash::hash_module(m))
+        .transpose()?;
+    // A place argument passes by value-result through a variable (RFC 0191), as on native; a
+    // call the pass leaves keeps it, and the checker reports E017 there.
+    let (lent, _) = yan_core::lent::unlend(m);
+    let m: &Module = &lent;
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -595,12 +603,7 @@ pub(crate) fn compile_for(
         consts: Map::default(),
         codes: Vec::new(),
         pending: Vec::new(),
-        hashes: m
-            .items
-            .iter()
-            .any(yan_core::hash::checked_at_run_time)
-            .then(|| yan_core::hash::hash_module(m))
-            .transpose()?,
+        hashes,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -744,7 +747,8 @@ fn free_vars(e: &Expr) -> Vec<Name> {
             .iter()
             .filter_map(|a| match a {
                 Arg::Value(_, a, _) => Some(a),
-                Arg::Cap(..) => None,
+                // A predicate takes no place argument (E017).
+                Arg::Place(..) | Arg::Cap(..) => None,
             })
             .collect(),
     };
@@ -2452,6 +2456,11 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let ty = want.get(i).and_then(Option::as_ref);
                     self.typed_atom(a, ty).map(ArgC::Val)
                 }
+                // A call `yan_core::lent::unlend` leaves keeps its place (E017).
+                Arg::Place(..) => Err(yan_diag::message(
+                    "E017.unsupported",
+                    &[("what", "an `inout` place argument to this call")],
+                )),
                 Arg::Cap(n, _) => self.lookup(n).map(ArgC::Val),
             };
             match r {

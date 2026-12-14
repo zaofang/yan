@@ -788,6 +788,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1464 | `str.isascii()` is true when every char is ASCII, U+0000 to U+007F, so also for the empty string (Python's meaning) (RFC 0196 D2; #3201) | 17.3 |
 | R1465 | `iter.repeat(x, n)` with `n < 0` yields nothing, like `n == 0` (Python's meaning, bpo-19145) (RFC 0197 D1; #3652) | 17.2 |
 | R1466 | N37 for a bound iter (R1463) reads names in lowering's scopes: a case binding holds for its own guard and body only, a lambda or comprehension parameter hides an outer name from the reach to an unbounded source as from a list use, and a call result is collected whatever temporary lowering moves it through (RFC 0189 D3, #3655) | 14.4 |
+| R1467 | a Yan Core `inout` argument may be a field or element place, passed by value-result on every backend: read into a fresh variable after the other arguments, stored back in argument order after the call; the loan analysis lends the place (E402 on overlap, element steps never provably distinct in Yan Core); E017 for a place argument in a `?`, `become`, contract, assertion or invariant call, in a `let` or assignment that rebinds its root, or of a type Yan Core does not show (RFC 0191 D1; #3628, #3629) | 3.5 |
 
 <!-- /rows -->
 

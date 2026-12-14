@@ -13,6 +13,7 @@ pub mod discovery;
 pub mod facts;
 pub mod failing;
 pub mod hash;
+pub mod lent;
 pub mod mangle;
 pub mod object_safety;
 pub mod path;

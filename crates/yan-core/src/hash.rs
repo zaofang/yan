@@ -790,6 +790,7 @@ impl Cx<'_> {
         for a in &mut c.args {
             match a {
                 Arg::Value(_, a, _) => self.atom(a),
+                Arg::Place(p, _) => self.place(p),
                 Arg::Cap(n, _) if n.starts_with('%') => {
                     if let Some(binding) = self.local(n)
                         && !(self.keep_locals && matches!(binding, Binding::Written))
