@@ -231,7 +231,11 @@ fn locked(top: &Path, served: Option<&Path>) -> (Vec<PathBuf>, Vec<Package>, Vec
     for r in &records {
         match pinned_source(top, r, roots.as_deref()) {
             Ok(Some(dir)) => {
-                pins.push(dir.clone());
+                // A pin names its package by the root `package` gives it, so `workspace` matches it.
+                pins.push(match served {
+                    Some(_) => lexical(&dir),
+                    None => dir.clone(),
+                });
                 pinned.extend(locked_package(top, r, dir, served));
             }
             Ok(None) => {}
@@ -714,6 +718,38 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
                 .collect();
             assert_eq!(found, [Some(dep.clone())], "{w}");
         }
+    }
+
+    /// Beneath a served root, a pin written with `..` resolves to the package another workspace
+    /// of the session already holds (#3509).
+    #[cfg(unix)]
+    #[test]
+    fn a_served_pin_written_with_dotdot_resolves_to_a_held_package() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let served = temp.path().join("served");
+        let dep = served.join("dep");
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let dep_entry = dep.join("src/main.yag");
+        std::fs::write(&dep_entry, "pub def g() -> int:\n    return 2\n").unwrap();
+        let app = served.join("app");
+        std::fs::create_dir_all(app.join("src")).unwrap();
+        let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+        std::fs::write(app.join("package.yag"), manifest("@t/app", needs)).unwrap();
+        std::fs::write(app.join("yan.lock"), "[[package]]\npath = '../dep'\n").unwrap();
+        let entry = app.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&served);
+        db.open(&dep_entry).unwrap();
+        db.open(&entry).unwrap();
+        let packages = yan_db::PackageGraph::get(&db).packages(&db);
+        let root = packages.iter().find(|p| p.root == app).unwrap();
+        let found: Vec<_> = yan_db::dependency_roots(packages, root)
+            .into_iter()
+            .map(|(_, p)| p.map(|p| p.root.clone()))
+            .collect();
+        assert_eq!(found, [Some(dep)]);
     }
 
     /// A member's requirement on the root binds to the root, so a root below its minimum is
