@@ -335,6 +335,9 @@ struct Binding {
     unique: bool,
     /// Its type keeps views in it (`keeps_views`, R1433).
     keeps: bool,
+    /// Its type holds a `MutView` or an arena `Ref`, in a field included, or is unknown: a
+    /// store through a copy of one lands in it without being a store into it.
+    indirect: bool,
     param: Option<Conv>,
     /// A `match` binder names a part of its scrutinee: this place (D1).
     alias: Option<Pl>,
@@ -579,6 +582,8 @@ impl<'g, 'm> Graph<'g, 'm> {
         let owns = ty.is_none_or(|t| views::owns_storage(self.g, t));
         let unique = ty.is_some_and(|t| views::holds_mut_view(self.g, t));
         let keeps = ty.is_some_and(|t| keeps_views(self.g, t));
+        let indirect = ty
+            .is_none_or(|t| views::holds_mut_view(self.g, t) || views::holds_arena_ref(self.g, t));
         let passes = match ty {
             Some(Type::Fn(f)) => Some(
                 (f.params.iter())
@@ -598,6 +603,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             owns,
             unique,
             keeps,
+            indirect,
             param,
             alias: None,
             passes,
@@ -1011,18 +1017,27 @@ impl<'g, 'm> Graph<'g, 'm> {
         let local = c.path.len() == 1 && self.lookup(&c.path[0]).is_some();
         let mut checked = HashSet::new();
         let mut unseen = HashSet::new();
+        // A value whose type is only type parameters reaches a destination only where its type
+        // names one of them, or inside a closure (parametricity): `generic` holds those values,
+        // `sealed` the destinations that name neither.
+        let mut generic = HashSet::new();
+        let mut sealed = HashSet::new();
         if let Some((_, f)) = self.g.function(&c.path.join("."))
             && !local
             && c.path.first().is_some_and(|s| s != "std")
         {
+            let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
             for &(k, b) in &given {
                 if let Some(Param::Value { conv, ty, .. }) = f.params.get(k) {
-                    // A unique view or `Ref` inside it is written through a copy, a store its
-                    // body does not show as one into the parameter.
-                    if keeps_views(self.g, ty)
-                        && !views::holds_mut_view(self.g, ty)
-                        && !views::holds_ref(&self.g.ctors, ty)
-                    {
+                    if own::mentions(ty, &tps) && !carries(self.g, ty) {
+                        generic.insert(b);
+                    }
+                    if !own::mentions(ty, &tps) && !views::holds_fn(self.g, ty) {
+                        sealed.insert(b);
+                    }
+                    // A unique view or `Ref` inside the argument, as instantiated, is written
+                    // through a copy, a store its body does not show as one into the parameter.
+                    if keeps_views(self.g, ty) && !self.binds[b].indirect {
                         checked.insert(b);
                     }
                     if !loaned(self.g, *conv, ty, &f.ret) {
@@ -1036,6 +1051,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 let others = (values.iter())
                     .filter(|&&v| v != b && self.binds[v].carries)
                     .filter(|v| !checked.contains(&b) || unseen.contains(*v))
+                    .filter(|v| !(generic.contains(*v) && sealed.contains(&b)))
                     .flat_map(|&v| {
                         std::iter::once(Ve::Var(v, vec![None]))
                             .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
@@ -3466,6 +3482,82 @@ let sv: MutView[StrView] = s.view
 let u: StrView = sv[0]
 show(cap io, let u)";
         assert!(codes(through, body).contains(&"E402".to_owned()));
+        // The same through a type parameter instantiated as one: the argument's type decides.
+        let hidden = "record Box[T: Type] { anchor: StrView, value: T }
+
+fn keep[T: Type](inout out: Box[T], let store: Fn(let T, let StrView) -> Unit, let a: StrView) -> Unit {
+    let m: T = copy out.value
+    store(let m, let a)
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+var ys: List[StrView] = std.list.new[StrView]()
+let w: StrView = std.text.view(let z)
+std.list.append[StrView](inout ys, let w)
+let mv: MutView[StrView] = std.list.mut_view[StrView](inout ys)
+var bx: Box[MutView[StrView]] = Box[MutView[StrView]] { anchor: w, value: mv }
+let set: Fn(let MutView[StrView], let StrView) -> Unit = fn [] (let m: MutView[StrView], let x: StrView) -> Unit {
+    m[0] = x
+    ret ()
+}
+let v: StrView = std.text.view(let y)
+keep[MutView[StrView]](inout bx, let set, let v)
+y = \"bye\"
+let sv: MutView[StrView] = bx.value
+let u: StrView = sv[0]
+show(cap io, let u)";
+        assert!(codes(hidden, body).contains(&"E402".to_owned()));
+        // An arena `Ref` in a field is written through a copy as well.
+        let cell = "record Cell { anchor: StrView, cell: Ref[StrView] }
+
+fn keep(inout out: Cell, let a: StrView) -> Unit {
+    let r: Ref[StrView] = out.cell
+    std.arena.ref.set[StrView](let r, sink a)
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let w: StrView = std.text.view(let z)
+let ar: Arena = std.arena.Arena()
+let r: Ref[StrView] = std.arena.alloc[StrView](let ar, sink w)
+var c: Cell = Cell { anchor: w, cell: r }
+let v: StrView = std.text.view(let y)
+keep(inout c, let v)
+y = \"bye\"
+let q: Ref[StrView] = c.cell
+let u: StrView = std.arena.ref.get[StrView](let q)
+show(cap io, let u)";
+        assert!(codes(cell, body).contains(&"E402".to_owned()));
+    }
+
+    #[test]
+    fn a_type_parameter_value_reaches_only_a_destination_naming_it() {
+        // `x: T` cannot be stored in a `List[StrView]`, so `v` stays out of `out`.
+        let items = "fn helper[T: Type](inout out: List[StrView], let x: T) -> Unit {
+    ret ()
+}
+
+fn wrap(inout out: List[StrView], let v: View[i64]) -> Unit {
+    helper[View[i64]](inout out, let v)
+    ret ()
+}";
+        assert_eq!(found(items, ""), []);
+        // Into a `List[T]` it can be, and `v` is then stored where `wrap`'s caller reads it.
+        let items = "fn helper[T: Type](inout out: List[T], let x: T) -> Unit {
+    std.list.append[T](inout out, let x)
+    ret ()
+}
+
+fn wrap(inout out: List[StrView], let v: StrView) -> Unit {
+    helper[StrView](inout out, let v)
+    ret ()
+}";
+        let got = found(items, "");
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 9)]
+        );
     }
 
     #[test]
