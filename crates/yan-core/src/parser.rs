@@ -1543,7 +1543,8 @@ impl Parser<'_> {
             return Ok(Arg::Cap(self.name()?, span));
         }
         let conv = self.conv()?;
-        if conv == Conv::Inout && matches!(self.peek(), Tok::Name(_)) {
+        if conv == Conv::Inout && matches!(self.peek(), Tok::Name(n) if n != "true" && n != "false")
+        {
             let p = self.place()?;
             return Ok(if p.projs.is_empty() {
                 Arg::Value(conv, Atom::Name(p.root, p.root_span), span)
