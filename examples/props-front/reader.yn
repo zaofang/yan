@@ -457,7 +457,7 @@ type Ty = TyNamed(n: Named) | TyTuple(v: List[int]) | TyDyn(n: Named) | TyFn(f: 
 
 type Atom = AtomName(name: str, span: Span) | AtomLit(lit: Lit, span: Span)
 
-type Arg = ArgVal(conv: str, atom: Atom, span: Span) | ArgCap(name: str, span: Span)
+type Arg = ArgVal(conv: str, atom: Atom, span: Span) | ArgPlace(pl: Place, span: Span) | ArgCap(name: str, span: Span)
 
 type Call = { path: List[str], span: Span, targs: List[TArg], args: List[Arg] }
 
@@ -1640,6 +1640,12 @@ arg(var p: P) -> Arg fail PErr =
   if eat_kw(&p, "cap")
     return ArgCap(name: name(&p)?, span: sp)
   let c = conv(&p)?
+  let t = text_at(p, 0)
+  if c == "inout" and kind_at(p, 0) == "name" and t != "true" and t != "false"
+    let pl = place(&p)?
+    if len(pl.projs) == 0
+      return ArgVal(conv: c, atom: AtomName(name: pl.root, span: pl.root_span), span: sp)
+    return ArgPlace(pl: pl, span: sp)
   ArgVal(conv: c, atom: atom(&p)?, span: sp)
 
 ctor(var p: P) -> Ctor fail PErr =
@@ -2029,6 +2035,7 @@ p_call(pl: Pools, c: Call) -> str uses none =
 p_arg(a: Arg) -> str uses none =
   match a
     ArgVal(cv, x, _) -> cv + " " + p_atom(x)
+    ArgPlace(pp, _) -> "inout " + p_place(pp)
     ArgCap(n, _) -> "cap " + n
 
 p_expr(pl: Pools, e: Expr) -> str uses none =
