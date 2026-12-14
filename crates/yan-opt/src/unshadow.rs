@@ -116,9 +116,18 @@ impl Unshadow<'_> {
         match k {
             StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
                 if let Rhs::Closure(c) = rhs {
-                    let names = c.params.iter().map(|p| param_name(p).clone()).collect();
+                    // A capability parameter keeps its name, as a `with` binder does: its
+                    // capability type may derive from it. A `let` in the body that hides it is
+                    // renamed.
+                    let (caps, values): (Vec<&Param>, Vec<&Param>) = c
+                        .params
+                        .iter()
+                        .partition(|p| matches!(p, Param::Cap { .. }));
+                    let names = values.into_iter().map(|p| param_name(p).clone()).collect();
+                    let mut vis = vis.clone();
+                    vis.extend(caps.into_iter().map(|p| param_name(p).clone()));
                     let params = &mut c.params;
-                    self.scope(names, &mut c.body, vis, &mut |r| r.params(params));
+                    self.scope(names, &mut c.body, &vis, &mut |r| r.params(params));
                 }
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
@@ -300,8 +309,12 @@ impl Ren {
             | Rhs::Widen { place: p, .. } => self.place(p),
             Rhs::Closure(c) => {
                 c.captures.iter_mut().for_each(|(_, n, _)| self.name(n));
-                self.params(&mut c.params);
-                self.block(&mut c.body);
+                // A capability parameter of this name is not this local in the body.
+                let cap = |p: &Param| matches!(p, Param::Cap { name, .. } if *name == self.x);
+                if !c.params.iter().any(cap) {
+                    self.params(&mut c.params);
+                    self.block(&mut c.body);
+                }
             }
         }
     }
@@ -488,6 +501,44 @@ mod tests {
             &t,
             &["let k_1: i64 = 2", "with k = k_1 {", "ret k", "ret k_1"],
         );
+    }
+
+    #[test]
+    fn a_closure_capability_parameter_keeps_its_name() {
+        let t = unshadowed(
+            "module t
+            fn f() -> i64 {
+                let fs: i64 = 1
+                let g: i64 = fn [](cap fs: Fs) -> i64 {
+                    with fs = fs {
+                        ret 2
+                    }
+                }
+                ret fs
+            }",
+        );
+        has(
+            &t,
+            &["let g: i64 = fn [](cap fs: Fs) -> i64 {", "with fs = fs {"],
+        );
+    }
+
+    #[test]
+    fn a_rename_stops_at_a_closure_capability_parameter_of_its_name() {
+        let t = unshadowed(
+            "module t
+            fn f() -> i64 {
+                let fs: i64 = 1
+                let fs: i64 = 2
+                let g: i64 = fn [](cap fs: Fs) -> i64 {
+                    with fs = fs {
+                        ret 2
+                    }
+                }
+                ret fs
+            }",
+        );
+        has(&t, &["let fs_1: i64 = 2", "with fs = fs {", "ret fs_1"]);
     }
 
     #[test]
