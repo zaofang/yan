@@ -1017,24 +1017,12 @@ impl<'g, 'm> Graph<'g, 'm> {
         let local = c.path.len() == 1 && self.lookup(&c.path[0]).is_some();
         let mut checked = HashSet::new();
         let mut unseen = HashSet::new();
-        // A value whose type is only type parameters reaches a destination only where its type
-        // names one of them, or inside a closure (parametricity): `generic` holds those values,
-        // `sealed` the destinations that name neither.
-        let mut generic = HashSet::new();
-        let mut sealed = HashSet::new();
         if let Some((_, f)) = self.g.function(&c.path.join("."))
             && !local
             && c.path.first().is_some_and(|s| s != "std")
         {
-            let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
             for &(k, b) in &given {
                 if let Some(Param::Value { conv, ty, .. }) = f.params.get(k) {
-                    if own::mentions(ty, &tps) && !carries(self.g, ty) {
-                        generic.insert(b);
-                    }
-                    if !own::mentions(ty, &tps) && !views::holds_fn(self.g, ty) {
-                        sealed.insert(b);
-                    }
                     // A unique view or `Ref` inside the argument, as instantiated, is written
                     // through a copy, a store its body does not show as one into the parameter.
                     if keeps_views(self.g, ty) && !self.binds[b].indirect {
@@ -1051,7 +1039,6 @@ impl<'g, 'm> Graph<'g, 'm> {
                 let others = (values.iter())
                     .filter(|&&v| v != b && self.binds[v].carries)
                     .filter(|v| !checked.contains(&b) || unseen.contains(*v))
-                    .filter(|v| !(generic.contains(*v) && sealed.contains(&b)))
                     .flat_map(|&v| {
                         std::iter::once(Ve::Var(v, vec![None]))
                             .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
@@ -3529,21 +3516,38 @@ let q: Ref[StrView] = c.cell
 let u: StrView = std.arena.ref.get[StrView](let q)
 show(cap io, let u)";
         assert!(codes(cell, body).contains(&"E402".to_owned()));
+        // A destination that names no type parameter can still take a `T` turned into a view
+        // by a callback, and the same argument may also come through a `sink` view.
+        let convert = "fn keep[T: Type](inout out: List[StrView], let x: T, let f: Fn(let T) -> StrView) -> Unit {
+    let w: StrView = f(let x)
+    std.list.append[StrView](inout out, let w)
+    ret ()
+}";
+        let twice =
+            "fn keep[T: Type](inout out: List[StrView], sink a: StrView, let unused: T) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}";
+        let tail = "y = \"bye\"
+let u: StrView = std.list.get[StrView](let xs, let 0)
+show(cap io, let u)";
+        let head = "var y: Str = \"hello\"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+";
+        let id = "let f: Fn(let StrView) -> StrView = fn [] (let x: StrView) -> StrView {
+    ret x
+}
+keep[StrView](inout xs, let v, let f)
+";
+        assert!(codes(convert, &format!("{head}{id}{tail}")).contains(&"E402".to_owned()));
+        let call = "keep[StrView](inout xs, sink v, let v)\n";
+        assert!(codes(twice, &format!("{head}{call}{tail}")).contains(&"E402".to_owned()));
     }
 
     #[test]
-    fn a_type_parameter_value_reaches_only_a_destination_naming_it() {
-        // `x: T` cannot be stored in a `List[StrView]`, so `v` stays out of `out`.
-        let items = "fn helper[T: Type](inout out: List[StrView], let x: T) -> Unit {
-    ret ()
-}
-
-fn wrap(inout out: List[StrView], let v: View[i64]) -> Unit {
-    helper[View[i64]](inout out, let v)
-    ret ()
-}";
-        assert_eq!(found(items, ""), []);
-        // Into a `List[T]` it can be, and `v` is then stored where `wrap`'s caller reads it.
+    fn a_type_parameter_value_stored_by_the_callee_is_seen_by_the_wrapper() {
+        // `v` reaches `out` through `helper`, where `wrap`'s caller reads it.
         let items = "fn helper[T: Type](inout out: List[T], let x: T) -> Unit {
     std.list.append[T](inout out, let x)
     ret ()
