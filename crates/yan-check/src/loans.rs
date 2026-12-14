@@ -1007,22 +1007,32 @@ impl<'g, 'm> Graph<'g, 'm> {
         self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
         // A store into a container through `inout` adds what the call's other arguments hold,
         // a unique view's with its reborrow.
-        // A user function whose parameter's type keeps views may not store them there (R1433),
-        // which its own body shows; a closure, a type parameter (R1435) or a view replaced
-        // whole it may.
-        let checked: HashSet<Bid> = match self.g.function(&c.path.join(".")) {
-            Some((_, f)) if c.path.first().is_some_and(|s| s != "std") => (given.iter())
-                .filter(|&&(k, _)| {
-                    matches!(f.params.get(k), Some(Param::Value { ty, .. })
-                        if keeps_views(self.g, ty))
-                })
-                .map(|&(_, b)| b)
-                .collect(),
-            _ => HashSet::new(),
-        };
-        for &b in inouts.iter().filter(|b| !checked.contains(b)) {
+        // A user function whose parameter's type keeps views may not store a parameter it holds
+        // a loan on there (R1433), which its own body shows; what it holds no loan on (a `sink`
+        // or a type parameter's value, R1435), a closure, and a view replaced whole it may.
+        let local = c.path.len() == 1 && self.lookup(&c.path[0]).is_some();
+        let mut checked = HashSet::new();
+        let mut unseen = HashSet::new();
+        if let Some((_, f)) = self.g.function(&c.path.join("."))
+            && !local
+            && c.path.first().is_some_and(|s| s != "std")
+        {
+            for &(k, b) in &given {
+                if let Some(Param::Value { conv, ty, .. }) = f.params.get(k) {
+                    if keeps_views(self.g, ty) {
+                        checked.insert(b);
+                    }
+                    if passed_as_itself(self.g, *conv, ty, &f.ret) {
+                        unseen.insert(b);
+                    }
+                }
+            }
+        }
+        for &b in &inouts {
             if self.binds[b].carries {
-                let others = (values.iter().filter(|&&v| v != b && self.binds[v].carries))
+                let others = (values.iter())
+                    .filter(|&&v| v != b && self.binds[v].carries)
+                    .filter(|v| !checked.contains(&b) || unseen.contains(*v))
                     .flat_map(|&v| {
                         std::iter::once(Ve::Var(v, vec![None]))
                             .chain(reloans.get(&v).map(|&l| Ve::Loan(l)))
@@ -1879,6 +1889,14 @@ fn live_out(nodes: &[Node]) -> Vec<BTreeSet<Bid>> {
     lout
 }
 
+/// As `views::Fx::lends`: a `sink` parameter, and one that holds no view but holds closures or
+/// iterators or is returned where no view is, is passed on as itself (#3299), with no loan of
+/// its own in the callee.
+fn passed_as_itself(g: &Globals<'_>, conv: Conv, ty: &Type, ret: &Type) -> bool {
+    conv == Conv::Sink
+        || (!views::holds_view(g, ty) && (views::holds_fn(g, ty) || !views::holds_view(g, ret)))
+}
+
 /// E402 and E414 from the loan analysis for the body `def`. Reports nothing when the older
 /// checks already reported a borrow error (E402, E406, E414) for it, the codes in `reported`.
 pub(crate) fn check(
@@ -1916,13 +1934,8 @@ pub(crate) fn check(
         if def.from.contains(name) {
             from.insert(b);
         }
-        // As `views::Fx::lends`: a `sink` parameter, and one that holds no view but holds
-        // closures or iterators or is returned where no view is, is passed on as itself (#3299).
-        let itself = conv == Some(Conv::Sink)
-            || ty.is_some_and(|t| {
-                !views::holds_view(g, t)
-                    && (views::holds_fn(g, t) || !views::holds_view(g, &def.ret))
-            });
+        let itself =
+            ty.is_some_and(|t| passed_as_itself(g, conv.unwrap_or(Conv::Let), t, &def.ret));
         if ty.is_some() && !itself && gr.binds[b].carries {
             let l = gr.loans.len();
             gr.loans.push(Loan::Param(b));
@@ -3350,6 +3363,49 @@ let n: int = std.list.len[StrView](let xs)";
 }";
         let call = body.replace("CALL", "stash[StrView](inout xs, let v)");
         assert_eq!(codes(stash, &call), ["E402"]);
+    }
+
+    #[test]
+    fn a_store_the_callee_cannot_see_stays_with_the_caller() {
+        // The callee reports only a parameter it holds a loan on; a `sink` view, a type
+        // parameter's value and a closure's store show only where the call is made.
+        let body = "var y: Str = \"hello\"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+CALL
+y = \"bye\"
+let n: int = std.list.len[StrView](let xs)";
+        let sunk = "fn keep(inout out: List[StrView], sink a: StrView) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}";
+        let call = body.replace("CALL", "keep(inout xs, sink v)");
+        assert_eq!(codes(sunk, &call), ["E402"]);
+        let global = "fn keep(inout out: List[StrView], let a: StrView) -> Unit {
+    ret ()
+}";
+        let closure = "let keep: Fn(inout List[StrView], let StrView) -> Unit = fn [] (inout out: List[StrView], let a: StrView) -> Unit {
+    std.list.append[StrView](inout out, let a)
+    ret ()
+}
+keep(inout xs, let v)";
+        assert_eq!(codes(global, &body.replace("CALL", closure)), ["E402"]);
+        let boxed = "record Box[T: Type] { anchor: StrView, value: T }
+
+fn stash[T: Type](inout out: Box[T], let x: T) -> Unit {
+    out.value = x
+    ret ()
+}";
+        let body = "var y: Str = \"hello\"
+let z: Str = \"z\"
+let w: StrView = std.text.view(let z)
+var bx: Box[StrView] = Box[StrView] { anchor: w, value: w }
+let v: StrView = std.text.view(let y)
+stash[StrView](inout bx, let v)
+y = \"bye\"
+let u: StrView = bx.value
+show(cap io, let u)";
+        assert_eq!(codes(boxed, body), ["E402"]);
     }
 
     #[test]
