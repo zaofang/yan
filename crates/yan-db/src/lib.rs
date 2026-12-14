@@ -349,7 +349,8 @@ impl Database {
 
     /// The files the graph is built from: the `package.yag` and `yan.toml` of each directory above
     /// one the builder was asked about, the `package.yag` and `yan.lock` of each package, and the
-    /// `package.yag` of each member a workspace root lists, found or not.
+    /// `package.yag` of each member a workspace root lists and of each source root its lock pins,
+    /// found or not; beneath a served root, only those the confined reader may read.
     fn sources(&self, served: Option<&Path>) -> Vec<PathBuf> {
         let packages = PackageGraph::get(self).packages(self);
         let mut files: Vec<PathBuf> = self
@@ -365,7 +366,15 @@ impl Database {
                 packages
                     .iter()
                     .filter(|p| p.role == Role::Root)
-                    .flat_map(|p| p.manifest.members.iter().map(|m| p.root.join(m)))
+                    .flat_map(|p| {
+                        let members = p.manifest.members.iter().map(|m| p.root.join(m));
+                        members.chain(p.pins.iter().cloned())
+                    })
+                    // Beneath a served root, the directory the builder reads, and none outside it.
+                    .filter_map(|d| match served {
+                        Some(root) => Some(lexical(&d)).filter(|d| d.starts_with(root)),
+                        None => Some(d),
+                    })
                     .map(|d| d.join("package.yag")),
             )
             .collect();
@@ -537,6 +546,34 @@ fn replay(
 fn ancestors<'a>(dir: &'a Path, served: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
     dir.ancestors()
         .take_while(move |d| served.is_none_or(|root| d.starts_with(root)))
+}
+
+/// `path` with `.` and `..` resolved without reading the filesystem. A path written from `.`
+/// keeps that start while it stays beneath it, so it still lies under a served root of `.`; one
+/// that climbs above it starts with `..` and is refused by the confined reads.
+pub fn lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    let mut names = 0usize;
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if names > 0 => {
+                out.pop();
+                names -= 1;
+            }
+            Component::Normal(_) => {
+                out.push(c);
+                names += 1;
+            }
+            c => out.push(c),
+        }
+    }
+    let here = path.components().next() == Some(Component::CurDir);
+    if here && !out.starts_with("..") {
+        return Path::new(".").join(out.as_path()).components().collect();
+    }
+    out
 }
 
 /// The `package.yag` and `yan.toml` the graph builder reads at and above `dir`.
