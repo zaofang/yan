@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: "Why AI first drafts of yan fail, and what closes the gap" (Claude Doc, 2026-12-11), on the R567 first drafts of 2026-12-09 (main 9a2b141, `bench/r567/results/s1-live-2026-12-09`, #3182), replayed at main 3441bcb; #3201
-- Rows: R1463
+- Rows: R1463, R1466
 
 ## Summary
 
@@ -74,6 +74,20 @@ the case is not reopened.
 
 - Decision: accepted as written (no change), 2026-12-14; #3643
 - Row: none
+
+### D3: the scope of a shadowing name
+
+Review of #3646 (#3655) found four places where D1 read a name in the wrong scope: a lambda
+parameter of the same name as an outer unbounded name made a finite iterator look unbounded; the
+pattern names of every case hid the outer name in all cases; a case guard was read without its
+case's names; and a lending call's result, which lowering moves through a temporary, was taken for
+a name-to-name binding. Recommendation: follow the scopes lowering uses. A case's names hold for its
+own guard and body, a lambda or comprehension parameter hides the outer name in the reach to an
+unbounded source as it does in the list use, and whether a binding is name-to-name is read from the
+source expression, so a call result is collected whatever temporary carries it.
+
+- Decision: accepted, 2026-12-14, under the lead's standing acceptance (#2437); #3655
+- Row: R1466
 
 ## Spec changes
 

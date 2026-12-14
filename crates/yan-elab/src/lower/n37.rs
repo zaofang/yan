@@ -100,34 +100,23 @@ fn listed_names(
     shadow: &mut Vec<String>,
     out: &mut HashSet<String>,
 ) {
-    use j::ExprKind as K;
     for s in stmts {
-        for e in stmt_exprs(s) {
-            super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |e, bound| {
-                let b = match &e.kind {
-                    K::Index(b, _) | K::Slice(b, ..) => b,
-                    K::Call(f, args) => match (&f.kind, args.as_slice()) {
-                        (K::Name(n), [a]) if n == "len" => match &a.kind {
-                            j::ArgKind::Expr(x) => x,
-                            _ => return,
-                        },
-                        (K::Attr(b, m, _), []) if m == "len" => b,
-                        (K::Attr(b, m, _), _)
-                            if LIST_ONLY.contains(&m.as_str()) && !module_fn(m) =>
-                        {
-                            b
-                        }
-                        _ => return,
-                    },
-                    _ => return,
-                };
-                if let K::Name(n) = &b.kind
-                    && !bound.contains(&n.as_str())
-                    && !shadow.contains(n)
-                {
-                    out.insert(n.clone());
+        // Each case's names hold for its own guard and body alone (matching.rs).
+        if let j::StmtKind::Match { scrutinee, cases } = &s.kind {
+            listed_in(scrutinee, module_fn, shadow, out);
+            for c in cases {
+                let depth = shadow.len();
+                shadow.extend(crate::bounds::pat_names(&c.pat));
+                if let Some(g) = &c.guard {
+                    listed_in(g, module_fn, shadow, out);
                 }
-            });
+                listed_names(&c.body.stmts, module_fn, shadow, out);
+                shadow.truncate(depth);
+            }
+            continue;
+        }
+        for e in stmt_exprs(s) {
+            listed_in(e, module_fn, shadow, out);
         }
         let scoped = scoped_names(s);
         let depth = shadow.len();
@@ -139,7 +128,38 @@ fn listed_names(
     }
 }
 
-/// Names a statement binds for its blocks alone. A case's names are taken for all its cases.
+/// The names `e` uses as a list, by the rules of [`listed_names`].
+fn listed_in(
+    e: &j::Expr,
+    module_fn: &dyn Fn(&str) -> bool,
+    shadow: &[String],
+    out: &mut HashSet<String>,
+) {
+    use j::ExprKind as K;
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |e, bound| {
+        let b = match &e.kind {
+            K::Index(b, _) | K::Slice(b, ..) => b,
+            K::Call(f, args) => match (&f.kind, args.as_slice()) {
+                (K::Name(n), [a]) if n == "len" => match &a.kind {
+                    j::ArgKind::Expr(x) => x,
+                    _ => return,
+                },
+                (K::Attr(b, m, _), []) if m == "len" => b,
+                (K::Attr(b, m, _), _) if LIST_ONLY.contains(&m.as_str()) && !module_fn(m) => b,
+                _ => return,
+            },
+            _ => return,
+        };
+        if let K::Name(n) = &b.kind
+            && !bound.contains(&n.as_str())
+            && !shadow.contains(n)
+        {
+            out.insert(n.clone());
+        }
+    });
+}
+
+/// Names a statement other than `match` binds for its blocks alone.
 fn scoped_names(s: &j::Stmt) -> Vec<String> {
     use j::StmtKind as K;
     match &s.kind {
@@ -153,10 +173,6 @@ fn scoped_names(s: &j::Stmt) -> Vec<String> {
             kind: j::WithKind::Bind(target, _),
             ..
         } => vec![target.clone()],
-        K::Match { cases, .. } => cases
-            .iter()
-            .flat_map(|c| crate::bounds::pat_names(&c.pat))
-            .collect(),
         _ => Vec::new(),
     }
 }
@@ -166,9 +182,9 @@ fn scoped_names(s: &j::Stmt) -> Vec<String> {
 /// value that may be `None` repeats forever. Collecting one would not end.
 fn reaches(e: &j::Expr, names: &HashSet<String>) -> bool {
     let mut hit = false;
-    walk(e, &mut |x| {
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
         if let j::ExprKind::Name(n) = &x.kind {
-            hit |= names.contains(n);
+            hit |= names.contains(n) && !bound.contains(&n.as_str());
         }
         if let j::ExprKind::Call(f, args) = &x.kind
             && let j::ExprKind::Attr(m, name, _) = &f.kind
