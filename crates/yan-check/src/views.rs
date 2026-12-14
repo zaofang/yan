@@ -1711,6 +1711,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         let def = self.def;
         let f = def.path.join(".");
         let at = def.name_span;
+        // A value of a copy type that is no view owns nothing a view could point into, and a
+        // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
+        let lends = |conv: Conv, ty: &Type| {
+            conv != Conv::Sink && (holds_view(self.g, ty) || !self.g.ctors.is_copy(ty))
+        };
         for n in &def.from {
             let p = def.params.iter().find_map(|p| match p {
                 Param::Value { conv, name, ty, .. } if name == n => Some((*conv, ty)),
@@ -1720,14 +1725,15 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.err414(at, "E414.from_not_parameter", &[("n", n), ("f", &f)]);
                 continue;
             };
-            // A value of a copy type that is no view owns nothing a view could point into, and a
-            // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
-            let data = holds_view(self.g, ty) || !self.g.ctors.is_copy(ty);
-            if conv == Conv::Sink || !data {
+            if !lends(conv, ty) {
                 self.err414(at, "E414.from_not_lent", &[("n", n)]);
             }
         }
-        if holds_view(self.g, &def.ret) && def.from.is_empty() {
+        // With no parameter that lends, there is nothing to name: what the function returns is
+        // checked against its empty `from` at the return (R1462), the one finding.
+        let lent = (def.params.iter())
+            .any(|p| matches!(p, Param::Value { conv, ty, .. } if lends(*conv, ty)));
+        if holds_view(self.g, &def.ret) && def.from.is_empty() && lent {
             self.err414(at, "E414.view_without_from", &[("f", &f)]);
         }
         if def.fail.as_ref().is_some_and(|t| holds_view(self.g, t)) {
@@ -3474,6 +3480,20 @@ fn f(let A: Str) -> StrView from A {
             1
         );
         assert_eq!(e414(&ok.replace("let t: Str", "sink t: Str")), 1);
+        // With no parameter that lends there is nothing for `from` to name: the return is the
+        // one finding.
+        assert_eq!(
+            e414(
+                "fn leak() -> StrView {\n    let s: Str = \"x\"\n    let v: StrView = std.text.view(let s)\n    ret v\n}\n"
+            ),
+            1
+        );
+        assert_eq!(
+            e414(
+                "fn leak(let n: i64, sink t: Str) -> StrView {\n    let v: StrView = std.text.view(let t)\n    ret v\n}\n"
+            ),
+            1
+        );
         // A view of a local, and a view of a parameter `from` does not name.
         assert_eq!(
             e414(
