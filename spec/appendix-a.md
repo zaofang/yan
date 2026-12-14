@@ -785,6 +785,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1460 | the spelling marks `FromPre`, `FromPost` and `Out` are retired: no `assert` comes from a contract and no atom stands for `out` (RFC 0192 D2; #3518) | 16.5 |
 | R1462 | loans and origins: a loan is a place lent shared or unique at one point; a value that can hold a view has an inferred origin, the loans it may hold, which construction unions, projection, matching and copying keep, an `inout` store adds to, and instantiation substitutes; an access conflicts with a live loan on an overlapping place in a conflicting mode (E402), a loan being live while a value holding it may still be read before it is overwritten; a live loan on a place whose binding ends, or a returned origin outside the `from` loans, is E414; R1415, R1416, R1433, R1435, R1037 and the `Ref` rule are instances (RFC 0191 D4; #3561) | 4.5, 4.6 |
 | R1463 | N37 also collects a name bound without annotation to an `iter` call result when the body calls a method on it that `list` has and `iter` lacks (`sort`, `reverse`, `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `get`); no bound name is collected, for this use or for indexing and `len`, when its value reaches `iter.count` or `iter.repeat` without `n`, which never end; `--strict` keeps E203 (RFC 0189 D1, #3201) | 14.4 |
+| R1464 | `str.isascii()` is true when every char is ASCII, U+0000 to U+007F, so also for the empty string (Python's meaning) (RFC 0196 D2; #3201) | 17.3 |
 
 <!-- /rows -->
 

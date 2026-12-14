@@ -18021,6 +18021,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/str_isascii.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1464"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True True False False False\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/str_iter.yag",
    "kind": "run",
    "milestone": "M1",

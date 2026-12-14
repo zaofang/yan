@@ -3892,3 +3892,8 @@ sections = "4.5, 4.6"
 rows = "R1463"
 topic = "N37 also collects a name bound without annotation to an `iter` call result when the body calls a method on it that `list` has and `iter` lacks (`sort`, `reverse`, `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `get`); no bound name is collected, for this use or for indexing and `len`, when its value reaches `iter.count` or `iter.repeat` without `n`, which never end; `--strict` keeps E203 (RFC 0189 D1, #3201)"
 sections = "14.4"
+
+[[entry]]
+rows = "R1464"
+topic = "`str.isascii()` is true when every char is ASCII, U+0000 to U+007F, so also for the empty string (Python's meaning) (RFC 0196 D2; #3201)"
+sections = "17.3"
