@@ -28,7 +28,7 @@ pub struct Unlent {
 }
 
 /// Whether any call in `m` takes a place argument.
-pub fn has_places(m: &Module) -> bool {
+fn has_places(m: &Module) -> bool {
     let mut found = false;
     let mut see = |_: &[u32], n: crate::path::Node| {
         found |= matches!(n, crate::path::Node::Arg(Arg::Place(..)));

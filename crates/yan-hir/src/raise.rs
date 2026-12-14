@@ -116,9 +116,6 @@ pub struct Raised {
 /// `m` as HIR, reading spelling marks from `trivia` (RFC 0034). Items elaboration copied in from
 /// std are left out.
 pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
-    if yan_core::lent::has_places(m) {
-        return no("an `inout` place argument (RFC 0191), which raise does not take yet (#3629)");
-    }
     let hashes = yan_core::hash::hash_module(m).map_err(|e| Unraised(e.to_string(), Some(e.0)))?;
     let fns: HashMap<_, _> = signatures(m)
         .into_iter()
@@ -335,12 +332,12 @@ impl<'a> Marks<'a> {
         (at(Attach::Leading), at(Attach::Dangling))
     }
 
-    /// The mark of each value argument of `c`, in order.
+    /// The mark of each value or place argument of `c`, in order.
     fn args(&self, c: &y::Call) -> Vec<ArgMark> {
         let at = self.paths.get(&(c as *const y::Call));
         let mut out = Vec::new();
         for (k, a) in c.args.iter().enumerate() {
-            if !matches!(a, y::Arg::Value(..)) {
+            if !matches!(a, y::Arg::Value(..) | y::Arg::Place(..)) {
                 continue;
             }
             out.push(at.filter(|_| self.sourced).and_then(|p| {
@@ -1353,18 +1350,13 @@ impl<'a> Fold<'a> {
     fn args(&mut self, args: &[y::Arg]) -> R<Vec<Arg>> {
         let mut out = Vec::new();
         for a in args {
-            if let y::Arg::Value(conv, a, _) = a {
-                let x = self.atom(a)?;
-                out.push(Arg {
-                    name: None,
-                    kind: if *conv == y::Conv::Inout {
-                        ArgKind::Ref(x)
-                    } else {
-                        ArgKind::Expr(x)
-                    },
-                    span: AT,
-                });
-            }
+            let kind = match a {
+                y::Arg::Value(y::Conv::Inout, a, _) => ArgKind::Ref(self.atom(a)?),
+                y::Arg::Value(_, a, _) => ArgKind::Expr(self.atom(a)?),
+                y::Arg::Place(p, _) => ArgKind::Ref(self.place(p)?),
+                y::Arg::Cap(..) => continue,
+            };
+            out.push(Arg { name: None, kind, span: AT });
         }
         Ok(out)
     }
@@ -1374,7 +1366,7 @@ impl<'a> Fold<'a> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(_, a, _) => Some(a),
-                // `raise` takes no module with a place argument.
+                // Elaboration passes places only to user functions; this reads std and builtin calls.
                 y::Arg::Place(..) | y::Arg::Cap(..) => None,
             })
             .collect()

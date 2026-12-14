@@ -133,7 +133,7 @@ impl Lower<'_, '_, '_> {
         let mut elems: Vec<(String, Atom)> = Vec::new();
         let mut checks: Vec<(Atom, Atom, Span)> = Vec::new();
         let mut reads: Vec<y::Stmt> = Vec::new();
-        let mut inouts: Vec<super::source_form::Inout> = Vec::new();
+        let mut placed: Vec<(Place, Span)> = Vec::new();
         // Arguments run in source order, keyword ones as written (RFC 0191 D2). One that runs
         // nothing when made and takes its type from its parameter (a lambda, `[]`, `{}`, `None`)
         // goes last, so that type can come from the others: `f(xs=[], seed=1)`.
@@ -230,7 +230,7 @@ impl Lower<'_, '_, '_> {
                     }
                     self.expect_lent(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
-                    self.inout_overlap(&mut inouts, &pl, sp);
+                    placed.push((pl.clone(), sp));
                     if pl.projs.is_empty() {
                         self.write_narrowed_back(e, &pl.root, &t, sp);
                         *out = Some(Arg::Value(
@@ -368,9 +368,29 @@ impl Lower<'_, '_, '_> {
             let c = call("exclusive_check", vec![], vec![let_arg(j), let_arg(i)], sp);
             self.emit(StmtKind::Rhs(Rhs::Call(c)), sp);
         }
+        // A place is passed as itself (R1467), which the loan analysis checks for overlap. Two
+        // elements of one root keep the old variables, since only the check above shows them
+        // distinct and Yan Core proves no two indices distinct; so do std calls, whose lowering
+        // in raise reads arguments as values.
+        let indexed = |pl: &Place| pl.projs.iter().any(|p| matches!(p, Proj::Index(_)));
+        let shared = (deferred.iter()).any(|(k, pl, ..)| {
+            indexed(pl) && (deferred.iter()).any(|(j, q, ..)| j != k && q.root == pl.root && indexed(q))
+        });
+        let temps = std || shared;
+        // Those variables hide the places from the loan analysis, so the call's `inout`
+        // places are checked against each other here (4.3).
+        if temps {
+            let mut inouts = Vec::new();
+            for (pl, sp) in &placed {
+                self.inout_overlap(&mut inouts, pl, *sp);
+            }
+        }
         for (k, pl, t, sp) in deferred {
-            let w = self.lend_place(pl, &t, sp);
-            done[k] = Some(Arg::Value(Conv::Inout, w, sp));
+            done[k] = Some(if temps {
+                Arg::Value(Conv::Inout, self.lend_place(pl, &t, sp), sp)
+            } else {
+                Arg::Place(pl, sp)
+            });
         }
         // E402: a `MutView`'s source passed again in the call (4.5, 4.3).
         for (k, a) in done.iter().enumerate() {
