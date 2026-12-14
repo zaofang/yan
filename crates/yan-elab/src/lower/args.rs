@@ -133,7 +133,7 @@ impl Lower<'_, '_, '_> {
         let mut elems: Vec<(String, Atom)> = Vec::new();
         let mut checks: Vec<(Atom, Atom, Span)> = Vec::new();
         let mut reads: Vec<y::Stmt> = Vec::new();
-        let mut inouts: Vec<(String, Vec<String>, bool)> = Vec::new();
+        let mut inouts: Vec<super::source_form::Inout> = Vec::new();
         // Arguments run in source order, keyword ones as written (RFC 0191 D2). One that runs
         // nothing when made and takes its type from its parameter (a lambda, `[]`, `{}`, `None`)
         // goes last, so that type can come from the others: `f(xs=[], seed=1)`.
@@ -230,29 +230,7 @@ impl Lower<'_, '_, '_> {
                     }
                     self.expect_lent(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
-                    // E402: `&q` and `&q.a` overlap, since one place is a prefix of the other.
-                    let fields: Vec<&str> = pl
-                        .projs
-                        .iter()
-                        .map_while(|p| match p {
-                            Proj::Field(f, _) => Some(f.as_str()),
-                            _ => None,
-                        })
-                        .collect();
-                    let key: Vec<String> = fields.iter().map(|f| f.to_string()).collect();
-                    let whole = fields.len() == pl.projs.len();
-                    let overlaps = inouts.iter().any(|(r, fs, w)| {
-                        *r == pl.root
-                            && ((*w && key.starts_with(fs)) || (whole && fs.starts_with(&key)))
-                    });
-                    if overlaps {
-                        self.err(
-                            "E402",
-                            sp,
-                            yan_diag::message("E402.place_overlaps_another", &[("root", &pl.root)]),
-                        );
-                    }
-                    inouts.push((pl.root.clone(), key, whole));
+                    self.inout_overlap(&mut inouts, &pl, sp);
                     if pl.projs.is_empty() {
                         self.write_narrowed_back(e, &pl.root, &t, sp);
                         *out = Some(Arg::Value(
