@@ -157,8 +157,10 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
-    /// The paths the session was asked about, in the order first asked, from which a refresh
-    /// builds the graph again as a fresh session asked the same would.
+    /// The paths the session was asked about and the `package.yag` of each package it found other
+    /// than as a lock's pin, in the order first met, from which a refresh builds the graph again as
+    /// a fresh session asked about the same would. A package whose workspace's manifest goes is so
+    /// found again from its own directory (#3433), and one only a lock pinned leaves with the pin.
     entries: Vec<PathBuf>,
     entered: HashSet<PathBuf>,
     /// Each file the graph is built from as it stood before the build read it, so a change to one
@@ -277,9 +279,7 @@ impl Database {
     /// that no longer holds nor a package file read before an edit outlives its cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
         self.rebuild_stale();
-        if self.entered.insert(path.to_owned()) {
-            self.entries.push(path.to_owned());
-        }
+        self.enter(path);
         let refused: Vec<PathBuf> = FileIndex::get(self)
             .read_errors(self)
             .keys()
@@ -343,6 +343,7 @@ impl Database {
         if packages.len() != before {
             let fresh = package_modules(&packages[before..]);
             self.set_packages(packages, fresh);
+            self.enter_found();
         }
     }
 
@@ -446,6 +447,27 @@ impl Database {
             .filter(|f| !self.files.contains_key(f))
             .collect();
         self.set_packages(packages, fresh);
+        self.enter_found();
+    }
+
+    /// Ask about `path` at each later refresh, after the paths asked about before it.
+    fn enter(&mut self, path: &Path) {
+        if self.entered.insert(path.to_owned()) {
+            self.entries.push(path.to_owned());
+        }
+    }
+
+    /// Ask about the `package.yag` of each package in the graph that no lock pins.
+    fn enter_found(&mut self) {
+        let found: Vec<PathBuf> = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .filter(|p| p.role != Role::Locked)
+            .map(|p| p.root.join("package.yag"))
+            .collect();
+        for f in found {
+            self.enter(&f);
+        }
     }
 
     /// Set the graph to `packages` and read `fresh`, the modules it adds, so a sibling can be

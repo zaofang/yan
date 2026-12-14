@@ -1228,6 +1228,117 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         );
     }
 
+    /// The graph a fresh session builds when asked about `entries` in order.
+    fn fresh(
+        confined: Option<&Path>,
+        entries: &[(&Path, &str)],
+    ) -> Vec<(String, yan_db::Role, PathBuf)> {
+        let mut db = yan_db::Database::new(false, false);
+        if let Some(root) = confined {
+            db = db.confined(root);
+        }
+        for (entry, text) in entries {
+            db.open(entry).unwrap();
+            db.file(entry, text);
+        }
+        by_name(&db)
+    }
+
+    /// The root manifest's return takes back a member outside its directory, as a fresh session
+    /// finds it (#3509).
+    #[test]
+    fn a_member_outside_its_root_rejoins_when_the_root_manifest_returns() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("app/src")).unwrap();
+        std::fs::create_dir_all(root.join("dep/src")).unwrap();
+        let app_yag = root.join("app/package.yag");
+        let app = manifest("@t/app", ", members=[\"../dep\"]");
+        std::fs::write(&app_yag, &app).unwrap();
+        std::fs::write(root.join("dep/package.yag"), manifest("@t/dep", "")).unwrap();
+        let entry = root.join("app/src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        std::fs::remove_file(&app_yag).unwrap();
+        db.file(&entry, main);
+        std::fs::write(&app_yag, &app).unwrap();
+        db.file(&entry, main);
+        let dep = ("@t/dep".to_owned(), yan_db::Role::Member, root.join("app"));
+        assert!(by_name(&db).contains(&dep), "{:?}", by_name(&db));
+        assert_eq!(by_name(&db), fresh(Some(&root), &[(&entry, main)]));
+    }
+
+    /// A package only the lock pinned leaves the graph once the lock no longer pins it (#3509).
+    #[test]
+    fn a_package_the_lock_stops_pinning_leaves_the_graph() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(root.join("package.yag"), manifest("@t/p", "")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        std::fs::write(root.join("yan.lock"), lock).unwrap();
+        let entry = root.join("src/main.yag");
+        let main = "pub def f() -> int:\n    return 1\n";
+        std::fs::write(&entry, main).unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        db.file(&entry, main);
+        let pinned = |db: &yan_db::Database| by_name(db).iter().any(|p| p.0 == "@t/dep");
+        assert!(pinned(&db), "{:?}", by_name(&db));
+        std::fs::write(root.join("yan.lock"), "").unwrap();
+        db.file(&entry, main);
+        assert!(!pinned(&db), "{:?}", by_name(&db));
+        assert_eq!(by_name(&db), fresh(None, &[(&entry, main)]));
+    }
+
+    /// A member whose manifest goes as its workspace's root manifest returns is not in the graph,
+    /// as a fresh session finds it (#3509).
+    #[test]
+    fn a_member_whose_manifest_goes_as_the_root_returns_leaves_the_graph() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        std::fs::remove_file(root.join("a/package.yag")).unwrap();
+        db.file(&entry, main);
+        db.file(&entry, main);
+        assert!(
+            !by_name(&db).iter().any(|p| p.0 == "@t/a"),
+            "{:?}",
+            by_name(&db)
+        );
+        assert_eq!(by_name(&db), fresh(Some(&root), &[(&entry, main)]));
+    }
+
+    /// An edit to a member made after its returning root took it in, before the next check, is
+    /// read at that check (#3509).
+    #[test]
+    fn an_edit_after_a_returning_root_takes_a_member_in_is_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut db, root, entry, main, ws) = served_workspace(&temp, "");
+        std::fs::remove_file(root.join("package.yag")).unwrap();
+        db.file(&entry, main);
+        std::fs::write(root.join("package.yag"), &ws).unwrap();
+        db.file(&entry, main);
+        std::fs::write(root.join("a/package.yag"), manifest("@t/b", "")).unwrap();
+        db.file(&entry, main);
+        assert!(
+            by_name(&db).iter().any(|p| p.0 == "@t/b"),
+            "{:?}",
+            by_name(&db)
+        );
+        assert_eq!(by_name(&db), fresh(Some(&root), &[(&entry, main)]));
+    }
+
     /// A `package.yag` that becomes a link whose target is gone keeps its package, as E027 on the
     /// manifest with its modules stopped (R1414).
     #[cfg(unix)]
