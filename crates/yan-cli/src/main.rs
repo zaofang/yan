@@ -2490,9 +2490,10 @@ mod tests {
 
     #[test]
     fn a_dependency_check_failure_names_the_dependency() {
-        // Each unread parameter carries a verified fix; more than the verification budget fail.
-        let params: Vec<_> = (0..65).map(|i| format!("a{i}: int")).collect();
-        let src = format!("def f({}) -> int:\n    return 0\n", params.join(", "));
+        // Each misspelt name is an error with a fix to verify; more than the budget fail.
+        let src: String = (0..65)
+            .map(|i| format!("def f{i}(count: int) -> int:\n    return coutn\n"))
+            .collect();
         let mut db = Database::new(false, false);
         let dep = db.file(Path::new("vendor/dep/m.yag"), &src);
         let err = dependency_errors(&db, dep).unwrap_err();
