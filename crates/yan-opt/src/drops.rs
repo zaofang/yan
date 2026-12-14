@@ -43,8 +43,8 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
 }
 
 pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
-    let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
+    let obs = own::Observable::new(m);
     let names = Names::new(m);
     let mut out = m.clone();
     let mut joins = yan_core::budget::Work::new(1_000_000);
@@ -1153,7 +1153,8 @@ mod tests {
     fn elab(src: &str) -> String {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
-        let out = elaborate(&m.expect("parses")).expect("elaborates");
+        let m = crate::unshadow::module(&m.expect("parses"));
+        let out = elaborate(&m).expect("elaborates");
         let diags = yan_check::check_optimized("t.yir", &out);
         assert!(diags.is_empty(), "{diags:?}\n{}", yan_core::print(&out));
         yan_core::print(&out)
@@ -1168,6 +1169,44 @@ mod tests {
             };
             at += i + 1;
         }
+    }
+
+    #[test]
+    fn a_binder_that_hides_a_local_is_its_own_local() {
+        // #3653: an inner `let`, a second `let` in one block and a `match` arm binder of a name
+        // in scope each own their value; both bindings drop, and the outer one is the one read.
+        let src = "module t
+            sum Opt { Full { value: Str }, Empty }
+            fn size(let s: Str) -> i64 { ret 1 }
+            fn f(sink xs: List[List[i64]], let b: bool) -> i64 {
+                let cs: Str = \"a\"
+                if b {
+                    let cs: List[i64] = xs[0]
+                    let n: i64 = std.list.len[i64](let cs)
+                }
+                let cs: Str = \"bc\"
+                let m: Opt = Full { value: cs }
+                match m {
+                    Full { value: cs } => { let k: i64 = size(let cs) }
+                    Empty => {}
+                }
+                let r: i64 = size(let cs)
+                ret r
+            }";
+        let t = elab(src);
+        has(
+            &t,
+            &[
+                "let cs: Str = \"a\"",
+                "let cs_1: List[i64] = xs[0]",
+                "let n: i64 = std.list.len[i64](let cs_1)",
+                "let cs_2: Str = \"bc\"",
+                "let m: Opt = Full { value: cs_2 }",
+                "Full { value: cs_2_1 } => {",
+                "let k: i64 = size(let cs_2_1)",
+                "let r: i64 = size(let cs_2)",
+            ],
+        );
     }
 
     #[test]
