@@ -37,8 +37,14 @@ fn get_agrees_on_every_backend_and_leaks_nothing_natively() {
     let interp = run(&["run"]);
     assert_eq!(String::from_utf8_lossy(&interp.stdout), OUT, "{interp:?}");
     for backend in ["cranelift", "machine"] {
-        let o = run(&["run", "--backend", backend, "--report-live"]);
+        // The machine keeps its own heap, which only `--ub=deny-leaks` checks.
+        let mut args = vec!["run", "--backend", backend, "--report-live"];
+        if backend == "machine" {
+            args.push("--ub=deny-leaks");
+        }
+        let o = run(&args);
         let err = String::from_utf8_lossy(&o.stderr);
+        assert!(o.status.success(), "{backend}: {err}");
         assert_eq!(String::from_utf8_lossy(&o.stdout), OUT, "{backend}: {err}");
         assert!(err.contains("live: 0"), "{backend}: {err}");
     }
