@@ -1,0 +1,50 @@
+# spec: 14.4
+# rows: R1429
+# note: a sentinel test narrows the rest of the block when its other branch exits, except a name the branch that falls through assigns, which may hold None again; an is not None test does the same
+# stdout:
+# 7
+# 7
+# 7
+# :b
+
+def f(s: str) -> int:
+    i = s.find(":")
+    if i >= 0:
+        i = None
+    else:
+        return 0
+    if i is None:
+        return 7
+    return 8
+
+def g(s: str) -> int:
+    i = s.find(":")
+    if i < 0:
+        return 0
+    else:
+        i = None
+    if i is None:
+        return 7
+    return 8
+
+def h(p: int | None) -> int:
+    o = p
+    if o is not None:
+        o = None
+    else:
+        return 0
+    if o is None:
+        return 7
+    return 8
+
+def k(s: str) -> str:
+    i = s.find(":")
+    if i < 0:
+        return "none"
+    return s[i:]
+
+pub def main() uses io:
+    io.print(f(":"))
+    io.print(g(":"))
+    io.print(h(3))
+    io.print(k("a:b"))

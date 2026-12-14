@@ -1,0 +1,24 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the literal 0 passed for a u64 parameter compares as a u64, so 0 is below 2^63 on entry and nothing panics (RFC 0195 D1, #3519)
+-- stdout:
+-- 0
+
+module conf.fn_decreases_u64
+
+fn h(let n: u64) -> u64
+    decreases n
+{
+    let z: bool = eq_u64(let n, let 0)
+    if z {
+        ret n
+    }
+    become h(let 0)
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: u64 = h(let 9223372036854775808)
+    let s: Str = std.fmt.show[u64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

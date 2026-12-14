@@ -1,0 +1,14 @@
+# spec: 4.5
+# rows: R1411
+# note: a write through an element of a MutView[uint8] over a list reaches the list on every backend, not a copied byte (#3349)
+# stdout:
+# [7, 7, 7]
+
+def fill(m: MutView[uint8], x: uint8) -> None:
+    for i in range(len(m)):
+        m[i] = x
+
+pub def main() uses io:
+    xs: list[uint8] = [1, 2, 3]
+    fill(&xs, 7)
+    io.print(f"{xs}")

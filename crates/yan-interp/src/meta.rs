@@ -981,6 +981,43 @@ fn mixed<T>(name: &str) -> R<T> {
 /// The panic kind of a reifier call that breaks the parameter rule of RFC 0107 D4.
 pub const PARAMS: &str = "reify_params";
 
+/// The panic kind of a reifier call that declares a type or variant name 13.1 does not allow
+/// (E112, RFC 0176 D4).
+pub const TYPE_NAME: &str = "reify_type_name";
+
+/// The panic kind of a reifier call that declares a field name 13.1 does not allow (E110,
+/// RFC 0176 D4).
+pub const FIELD_NAME: &str = "reify_field_name";
+
+/// RFC 0176 D4: a reified type or variant name has the shape 13.1 gives a written one, so it reads
+/// back in canonical text and every backend spells it the same.
+fn type_name(name: &str, what: &str) -> R<()> {
+    if yan_names::is_type_name(name) {
+        return Ok(());
+    }
+    panic_with(
+        TYPE_NAME,
+        yan_diag::message(
+            "E112.reified",
+            &[("what", what), ("n", &name.escape_debug().to_string())],
+        ),
+    )
+}
+
+/// RFC 0176 D4: a reified field name has the shape 13.1 gives a written value name.
+fn field_name(name: &str, owner: &str) -> R<()> {
+    if yan_names::is_value_name(name) {
+        return Ok(());
+    }
+    panic_with(
+        FIELD_NAME,
+        yan_diag::message(
+            "E110.reified",
+            &[("owner", owner), ("n", &name.escape_debug().to_string())],
+        ),
+    )
+}
+
 /// D4: every parameter the declaration's types name is one of its own.
 fn closed(kind: &ItemKind, tparams: &[TParam], scope: &[TParam], name: &str) -> R<()> {
     let mut used = Vec::new();
@@ -1023,6 +1060,7 @@ fn fields_of(
         ) else {
             return unsupported("a `FieldInfo` that is not name, ty, vis and annotations");
         };
+        field_name(&name, owner)?;
         if out.iter().any(|g| g.name == name) {
             return panic_with(
                 "reify",
@@ -1059,6 +1097,12 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
     let Some(name) = text(field(info, "name")) else {
         return unsupported("a reflection record without a `name`");
     };
+    let what = match how {
+        Reifier::Record => "record",
+        Reifier::Sum => "sum",
+        Reifier::Newtype => "newtype",
+    };
+    type_name(&name, what)?;
     let mut types = Types::default();
     let tparams = match how {
         Reifier::Newtype => Vec::new(),
@@ -1095,6 +1139,7 @@ fn reify(item: &str, args: &[Value], how: Reifier) -> R<Value> {
                 let Some(label) = text(field(v, "name")) else {
                     return unsupported("a `VariantInfo` without a `name`");
                 };
+                type_name(&label, "variant")?;
                 if variants.iter().any(|w| w.name == label) {
                     return panic_with(
                         "reify",

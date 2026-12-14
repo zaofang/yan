@@ -10,7 +10,7 @@ use yan_hir as j;
 
 use crate::reify;
 
-pub(crate) fn hoist(m: &mut j::Module) {
+pub(crate) fn hoist(m: &mut j::Module, homes: &mut crate::package::Homes) {
     let mut at = 0;
     let mut n = 0;
     while at < m.items.len() {
@@ -28,6 +28,16 @@ pub(crate) fn hoist(m: &mut j::Module) {
                 }
                 n += 1;
                 let name = format!("__app_{n}");
+                if let Some(d) = homes.get(from.kind.name()).cloned() {
+                    homes.insert(
+                        name.clone(),
+                        crate::package::Declared {
+                            vis: j::Vis::Private,
+                            newtype: false,
+                            ..d
+                        },
+                    );
+                }
                 found.push(alias(&name, t.clone(), &from));
                 *t = j::Type::Named {
                     path: vec![name],

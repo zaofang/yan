@@ -137,16 +137,6 @@ const PUNCTS: [&str; 49] = [
     ";", ".", "+", "-", "*", "/", "%", "@", "&", "|", "^", "~", "<", ">", "=", "?", "#",
 ];
 
-fn value_name_ok(s: &str) -> bool {
-    let b = s.as_bytes();
-    if !b[0].is_ascii_lowercase() || s.ends_with('_') {
-        return false;
-    }
-    !s.contains("__")
-        && b.iter()
-            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-}
-
 struct Raw {
     tok: Tok,
     span: Span,
@@ -468,7 +458,7 @@ impl<'a> Lexer<'a> {
             }
             Tok::TypeName(text.to_owned())
         } else {
-            if !value_name_ok(text) && self.bad_names.insert(text.to_owned()) {
+            if !yan_names::is_value_name(text) && self.bad_names.insert(text.to_owned()) {
                 let span = self.span_from(start);
                 self.error("E110", span, text, yan_diag::message("E110.value", &[]));
             }

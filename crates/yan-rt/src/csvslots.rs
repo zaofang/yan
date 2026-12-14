@@ -435,6 +435,9 @@ impl Cx<'_> {
 /// Reads the `Str` block a slot word names.
 pub type Text<'a> = &'a dyn Fn(u64) -> String;
 
+/// Number of Str payload slots of each error-reason variant, in ABI tag order.
+pub const REASON_STRINGS: &[usize] = &[1, 1, 2, 1, 1, 1, 0];
+
 fn error(src: &str, f: Fail) -> Vec<Slot> {
     let (line, col) = csv::line_col(src, f.at);
     let (tag, pick) = match f.why {
@@ -455,7 +458,7 @@ fn error(src: &str, f: Fail) -> Vec<Slot> {
         word(tag),
     ];
     // Field counts of Syntax, Header, Mismatch, Missing, Unknown, Invalid, Limit.
-    for (i, n) in [1, 1, 2, 1, 1, 1, 0].into_iter().enumerate() {
+    for (i, n) in REASON_STRINGS.iter().copied().enumerate() {
         for _ in 0..n {
             out.push(if i == tag {
                 pick.next().unwrap_or(Slot::Word(0))

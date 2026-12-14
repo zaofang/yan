@@ -1325,24 +1325,35 @@ fn lock_result(written: Result<bool, Box<Diagnostic>>, format: Option<Format>) -
 
 /// Read `yan.lock` of the package in the current directory (E019, and E020 under `--locked`).
 fn lock_gate((locked, offline): (bool, bool), format: Option<Format>) -> Result<(), ExitCode> {
-    let reqs = std::fs::read_to_string("package.yag")
-        .ok()
-        .and_then(|src| {
-            let (m, _) = yan_yag::parse("package.yag", &src, false);
-            yan_elab::manifest(&m?)
-        })
-        .map(|m| m.requirements)
-        .unwrap_or_default();
-    lock::check(Path::new("."), &reqs, locked, offline).map_err(|d| {
-        match format {
-            Some(Format::Json) => println!(
-                "{}",
-                serde_json::to_string(&[*d]).expect("records serialize")
-            ),
-            _ => print_diags(&[*d]),
+    check_project_lock(Path::new("."), locked, offline).map_err(|d| emit_records(&[*d], format))
+}
+
+fn check_project_lock(root: &Path, locked: bool, offline: bool) -> Result<(), Box<Diagnostic>> {
+    let reqs = if locked {
+        let path = root.join("package.yag");
+        match std::fs::read_to_string(&path) {
+            Ok(src) => deps::manifest_data(&deps::parse_manifest(&src)?)?.requirements,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && std::fs::symlink_metadata(&path)
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                Vec::new()
+            }
+            Err(e) => {
+                return Err(Box::new(Diagnostic::error(
+                    "E018",
+                    &path.display().to_string(),
+                    Default::default(),
+                    "",
+                    format!("cannot read package.yag: {e}"),
+                )));
+            }
         }
-        ExitCode::FAILURE
-    })
+    } else {
+        Vec::new()
+    };
+    lock::check(root, &reqs, locked, offline)
 }
 
 fn run_tests(
@@ -1652,7 +1663,8 @@ fn view_mir(file: &Path, check: bool) -> ExitCode {
         Ok(m) => m,
         Err(code) => return code,
     };
-    match lower_native_reporting(&file.display().to_string(), &files, module) {
+    let build = yan_core::build_mode::BuildMode::CheckedAll;
+    match lower_native_reporting(&file.display().to_string(), &files, module, build) {
         Ok((p, inline)) => {
             print!("{p}");
             print_diags(&inline_arms(&file.display().to_string(), &inline));
@@ -1882,6 +1894,7 @@ fn run_program(
     ub: Option<UbRun>,
     record: Option<&Path>,
 ) -> ExitCode {
+    let build = db.build_mode();
     let files = db
         .open(file)
         .map(|f| yan_db::module_files(&db, f))
@@ -1897,21 +1910,34 @@ fn run_program(
     if record.is_some() && !matches!(backend, Backend::Interp | Backend::Cranelift) {
         return tool_failure("not supported yet: `--record` on the machine backend (#1973)");
     }
+    if record.is_some() && build != yan_core::build_mode::BuildMode::CheckedAll {
+        return tool_failure(
+            "not supported yet: `--record` at `--level release`, whose trace does not name the \
+             build mode `yan debug` replays it in (#3615)",
+        );
+    }
     yan_rt::signal::yan_rt_signals();
     yan_rt::envhandler::set_program_args(args.clone());
     if backend == Backend::Cranelift {
-        return native(&file.display().to_string(), &files, module, jit, record);
+        return native(
+            &file.display().to_string(),
+            &files,
+            module,
+            build,
+            jit,
+            record,
+        );
     }
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
-        return match lower_native(&name, &files, module) {
+        return match lower_native(&name, &files, module, build) {
             Ok(p) => machine(&p, ub),
             Err(code) => code,
         };
     }
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
-        && let Ok(p) = yan_mir::lower(&m)
+        && let Ok((p, _)) = yan_mir::lower_in(&m, build)
         && touches_raw_memory(&p)
         && record.is_none()
     {
@@ -1956,7 +1982,7 @@ fn run_program(
             }
             run
         }
-        None => yan_interp::run_reporting(module, &mut out, args),
+        None => yan_interp::run_in(module, &mut out, args, build),
     };
     run_exit(run, file, &files)
 }
@@ -1988,12 +2014,16 @@ fn run_exit(
 
 /// The module the interpreter runs for `module`: its instances made and its drops elaborated.
 /// It runs monomorphized where erased types would change a result: impls of generic types,
-/// and a generic sum at a float or a sized integer (#2925, #2939).
+/// a generic sum at a float or a sized integer (#2925, #2939), and a cluster group opened at a
+/// type parameter, whose element type identity is the instance (R1450).
 pub(crate) fn interp_module(
     name: &str,
     module: &yan_core::ast::Module,
 ) -> Result<yan_core::ast::Module, yan_opt::Error> {
-    if yan_opt::has_instance_impls(module) || yan_opt::has_typed_generic_sums(module) {
+    if yan_opt::has_instance_impls(module)
+        || yan_opt::has_typed_generic_sums(module)
+        || yan_opt::has_generic_groups(module)
+    {
         yan_opt::monomorphize(name, module).and_then(|m| yan_opt::elaborate_drops(&m))
     } else {
         yan_opt::elaborate_drops(module)
@@ -2100,12 +2130,13 @@ fn check(
         }
     }
     diags.extend(db.graph_diagnostics());
-    // `ex` lines are part of the header (R210).
+    // `ex` lines are part of the header (R210). A failed `ex` pass still reports the rest.
+    let mut failed = Vec::new();
     for file in files {
         let text = &texts[&file.display().to_string()];
         match examples::ex_errors(&mut db, file, text) {
             Ok(d) => diags.extend(d),
-            Err(msg) => return tool_failure(&msg),
+            Err(msg) => failed.push(format!("{}: {}", file.display(), examples::failure(&msg))),
         }
     }
     let diags = finish(diags, max_errors);
@@ -2140,7 +2171,10 @@ fn check(
             .iter()
             .for_each(|d| println!("{}", d.render_line(None))),
     }
-    if diags.iter().any(|d| d.severity == Severity::Error) {
+    if let Some(last) = failed.pop() {
+        failed.iter().for_each(|m| eprintln!("yan: {m}"));
+        tool_failure(&last)
+    } else if diags.iter().any(|d| d.severity == Severity::Error) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
@@ -2244,8 +2278,9 @@ fn lower_native(
     file: &str,
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
+    build: yan_core::build_mode::BuildMode,
 ) -> Result<yan_mir::Program, ExitCode> {
-    lower_native_reporting(file, files, m).map(|(p, _)| p)
+    lower_native_reporting(file, files, m, build).map(|(p, _)| p)
 }
 
 /// [`lower_native`], with the plain `par` blocks whose arms stay off the worker pool.
@@ -2253,6 +2288,7 @@ fn lower_native_reporting(
     file: &str,
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
+    build: yan_core::build_mode::BuildMode,
 ) -> Result<(yan_mir::Program, Vec<yan_mir::Inline>), ExitCode> {
     let m = match yan_opt::optimize(file, m) {
         Ok(m) => m,
@@ -2266,7 +2302,7 @@ fn lower_native_reporting(
             )));
         }
     };
-    yan_mir::lower_located(&m).map_err(|r| {
+    yan_mir::lower_located(&m, build).map_err(|r| {
         print_diags(&[native_refusal(file, files, &r)]);
         ExitCode::FAILURE
     })
@@ -2362,6 +2398,7 @@ fn native(
     file: &str,
     files: &[(String, PathBuf)],
     m: &yan_core::ast::Module,
+    build: yan_core::build_mode::BuildMode,
     jit: Jit,
     record: Option<&Path>,
 ) -> ExitCode {
@@ -2369,7 +2406,7 @@ fn native(
         Jit::Lazy => yan_cg_cranelift::Jit::Lazy,
         Jit::Eager => yan_cg_cranelift::Jit::Eager,
     };
-    let program = match lower_native(file, files, m) {
+    let program = match lower_native(file, files, m, build) {
         Ok(p) => p,
         Err(code) => return code,
     };
@@ -2428,6 +2465,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn locked_check_distinguishes_absent_invalid_and_unreadable_manifests() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("package.yag");
+        let check = || check_project_lock(root.path(), true, false);
+        assert!(check().is_ok());
+        std::fs::write(
+            &path,
+            r#"package: Package = Package(dependencies=["@a/b 1"], dependencies=[])"#,
+        )
+        .unwrap();
+        assert_eq!(check().unwrap_err().code, "E018");
+        std::fs::write(
+            &path,
+            r#"package: Package = Package(dependencies=["@a/b 1"])"#,
+        )
+        .unwrap();
+        assert_eq!(check().unwrap_err().code, "E020");
+        std::fs::write(&path, [0xff]).unwrap();
+        assert_eq!(check().unwrap_err().code, "E018");
+    }
+
+    #[test]
     fn a_dependency_check_failure_names_the_dependency() {
         // Each unread parameter carries a verified fix; more than the verification budget fail.
         let params: Vec<_> = (0..65).map(|i| format!("a{i}: int")).collect();
@@ -2472,16 +2531,9 @@ main() uses io =
         );
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn selfhost_core_reader_skips_directory_aliases() {
-        let root = tempfile::tempdir().unwrap();
-        let corpus = root.path().join("corpus");
-        std::fs::create_dir_all(corpus.join("real")).unwrap();
-        std::fs::write(corpus.join("real/t.yir"), "").unwrap();
-        std::os::unix::fs::symlink("real", corpus.join("alias")).unwrap();
-        // Exercise the real driver with small parser and printer stubs. The corpus
-        // parity script checks the full reader on both backends.
+    /// The real selfhost driver with small parser and printer stubs, run on `args`: its exit code
+    /// and output. The corpus parity script checks the full reader on both backends.
+    fn selfhost_core_reader(args: Vec<String>) -> (i32, String) {
         let src = concat!(
             include_str!("../../../selfhost/s0/core_main.yn"),
             r#"
@@ -2500,17 +2552,39 @@ print_module(m: str) -> str uses none =
             panic!("selfhost reader did not load");
         };
         let mut out = Vec::new();
-        let (code, _) =
-            yan_interp::run_reporting(module, &mut out, vec![corpus.display().to_string()])
-                .unwrap();
+        let (code, _) = yan_interp::run_reporting(module, &mut out, args).unwrap();
+        (code, String::from_utf8(out).unwrap())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn selfhost_core_reader_skips_directory_aliases() {
+        let root = tempfile::tempdir().unwrap();
+        let corpus = root.path().join("corpus");
+        std::fs::create_dir_all(corpus.join("real")).unwrap();
+        std::fs::write(corpus.join("real/t.yir"), "").unwrap();
+        std::os::unix::fs::symlink("real", corpus.join("alias")).unwrap();
+        let (code, out) = selfhost_core_reader(vec![corpus.display().to_string()]);
         assert_eq!(code, 0);
-        let out = String::from_utf8(out).unwrap();
         assert_eq!(
             out.lines()
                 .filter(|l| l.starts_with("file "))
                 .collect::<Vec<_>>(),
             [format!("file {}", corpus.join("real/t.yir").display())]
         );
+    }
+
+    #[test]
+    fn selfhost_core_reader_fails_an_argument_its_grant_refuses() {
+        // A leading `..` is outside the argument's own grant, so neither form is read.
+        for arg in ["../corpus", "../corpus/t.yir"] {
+            let (code, out) = selfhost_core_reader(vec![arg.to_owned()]);
+            assert_ne!(code, 0, "{arg}: {out}");
+            assert!(
+                out.contains(&format!("cannot read {arg}: not granted")),
+                "{out}"
+            );
+        }
     }
 
     #[test]

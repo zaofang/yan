@@ -51,13 +51,23 @@ pub(crate) struct Found {
 }
 
 pub fn monomorphize(file: &str, m: &Module) -> Result<Module, Error> {
-    mono_with_budget(file, m, crate::budget::Instances::new())
+    monomorphize_with_origins(file, m, |_, _, _| {})
+}
+
+/// Track the source item and optional source method index of each emitted instance.
+pub fn monomorphize_with_origins(
+    file: &str,
+    m: &Module,
+    instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
+) -> Result<Module, Error> {
+    mono_with_budget(file, m, crate::budget::Instances::new(), instance)
 }
 
 fn mono_with_budget(
     file: &str,
     m: &Module,
     budget: crate::budget::Instances,
+    mut instance: impl FnMut(&ItemKind, Option<usize>, &ItemKind),
 ) -> Result<Module, Error> {
     let hashes = hash::hash_module(m).map_err(|e| Error::Unsupported(e.to_string()))?;
     let generic: HashMap<String, usize> = m
@@ -126,12 +136,13 @@ fn mono_with_budget(
                 };
                 bind_comptime_values(
                     &mut def,
-                    &args[f.tparams.len()..],
+                    &f.tparams,
+                    &args,
                     specs,
                     it.span,
                     &mut names,
                     ctors.units(),
-                );
+                )?;
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
             }
@@ -158,7 +169,7 @@ fn mono_with_budget(
                 };
                 let def = FnDef {
                     tparams: Vec::new(),
-                    path,
+                    path: impls.generated_path(path, i, &m),
                     ..f.clone()
                 };
                 let args = of_type
@@ -173,6 +184,7 @@ fn mono_with_budget(
         w.item(&mut kind);
         w.finish()?;
         mono.add(w.found, depth + 1, &hashes)?;
+        instance(&it.kind, method, &kind);
         items.push(Item {
             attrs: it.attrs.clone(),
             kind,
@@ -210,16 +222,21 @@ fn comptime_params(f: &FnDef) -> Vec<usize> {
 
 /// Drops the `comptime` value parameters of an instance and binds each to its argument at the
 /// top of the body; the instance is then keyed by the value, so the binding is a constant.
+/// A contract is taken in the parameters' scope, before the body binds anything, so the
+/// value replaces the parameter there. `args` are the instance's arguments, types first.
 fn bind_comptime_values(
     def: &mut FnDef,
-    values: &[TArg],
+    tparams: &[TParam],
+    args: &[TArg],
     specs: Vec<Spec>,
     span: Span,
     names: &mut Names,
     units: &HashSet<Name>,
-) {
+) -> Result<(), Error> {
     let mut binds = Vec::new();
-    let mut vals = values.iter();
+    let mut lits = HashMap::new();
+    let mut fns = HashMap::new();
+    let mut vals = args[tparams.len()..].iter();
     let mut specs = specs.into_iter();
     let mut cap_params = Vec::new();
     def.params.retain(|p| match p {
@@ -249,8 +266,16 @@ fn bind_comptime_values(
                     ty: t.clone(),
                 }));
                 binds.push(closure_bind(&spec, span));
+                // The result type as instantiated, so that a type parameter is not taken for a
+                // non-integer.
+                if let Type::Fn(f) = ty {
+                    let ret = yan_core::subst::apply(&f.ret, tparams, &args[..tparams.len()]);
+                    fns.insert(name.clone(), ret);
+                }
                 return false;
             }
+            let ty_inst = yan_core::subst::apply(ty, tparams, &args[..tparams.len()]);
+            lits.insert(name.clone(), (n.clone(), ty_inst));
             binds.push(Stmt {
                 kind: StmtKind::Let {
                     mutable: false,
@@ -270,6 +295,105 @@ fn bind_comptime_values(
     if let Some(b) = &mut def.body {
         b.stmts.splice(0..0, binds);
     }
+    // A measure with a component that is not an integer is unchecked and never taken (D3):
+    // one that calls a function parameter returning something else stays so as `true`.
+    for k in &mut def.contracts {
+        if let Contract::Decreases(es) = k
+            && es.iter().any(|e| calls_fn_param(e, &fns))
+            && es.iter().any(|e| not_integer(e, &fns))
+        {
+            *es = vec![Expr::Atom(Atom::Lit(Literal::Bool(true), span))];
+        }
+    }
+    for e in contract_exprs(&mut def.contracts) {
+        if let Expr::Call(c) = e
+            && let [head] = c.path.as_slice()
+            && fns.contains_key(head)
+        {
+            return Err(Error::Unsupported(format!(
+                "a contract of `{}` that calls its `comptime` function parameter `{head}`",
+                def.path.join(".")
+            )));
+        }
+        // A bare literal takes no type from its place, so one of another integer type than
+        // `i64` keeps its parameter's through a checked add of 0.
+        if let Expr::Atom(Atom::Name(n, s)) = e
+            && let Some((v, Type::Named(t))) = lits.get(n)
+            && let [t] = t.path.as_slice()
+            && INTS.contains(&t.as_str())
+            && t != "i64"
+        {
+            let lit = |v: &str| Arg::Value(Conv::Let, Atom::Lit(Literal::Int(v.into()), *s), *s);
+            *e = Expr::Call(Call {
+                path: vec![format!("add_checked_{t}")],
+                span: *s,
+                targs: Vec::new(),
+                args: vec![lit(v), lit("0")],
+            });
+            continue;
+        }
+        let atoms: Vec<&mut Atom> = match e {
+            Expr::Atom(a) => vec![a],
+            Expr::Call(c) => c
+                .args
+                .iter_mut()
+                .filter_map(|a| match a {
+                    Arg::Value(_, a, _) => Some(a),
+                    Arg::Cap(..) => None,
+                })
+                .collect(),
+        };
+        for a in atoms {
+            if let Atom::Name(n, s) = a {
+                if fns.contains_key(n) {
+                    return Err(Error::Unsupported(format!(
+                        "a contract of `{}` over its `comptime` function parameter `{n}`",
+                        def.path.join(".")
+                    )));
+                }
+                if let Some((v, _)) = lits.get(n) {
+                    *a = Atom::Lit(Literal::Int(v.clone()), *s);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+const INTS: [&str; 10] = [
+    "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128",
+];
+
+fn calls_fn_param(e: &Expr, fns: &HashMap<Name, Type>) -> bool {
+    matches!(e, Expr::Call(c) if matches!(c.path.as_slice(), [h] if fns.contains_key(h)))
+}
+
+fn is_int(t: &Type) -> bool {
+    matches!(t, Type::Named(t) if matches!(t.path.as_slice(), [n] if INTS.contains(&n.as_str()) || n == "bigint"))
+}
+
+/// Whether a measure component is plainly not an integer: a literal of another kind, or a call
+/// of a function parameter whose result is not an integer.
+fn not_integer(e: &Expr, fns: &HashMap<Name, Type>) -> bool {
+    match e {
+        Expr::Atom(Atom::Lit(l, _)) => !matches!(l, Literal::Int(_)),
+        Expr::Atom(Atom::Name(..)) => false,
+        Expr::Call(c) => {
+            matches!(c.path.as_slice(), [h] if fns.get(h).is_some_and(|ret| !is_int(ret)))
+        }
+    }
+}
+
+/// The expressions a contract evaluates in the parameters' scope; an `example` stands alone.
+fn contract_exprs(cs: &mut [Contract]) -> impl Iterator<Item = &mut Expr> {
+    cs.iter_mut().flat_map(|k| -> Vec<&mut Expr> {
+        match k {
+            Contract::Requires(e) | Contract::Ensures(e) => vec![e],
+            Contract::Decreases(es) => es.iter_mut().collect(),
+            Contract::Cost { steps, alloc } => steps.iter_mut().chain(alloc.iter_mut()).collect(),
+            Contract::Example(..) => Vec::new(),
+        }
+    })
 }
 
 fn closure_bind(spec: &Spec, span: Span) -> Stmt {
@@ -794,7 +918,8 @@ mod tests {
             instances: yan_core::budget::Work::new(0),
             nodes: yan_core::budget::Work::new(100),
         };
-        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget) else {
+        let Err(Error::Diag(d)) = mono_with_budget("t.yir", &m.unwrap(), budget, |_, _, _| {})
+        else {
             panic!("expected an instance budget diagnostic");
         };
         assert!(d.message.contains("instance or node budget"));
@@ -823,6 +948,26 @@ mod tests {
             .0
             .expect("optimized Yan Core parses");
         assert_eq!(yan_core::print(&again), text);
+    }
+
+    #[test]
+    fn generic_methods_keep_the_selected_trait() {
+        let src = "module t
+record Tag { n: i64 }
+trait A { fn get[T: Type](let self: Self, let x: T) -> i64 }
+trait B { fn get[T: Type](let self: Self, let x: T) -> i64 }
+impl A for Tag { fn get[T: Type](let self: Tag, let x: T) -> i64 { ret 1 } }
+impl B for Tag { fn get[T: Type](let self: Tag, let x: T) -> i64 { ret 2 } }
+fn main() -> i64 {
+    let t: Tag = Tag { n: 0 }
+    let a: i64 = A.get[i64](let t, let 0)
+    let b: i64 = B.get[i64](let t, let 0)
+    ret b
+}
+";
+        let text = yan_core::print(&opt(src).unwrap());
+        assert!(text.contains("inst fn Tag.A.get[i64]"));
+        assert!(text.contains("inst fn Tag.B.get[i64]"));
     }
 
     #[test]
@@ -940,6 +1085,80 @@ mod tests {
         );
         assert!(text.contains("let k: i64 = 3"), "{text}");
         assert!(text.contains("scale[3](let 2)"), "{text}");
+    }
+
+    #[test]
+    fn a_comptime_value_replaces_its_parameter_in_the_contracts() {
+        let src = "module t\n\
+            fn f(comptime let k: i64, let n: i64) -> i64\n requires ge_i64(let k, let 0)\n\
+             decreases sub_checked_i64(let k, let n), k\n{\n ret n\n}\n\
+            fn main() -> Unit {\n let a: i64 = f(let 5, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(text.contains("requires ge_i64(let 5, let 0)"), "{text}");
+        assert!(
+            text.contains("decreases sub_checked_i64(let 5, let n), 5"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_bare_comptime_value_keeps_its_integer_type() {
+        let src = "module t\n\
+            fn f(comptime let k: u64, let n: u64) -> u64\n decreases k\n{\n ret n\n}\n\
+            fn main() -> Unit {\n let a: u64 = f(let 9223372036854775808, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(
+            text.contains("decreases add_checked_u64(let 9223372036854775808, let 0)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_generic_comptime_value_keeps_its_instance_integer_type() {
+        let src = "module t\n\
+            fn f[T: Type](comptime let k: T, let n: T) -> T\n\
+             decreases k\n{\n ret n\n}\n\
+            fn main() -> Unit {\n let r: u64 = f[u64](let 9223372036854775808, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(
+            text.contains("decreases add_checked_u64(let 9223372036854775808, let 0)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_measure_calling_a_comptime_predicate_stays_unchecked() {
+        let src = "module t\n\
+            fn apply(comptime let f: Fn(let i64) -> bool, let x: i64) -> i64\n\
+             decreases f(let x)\n{\n ret x\n}\n\
+            fn main() -> Unit {\n let g: Fn(let i64) -> bool = fn [] (let v: i64) -> bool {\n ret true\n}\n\
+             let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        assert!(text.contains("decreases true"), "{text}");
+    }
+
+    #[test]
+    fn a_contract_calling_a_comptime_function_is_unsupported() {
+        let src = "module t\n\
+            fn apply(comptime let f: Fn(let i64) -> i64, let x: i64) -> i64\n\
+             decreases f(let x)\n{\n ret x\n}\n\
+            fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
+             let r: i64 = apply(let g, let 1)\n ret ()\n}\n";
+        assert!(
+            matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
+        );
+    }
+
+    #[test]
+    fn a_comptime_function_returning_a_type_parameter_takes_the_instance_type() {
+        let src = "module t\n\
+            fn apply[T: Type](comptime let f: Fn(let T) -> T, let x: T) -> T\n\
+             decreases f(let x)\n{\n ret x\n}\n\
+            fn main() -> Unit {\n let g: Fn(let i64) -> i64 = fn [] (let v: i64) -> i64 {\n ret v\n}\n\
+             let r: i64 = apply[i64](let g, let 1)\n ret ()\n}\n";
+        assert!(
+            matches!(opt(src), Err(Error::Unsupported(m)) if m.contains("`comptime` function parameter `f`"))
+        );
     }
 
     #[test]

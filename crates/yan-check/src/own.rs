@@ -227,6 +227,16 @@ impl Ctors {
         self.is_arena_ref(t) || self.builtin(t, &VIEWS).is_some()
     }
 
+    /// The built-in `MutView[T]` (4.5).
+    pub fn is_mut_view(&self, t: &Type) -> bool {
+        self.builtin(t, &["MutView"]).is_some()
+    }
+
+    /// The built-in `MutexGuard[T]` (6.3).
+    pub fn is_guard(&self, t: &Type) -> bool {
+        self.builtin(t, &["MutexGuard"]).is_some()
+    }
+
     /// The built-in arena reference `Ref[T]` (4.7), not a record or sum the module declares by
     /// that name, which moves and is dropped like any other.
     pub fn is_arena_ref(&self, t: &Type) -> bool {
@@ -498,7 +508,7 @@ fn named_in(t: &Type, set: &HashSet<String>) -> bool {
     }
 }
 
-fn mentions(t: &Type, set: &HashSet<String>) -> bool {
+pub(crate) fn mentions(t: &Type, set: &HashSet<String>) -> bool {
     match t {
         Type::Named(n) => {
             n.path.last().is_some_and(|b| set.contains(b))

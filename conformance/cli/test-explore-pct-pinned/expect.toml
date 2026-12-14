@@ -1,7 +1,7 @@
 spec = "18.4"
 rows = ["R304", "R300"]
-note = "`@explore(pct(2, 200))` pins the sched handler `pct(depth, runs)`: no estimate, the step count from the default schedule, then seeded PCT runs until one fails (its third); the shrunk schedule goes to .yan/found/ with the handler that found it"
+note = "`@explore(pct(2, 200))` pins the sched handler `pct(depth, runs)`: no estimate, the step count from the default schedule, then seeded PCT runs until one fails (its seventh); the shrunk schedule goes to .yan/found/ with the handler that found it"
 commands = [["test", "--explore"]]
 exit = 1
-files = [".yan/found/bb88b836454ee54911cbce5d931b68464c4e8bf5fe152b14ab255e5712751c1d-dc29475d83cd7df0.toml"]
+files = [".yan/found/c886bb05e1d89eaa803619d10c0a7b6d8e53d8e4750ffd6d692d3c8f451e512f-4d8a3eb1849b9fef.toml"]
 milestone = "M1"

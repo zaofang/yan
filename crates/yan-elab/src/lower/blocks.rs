@@ -24,7 +24,8 @@ pub(crate) fn sub_blocks(s: &j::Stmt) -> Vec<&[j::Stmt]> {
     out
 }
 
-fn own_blocks(s: &j::Stmt) -> Vec<&[j::Stmt]> {
+/// The blocks a statement is written with.
+pub(crate) fn own_blocks(s: &j::Stmt) -> Vec<&[j::Stmt]> {
     use j::StmtKind as K;
     match &s.kind {
         K::If { arms, els } => arms

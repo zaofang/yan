@@ -18,7 +18,7 @@ replayed(t: Trace, n: int) -> int fail Busy | ReplayDiverged uses metrics =
 
 main() uses io, metrics =
   with metrics = discard_metrics()
-    r = record()
+    r = record([metrics])
     metrics.counter("hits", 2)
     t = trace(r)
     match try replayed(t, -1)

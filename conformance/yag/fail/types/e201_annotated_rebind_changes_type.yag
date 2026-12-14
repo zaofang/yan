@@ -1,0 +1,8 @@
+# spec: 14.1
+# rows: R214
+# expect: E201 at 7:5
+
+def f() -> int:
+    x: int8 = 3
+    x: uint8 = 0
+    return int(x)

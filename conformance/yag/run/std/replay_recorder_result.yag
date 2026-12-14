@@ -8,7 +8,7 @@
 
 pub def main() uses io:
     with rand = seeded(0):
-        r = record()
+        r = record([rand])
         a = rand.next_u64()
         b = rand.next_u64()
         c = rand.next_u64()

@@ -1,6 +1,6 @@
 # A proposed regression test (R300): a failing schedule `yan test --explore` found and shrunk (R304). `schedule` is the task chosen at each scheduling decision, by its index in its `par concurrent` block.
 test = "tests.r.test_lost_update"
-hash = "blake3:00d3254c1856470ad3116d58c463b689a1f1fb74bada749008463e850e6715f0"
+hash = "blake3:6677d6063db7af757ff8fcd113208f55a31d9d3a148f3afc33d6af9ca0e8962c"
 found_by = "explore"
 handler = "explore(1000)"
 failure = "assert failed at tests/r.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2"

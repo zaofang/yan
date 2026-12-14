@@ -996,6 +996,24 @@ impl<'o> Vm<'o> {
         }
     }
 
+    /// A contract clause failed: panic kind `contract` naming it (R882) with the numeric
+    /// free variables it reads (R883), and a message that says which kind of clause it is.
+    #[cold]
+    fn contract_panic<T>(&self, c: &ContractC, base: usize) -> R<T> {
+        let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
+        if let Some(h) = c.item {
+            fields.push(("item".to_owned(), Operand::Hash(h)));
+        }
+        for (n, r) in &c.vars {
+            let o = Operand::of(&self.stack[base + *r as usize]);
+            if !matches!(o, Operand::Type(_)) {
+                fields.push((n.clone(), o));
+            }
+        }
+        let (kind, text) = yan_rt::panic_text::describe(c.kind.site(), &[]);
+        panic_fields(kind, text, fields)
+    }
+
     /// `exec_from` under the profile sink (R307): the frame is on the profile's stack while it
     /// runs, a fresh call when it starts at its first op.
     #[cold]
@@ -1253,10 +1271,20 @@ impl<'o> Vm<'o> {
                     _ => unreachable!("join point continuation is set before the jump"),
                 },
                 Op::Ret(o) => return Ok(Ok(dup(self.val(code, base, o)))),
-                Op::Fail(o) => return Ok(Err(dup(self.val(code, base, o)))),
+                Op::Fail(o) => {
+                    let e = dup(self.val(code, base, o));
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
+                }
                 Op::FailShield(o) => {
                     let e = dup(self.val(code, base, o));
-                    return Ok(Err(self.leave_shield(e)));
+                    let e = self.leave_shield(e);
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
                 }
                 Op::Par(i) => {
                     let (entries, join) = code.pars[i as usize].clone();
@@ -1433,22 +1461,24 @@ impl<'o> Vm<'o> {
                         crate::cov::clause(code.id, *pc - 1, held);
                     }
                     if !held {
-                        let c = &code.contracts[info as usize];
-                        let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
-                        if let Some(h) = c.item {
-                            fields.push(("item".to_owned(), Operand::Hash(h)));
-                        }
-                        for (n, r) in &c.vars {
-                            let o = Operand::of(&self.stack[base + *r as usize]);
-                            if !matches!(o, Operand::Type(_)) {
-                                fields.push((n.clone(), o));
-                            }
-                        }
-                        return panic_fields(
-                            "contract",
-                            yan_rt::panic_text::generic("contract"),
-                            fields,
-                        );
+                        return self.contract_panic(&code.contracts[info as usize], base);
+                    }
+                }
+                Op::Decreases { info, back } => {
+                    let c = &code.contracts[info as usize];
+                    let at = |r: &Reg| &self.stack[base + *r as usize];
+                    let held = if back {
+                        crate::order::measure_below(c.now.iter().map(at), c.prev.iter().map(at))?
+                    } else {
+                        crate::order::measure_nonneg(c.now.iter().map(at))?
+                    };
+                    // An unchecked measure records no clause event.
+                    let Some(held) = held else { continue };
+                    if COV {
+                        crate::cov::clause(code.id, *pc - 1, held);
+                    }
+                    if !held {
+                        return self.contract_panic(c, base);
                     }
                 }
                 Op::Assert { src, info } => {
@@ -1875,15 +1905,20 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
+                    Bind::Process => {
+                        let grants = crate::proc::scoped_ceiling(
+                            &self.it.ceiling,
+                            s.fs_grants.iter().map(|r| &self.stack[base + *r as usize]),
+                        );
+                        crate::proc::run_scoped(&self.it, &self.stack[new_base..], &grants)?
+                    }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::Site(f) => {
-                        // A closure reflects with the access of the item it is written in.
-                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
-                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, &code.declaring_item, a))?)
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };
@@ -1933,6 +1968,14 @@ impl<'o> Vm<'o> {
                         crate::STAGE0_EXTERN,
                         format!("call of `extern` function `{}`", s.name),
                     );
+                }
+                // A `uses none` function is pure (12.2), so it runs live; a capability's results
+                // are trace results (7.1), which are not recorded yet.
+                if e.capability.is_some() && self.it.replays.first().is_some_and(|r| !r.made) {
+                    return unsupported(format!(
+                        "foreign call of `{}` during trace-file replay",
+                        s.name
+                    ));
                 }
                 let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
                 // A `MutView` argument comes back written (12.5).

@@ -2,6 +2,7 @@
 //! discard 2. Each record is one `metric=KIND name=NAME value=V` line.
 
 use crate::abi::yan_rt_print;
+use crate::record_text::metric_line;
 use crate::replay::{Run, Slot, begin, end};
 use std::io::Write as _;
 
@@ -17,7 +18,7 @@ pub fn record(sink: i64, kind: i64, name: &str, value: &str) {
         return;
     }
     let kind = ["counter", "gauge", "histogram"][kind.clamp(0, 2) as usize];
-    let line = format!("metric={kind} name={name} value={value}");
+    let line = metric_line(kind, name, value);
     if sink == STDOUT {
         // SAFETY: a line of UTF-8.
         unsafe { yan_rt_print(line.as_ptr(), line.len()) };

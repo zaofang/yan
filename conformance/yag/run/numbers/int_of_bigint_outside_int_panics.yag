@@ -1,0 +1,12 @@
+# spec: 11.1, 14.1
+# rows: R1445
+# note: int(x) of a bigint outside int panics with kind overflow, as checked_as[int] does (#3202)
+# stdout:
+# 9223372036854775807
+# exit: 101
+# panic: overflow
+
+def main() uses io:
+    hi = bigint(9223372036854775807)
+    print(int(hi))
+    print(int(hi + bigint(1)))

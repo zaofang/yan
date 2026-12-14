@@ -311,6 +311,37 @@ fn main(cap io: Io) -> Unit {
         assert_eq!(run(1), Err(contract()));
     }
 
+    /// `f` as the failing edge of a lent call lowers `?` (R765): the call caught as a `Result`
+    /// and its failure raised by `fail`, which compares it as a `?` does.
+    #[test]
+    fn a_fail_of_an_undeclared_failure_panics_contract() {
+        let caught = "let r: Result[i64, A | B] = try g(let n)
+    match r {
+        Ok { value: v } => {
+            ret v
+        }
+        Err { error: e } => {
+            fail e
+        }
+    }";
+        let run = |n: i64| {
+            let src = SRC
+                .replace("let x: i64 = g(let n)?\n    ret x", caught)
+                .replace("let N", &format!("let {n}"));
+            assert!(src.contains("try g"));
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            let mut out = Vec::new();
+            match crate::run(&m.expect("parses"), &mut out) {
+                Ok(s) => Ok((s, String::from_utf8(out).expect("utf-8"))),
+                Err(Stop::Panic(p)) => Err(format!("panic({}): {}", p.kind, p.message)),
+                Err(_) => Err("stopped".into()),
+            }
+        };
+        assert_eq!(run(0), Ok((0, "A\n".into())));
+        assert_eq!(run(1), Err(contract()));
+    }
+
     fn contract() -> String {
         let (kind, text) = yan_rt::panic_text::describe("contract.undeclared_failure", &[]);
         format!("panic({kind}): {text}")

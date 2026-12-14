@@ -75,6 +75,7 @@ pub mod pq;
 #[allow(unsafe_code)]
 pub mod proc_io;
 pub mod rand;
+pub mod record_text;
 pub mod regex;
 #[allow(unsafe_code)]
 pub mod regexabi;

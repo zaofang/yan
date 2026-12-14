@@ -1,0 +1,20 @@
+-- spec: 17.3, 13.1
+-- rows: R1441
+-- note: a reified variant name is a type name; Circle_v has an underscore, so E112 at the application
+-- expect: E112 at 17:1
+
+type Shape = Circle(r: float) | Dot()
+
+tagged(t: Type) -> Type =
+  match meta.info(t)
+    Sum(info:) ->
+      let vs = info.variants.map(v -> VariantInfo(name: v.name + "_v", fields: v.fields))
+      meta.sum_type(
+          SumInfo(name: "Tagged", params: [], variants: vs, annotations: [], layout: None),
+      )
+    _ -> t
+
+type Tagged = tagged(Shape)
+
+main() uses io =
+  io.print("unreached")

@@ -816,9 +816,9 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 tparams: tparams(it).to_vec(),
             };
             let decls = match reify::eval(m, run, cx)? {
-                Some(Stage0::Decls(ds)) => ds,
+                Some((Stage0::Decls(ds), _)) => ds,
                 // An empty list holds no `Decl` to tell it from other lists.
-                Some(Stage0::Value(y::ConstVal::List(xs))) if xs.is_empty() => Vec::new(),
+                Some((Stage0::Value(y::ConstVal::List(xs)), _)) if xs.is_empty() => Vec::new(),
                 Some(_) => {
                     return unsupported(yan_diag::message("E017.attribute_function_result", &[]))
                         .map_err(|u| u.at(span));

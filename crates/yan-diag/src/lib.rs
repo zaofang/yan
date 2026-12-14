@@ -204,7 +204,7 @@ impl Diagnostic {
         for c in &self.children {
             out.push_str(&format!(" | note: {}", c.text));
         }
-        out.replace('\n', "\\n")
+        terminal_text(&out).into_owned()
     }
 }
 
@@ -263,6 +263,24 @@ pub fn catalogue(code: &str) -> Option<(String, &'static str)> {
             _ => None,
         }
     })
+}
+
+/// Represent controls in diagnostic data as visible escapes. Layout and styling are
+/// added separately by the renderers.
+fn terminal_text(text: &str) -> std::borrow::Cow<'_, str> {
+    let escape = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    if !text.contains(escape) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if escape(c) {
+            out.extend(c.escape_debug());
+        } else {
+            out.push(c);
+        }
+    }
+    out.into()
 }
 
 const LENIENT: &str =
@@ -332,9 +350,12 @@ impl Diagnostic {
             .to_string()
             .len();
         let pad = " ".repeat(width);
+        let title = terminal_text(&title);
+        let code = terminal_text(&self.code);
+        let file = terminal_text(&self.file);
         let mut out = format!(
-            "{glyph} {kind}[{}]: {title}\n{pad}--> {}:{}:{}\n{pad} |\n",
-            self.code, self.file, self.span.line, self.span.col
+            "{glyph} {kind}[{code}]: {title}\n{pad}--> {file}:{}:{}\n{pad} |\n",
+            self.span.line, self.span.col
         );
         let mut shown = None;
         for (span, mark, text) in marks {
@@ -342,7 +363,7 @@ impl Diagnostic {
                 continue;
             };
             if shown != Some(span.line) {
-                out += &format!("{:>width$} | {line}\n", span.line);
+                out += &format!("{:>width$} | {}\n", span.line, terminal_text(line));
                 shown = Some(span.line);
             }
             let from = (span.col as usize).saturating_sub(1).min(line.len());
@@ -353,17 +374,18 @@ impl Diagnostic {
             } else {
                 line.len().max(from + 1)
             };
-            let indent: String = line[..from]
-                .chars()
-                .map(|c| if c == '\t' { '\t' } else { ' ' })
-                .collect();
+            // Span columns are byte offsets into the original source, not the escaped text.
+            let from = line.floor_char_boundary(from);
+            let to = line.ceil_char_boundary(to.min(line.len()));
+            let indent = " ".repeat(terminal_text(&line[..from]).chars().count());
             let under = mark
                 .to_string()
-                .repeat(line[from..to.min(line.len())].chars().count().max(1));
+                .repeat(terminal_text(&line[from..to]).chars().count().max(1));
+            let text = terminal_text(text);
             out += &format!("{pad} | {indent}{under} {text}\n");
         }
         for note in &self.notes {
-            out += &format!("{pad} = note: {note}\n");
+            out += &format!("{pad} = note: {}\n", terminal_text(note));
         }
         for fix in &self.fixes {
             let kind = match fix["applicability"].as_str() {
@@ -371,7 +393,8 @@ impl Diagnostic {
                 Some("choice") => "maybe",
                 _ => "fill",
             };
-            out += &format!("{pad} = {kind}: {}\n", fix["title"].as_str().unwrap_or(""));
+            let title = terminal_text(fix["title"].as_str().unwrap_or(""));
+            out += &format!("{pad} = {kind}: {title}\n");
             for e in fix["edits"].as_array().into_iter().flatten() {
                 let at = e["span"]["line"].as_u64().unwrap_or(0) as usize;
                 let (Some(line), Some(search), Some(text)) = (
@@ -384,14 +407,17 @@ impl Diagnostic {
                 let col = e["span"]["col"].as_u64().unwrap_or(1) as usize - 1;
                 if line.get(col..col + search.len()) == Some(search) {
                     let new = format!("{}{text}{}", &line[..col], &line[col + search.len()..]);
-                    out += &format!("{pad}   - {line}\n{pad}   + {new}\n");
+                    out += &format!("{pad}   - {}\n", terminal_text(line));
+                    for added in new.split('\n') {
+                        out += &format!("{pad}   + {}\n", terminal_text(added));
+                    }
                 }
             }
         }
         for c in &self.children {
-            out += &format!("{pad} = note: {}\n", c.text);
+            out += &format!("{pad} = note: {}\n", terminal_text(&c.text));
         }
-        out += &format!("{pad} = more: yan explain {}\n", self.code);
+        out += &format!("{pad} = more: yan explain {code}\n");
         out
     }
 }
@@ -863,6 +889,42 @@ mod selftest {
              \x20 = fix: copy\n    -     ys = xs\n    +     ys = xs.copy()\n\
              \x20 = more: yan explain E413\n"
         );
+    }
+
+    #[test]
+    fn terminal_controls_are_visible_in_diagnostic_text() {
+        let mut d = Diagnostic::error("E-test", "a\rb.yag", at(1, 4), "\x1b", "bad\x1b name")
+            .with_label(at(1, 1), "a\tlabel")
+            .with_note("first\nsecond")
+            .with_fix(Applicability::Auto, "fix\x07", at(1, 4), "x", "y\nz\x07");
+        d.children.push(Child {
+            kind: "note".into(),
+            lang: None,
+            text: "child\x7f".into(),
+        });
+        let prose = d.render_prose("\x1béx");
+        assert!(prose.chars().all(|c| c == '\n' || !c.is_control()));
+        for expected in [
+            r"✗ error[E-test]: bad\u{1b} name",
+            r"a\rb.yag:1:4",
+            r"1 | \u{1b}éx",
+            r"| ------ a\tlabel",
+            r"  |        ^ bad\u{1b} name",
+            r"note: first\nsecond",
+            r"fix: fix\u{7}",
+            r"- \u{1b}éx",
+            r"+ \u{1b}éy",
+            r"+ z\u{7}",
+            r"note: child\u{7f}",
+        ] {
+            assert!(
+                prose.contains(expected),
+                "{expected:?} missing in {prose:?}"
+            );
+        }
+        let line = d.render_line(None);
+        assert!(line.chars().all(|c| !c.is_control()));
+        assert!(line.contains(r"`\u{1b}` bad\u{1b} name"));
     }
 
     #[test]

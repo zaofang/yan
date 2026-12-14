@@ -40,8 +40,8 @@ pub enum Shape {
     Sum(String, Vec<(String, Vec<(String, Shape)>)>),
     /// A closure: its code and its captures' block. `ret` is a `Result` for `fail E`.
     Fn(Vec<Shape>, Box<Shape>),
-    /// A `Sender[T]` (true) or `Receiver[T]`: the channel both ends share.
-    Chan(Box<Shape>, bool),
+    /// A `Sender[T]` (true) or `Receiver[T]`, with the canonical element type.
+    Chan(Box<Shape>, bool, String),
     /// An `Actor[S]`: the actor's index in `yan_rt::actor`, which the handle does not own.
     Actor(Box<Shape>),
     /// A `Ptr[T]` (6.6): its address, then its provenance (0 for none).
@@ -116,7 +116,7 @@ impl Shape {
     pub(super) fn slots(&self, out: &mut Vec<Ty>) {
         match self {
             Shape::Scalar(t) => out.push(*t),
-            Shape::Char => out.push(I64),
+            Shape::Char | Shape::Chan(..) => out.push(I64),
             Shape::Str
             | Shape::Bytes
             | Shape::ByteArray
@@ -127,7 +127,6 @@ impl Shape {
             | Shape::Map(..)
             | Shape::Heap(_)
             | Shape::Deque(_)
-            | Shape::Chan(..)
             | Shape::Actor(_)
             | Shape::Arena
             | Shape::Ref(_)
@@ -583,7 +582,11 @@ impl Types<'_> {
                     }
                     ("Sender" | "Receiver", [y::TArg::Type(e)]) => {
                         let sender = name == "Sender";
-                        return Ok(Shape::Chan(Box::new(self.shape_in(e, stack)?), sender));
+                        return Ok(Shape::Chan(
+                            Box::new(self.shape_in(e, stack)?),
+                            sender,
+                            yan_core::type_text(e),
+                        ));
                     }
                     // The overflow policy is the actor's, at run time.
                     ("Actor" | "SendOnly", [y::TArg::Type(s), ..]) => {

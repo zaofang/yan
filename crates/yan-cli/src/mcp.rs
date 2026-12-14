@@ -73,6 +73,8 @@ pub struct Server {
     db: RefCell<Database>,
     trusted: bool,
     left: RefCell<Budget>,
+    /// The agent's accepted specification, kept in process and never taken from tool arguments.
+    pub(crate) frozen: Option<(PathBuf, yan_hir::Module)>,
 }
 
 impl Server {
@@ -82,6 +84,7 @@ impl Server {
             db: RefCell::new(session_db(root, trusted)),
             trusted,
             left: RefCell::new(PER_SESSION),
+            frozen: None,
         }
     }
 
@@ -196,15 +199,21 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 None => yan_ide::diagnostics(&*db, f)?,
             };
             // `ex` lines are part of the header (R210), checked as `yan check` checks them.
-            let ex = examples::ex_errors(&mut db, &path, &src)?;
+            // When only the `ex` pass fails, the written text's diagnostics still go back with it.
+            let ex = examples::ex_errors(&mut db, &path, &src);
+            let failed = ex.as_ref().err().map(|msg| examples::failure(msg));
             diags.extend(
-                ex.into_iter()
+                ex.unwrap_or_default()
+                    .into_iter()
                     .filter(|d| item.as_ref().is_none_or(|i| d.item == *i)),
             );
-            Ok(diagnostics(
-                finish(diags, DEFAULT_MAX_ERRORS),
-                max_tokens(args),
-            ))
+            let mut out = diagnostics(finish(diags, DEFAULT_MAX_ERRORS), max_tokens(args));
+            if let Some(msg) = failed {
+                let text = &mut out["content"][0]["text"];
+                *text = format!("{}\n{msg}", text.as_str().unwrap_or_default()).into();
+                out["structuredContent"]["failure"] = msg.into();
+            }
+            Ok(out)
         }
         "check_patch" | "apply_patch" => {
             let p = args.get("patch").ok_or("missing `patch`")?.clone();
@@ -231,8 +240,13 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 let mut left = left.borrow_mut();
                 let mut budget = server.trusted.then_some(&mut *left);
                 let mut now = Vec::new();
-                for mut d in raw(after)? {
-                    if w806::status(&file, after, &d, budget.as_deref_mut()) == Status::Redundant {
+                let found = raw(after)?;
+                let broken = w806::has_errors(&found);
+                for mut d in found {
+                    if w806::waits(
+                        w806::status(&file, after, &d, budget.as_deref_mut()),
+                        broken,
+                    ) {
                         continue;
                     }
                     if d.code == "W806" {
@@ -272,6 +286,16 @@ fn call(server: &Server, tool: &str, args: &Value) -> Result<Value, String> {
                 Err(diags) => Ok(diagnostics(diags, max_tokens(args))),
                 Ok(applied) => {
                     let write = tool == "apply_patch";
+                    if let Some((target, frozen)) = &server.frozen
+                        && target == &applied.target
+                        && let Some(report) =
+                            crate::agent::frozen_changes(frozen, &applied.after, target)
+                    {
+                        return Ok(json!({
+                            "content": [{"type": "text", "text": report}],
+                            "structuredContent": {"ok": false, "written": false},
+                        }));
+                    }
                     if write {
                         patch::commit(root, &applied)?;
                         // The gate left the session's input at the text before the patch; other
@@ -1973,5 +1997,23 @@ def test_timeout():
         let r = tool(&s, "check", json!({ "name": "m.f" }));
         let t = r["content"][0]["text"].as_str().unwrap();
         assert!(!t.contains("budget") && r["isError"] != true, "{r}");
+    }
+
+    #[test]
+    fn an_ex_pass_over_its_budget_keeps_the_written_diagnostics() {
+        // 65 `ex` errors with a fix each run the example pass past its 64-candidate budget.
+        let mut src = "def g(n: int) -> int | None:\n".to_owned();
+        for k in 0..65 {
+            src += &format!("    ex g({k}) + 1 == 2\n");
+        }
+        src += "    return n\n\ndef h() -> int:\n    return \"a\"\n";
+        let s = Server::new(&package("exover", &src), true);
+        let r = tool(&s, "check", json!({ "name": "m" }));
+        assert_ne!(r["isError"], true, "{r}");
+        let t = r["content"][0]["text"].as_str().unwrap();
+        assert!(t.contains("E201") && t.contains(":70:"), "{t}");
+        let failed = r["structuredContent"]["failure"].as_str().unwrap();
+        assert!(failed.starts_with("`ex` lines not checked") && failed.contains("budget"));
+        assert!(t.ends_with(failed), "{t}");
     }
 }

@@ -7,7 +7,7 @@
 
 main() uses io, fs =
   with fs = fake_fs({"d/b.txt": "b", "d/a.txt": "a-text"})
-    r = record()
+    r = record([fs])
     t1 = fs.read("d/a.txt") else "?"
     l1 = fs.list_dir("d") else []
     e1 = fs.read("missing") else err -> err.reason

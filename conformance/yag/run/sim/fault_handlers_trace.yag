@@ -11,7 +11,7 @@ def flaky(n: int) -> int uses fault:
     return n
 
 pub def main() uses io, fault:
-    r = record()
+    r = record([fault])
     a = fault.maybe("disk")
     with fault = never():
         b = fault.maybe("disk")

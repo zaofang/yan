@@ -1,7 +1,7 @@
 pub def main() -> None uses io, rand, cluster:
     with rand = seeded(7):
         with cluster = sim(3, 7):
-            r = record()
+            r = record([cluster, rand])
             a = len(cluster.nodes())
             x = rand.below(100)
             with rand = seeded(9):

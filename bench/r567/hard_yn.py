@@ -378,8 +378,9 @@ def violates(src: str, forbid: tuple[str, ...]) -> list[str]:
 
 def run_hidden(yan: str, src: str, task_id: str, deterministic: bool | None = None) -> dict:
     t = YN[task_id]
+    given = hard.given_missing(t.prompt, src)
     if expect := EXPECT[task_id]:
-        return hard.run_fixture(yan, "task.yn", src.rstrip() + "\n\n" + t.tests, expect)
+        return hard.run_fixture(yan, "task.yn", src.rstrip() + given + "\n\n" + t.tests, expect)
     total = t.tests.count("test_hidden_")
     if bad := violates(src, t.forbid):
         return {
@@ -396,7 +397,7 @@ def run_hidden(yan: str, src: str, task_id: str, deterministic: bool | None = No
     text = ""
     for n in counts:
         with tempfile.TemporaryDirectory() as d:
-            pathlib.Path(d, "task.yn").write_text(src.rstrip() + "\n\n" + t.tests)
+            pathlib.Path(d, "task.yn").write_text(src.rstrip() + given + "\n\n" + t.tests)
             try:
                 p = subprocess.run(
                     [yan, "test", "--no-cache"], cwd=d, capture_output=True, text=True, timeout=300,

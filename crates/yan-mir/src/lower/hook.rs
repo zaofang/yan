@@ -3,7 +3,7 @@
 //! no hook fail loudly when a recorder or `replay` is on. `rand.choice` and `rand.shuffle`
 //! record their list, and `choice` its element, by the element's shape (`dyn_schema`).
 
-mod dyn_schema;
+pub(super) mod dyn_schema;
 
 use super::*;
 
@@ -136,12 +136,16 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (cap, op) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
         let (cap, op) = (self.lit(cap), self.lit(op));
         // An unbound handler is the ambient one (0).
-        let h = match c.args.iter().find_map(|a| match a {
-            y::Arg::Cap(n, _) => self.names.get(n),
-            y::Arg::Value(..) => None,
-        }) {
-            Some(v) => Self::ops(v)[0].clone(),
-            None => Operand::Int(0),
+        let h = if registry::entry(id).capability == Some("Fs") {
+            self.fs_handler(c)?
+        } else {
+            match c.args.iter().find_map(|a| match a {
+                y::Arg::Cap(n, _) => self.names.get(n),
+                y::Arg::Value(..) => None,
+            }) {
+                Some(v) => Self::ops(v)[0].clone(),
+                None => Operand::Int(0),
+            }
         };
         let args = Self::value_args(c)?;
         // `rand.choice` and `rand.shuffle` record their list, and `choice` its element, by shape.
@@ -344,11 +348,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported("a replayed element without its result");
                 };
                 let n = Operand::Int(d.shape.width() as i128);
-                let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![n]);
+                let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![n.clone()]);
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::HookOutDyn,
-                    args: vec![buf.clone(), s.item.clone()],
+                    args: vec![buf.clone(), s.item.clone(), n],
                 });
                 let v = self.read(&At::Mem(buf.clone(), 0), &d.shape);
                 self.free(RtFn::EnvFree, buf);

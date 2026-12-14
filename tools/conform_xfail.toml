@@ -85,3 +85,9 @@ case = "conformance/yir/pass/top_level_lazy.yir"
 executor = "interp"
 issue = "#2326"
 reason = "The Yan Core `lazy` item (R1325) parses and prints but is not checked or run yet; fails loud (E017)."
+
+[[fail]]
+case = "conformance/yir/fail/e402_view_copied_at_loop_top.yir"
+executor = "interp"
+issue = "#3626"
+reason = "The second expected E402 at 32:9 is the old view pass's finding for `a`, which is not read again before it is overwritten; the loan analysis (RFC 0191 D4 item 5) reports only `d`. The case change is the lead's."

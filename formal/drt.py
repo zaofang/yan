@@ -11,7 +11,9 @@ the view is in use (4.5 with 4.3); `run` checks first on both sides. The probes 
 source only after its view's last use, outside a loop, must also meet T2's premise
 (`yancore clean`), and those that read a copy of a view after its source is written must not.
 The scope probes read a name a `par` whose branches jump out bound, which both checkers reject
-(`yan check` by E200).
+(`yan check` by E200), and both reject the outlive probes, whose view outlives its source.
+A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
+fails the run as stale.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
 status and panic kind. Exit status 2 from either side means "not supported yet" and skips the
 program. Any other difference is a bug in one implementation or a gap in the spec; the program is
@@ -27,12 +29,14 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 YAN = str(ROOT / "target/release/yan")
 YANCORE = str(ROOT / "formal/.lake/build/bin/yancore")
+ALLOW = ROOT / "formal/drt_allow.toml"
 
 
 @dataclass(frozen=True)
@@ -43,6 +47,18 @@ class Run:
 
     def key(self) -> tuple[int, str, str]:
         return (self.exit, self.stdout, self.panic)
+
+    def outcome(self) -> str:
+        return f"panic {self.panic}" if self.panic else f"exit {self.exit}"
+
+
+@dataclass(frozen=True)
+class Allow:
+    """A known difference: its issue and the whole result each side must still give."""
+
+    issue: str
+    yan: Run
+    yancore: Run
 
 
 def run(cmd: str, file: Path) -> Run:
@@ -61,18 +77,44 @@ def run(cmd: str, file: Path) -> Run:
     return Run(p.returncode, p.stdout, panic)
 
 
-def compare(files: list[Path], yan: str, yancore: str, keep: Path | None) -> int:
+def pinned(e: dict) -> Run:
+    return Run(e["exit"], e["stdout"], e["panic"])
+
+
+def allowed() -> dict[Path, Allow]:
+    """Known differences, each with its issue and both pinned results."""
+    with ALLOW.open("rb") as fh:
+        return {
+            ROOT / e["case"]: Allow(e["issue"], pinned(e["yan"]), pinned(e["yancore"]))
+            for e in tomllib.load(fh).get("allow", [])
+        }
+
+
+def compare(
+    files: list[Path],
+    yan: str,
+    yancore: str,
+    keep: Path | None,
+    allow: dict[Path, Allow] | None = None,
+) -> int:
+    allow = allow or {}
     agree = skipped = 0
     outcomes: dict[str, int] = {}
     differ: list[tuple[Path, Run, Run]] = []
+    stale: list[Path] = [f for f in allow if f not in files]
     for f in files:
         a, b = run(yan, f), run(yancore, f)
-        if a.exit == 2 or b.exit == 2:
+        known = f in allow and (allow[f].yan.key(), allow[f].yancore.key()) == (a.key(), b.key())
+        if f in allow and (a.exit == 2 or b.exit == 2 or a.key() == b.key()):
+            stale.append(f)
+        elif a.exit == 2 or b.exit == 2:
             skipped += 1
         elif a.key() == b.key():
             agree += 1
-            o = f"panic {a.panic}" if a.panic else f"exit {a.exit}"
+            o = a.outcome()
             outcomes[o] = outcomes.get(o, 0) + 1
+        elif known:
+            print(f"KNOWN {f.name} ({allow[f].issue})")
         else:
             differ.append((f, a, b))
             if keep:
@@ -86,9 +128,14 @@ def compare(files: list[Path], yan: str, yancore: str, keep: Path | None) -> int
         if a.stdout != b.stdout:
             print(f"  yan stdout:  {a.stdout[:200]!r}")
             print(f"  yancore stdout: {b.stdout[:200]!r}")
+    for f in stale:
+        print(
+            f"STALE {f.name}: listed in {ALLOW.name} ({allow[f].issue}) but no longer differs"
+            " or is no longer a case"
+        )
     print(f"{agree} agree, {len(differ)} differ, {skipped} skipped (unsupported on one side)")
     print("agreed outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
-    return 1 if differ else 0
+    return 1 if differ or stale else 0
 
 
 BORROW_FNS = """\
@@ -276,7 +323,7 @@ loop 'l {
     ),
     (
         "loop_read_before_remade",
-        True,
+        False,
         """var t: Str = "a"
 let s: Str = "z"
 let v: StrView = std.text.view(let s)
@@ -748,6 +795,57 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
     return 1 if wrong else 0
 
 
+# Programs whose view outlives its source by a path neither E402 nor the scope rule names: each
+# (name, `yan check` code, extra items, body of `main`) both checkers reject, `yancore check` by
+# any error. Native code read freed memory on each before `yan check` rejected it.
+OUTLIVE = [
+    (
+        "view_of_branch_local_copied_out",
+        "E414",
+        "",
+        """let h: Str = "hel"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let b: bool = true
+if b {
+    let s: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let v: StrView = std.text.view(let s)
+    d = v
+}
+show(cap io, let d)""",
+    ),
+    (
+        "view_in_record_field_source_assigned",
+        "E402",
+        "record Box { value: StrView }\n",
+        """let h: Str = "hel"
+var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+let v: StrView = std.text.view(let y)
+let bx: Box = Box { value: v }
+y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+let u: StrView = bx.value
+show(cap io, let u)""",
+    ),
+]
+
+
+def outlive_check(d: Path, yan: str, yancore: str) -> int:
+    """Both checkers reject each `OUTLIVE` probe, `yan check` with its code (#3139, #3141)."""
+    wrong = 0
+    for name, code, fns, body in OUTLIVE:
+        f = probe(d, name, body, fns)
+        for tool, cmd, mark in [("yancore", yancore, ""), ("yan", yan, f"{code} ")]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            if p.returncode != 1 or mark not in p.stdout:
+                wrong += 1
+                want = code if mark else "an error"
+                print(f"OUTLIVE {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(OUTLIVE) - wrong} outlive probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
+
+
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
 # `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch
 # (E402 too, as its source is written while the copy is in use, #3132), a `match` binding of a
@@ -860,6 +958,16 @@ match r {
 ]
 
 
+# Probes the Lean model still rejects by decision #3045's rule that a read before a loop body
+# remakes a view counts as a later read of it. RFC 0191 D1 keys a place by its binding, so a read
+# of the outer binding the body's `let` shadows keeps nothing borrowed (R1462): `yan` accepts and
+# runs these. Until #3562 brings the model to D4, `yancore` reports E402 and each pinned result
+# must still hold.
+MODEL_LAGS = {
+    "loop_read_before_remade": Allow("#3562", Run(0, "z\nz\n", ""), Run(1, "", "")),
+}
+
+
 def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
     f = d / f"borrow_{name}.yir"
     main = "\n".join("    " + ln for ln in [*body.splitlines(), "ret ()"])
@@ -878,11 +986,13 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     """`yancore check` and `yan check` each report E402, and only E402, exactly on the probes
     that break the caller's borrow (#3044)."""
     wrong = 0
-    for f, bad in probes:
+    for f, ok_bad in probes:
         for name, cmd, out, mark in [
             ("yancore", yancore, "stderr", "error[E402]"),
             ("yan", yan, "stdout", "E402 "),
         ]:
+            lags = name == "yancore" and f.stem.removeprefix("borrow_") in MODEL_LAGS
+            bad = ok_bad or lags
             p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
             lines = getattr(p, out).splitlines()
             e402 = bool(lines) and all(ln.startswith(mark) for ln in lines)
@@ -1390,12 +1500,14 @@ def main() -> int:
         files = sorted((ROOT / "conformance/yir/run").glob("*.yir"))
         if a.typecheck:
             return typecheck(files, a.yancore)
-        rc = compare(files, a.yan, a.yancore, a.keep)
+        rc = compare(files, a.yan, a.yancore, a.keep, allowed())
         with tempfile.TemporaryDirectory() as d:
             probes = borrow_programs(Path(d))
-            rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep)
+            lags = {Path(d) / f"borrow_{n}.yir": e for n, e in MODEL_LAGS.items()}
+            rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep, lags)
             rc |= borrow_check(probes, a.yan, a.yancore)
             rc |= scope_check(Path(d), a.yan, a.yancore)
+            rc |= outlive_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:

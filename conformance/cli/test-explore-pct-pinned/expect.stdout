@@ -1,3 +1,3 @@
-FAIL tests.p.test_pct_pinned (proposed) failed: assert failed at tests/p.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2 | counterexample: schedule = 0 0 1 1 1 (1 preemption) | repro: yan test --explore --only tests.p.test_pct_pinned
-explore tests.p.test_pct_pinned: pct(2, 200) ran 3 executions
+FAIL tests.p.test_pct_pinned (proposed) failed: assert failed at tests/p.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2 | counterexample: schedule = 1 1 0 0 0 (1 preemption) | repro: yan test --explore --only tests.p.test_pct_pinned
+explore tests.p.test_pct_pinned: pct(2, 200) ran 7 executions
 0 of 1 tests passed

@@ -6,7 +6,7 @@
 
 main() uses io, rand =
   with rand = seeded(7)
-    r = record()
+    r = record([rand])
     ss = ["a", "b", "c", "d"]
     bs = [True, False, False, True]
     fs = [1.5, 2.5, 3.5]

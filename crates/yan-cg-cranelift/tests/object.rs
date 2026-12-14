@@ -185,7 +185,7 @@ fn faults_fire_and_trace_as_on_the_interpreter() {
     let (native, interp) = native_and_interpreted(
         "faults",
         "def flaky(n: int) -> int uses fault:\n    if fault.maybe(f\"step{n}\"):\n        return 0\n    return n\n\n\
-         pub def main() uses io, fault:\n    r = record()\n    a = fault.maybe(\"disk\")\n\
+         pub def main() uses io, fault:\n    r = record([fault])\n    a = fault.maybe(\"disk\")\n\
          \x20   with fault = never():\n        b = fault.maybe(\"disk\")\n\
          \x20   with fault = sim(3):\n        c = fault.maybe(\"disk\")\n        d = flaky(4)\n\
          \x20   t = trace(r)\n\

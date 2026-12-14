@@ -2,6 +2,7 @@
 
 use std::io::Write as _;
 
+use yan_rt::record_text::{log_value, push_log_field};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
@@ -54,32 +55,12 @@ fn resolve(it: &Interp, h: &Value) -> (i128, i128, String, Vec<Value>) {
     }
 }
 
-fn quoted(v: &str) -> String {
-    if !v.is_empty()
-        && !v
-            .chars()
-            .any(|c| c == ' ' || c == '=' || c == '"' || c.is_control())
-    {
-        return v.to_owned();
-    }
-    let mut out = String::from("\"");
-    for c in v.chars() {
-        match c {
-            '"' => out += "\\\"",
-            '\\' => out += "\\\\",
-            '\n' => out += "\\n",
-            c => out.push(c),
-        }
-    }
-    out + "\""
-}
-
 fn pairs(fields: &[Value], line: &mut String) {
     for f in fields {
         if let Value::Tuple(kv) = f
             && let [Value::Str(k), Value::Str(v)] = &kv[..]
         {
-            line.push_str(&format!(" {k}={}", quoted(v)));
+            push_log_field(line, k, v);
         }
     }
 }
@@ -93,17 +74,7 @@ fn event(it: &mut Interp, a: &[Value]) -> R<Value> {
     if sink == DISCARD || r < min {
         return Ok(Value::Unit);
     }
-    let name = ["debug", "info", "warn", "error"][r as usize];
-    let mut line = String::new();
-    if sink == STDERR {
-        line = format!("ts={:.6} ", jiff::Timestamp::now());
-    }
-    line += &format!("level={name} msg={}", quoted(msg));
-    if !span.is_empty() {
-        line += &format!(" span={}", quoted(&span));
-    }
-    pairs(&inherited, &mut line);
-    pairs(fields, &mut line);
+    let line = event_line(sink == STDERR, r, msg, &span, &inherited, fields);
     let done = if sink == STDOUT {
         writeln!(it.out, "{line}")
     } else {
@@ -113,6 +84,28 @@ fn event(it: &mut Interp, a: &[Value]) -> R<Value> {
         Ok(()) => Ok(Value::Unit),
         Err(e) => unsupported(format!("log output: {e}")),
     }
+}
+
+fn event_line(
+    timestamp: bool,
+    rank: i128,
+    msg: &str,
+    span: &str,
+    inherited: &[Value],
+    fields: &[Value],
+) -> String {
+    let name = ["debug", "info", "warn", "error"][rank as usize];
+    let mut line = String::new();
+    if timestamp {
+        line = format!("ts={:.6} ", jiff::Timestamp::now());
+    }
+    line += &format!("level={name} msg={}", log_value(msg));
+    if !span.is_empty() {
+        line += &format!(" span={}", log_value(span));
+    }
+    pairs(inherited, &mut line);
+    pairs(fields, &mut line);
+    line
 }
 
 fn span(it: &mut Interp, a: &[Value]) -> R<Value> {
@@ -145,3 +138,29 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Plain(|_| Ok(handler(DISCARD, 0, "", Vec::new()))),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_direct_and_inherited_keys_as_single_tokens() {
+        let field =
+            |name: &str| Value::Tuple(vec![Value::Str(name.into()), Value::Str("v".into())]);
+        assert_eq!(
+            event_line(
+                false,
+                1,
+                "item",
+                "parent/child",
+                &[field("request.id"), field("line\nname")],
+                &[
+                    field("attribute=name"),
+                    field("attribute%3Dname"),
+                    field("")
+                ],
+            ),
+            "level=info msg=item span=parent/child request.id=v line%0Aname=v attribute%3Dname=v attribute%253Dname=v %=v"
+        );
+    }
+}

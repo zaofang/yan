@@ -66,13 +66,10 @@ impl Marks<'_> {
 }
 
 impl Fold<'_> {
-    /// Atom `a` as written: `out` in a `post`, and a `str` value written as the f-string
+    /// Atom `a` as written: a `str` value written as the f-string
     /// `f"{s}"`, which elaboration lowers to the value itself (`Interpolated`, R1356); the mark
     /// is refused on a value of another type.
     pub(super) fn atom(&mut self, a: &y::Atom) -> R<Expr> {
-        if self.marks.is_out(a) {
-            return Ok(name("out"));
-        }
         let interpolated = self.marks.atom_mark(a, &Mark::Interpolated);
         let x = self.atom_value(a)?;
         Ok(match interpolated {

@@ -82,7 +82,8 @@ pub fn call_fail_type(callee: Option<&Type>, closure: &Type) -> Type {
     }
 }
 
-fn is_iter(t: &Type) -> bool {
+/// The built-in lazy iterator type `iter[T]`, spelled `Iter` in Core.
+pub fn is_iter(t: &Type) -> bool {
     matches!(t, Type::Named(n) if matches!(n.path.as_slice(), [p] if p == "Iter"))
 }
 

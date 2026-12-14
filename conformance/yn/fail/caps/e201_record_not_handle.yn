@@ -1,0 +1,24 @@
+-- spec: 7.6
+-- rows: R1439
+-- note: record(caps) takes capability handles the function holds; text, a local that shadows a capability, a capability it does not hold and a list that is not written out are E201 (RFC 0176 D3)
+-- expect: E201 at 10:15
+-- expect: E201 at 15:15
+-- expect: E201 at 19:15
+-- expect: E201 at 23:14
+
+named(t: int) -> int uses io =
+  r = record(["io"])
+  trace(r).entries.len() + t
+
+local() -> int uses io =
+  io = 3
+  r = record([io])
+  trace(r).entries.len() + io
+
+unheld() -> int uses io =
+  r = record([metrics])
+  trace(r).entries.len()
+
+listed(cs: List[str]) -> int uses io =
+  r = record(cs)
+  trace(r).entries.len()

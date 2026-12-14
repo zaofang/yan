@@ -1183,7 +1183,7 @@ fn root(e: &j::Expr) -> Option<&str> {
     }
 }
 
-fn pat_names(p: &j::Pat) -> Vec<String> {
+pub(crate) fn pat_names(p: &j::Pat) -> Vec<String> {
     let mut out = Vec::new();
     fn go(p: &j::Pat, out: &mut Vec<String>) {
         match p {

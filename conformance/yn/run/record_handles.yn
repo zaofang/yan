@@ -1,0 +1,32 @@
+-- spec: 7.6, 17
+-- rows: R1439
+-- note: record([fs]) logs only the operations of fs, its attenuation fs.only included, and none of io or metrics; the trace replays under with fs = replay(t) while io runs live (RFC 0176 D3)
+-- stdout:
+-- live
+-- A B not granted
+-- :0:fs:read
+-- :1:fs:only
+-- :2:fs:read
+-- :3:fs:read
+-- A B not granted
+
+main() uses io, fs, metrics =
+  with fs = fake_fs({"a.txt": "A", "b.txt": "B"})
+    with metrics = discard_metrics()
+      r = record([fs])
+      io.print("live")
+      metrics.counter("hits", 1)
+      x = fs.read("a.txt") else "?"
+      with fs = fs.only(read: ["b.txt"])
+        y = fs.read("b.txt") else "?"
+        z = fs.read("a.txt") else err -> err.reason
+        io.print("\(x) \(y) \(z)")
+      t = trace(r)
+      for e in t.entries
+        io.print("\(e.task):\(e.index):\(e.capability):\(e.op)")
+      with fs = replay(t)
+        x2 = fs.read("a.txt") else "?"
+        with fs = fs.only(read: ["b.txt"])
+          y2 = fs.read("b.txt") else "?"
+          z2 = fs.read("a.txt") else err -> err.reason
+          io.print("\(x2) \(y2) \(z2)")

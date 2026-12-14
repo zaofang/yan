@@ -6,7 +6,7 @@
 
 main() uses io, env =
   with env = fake_env(args: ["x", "y"], vars: {"B": "2", "A": "1"})
-    r = record()
+    r = record([env])
     a = env.args()
     v = env.vars()
     t = trace(r)

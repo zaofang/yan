@@ -76,6 +76,61 @@ pub fn has_typed_generic_sums(m: &Module) -> bool {
     found
 }
 
+/// Whether a generic function or method of `m` opens a cluster group at a type that mentions one
+/// of its type parameters (an impl's or a trait's included, and a trait default body's `Self`):
+/// the group's element type identity (R1450) is that parameter's instance, which the
+/// interpreter's erased body cannot spell.
+pub fn has_generic_groups(m: &Module) -> bool {
+    m.items.iter().any(|it| {
+        let (outer, fns): (&[TParam], &[FnDef]) = match &it.kind {
+            ItemKind::Fn(d) | ItemKind::Gen(d) => (&[], std::slice::from_ref(d)),
+            ItemKind::Impl(i) => (&i.tparams, &i.fns),
+            ItemKind::Trait(t) => (&t.tparams, &t.sigs),
+            _ => return false,
+        };
+        let mut ps: Vec<&str> = outer
+            .iter()
+            .chain(fns.iter().flat_map(|d| &d.tparams))
+            .map(|p| p.name.as_str())
+            .collect();
+        if matches!(it.kind, ItemKind::Trait(_)) {
+            ps.push("Self");
+        }
+        if ps.is_empty() {
+            return false;
+        }
+        let mut found = false;
+        walk(it, &mut |_, n| {
+            if let Node::Call(c) = n
+                && c.path.join(".") == "std.cluster.group"
+                && c.targs.iter().any(|t| mentions(t, &ps))
+            {
+                found = true;
+            }
+        });
+        found
+    })
+}
+
+fn mentions(t: &TArg, ps: &[&str]) -> bool {
+    fn ty(t: &Type, ps: &[&str]) -> bool {
+        match t {
+            Type::Named(n) | Type::Dyn(n) => {
+                (n.path.len() == 1 && ps.contains(&n.path[0].as_str()))
+                    || n.args.iter().any(|a| mentions(a, ps))
+            }
+            Type::Tuple(xs) | Type::Union(xs) => xs.iter().any(|x| ty(x, ps)),
+            Type::Fn(f) => {
+                f.params.iter().any(|(_, x)| ty(x, ps))
+                    || ty(&f.ret, ps)
+                    || f.fail.as_deref().is_some_and(|x| ty(x, ps))
+            }
+            Type::Refined { ty: x, .. } => ty(x, ps),
+        }
+    }
+    matches!(t, TArg::Type(x) if ty(x, ps))
+}
+
 fn names_param(t: &TArg, ps: &[TParam]) -> bool {
     matches!(t, TArg::Type(Type::Named(n))
         if n.args.is_empty() && n.path.len() == 1 && ps.iter().any(|p| p.name == n.path[0]))
@@ -85,7 +140,8 @@ fn names_param(t: &TArg, ps: &[TParam]) -> bool {
 const SUMS: &[&str] = &["std.iter.ops.sum", "std.itertools.accumulate"];
 
 /// Whether a sum at `t` differs from an `int` sum on the interpreter: a float, or a fixed-width
-/// integer other than `i64` (`i8` to `i128`, `u8` to `u128`, and the wide `iN` and `uN`).
+/// integer other than `i64` (`i8` to `i128`, `u8` to `u128`, and the wide `iN` and `uN`), or a
+/// `bigint`, whose empty sum is a `bigint` zero (#3566).
 fn sums_apart(t: &TArg) -> bool {
     let TArg::Type(Type::Named(n)) = t else {
         return false;
@@ -98,7 +154,7 @@ fn sums_apart(t: &TArg) -> bool {
         return false;
     };
     match name.as_str() {
-        "f64" | "f32" => true,
+        "f64" | "f32" | "bigint" => true,
         "i64" => false,
         s => s.split_at_checked(1).is_some_and(|(sign, bits)| {
             matches!(sign, "i" | "u")
@@ -145,9 +201,44 @@ mod tests {
             assert!(d.is_empty(), "{d:?}");
             has_typed_generic_sums(&m.expect("parses"))
         };
-        for t in ["u64", "i8", "i128", "u128", "u7"] {
+        for t in ["u64", "i8", "i128", "u128", "u7", "bigint"] {
             assert!(typed(t), "{t}");
         }
         assert!(!typed("i64"));
+    }
+
+    fn groups(items: &str) -> bool {
+        let src = format!("module t\nrecord R {{ k: i64 }}\ntrait T {{\n{items}}}\n");
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        has_generic_groups(&m.expect("parses"))
+    }
+
+    #[test]
+    fn a_method_opening_a_group_at_its_own_parameter_needs_its_type() {
+        // #3590: a generic method of a nongeneric impl, and a trait's default body.
+        let open = |a: &str| {
+            format!(
+                "    fn open[A: Type](cap cluster: Cluster, let self: Self, let name: Str) -> Unit {{\n\
+                 let g: Group[{a}] = std.cluster.group[{a}](cap cluster, let name)\n ret ()\n }}\n"
+            )
+        };
+        let src = |a: &str| {
+            let (m, d) = yan_core::parse(
+                "t.yir",
+                &format!(
+                    "module t\nrecord R {{ k: i64 }}\ntrait T {{\n fn open[A: Type](cap cluster: Cluster, let self: Self, let name: Str) -> Unit\n}}\nimpl T for R {{\n{}}}\n",
+                    open(a).replace("let self: Self", "let self: R")
+                ),
+            );
+            assert!(d.is_empty(), "{d:?}");
+            has_generic_groups(&m.expect("parses"))
+        };
+        assert!(src("A"));
+        assert!(src("List[A]"));
+        assert!(!src("R"));
+        assert!(groups(&open("A")));
+        assert!(groups(&open("Self")));
+        assert!(!groups(&open("R")));
     }
 }

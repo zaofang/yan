@@ -3,7 +3,7 @@
 use super::*;
 
 /// Operation codes of `yan_rt::bigint`, which the runtime crate defines.
-mod rt {
+pub(super) mod rt {
     pub const ADD: i64 = 0;
     pub const SUB: i64 = 1;
     pub const MUL: i64 = 2;
@@ -48,6 +48,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             "shl" => (RtFn::BigShift, Ty::Ptr, Some(1)),
             "shr" => (RtFn::BigShift, Ty::Ptr, Some(0)),
             "to_f64" => (RtFn::BigToF64, Ty::F64, None),
+            "to_i64" => (RtFn::BigToI64, I64, None),
             "trunc_f64" => (RtFn::BigTruncF64, Ty::Ptr, None),
             "count_ones" => (RtFn::BigBits, I64, Some(0)),
             "bit_width" => (RtFn::BigBits, I64, Some(1)),

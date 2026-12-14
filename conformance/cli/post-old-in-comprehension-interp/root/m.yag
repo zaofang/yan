@@ -1,0 +1,13 @@
+def first[T](x: T) -> int:
+    pre True and True
+    return 1
+
+def bump(var x: int):
+    post len([old(x) for i in range(1)]) == 1
+    post all(y == old(x) + 1 for y in [x])
+    x = x + 1
+
+def main() uses io:
+    a = 1
+    bump(&a)
+    io.print(str(a + first(3)))

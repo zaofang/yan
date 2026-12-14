@@ -92,7 +92,8 @@ pub fn type_param_args(e: &Entry) -> Vec<Option<usize>> {
 }
 
 /// The positions of the parameters a std function's result borrows, when the result is a view
-/// (`StrView`, `View[T]` or `MutView[T]`) returned `from` them (4.5): `[0]` for
+/// (`StrView`, `View[T]` or `MutView[T]`) or a lazy iterator (`iter[T]`, which holds the
+/// views and closures it is built from, R1335) returned `from` them (4.5): `[0]` for
 /// `def view(self: str) -> StrView from self`. `None` for any other entry.
 pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     let (_, params, after) = parts(e)?;
@@ -104,7 +105,8 @@ pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     if !(ty == "StrView"
         || ty.starts_with("View[")
         || ty.starts_with("MutView[")
-        || ty.starts_with("Ref["))
+        || ty.starts_with("Ref[")
+        || ty.starts_with("iter["))
     {
         return None;
     }
@@ -253,6 +255,9 @@ mod selftest {
         assert_eq!(at("std.arena.alloc"), Some(vec![0]));
         assert_eq!(at("std.text.of_view"), None);
         assert_eq!(at("std.list.get"), None);
+        // A lazy adapter holds its input iterator and closure (R1335).
+        assert_eq!(at("std.iter.ops.filter"), Some(vec![0, 1]));
+        assert_eq!(at("std.slices.iter"), Some(vec![0]));
     }
 
     #[test]

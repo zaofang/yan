@@ -134,6 +134,14 @@ impl Memory {
         self.find(addr).filter(|&i| self.allocs[i].live)
     }
 
+    /// Whether the whole range belongs to one live allocation.
+    pub fn contains(&self, addr: u64, n: usize) -> bool {
+        self.find_live(addr).is_some_and(|i| {
+            let a = &self.allocs[i];
+            n <= a.size - (addr - a.base) as usize
+        })
+    }
+
     /// `n` bytes at `addr`; `None` when they are not inside one live allocation, even for `n == 0`.
     pub fn read(&self, addr: u64, n: usize) -> Option<Vec<Byte>> {
         let a = &self.allocs[self.find_live(addr)?];

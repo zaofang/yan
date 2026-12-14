@@ -306,6 +306,9 @@ impl Lower<'_, '_, '_> {
             } else {
                 self.atom(a, None)?
             };
+            if let Some(r) = self.found_test(op, &x, &tx, b, at)? {
+                return Ok(r);
+            }
             // `f(x) == v` means `f(x) == Ok(v)` when `v` is not itself an outcome.
             let ok_b;
             let mut b = b;
@@ -365,6 +368,7 @@ impl Lower<'_, '_, '_> {
                     ],
                 ),
             );
+            self.str_index_int_note(&tx, &ty);
             return Ok((Rhs::Atom(x), Ty::Bool));
         }
         // `<` on a float is the IEEE 754 5.11 predicate `lt_f64` (RFC 0169 D1); floats are not

@@ -252,11 +252,26 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_CLUSTER_GROUP,
-        Bind::Plain(|a| match &a[1] {
-            Value::Str(_) => Ok(Value::Data {
-                name: "Group".into(),
-                fields: vec![("name".into(), a[1].clone())],
-            }),
+        Bind::Vm(|vm: &mut Vm, _, a| match (&a[1], &a[2]) {
+            (Value::Str(name), Value::Str(ty)) => {
+                let fixed = match vm.it.groups.iter().find(|g| *g.0 == **name) {
+                    Some(g) => g.1.clone(),
+                    None => {
+                        vm.it
+                            .groups
+                            .push((name.to_string(), ty.to_string(), Vec::new()));
+                        ty.to_string()
+                    }
+                };
+                if fixed != **ty {
+                    let msg = yan_rt::cluster::group_type_mismatch(name, &fixed, ty);
+                    return crate::panic_with("contract", msg);
+                }
+                Ok(Value::Data {
+                    name: "Group".into(),
+                    fields: vec![("name".into(), a[1].clone())],
+                })
+            }
             _ => bad_args(STD_CLUSTER_GROUP),
         }),
     ),
@@ -292,7 +307,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
 ];
 
-/// The members of the group `g` names, which the first use creates empty (R414).
+/// The members of the group `g` names, which `cluster.group` created (R414).
 fn group_members<'a>(it: &'a mut Interp, g: &Value) -> &'a mut Vec<Value> {
     let Value::Data { fields, .. } = g else {
         unreachable!("a `Group` is a record of its name")
@@ -300,16 +315,12 @@ fn group_members<'a>(it: &'a mut Interp, g: &Value) -> &'a mut Vec<Value> {
     let Value::Str(name) = &fields[0].1 else {
         unreachable!("a `Group` names itself with a string")
     };
-    let name = name.to_string();
     let k = it
         .groups
         .iter()
-        .position(|(n, _)| *n == name)
-        .unwrap_or_else(|| {
-            it.groups.push((name, Vec::new()));
-            it.groups.len() - 1
-        });
-    &mut it.groups[k].1
+        .position(|g| *g.0 == **name)
+        .expect("`cluster.group` made the group");
+    &mut it.groups[k].2
 }
 
 /// An interpreter value as the `Wire` codec's `Val` of schema `t` (R402).

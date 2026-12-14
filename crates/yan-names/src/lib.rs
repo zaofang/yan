@@ -2,6 +2,9 @@
 //! spelling in Yan Core, Yan Agent and Yan; surfaces and the elaborator translate through it rather than
 //! keeping tables of their own.
 
+pub mod shape;
+pub use shape::{has_consecutive_capitals, is_type_name, is_value_name};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surface {
     Yir,

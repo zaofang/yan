@@ -8,7 +8,7 @@
 -- True True 16 4
 
 main() uses io, crypto_rand =
-  r = record()
+  r = record([crypto_rand])
   a = crypto_rand.random_bytes(16)
   var buf = bytearray.from_bytes(bytes.from_list([0, 0, 0, 0]))
   crypto_rand.fill_bytes(&buf)

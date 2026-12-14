@@ -6,12 +6,14 @@ use std::rc::Rc;
 
 mod actor;
 mod arena;
+mod authority;
 mod bigint;
 mod call;
 mod chars;
 mod civil;
 mod closure_copy;
 mod cluster;
+mod codec_layout;
 mod collections;
 mod compare;
 mod consts;
@@ -24,6 +26,7 @@ mod env;
 mod error;
 mod extern_call;
 mod fault;
+mod handler_id;
 mod hook;
 mod int_sum;
 mod iter;
@@ -31,6 +34,7 @@ mod jsonvalue;
 mod knot;
 mod log;
 mod math;
+mod measure;
 mod metrics;
 mod moves;
 mod mutex;
@@ -67,6 +71,7 @@ pub use shape::Shape;
 use shape::*;
 
 use yan_core::ast as y;
+use yan_core::build_mode::BuildMode;
 use yan_std::registry::{self, id};
 
 use crate::*;
@@ -152,6 +157,11 @@ pub fn lower(m: &y::Module) -> R<Program> {
 
 /// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
 pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
+    lower_in(m, BuildMode::CheckedAll)
+}
+
+/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5).
+pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
@@ -163,17 +173,12 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
     let hashes = m
         .items
         .iter()
-        .any(|i| match &i.kind {
-            y::ItemKind::Fn(f) | y::ItemKind::Inst(y::Inst { def: f, .. }) => f
-                .contracts
-                .iter()
-                .any(|k| matches!(k, y::Contract::Requires(_))),
-            _ => false,
-        })
+        .any(yan_core::hash::checked_at_run_time)
         .then(|| yan_core::hash::hash_module(m))
         .transpose()
         .map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
+    let mut sources = Vec::new();
     let mut consts = Vec::new();
     for (ix, i) in m.items.iter().enumerate() {
         let (f, args) = match &i.kind {
@@ -195,8 +200,14 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
-                    by_name.insert(format!("{ty}.{}", f.path.join(".")), defs.len());
-                    item_hashes.push(None);
+                    authority::register_method(&mut by_name, &ty, im, f, defs.len());
+                    // A method's checks name its impl, as on the interpreter.
+                    item_hashes.push(
+                        hashes
+                            .as_ref()
+                            .map(|h| h[ix].identity.group.to_hex().to_string()),
+                    );
+                    sources.push(None);
                     defs.push(f);
                 }
                 continue;
@@ -219,6 +230,7 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 .as_ref()
                 .map(|h| h[ix].identity.group.to_hex().to_string()),
         );
+        sources.push(Some(f.path.join(".")));
         defs.push(f);
     }
     let main = *by_name.get("main").ok_or("no `fn main` in the module")?;
@@ -230,13 +242,16 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
     let mono = RefCell::new(Mono {
         defs,
         item_hashes,
+        sources,
         by_name,
         insts: HashMap::new(),
         sigs: Vec::new(),
         todo: Vec::new(),
         thunks: HashMap::new(),
         walks: HashMap::new(),
+        chan_layouts: HashMap::new(),
         costing,
+        checks_ensures: mode.checks_ensures(),
         consts,
         traits: yan_core::trait_call::Traits::of(m),
     });
@@ -261,8 +276,8 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 let item = mono.borrow().item_hashes[def].clone();
                 Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?
             }
-            Todo::Closure(c, caps, tys) => {
-                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys)?
+            Todo::Closure(c, caps, tys, grants) => {
+                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys, grants)?
             }
             Todo::Thunk(k, s) => Fn::new(&mono, &types, &mut prog.strings, me).thunk(k, &s),
             Todo::Walk(w, s) => Fn::new(&mono, &types, &mut prog.strings, me).walk(w, &s)?,
@@ -297,6 +312,9 @@ struct Mono<'m> {
     defs: Vec<&'m y::FnDef>,
     /// The identity hash of each definition's item, in hex, when a contract needs it (R882).
     item_hashes: Vec<Option<String>>,
+    /// The function each definition instantiates, for a recursive call's measure (R1456);
+    /// `None` for a method.
+    sources: Vec<Option<String>>,
     by_name: HashMap<String, usize>,
     insts: HashMap<usize, FuncId>,
     sigs: Vec<Sig>,
@@ -306,19 +324,25 @@ struct Mono<'m> {
     thunks: HashMap<(actor::Thunk, Shape), FuncId>,
     /// The walks made, by walk and type (`knot.rs`).
     walks: HashMap<(knot::Walk, Shape), FuncId>,
+    chan_layouts: HashMap<String, usize>,
     /// Some function has a `cost` bound, so every function counts steps and allocations.
     costing: bool,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
     consts: Vec<&'m y::Const>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
 }
+
+/// A closure capture carries the identity of any handler in its slots.
+type Capture = (String, Shape, Option<&'static str>);
 
 #[derive(Clone)]
 enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
     /// parameter, and the captures' declared types where known.
-    Closure(&'m y::Closure, Vec<(String, Shape)>, Tys<'m>),
+    Closure(&'m y::Closure, Vec<Capture>, Tys<'m>, authority::Bindings),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -594,6 +618,7 @@ fn same_test(h: &y::Pat, p: &y::Pat) -> Option<bool> {
 struct Var {
     locals: Vec<Local>,
     shape: Shape,
+    handler: Option<&'static str>,
 }
 
 /// Where a place's slots are.
@@ -639,6 +664,7 @@ struct Fn<'a, 'm> {
     /// Declared types of parameters, captures and `let` names, to resolve a generic payload's
     /// copy-ness in a pattern (`own::pat_views`).
     tys: Tys<'m>,
+    caps: authority::Bindings,
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
@@ -669,6 +695,8 @@ struct Fn<'a, 'm> {
     flags: HashMap<String, String>,
     /// Whether the program counts steps and allocations for `cost` bounds (R610).
     costing: bool,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
     /// The tokens of this function's `cost` counters, ended on every exit.
     cost_tokens: Vec<Operand>,
     pinned: Vec<Vec<Local>>,
@@ -678,8 +706,8 @@ struct Fn<'a, 'm> {
     deadline_depth: Option<Local>,
     /// The `shield` blocks open at this point of the function (R812).
     shields: u32,
-    /// `main`'s `Rand` capabilities, bound to the OS generator.
-    os_rand: Vec<String>,
+    /// The host handlers bound at entry to `main`, by name and capability trait.
+    host_handlers: Vec<(String, &'static str)>,
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
@@ -709,6 +737,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             projected: HashMap::new(),
             views: HashMap::new(),
             tys: HashMap::new(),
+            caps: Default::default(),
             item: None,
             ensures: contracts::Ensures::default(),
             inout: Vec::new(),
@@ -725,12 +754,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             replay_drops: Vec::new(),
             flags: HashMap::new(),
             costing: mono.borrow().costing,
+            checks_ensures: mono.borrow().checks_ensures,
             cost_tokens: Vec::new(),
             pinned: Vec::new(),
             sup_depth: None,
             deadline_depth: None,
             shields: 0,
-            os_rand: Vec::new(),
+            host_handlers: Vec::new(),
             rands: Vec::new(),
             hooking: false,
             mismatch: None,
@@ -760,29 +790,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.mono.borrow_mut().instance(self.types, def).map(Some)
     }
 
-    /// A trait method call dispatches on the type of its receiver (R1343), known statically here.
-    fn method_def(&self, c: &y::Call) -> Option<usize> {
-        let m = self.mono.borrow().traits.dispatched(&c.path)?;
-        let names: Vec<String> = match yan_core::trait_call::receiver(&c.args)? {
-            y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
-                Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
-                other => builtin_names(other),
-            },
-            y::Arg::Value(_, y::Atom::Lit(l, _), _) => literal_names(l),
-            _ => return None,
-        };
-        let mono = self.mono.borrow();
-        names
-            .iter()
-            .find_map(|ty| mono.by_name.get(&format!("{ty}.{m}")).copied())
-    }
-
     fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
         self.line = f.name_span.line;
         self.item = item;
         let names: Vec<&str> = params(f)?.into_iter().map(|(n, ..)| n).collect();
         let body = f.body.as_ref().expect("filtered on body");
         self.tys = value_tys(&f.params);
+        self.caps = authority::bindings(&f.params);
         self.rands = f
             .params
             .iter()
@@ -790,20 +804,34 @@ impl<'a, 'm> Fn<'a, 'm> {
             .map(str::to_owned)
             .collect();
         if f.path == ["main"] {
-            self.os_rand = f
+            self.host_handlers = f
                 .params
                 .iter()
                 .filter_map(handler_cap)
-                .map(|(n, _)| n.to_owned())
+                .map(|(n, kind)| (n.to_owned(), kind))
                 .collect();
         }
         self.flags = yan_check::drop_flags(&self.types.ctors, &f.params, body);
-        let mut out = self.body(&f.path.join("."), &names, &f.contracts, body, Vec::new())?;
+        let mut out = self.body(
+            &f.path.join("."),
+            &names,
+            &f.params,
+            &f.contracts,
+            body,
+            Vec::new(),
+        )?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
     }
 
-    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>, tys: Tys<'m>) -> R<Func> {
+    fn closure(
+        mut self,
+        c: &'m y::Closure,
+        caps: Vec<Capture>,
+        tys: Tys<'m>,
+        grants: authority::Bindings,
+    ) -> R<Func> {
+        self.caps = grants;
         self.tys = tys;
         self.tys.extend(value_tys(&c.params));
         let mut names = vec![""];
@@ -814,7 +842,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             names.push(name);
         }
         self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
-        self.body("closure", &names, &[], &c.body, caps)
+        self.body("closure", &names, &c.params, &[], &c.body, caps)
     }
 
     /// With `caps`, the first parameter is the captures' block.
@@ -822,14 +850,16 @@ impl<'a, 'm> Fn<'a, 'm> {
         mut self,
         name: &str,
         param_names: &[&str],
+        params: &[y::Param],
         contracts: &[y::Contract],
         body: &'m y::Block,
-        caps: Vec<(String, Shape)>,
+        caps: Vec<Capture>,
     ) -> R<Func> {
         let sig = self.sig(self.me as FuncId);
         let mut env = None;
         for (name, (conv, shape)) in param_names.iter().zip(&sig.params) {
-            let v = self.var(shape.clone());
+            let mut v = self.var(shape.clone());
+            v.handler = handler_id::param_handler(params, name);
             if *conv == y::Conv::Inout {
                 self.inout.extend(&v.locals);
             }
@@ -844,17 +874,19 @@ impl<'a, 'm> Fn<'a, 'm> {
         ret.extend(sig.inout());
         self.cur = self.block_new();
         self.bind_consts()?;
-        for n in std::mem::take(&mut self.os_rand) {
-            let var = self.var(Shape::Scalar(I64));
+        for (n, kind) in std::mem::take(&mut self.host_handlers) {
+            let mut var = self.var(Shape::Scalar(I64));
+            var.handler = Some(kind);
             self.copy_to(&var.locals.clone(), vec![Operand::Int(0)]);
             self.names.insert(n, var);
         }
         if let Some(env) = env {
             let mut word = 0;
-            for (n, shape) in caps {
+            for (n, shape, handler) in caps {
                 let v = self.read(&At::Mem(env.clone(), word), &shape);
                 word += v.len() as u32;
-                let var = self.var(shape);
+                let mut var = self.var(shape);
+                var.handler = handler;
                 self.copy_to(&var.locals.clone(), v);
                 self.names.insert(n, var);
             }
@@ -863,11 +895,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         for c in contracts {
             match c {
                 y::Contract::Requires(e) => {
-                    self.check_clause(e, clause)?;
+                    self.check_clause(e, clause, "contract")?;
                     clause += 1;
                 }
                 y::Contract::Ensures(e) => {
-                    self.ensures.clauses.push((e.clone(), clause));
+                    if self.checks_ensures {
+                        self.ensures.clauses.push((e.clone(), clause));
+                    }
                     clause += 1;
                 }
                 y::Contract::Cost { steps, alloc } => {
@@ -891,6 +925,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
+        self.fn_measure(contracts, body, clause)?;
         self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));
@@ -913,7 +948,11 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     fn var(&mut self, shape: Shape) -> Var {
         let locals = shape.tys().into_iter().map(|t| self.local(t)).collect();
-        Var { locals, shape }
+        Var {
+            locals,
+            shape,
+            handler: None,
+        }
     }
 
     fn block_new(&mut self) -> BlockId {
@@ -1239,6 +1278,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Some(Var {
                         locals: vec![t],
                         shape: Shape::Scalar(ty),
+                        handler: None,
                     }),
                 )?;
                 Ok(Operand::Local(t))
@@ -1286,44 +1326,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             ops.extend(self.atom(a, shape)?);
         }
         Ok((ops, back))
-    }
-
-    /// The handlers a call passes for the `Rand` capability parameters of `func`: the call's
-    /// capability arguments at the positions of those parameters.
-    fn rand_args(&mut self, func: FuncId, c: &y::Call) -> R<Vec<Operand>> {
-        let def: Option<&'m y::FnDef> = match self.mono.borrow().todo.get(func as usize) {
-            Some(Todo::Def(d)) => Some(self.mono.borrow().defs[*d]),
-            _ => None,
-        };
-        let Some(def) = def else {
-            return Ok(Vec::new());
-        };
-        let given: Vec<&String> = c
-            .args
-            .iter()
-            .filter_map(|a| match a {
-                y::Arg::Cap(n, _) => Some(n),
-                y::Arg::Value(..) => None,
-            })
-            .collect();
-        let mut out = Vec::new();
-        let caps = def
-            .params
-            .iter()
-            .filter(|p| matches!(p, y::Param::Cap { .. }));
-        for (p, n) in caps.zip(given) {
-            match handler_cap(p) {
-                // An unbound `Fs`, `Log` or `Env` is the ambient one.
-                Some((
-                    _,
-                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand"
-                    | "Fault",
-                )) if !self.names.contains_key(n) => out.push(Operand::Int(0)),
-                Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
-                _ => {}
-            }
-        }
-        Ok(out)
     }
 }
 

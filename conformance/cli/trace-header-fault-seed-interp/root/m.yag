@@ -1,6 +1,6 @@
 pub def main() -> None uses io, fault:
     with fault = sim(3):
-        r = record()
+        r = record([fault])
         a = fault.maybe("disk")
         b = fault.maybe("net")
         t = trace(r)

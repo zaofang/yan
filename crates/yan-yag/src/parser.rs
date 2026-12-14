@@ -500,20 +500,12 @@ impl Parser {
                 continue;
             }
             if is_type_name(n) {
-                let b = n.as_bytes();
-                if b.windows(2)
-                    .any(|w| w[0].is_ascii_uppercase() && w[1].is_ascii_uppercase())
-                {
+                if yan_names::has_consecutive_capitals(n) {
                     found.push((if self.strict { "E112" } else { "N07" }, t.span, n.clone()));
                 }
                 continue;
             }
-            let ok = n.starts_with(|c: char| c.is_ascii_lowercase())
-                && !n.contains("__")
-                && !n.ends_with('_')
-                && n.chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-            if !ok {
+            if !yan_names::is_value_name(n) {
                 found.push(("E110", t.span, n.clone()));
             } else if n.len() > 32 {
                 found.push(("W111", t.span, n.clone()));

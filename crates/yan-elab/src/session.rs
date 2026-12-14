@@ -1008,7 +1008,7 @@ fn func(
 /// The items that implement `p` (R634), all at `at`: a message sum per direction, a `@linear`
 /// class per endpoint state holding the role's channel ends, a sum per choice that `recv` returns,
 /// the class `connect` returns, and a function per operation each state allows.
-pub(crate) fn items(p: &Protocol, is_pub: bool, at: Span) -> Vec<j::Item> {
+pub(crate) fn items(p: &Protocol, vis: j::Vis, at: Span) -> Vec<j::Item> {
     let mut out = Vec::new();
     let item = |kind, linear: bool| j::Item {
         decorators: if linear {
@@ -1020,7 +1020,7 @@ pub(crate) fn items(p: &Protocol, is_pub: bool, at: Span) -> Vec<j::Item> {
         } else {
             Vec::new()
         },
-        vis: if is_pub { j::Vis::Pub } else { j::Vis::Private },
+        vis,
         kind,
         span: at,
         name_span: at,

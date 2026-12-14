@@ -242,6 +242,25 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn stmt(&mut self, s: &'m y::Stmt) -> R<()> {
+        if let y::StmtKind::With { name, .. } = &s.kind
+            && !self.caps.contains_key(name)
+        {
+            self.caps.insert(
+                name.clone(),
+                y::Named {
+                    path: vec![yan_core::facts::capability_type(name)],
+                    args: vec![],
+                },
+            );
+            let result = self.stmt_inner(s);
+            self.caps.remove(name);
+            result
+        } else {
+            self.stmt_inner(s)
+        }
+    }
+
+    fn stmt_inner(&mut self, s: &'m y::Stmt) -> R<()> {
         super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).
@@ -395,18 +414,34 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = join;
                 Ok(())
             }
-            K::Loop { label, body, .. } => {
+            K::Loop {
+                label,
+                invariants,
+                decreases,
+                body,
+            } => {
                 let (head, exit) = (self.block_new(), self.block_new());
                 self.goto(head);
+                let measure = self.loop_head(s, invariants, decreases)?;
+                // With a `decreases`, `continue` and the end of the body reach the measure check
+                // before the edge back.
+                let latch = match measure {
+                    Some(_) => self.block_new(),
+                    None => head,
+                };
                 self.scopes.push(Scope::Loop {
                     label: label.clone(),
-                    head,
+                    head: latch,
                     exit,
                 });
                 self.block(body)?;
                 self.scopes.pop();
                 self.back_edge();
-                self.goto(head);
+                self.goto(latch);
+                if let Some(m) = measure {
+                    self.loop_latch(decreases, m)?;
+                    self.goto(head);
+                }
                 self.cur = exit;
                 Ok(())
             }
@@ -469,6 +504,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if self.sig(func).ret != self.sig(self.me as FuncId).ret {
                     return unsupported("`become` across failure types");
                 }
+                self.call_measure(func, c)?;
                 let (args, _) = self.user_args(func, c)?;
                 if !self.cost_tokens.is_empty() {
                     // The callee's work counts against this frame's bounds, so the frame stays.

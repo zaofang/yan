@@ -31,8 +31,8 @@ const RAISES: &[&str] = &[
     // MIR terminators and the interpreter's `Op::Panic`.
     r#"(?:Term|Op)::Panic\(\s*"([^"]*)""#,
     r#"PanicFields\s*\{\s*kind:\s*"([^"]*)""#,
-    // MIR lowering's `check_fields` and Cranelift's `guard` and `guard_ops`.
-    r#"\b(?:check_fields|guard|guard_ops)\([^;]*?,\s*"([^"]*)""#,
+    // MIR lowering's `check_fields` and `check_clause`, and Cranelift's `guard` and `guard_ops`.
+    r#"\b(?:check_fields|check_clause|guard|guard_ops)\([^;]*?,\s*"([^"]*)""#,
     // A literal `panic(kind)` line printed directly.
     r#""panic\(([a-z_.]+)\)"#,
     // A key bound before a raise (`yan_rt_list_at`).

@@ -13,6 +13,7 @@ use yan_rt::panic_text::Arith;
 use indexmap::{IndexMap, IndexSet};
 use num_bigint::BigInt;
 use yan_core::ast::*;
+use yan_core::build_mode::BuildMode;
 use yan_diag::Span;
 
 /// The value of an outcome `R<Result<T, Value>>`, or return the failure `Err(e)` from the
@@ -57,7 +58,11 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
-pub use meta::{Access, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT, PARAMS as REIFY_PARAMS};
+pub use compile::instance_key;
+pub use meta::{
+    Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
+    PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
+};
 mod metrics;
 mod mutview;
 mod native;
@@ -168,6 +173,11 @@ pub(crate) enum Value {
     Data {
         name: Sym,
         fields: Vec<(Sym, Value)>,
+    },
+    Net(net::HandleKind, usize),
+    Seeded {
+        stream: usize,
+        seed: u64,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -455,8 +465,13 @@ fn stage0_here(
     if limits.heap == usize::MAX {
         limits.heap = Limits::stage0().heap;
     }
-    let program =
-        compile::compile_for(m, written, Some(f)).map_err(|e| Stop::Unsupported(e.to_string()))?;
+    let program = compile::compile_for(
+        m,
+        written,
+        Some(f),
+        yan_core::build_mode::BuildMode::CheckedAll,
+    )
+    .map_err(|e| Stop::Unsupported(e.to_string()))?;
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };
@@ -692,7 +707,7 @@ pub(crate) struct Interp<'o> {
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).
-    ceiling: yan_sandbox::Ceiling,
+    ceiling: proc::Ceiling,
     /// The earliest enclosing `deadline` scope, as monotonic nanoseconds (9.4).
     deadline: Option<i128>,
     /// Whether `deadline` is the instant of a `shield`, whose expiry is `ShieldTimeout` (R812).
@@ -730,7 +745,7 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The last simulation schedule and its binding clock (RFC 0063 D3).
     sim: Option<Rc<simfault::Faults>>,
-    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    /// The recorders that are on: `yan run --record`'s and each `record(caps)` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
@@ -739,7 +754,8 @@ pub(crate) struct Interp<'o> {
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).
     monitors: Vec<(usize, usize, usize)>,
     /// The members of each named group, in join order (R414).
-    groups: Vec<(String, Vec<Value>)>,
+    /// Each group's name, element type identity (RFC 0176 D2) and members.
+    groups: Vec<(String, String, Vec<Value>)>,
     /// Messages sent so far over each ordered node pair, which index its fault stream.
     seq: std::collections::HashMap<(usize, usize), u64>,
     /// The calls through `Remote` awaiting their reply, innermost last, by task path.
@@ -928,28 +944,21 @@ pub fn run_with(m: &Module, out: &mut dyn Write, args: Vec<String>) -> R<i32> {
 }
 
 /// [`run_reporting`], also returning the trace file of the run (7.6, R305): the header and every
-/// capability operation with its result, as `Wire` bytes. Written even when `main` fails.
+/// capability operation with its result, as `Wire` bytes. Written even when `main` fails. Always
+/// `checked-all`, the mode `yan debug` replays in, since a trace names no build mode (#3615).
 pub fn run_recording(
     m: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> (R<(i32, Option<String>)>, Vec<u8>) {
-    let mut code = None;
     let mut trace = Vec::new();
-    let r = entry(
+    let r = run_main(
         m,
-        "main",
         out,
-        None,
         args,
-        &mut 0,
+        BuildMode::CheckedAll,
         Mode::Record(&mut trace),
-        &mut code,
-    )
-    .map(|r| match r {
-        Ok(_) => (0, None),
-        Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
-    });
+    );
     (r, trace)
 }
 
@@ -959,9 +968,31 @@ pub fn run_reporting(
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> R<(i32, Option<String>)> {
+    run_in(m, out, args, BuildMode::CheckedAll)
+}
+
+/// [`run_reporting`] in build mode `build`, which decides which contracts run (8.5).
+pub fn run_in(
+    m: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+    build: BuildMode,
+) -> R<(i32, Option<String>)> {
+    run_main(m, out, args, build, Mode::Run)
+}
+
+fn run_main(
+    m: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+    build: BuildMode,
+    mode: Mode,
+) -> R<(i32, Option<String>)> {
+    let program =
+        compile::compile_for(m, m, None, build).map_err(|e| Stop::Unsupported(e.to_string()))?;
     let mut code = None;
     Ok(
-        match entry(m, "main", out, None, args, &mut 0, Mode::Run, &mut code)? {
+        match entry_in(m, program, "main", out, None, args, &mut 0, mode, &mut code)? {
             Ok(_) => (0, None),
             Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
         },
@@ -1693,16 +1724,22 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| match stdin::read_line() {
-                Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_line() {
+                    Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_LINE),
             }),
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| match stdin::read_all() {
-                Ok(s) => Ok(Value::Str(s.into())),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_all() {
+                    Ok(s) => Ok(Value::Str(s.into())),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_ALL),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),
@@ -1731,6 +1768,32 @@ mod selftest {
         let (m, d) = yan_core::parse("t.yir", &format!("module t\n{body}"));
         assert!(d.is_empty(), "{d:?}");
         m.unwrap()
+    }
+
+    /// A failed `requires` names the same item hash and clause position in every build mode,
+    /// and `unchecked-proven` skips the `ensures` that `checked-all` stops at (8.5, R882).
+    #[test]
+    fn a_build_mode_changes_which_clauses_run_and_not_how_they_are_named() {
+        let src = "fn f(let n: i64) -> i64\n requires ge_i64(let n, let 0)\n\
+             ensures gt_i64(let out, let 100)\n requires lt_i64(let n, let 5)\n{\n ret n\n}\n\
+             fn main() -> Unit {\n let a: i64 = f(let ARG)\n ret ()\n}\n";
+        let at = |arg: &str, build| {
+            let m = checked_module(&src.replace("ARG", arg));
+            match run_in(&m, &mut Vec::new(), Vec::new(), build) {
+                Err(Stop::Panic(p)) => Some((p.message, p.fields)),
+                Ok(_) => None,
+                Err(e) => panic!("{e:?}"),
+            }
+        };
+        let checked = at("7", BuildMode::CheckedAll).expect("the second `requires` fails");
+        let release = at("7", BuildMode::UncheckedProven).expect("it fails in release too");
+        assert_eq!(checked, release);
+        assert_eq!(checked.0, "precondition failed");
+        assert!(checked.1.contains(&("clause".to_owned(), Operand::Int(2))));
+        let ensures = at("3", BuildMode::CheckedAll).expect("the `ensures` fails");
+        assert_eq!(ensures.0, "postcondition failed");
+        assert!(ensures.1.contains(&("clause".to_owned(), Operand::Int(1))));
+        assert_eq!(at("3", BuildMode::UncheckedProven), None);
     }
 
     #[test]
@@ -2149,6 +2212,34 @@ end
         };
         assert_eq!(p.fields[0], ("clause".to_owned(), Operand::Int(0)));
         assert!(run_src("ensures ge_i64(let out, let 0)").is_ok());
+    }
+
+    /// Loop and measure clauses number after `requires` and `ensures` (RFC 0195 D2).
+    #[test]
+    fn loop_and_measure_clauses_number_after_requires_and_ensures() {
+        let clause = |ens: &str, dec: &str, lim: i64, top: i64| {
+            let src = format!(
+                "module t\nfn f(let n: i64) -> i64 requires ge_i64(let n, let 0) ensures {ens} decreases {dec} {{\n\
+                 var i: i64 = 0\n loop 'l invariant le_i64(let i, let {lim}) decreases sub_checked_i64(let {top}, let i) {{\n\
+                 let done: bool = ge_i64(let i, let 3)\n if done {{\n break 'l\n }}\n\
+                 i = add_checked_i64(let i, let 1)\n }}\n ret n\n}}\n\
+                 fn main() -> Unit {{\n let x: i64 = f(let 3)\n ret ()\n}}\n"
+            );
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            match run(&m.unwrap(), &mut Vec::new()) {
+                Ok(_) => None,
+                Err(Stop::Panic(p)) => Some(p.fields[0].1.clone()),
+                Err(e) => panic!("{e:?}"),
+            }
+        };
+        let ok = "ge_i64(let out, let 0)";
+        assert_eq!(clause(ok, "n", 3, 5), None);
+        let at = |c: i128| Some(Operand::Int(c));
+        assert_eq!(clause("lt_i64(let out, let 0)", "n", 3, 5), at(1));
+        assert_eq!(clause(ok, "sub_checked_i64(let n, let 9)", 3, 5), at(2));
+        assert_eq!(clause(ok, "n", 1, 5), at(3));
+        assert_eq!(clause(ok, "n", 3, 2), at(4));
     }
 
     /// The postcondition's `out` is not the parameter named `out`: the sender is still dropped

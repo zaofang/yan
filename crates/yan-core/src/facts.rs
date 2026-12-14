@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{
-    Attr, AttrArg, ConstVal, Field, Item, ItemKind, Literal, Name, TArg, TParam, Type,
+    Arg, Attr, AttrArg, Block, ConstVal, Field, Item, ItemKind, Literal, Name, Named, TArg, TParam,
+    Test, Type,
 };
 use crate::subst;
 
@@ -223,6 +224,14 @@ pub fn capability_type(name: &str) -> String {
                 .unwrap_or_default()
         })
         .collect()
+}
+
+/// The authority an extern item requires (12.2); `uses none` is the explicit purity claim.
+pub fn foreign_capability(lib: &str, uses_none: bool) -> Option<Named> {
+    (!uses_none).then(|| Named {
+        path: vec![capability_type(lib)],
+        args: vec![],
+    })
 }
 
 /// The binding a capability trait gets by default: `UserStore` binds as `user_store`.
@@ -647,6 +656,41 @@ impl Walk<'_, '_, '_> {
             Type::Dyn(_) => UNIT.class(Class::None),
         })
     }
+}
+
+/// The capability arguments the calls of `b` name, closures in it included.
+pub fn cap_args(b: &Block) -> Vec<Name> {
+    let mut out: Vec<Name> = Vec::new();
+    walk_body(b, &mut |_, n| {
+        if let crate::path::Node::Arg(Arg::Cap(name, _)) = n
+            && !out.contains(name)
+        {
+            out.push(name.clone());
+        }
+    });
+    out
+}
+/// Whether a call in the body (including its closures) names `path`.
+pub fn calls(b: &Block, path: &str) -> bool {
+    let mut found = false;
+    walk_body(b, &mut |_, n| {
+        if let crate::path::Node::Call(c) = n {
+            found |= c.path.iter().map(String::as_str).eq(path.split('.'));
+        }
+    });
+    found
+}
+
+fn walk_body(b: &Block, f: &mut impl FnMut(&[u32], crate::path::Node)) {
+    let item = Item {
+        attrs: Vec::new(),
+        kind: ItemKind::Test(Test {
+            path: Vec::new(),
+            body: b.clone(),
+        }),
+        span: Default::default(),
+    };
+    crate::path::walk(&item, f);
 }
 
 #[cfg(test)]

@@ -1,0 +1,34 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: an impl method that calls itself through its type, W.step(...), is the same function; its measure n rises from 0 to 1, so the call check panics with kind contract (RFC 0195 D1, #3519)
+-- exit: 101
+
+module conf.method_decreases_qualified
+
+trait Step {
+    fn step(let self: Self, let n: i64) -> i64
+}
+
+record W { v: i64 }
+
+impl Step for W {
+    fn step(let self: W, let n: i64) -> i64
+        decreases n
+    {
+        let done: bool = ge_i64(let n, let 3)
+        if done {
+            ret n
+        }
+        let m: i64 = add_checked_i64(let n, let 1)
+        let r: i64 = W.step(let self, let m)
+        ret r
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let w: W = W { v: 0 }
+    let n: i64 = W.step(let w, let 0)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

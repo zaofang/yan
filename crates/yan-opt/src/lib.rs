@@ -15,8 +15,8 @@ use yan_core::ast::Module;
 use yan_diag::Diagnostic;
 
 pub use drops::elaborate as elaborate_drops;
-pub use erased::has_typed_generic_sums;
-pub use mono::{DEPTH, monomorphize};
+pub use erased::{has_generic_groups, has_typed_generic_sums};
+pub use mono::{DEPTH, monomorphize, monomorphize_with_origins};
 
 #[derive(Debug)]
 pub enum Error {

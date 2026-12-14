@@ -1,9 +1,9 @@
 # A proposed regression test (R300): a failing schedule `yan test --explore` found and shrunk (R304). `schedule` is the task chosen at each scheduling decision, by its index in its `par concurrent` block.
 test = "tests.p.test_pct_pinned"
-hash = "blake3:bb88b836454ee54911cbce5d931b68464c4e8bf5fe152b14ab255e5712751c1d"
+hash = "blake3:c886bb05e1d89eaa803619d10c0a7b6d8e53d8e4750ffd6d692d3c8f451e512f"
 found_by = "explore"
 handler = "pct(2, 200)"
 failure = "assert failed at tests/p.yag:11: `c.load(LoadOrdering.SeqCst()) == 2`; left is 1, right is 2"
-schedule = "0 0 1 1 1"
+schedule = "1 1 0 0 0"
 preemptions = 1
 repro = "yan test --explore --only tests.p.test_pct_pinned"

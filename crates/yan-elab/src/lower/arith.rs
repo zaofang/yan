@@ -273,6 +273,8 @@ impl Lower<'_, '_, '_> {
             (x, tx, Some((y_, ty)))
         } else {
             let (x, tx) = self.atom(a, want)?;
+            // The left operand runs first (RFC 0191 D2): `x + bump(&x)` adds the old `x`.
+            let x = self.read_before(x, &tx, [b], a.span);
             (x, tx, None)
         };
         if op == "**" && tx == Ty::Float {
@@ -303,6 +305,13 @@ impl Lower<'_, '_, '_> {
                         self.ty_text(&nt)
                     );
                     self.err("E201", at, msg);
+                    // A `bigint` base is an integer too.
+                    let base = if tx == Ty::BigInt {
+                        Ty::Int
+                    } else {
+                        tx.clone()
+                    };
+                    self.str_index_int_note(&base, &nt);
                     Ok((Rhs::Atom(x), Ty::Err))
                 }
             };
@@ -324,6 +333,7 @@ impl Lower<'_, '_, '_> {
                     b.span,
                     yan_diag::message("E201.shift_amount_integer", &[("nt", &nt.to_string())]),
                 );
+                self.str_index_int_note(&Ty::Int, &nt);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
             let f = if op == "<<" { "shl" } else { "shr" };
@@ -458,6 +468,7 @@ impl Lower<'_, '_, '_> {
                     at,
                     yan_diag::message("E201.which_may_none", &[("op", op), ("t", &t.to_string())]),
                 );
+                self.repeat_note(op, &tx, &ty);
                 if let Some(d) = default {
                     let fixed = format!("({} else {d})", self.cx.text(sp));
                     self.cx.fix(
@@ -482,6 +493,7 @@ impl Lower<'_, '_, '_> {
                         ],
                     ),
                 );
+                self.repeat_note(op, &tx, &ty);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
         };
@@ -506,6 +518,7 @@ impl Lower<'_, '_, '_> {
                     &[("ty_text", &self.ty_text(&nt).to_string())],
                 );
                 self.err("E201", at, msg);
+                self.str_index_int_note(&Ty::Int, &nt);
                 return Ok((Rhs::Atom(x), Ty::Err));
             }
         };

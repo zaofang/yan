@@ -208,7 +208,7 @@ fn column(
     };
     let before = cx.diags.len();
     let ran = eval(m, run, cx)?;
-    if let Some(Stage0::Value(y::ConstVal::List(xs))) = ran {
+    if let Some((Stage0::Value(y::ConstVal::List(xs)), _)) = ran {
         return Ok(xs
             .into_iter()
             .filter_map(|x| match x {
@@ -295,7 +295,7 @@ fn sequence(
     };
     let before = cx.diags.len();
     let ran = eval(m, run, cx)?;
-    if let Some(Stage0::Value(y::ConstVal::List(xs))) = ran {
+    if let Some((Stage0::Value(y::ConstVal::List(xs)), _)) = ran {
         return Ok(xs
             .into_iter()
             .filter_map(|x| match x {

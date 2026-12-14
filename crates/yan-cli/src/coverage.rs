@@ -431,11 +431,6 @@ impl Collector {
                                 }
                             }
                         }
-                        OpKind::Assert { taken } if depth == 0 => {
-                            let e = it.asserts.entry((o.span.line, o.span.col)).or_default();
-                            e[0] += taken[0];
-                            e[1] += taken[1];
-                        }
                         OpKind::Clause { .. } | OpKind::Assert { .. } => {}
                     }
                 }
@@ -485,8 +480,6 @@ struct ItemReport {
     /// Core `requires`, `ensures` and `cost` clauses by their R874 position: kind,
     /// evaluations, and times held.
     core: BTreeMap<u32, (ClauseKind, u64, u64)>,
-    /// `assert`s by where their predicate starts: times failed and held.
-    asserts: BTreeMap<(u32, u32), [u64; 2]>,
     /// The `pre` and `post` clauses as written, where the front end kept them.
     written: Option<Vec<Written>>,
     /// `ex` lines: k, written line, times run.
@@ -534,9 +527,10 @@ impl ItemReport {
         c
     }
 
-    /// The item's clauses. A written `pre` or `post` is checked by `assert`s at its predicate,
-    /// or, a `pre` that is a pure predicate, by a Core `requires`: those are the written
-    /// `pre`s with no `assert`, in order, when the counts agree.
+    /// The item's clauses. Each written `pre` and `post` is a Core `requires` or `ensures`, in
+    /// order (R882), except a ghost one, which has no check: a side whose counts differ leaves
+    /// which is which unknown, so its checks are reported as `requires` or `ensures` rows of
+    /// their own, with no line.
     fn clauses(&self) -> Vec<ClauseRow> {
         let mut out = Vec::new();
         let mut nth: BTreeMap<&str, usize> = BTreeMap::new();
@@ -556,44 +550,46 @@ impl ItemReport {
             ClauseKind::Requires => "pre",
             ClauseKind::Ensures => "post",
             ClauseKind::Cost => "cost",
+            ClauseKind::Invariant => "invariant",
+            ClauseKind::Decreases => "decreases",
         };
-        let at = |s: &Span| self.asserts.get(&(s.line, s.col));
         match &self.written {
             Some(ws) => {
-                let requires: Vec<(&u32, &(ClauseKind, u64, u64))> = self
-                    .core
-                    .iter()
-                    .filter(|(_, c)| c.0 == ClauseKind::Requires)
-                    .collect();
-                let pure = ws
-                    .iter()
-                    .filter(|(side, s)| *side == Side::Pre && at(s).is_none())
-                    .count();
-                // A ghost `pre` has no check; with one, which `requires` is which is unknown.
-                let mut requires = if pure == requires.len() {
-                    requires.into_iter()
-                } else {
-                    Vec::new().into_iter()
+                let core = |want: ClauseKind, side: Side| {
+                    let cs: Vec<(&u32, &(ClauseKind, u64, u64))> =
+                        self.core.iter().filter(|(_, c)| c.0 == want).collect();
+                    let n = ws.iter().filter(|(s, _)| *s == side).count();
+                    if n == cs.len() {
+                        (cs, Vec::new())
+                    } else {
+                        (Vec::new(), cs)
+                    }
                 };
+                let (requires, unmatched_requires) = core(ClauseKind::Requires, Side::Pre);
+                let (ensures, unmatched_ensures) = core(ClauseKind::Ensures, Side::Post);
+                let (mut requires, mut ensures) = (requires.into_iter(), ensures.into_iter());
                 for (side, s) in ws {
-                    let kind = match side {
-                        Side::Pre => "pre",
-                        Side::Post => "post",
+                    let (kind, next) = match side {
+                        Side::Pre => ("pre", requires.next()),
+                        Side::Post => ("post", ensures.next()),
                     };
-                    let r = match (at(s), side) {
-                        (Some(t), _) => {
-                            row(kind, None, Some(s.line), Some(t[0] + t[1]), Some(t[1]))
-                        }
-                        (None, Side::Pre) => match requires.next() {
-                            Some((k, c)) => row(kind, Some(*k), Some(s.line), Some(c.1), Some(c.2)),
-                            None => row(kind, None, Some(s.line), None, None),
-                        },
-                        (None, Side::Post) => row(kind, None, Some(s.line), None, None),
-                    };
-                    out.push(r);
+                    out.push(match next {
+                        Some((k, c)) => row(kind, Some(*k), Some(s.line), Some(c.1), Some(c.2)),
+                        None => row(kind, None, Some(s.line), None, None),
+                    });
                 }
-                for (k, c) in self.core.iter().filter(|(_, c)| c.0 == ClauseKind::Cost) {
-                    out.push(row("cost", Some(*k), None, Some(c.1), None));
+                for (k, (_, n, held)) in unmatched_requires {
+                    out.push(row("requires", Some(*k), None, Some(*n), Some(*held)));
+                }
+                for (k, (_, n, held)) in unmatched_ensures {
+                    out.push(row("ensures", Some(*k), None, Some(*n), Some(*held)));
+                }
+                // The written pre and post above stand for Core's requires and ensures.
+                let rest = (self.core.iter())
+                    .filter(|(_, c)| !matches!(c.0, ClauseKind::Requires | ClauseKind::Ensures));
+                for (k, (kind, n, held)) in rest {
+                    let held = (*kind != ClauseKind::Cost).then_some(*held);
+                    out.push(row(name(*kind), Some(*k), None, Some(*n), held));
                 }
             }
             None => {

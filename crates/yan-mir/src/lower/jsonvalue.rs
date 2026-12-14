@@ -19,7 +19,7 @@ pub(super) const JSON_VALUE_IDS: &[registry::Id] = &[
 ];
 
 impl<'m> Fn<'_, 'm> {
-    fn std_named(&self, n: &str) -> R<Shape> {
+    pub(super) fn std_named(&self, n: &str) -> R<Shape> {
         self.shape(&y::Type::Named(y::Named {
             path: vec![n.into()],
             args: Vec::new(),

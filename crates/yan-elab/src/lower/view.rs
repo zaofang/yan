@@ -194,21 +194,6 @@ impl Lower<'_, '_, '_> {
         (self.tmp(&Ty::Str, Rhs::Call(c), at), Ty::Str)
     }
 
-    /// `v[start:stop]` of the `StrView` `v`: a view of the same `str`, its bounds counted in
-    /// chars and clamped as `s[a:b]`'s are (N50).
-    pub(super) fn str_view_slice(
-        &mut self,
-        v: Atom,
-        bounds: &[Option<Box<j::Expr>>; 3],
-        at: Span,
-    ) -> R<(Rhs, Ty)> {
-        let Some(args) = self.view_bounds(v.clone(), bounds, at)? else {
-            return Ok((Rhs::Atom(v), Ty::Err));
-        };
-        let c = call("std.str_slices.slice_clamped", vec![], args, at);
-        Ok((Rhs::Call(c), Ty::StrView))
-    }
-
     /// A `MutView` `a` passed to a std function whose parameter `want` is no `MutView`: the
     /// read-only view of the same run (`std.mut_slices.view`), which `view_as_list` and `as_iter`
     /// then take as they take any view.

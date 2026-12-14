@@ -8,7 +8,7 @@
 
 main() uses io, metrics =
   with metrics = discard_metrics()
-    r = record()
+    r = record([io, metrics])
     io.print("a")
     metrics.counter("hits", 2)
     io.print("b")

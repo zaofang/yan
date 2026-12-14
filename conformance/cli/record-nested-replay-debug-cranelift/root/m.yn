@@ -1,5 +1,5 @@
 main() uses io, rand =
-  r = record()
+  r = record([rand])
   a = rand.next_u64()
   t = trace(r)
   with rand = replay(t)

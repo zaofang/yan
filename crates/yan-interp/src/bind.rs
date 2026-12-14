@@ -22,6 +22,8 @@ pub(crate) enum Bind {
     Cap(fn(&mut Interp, &mut [Value]) -> R<Value>),
     /// A capability operation that may fail; `Err` is the failure value.
     CapFallible(CapFn),
+    /// A process operation additionally receives the caller's effective filesystem grants.
+    Process,
     /// `Err` is the failure value.
     Fallible(fn(&[Value]) -> R<Result<Value, Value>>),
     /// Runs in the VM, which it may call back into for closures.
@@ -126,7 +128,12 @@ pub(crate) fn call(path: &str, args: &mut [Value]) -> R<Result<Value, Value>> {
     match get(id).expect("bound") {
         Bind::Plain(f) => f(args).map(Ok),
         Bind::Fallible(f) => f(args),
-        Bind::Cap(_) | Bind::CapFallible(_) | Bind::Vm(_) | Bind::Site(_) | Bind::VmFallible(_) => {
+        Bind::Process
+        | Bind::Cap(_)
+        | Bind::CapFallible(_)
+        | Bind::Vm(_)
+        | Bind::Site(_)
+        | Bind::VmFallible(_) => {
             unreachable!("selftests call neither")
         }
     }

@@ -410,6 +410,8 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
                 .collect();
             format!("{name}({})", fs.join(", "))
         }
+        Net(k, id) => show(&crate::data(k.name(), "id", Int(*id as i128)), nested),
+        Seeded { .. } => "<capability rand>".into(),
         Cap(n) => format!("<capability {n}>"),
         Closure(_) => "<function>".into(),
         Type(t) => yan_core::type_text(&t.ty),

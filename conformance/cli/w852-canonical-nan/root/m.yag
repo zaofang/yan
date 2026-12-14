@@ -1,0 +1,5 @@
+def scaled(x: float) -> float:
+    return ((x + 1.0) * 1.0 + 1.0e16) - 1.0e16
+
+def kept(x: float) -> float:
+    return (x * 1.0 + 1.0e16) - 1.0e16

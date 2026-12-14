@@ -1763,6 +1763,12 @@ impl Lower<'_> {
         if continues(body) {
             return unsupported(yan_diag::message("E017.continue_var_body", &[]));
         }
+        // The loop's target is the index, so a clause naming the element would read an outer `x`.
+        let mut read = Names::new();
+        (invariants.iter()).for_each(|c| expr_names(&c.expr, &mut read, &mut HashSet::new()));
+        if read.contains_key(x) {
+            return unsupported(yan_diag::message("E017.loop_contract_reads_target", &[]));
+        }
         let mut used = Names::new();
         body.iter()
             .for_each(|s| stmt_names(s, &mut used, &mut HashSet::new()));
@@ -2685,7 +2691,14 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
             match kind {
                 WithKind::Bind { name, value, .. } => {
                     e(value, names, bound);
-                    bound.insert(name.clone());
+                    // Only references made inside the body see this handler.
+                    let mut inner = Names::new();
+                    block(body, &mut inner, bound);
+                    inner.remove(name);
+                    for (n, at) in inner.seen {
+                        names.entry(n).or_insert(at);
+                    }
+                    return;
                 }
                 WithKind::Deadline(x)
                 | WithKind::Timeout(x)
@@ -2848,6 +2861,21 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod cap_selftest {
+    use super::*;
+
+    #[test]
+    fn a_handler_excludes_only_uses_inside_its_block() {
+        let src = "f() =\n  with io = handler()\n    io.print(\"inside\")\n  io.print(\"outside\")\n\ng() =\n  with io = handler()\n    io.print(\"inside\")\n";
+        let (m, ds) = crate::parse("t.yn", src);
+        assert!(ds.is_empty(), "{ds:?}");
+        let caps = infer_caps(&m);
+        assert_eq!(caps["f"], ["io"]);
+        assert!(caps["g"].is_empty());
     }
 }
 

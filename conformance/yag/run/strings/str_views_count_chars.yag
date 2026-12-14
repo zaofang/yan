@@ -3,7 +3,7 @@
 # note: a StrView counts chars: slices clamp as str slices do, len is char_count, byte_len counts bytes, str methods, in, == and < read the view as its str, and copy is an owned str (decision #3002)
 # stdout:
 # héllo 5 6 rld | ö
-# WÖRLD True 3 True True
+# WÖRLD True 4 True True
 # ['héllo', 'wörld'] wörld! héllo
 
 def word(s: StrView, k: int) -> StrView from s:

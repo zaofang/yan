@@ -1,0 +1,294 @@
+//! RFC 0187 D2: an item's lowered Yan Core and its diagnostics do not depend on which module of its
+//! package is elaborated as the root. Each fixture package is elaborated once per module: every
+//! item a root copies from a sibling must lower as it does in its own module, and every
+//! diagnostic a root reports on a sibling's file must be one the sibling reports itself.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use yan_db::{Database, Loaded, Package, Role};
+
+const MANIFEST: &str = "package: Package = Package(\n    name=\"@local/p\",\n    version=\"0.1.0\",\n    \
+                        edition=\"next\",\n    yan=\"1.x\",\n    platform=\"cli\",\n    \
+                        capabilities=[\"io\"],\n)\n";
+
+/// The package around `path`: the nearest directory with a `package.yag`, with its modules.
+fn builder(path: &Path, _: Option<&Path>) -> Vec<Package> {
+    let Some(root) = path.ancestors().find(|d| d.join("package.yag").is_file()) else {
+        return Vec::new();
+    };
+    let root: PathBuf = root.to_owned();
+    vec![Package {
+        name: Some("p".into()),
+        role: Role::Root,
+        workspace: root.clone(),
+        manifest: Default::default(),
+        foreign: Default::default(),
+        layout: Vec::new(),
+        modules: yan_db::scan_layout(&root).0,
+        deps: Vec::new(),
+        dev_deps: Vec::new(),
+        tools: Vec::new(),
+        sub_item_lint: false,
+        pins: Vec::new(),
+        refused: Vec::new(),
+        root,
+    }]
+}
+
+/// `text` with every `module.` qualifier that starts a name removed.
+fn unqualified(text: &str, module: &str) -> String {
+    let prefix = format!("{module}.");
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find(&prefix) {
+        let starts = rest[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+        out.push_str(&rest[..i]);
+        if !starts {
+            out.push_str(&prefix);
+        }
+        rest = &rest[i + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// One item of `m` printed alone, without the module line and its own `pub`, with every name of the
+/// package's `modules` unqualified: the form a copy and the original share. The fixtures give each
+/// item a name no other module of the package uses.
+fn item_text(m: &yan_core::ast::Module, i: usize, modules: &[String]) -> String {
+    let one = yan_core::ast::Module {
+        items: vec![m.items[i].clone()],
+        ..m.clone()
+    };
+    let printed = yan_core::print(&one);
+    let body = printed.split_once('\n').map_or("", |(_, b)| b).trim_start();
+    modules.iter().fold(
+        body.strip_prefix("pub ").unwrap_or(body).to_owned(),
+        |t, m| unqualified(&t, m),
+    )
+}
+
+/// The differences between roots in the package made of `files` (path under `src/`, text).
+fn differences(files: &[(&str, &str)]) -> Vec<String> {
+    yan_db::install_graph_builder(builder);
+    let dir = tempfile::Builder::new()
+        .prefix("rootind")
+        .tempdir()
+        .unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("package.yag"), MANIFEST).unwrap();
+    std::fs::create_dir(root.join("src")).unwrap();
+    for (rel, text) in files {
+        std::fs::write(root.join("src").join(rel), text).unwrap();
+    }
+    let module = |rel: &str| rel.rsplit_once('.').map_or(rel, |(m, _)| m).to_owned();
+    let modules: Vec<String> = files.iter().map(|(rel, _)| module(rel)).collect();
+    let mut db = Database::new(false, false);
+    // (home module, item) to (root, text), and each root's diagnostics.
+    let mut texts: BTreeMap<(String, String), Vec<(String, String)>> = BTreeMap::new();
+    let mut diags = BTreeMap::new();
+    let mut out = Vec::new();
+    for (rel, _) in files {
+        let this = module(rel);
+        let file = db.open(&root.join("src").join(rel)).unwrap();
+        match yan_db::load(&db, file).as_ref().unwrap() {
+            Loaded::Ready(m, _, _) => {
+                for (i, h) in yan_core::hash::hash_module(m).unwrap().iter().enumerate() {
+                    let (home, name) = match h.key.split_once('.') {
+                        Some((home, name)) if home != this && modules.iter().any(|m| m == home) => {
+                            (home.to_owned(), name.to_owned())
+                        }
+                        _ => (this.clone(), h.key.clone()),
+                    };
+                    let text = item_text(m, i, &modules);
+                    texts
+                        .entry((home, name))
+                        .or_default()
+                        .push((this.clone(), text));
+                }
+            }
+            Loaded::Stopped(d) => out.push(format!(
+                "root {this} stops: {:?}",
+                d.iter().map(|d| &d.code).collect::<Vec<_>>()
+            )),
+        }
+        let file_name = root.join("src").join(rel).display().to_string();
+        let d: Vec<(String, String, String, u32, u32, String)> = yan_db::diagnostics(&db, file)
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d.file.clone(),
+                    d.code.clone(),
+                    d.item.clone(),
+                    d.span.line,
+                    d.span.col,
+                    d.message.clone(),
+                )
+            })
+            .collect();
+        diags.insert(file_name, (this, d));
+    }
+    for ((home, name), seen) in &texts {
+        let Some((_, own)) = seen.iter().find(|(r, _)| r == home) else {
+            continue;
+        };
+        for (r, text) in seen {
+            if text != own {
+                out.push(format!(
+                    "{home}.{name} from root {r}:\n{text}\nin its own module:\n{own}"
+                ));
+            }
+        }
+    }
+    for (file, (r, d)) in &diags {
+        for x in d.iter().filter(|x| &x.0 != file) {
+            let home = diags
+                .get(&x.0)
+                .map(|(_, d)| d.as_slice())
+                .unwrap_or_default();
+            if !home.contains(x) {
+                out.push(format!(
+                    "root {r} reports {x:?}, which its own module does not"
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn assert_independent(files: &[(&str, &str)]) {
+    let d = differences(files);
+    assert!(d.is_empty(), "{}", d.join("\n\n"));
+}
+
+#[test]
+fn a_yn_module_and_a_warning_reached_from_two_roots() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(f\"{m1.h([1, 2])} {m2.k(3)}\")\n",
+        ),
+        (
+            "m1.yag",
+            "\"\"\"Module 1.\"\"\"\n\npub def g(x: int) -> int:\n    \"\"\"G.\"\"\"\n    y = 1\n    \
+             return x\n\npub def h(xs: list[int]) -> int:\n    \"\"\"H.\"\"\"\n    return g(len(xs)) + \
+             m2.k(1)\n",
+        ),
+        (
+            "m2.yn",
+            "--- Module 2.\n\n--- K.\npub k(x: int) -> int =\n  ex k(1) == 2\n  x + 1\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_module_cycle() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(a.even(4))\n",
+        ),
+        (
+            "a.yag",
+            "\"\"\"A.\"\"\"\n\npub def even(n: int) -> bool:\n    \"\"\"Even.\"\"\"\n    if n == 0:\n        \
+             return True\n    return b.odd(n - 1)\n",
+        ),
+        (
+            "b.yag",
+            "\"\"\"B.\"\"\"\n\npub def odd(n: int) -> bool:\n    \"\"\"Odd.\"\"\"\n    if n == 0:\n        \
+             return False\n    return a.even(n - 1)\n",
+        ),
+    ]);
+}
+
+#[test]
+fn generics_and_nat_parameters_across_modules() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(g.one(g.mk[3](1)))\n    \
+             io.print(g.count([1, 2]))\n    io.print(g.count([\"a\"]))\n",
+        ),
+        (
+            "g.yag",
+            "\"\"\"G.\"\"\"\n\npub class Grid[n: Nat, T]:\n    \"\"\"A grid.\"\"\"\n    xs: list[T]\n\n\
+             pub def mk[n: Nat](x: int) -> Grid[n, int]:\n    \"\"\"Make.\"\"\"\n    return Grid(xs=[x])\n\n\
+             pub def one(gr: Grid[3, int]) -> int:\n    \"\"\"One.\"\"\"\n    return gr.xs[0]\n\n\
+             pub def count[T](xs: list[T]) -> int:\n    \"\"\"Count.\"\"\"\n    return len(xs)\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_constant_failure_and_capabilities_across_modules() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    r = m1.run(2) else e -> 0\n    io.print(r)\n",
+        ),
+        (
+            "m1.yag",
+            "\"\"\"M1.\"\"\"\n\nlimit: int = 3\n\ndef helper(n: int) -> int fail str:\n    \"\"\"Helper.\"\"\"\n    if n > limit:\n        fail \"big\"\n    return n\n\ndef say(n: int) uses io:\n    \"\"\"Say.\"\"\"\n    io.print(n)\n\npub def run(n: int) -> int fail str uses io:\n    \"\"\"Run.\"\"\"\n    say(n)\n    return helper(n)?\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_capability_error_reached_from_another_root() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    r = m1.run(2) else e -> 0\n    io.print(r)\n",
+        ),
+        (
+            "m1.yag",
+            "\"\"\"M1.\"\"\"\n\nlimit: int = 3\n\ndef helper(n: int) -> int fail str:\n    \"\"\"Helper.\"\"\"\n    if n > limit:\n        fail \"big\"\n    return n\n\ndef say(n: int):\n    \"\"\"Say.\"\"\"\n    io.print(n)\n\npub def run(n: int) -> int fail str uses io:\n    \"\"\"Run.\"\"\"\n    say(n)\n    return helper(n)?\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_free_subscript_used_by_a_copied_item() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(b.first(3))\n",
+        ),
+        (
+            "a.yn",
+            "--- A.\n\n--- A box.\npub type Box = { v: int }\n\n--- Make.\npub mk(n: int) -> Box =\n  \
+             ex mk(1).v == 1\n  Box(v: n)\n\nsub at(self: Box, k: int) -> int =\n  yield self.v\n\n\
+             --- Get.\npub get(bx: Box) -> int =\n  ex get(mk(2)) == 2\n  bx.at(0)\n\n\
+             lemma quiet(n: int) =\n  post n + 0 == n\n  assert n + 0 == n\n\n\
+             lonely(n: int) -> int =\n  let y = 1\n  n\n",
+        ),
+        (
+            "b.yn",
+            "--- B.\n\n--- First.\npub first(n: int) -> int =\n  ex first(1) == 1\n  a.get(a.mk(n))\n",
+        ),
+        (
+            "c.yag",
+            "\"\"\"C.\"\"\"\n\ndef lonely(n: int) -> int:\n    \"\"\"Lonely.\"\"\"\n    io.print(n)\n    return n\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_lenient_yag_item_copied_into_a_yn_root() {
+    assert_independent(&[
+        (
+            "main.yn",
+            "--- Entry.\nmain() uses io =\n  io.print(p.parse(\"123\"))\n",
+        ),
+        (
+            "p.yag",
+            "\"\"\"P.\"\"\"\n\npub def parse(s: str) -> int:\n    \"\"\"Parse.\"\"\"\n    return int(s)\n",
+        ),
+    ]);
+}

@@ -1,0 +1,25 @@
+main() fail Cancelled uses io, rand, nondet =
+  var a = 0
+  var b = 0
+  var c = 0
+  var d = 0
+  var e = 0
+  var f = 0
+  var g = 0
+  var x = 0
+  with rand = seeded(7, Pcg64Dxsm())
+    par
+      a = rand.below(1000)
+      b = rand.below(1000)
+    par
+      c = rand.below(1000)
+      d = rand.below(1000)
+    with sched = sequential()
+      par concurrent
+        e = rand.below(1000)
+        f = rand.below(1000)
+    with rand = rand.split(0)
+      g = rand.below(1000)
+    x = rand.below(1000)
+  with rand = seeded(7, Pcg64Dxsm())
+    io.print("\(a) \(b) \(c) \(d) \(e) \(f) \(g) \(x == rand.below(1000))")

@@ -1,0 +1,30 @@
+# spec: 4.1
+# rows: R1448
+# note: an `&` argument has exactly its parameter's type, so a narrower place lent to a wider `var` parameter is E201, a type parameter standing for what the argument binds it to; the callee could store a value the place's type does not hold (#3374)
+# expect: E201 at 18:15
+# expect: E201 at 20:19
+# expect: E201 at 29:18
+
+def clear(var q: int | None) -> int:
+    q = None
+    return q else 0
+
+def push_none(var xs: list[int | None]) -> int:
+    xs.append(None)
+    return 0
+
+def f() -> int:
+    x = 3
+    _ = clear(&x)
+    ys = [1]
+    _ = push_none(&ys)
+    return x
+
+def put_none[T](var xs: list[T | None]) -> int:
+    xs.append(None)
+    return 0
+
+def g() -> int:
+    zs = [2]
+    _ = put_none(&zs)
+    return len(zs)

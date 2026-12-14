@@ -26,7 +26,7 @@ mod assign;
 pub(crate) mod bits;
 mod blocks;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
-use reach::reaches_end;
+use reach::{continues, reaches_end};
 mod borrows;
 mod builtin;
 mod call_expr;
@@ -52,7 +52,9 @@ mod layout_query;
 mod loops;
 mod matching;
 mod method;
+mod n37;
 mod narrow;
+mod probe;
 mod propagate;
 mod ptr;
 mod pyfid;
@@ -63,9 +65,12 @@ mod rhs;
 mod scalar;
 mod sched;
 pub(crate) mod signature;
+mod source_form;
 mod std_calls;
 mod stmt_form;
 mod str_index;
+mod subexprs;
+pub(crate) use subexprs::walk;
 pub(crate) mod subscript;
 mod tuple_seq;
 mod view;
@@ -77,6 +82,7 @@ const MUTATING: [&str; 11] = [
     "update",
 ];
 
+#[derive(Clone)]
 struct Local {
     ty: Ty,
     /// The binding, among all the item makes: a narrowing holds for the binding it tested.
@@ -125,12 +131,13 @@ struct Lower<'a, 'c, 's> {
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
+    /// The function has an `ensures`, so a `become` is E273 (R1461).
+    ensures: bool,
     /// Dict elements that `place` copied out; a mutating caller stores them back.
     dict_places: Vec<DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
-    /// Names the body indexes or measures, which N37 collects when bound to an `iter`.
-    indexed: HashSet<String>,
+    n37: n37::N37,
     ghosts: HashSet<String>,
     /// The parameter N05 took as the measure.
     inferred: Option<String>,
@@ -190,10 +197,8 @@ struct Lower<'a, 'c, 's> {
     narrow: Vec<(String, String, usize, Option<u32>)>,
     /// The bindings made so far, which number each `Local`.
     bindings: u32,
-    /// The `post` clauses, checked at each return (8.4).
-    posts: Vec<j::Expr>,
-    /// Each `var` parameter `old(p)` reads, with the local holding its entry value.
-    olds: Vec<(String, String)>,
+    /// `out` and each `old_p` while a `post` lowers to `ensures`, with their types.
+    clause_names: Vec<(String, Ty)>,
     /// The parameters written as `View[T]`, and whether the function returns a value that holds
     /// a view (4.5).
     views: Vec<String>,
@@ -336,78 +341,6 @@ fn int_text(s: &str) -> R<String> {
     }
 }
 
-pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
-    f(e);
-    use j::ExprKind as K;
-    match &e.kind {
-        K::Tuple(xs) | K::List(xs) | K::Set(xs) => xs.iter().for_each(|x| walk(x, f)),
-        K::Dict(kvs) => kvs.iter().for_each(|(k, v)| {
-            walk(k, f);
-            walk(v, f);
-        }),
-        K::Comp {
-            elem,
-            value,
-            iter,
-            cond,
-            ..
-        } => {
-            walk(elem, f);
-            value.iter().for_each(|v| walk(v, f));
-            walk(iter, f);
-            cond.iter().for_each(|c| walk(c, f));
-        }
-        K::Attr(b, ..)
-        | K::Reflect(b, _)
-        | K::Try(b)
-        | K::Unary(_, b)
-        | K::Not(b)
-        | K::Lambda(_, b)
-        | K::Reify(b)
-        | K::Stage(b)
-        | K::Cast(b, _) => walk(b, f),
-        K::Call(c, args) => {
-            walk(c, f);
-            for a in args {
-                match &a.kind {
-                    j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => walk(x, f),
-                }
-            }
-        }
-        K::Index(a, b) | K::Binary(_, a, b) | K::Compare(_, a, b) => {
-            walk(a, f);
-            walk(b, f);
-        }
-        K::Slice(a, parts, _) => {
-            walk(a, f);
-            parts.iter().flatten().for_each(|p| walk(p, f));
-        }
-        K::Cond { then, cond, els } => {
-            walk(then, f);
-            walk(cond, f);
-            walk(els, f);
-        }
-        K::Fallback(a, fb) => {
-            walk(a, f);
-            match &**fb {
-                j::Fallback::Value(x) | j::Fallback::Bind(_, x) | j::Fallback::Fail(x) => {
-                    walk(x, f)
-                }
-                j::Fallback::Return(x) => x.iter().for_each(|x| walk(x, f)),
-                j::Fallback::Break | j::Fallback::Continue | j::Fallback::Block(..) => {}
-            }
-        }
-        K::FStr { pieces, .. } => {
-            for p in pieces {
-                if let j::FPiece::Expr(x, _) = p {
-                    walk(x, f);
-                }
-            }
-        }
-        K::Name(_) | K::Lit(_) | K::Hole | K::Wild => {}
-    }
-}
-
 fn temporary_receiver(what: &str) -> String {
     yan_diag::message("E403.temporary_receiver", &[("what", what)])
 }
@@ -456,35 +389,6 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
             })
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-/// Names used as `n[i]`, `n[a:b]`, `len(n)` or `n.len()`.
-fn indexed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
-    use j::ExprKind as K;
-    for s in stmts {
-        for e in stmt_exprs(s) {
-            walk(e, &mut |e| {
-                let b = match &e.kind {
-                    K::Index(b, _) | K::Slice(b, ..) => b,
-                    K::Call(f, args) => match (&f.kind, args.as_slice()) {
-                        (K::Name(n), [a]) if n == "len" => match &a.kind {
-                            j::ArgKind::Expr(x) => x,
-                            _ => return,
-                        },
-                        (K::Attr(b, m, _), []) if m == "len" => b,
-                        _ => return,
-                    },
-                    _ => return,
-                };
-                if let K::Name(n) = &b.kind {
-                    out.insert(n.clone());
-                }
-            });
-        }
-        for b in sub_blocks(s) {
-            indexed_names(b, out);
-        }
     }
 }
 
@@ -760,14 +664,27 @@ fn falls_through(stmts: &[j::Stmt]) -> bool {
 /// loop's level (`here`) or a labelled one at any depth (#3361).
 fn breaks(stmts: &[j::Stmt], label: Option<&str>, here: bool) -> bool {
     use j::StmtKind as K;
-    stmts.iter().any(|s| match &s.kind {
-        K::Break => here,
-        K::BreakTo(n) => label == Some(n.as_str()),
-        K::While { .. } | K::For { .. } => {
-            sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+    for s in stmts {
+        let hit = match &s.kind {
+            K::Break => here,
+            K::BreakTo(n) => label == Some(n.as_str()),
+            // A nested loop with the same label shadows it: its `break label` stays inside.
+            K::While { label: inner, .. } | K::For { label: inner, .. } => {
+                label.is_some()
+                    && inner.as_deref() != label
+                    && sub_blocks(s).into_iter().any(|b| breaks(b, label, false))
+            }
+            _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
+        };
+        if hit {
+            return true;
         }
-        _ => sub_blocks(s).into_iter().any(|b| breaks(b, label, here)),
-    })
+        // Statements after one that cannot continue are dead (#3424).
+        if !continues(s) {
+            return false;
+        }
+    }
+    false
 }
 
 /// `...` or `return ...` as a statement.
@@ -868,11 +785,12 @@ fn function_body_with(
         stage_jump: None,
         n: 0,
         in_become: false,
+        ensures: false,
         in_launch: false,
         sent_through: None,
         dict_places: Vec::new(),
-        last_use: last_use::LastUse::new(&body.stmts),
-        indexed: HashSet::new(),
+        last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
+        n37: n37::N37::default(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
         inferred: None,
         bound: Vec::new(),
@@ -899,8 +817,7 @@ fn function_body_with(
         rewritten: Default::default(),
         narrow: Vec::new(),
         bindings: 0,
-        posts: Vec::new(),
-        olds: Vec::new(),
+        clause_names: Vec::new(),
         views: f
             .params
             .iter()
@@ -924,7 +841,7 @@ fn function_body_with(
         body_ends: true,
         open: HashMap::new(),
     };
-    indexed_names(&body.stmts, &mut l.indexed);
+    l.n37 = n37::N37::new(&body.stmts, &|m| g.fns.contains_key(m));
     let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
     let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
     borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
@@ -984,36 +901,24 @@ fn function_body_with(
         l.declare(&p.name, p.ty.clone());
     }
     let mut contracts = Vec::new();
-    let mut pre = Vec::new();
     let mut cost = None;
     for c in &body.contracts {
-        let ghostly = |e: &j::Expr| {
-            let mut hit = false;
-            walk(
-                e,
-                &mut |x| hit |= matches!(&x.kind, j::ExprKind::Name(n) if l.ghosts.contains(n)),
-            );
-            hit
-        };
         match c {
             // A contract on ghost values is a proof obligation only (8.7).
-            j::Contract::Pre(e) | j::Contract::Post(e) if ghostly(e) => {}
-            j::Contract::Pre(e) if f.unsafe_at.is_some() => {
-                let k = contracts
-                    .iter()
-                    .filter(|c| matches!(c, y::Contract::Requires(_)))
-                    .count();
-                contracts.push(y::Contract::Requires(l.unsafe_pre(f, k, e)?));
+            j::Contract::Pre(e) | j::Contract::Post(e) if l.ghostly(e) => {}
+            // Each `pre` and `post` is a clause, numbered in source order (R882).
+            j::Contract::Pre(e) => {
+                let k = clauses(&contracts);
+                contracts.push(y::Contract::Requires(l.clause(f, "pre", k, e)?));
             }
-            j::Contract::Pre(e) => match l.pure(e)? {
-                Some(x) => contracts.push(y::Contract::Requires(x)),
-                None => pre.push(e),
-            },
+            j::Contract::Post(e) => {
+                let k = clauses(&contracts);
+                contracts.push(y::Contract::Ensures(l.clause(f, "post", k, e)?));
+            }
             j::Contract::Decreases(e) => match l.pure(e)? {
                 Some(x) => contracts.push(y::Contract::Decreases(vec![x])),
                 None => return unsupported(yan_diag::message("E017.decreases_measure_one", &[])),
             },
-            j::Contract::Post(e) => l.posts.push(e.clone()),
             j::Contract::Ex { .. } => {}
             j::Contract::Cost { steps, alloc } => {
                 let steps = steps
@@ -1036,41 +941,8 @@ fn function_body_with(
             f.name_span,
         ))]));
     }
-    if !l.posts.is_empty()
-        && let Some(p) = sig.params.iter().find(|p| p.name == "out")
-    {
-        let item = l.item.clone();
-        l.cx.err("E230", p.span, &item, yan_diag::message("E230", &[]));
-    }
+    l.post_names(body, sig);
     let block = l.block_with(|l| {
-        for e in pre {
-            let a = l.cond(e)?;
-            l.cx.marks.push(crate::marks::Pending {
-                span: e.span,
-                kind: crate::marks::Kind::Assert,
-                call: None,
-                mark: yan_surface::Mark::FromPre,
-            });
-            l.emit(StmtKind::Assert(y::Expr::Atom(a)), e.span);
-        }
-        for p in olds(&l.posts) {
-            let Some(t) = sig
-                .params
-                .iter()
-                .find(|q| q.name == p)
-                .map(|q| q.ty.clone())
-            else {
-                continue;
-            };
-            let place = Place {
-                root: p.clone(),
-                root_span: f.name_span,
-                projs: Vec::new(),
-            };
-            let v = l.fresh("old");
-            l.bind(&v, false, &t, Rhs::Copy(place), f.name_span, f.name_span);
-            l.olds.push((p, v));
-        }
         let falls = !matches!(sig.ret, Ty::Unit | Ty::Err) && falls_through(&body.stmts);
         let reach_end = |l: &mut Lower, fix: &str| {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
@@ -1096,9 +968,6 @@ fn function_body_with(
         // In Yan the usual cause is a discarded tail value, which E312 already names.
         if falls && l.cx.yn && !l.cx.diags[before..].iter().any(|d| d.code == "E312") {
             reach_end(l, &yan_diag::message("lower.end_value_return", &[]));
-        }
-        if matches!(body.stmts.as_slice(), [s] if is_hole(s)) && !matches!(sig.ret, Ty::Unit) {
-            l.check_posts_of_hole(f.name_span)?;
         }
         if !ends(&body.stmts) && matches!(sig.ret, Ty::Unit) {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
@@ -1704,22 +1573,6 @@ impl Lower<'_, '_, '_> {
         Ok((Atom::Name(v, at), ty))
     }
 
-    /// A branch block that computes `e` and jumps to `k` with it.
-    fn arm(&mut self, k: &str, e: &j::Expr, want: Option<&Ty>) -> R<(y::Block, Ty)> {
-        let mut ty = Ty::Err;
-        let b = self.block_with(|l| {
-            let (a, t) = l.atom(e, want)?;
-            if let Some(w) = want {
-                l.expect(&t, w, e.span);
-            }
-            l.moved_into(&a, &t, e.span);
-            ty = t;
-            l.jump(k, a, e.span);
-            Ok(())
-        })?;
-        Ok((b, ty))
-    }
-
     fn jump(&mut self, k: &str, a: Atom, at: Span) {
         self.emit(
             StmtKind::Jump {
@@ -1755,6 +1608,9 @@ impl Lower<'_, '_, '_> {
                     return;
                 };
                 let j::ArgKind::Expr(a) = &a.kind else { return };
+                if !matches!(m.as_str(), "append" | "extend") || !self.open.contains_key(&n) {
+                    return;
+                }
                 let Some(t) = self.probe(a) else { return };
                 match m.as_str() {
                     "append" => (n, Ty::List(Box::new(t))),
@@ -1772,6 +1628,9 @@ impl Lower<'_, '_, '_> {
                 value,
             } => {
                 let Some(n) = named(d) else { return };
+                if !self.open.contains_key(&n) {
+                    return;
+                }
                 let (Some(kt), Some(vt)) = (self.probe(k), self.probe(value)) else {
                     return;
                 };
@@ -1789,18 +1648,6 @@ impl Lower<'_, '_, '_> {
         if matches!(ty, Ty::List(_) | Ty::Dict(..)) {
             self.open.remove(&name);
             self.hints.borrow_mut().insert(lit, ty);
-        }
-    }
-
-    /// The type `e` lowers to; its code and any errors are discarded with the first pass.
-    fn probe(&mut self, e: &j::Expr) -> Option<Ty> {
-        let (start, diags) = (self.out.len(), self.cx.diags.len());
-        let r = self.atom(e, None);
-        self.out.truncate(start);
-        self.cx.diags.truncate(diags);
-        match r {
-            Ok((_, Ty::Err)) | Err(_) => None,
-            Ok((_, t)) => Some(t),
         }
     }
 }
@@ -1866,7 +1713,15 @@ fn field_params(fs: &[crate::Field], positional: usize, at: Span) -> Vec<crate::
 }
 
 /// The parameters that `old(p)` reads in `posts`.
-fn olds(posts: &[j::Expr]) -> Vec<String> {
+/// The `requires` and `ensures` clauses so far.
+fn clauses(contracts: &[y::Contract]) -> usize {
+    contracts
+        .iter()
+        .filter(|c| matches!(c, y::Contract::Requires(_) | y::Contract::Ensures(_)))
+        .count()
+}
+
+pub(super) fn olds(posts: &[j::Expr]) -> Vec<String> {
     let mut out = Vec::new();
     for e in posts {
         walk(e, &mut |e| {

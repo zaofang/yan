@@ -14,7 +14,7 @@ fn codes(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (m, d) =
         elaborate("t.yag", &src, &m.expect("parses"), Options::default()).expect("supported");
-    let checked = yan_check::check("t.yag", &src, &m);
+    let checked = yan_check::check_after("t.yag", &src, &m, false, &d);
     d.iter()
         .chain(&checked)
         .filter(|d| d.code.starts_with('E'))
@@ -50,8 +50,8 @@ fn a_key_function_that_is_only_called_lends_nothing() {
 #[test]
 fn a_become_is_checked_as_the_value_it_returns() {
     let src = "def wrap(s: View[int]) -> Callable[[int], int]FROM:\n    become adder(s)\n";
-    // Both passes report it: the surface check here, Yan Core's since #3253.
-    assert_eq!(codes(&src.replace("FROM", "")), ["E414", "E414"]);
+    // The surface check reports it; Yan Core's (since #3253) leaves a body already reported.
+    assert_eq!(codes(&src.replace("FROM", "")), ["E414"]);
     assert!(codes(&src.replace("FROM", " from s")).is_empty());
 }
 

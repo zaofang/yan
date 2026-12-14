@@ -10,7 +10,7 @@
 -- done
 
 main() fail Cancelled uses io, nondet =
-  r = record()
+  r = record([io])
   with sched = sequential()
     par concurrent
       io.print("a")

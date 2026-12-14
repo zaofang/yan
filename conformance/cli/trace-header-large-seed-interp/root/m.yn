@@ -1,6 +1,6 @@
 main() uses io, rand =
   with rand = seeded(18446744073709551615)
-    r = record()
+    r = record([rand])
     x = rand.below(100)
     with rand = seeded(9223372036854775808)
       y = rand.below(100)

@@ -14,7 +14,7 @@
 
 main() uses io, rand, log, crypto_rand =
   with rand = seeded(7)
-    r = record()
+    r = record([rand])
     var x = 0
     with rand = rand.split(3)
       x = rand.below(1000)
@@ -26,7 +26,7 @@ main() uses io, rand, log, crypto_rand =
         y = rand.below(1000)
       io.print("\(x == y)")
   with log = log_stdout()
-    r = record()
+    r = record([log])
     with log = log.span("load", k: "v")
       log.event(InfoLevel(), "parsed", [])
     t = trace(r)
@@ -35,7 +35,7 @@ main() uses io, rand, log, crypto_rand =
       with log = log.span("load", k: "v")
         log.event(InfoLevel(), "parsed", [])
       io.print("True")
-  r = record()
+  r = record([crypto_rand])
   var buf = bytearray.from_bytes(bytes.from_list([0, 0, 0, 0]))
   crypto_rand.fill_bytes(&buf)
   t = trace(r)

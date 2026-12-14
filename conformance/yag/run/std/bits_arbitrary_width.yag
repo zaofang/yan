@@ -16,22 +16,22 @@
 pub def main() uses io:
     n = 1
     u: uint3 = 0
-    z: uint3 = 0
-    io.print(f"uint3 {u}: {u + z} {u - z} {u * z} {u >> n} {u == z} {u < z} {u >= z} {~u}")
+    zu3: uint3 = 0
+    io.print(f"uint3 {u}: {u + zu3} {u - zu3} {u * zu3} {u >> n} {u == zu3} {u < zu3} {u >= zu3} {~u}")
     io.print(f"  {bits.count_ones(u)} {bits.leading_zeros(u)} {bits.trailing_zeros(u)} {bits.bit_width(u)} {bits.rotate_left(u, 1)} {bits.rotate_right(u, 1)} {bits.reverse_bits(u)} {bits.wrapping_shl(u, 2)}")
     u: uint3 = 7
-    z: uint3 = 0
-    io.print(f"uint3 {u}: {u + z} {u - z} {u * z} {u >> n} {u == z} {u < z} {u >= z} {~u}")
+    zu3: uint3 = 0
+    io.print(f"uint3 {u}: {u + zu3} {u - zu3} {u * zu3} {u >> n} {u == zu3} {u < zu3} {u >= zu3} {~u}")
     io.print(f"  {bits.count_ones(u)} {bits.leading_zeros(u)} {bits.trailing_zeros(u)} {bits.bit_width(u)} {bits.rotate_left(u, 1)} {bits.rotate_right(u, 1)} {bits.reverse_bits(u)} {bits.wrapping_shl(u, 2)}")
     i: int5 = -16
-    z: int5 = 0
-    io.print(f"int5 {i}: {i + z} {i - z} {i * z} {i >> n} {i == z} {i < z} {i >= z} {~i}")
+    zi5: int5 = 0
+    io.print(f"int5 {i}: {i + zi5} {i - zi5} {i * zi5} {i >> n} {i == zi5} {i < zi5} {i >= zi5} {~i}")
     io.print(f"  {bits.count_ones(i)} {bits.leading_zeros(i)} {bits.trailing_zeros(i)} {bits.bit_width(i)} {bits.rotate_left(i, 1)} {bits.rotate_right(i, 1)} {bits.reverse_bits(i)} {bits.wrapping_shl(i, 2)}")
     i: int5 = 0
-    z: int5 = 0
-    io.print(f"int5 {i}: {i + z} {i - z} {i * z} {i >> n} {i == z} {i < z} {i >= z} {~i}")
+    zi5: int5 = 0
+    io.print(f"int5 {i}: {i + zi5} {i - zi5} {i * zi5} {i >> n} {i == zi5} {i < zi5} {i >= zi5} {~i}")
     io.print(f"  {bits.count_ones(i)} {bits.leading_zeros(i)} {bits.trailing_zeros(i)} {bits.bit_width(i)} {bits.rotate_left(i, 1)} {bits.rotate_right(i, 1)} {bits.reverse_bits(i)} {bits.wrapping_shl(i, 2)}")
     i: int5 = 15
-    z: int5 = 0
-    io.print(f"int5 {i}: {i + z} {i - z} {i * z} {i >> n} {i == z} {i < z} {i >= z} {~i}")
+    zi5: int5 = 0
+    io.print(f"int5 {i}: {i + zi5} {i - zi5} {i * zi5} {i >> n} {i == zi5} {i < zi5} {i >= zi5} {~i}")
     io.print(f"  {bits.count_ones(i)} {bits.leading_zeros(i)} {bits.trailing_zeros(i)} {bits.bit_width(i)} {bits.rotate_left(i, 1)} {bits.rotate_right(i, 1)} {bits.reverse_bits(i)} {bits.wrapping_shl(i, 2)}")

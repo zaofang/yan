@@ -1,0 +1,26 @@
+-- spec: 4.5, 8.1
+-- rows: R1462
+-- note: when `g()?` fails, `f` returns with `d` still viewing the local `s`, so the caller would read a view of a dropped value (#3625 item 1)
+-- expect: E414 at 16:36
+
+module conf.e414_failing_call_leaves_view_in_inout
+
+record Cancelled {}
+
+fn g() -> Unit fail Cancelled {
+    ret ()
+}
+
+fn f(inout d: StrView) -> Unit fail Cancelled {
+    let s: Str = "hello"
+    let v: StrView = std.text.view(let s)
+    let w: StrView = d
+    d = v
+    g()?
+    d = w
+    ret ()
+}
+
+fn main() -> Unit {
+    ret ()
+}

@@ -1,6 +1,6 @@
 main() uses io, metrics =
   with metrics = discard_metrics()
-    r = record()
+    r = record([metrics])
     metrics.counter("hits", 1)
     t = trace(r)
     io.print("\(t.header.edition) \(t.header.roots.len())")

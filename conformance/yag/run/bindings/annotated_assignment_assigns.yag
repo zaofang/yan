@@ -1,0 +1,18 @@
+# spec: 14.1
+# rows: R214
+# note: an annotated assignment to a bound local assigns it, as in Python, so a branch's value is seen after the branch (#3437)
+# stdout:
+# 9 7
+
+def best(xs: list[int]) -> int:
+    b = 0
+    for x in xs:
+        if x > b:
+            b: int = x
+    return b
+
+pub def main() uses io:
+    y = 1
+    if len([1]) > 0:
+        y: int = 7
+    io.print(f"{best([3, 9, 4])} {y}")

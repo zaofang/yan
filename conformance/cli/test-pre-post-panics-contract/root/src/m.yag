@@ -1,0 +1,26 @@
+"""Every pre and post that fails panics with kind contract."""
+
+def first(xs: list[int]) -> int:
+    pre len(xs) > 0 and xs[0] >= 0
+    ex first([3]) == 3
+    ex first([]) panics contract
+    ex first([-1]) panics contract
+    return xs[0]
+
+def big(n: int) -> int:
+    post out > 100
+    ex big(60) == 120
+    ex big(10) panics contract
+    return n * 2
+
+def grow(var xs: list[int], n: int):
+    post len(xs) == len(old(xs)) + 2
+    for i in range(n):
+        xs.append(i)
+
+def grown(n: int) -> int:
+    ex grown(2) == 3
+    ex grown(1) panics contract
+    ys = [0]
+    grow(&ys, n)
+    return len(ys)

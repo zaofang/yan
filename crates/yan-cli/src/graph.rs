@@ -71,6 +71,7 @@ pub(crate) fn package(
         tools: manifest.tools.clone(),
         sub_item_lint: missing_sub_item_docs(&root, served),
         refused,
+        pins: Vec::new(),
         workspace: workspace.to_owned(),
         manifest,
         root,
@@ -121,21 +122,34 @@ fn around_scoped(path: &Path, served: Option<&Path>) -> Vec<Package> {
     let Some(root) = package(top.to_owned(), top, Role::Root, served) else {
         return Vec::new();
     };
-    let members: Vec<PathBuf> = root
-        .manifest
-        .members
-        .iter()
-        .map(|m| match served {
+    let mut members: Vec<PathBuf> = Vec::new();
+    for m in &root.manifest.members {
+        let m = match served {
             Some(_) => lexical(&top.join(m)),
             None => top.join(m),
-        })
-        .collect();
+        };
+        // One directory listed under several spellings (`a`, `a/../a`) is one member.
+        if !members.iter().any(|d| same_member(d, &m)) {
+            members.push(m);
+        }
+    }
     let mut out = vec![root];
-    let nested = dir
+    let nested: Vec<PathBuf> = dir
         .ancestors()
         .take_while(|d| *d != top)
         .filter(|d| has_manifest(d, served))
-        .map(Path::to_owned);
+        .map(Path::to_owned)
+        .collect();
+    // A member listed under another spelling than the directory its files are opened from
+    // (`a/../a` for `a`) takes that directory's spelling, so it owns those files and is one
+    // package with it.
+    if served.is_none() {
+        for m in &mut members {
+            if let Some(n) = nested.iter().find(|n| same_member(m, n)) {
+                m.clone_from(n);
+            }
+        }
+    }
     for d in members.iter().cloned().chain(nested) {
         if out.iter().any(|p| p.root == d) {
             continue;
@@ -268,8 +282,18 @@ fn locked(top: &Path, served: Option<&Path>) -> (Vec<Package>, Vec<Refused>) {
 /// refusals are kept on that root, whose workspace then stops with them.
 fn add_locked(out: &mut Vec<Package>, top: &Path, served: Option<&Path>) {
     let (pinned, refused) = locked(top, served);
+    out[0].pins = pinned.iter().map(|p| p.root.clone()).collect();
     out.extend(pinned);
     out[0].refused.extend(refused);
+}
+
+/// Whether two member directories are one: the same directory on disk (`a`, `./a`, `a/../a`),
+/// or, where either is missing, the same spelling.
+pub(crate) fn same_member(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => yan_db::same_dir(a, b),
+    }
 }
 
 /// The root of the workspace at `top`, its members and what its lock pins: the graph a locked build
@@ -279,8 +303,16 @@ pub(crate) fn packages(top: &Path) -> Vec<Package> {
         return Vec::new();
     };
     let mut out = vec![root.clone()];
+    // One member per directory, however often or however spelled the manifest lists it, and
+    // never the root's own.
+    let mut dirs: Vec<PathBuf> = vec![top.to_owned()];
     for m in &root.manifest.members {
-        out.extend(package(top.join(m), top, Role::Member, None));
+        let dir = top.join(m);
+        if dirs.iter().any(|d| same_member(d, &dir)) {
+            continue;
+        }
+        dirs.push(dir.clone());
+        out.extend(package(dir, top, Role::Member, None));
     }
     add_locked(&mut out, top, None);
     out
@@ -677,6 +709,225 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         std::fs::write(&yag, &ws).unwrap();
         db.file(&entry, main);
         assert_eq!(roles(&db), [a(yan_db::Role::Member), p]);
+    }
+
+    /// Two workspaces that pin one archive each resolve their requirement to it, though the
+    /// database holds the archive's package once, for the workspace it met first (RFC 0176 D1).
+    #[test]
+    fn two_workspaces_pinning_one_archive_each_resolve_to_it() {
+        install();
+        let d = tmp("shared-pin");
+        let dep = d.join("dep");
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", "")).unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        for w in ["one", "two"] {
+            let root = d.join(w);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+            std::fs::write(
+                root.join("package.yag"),
+                manifest(&format!("@t/{w}"), needs),
+            )
+            .unwrap();
+            let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+            std::fs::write(root.join("yan.lock"), lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+            db.open(&entry).unwrap();
+        }
+        let packages = yan_db::PackageGraph::get(&db).packages(&db);
+        assert_eq!(packages.iter().filter(|p| p.root == dep).count(), 1);
+        for w in ["one", "two"] {
+            let root = packages.iter().find(|p| p.root == d.join(w)).unwrap();
+            let found: Vec<_> = yan_db::dependency_roots(packages, root)
+                .into_iter()
+                .map(|(_, p)| p.map(|p| p.root.clone()))
+                .collect();
+            assert_eq!(found, [Some(dep.clone())], "{w}");
+        }
+    }
+
+    /// A member's requirement on the root binds to the root, so a root below its minimum is
+    /// E335 on the member, as `yan lock` reports it.
+    #[test]
+    fn a_member_requiring_more_than_the_root_is_e335() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        std::fs::write(
+            root.join("package.yag"),
+            manifest("@t/p", ", members=[\"a\"]"),
+        )
+        .unwrap();
+        let needs = ", dependencies={\"p\": \"@t/p 0.1.5\"}";
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", needs)).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let e335: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E335")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        assert_eq!(e335, [root.join("a/package.yag")]);
+    }
+
+    /// A pinned package's requirement on the root holds its minimum too, so a stale lock whose
+    /// package needs more than the root is E335, on the manifest of the workspace that pins it.
+    #[test]
+    fn a_pinned_package_requiring_more_than_the_root_is_e335() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", needs)).unwrap();
+        let back = ", dependencies={\"p\": \"@t/p 0.1.5\"}";
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", back)).unwrap();
+        let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+        std::fs::write(root.join("yan.lock"), lock).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        let e335: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E335")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        assert_eq!(e335, [root.join("package.yag")]);
+    }
+
+    /// A member listed under several spellings of one directory is one member of the workspace.
+    #[test]
+    fn a_member_listed_under_several_spellings_is_one_package() {
+        let d = tmp("twice");
+        std::fs::create_dir_all(d.join("a")).unwrap();
+        let members = ", members=[\"a\", \"./a\", \"a/../a\"]";
+        std::fs::write(d.join("package.yag"), manifest("@t/root", members)).unwrap();
+        std::fs::write(d.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        let names: Vec<_> = packages(&d).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, [Some("@t/root".into()), Some("@t/a".into())]);
+        // The compiler's graph around a file, which `yan check` reads, holds it once too.
+        let around: Vec<_> = around_dir(&d).into_iter().map(|p| p.name).collect();
+        assert_eq!(around, names);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// One archive pinned by two workspaces is checked against each workspace's root: the
+    /// workspace whose root is below the archive's minimum has E335, the other none.
+    #[test]
+    fn a_shared_pinned_package_is_checked_against_each_root() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let dep = temp.path().join("dep");
+        std::fs::create_dir_all(dep.join("src")).unwrap();
+        let back = ", dependencies={\"p\": \"@t/p 0.1.5\"}";
+        std::fs::write(dep.join("package.yag"), manifest("@t/dep", back)).unwrap();
+        let needs = ", dependencies={\"dep\": \"@t/dep 0.1.0\"}";
+        let mut db = yan_db::Database::new(false, false);
+        for (w, version) in [("new", "0.1.5"), ("old", "0.1.0")] {
+            let root = temp.path().join(w);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let text = manifest("@t/p", needs)
+                .replace("version=\"0.1.0\"", &format!("version=\"{version}\""));
+            std::fs::write(root.join("package.yag"), text).unwrap();
+            let lock = format!("[[package]]\npath = '{}'\n", dep.display());
+            std::fs::write(root.join("yan.lock"), lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+            db.open(&entry).unwrap();
+        }
+        let e335: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E335")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        assert_eq!(e335, [temp.path().join("old/package.yag")]);
+    }
+
+    /// Two members with one name and compatibility major are E345 on each `package.yag`.
+    #[test]
+    fn duplicate_members_are_e345_on_each_manifest() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        for m in ["a", "b"] {
+            std::fs::create_dir_all(root.join(m).join("src")).unwrap();
+            std::fs::write(root.join(m).join("package.yag"), manifest("@t/x", "")).unwrap();
+        }
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let members = ", members=[\"a\", \"b\"]";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", members)).unwrap();
+        let entry = root.join("src/main.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let mut e345: Vec<_> = db
+            .graph_diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "E345")
+            .map(|d| PathBuf::from(d.file))
+            .collect();
+        e345.sort();
+        assert_eq!(
+            e345,
+            [root.join("a/package.yag"), root.join("b/package.yag")]
+        );
+    }
+
+    /// A member listed only as `a/../a` is one package with the `a` its files are opened from,
+    /// so it is not a duplicate of itself.
+    #[test]
+    fn a_member_spelled_through_its_parent_is_not_e345() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        std::fs::create_dir_all(root.join("a/src")).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let members = ", members=[\"a/../a\"]";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", members)).unwrap();
+        std::fs::write(root.join("a/package.yag"), manifest("@t/a", "")).unwrap();
+        let entry = root.join("a/src/lib.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false).confined(&root);
+        db.open(&entry).unwrap();
+        let codes: Vec<_> = db.graph_diagnostics().into_iter().map(|d| d.code).collect();
+        assert!(!codes.iter().any(|c| c == "E345"), "{codes:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_member_through_a_symlinked_parent_is_its_own_package() {
+        install();
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        for d in ["b/src", "x/child", "x/b/src", "src"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("x/child"), root.join("link")).unwrap();
+        let members = ", members=[\"link/../b\", \"b\"]";
+        std::fs::write(root.join("package.yag"), manifest("@t/p", members)).unwrap();
+        std::fs::write(root.join("b/package.yag"), manifest("@t/b", "")).unwrap();
+        std::fs::write(root.join("x/b/package.yag"), manifest("@t/xb", "")).unwrap();
+        let entry = root.join("b/src/lib.yag");
+        std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+        let mut db = yan_db::Database::new(false, false);
+        db.open(&entry).unwrap();
+        let names: Vec<_> = by_name(&db).into_iter().map(|p| p.0).collect();
+        assert!(names.contains(&"@t/b".to_owned()), "{names:?}");
+        assert!(names.contains(&"@t/xb".to_owned()), "{names:?}");
+        let codes: Vec<_> = db.graph_diagnostics().into_iter().map(|d| d.code).collect();
+        assert!(!codes.iter().any(|c| c == "E345"), "{codes:?}");
     }
 
     /// Each package's name, role and workspace, by name.

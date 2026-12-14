@@ -11,7 +11,7 @@ grow(d: DeclInfo) -> List[Decl] =
     Type(ty:) ->
       [
           meta.type_item(
-              meta.newtype(NewtypeInfo(name: d.name + "Id", inner: int, annotations: [])),
+              meta.newtype(NewtypeInfo(name: d.name + "id", inner: int, annotations: [])),
           ),
           meta.derived_impl(Eq, ty),
       ]

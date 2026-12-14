@@ -3,6 +3,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Intersect the active grant boundaries in the path passed to the inner handler.
+pub fn grant_prefix(active: Option<usize>, prepended: usize, granted: usize) -> usize {
+    active.map_or(granted, |n| n.saturating_add(prepended).min(granted))
+}
+
 /// Descriptor walks from `base` (`/` or `.`): the first `trusted` components are the grant root
 /// itself, followed as written; every one after them is opened from the previous directory's
 /// descriptor with `O_NOFOLLOW`, so no symlink is followed and no `..` is possible. Symlinks inside
@@ -368,16 +373,16 @@ mod unix {
         let mode = if existing.is_some() { 0o600 } else { 0o666 };
         let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW;
         let mut file = File::from(open_at_mode(&parent, &temp, flags, mode)?);
-        if let Some(m) = &existing {
-            use std::os::unix::fs::PermissionsExt;
-            if let Err(e) = file.set_permissions(std::fs::Permissions::from_mode(m.mode() & 0o7777))
-            {
-                // SAFETY: unlink only the staging entry in the held directory.
-                unsafe { libc::unlinkat(parent.as_raw_fd(), temp.as_ptr(), 0) };
-                return Err(e);
-            }
-        }
+        // The bits are set after the write, because a write by an unprivileged process clears
+        // set-user-ID and set-group-ID.
         let result = write(&mut file)
+            .and_then(|()| match &existing {
+                Some(m) => {
+                    use std::os::unix::fs::PermissionsExt;
+                    file.set_permissions(std::fs::Permissions::from_mode(m.mode() & 0o7777))
+                }
+                None => Ok(()),
+            })
             .and_then(|()| file.sync_all())
             .and_then(|()| {
                 // SAFETY: both names are NUL-terminated and parent stays open. The rename
@@ -453,6 +458,32 @@ pub fn read_confined(base: &str, comps: &[&[u8]], trusted: usize) -> Result<Stri
     let mut text = String::new();
     file.read_to_string(&mut text).map_err(unix::errno)?;
     Ok(text)
+}
+
+/// Pin a child sandbox grant to an inode using the same no-follow boundary as a host read.
+#[cfg(target_os = "linux")]
+pub fn pin_grant(parts: &[&[u8]], trusted: usize) -> Result<std::os::fd::OwnedFd, String> {
+    let mut fd = unix::walk("/", &[], 0)?;
+    for (i, part) in parts.iter().enumerate() {
+        let flags = if i + 1 == parts.len() {
+            libc::O_PATH
+        } else {
+            libc::O_PATH | libc::O_DIRECTORY
+        };
+        fd = unix::step(&fd, part, flags, i < trusted)?;
+    }
+    // O_PATH|O_NOFOLLOW may pin the symlink itself. Inspect the pinned inode without
+    // reopening its pathname or requiring read permission on a write-only grant.
+    let file = std::fs::File::from(fd);
+    if file
+        .metadata()
+        .map_err(unix::errno)?
+        .file_type()
+        .is_symlink()
+    {
+        return Err(unix::denied());
+    }
+    Ok(file.into())
 }
 
 /// The entry names of the directory at `comps` under `base`, each as its bytes, unsorted and
@@ -819,6 +850,9 @@ mod tests {
         std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o640)).unwrap();
         super::replace_artifact(&base, rel, |f| f.write_all(b"newer")).unwrap();
         assert_eq!(mode("private"), 0o640);
+        std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o4750)).unwrap();
+        super::replace_artifact(&base, rel, |f| f.write_all(b"newer")).unwrap();
+        assert_eq!(mode("private"), 0o4750);
 
         // Root may write any file, so the refusal shows only where an open for writing fails.
         std::fs::set_permissions(base.join(rel), std::fs::Permissions::from_mode(0o444)).unwrap();

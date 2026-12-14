@@ -145,6 +145,7 @@ E338 = { section = "10.5", status = "active", meaning = "an operation of an @out
 E342 = { section = "10.1", status = "active", meaning = "a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220)" }
 E343 = { section = "10.2", status = "active", meaning = "a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245)" }
 E344 = { section = "6.3", status = "active", meaning = "a top-level let holds a value with interior mutability, or a top-level Lazy of a type that is not Sync (RFC 0139 D1, D2, R1323, R1324)" }
+E345 = { section = "19.1", status = "active", meaning = "two packages of one workspace share a name and compatibility major (R1451)" }
 E339 = { section = "10.4", status = "active", meaning = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198)" }
 E340 = { section = "10.4", status = "active", meaning = "the sequence of a #for that does not reflect on its target reads a run-time value or has no IntoIter (R1208)" }
 E341 = { section = "10.4", status = "active", meaning = "break or continue in a #for body that is not reached under #if alone (R1209)" }

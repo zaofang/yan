@@ -1,4 +1,4 @@
-//! `record()`, `trace()` and `replay()` (7.6, R305) in native code, over `yan_rt::replay`. The
+//! `record(caps)`, `trace()` and `replay()` (7.6, R305) in native code, over `yan_rt::replay`. The
 //! runtime builds the `Trace` blocks, so no list-of-record builder is needed here.
 
 use super::*;
@@ -13,7 +13,13 @@ impl<'a, 'm> Fn<'a, 'm> {
     ) -> R<bool> {
         let args = Self::value_args(c)?;
         let result = match (id, args.as_slice()) {
-            (id::STD_TEST_RECORD, []) => vec![self.rt(RtFn::RecStart, I64, vec![])],
+            // `record(caps)`: the texts of the capabilities it records (RFC 0176 D3).
+            (id::STD_TEST_RECORD, [(_, caps)]) => {
+                let Some(caps) = self.atom_any(caps)?.0.first().cloned() else {
+                    return unsupported("`record` of a value that is not a list of capabilities");
+                };
+                vec![self.rt(RtFn::RecStart, I64, vec![caps])]
+            }
             (id::STD_TEST_TRACE, [(_, r)]) => {
                 // The `Recorder`'s one field, its `id`.
                 let Some(rec) = self.atom_any(r)?.0.first().cloned() else {

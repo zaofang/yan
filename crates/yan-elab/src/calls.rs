@@ -48,6 +48,13 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
             out.insert("int_pow".into());
             out.insert("bigint_pow".into());
         }
+        // `abs(x)` of a `bigint` (R1445), also as `math.abs` and `math.fabs`, which the lenient
+        // reader reads as `abs` (N39).
+        if matches!(&e.kind, j::ExprKind::Call(f, _) if matches!(&f.kind,
+            j::ExprKind::Name(n) | j::ExprKind::Attr(_, n, _) if n == "abs" || n == "fabs"))
+        {
+            out.insert("bigint_abs".into());
+        }
         if is_formatted_template(e)
             || matches!(&e.kind, j::ExprKind::FStr { pieces, .. }
                 if pieces.iter().any(|p| matches!(p, j::FPiece::Expr(_, Some(_)))))

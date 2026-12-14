@@ -104,12 +104,12 @@ pub class ReplayDiverged:
 
 @since("1.0")
 pub class Recorder:
-    """The recording of the current run, begun by `record()`."""
-    pub id: int
+    """A recording of the operations performed through the capability handles given to `record(caps)` (7.6). It is opaque: its field is private to this module, so a program neither reads it nor builds a `Recorder`, and only `trace` reads one."""
+    id: int
 
 @intrinsic
 @since("1.0")
-pub def record() -> Recorder: ...
+pub def record(caps: list[str]) -> Recorder: ...
 
 @intrinsic
 @since("1.0")

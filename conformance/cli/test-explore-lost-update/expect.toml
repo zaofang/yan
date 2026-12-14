@@ -3,5 +3,5 @@ rows = ["R304", "R300"]
 note = "a load-then-store increment from two `par concurrent` tasks passes the plain run, which switches only where a task blocks; `--explore` under the pinned `explore(1000)` preempts at each atomic operation, finds the lost update on its second execution, shrinks the schedule to one preemption and writes it to .yan/found/ as a proposed test"
 commands = [["test", "--no-cache"], ["test", "--explore"]]
 exit = 1
-files = [".yan/found/00d3254c1856470ad3116d58c463b689a1f1fb74bada749008463e850e6715f0-dc29475d83cd7df0.toml"]
+files = [".yan/found/6677d6063db7af757ff8fcd113208f55a31d9d3a148f3afc33d6af9ca0e8962c-dc29475d83cd7df0.toml"]
 milestone = "M1"

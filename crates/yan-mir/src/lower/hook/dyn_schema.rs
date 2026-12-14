@@ -15,20 +15,29 @@ use super::super::{I64, Ty};
 
 struct Builder<'t, 'm> {
     types: &'t Types<'m>,
+    remote: bool,
     defs: BTreeMap<String, Def>,
-    /// Each sum described so far, by its shape, with its definition's name. A record's name is
-    /// its own (its instance's, for a generic one), which `yan_rt::map` keys a dict by; a sum's is
-    /// numbered, since two instances of `Option` share the name.
-    sums: Vec<(Shape, String)>,
+    /// Canonical keys for the compiled shapes, independent of user-chosen names.
+    named: Vec<(Shape, String)>,
 }
 
 /// The schemas, as the JSON `yan_rt::wireslots::schemas` reads, of a value of shape `s`; or a
 /// phrase naming the part of the shape a trace cannot record natively.
 pub(in crate::lower) fn schemas(types: &Types, s: &Shape) -> Result<String, String> {
+    build(types, s, false)
+}
+
+/// The same layout walk for the Remote wire ABI, including Result and failure unions.
+pub(in crate::lower) fn remote(types: &Types, s: &Shape) -> Result<String, String> {
+    build(types, s, true)
+}
+
+fn build(types: &Types, s: &Shape, remote: bool) -> Result<String, String> {
     let mut b = Builder {
+        remote,
         types,
         defs: BTreeMap::new(),
-        sums: Vec::new(),
+        named: Vec::new(),
     };
     let value = b.schema(s)?;
     let root = yan_rt::dynslots::ROOT.to_owned();
@@ -46,6 +55,15 @@ fn declared(name: &str) -> &str {
 }
 
 impl Builder<'_, '_> {
+    fn key(&mut self, s: &Shape, name: &str) -> (String, bool) {
+        if let Some((_, key)) = self.named.iter().find(|(t, _)| t == s) {
+            return (key.clone(), false);
+        }
+        let key = yan_rt::dynslots::definition_key(self.named.len(), name);
+        self.named.push((s.clone(), key.clone()));
+        (key, true)
+    }
+
     fn fields(&mut self, fs: &[(String, Shape)]) -> Result<Vec<(String, Schema)>, String> {
         fs.iter()
             .map(|(n, s)| Ok((n.clone(), self.schema(s)?)))
@@ -70,21 +88,30 @@ impl Builder<'_, '_> {
                     .collect::<Result<_, _>>()?,
             ),
             Shape::Rec(name, fs) if self.types.recs.contains_key(declared(name)) => {
-                if !self.defs.contains_key(name) {
+                let (key, fresh) = self.key(s, name);
+                if fresh {
                     let fs = self.fields(fs)?;
-                    self.defs.insert(name.clone(), Def::Record(fs));
+                    self.defs.insert(key.clone(), Def::Record(fs));
                 }
-                Schema::Named(name.clone())
+                Schema::Named(key)
             }
+            Shape::Sum(name, vs) if self.remote && name == "Option" => match vs.as_slice() {
+                [(some, fs), (none, empty)]
+                    if some == "Some" && none == "None" && fs.len() == 1 && empty.is_empty() =>
+                {
+                    Schema::Option(boxed(self, &fs[0].1)?)
+                }
+                _ => return Err(refused(s)),
+            },
             Shape::Sum(name, vs)
-                if self.types.sums.contains_key(declared(name))
+                if (self.remote && matches!(name.as_str(), "Union" | "Result"))
+                    || self.types.sums.contains_key(declared(name))
                     || (name != "Union" && prelude_decl(name).is_some()) =>
             {
-                if let Some((_, key)) = self.sums.iter().find(|(t, _)| t == s) {
-                    return Ok(Schema::Named(key.clone()));
+                let (key, fresh) = self.key(s, name);
+                if !fresh {
+                    return Ok(Schema::Named(key));
                 }
-                let key = format!("{name}#{}", self.sums.len());
-                self.sums.push((s.clone(), key.clone()));
                 let vs = vs
                     .iter()
                     .map(|(v, fs)| Ok((v.clone(), self.fields(fs)?)))
@@ -162,15 +189,31 @@ mod tests {
             [(
                 "value".into(),
                 Schema::Tuple(vec![
-                    named("Option#0"),
-                    named("Option#1"),
-                    named("Option#0"),
+                    named("$0:Option"),
+                    named("$1:Option"),
+                    named("$0:Option"),
                     Schema::Char
                 ])
             )]
         );
         assert_eq!(sc.defs.len(), 3);
         assert_eq!(yan_rt::dynslots::width(&sc), 2 + 2 + 2 + 1);
+    }
+
+    #[test]
+    fn different_layouts_with_one_record_name_have_distinct_keys() {
+        let types = types();
+        let mut builder = Builder {
+            types: &types,
+            remote: false,
+            defs: BTreeMap::new(),
+            named: Vec::new(),
+        };
+        let k = |b: &mut Builder, fields| b.key(&Shape::Rec("R".into(), fields), "R").0;
+        assert_ne!(
+            k(&mut builder, vec![]),
+            k(&mut builder, vec![("s".into(), Shape::Str)])
+        );
     }
 
     #[test]

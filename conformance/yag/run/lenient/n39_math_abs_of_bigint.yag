@@ -1,0 +1,10 @@
+# spec: 11.1, 14.4
+# rows: R1445, R834
+# note: math.abs and math.fabs of a bigint read as abs (N39) and are exact, as abs(x) is (#3202)
+# stdout:
+# 3
+# 9223372036854775808
+
+def main() uses io:
+    print(math.fabs(bigint(-3)))
+    print(math.abs(bigint(0) - bigint(9223372036854775807) - bigint(1)))

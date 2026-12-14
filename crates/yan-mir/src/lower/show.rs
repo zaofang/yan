@@ -496,17 +496,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let x = self.walk_call(knot::Walk::Copy, k, &x);
                 vec![self.boxed(x)]
             }
-            Shape::Chan(_, sender) => {
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: if *sender {
-                        RtFn::ChanCloneSender
-                    } else {
-                        RtFn::ChanClone
-                    },
-                    args: v.clone(),
-                });
-                v
+            Shape::Chan(_, sender, ty) => {
+                let f = if *sender {
+                    RtFn::ChanCloneSender
+                } else {
+                    RtFn::ChanClone
+                };
+                vec![self.rt(f, I64, vec![v[0].clone(), self.chan_layout(ty)])]
             }
             Shape::Actor(_) => return unsupported("a copy of an actor handle"),
             Shape::Arena => return unsupported("a copy of an arena"),

@@ -15,6 +15,11 @@ pub(crate) fn reaches_end(stmts: &[j::Stmt], stage: &[(String, Sv)]) -> bool {
     exits(stmts, stage).end
 }
 
+/// Whether control can reach the statement after `s`, with no stage-0 names in scope.
+pub(crate) fn continues(s: &j::Stmt) -> bool {
+    exits_stmt(s, &[]).end
+}
+
 /// Where control can go from statements: past their end, or to a bare `break` or `continue`.
 #[derive(Clone, Copy, Default)]
 struct Exits {

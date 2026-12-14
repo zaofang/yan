@@ -457,7 +457,15 @@ pub extern "C" fn yan_rt_cluster_leave() {
 /// `Stopped` when actor `id` stops, or `NodeDown` when a partition cuts the watcher from it.
 /// The monitor keeps the sender end of `ch`.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_cluster_monitor(id: u64, ch: u64) {
+pub extern "C" fn yan_rt_cluster_monitor(id: u64, ch: u64, layout: u64) {
+    crate::chan::checked(crate::chan::check(
+        ch,
+        Some(true),
+        Some(crate::chan::Layout {
+            id: layout,
+            words: 2,
+        }),
+    ));
     let me = sched::path();
     with(|st| {
         let owner = current(st, &me);
@@ -466,32 +474,49 @@ pub extern "C" fn yan_rt_cluster_monitor(id: u64, ch: u64) {
     });
 }
 
-/// `cluster.group`: the handle of the group `name` names, which the first use creates (R414).
+/// `cluster.group[A]`: the handle of the group `name` names, which the first use creates with
+/// element type `ty`, the identity of `A` (R414, RFC 0176 D2). Another `ty` panics, `contract`.
 ///
 /// # Safety
-/// `name` is a `Str` block.
+/// `name` and `ty` are `Str` blocks.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_cluster_group(name: *const String) -> u64 {
+pub unsafe extern "C" fn yan_rt_cluster_group(name: *const String, ty: *const String) -> u64 {
     // SAFETY: the caller's contract.
-    group(unsafe { &*name })
+    let (name, ty) = unsafe { (&*name, &*ty) };
+    group(name, ty).unwrap_or_else(|msg| crate::actor::panic_with("contract", &msg))
 }
 
-/// The handle of the group `name` names, which the first use creates.
-pub fn group(name: &str) -> u64 {
+/// The handle of the group `name` names, which the first use creates with element type `ty`;
+/// `Err` is the message of the `contract` panic when the group holds another type.
+pub fn group(name: &str, ty: &str) -> Result<u64, String> {
     with(|st| {
-        let k = st.groups.iter().position(|(n, _)| n == name);
-        k.unwrap_or_else(|| {
-            st.groups.push((name.to_string(), Vec::new()));
-            st.groups.len() - 1
-        }) as u64
+        let k = match st.groups.iter().position(|g| g.0 == name) {
+            Some(k) => k,
+            None => {
+                st.groups
+                    .push((name.to_string(), ty.to_string(), Vec::new()));
+                st.groups.len() - 1
+            }
+        };
+        let fixed = &st.groups[k].1;
+        if fixed != ty {
+            return Err(group_type_mismatch(name, fixed, ty));
+        }
+        Ok(k as u64)
     })
+}
+
+/// The message of the `contract` panic when `cluster.group[A](name)` names a group whose
+/// element type `fixed` is not `A` (`got`), on every backend.
+pub fn group_type_mismatch(name: &str, fixed: &str, got: &str) -> String {
+    format!("group `{name}` holds `{fixed}`, so it cannot be opened as a group of `{got}`")
 }
 
 /// `group.join(member)`: a member already present stays where it is.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_group_join(g: u64, member: u64) {
     with(|st| {
-        let ms = &mut st.groups[g as usize].1;
+        let ms = &mut st.groups[g as usize].2;
         if !ms.contains(&member) {
             ms.push(member);
         }
@@ -500,12 +525,12 @@ pub extern "C" fn yan_rt_group_join(g: u64, member: u64) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_group_leave(g: u64, member: u64) {
-    with(|st| st.groups[g as usize].1.retain(|m| *m != member));
+    with(|st| st.groups[g as usize].2.retain(|m| *m != member));
 }
 
 /// The members of group `g` in join order.
 pub fn group_members(g: u64) -> Vec<u64> {
-    with(|st| st.groups[g as usize].1.clone())
+    with(|st| st.groups[g as usize].2.clone())
 }
 
 /// `group.members()`: a `list` of the members in join order.

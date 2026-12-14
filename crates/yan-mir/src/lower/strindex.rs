@@ -23,6 +23,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_TEXT_IS_CHAR_BOUNDARY,
             id::STD_TEXT_SLICE_BYTES,
             id::STD_TEXT_CHAR_AT_INDEX,
+            id::STD_TEXT_FIND,
+            id::STD_TEXT_RFIND,
         ]
         .contains(&id)
         {
@@ -48,6 +50,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let len = self.rt(RtFn::StrBytes, I64, v.clone());
                 vec![v[0].clone(), v[1].clone(), len]
             }
+            // A `str` is the view of all its bytes.
+            id::STD_TEXT_FIND | id::STD_TEXT_RFIND => {
+                let n = self.rt(RtFn::ByteLen, I64, vec![v[0].clone()]);
+                let a = vec![v[0].clone(), Operand::Int(0), n, v[1].clone()];
+                self.find_call(id == id::STD_TEXT_RFIND, a, dst);
+                return Ok(true);
+            }
             _ => {
                 let f = if id == id::STD_TEXT_INDEX_AT_BYTE {
                     RtFn::StrIndexAtByte
@@ -55,19 +64,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     RtFn::StrIndexAtChar
                 };
                 let r = self.rt(f, I64, v);
-                let Some(d) = dst else {
-                    return Ok(true);
-                };
-                let (ds, locals) = (d.shape.clone(), d.locals.clone());
-                let missing = self.scalar_op(ScalarOp::Lt, I64, vec![r.clone(), Operand::Int(0)]);
-                let (none, some) = self.branch(missing);
-                let join = self.block_new();
-                self.cur = none;
-                self.copy_to(&locals, Self::variant_value(&ds, "None", vec![]));
-                self.goto(join);
-                self.cur = some;
-                self.copy_to(&locals, Self::variant_value(&ds, "Some", vec![r]));
-                self.goto(join);
+                self.index_or_none(r, dst);
                 return Ok(true);
             }
         };
@@ -75,5 +72,30 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.copy_to(&d.locals.clone(), out);
         }
         Ok(true)
+    }
+
+    /// `find` (`rfind` when `last`) of the view `(Str, start, len)` and the part in `a`, as the
+    /// `StrIndex | None` in `dst`.
+    pub(super) fn find_call(&mut self, last: bool, a: Vec<Operand>, dst: Option<&Var>) {
+        let f = if last { RtFn::StrRfind } else { RtFn::StrFind };
+        let r = self.rt(f, I64, a);
+        self.index_or_none(r, dst);
+    }
+
+    /// The byte offset `r`, -1 for none, as the `StrIndex | None` in `dst`.
+    fn index_or_none(&mut self, r: Operand, dst: Option<&Var>) {
+        let Some(d) = dst else {
+            return;
+        };
+        let (ds, locals) = (d.shape.clone(), d.locals.clone());
+        let missing = self.scalar_op(ScalarOp::Lt, I64, vec![r.clone(), Operand::Int(0)]);
+        let (none, some) = self.branch(missing);
+        let join = self.block_new();
+        self.cur = none;
+        self.copy_to(&locals, Self::variant_value(&ds, "None", vec![]));
+        self.goto(join);
+        self.cur = some;
+        self.copy_to(&locals, Self::variant_value(&ds, "Some", vec![r]));
+        self.goto(join);
     }
 }

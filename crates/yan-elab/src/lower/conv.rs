@@ -82,6 +82,7 @@ impl Lower<'_, '_, '_> {
                 xs[0].span,
                 yan_diag::message("E201.try_converts_integer", &[("from", &from.to_string())]),
             );
+            self.str_index_int_note(&from, &target);
             return Ok(err);
         }
         let fname = from.scalar().expect("an integer");
@@ -152,6 +153,7 @@ impl Lower<'_, '_, '_> {
                     &[("kind", kind), ("from", &from.to_string())],
                 ),
             );
+            self.str_index_int_note(&from, &target);
             return Ok(err);
         }
         let (f, t) = (

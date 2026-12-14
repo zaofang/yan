@@ -7,7 +7,7 @@
 
 main() uses io, fs =
   with fs = fake_fs({"/r/a/x.txt": "X", "/r/b/y.txt": "Y"})
-    r = record()
+    r = record([fs])
     with fs = fs.sub("/r/a")
       a1 = fs.read("x.txt") else err -> err.reason
       a2 = fs.read("../b/y.txt") else err -> err.reason

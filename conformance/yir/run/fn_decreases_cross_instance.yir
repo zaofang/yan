@@ -1,0 +1,49 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: a call from one instance to another of the same function checks the callee's own measure: g[A] measures size[A](x) = 5 on entry and the call g[B](b) measures size[B](b) = 1, which is smaller, so the run completes (RFC 0195 D1, #3519)
+-- stdout:
+-- ok
+
+module conf.fn_decreases_cross_instance
+
+trait Sz {
+    fn sz(let self: Self) -> i64
+}
+
+record A { v: i64 }
+record B { v: i64 }
+
+impl Sz for A {
+    fn sz(let self: A) -> i64 {
+        ret 5
+    }
+}
+
+impl Sz for B {
+    fn sz(let self: B) -> i64 {
+        ret 1
+    }
+}
+
+fn size[T: Type is Sz](let x: T) -> i64 {
+    let r: i64 = Sz.sz(let x)
+    ret r
+}
+
+fn g[T: Type is Sz](let x: T, let stop: bool) -> Unit
+    decreases size[T](let x)
+{
+    if stop {
+        ret ()
+    }
+    let b: B = B { v: 0 }
+    g[B](let b, let true)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: A = A { v: 0 }
+    g[A](let a, let false)
+    std.io.print(cap io, let "ok")
+    ret ()
+}

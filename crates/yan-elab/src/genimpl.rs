@@ -122,7 +122,9 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
         crate::self_param::mark(f, s, cx);
         tybounds::signature(g, s, f, cx);
         // The impl's parameters belong to the impl; a method keeps its own.
-        let mut def = lower::function(g, f, s, false, cx)?;
+        let name = format!("{}.{}", yan_core::type_text(&gi.for_ty.core()), f.name);
+        let mut def =
+            crate::package::method_body(cx, i, f, name, |cx| lower::function(g, f, s, false, cx))?;
         cx.method_ranges.push(at..cx.diags.len());
         def.tparams.drain(..gi.tparams.len());
         fns.push(def);

@@ -14,6 +14,17 @@ use crate::wireslots::{self, Raw};
 /// The name of the root record, whose one field has the shape of the recorded value.
 pub const ROOT: &str = "$";
 
+/// The tag is unique within the schema; the suffix preserves the source name for Wire and map keys.
+pub fn definition_key(id: usize, name: &str) -> String {
+    format!("${id}:{name}")
+}
+
+pub(crate) fn source_name(key: &str) -> &str {
+    key.strip_prefix('$')
+        .and_then(|key| key.split_once(':'))
+        .map_or(key, |(_, name)| name)
+}
+
 /// The shape of the recorded value: the root record's one field.
 fn root(sc: &Schemas) -> &Schema {
     match sc.defs.get(&sc.root) {
@@ -24,7 +35,8 @@ fn root(sc: &Schemas) -> &Schema {
 
 /// The name a record's `Data` carries: its definition's, without an instance's arguments.
 fn record_name(def: &str) -> &str {
-    def.split('[').next().unwrap_or(def)
+    let name = source_name(def);
+    name.split('[').next().unwrap_or(name)
 }
 
 fn def<'a>(sc: &'a Schemas, n: &str) -> &'a Def {

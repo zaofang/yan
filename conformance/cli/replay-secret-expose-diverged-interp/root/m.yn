@@ -1,6 +1,6 @@
 main() uses io, env =
   with env = fake_env(vars: {"TOKEN": "t0k"})
-    r = record()
+    r = record([env])
     s1 = env.secret("TOKEN")
     t = trace(r)
     with env = replay(t)
