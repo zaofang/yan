@@ -16914,6 +16914,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/iter_repeat_negative_n.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1465"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 0 0 3\n4 2\n0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/iter_single_pass.yag",
    "kind": "run",
    "milestone": "M1",
