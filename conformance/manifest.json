@@ -3915,6 +3915,26 @@
    ]
   },
   {
+   "path": "yag/fail/lenient/n37_name_bound_to_moved_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R1466"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lenient/n37_strict_iter_indexed.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13757,6 +13777,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n37_lending_call_result.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1466"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5 2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/n37_module_fn_kept.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13771,6 +13806,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/lenient/n37_name_scopes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1466"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 a 3\n",
    "exit": 0
   },
   {

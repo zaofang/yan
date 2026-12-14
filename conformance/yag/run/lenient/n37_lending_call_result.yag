@@ -1,0 +1,23 @@
+# spec: 14.4
+# rows: R1466
+# note: N37 collects a bound iter call result that a lending call's writeback moves through a temporary, like any call result
+# stdout:
+# 5 2
+
+def finite(var xs: list[int]) -> iter[int]:
+    xs.append(2)
+    return [5].iter()
+
+def lending() -> int:
+    nested = [[1]]
+    ys = finite(&nested[0])
+    return ys[0]
+
+def lent() -> int:
+    nested = [[1]]
+    ys = finite(&nested[0])
+    n = ys[0]
+    return len(nested[0])
+
+pub def main() uses io:
+    io.print(f"{lending()} {lent()}")

@@ -1,0 +1,9 @@
+# spec: 14.4, 17.2
+# rows: R1466
+# note: a name bound to another name stays an error even when that is the source's last read (R831)
+# expect: E201 at 9:12
+
+def last_read() -> int:
+    src = [5].iter()
+    ys = src
+    return ys[0]
