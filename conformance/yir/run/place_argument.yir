@@ -1,12 +1,15 @@
 -- spec: 3.5, 4.3
 -- rows: R1467
--- note: a field and an element passed `inout` as places: each is read into a variable, the call writes the variable, and it is stored back after the call; two fields of one record do not overlap; an index is read with its element, so the call's result may rebind it (#3629)
+-- note: a field and an element passed `inout` as places: each is read into a variable, the call writes the variable, and it is stored back after the call; two fields of one record do not overlap; an index is read with its element, so the call's result may rebind it, and a constant index stays a constant; a tuple's part is a place too (#3629)
 -- stdout:
 -- 10
 -- 2
--- [7, 20]
+-- [7, 21]
+-- 5
 
 module conf.place_argument
+
+const K: i64 = 1
 
 record P { a: i64, b: i64 }
 
@@ -39,6 +42,9 @@ pub fn main(cap io: Io) -> Unit {
     std.list.append[i64](inout xs, sink 20)
     var j: i64 = 0
     j = choose(inout xs[j])
+    bump(inout xs[K])
+    var p: Tuple(i64, i64) = (3, 4)
+    bump(inout p._1)
     let a: i64 = q.a
     let b: i64 = q.b
     let s: Str = std.fmt.show[i64](let a)
@@ -47,5 +53,8 @@ pub fn main(cap io: Io) -> Unit {
     std.io.print(cap io, let t)
     let u: Str = std.fmt.show[List[i64]](let xs)
     std.io.print(cap io, let u)
+    let c: i64 = p._1
+    let w: Str = std.fmt.show[i64](let c)
+    std.io.print(cap io, let w)
     ret ()
 }
