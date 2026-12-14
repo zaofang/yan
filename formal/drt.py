@@ -11,7 +11,7 @@ the view is in use (4.5 with 4.3); `run` checks first on both sides. The probes 
 source only after its view's last use, outside a loop, must also meet T2's premise
 (`yancore clean`), and those that read a copy of a view after its source is written must not.
 The scope probes read a name a `par` whose branches jump out bound, which both checkers reject
-(`yan check` by E200).
+(`yan check` by E200), and both reject the outlive probes, whose view outlives its source.
 A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
 fails the run as stale.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
@@ -795,6 +795,57 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
     return 1 if wrong else 0
 
 
+# Programs whose view outlives its source by a path neither E402 nor the scope rule names: each
+# (name, `yan check` code, extra items, body of `main`) both checkers reject, `yancore check` by
+# any error. Native code read freed memory on each before `yan check` rejected it.
+OUTLIVE = [
+    (
+        "view_of_branch_local_copied_out",
+        "E414",
+        "",
+        """let h: Str = "hel"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var d: StrView = w
+let b: bool = true
+if b {
+    let s: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let v: StrView = std.text.view(let s)
+    d = v
+}
+show(cap io, let d)""",
+    ),
+    (
+        "view_in_record_field_source_assigned",
+        "E402",
+        "record Box { value: StrView }\n",
+        """let h: Str = "hel"
+var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+let v: StrView = std.text.view(let y)
+let bx: Box = Box { value: v }
+y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+let u: StrView = bx.value
+show(cap io, let u)""",
+    ),
+]
+
+
+def outlive_check(d: Path, yan: str, yancore: str) -> int:
+    """Both checkers reject each `OUTLIVE` probe, `yan check` with its code (#3139, #3141)."""
+    wrong = 0
+    for name, code, fns, body in OUTLIVE:
+        f = probe(d, name, body, fns)
+        for tool, cmd, mark in [("yancore", yancore, ""), ("yan", yan, f"{code} ")]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            if p.returncode != 1 or mark not in p.stdout:
+                wrong += 1
+                want = code if mark else "an error"
+                print(f"OUTLIVE {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(OUTLIVE) - wrong} outlive probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
+
+
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
 # `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch
 # (E402 too, as its source is written while the copy is in use, #3132), a `match` binding of a
@@ -1456,6 +1507,7 @@ def main() -> int:
             rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep, lags)
             rc |= borrow_check(probes, a.yan, a.yancore)
             rc |= scope_check(Path(d), a.yan, a.yancore)
+            rc |= outlive_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:
