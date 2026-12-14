@@ -201,6 +201,27 @@ impl Val {
             v => v.clone(),
         }
     }
+
+    /// `self` with the loan `l` in every part.
+    fn with(self, l: Lid) -> Val {
+        match self {
+            Val::Flat(mut s) => {
+                s.insert(l);
+                Val::Flat(s)
+            }
+            Val::Parts(vs) => Val::Parts(vs.into_iter().map(|(k, v)| (k, v.with(l))).collect()),
+        }
+    }
+
+    /// `self` without the loans in `drop`.
+    fn without(self, drop: &BTreeSet<Lid>) -> Val {
+        match self {
+            Val::Flat(s) => Val::Flat(&s - drop),
+            Val::Parts(vs) => {
+                Val::Parts(vs.into_iter().map(|(k, v)| (k, v.without(drop))).collect())
+            }
+        }
+    }
 }
 
 /// How a value is computed from the bindings before a node.
@@ -211,6 +232,8 @@ enum Ve {
     Parts(Vec<(Name, Ve)>),
     Union(Vec<Ve>),
     Loan(Lid),
+    /// The value with the loan in every part: a reborrow keeps its parts apart.
+    With(Box<Ve>, Lid),
 }
 
 type State = HashMap<Bid, Val>;
@@ -230,6 +253,7 @@ fn eval(e: &Ve, st: &State) -> Val {
         Ve::Parts(xs) => Val::Parts(xs.iter().map(|(f, x)| (f.clone(), eval(x, st))).collect()),
         Ve::Union(xs) => Val::Flat(xs.iter().flat_map(|x| eval(x, st).flat()).collect()),
         Ve::Loan(l) => Val::Flat(BTreeSet::from([*l])),
+        Ve::With(x, l) => eval(x, st).with(*l),
     }
 }
 
@@ -290,6 +314,9 @@ struct Node {
     exit: bool,
     /// Loans made here.
     made: Vec<Lid>,
+    /// Bindings replaced here, each with the loans that lend it again (D4.4), which its new
+    /// value drops: a binding holds no loan on itself. `Graph::seal` fills the loans in.
+    unlend: Vec<(Bid, BTreeSet<Lid>)>,
     /// Entered with its predecessor's state, not its output: the failing edge of `x = f()?`,
     /// on which `x` is never assigned. It carries the call's own stores (`inout` effects).
     before: bool,
@@ -462,6 +489,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             params.push(Some(b));
         }
         gr.block(&c.body, Some(entry), &mut types);
+        gr.seal();
         let ins = origins(&gr.nodes, start);
         let mut reached = HashSet::new();
         for (n, st) in gr.nodes.iter().zip(&ins) {
@@ -504,6 +532,19 @@ impl<'g, 'm> Graph<'g, 'm> {
             self.nodes[p].succ.push(n);
         }
         n
+    }
+
+    /// Fills in each node's `unlend` loans, once every loan is made.
+    fn seal(&mut self) {
+        let loans = &self.loans;
+        let relent = &self.relent;
+        for node in &mut self.nodes {
+            for (b, drop) in &mut node.unlend {
+                *drop = (relent.iter().copied())
+                    .filter(|&l| matches!(&loans[l], Loan::Made { place, .. } if place.root == *b))
+                    .collect();
+            }
+        }
     }
 
     fn edge(&mut self, from: Option<usize>, to: usize) {
@@ -618,27 +659,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         let (place, at) = (a.place.clone(), a.at);
         let l = self.loan(n, place, Mode::Unique, at);
         self.relent.insert(l);
-        Ve::Union(vec![v, Ve::Loan(l)])
-    }
-
-    /// Drops from `v` its loans that lend `b` again: `b` replaced by a copy of itself keeps
-    /// what it held and holds no loan on itself.
-    fn unlend(&self, b: Bid, v: Ve) -> Ve {
-        match v {
-            Ve::Loan(l)
-                if self.relent.contains(&l)
-                    && matches!(&self.loans[l], Loan::Made { place, .. } if place.root == b) =>
-            {
-                Ve::Union(Vec::new())
-            }
-            Ve::Parts(xs) => Ve::Parts(
-                xs.into_iter()
-                    .map(|(f, x)| (f, self.unlend(b, x)))
-                    .collect(),
-            ),
-            Ve::Union(xs) => Ve::Union(xs.into_iter().map(|x| self.unlend(b, x)).collect()),
-            v => v,
-        }
+        Ve::With(Box::new(v), l)
     }
 
     /// Reads the name `a` at node `n` as a copy of its value: of a unique view, a reborrow.
@@ -915,7 +936,12 @@ impl<'g, 'm> Graph<'g, 'm> {
                 Some((m, step)) if k == 0 && *m == b => {
                     let place = vec![step.clone()];
                     self.access(n, b, place.clone(), Kind::Lend(Mode::Unique), at);
-                    held.push(Ve::Loan(self.loan(n, self.pl(b, place), Mode::Unique, at)));
+                    let l = self.loan(n, self.pl(b, place), Mode::Unique, at);
+                    // A run of a view lends that view again.
+                    if !self.binds[b].owns {
+                        self.relent.insert(l);
+                    }
+                    held.push(Ve::Loan(l));
                 }
                 _ => {
                     self.access(n, b, Vec::new(), kind, at);
@@ -1097,6 +1123,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             Ve::Parts(xs) => {
                 (xs.iter().find(|(g, _)| g == f)).map_or(Ve::Union(Vec::new()), |(_, x)| x.clone())
             }
+            Ve::With(x, l) => Ve::With(Box::new(Self::part(x, f)), *l),
             v => v.clone(),
         }
     }
@@ -1277,7 +1304,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                         after: true,
                     });
                     if kind == Kind::Assign {
-                        let v = self.unlend(b, v);
+                        self.nodes[n].unlend.push((b, BTreeSet::new()));
                         self.def(n, b, v);
                     } else {
                         self.weak(n, b, path, v);
@@ -1725,7 +1752,15 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
 
 fn transfer(n: &Node, st: &State) -> State {
     let mut out = st.clone();
-    let strong: Vec<_> = n.defs.iter().map(|(b, e)| (*b, eval(e, st))).collect();
+    let strong: Vec<_> = (n.defs.iter())
+        .map(|(b, e)| {
+            let v = eval(e, st);
+            match n.unlend.iter().find(|(x, _)| x == b) {
+                Some((_, drop)) => (*b, v.without(drop)),
+                None => (*b, v),
+            }
+        })
+        .collect();
     let weak: Vec<_> = (n.weak.iter())
         .map(|(b, path, e)| (*b, path, eval(e, st)))
         .collect();
@@ -1852,6 +1887,7 @@ pub(crate) fn check(
     for &(at, key) in &gr.misplaced {
         found.push(("E414", at, yan_diag::message(key, &[]), None));
     }
+    gr.seal();
     let ins = origins(&gr.nodes, start);
     let outs: Vec<State> = (gr.nodes.iter().zip(&ins))
         .map(|(n, s)| transfer(n, s))
@@ -2715,6 +2751,49 @@ fn h(let m: MutView[i64]) -> i64 {
     a = a
     let n: i64 = peek(let a)
     ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_unique_view_reassigned_from_its_copy_holds_no_loan_on_itself() {
+        let items = "fn peek(let a: MutView[i64]) -> i64 {
+    ret 1
+}
+fn h(let m: MutView[i64]) -> i64 {
+    var a: MutView[i64] = m
+    let b: MutView[i64] = a
+    a = b
+    let n: i64 = peek(let a)
+    ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_reborrowed_tuple_keeps_its_parts_apart() {
+        // Copying `p` lends `p`; `x` is `p`'s first part and holds nothing of `b`.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let k: i64) -> i64 {
+    let _k: Option[i64] = Some { value: k }
+    let a: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _k)
+    let b: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _k, let None)
+    let p: Tuple(MutView[i64], MutView[i64]) = (a, b)
+    let (x, y): Tuple(MutView[i64], MutView[i64]) = p
+    let n: i64 = both(let x, let b)
+    ret n
+}";
+        assert!(codes(items, "let z: i64 = 0").is_empty());
+    }
+
+    #[test]
+    fn a_run_of_a_local_view_outlives_nothing_of_it() {
+        let items = "fn g(let m: MutView[i64]) -> MutView[i64] from m {
+    let a: MutView[i64] = m
+    let v: MutView[i64] = std.mut_slices.slice_clamped[i64](let a, let None, let None)
+    ret v
 }";
         assert!(codes(items, "let z: i64 = 0").is_empty());
     }
