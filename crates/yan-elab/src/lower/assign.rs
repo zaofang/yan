@@ -354,8 +354,11 @@ impl Lower<'_, '_, '_> {
                     None if matches!(t, Ty::Coll("iter", _))
                         && !self.cx.strict
                         && self.can_collect()
-                        && !matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
-                        && self.indexed.contains(n) =>
+                        && !matches!(
+                            r,
+                            Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_) | Rhs::Move(_)
+                        )
+                        && self.n37.listed.contains(n) =>
                     {
                         self.lenient("N37", at, &yan_diag::message("N37", &[]));
                         self.collect(r, &t, at)?

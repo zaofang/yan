@@ -1,8 +1,8 @@
 # 0189: An iter bound to a name and used as a list is collected
 
-- Status: draft
+- Status: accepted
 - Research: "Why AI first drafts of yan fail, and what closes the gap" (Claude Doc, 2026-12-11), on the R567 first drafts of 2026-12-09 (main 9a2b141, `bench/r567/results/s1-live-2026-12-09`, #3182), replayed at main 3441bcb; #3201
-- Rows: filled in when accepted
+- Rows: R1463
 
 ## Summary
 
@@ -55,8 +55,13 @@ Options weighed:
    canonical form, the same shape as the rule that already exists, and measured: four drafts
    recovered, none broken, by replay.
 
-- Decision: (pending)
-- Row: (R number once accepted)
+- Decision: accepted, 2026-12-14, under the lead's standing acceptance (#2437); #3643. The
+  finiteness limit is written as a deny-list: nothing is collected in a statement that reaches
+  `iter.count`, or `iter.repeat` whose `n` is not a non-negative integer literal, anywhere in its expressions or
+  through a name a binding of which reaches one (review of #3646). An allow-list of known
+  finite sources would also refuse the iter results of user functions, which N37 collects today;
+  the user function that returns an unbounded iterator is left as a gap (#3645).
+- Row: R1463
 
 ### D2: an `else` fallback of `""` on a `char`
 
@@ -67,8 +72,8 @@ fail next on the fallback, a `str` where a `char` is expected. Recommendation: n
 fallback. An empty string has no `char` reading, and the draft has a real type error. Recorded so
 the case is not reopened.
 
-- Decision: (pending)
-- Row: (R number once accepted)
+- Decision: accepted as written (no change), 2026-12-14; #3643
+- Row: none
 
 ## Spec changes
 
