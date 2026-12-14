@@ -255,6 +255,9 @@ impl Lower<'_, '_, '_> {
         // `p = f(&p)` leaves `p` holding the result, the later write.
         // A `Try` moves only when it lends the destination: a generated temporary would take
         // the result's inspection obligation (E311) off the destination.
+        // N37 never collects a name bound to another name (R831), even once `consume` has
+        // made its last read a move, so the source's kind is read before any rewrite.
+        let from_name = matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_));
         let lent = match &r {
             Rhs::Call(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
             Rhs::Try(c) => borrows::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
@@ -354,7 +357,7 @@ impl Lower<'_, '_, '_> {
                     None if matches!(t, Ty::Coll("iter", _))
                         && !self.cx.strict
                         && self.can_collect()
-                        && !matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_))
+                        && !from_name
                         && self.n37.listed.contains(n) =>
                     {
                         self.lenient("N37", at, &yan_diag::message("N37", &[]));

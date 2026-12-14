@@ -3915,6 +3915,26 @@
    ]
   },
   {
+   "path": "yag/fail/lenient/n37_name_bound_to_moved_name.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "17.2"
+   ],
+   "rows": [
+    "R1466"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lenient/n37_strict_iter_indexed.yag",
    "kind": "fail",
    "milestone": "M1",
