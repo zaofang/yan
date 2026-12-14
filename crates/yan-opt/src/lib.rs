@@ -10,6 +10,7 @@ mod impls;
 mod joins;
 mod mono;
 mod owned;
+mod unshadow;
 
 use yan_core::ast::Module;
 use yan_diag::Diagnostic;
@@ -49,7 +50,8 @@ pub fn has_instance_impls(m: &Module) -> bool {
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
-    let out = drops::elaborate_in(file, &failinst::instantiate(file, &monomorphize(file, m)?)?)?;
+    let m = failinst::instantiate(file, &monomorphize(file, m)?)?;
+    let out = drops::elaborate_in(file, &unshadow::module(&m))?;
     match yan_check::check_optimized(file, &out).into_iter().next() {
         None => Ok(out),
         Some(d) => Err(Error::Diag(Box::new(d))),

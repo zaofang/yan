@@ -33,13 +33,3 @@ program = "conformance/yag/run/std/dict_missing_key_names_key.yag"
 backend = "machine"
 issue = "#2721"
 
-# A loop target that rebinds an existing local fails natively with I001 (#3653).
-[[allow]]
-program = "conformance/yag/run/lenient/n37_iter_used_as_list.yag"
-backend = "cranelift"
-issue = "#3653"
-
-[[allow]]
-program = "conformance/yag/run/lenient/n37_iter_used_as_list.yag"
-backend = "machine"
-issue = "#3653"
