@@ -427,8 +427,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.clone_value(v, e)
     }
 
-    /// The payload of an `int | None` argument, or `none` for the `None`.
-    pub(super) fn int_or(&mut self, a: &y::Atom, none: Operand) -> R<Operand> {
+    /// Whether an `int | None` argument holds an `int`, and its payload, valid only then.
+    pub(super) fn int_opt(&mut self, a: &y::Atom) -> R<(Operand, Operand)> {
         let want = Shape::Sum(
             "Union".into(),
             vec![
@@ -437,15 +437,18 @@ impl<'a, 'm> Fn<'a, 'm> {
             ],
         );
         let v = self.atom(a, &want)?;
-        let r = self.local(I64);
         let some = self.scalar_op(ScalarOp::Eq, I64, vec![v[0].clone(), Operand::Int(0)]);
+        Ok((some, v[1].clone()))
+    }
+
+    /// The payload of an `int | None` argument, or `none` for the `None`.
+    pub(super) fn int_or(&mut self, a: &y::Atom, none: Operand) -> R<Operand> {
+        let (some, v) = self.int_opt(a)?;
+        let r = self.local(I64);
         let (yes, no) = self.branch(some);
         let join = self.block_new();
         self.cur = yes;
-        self.emit(Inst::Copy {
-            dst: r,
-            src: v[1].clone(),
-        });
+        self.emit(Inst::Copy { dst: r, src: v });
         self.goto(join);
         self.cur = no;
         self.emit(Inst::Copy { dst: r, src: none });

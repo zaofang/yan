@@ -208,3 +208,4 @@ conformance case in the same PR set.
 | [0194](0194-str-of-any-value-by-method.md) | `x.to_str()`, `x.to_string()` and `x.__str__()` read as `str(x)` in Yan Agent | accepted | R1453 |
 | [0195](0195-invariant-and-decreases-at-run-time.md) | Invariant and decreases at run time | accepted | R1454 to R1458 |
 | [0196](0196-python-names-first-drafts-reach-for.md) | Python names first drafts reach for | accepted | R1464 (D2); D1 pending |
+| [0197](0197-iter-repeat-with-a-negative-n.md) | `iter.repeat` with a negative `n` | accepted | R1465 |

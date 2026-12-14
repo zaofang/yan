@@ -3897,3 +3897,8 @@ sections = "14.4"
 rows = "R1464"
 topic = "`str.isascii()` is true when every char is ASCII, U+0000 to U+007F, so also for the empty string (Python's meaning) (RFC 0196 D2; #3201)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1465"
+topic = "`iter.repeat(x, n)` with `n < 0` yields nothing, like `n == 0` (Python's meaning, bpo-19145) (RFC 0197 D1; #3652)"
+sections = "17.3"
