@@ -1872,15 +1872,19 @@ fn checked_or<'a>(
     }
 }
 
+/// Add `d` to `diags` unless a diagnostic with its code, file and span is there.
+fn push_new(diags: &mut Vec<Diagnostic>, d: Diagnostic) {
+    if !diags
+        .iter()
+        .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
+    {
+        diags.push(d);
+    }
+}
+
 /// The errors of linked module `dep`; a failure to check it names the module's file.
 fn dependency_errors(db: &Database, dep: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
-    yan_ide::diagnostics(db, dep)
-        .map(|d| {
-            d.into_iter()
-                .filter(|d| d.severity == Severity::Error)
-                .collect()
-        })
-        .map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
+    yan_ide::errors(db, dep).map_err(|msg| format!("dependency {}: {msg}", dep.path(db).display()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2106,12 +2110,7 @@ fn check(
     let opened: Vec<_> = files.iter().filter_map(|f| db.open(f).ok()).collect();
     for f in &opened {
         for d in yan_db::export_collisions(&db, *f) {
-            if !diags
-                .iter()
-                .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
-            {
-                diags.push(d);
-            }
+            push_new(&mut diags, d);
         }
     }
     let named: Vec<_> = opened
@@ -2124,8 +2123,9 @@ fn check(
             continue;
         }
         texts.insert(key, dep.text(&db).clone());
+        // A checked file stopped by a module's front end already carries that module's errors.
         match dependency_errors(&db, dep) {
-            Ok(d) => diags.extend(d),
+            Ok(d) => d.into_iter().for_each(|d| push_new(&mut diags, d)),
             Err(msg) => return tool_failure(&msg),
         }
     }
