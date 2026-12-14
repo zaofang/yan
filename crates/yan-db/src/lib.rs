@@ -1263,6 +1263,7 @@ mod tests {
             tools: Default::default(),
             sub_item_lint: false,
             refused: Vec::new(),
+            pins: Vec::new(),
         };
         let known = [package(&top, Role::Root), package(&top.join("a"), Role::Member)];
         assert!(!nothing_new(&member, Some(&top), &known[..1]));
