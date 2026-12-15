@@ -1,0 +1,29 @@
+-- spec: 4.5, 4.3
+-- rows: R1462
+-- note: a view of a local bound in a branch, copied out of the branch and read after it, outlived its source; native code read freed memory (#3139)
+-- expect: E414 at 22:40
+
+module conf.e414_view_of_branch_local_copied_out
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    let z: Str = "zz"
+    let w: StrView = std.text.view(let z)
+    var d: StrView = w
+    let b: bool = true
+    if b {
+        let s: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+        let v: StrView = std.text.view(let s)
+        d = v
+    }
+    let q: Str = std.text.concat(let h, let "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY")
+    std.io.print(cap io, let q)
+    show(cap io, let d)
+    ret ()
+}
