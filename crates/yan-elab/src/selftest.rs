@@ -169,6 +169,25 @@ pub def main() uses io:
     assert_eq!(raised(src), src);
 }
 
+/// A place argument's index atoms are uses: raise folds a single-use temporary into the place
+/// and keeps its binding when it is used again (#3629, #3674 review).
+#[test]
+fn raise_restores_place_arguments_with_computed_indexes() {
+    let src = "\
+def bump(var n: int):
+    n += 1
+
+def index() -> int:
+    return 1
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    bump(&xs[index()])
+    io.print(f\"{xs}\")
+";
+    assert_eq!(raised(src), src);
+}
+
 #[test]
 fn question_mark_needs_a_function_that_can_fail() {
     let g = "def g() -> int fail str:\n    fail \"x\"\n\n";

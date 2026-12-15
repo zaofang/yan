@@ -273,6 +273,17 @@ impl<'a> Fold<'a> {
     }
 
     pub(super) fn call_marked(&mut self, c: &y::Call) -> R<Expr> {
+        // Elaboration passes a place only to a function of the module; the std forms below read
+        // value arguments alone and would drop it (#3674 review).
+        if c.args.iter().any(|a| matches!(a, y::Arg::Place(..))) {
+            let p = c.path.join(".");
+            if p.starts_with("std.") || !self.marks.fns.contains_key(&p) {
+                return no(format!(
+                    "a place argument to `{p}`, which is not a module function"
+                ));
+            }
+            return self.plain_call(c, &p);
+        }
         if let Some(x) = self.marked_bytes(c)? {
             return Ok(x);
         }
@@ -441,9 +452,14 @@ impl<'a> Fold<'a> {
             }
             return self.std_call(c, m, f);
         }
+        self.plain_call(c, &p)
+    }
+
+    /// `c` as a call of a module function, or of a method on its receiver.
+    fn plain_call(&mut self, c: &y::Call, p: &str) -> R<Expr> {
         let mut args = self.args(&c.args)?;
         let marks = self.marks.args(c);
-        let names = self.marks.fns.get(&p);
+        let names = self.marks.fns.get(p);
         for (i, a) in args.iter_mut().enumerate() {
             match (marks.get(i), names.and_then(|n| n.get(i))) {
                 (Some(Some((Mark::Keyword, _))), Some(n)) => a.name = Some(n.clone()),

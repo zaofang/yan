@@ -1843,8 +1843,10 @@ fn count_name(n: &str, uses: &mut HashMap<String, usize>) {
 
 fn count_call(c: &y::Call, uses: &mut HashMap<String, usize>) {
     for a in &c.args {
-        if let y::Arg::Value(_, a, _) = a {
-            count_atom(a, uses);
+        match a {
+            y::Arg::Value(_, a, _) => count_atom(a, uses),
+            y::Arg::Place(p, _) => count_place(p, uses),
+            y::Arg::Cap(..) => {}
         }
     }
 }
