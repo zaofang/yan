@@ -11474,6 +11474,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/loop_target_rebinds_local.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "14.1"
+   ],
+   "rows": [
+    "R962"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bindings/parallel_fstring_bare.yag",
    "kind": "run",
    "milestone": "M1",
@@ -29156,6 +29172,26 @@
    ]
   },
   {
+   "path": "yir/fail/e402_view_in_record_field_source_assigned.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 21,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_view_passed_to_join_point.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -29386,6 +29422,26 @@
      "code": "E414",
      "line": 11,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e414_view_of_branch_local_copied_out.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.3"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 22,
+     "col": 40
     }
    ]
   },
@@ -40713,6 +40769,28 @@
      ]
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/run-stops-on-error-in-linked-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "note": "`run FILE` stops on a type error in a module of its package that it links through another module: E201 at that module, and nothing runs (#2785 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yag"
+     ]
+    ],
+    "code": "E201"
    }
   },
   {
