@@ -1034,7 +1034,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             c.fail_regs.push((t.clone(), r));
         }
         c.code.nparams = c.code.nregs;
-        let mut names = extra.to_vec();
+        // A capture is a local, whatever constant it shadows.
+        for n in extra {
+            c.reg_of(n);
+        }
+        let mut names = Vec::new();
         if let Some(b) = body {
             binds(b, &c.g.nullary, true, &mut names);
         }

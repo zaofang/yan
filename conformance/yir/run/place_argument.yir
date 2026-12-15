@@ -1,12 +1,13 @@
 -- spec: 3.5, 4.3
 -- rows: R1467
--- note: a field and an element passed `inout` as places: each is read into a variable, the call writes the variable, and it is stored back after the call; two fields of one record do not overlap; an index is read with its element, so the call's result may rebind it, and a constant index is read with it even where the call binds a local of its name; a tuple's part is a place too (#3629)
+-- note: a field and an element passed `inout` as places: each is read into a variable, the call writes the variable, and it is stored back after the call; two fields of one record do not overlap; an index is read with its element, so the call's result may rebind it, and a constant index is read with it even where the call binds a local of its name; a closure captures the local, not the constant; a tuple's part is a place too (#3629)
 -- stdout:
 -- 10
 -- 2
 -- [7, 21]
 -- 5
 -- [0, 7]
+-- 15
 
 module conf.place_argument
 
@@ -32,9 +33,24 @@ fn choose(inout x: i64) -> i64 {
     ret 1
 }
 
+fn pick(inout x: i64) -> i64 {
+    x = 7
+    ret 0
+}
+
 fn shadow(inout ys: List[i64]) -> Unit {
-    let K: i64 = choose(inout ys[K])
+    let K: i64 = pick(inout ys[K])
     ret ()
+}
+
+fn captured() -> i64 {
+    let K: i64 = 5
+    let f: Fn(let i64) -> i64 = fn [let K] (let x: i64) -> i64 {
+        let r: i64 = add_checked_i64(let x, let K)
+        ret r
+    }
+    let z: i64 = f(let 10)
+    ret z
 }
 
 pub fn main(cap io: Io) -> Unit {
@@ -66,7 +82,10 @@ pub fn main(cap io: Io) -> Unit {
     std.list.append[i64](inout zs, sink 0)
     std.list.append[i64](inout zs, sink 0)
     shadow(inout zs)
+    let k: i64 = captured()
     let v: Str = std.fmt.show[List[i64]](let zs)
     std.io.print(cap io, let v)
+    let n: Str = std.fmt.show[i64](let k)
+    std.io.print(cap io, let n)
     ret ()
 }
