@@ -273,11 +273,12 @@ impl<'a> Fold<'a> {
     }
 
     pub(super) fn call_marked(&mut self, c: &y::Call) -> R<Expr> {
-        // Elaboration passes a place only to a function of the module; the std forms below read
-        // value arguments alone and would drop it (#3674 review).
+        // Elaboration passes a place only to a function or capability operation of the module;
+        // the std forms below read value arguments alone and would drop it (#3674 review).
         if c.args.iter().any(|a| matches!(a, y::Arg::Place(..))) {
             let p = c.path.join(".");
-            if p.starts_with("std.") || !self.marks.fns.contains_key(&p) {
+            let module = self.marks.fns.contains_key(&p) || caps::operation(c, self.marks.fns);
+            if p.starts_with("std.") || !module {
                 return no(format!(
                     "a place argument to `{p}`, which is not a module function"
                 ));

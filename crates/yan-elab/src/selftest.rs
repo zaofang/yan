@@ -189,6 +189,19 @@ pub def main() uses io:
 }
 
 #[test]
+fn raise_restores_a_place_argument_to_a_capability_operation() {
+    let src = "\
+@capability
+trait Touch:
+    def touch(self: Self, var n: int): ...
+
+def go(var xs: list[int]) uses Touch as cap:
+    cap.touch(&xs[0])
+";
+    assert_eq!(raised(src), src);
+}
+
+#[test]
 fn question_mark_needs_a_function_that_can_fail() {
     let g = "def g() -> int fail str:\n    fail \"x\"\n\n";
     let (_, d) = lower(&format!("{g}def f() -> int:\n    return g()?\n"));
