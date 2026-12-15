@@ -127,6 +127,7 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
         // A tuple's parts are its fields `_0`, `_1`, ...
         if let (Type::Tuple(ts), Proj::Field(f, _)) = (&t, pr) {
             t = (f.strip_prefix('_').and_then(|k| k.parse::<usize>().ok()))
+                .filter(|k| *f == format!("_{k}"))
                 .and_then(|k| ts.get(k))
                 .cloned()?;
             continue;
@@ -158,9 +159,12 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
     Some(t)
 }
 
-/// Whether `n` names a module constant.
-fn is_const(m: &Module, n: &str) -> bool {
-    (m.items.iter()).any(|it| matches!(&it.kind, ItemKind::Const(c) if c.path.join(".") == n))
+/// The type of the module constant `n`.
+fn const_ty(m: &Module, n: &str) -> Option<Type> {
+    m.items.iter().find_map(|it| match &it.kind {
+        ItemKind::Const(c) if c.path.join(".") == n => Some(c.ty.clone()),
+        _ => None,
+    })
 }
 
 /// The type a newtype `n` wraps, at `n`'s arguments.
@@ -341,7 +345,7 @@ impl Walk<'_> {
             let ty = env.get(&p.root).and_then(|t| place_ty(self.m, t, &p.projs));
             let indexes = (p.projs.iter()).all(|pr| {
                 !matches!(pr, Proj::Index(Atom::Name(i, _))
-                    if !env.contains_key(i) && !is_const(self.m, i))
+                    if !env.contains_key(i) && const_ty(self.m, i).is_none())
             });
             let what = if bound.contains(&p.root) {
                 "E017.place_argument_rebound"
@@ -375,16 +379,18 @@ impl Walk<'_> {
                 let Proj::Index(Atom::Name(i, isp)) = pr else {
                     continue;
                 };
-                if !env.contains_key(i.as_str()) {
+                // A constant is snapshotted too: the statement may bind a local of its name.
+                let Some(ity) = (env.get(i.as_str()).cloned()).or_else(|| const_ty(self.m, i))
+                else {
                     continue;
-                }
+                };
                 let k = self.fresh();
                 reads.push(Stmt {
                     kind: StmtKind::Let {
                         mutable: false,
                         pat: Pat::Bind(k.clone()),
                         pat_span: *isp,
-                        ty: env[i.as_str()].clone(),
+                        ty: ity,
                         rhs: Rhs::Atom(Atom::Name(i.clone(), *isp)),
                         rhs_span: *isp,
                     },
@@ -521,8 +527,17 @@ fn f() -> Unit {
         assert!(errs.is_empty(), "{errs:?}");
         let text = crate::print(&out);
         assert!(text.contains("    var _lent0: i64 = p._1\n"), "{text}");
-        assert!(text.contains("    var _lent1: i64 = xs[K]\n"), "{text}");
-        assert!(text.contains("    xs[K] = _lent1\n"), "{text}");
+        assert!(text.contains("    let _lent1: i64 = K\n"), "{text}");
+        assert!(
+            text.contains("    var _lent2: i64 = xs[_lent1]\n"),
+            "{text}"
+        );
+        assert!(text.contains("    xs[_lent1] = _lent2\n"), "{text}");
+        let bad = src.replace("p._1)", "p._01)");
+        let m = crate::parse("m.yir", &bad).0.expect("parses");
+        let (_, errs) = unlend(&m);
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert_eq!(errs[0].what, "E017.place_argument_type");
     }
 
     #[test]

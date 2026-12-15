@@ -1038,8 +1038,12 @@ impl<'g, 'm> FnC<'g, 'm> {
         if let Some(b) = body {
             binds(b, &c.g.nullary, true, &mut names);
         }
+        // A name that is also a constant gets its register where it is bound, so a read
+        // before then is the constant's.
         for n in names {
-            c.reg_of(&n);
+            if !c.g.consts.contains_key(&n) {
+                c.reg_of(&n);
+            }
         }
         c
     }
@@ -1618,9 +1622,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Pat::Bind(n) => {
                     // A `let`'s whole name binds even where a unit variant or an outer binding
                     // shares it (`bindings::Site::Let`, R962); that one is read again after the
-                    // block. The initializer still reads the binding it replaces.
-                    let fresh = (self.g.nullary.contains(n) || !self.bound.insert(n.clone()))
-                        .then(|| self.temp());
+                    // block. The initializer still reads the binding it replaces, a constant's
+                    // too.
+                    let fresh = (self.g.nullary.contains(n)
+                        || self.g.consts.contains_key(n)
+                        || !self.bound.insert(n.clone()))
+                    .then(|| self.temp());
                     let dst = match fresh {
                         Some(r) => r,
                         None => self.reg_of(n),
