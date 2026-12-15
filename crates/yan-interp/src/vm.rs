@@ -2249,7 +2249,7 @@ fn walk_mut<'v, 's>(
             }
             (Proj_::Field(f), Value::Tuple(xs)) => {
                 match f.strip_prefix('_').and_then(|i| i.parse::<usize>().ok()) {
-                    Some(i) if i < xs.len() => &mut xs[i],
+                    Some(i) if i < xs.len() && **f == format!("_{i}") => &mut xs[i],
                     _ => return unsupported(format!("tuple field `{f}`")),
                 }
             }
