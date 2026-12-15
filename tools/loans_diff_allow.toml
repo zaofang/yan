@@ -51,6 +51,12 @@ finding = "miss"
 issue = 3625
 
 [[case]]
+program = "conformance/yir/fail/e414_view_of_branch_local_copied_out.yir"
+side = "new"
+finding = "unsound"
+issue = 3139
+
+[[case]]
 program = "conformance/yir/run/loop_body_let_ends_with_iteration.yir"
 side = "old"
 finding = "over"
