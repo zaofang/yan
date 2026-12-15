@@ -2096,7 +2096,7 @@ pub(crate) fn check(
                 found.push(("E414", at, msg, next_use(&gr.nodes, i, h)));
             }
         }
-        if ret_carries && let Some((ve, at, value)) = &n.ret {
+        if ret_carries && let Some((ve, _, value)) = &n.ret {
             let held = eval(ve, &ins[i]).flat();
             // A returned closure that captured a guard is that one finding.
             let guarded = gr.holds_closure(&def.ret)
@@ -2140,7 +2140,8 @@ pub(crate) fn check(
                 } else {
                     continue;
                 };
-                found.push(("E414", *at, msg, None));
+                // At the value returned, not the `ret`.
+                found.push(("E414", *value, msg, None));
             }
         }
         if n.exit {
@@ -2164,7 +2165,8 @@ pub(crate) fn check(
                             "E414.stored_through_parameter",
                             &[("root", name(place.root)), ("p", name(b))],
                         );
-                        found.push(("E414", at, msg, None));
+                        // At the store that leaves the view in `b`, not where the view was made.
+                        found.push(("E414", site(l).unwrap_or(at), msg, None));
                     }
                     // Another parameter's source is the caller's, and the caller cannot see that
                     // `b` now keeps it borrowed (R1433).
