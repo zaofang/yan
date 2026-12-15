@@ -28,7 +28,7 @@ pub struct Unlent {
 }
 
 /// Whether any call in `m` takes a place argument.
-pub fn has_places(m: &Module) -> bool {
+fn has_places(m: &Module) -> bool {
     use crate::path::Node;
     let mut found = false;
     // The walk visits a contract, an assertion and a loop as nodes, not their expressions.

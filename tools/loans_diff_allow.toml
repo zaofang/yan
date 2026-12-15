@@ -10,9 +10,9 @@ issue = 3625
 
 [[case]]
 program = "conformance/yag/fail/ownership/e402_overlapping_fields.yag"
-side = "old"
-finding = "miss"
-issue = 3633
+side = "new"
+finding = "unsound"
+issue = 3629
 
 [[case]]
 program = "conformance/yag/fail/ownership/e414_guard_escapes.yag"
@@ -49,6 +49,12 @@ program = "conformance/yir/fail/e414_from_names_scalar.yir"
 side = "old"
 finding = "miss"
 issue = 3625
+
+[[case]]
+program = "conformance/yir/fail/e414_view_of_branch_local_copied_out.yir"
+side = "new"
+finding = "unsound"
+issue = 3139
 
 [[case]]
 program = "conformance/yir/run/loop_body_let_ends_with_iteration.yir"
