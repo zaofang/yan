@@ -178,7 +178,7 @@ impl<'a> Placer<'a> {
                     cands.push((Kind::Call, c.span))
                 }
                 Node::Arg(a) => {
-                    let (Arg::Value(_, _, s) | Arg::Cap(_, s)) = a;
+                    let (Arg::Value(_, _, s) | Arg::Place(_, s) | Arg::Cap(_, s)) = a;
                     cands.push((Kind::Arg, *s));
                     if let Arg::Value(_, x, _) = a {
                         cands.push((Kind::Value, x.span()));

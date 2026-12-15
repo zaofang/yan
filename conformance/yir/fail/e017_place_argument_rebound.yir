@@ -1,0 +1,21 @@
+-- spec: 3.5
+-- rows: R1467
+-- note: an assignment to a place argument's root would run between the call and the store (#3629)
+-- expect: E017 at 18:14
+
+module conf.place_rebound
+
+record P { a: i64 }
+
+fn next(inout x: i64) -> P {
+    x = 2
+    let p: P = P { a: 5 }
+    ret p
+}
+
+fn f() -> i64 {
+    var q: P = P { a: 1 }
+    q = next(inout q.a)
+    let r: i64 = q.a
+    ret r
+}

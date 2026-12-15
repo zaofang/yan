@@ -141,14 +141,31 @@ fn run(
     release: bool,
     loans: Loans<'_>,
 ) -> (Vec<Diagnostic>, Vec<Diagnostic>, Vec<Diagnostic>) {
+    // The passes see each place argument through a variable, as the backends pass it (RFC
+    // 0191); the loan analysis sees the place.
+    let (lent, unlent) = yan_core::lent::unlend(m);
+    let original = m;
+    let m: &Module = &lent;
     let g = Globals::new(m);
     let mut diags = Vec::new();
+    let module = m.path.join(".");
+    for u in unlent {
+        let what = yan_diag::message(u.what, &[]);
+        let msg = yan_diag::message("E017.unsupported", &[("what", &what)]);
+        diags.push(error(
+            file,
+            src,
+            &qualified(&module, &u.item),
+            "E017",
+            u.at,
+            msg,
+        ));
+    }
     let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
-    let module = m.path.join(".");
     let has_invariant = std::cell::Cell::new(false);
     let sent: std::cell::RefCell<Facts<()>> = Default::default();
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
@@ -159,7 +176,7 @@ fn run(
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
     // `key` is the body's call-graph key: its path, or `Type.m` for a method (#2739).
     let body = |key: String,
-                def: &FnDef,
+                (def, placed): (&FnDef, &FnDef),
                 outer: &[TParam],
                 is_gen: bool,
                 item: String,
@@ -197,12 +214,12 @@ fn run(
                 let reported: HashSet<String> = (diags[body_start..].iter().chain(elaborated))
                     .map(|d| d.code.clone())
                     .collect();
-                loans::check(&g, file, src, &item, def, &reported, diags);
+                loans::check(&g, file, src, &item, placed, &reported, diags);
             }
             Loans::Off => {}
             Loans::Alone => {
                 let none = HashSet::new();
-                loans::check(&g, file, src, &item, def, &none, &mut alone.borrow_mut());
+                loans::check(&g, file, src, &item, placed, &none, &mut alone.borrow_mut());
             }
         }
         let sends = mem::take(&mut cx.sent)
@@ -228,13 +245,13 @@ fn run(
         }
         cx.callees
     };
-    for it in &m.items {
-        match &it.kind {
-            ItemKind::Fn(f) | ItemKind::Gen(f) => {
+    for (it, orig) in m.items.iter().zip(&original.items) {
+        match (&it.kind, &orig.kind) {
+            (ItemKind::Fn(f) | ItemKind::Gen(f), ItemKind::Fn(o) | ItemKind::Gen(o)) => {
                 let key = f.path.join(".");
                 let c = body(
                     key.clone(),
-                    f,
+                    (f, o),
                     &[],
                     matches!(it.kind, ItemKind::Gen(_)),
                     format!("{module}.{key}"),
@@ -242,7 +259,7 @@ fn run(
                 );
                 graph.add_fn(&key, c, caps(f));
             }
-            ItemKind::Impl(imp) => {
+            (ItemKind::Impl(imp), ItemKind::Impl(oimp)) => {
                 if let (_, Some(a)) = methods::assoc_env(imp) {
                     let what = format!(
                         "associated type `{a}`, which grows past the instantiation bound (R772)"
@@ -257,7 +274,7 @@ fn run(
                     ));
                 }
                 let is_drop = imp.trait_.path.last().is_some_and(|n| n == "Drop");
-                for f in &imp.fns {
+                for (f, o) in imp.fns.iter().zip(&oimp.fns) {
                     let item = format!("{module}.{}", f.path.join("."));
                     if is_drop {
                         check_drop(&g, file, src, &item, f, imp, it.span, &mut diags);
@@ -266,18 +283,18 @@ fn run(
                     let key = (g.methods.impl_body(imp, &name))
                         .expect("every impl body has a key")
                         .to_owned();
-                    let c = body(key.clone(), f, &imp.tparams, false, item, &mut diags);
+                    let c = body(key.clone(), (f, o), &imp.tparams, false, item, &mut diags);
                     graph.add_fn(&key, c, caps(f));
                 }
             }
-            ItemKind::Trait(t) => {
-                for f in t.sigs.iter().filter(|f| f.body.is_some()) {
+            (ItemKind::Trait(t), ItemKind::Trait(ot)) => {
+                for (f, o) in (t.sigs.iter().zip(&ot.sigs)).filter(|(f, _)| f.body.is_some()) {
                     let key = format!("{}.{}", t.path.join("."), f.path.join("."));
                     // A default body's `Self` and the trait's parameters are its own (#2793
                     // item 2).
                     let c = body(
                         key.clone(),
-                        f,
+                        (f, o),
                         g.methods.outer(&key),
                         false,
                         format!("{module}.{}", f.path.join(".")),
@@ -286,8 +303,8 @@ fn run(
                     graph.add_fn(&key, c, caps(f));
                 }
             }
-            ItemKind::Test(t) => {
-                let def = FnDef {
+            (ItemKind::Test(t), ItemKind::Test(o)) => {
+                let def = |body: &Block| FnDef {
                     vis: Vis::Private,
                     is_unsafe: false,
                     path: t.path.clone(),
@@ -301,18 +318,18 @@ fn run(
                     from: Vec::new(),
                     fail: None,
                     contracts: Vec::new(),
-                    body: Some(t.body.clone()),
+                    body: Some(body.clone()),
                 };
                 body(
                     t.path.join("."),
-                    &def,
+                    (&def(&t.body), &def(&o.body)),
                     &[],
                     false,
                     format!("{module}.{}", t.path.join(".")),
                     &mut diags,
                 );
             }
-            ItemKind::Lazy(l) => diags.push(error(
+            (ItemKind::Lazy(l), _) => diags.push(error(
                 file,
                 src,
                 &qualified(&module, &l.path.join(".")),
@@ -2620,6 +2637,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.use_name(n, *sp, how);
                 }
                 Arg::Value(_, Atom::Lit(..), _) => {}
+                // Only a call the value-result pass leaves (E017) keeps a place (RFC 0191).
+                Arg::Place(p, _) => self.use_name(&p.root, p.root_span, How::Inout),
                 Arg::Cap(n, sp) => {
                     if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
                         self.use_name(n, *sp, How::Read);
@@ -2916,11 +2935,12 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// must be Sync by its captures (6.4).
     fn par_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
         let values = c.args.iter().filter_map(|a| match a {
-            Arg::Value(_, atom, _) => Some(atom),
+            Arg::Value(_, atom, _) => Some(Some(atom)),
+            Arg::Place(..) => Some(None),
             Arg::Cap(..) => None,
         });
         for (atom, ty) in values.zip(params) {
-            let (Atom::Name(n, sp), Type::Fn(ft)) = (atom, ty) else {
+            let (Some(Atom::Name(n, sp)), Type::Fn(ft)) = (atom, ty) else {
                 continue;
             };
             if !ft.par || !self.env.contains_key(n) {

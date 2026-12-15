@@ -70,6 +70,7 @@ d_expr(pl: Pools, e: Expr) -> str uses none =
 d_arg(a: Arg) -> str uses none =
   match a
     ArgVal(cv, x, s) -> node("arg", [cv, d_atom(x), d_span(s)])
+    ArgPlace(pl, s) -> node("arg", ["inout", d_place(pl), d_span(s)])
     ArgCap(n, s) -> node("cap", [n, d_span(s)])
 
 d_targ(pl: Pools, t: TArg) -> str uses none =

@@ -28152,6 +28152,46 @@
    "expect": []
   },
   {
+   "path": "yir/fail/e017_place_argument_leaves.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1"
+   ],
+   "rows": [
+    "R1467",
+    "R765"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 17,
+     "col": 20
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e017_place_argument_rebound.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1467"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 18,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e017_std_declaration_handler.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -29006,6 +29046,46 @@
      "code": "E402",
      "line": 21,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_place_argument_elements.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.3"
+   ],
+   "rows": [
+    "R1467"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 17,
+     "col": 23
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_place_argument_overlap.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.3"
+   ],
+   "rows": [
+    "R1467"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 19,
+     "col": 21
     }
    ]
   },
@@ -30665,6 +30745,22 @@
    "flags": [],
    "expect": [],
    "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/place_argument.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.3"
+   ],
+   "rows": [
+    "R1467"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "10\n2\n[7, 21]\n5\n[0, 7]\n15\n",
    "exit": 0
   },
   {

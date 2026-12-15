@@ -676,7 +676,7 @@ impl Lower<'_, '_, '_> {
             .zip(vals)
             .map(|(p, a)| match a {
                 Arg::Value(_, a, _) => (p.name.clone(), a),
-                Arg::Cap(..) => unreachable!("constructors take no capabilities"),
+                Arg::Place(..) | Arg::Cap(..) => unreachable!("constructors take values"),
             })
             .collect();
         if self.g.bits(name).is_some() {

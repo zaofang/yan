@@ -339,7 +339,8 @@ fn bind_comptime_values(
                 .iter_mut()
                 .filter_map(|a| match a {
                     Arg::Value(_, a, _) => Some(a),
-                    Arg::Cap(..) => None,
+                    // A contract takes no place argument (E017).
+                    Arg::Place(..) | Arg::Cap(..) => None,
                 })
                 .collect(),
         };

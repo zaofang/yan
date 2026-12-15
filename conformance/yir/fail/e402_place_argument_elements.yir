@@ -1,0 +1,20 @@
+-- spec: 3.5, 4.3
+-- rows: R1467
+-- note: two elements of one list passed `inout` overlap in Yan Core, which proves no two indices distinct (#3629)
+-- expect: E402 at 17:23
+
+module conf.place_index
+
+fn swap(inout x: i64, inout y: i64) -> Unit {
+    let t: i64 = x
+    x = y
+    y = t
+    ret ()
+}
+
+fn f(let i: i64, let j: i64) -> i64 {
+    var xs: List[i64] = std.list.new[i64]()
+    swap(inout xs[i], inout xs[j])
+    let r: i64 = xs[i]
+    ret r
+}

@@ -522,7 +522,7 @@ impl Cx<'_, '_> {
                 Arg::Value(_, Atom::Name(n, _), _) => {
                     Some(self.env.get(n).and_then(|b| b.ty.as_ref()))
                 }
-                Arg::Value(_, Atom::Lit(..), _) => Some(None),
+                Arg::Value(_, Atom::Lit(..), _) | Arg::Place(..) => Some(None),
                 Arg::Cap(..) => None,
             })
             .collect()

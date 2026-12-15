@@ -144,6 +144,7 @@ pub fn ty(t: &Type) -> String {
 fn call(c: &Call) -> String {
     let args = comma(&c.args, |a| match a {
         Arg::Value(cv, a, _) => format!("{} {}", conv(*cv), atom(a)),
+        Arg::Place(p, _) => format!("inout {}", place(p)),
         Arg::Cap(n, _) => format!("cap {n}"),
     });
     format!("{}{}({args})", path(&c.path), targs(&c.targs))

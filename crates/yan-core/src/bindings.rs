@@ -83,7 +83,7 @@ fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
 
 /// The record or sum `n` names: the one declared at its whole path, else one whose last segment
 /// is its last, as a name the module refers to unqualified.
-fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
+pub(crate) fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
     let head = n.path.last()?;
     let path = |k: &'m ItemKind| match k {
         ItemKind::Record(r) => Some(&r.path),
@@ -96,7 +96,7 @@ fn item<'m>(m: &'m Module, n: &Named) -> Option<&'m ItemKind> {
 }
 
 /// The type of field `f` of constructor `ctor` in a value of type `n`.
-fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
+pub(crate) fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
     let (tparams, fields) = match item(m, n)? {
         ItemKind::Record(r) => (&r.tparams, &r.fields),
         ItemKind::Sum(s) => {
@@ -107,6 +107,46 @@ fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> {
     };
     let field = fields.iter().find(|x| x.name == f)?;
     Some(subst::apply(&field.ty, tparams, &n.args))
+}
+
+/// The join points a block jumps to that no block within it declares (`Block.jumpsOut`).
+fn jumps_out(b: &Block) -> Vec<&str> {
+    let mut out = Vec::new();
+    for s in &b.stmts {
+        let inner: Vec<&Block> = match &s.kind {
+            StmtKind::Jump { name, .. } => {
+                out.push(name.as_str());
+                continue;
+            }
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                std::iter::once(then).chain(els).collect()
+            }
+            StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
+            StmtKind::Loop { body, .. }
+            | StmtKind::ComptimeFor { body, .. }
+            | StmtKind::Jp { body, .. }
+            | StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::Unsafe(body) => vec![body],
+            StmtKind::Par { blocks, .. } => blocks.iter().collect(),
+            _ => Vec::new(),
+        };
+        out.extend(inner.into_iter().flat_map(jumps_out));
+    }
+    let declared: Vec<&str> = (b.stmts.iter())
+        .filter_map(|s| match &s.kind {
+            StmtKind::Jp { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    out.retain(|k| !declared.contains(k));
+    out
+}
+
+/// A `par` whose branches jump to no join point outside them exports what its branches bind
+/// to the enclosing block (`parExports`), so their bindings are no boundary.
+pub fn par_exports(blocks: &[Block]) -> bool {
+    blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 
 #[cfg(test)]

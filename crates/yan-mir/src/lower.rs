@@ -1291,6 +1291,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(conv, a, _) => Some(Ok((*conv, a))),
+                // `yan_opt::optimize` passes each place through a variable first (RFC 0191).
+                y::Arg::Place(..) => Some(unsupported("an `inout` place argument")),
                 y::Arg::Cap(..) => None,
             })
             .collect()
@@ -1338,7 +1340,8 @@ fn free_names(e: &y::Expr) -> Vec<String> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(_, a, _) => Some(a),
-                y::Arg::Cap(..) => None,
+                // A contract takes no place argument (E017).
+                y::Arg::Place(..) | y::Arg::Cap(..) => None,
             })
             .collect(),
     };

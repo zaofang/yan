@@ -486,13 +486,17 @@ impl An<'_, '_> {
     /// A module function's cost for this call: its `cost` clause as the specification, else its
     /// own envelope with the arguments' values.
     fn callee(&mut self, d: &y::FnDef, c: &y::Call, env: &Env) -> Option<Vec<Lin>> {
+        // A place argument has no value here to bind its parameter to.
+        if c.args.iter().any(|a| matches!(a, Arg::Place(..))) {
+            return None;
+        }
         let mut inner = Env::default();
         let args: Vec<&Atom> = c
             .args
             .iter()
             .filter_map(|a| match a {
                 Arg::Value(_, a, _) => Some(a),
-                Arg::Cap(..) => None,
+                Arg::Place(..) | Arg::Cap(..) => None,
             })
             .collect();
         let params: Vec<(&String, &y::Type, Conv)> = d
@@ -940,12 +944,15 @@ fn value_expr(prog: &Prog, env: &Env, e: &y::Expr) -> Option<Lin> {
 }
 
 fn value_call(prog: &Prog, env: &Env, c: &y::Call) -> Option<Lin> {
+    if c.args.iter().any(|a| matches!(a, Arg::Place(..))) {
+        return None;
+    }
     let vals: Vec<&Atom> = c
         .args
         .iter()
         .filter_map(|a| match a {
             Arg::Value(_, a, _) => Some(a),
-            Arg::Cap(..) => None,
+            Arg::Place(..) | Arg::Cap(..) => None,
         })
         .collect();
     let path: Vec<&str> = c.path.iter().map(String::as_str).collect();

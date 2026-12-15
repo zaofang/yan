@@ -1542,7 +1542,17 @@ impl Parser<'_> {
         if self.eat_kw("cap") {
             return Ok(Arg::Cap(self.name()?, span));
         }
-        Ok(Arg::Value(self.conv()?, self.atom()?, span))
+        let conv = self.conv()?;
+        if conv == Conv::Inout && matches!(self.peek(), Tok::Name(n) if n != "true" && n != "false")
+        {
+            let p = self.place()?;
+            return Ok(if p.projs.is_empty() {
+                Arg::Value(conv, Atom::Name(p.root, p.root_span), span)
+            } else {
+                Arg::Place(p, span)
+            });
+        }
+        Ok(Arg::Value(conv, self.atom()?, span))
     }
 
     fn ctor(&mut self) -> PResult<Ctor> {

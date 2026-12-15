@@ -567,6 +567,9 @@ pub struct Call {
 /// The span is the argument's first token.
 pub enum Arg {
     Value(Conv, Atom, Span),
+    /// `inout` of a field or element of a binding (RFC 0191 D1); `inout x` of a whole binding is
+    /// a `Value`, so each argument has one form.
+    Place(Place, Span),
     Cap(Name, Span),
 }
 
@@ -580,14 +583,14 @@ pub enum Ctor {
     Tuple(Vec<Atom>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
     pub root: Name,
     pub root_span: Span,
     pub projs: Vec<Proj>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Proj {
     Field(Name, Span),
     Index(Atom),

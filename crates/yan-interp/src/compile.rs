@@ -588,6 +588,14 @@ pub(crate) fn compile_for(
     entry: Option<&str>,
     build: BuildMode,
 ) -> Result<Program, yan_core::hash::NestingLimit> {
+    let hashes = (m.items.iter())
+        .any(yan_core::hash::checked_at_run_time)
+        .then(|| yan_core::hash::hash_module(m))
+        .transpose()?;
+    // A place argument passes by value-result through a variable (RFC 0191), as on native; a
+    // call the pass leaves keeps it, and the checker reports E017 there.
+    let (lent, _) = yan_core::lent::unlend(m);
+    let m: &Module = &lent;
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -595,12 +603,7 @@ pub(crate) fn compile_for(
         consts: Map::default(),
         codes: Vec::new(),
         pending: Vec::new(),
-        hashes: m
-            .items
-            .iter()
-            .any(yan_core::hash::checked_at_run_time)
-            .then(|| yan_core::hash::hash_module(m))
-            .transpose()?,
+        hashes,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -744,7 +747,8 @@ fn free_vars(e: &Expr) -> Vec<Name> {
             .iter()
             .filter_map(|a| match a {
                 Arg::Value(_, a, _) => Some(a),
-                Arg::Cap(..) => None,
+                // A predicate takes no place argument (E017).
+                Arg::Place(..) | Arg::Cap(..) => None,
             })
             .collect(),
     };
@@ -1030,12 +1034,20 @@ impl<'g, 'm> FnC<'g, 'm> {
             c.fail_regs.push((t.clone(), r));
         }
         c.code.nparams = c.code.nregs;
-        let mut names = extra.to_vec();
+        // A capture is a local, whatever constant it shadows.
+        for n in extra {
+            c.reg_of(n);
+        }
+        let mut names = Vec::new();
         if let Some(b) = body {
             binds(b, &c.g.nullary, true, &mut names);
         }
+        // A name that is also a constant gets its register where it is bound, so a read
+        // before then is the constant's.
         for n in names {
-            c.reg_of(&n);
+            if !c.g.consts.contains_key(&n) {
+                c.reg_of(&n);
+            }
         }
         c
     }
@@ -1614,9 +1626,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Pat::Bind(n) => {
                     // A `let`'s whole name binds even where a unit variant or an outer binding
                     // shares it (`bindings::Site::Let`, R962); that one is read again after the
-                    // block. The initializer still reads the binding it replaces.
-                    let fresh = (self.g.nullary.contains(n) || !self.bound.insert(n.clone()))
-                        .then(|| self.temp());
+                    // block. The initializer still reads the binding it replaces, a constant's
+                    // too.
+                    let fresh = (self.g.nullary.contains(n)
+                        || self.g.consts.contains_key(n)
+                        || !self.bound.insert(n.clone()))
+                    .then(|| self.temp());
                     let dst = match fresh {
                         Some(r) => r,
                         None => self.reg_of(n),
@@ -2452,6 +2467,11 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let ty = want.get(i).and_then(Option::as_ref);
                     self.typed_atom(a, ty).map(ArgC::Val)
                 }
+                // A call `yan_core::lent::unlend` leaves keeps its place (E017).
+                Arg::Place(..) => Err(yan_diag::message(
+                    "E017.unsupported",
+                    &[("what", "an `inout` place argument to this call")],
+                )),
                 Arg::Cap(n, _) => self.lookup(n).map(ArgC::Val),
             };
             match r {
