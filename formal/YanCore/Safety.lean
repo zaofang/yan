@@ -553,7 +553,15 @@ theorem matchPat_ok (hp : ProgOk c.p c.S) : ∀ (q : Pat) (t : Ty) (v : Value) (
       · rename_i hnm; simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hnm; subst hnm
         exact matchFields_ok hp fs fts vs xs bs hf (ctorFields_fty hc hv) hm
     | _ => simp [matchPat] at hm
-  | .tuple qs, t, v, xs, bs, hq, _, _ => by simp [Ctx.patOk] at hq
+  | .tuple qs, t, v, xs, bs, hq, hv, hm => by
+    cases hv with
+    | tuple hl =>
+      simp only [Ctx.patOk] at hq
+      simp only [matchPat] at hm
+      split at hm
+      · cases hm
+      · exact matchItems_ok hp qs _ _ xs bs hq hl hm
+    | _ => simp [Ctx.patOk, tyName, Ty.fn] at hq
   | .alt a b, t, v, xs, bs, hq, hv, hm => by
     simp only [Ctx.patOk] at hq
     split at hq
@@ -599,6 +607,38 @@ theorem matchFields_ok (hp : ProgOk c.p c.S) : ∀ (fs : List (String × Pat)) (
           · simp [s2 y h]
       · cases hq
     · cases hq
+
+theorem matchItems_ok (hp : ProgOk c.p c.S) : ∀ (qs : List Pat) (ts : List Ty) (vs : List Value)
+    (xs : List String) (bs : List (String × Value)),
+    c.patItems qs ts = some xs → LTy c.S vs ts → matchItems c.p qs vs = some bs →
+    BindsOk c bs ∧ ∀ x ∈ xs, x ∈ bs.map (·.1)
+  | [], ts, vs, xs, bs, hq, _, hm => by
+    cases ts with
+    | nil =>
+      simp [Ctx.patItems] at hq; subst hq
+      cases vs <;> simp [matchItems] at hm <;> subst hm <;> exact ⟨(fun _ _ h => nomatch h), by simp⟩
+    | cons _ _ => simp [Ctx.patItems] at hq
+  | q :: qs, [], vs, xs, bs, hq, _, _ => by simp [Ctx.patItems] at hq
+  | q :: qs, t :: ts, vs, xs, bs, hq, hv, hm => by
+    cases hv with
+    | cons hvt hvs =>
+      simp only [Ctx.patItems] at hq
+      split at hq
+      · rename_i x1 x2 h1 h2
+        cases hq
+        simp only [matchItems, Option.bind_eq_bind, Option.bind_eq_some_iff] at hm
+        obtain ⟨b1, hb1, b2, hb2, hb⟩ := hm
+        simp only [pure, Option.some.injEq] at hb; subst hb
+        obtain ⟨o1, s1⟩ := matchPat_ok hp q t _ x1 b1 h1 hvt hb1
+        obtain ⟨o2, s2⟩ := matchItems_ok hp qs ts _ x2 b2 h2 hvs hb2
+        refine ⟨fun y w hy => ?_, fun y hy => ?_⟩
+        · rcases List.mem_append.1 hy with h | h
+          · exact o1 y w h
+          · exact o2 y w h
+        · rcases List.mem_append.1 hy with h | h
+          · simp [s1 y h]
+          · simp [s2 y h]
+      · cases hq
 end
 
 /-! ## Built-ins -/
@@ -1246,6 +1286,7 @@ theorem bindsOk_zip {nm : α → String} {ty : α → Ty} : ∀ (ps : List α) (
 theorem rhsOk_of_rhsTy (h : c.rhsTy sc r = some t) : c.rhsOk sc r t = true := by
   cases r with
   | atom a => exact atomOk_of_atomTy h
+  | tuple _ => simp [Ctx.rhsTy] at h
   | _ => simp [Ctx.rhsOk, h]
 
 theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st.env)
@@ -1253,7 +1294,13 @@ theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope s
   cases r with
   | atom a => exact atomOk_ok hp he hs h
   | call _ | prop _ | try_ _ => cases hc
-  | tuple _ => simp [Ctx.rhsOk, Ctx.rhsTy] at h
+  | tuple xs =>
+    simp only [Ctx.rhsOk] at h
+    split at h
+    · rename_i u us
+      obtain ⟨vs, e, hv⟩ := atoms_ok hp he hs h
+      exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .tuple (lty_of_vtys hv)⟩
+    · cases h
   | ctor n fs =>
     simp only [Ctx.rhsOk, Ctx.rhsTy, beq_iff_eq] at h
     split at h

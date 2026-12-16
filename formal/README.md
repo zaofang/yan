@@ -101,9 +101,12 @@ semantics read a view as its chars, as the elaborator once copied it, so T1 and 
 in. The reader declares the std sum `Option` (`Some { value }`, `None`) for slice bounds when the
 module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer reading needs, as
 `yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView`, a
-function that returns a view has a `from` clause and returns only views whose sources it names
-(found once per function from its bindings), and no failure type, field or closure capture is a
-view. The second step is the pointer reading, in three parts. The first is in: in `YanCore.Ref`
+function whose result holds a view has a `from` clause and returns only values whose sources it
+names (found once per function from its bindings), and no failure type, field or closure capture
+holds a view. Tuples are in (#3562 step 1): T1 types `Tuple(..)` values and tuple patterns, a
+tuple carries its items' sources, and a tuple pattern gives each name that may hold a view the
+whole's sources, for E414 and the caller's borrow (E402), as RFC 0191 D4 says. T2's premise
+leaves a tuple that holds a view to the strict rule (`Fn.copiesView`) until the loan table lands. The second step is the pointer reading, in three parts. The first is in: in `YanCore.Ref`
 `St.views` maps a view's location to its source's location and a char range. `let x =
 std.text.view(let t)` records x's entry, `slice_clamped` of a view composes its entry, and
 `of_view`, `char_count` and `slice_clamped` read a view argument through the table, at the source's

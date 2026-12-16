@@ -24,7 +24,9 @@ Restrictions beyond 3.5, each a choice of this model:
   captures are not part of it. So a closure that fails is bound or passed only at a `Fn` type
   with that `fail`, and a call through a `Fn` parameter fails only with the parameter's `fail`:
   fail-transparency at a `Fn` type without `fail` (R1173) is not typed;
-- a closure with an `inout` capture is passed only `inout` (RFC 0121 D3).
+- a closure with an `inout` capture is passed only `inout` (RFC 0121 D3);
+- a tuple type `Tuple(..)` has at least one item, is built from atoms and taken apart only by a
+  tuple pattern: a place does not project an item.
 
 T2 covers the modules `Module.clean` also passes, which restricts further:
 - no parameter, join point parameter, variable passed `inout` or variable a closure argument
@@ -113,6 +115,8 @@ inductive VTy (S : Shapes) : Value → Ty → Prop
       VTy S (.data n fs) (tyName (sh.sum.getD n))
   | ok : VTy S v a → VTy S (.data "Ok" [("value", v)]) (.named "Result" [a, e])
   | err : VTy S v e → VTy S (.data "Err" [("error", v)]) (.named "Result" [a, e])
+  /-- a tuple of at least one item, each of its type -/
+  | tuple : LTy S vs (t :: ts) → VTy S (.tuple vs) (.named "Tuple" (t :: ts))
   /-- A closure of `g`: its captures have the types of `g`'s first parameters, and its type is
   the function type of the rest. -/
   | clos : S.fns[g]? = some f → LTy S cv ((f.params.take cv.length).map (·.ty)) →
@@ -360,6 +364,10 @@ def rhsTy (sc : List String) : Rhs → Option Ty
 def rhsOk (sc : List String) (r : Rhs) (t : Ty) : Bool :=
   match r with
   | .atom a => c.atomOk sc a t
+  | .tuple xs =>
+    match t with
+    | .named "Tuple" (u :: us) => c.atomsOk sc xs (u :: us)
+    | _ => false
   | r => c.rhsTy sc r == some t
 
 /-- The fields a pattern for constructor `n` sees in a value of type `t`. -/
@@ -379,6 +387,7 @@ def patOk : Pat → Ty → Option (List String)
   | .wild, _ | .lit _, _ => some []
   | .bind x, t => if nullary c.S x then some [] else if c.binder x t then some [x] else none
   | .ctor n fs _, t => (c.ctorFields t n).bind (patFields fs)
+  | .tuple qs, .named "Tuple" (u :: us) => patItems qs (u :: us)
   | .tuple _, _ => none
   | .alt a b, t =>
     match patOk a t, patOk b t with
@@ -394,6 +403,14 @@ def patFields : List (String × Pat) → List (String × Ty) → Option (List St
       | some xs, some ys => some (xs ++ ys)
       | _, _ => none
     | none => none
+
+def patItems : List Pat → List Ty → Option (List String)
+  | [], [] => some []
+  | q :: qs, t :: ts =>
+    match patOk q t, patItems qs ts with
+    | some xs, some ys => some (xs ++ ys)
+    | _, _ => none
+  | _, _ => none
 end
 
 end Ctx
@@ -506,6 +523,7 @@ partial def patBinders (S : Shapes) : Pat → Ty → List (String × Ty)
     let key := fun (f : String) => if n == "Ok" || n == "Err" then n ++ "." ++ f else f
     fs.flatMap fun (f, q) =>
       match fts.lookup (key f) with | some t => patBinders S q t | none => []
+  | .tuple qs, .named "Tuple" ts => (qs.zip ts).flatMap fun (q, t) => patBinders S q t
   | .alt a _, t => patBinders S a t
   | _, _ => []
 
@@ -1149,10 +1167,52 @@ check is on syntax: `Block.borrowKeeps` reads "still to be read" as "named by a 
 or by the body of a join point of an enclosing block", so a view named in a loop is in use for the
 whole loop, and one a join point reads is in use at every statement of the join point's block. -/
 
+mutual
+/-- A type whose values may hold a view: `StrView`, or a type with an argument that holds one, a
+tuple's items among them. A function type holds none, and a record or sum of the module holds
+none, as no field of one is a view (E414). -/
+def Ty.holdsView : Ty → Bool
+  | .named "StrView" [] => true
+  | .named "Fn" _ => false
+  | .named _ ts => Ty.holdsViewList ts
+
+def Ty.holdsViewList : List Ty → Bool
+  | [] => false
+  | t :: ts => Ty.holdsView t || Ty.holdsViewList ts
+end
+
+mutual
+/-- The names a pattern for a value of type `t` binds to a part that may hold a view: a tuple's
+items by position, and every name a constructor pattern binds. -/
+def Pat.viewNames : Pat → Ty → List String
+  | .bind x, t => if t.holdsView then [x] else []
+  | .tuple qs, .named "Tuple" ts => Pat.viewNamesItems qs ts
+  | .alt a _, t => Pat.viewNames a t
+  | q, _ => Pat.names q
+
+def Pat.viewNamesItems : List Pat → List Ty → List String
+  | q :: qs, t :: ts => Pat.viewNames q t ++ Pat.viewNamesItems qs ts
+  | _, _ => []
+end
+
+/-- The variables a tuple right-hand side holds as its items. -/
+def Rhs.items : Rhs → List String
+  | .tuple xs => xs.flatMap Atom.names
+  | _ => []
+
 /-- The variables the value of a right-hand side borrows (4.5): those of `Rhs.viewSrcs`, also
-through `?` and `try`, whose results carry the view. -/
+through `?` and `try`, whose results carry the view, and for a direct call of a function of the
+module whose result holds a view (a tuple of views among them), the variables it passes in the
+callee's `from` positions. -/
 def Rhs.borrowSrcs (p : Prog) : Rhs → List String
-  | .prop c | .try_ c => Rhs.viewSrcs p (.call c)
+  | .prop c | .try_ c | .call c =>
+    match Rhs.viewSrc? (.call c) with
+    | some y => [y]
+    | none =>
+      if c.viaVar then [] else
+      match p.fns[c.callee]? with
+      | some f => if f.ret.holdsView then f.fromVars c.args else []
+      | none => []
   | r => Rhs.viewSrcs p r
 
 /-- The variable a right-hand side copies whole, if any: a copy of a view borrows what the view
@@ -1258,7 +1318,10 @@ with them. A `jump k(args)` carries from each argument what `k`'s body carries f
 parameter it binds (#3144); `J` holds the join points in scope. -/
 def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
   | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList).eraseDups.map (·, w)
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.map (·, w)
+  | .let_ _ q t r =>
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.flatMap fun y =>
+      (Pat.viewNames q t).map (y, ·)
   | .if_ _ t e =>
     (Block.carry p (Block.jpCarry p J t ++ J) [] true t).2 ++
       (Block.carry p (Block.jpCarry p J e ++ J) [] true e).2
