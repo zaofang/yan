@@ -2549,20 +2549,33 @@ main() uses io =
                 .identity
                 .group;
             let run_m = interp_module("t.yir", &m).expect("elaborates");
-            let Err(yan_interp::Stop::Panic(p)) = yan_interp::run_in(
+            let named = |r: Result<_, yan_interp::Stop>, how: &str| {
+                let Err(yan_interp::Stop::Panic(p)) = r else {
+                    panic!("expected a panic, {how}")
+                };
+                let got = p.fields.iter().find_map(|(n, v)| match v {
+                    yan_interp::Operand::Hash(h) if n == "item" => Some(*h),
+                    _ => None,
+                });
+                assert_eq!(got, Some(*want.as_bytes()), "{how}, {item}");
+            };
+            let run = yan_interp::run_in(
                 &run_m,
                 &m,
                 &mut Vec::new(),
                 Vec::new(),
                 BuildMode::CheckedAll,
-            ) else {
-                panic!("expected a panic")
-            };
-            let interp = p.fields.iter().find_map(|(n, v)| match v {
-                yan_interp::Operand::Hash(h) if n == "item" => Some(*h),
-                _ => None,
-            });
-            assert_eq!(interp, Some(*want.as_bytes()), "interpreter, {item}");
+            );
+            named(run.map(|_| ()), "interpreter");
+            // Every other interpreter entry point names it too (#3771).
+            let limits = yan_interp::Limits::default();
+            let test = yan_interp::test(&run_m, &m, "main", limits, &mut Vec::new());
+            named(test.map(|_| ()), "test");
+            let runs = |_| 0;
+            let bench = yan_interp::bench(&run_m, &m, "main", limits, &mut Vec::new(), &runs);
+            named(bench.result.map(|_| ()), "bench");
+            let (prof, _) = yan_interp::prof::run(&run_m, &m, &mut Vec::new(), Vec::new());
+            named(prof.map(|_| ()), "profile");
             let opt = yan_opt::optimize("t.yir", &m).expect("optimizes");
             let (prog, _) = yan_mir::lower_in(&opt, &m, BuildMode::CheckedAll).expect("lowers");
             let native: Vec<&str> = (prog.funcs.iter().flat_map(|f| &f.blocks))

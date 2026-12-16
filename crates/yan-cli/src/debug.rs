@@ -74,8 +74,16 @@ fn record_with(
         trace: t.trace.as_deref(),
         max_ops: t.max_ops,
     };
-    let mut rec =
-        debug::record_with_usage(&m, f, t.test.is_some(), t.args.clone(), run, limits, spent)?;
+    let mut rec = debug::record_with_usage(
+        &m,
+        module,
+        f,
+        t.test.is_some(),
+        t.args.clone(),
+        run,
+        limits,
+        spent,
+    )?;
     if rec.steps() == 0
         && let debug::End::Unsupported(w) = rec.end()
     {

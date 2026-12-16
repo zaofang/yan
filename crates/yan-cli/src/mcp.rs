@@ -564,6 +564,7 @@ fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<V
     let deadline = limits.deadline;
     let r = yan_interp::query(
         &m,
+        &m,
         "query",
         limits,
         &mut std::io::sink(),
@@ -640,6 +641,7 @@ fn spec_check(
         let mut out = Vec::new();
         let (start, mut steps) = (Instant::now(), 0);
         let r = yan_interp::test_metered(
+            &m,
             &m,
             &x.name,
             budget.limits(Limits::default()),

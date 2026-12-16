@@ -231,6 +231,8 @@ fn write_baseline(
 /// whose source is `text`.
 pub struct Target<'a> {
     pub m: &'a Module,
+    /// The checked module `m` was rewritten from, whose item hashes a failing check names (R796).
+    pub written: &'a Module,
     pub fname: &'a str,
     pub id: String,
     pub hash: String,
@@ -262,7 +264,14 @@ pub fn run(root: &Path, t: Target, opts: Opts) -> Result<(Record, Option<Benched
         return Ok((record(Verdict::Fail(why), String::new(), None), None));
     }
     let mut out = Vec::new();
-    let b = yan_interp::bench(t.m, t.fname, Limits::default(), &mut out, &runs_for);
+    let b = yan_interp::bench(
+        t.m,
+        t.written,
+        t.fname,
+        Limits::default(),
+        &mut out,
+        &runs_for,
+    );
     let out = String::from_utf8_lossy(&out).into_owned();
     let steps = b.steps.first().copied();
     let verdict = verdict_of(b.result, None, None, t.shown, t.text, &t.id)?;
