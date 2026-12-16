@@ -626,9 +626,6 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E903.dereferences_ptr_call", &[("m", m)]),
             );
         }
-        if path == "std.arena.ref.set" {
-            self.ref_set_exclusive(b, at);
-        }
         let Some(d) = crate::stdlib::decl(&path) else {
             if t == Ty::StrView
                 && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
@@ -704,10 +701,6 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Proj(p), e(), None));
         }
         names.remove(0);
-        if let Some(stored) = d.method(&t).filter(|s| s.inout) {
-            let written: Vec<_> = names.iter().map(|(n, _)| *n).collect();
-            self.note_store(b, args, &written, &stored.params);
-        }
         if !d.intrinsic || d.typed_at_call() {
             // A receiver that is not a place was lowered into `p.root` above; naming it keeps
             // `user_call` from lowering it a second time.
@@ -767,9 +760,6 @@ impl Lower<'_, '_, '_> {
             if root(b).is_none() {
                 self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
             }
-            if let Some((r, sp)) = super::borrows::root_name(b) {
-                self.source_exclusive(&r, sp, at, super::borrows::Access::Write);
-            }
             if p.projs.is_empty() {
                 Arg::Value(Conv::Inout, Atom::Name(p.root, p.root_span), b.span)
             } else {
@@ -779,7 +769,6 @@ impl Lower<'_, '_, '_> {
                 Arg::Value(Conv::Inout, w, b.span)
             }
         } else if take {
-            self.move_exclusive(b, at);
             if !p.projs.is_empty() {
                 return unsupported(yan_diag::message(
                     "E017.consuming_place_inside",

@@ -661,7 +661,7 @@ fn rebound_in<'e>(
         walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
             if let j::ExprKind::Call(_, args) = &x.kind {
                 out.extend(
-                    borrows::args_written(args)
+                    written::args_written(args)
                         .filter(|n| !shadow.contains(n) && !bound.contains(&n.as_str())),
                 );
             }

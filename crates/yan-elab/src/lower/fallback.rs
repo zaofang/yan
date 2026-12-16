@@ -53,13 +53,11 @@ impl Lower<'_, '_, '_> {
             for (n, t) in names.iter().zip(&ps) {
                 l.declare(n, t.clone());
             }
-            // Its views are checked here, where its parameters have their types; a parameter
-            // hides a captured `var` parameter of the same name, which a call may write.
+            // A parameter hides a captured `var` parameter of the same name, which a call may
+            // write.
             let captured = l.inout_captured.clone();
             l.inout_captured.retain(|n| !names.contains(n));
-            let units = l.lambda_loans(body);
             let lowered = l.atom(body, ret.as_ref());
-            l.report_loans(units);
             l.inout_captured = captured;
             let (a, t) = lowered?;
             l.typed_lambdas.insert(body.span);

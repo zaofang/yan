@@ -23,7 +23,6 @@ pub(super) struct Saved {
     passes_failing: Option<FailingClosure>,
     raised: Option<Vec<(Ty, Span)>>,
     own_fail: Option<(Ty, (Ty, Span))>,
-    borrows: HashMap<String, Vec<String>>,
     open: HashMap<String, Span>,
 }
 
@@ -101,7 +100,6 @@ impl Lower<'_, '_, '_> {
             passes_failing: self.passes_failing.clone(),
             raised: self.raised.clone(),
             own_fail: self.own_fail.clone(),
-            borrows: self.borrows.clone(),
             open: self.open.clone(),
         }
     }
@@ -130,7 +128,6 @@ impl Lower<'_, '_, '_> {
         self.passes_failing = s.passes_failing;
         self.raised = s.raised;
         self.own_fail = s.own_fail;
-        self.borrows = s.borrows;
         self.open = s.open;
     }
 }
