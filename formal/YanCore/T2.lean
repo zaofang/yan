@@ -4163,18 +4163,48 @@ theorem selectArm_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) :
     | none => simpa using ih
     | some bs => rfl
 
-theorem selectArm_mem : ∀ {arms : List (Pat × Block)} {v : Value},
-    selectArm p arms v = some (bs, b) → Stmt.cleanArms p io arms = true →
-      Block.clean p io b = true ∧ Block.jpsKeep p b = true ∧ ∃ q, matchPat p q v = some bs
+theorem selectArmQ_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) :
+    ∀ (arms : List (Pat × Block)) (v : Value), selectArmQ p (Stmt.renArms p ρ arms) v =
+      (selectArmQ p arms v).map fun t => (Pat.ren p ρ t.1, renB p ρ t.2.1, Block.ren p ρ t.2.2)
+  | [], _ => rfl
+  | (q, b) :: arms, v => by
+    have ih := selectArmQ_ren hρ arms v
+    simp only [selectArmQ, Stmt.renArms, List.findSome?_cons] at ih ⊢
+    rw [matchPat_ren hρ q v]
+    cases matchPat p q v with
+    | none => simpa using ih
+    | some bs => rfl
+
+theorem armLet_ren_eq (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) (a : Atom) (q : Pat) :
+    p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = (p.armLet a q).map (rn2 p ρ) := by
+  cases a <;> cases q <;> simp only [Atom.ren, Pat.ren, Prog.armLet, Option.map_none]
+  rename_i y x
+  by_cases hx : p.nul x <;> by_cases hy : p.nul y <;> simp [rn, rn2, hx, hy, hρ x, hρ y]
+
+theorem armB_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) (a : Atom) (q : Pat) (b : Block) :
+    p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b) = Block.ren p ρ (p.armB a q b) := by
+  unfold Prog.armB; rw [armLet_ren_eq hρ]
+  cases p.armLet a q with
+  | none => rfl
+  | some xy => simp [rn2, Block.ren, Stmt.ren, Pat.ren, Rhs.ren, Atom.ren]
+
+theorem selectArmQ_mem : ∀ {arms : List (Pat × Block)} {v : Value},
+    selectArmQ p arms v = some (q, bs, b) → Stmt.cleanArms p io a arms = true →
+      (q, b) ∈ arms ∧ matchPat p q v = some bs ∧ Block.clean p io (p.armB a q b) = true ∧
+        Block.jpsKeep p (p.armB a q b) = true
   | [], _, h, _ => by cases h
-  | (q, b') :: arms, v, h, hc => by
+  | (q', b') :: arms, v, h, hc => by
     simp only [Stmt.cleanArms, Bool.and_eq_true] at hc
-    simp only [selectArm, List.findSome?_cons] at h
-    cases hm : matchPat p q v with
-    | none => rw [hm] at h; exact selectArm_mem h hc.2
+    simp only [selectArmQ, List.findSome?_cons] at h
+    cases hm : matchPat p q' v with
+    | none =>
+      rw [hm] at h
+      obtain ⟨h1, h2, h3⟩ := selectArmQ_mem h hc.2
+      exact ⟨List.mem_cons_of_mem _ h1, h2, h3⟩
     | some bs' =>
       rw [hm] at h; cases h
-      exact ⟨hc.1.1, hc.1.2, q, hm⟩
+      refine ⟨List.mem_cons_self .., hm, ?_, hc.1.2⟩
+      rw [clean_armB, hc.1.1.1, hc.1.1.2]; rfl
 
 /-! ## Results that never `become` -/
 
@@ -5693,19 +5723,19 @@ theorem loopStep_st_eq (l : String) (r : Res Unit) : (loopStep l r).st = r.st :=
 
 theorem jpsVlets_ren {p : Prog} {ρ : String → String} (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) :
     ∀ jps : List (String × (List String × Block)),
-    jpsVlets p (jpsRen p ρ jps) = (jpsVlets p jps).map (rn2 p ρ)
-  | [] => rfl
+    jpsVlets p (jpsRen p ρ jps) ⊆ (jpsVlets p jps).map (rn2 p ρ)
+  | [] => List.nil_subset _
   | j :: jps => by
     have ih := jpsVlets_ren hρ jps
     simp only [jpsVlets, jpsRen, List.map_cons, List.flatMap_cons, List.map_append] at ih ⊢
-    rw [vlets_ren_block hρ, ih]
+    exact append_sub (vlets_ren_block hρ _) ih
 
 /-- After a statement, which makes the views of `s`. -/
 theorem Kept.stmt {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mono p ρ G G') (hi : Inv p L ρ G)
     (hr : Ref.ExecStmt p G (Stmt.ren p ρ s) r) (hG : r.st = G') (hc : Stmt.clean p io s = true)
     (hW : ∀ w ∈ vkeys (Stmt.vlets p s), P w = true) : Kept p ρ G' P := by
   subst hG
-  exact hk.step hm hi (by have := views_execStmt hr hp; rwa [vlets_ren_stmt hi.mvrn] at this)
+  exact hk.step hm hi (by have := views_execStmt hr hp; exact this.mono (vlets_ren_stmt hi.mvrn _))
     fun w hw => ⟨(vlets_nonnul_stmt s hc w (vkeys_vnames hw)).1, hW w hw⟩
 
 /-- After a block, which makes the views of `b`. -/
@@ -5713,21 +5743,21 @@ theorem Kept.block {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mono 
     (hr : Ref.ExecBlock p G (Block.ren p ρ b) r) (hG : r.st = G') (hc : Block.clean p io b = true)
     (hW : ∀ w ∈ vkeys (Block.vlets p b), P w = true) : Kept p ρ G' P := by
   subst hG
-  exact hk.step hm hi (by have := views_execBlock hr hp; rwa [vlets_ren_block hi.mvrn] at this)
+  exact hk.step hm hi (by have := views_execBlock hr hp; exact this.mono (vlets_ren_block hi.mvrn _))
     fun w hw => ⟨(vlets_nonnul_block b hc w (vkeys_vnames hw)).1, hW w hw⟩
 
 /-- After a block that makes no views. -/
 theorem Kept.blockNil {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mono p ρ G G') (hi : Inv p L ρ G)
     (hr : Ref.ExecBlock p G (Block.ren p ρ b) r) (hG : r.st = G') (hv : Block.vlets p b = []) : Kept p ρ G' P := by
   subst hG
-  exact hk.step (Ls := []) hm hi (by have := views_execBlock hr hp; rwa [vlets_ren_block hi.mvrn, hv] at this)
+  exact hk.step (Ls := []) hm hi (by have := views_execBlock hr hp; exact this.mono (by have h := vlets_ren_block hi.mvrn b; rwa [hv] at h))
     fun _ h => by simp [vkeys] at h
 
 /-- After join points that make no views. -/
 theorem Kept.runJp {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mono p ρ G G') (hi : Inv p L ρ G)
     (hr : Ref.RunJp p (jpsRen p ρ jps) G k a r) (hG : r.st = G') (hj : jpsVlets p jps = []) : Kept p ρ G' P := by
   subst hG
-  exact hk.step (Ls := []) hm hi (by have := views_runJp hr hp; rwa [jpsVlets_ren hi.mvrn, hj] at this)
+  exact hk.step (Ls := []) hm hi (by have := views_runJp hr hp; exact this.mono (by have h := jpsVlets_ren hi.mvrn jps; rwa [hj] at h))
     fun _ h => by simp [vkeys] at h
 
 theorem VKept.nil (hq : VKept p ρ G Q) (hi : Inv p L ρ G) (hf : FStep ([] : List (String × String)) G G') :
@@ -5741,13 +5771,13 @@ theorem VKept.nil (hq : VKept p ρ G Q) (hi : Inv p L ρ G) (hf : FStep ([] : Li
 theorem VKept.blockNil {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
     (hr : Ref.ExecBlock p G (Block.ren p ρ b) r) (hG : r.st = G') (hv : Block.vlets p b = []) : VKept p ρ G' Q := by
   subst hG
-  exact hq.nil hi (by have := views_execBlock hr hp; rwa [vlets_ren_block hi.mvrn, hv] at this)
+  exact hq.nil hi (by have := views_execBlock hr hp; exact this.mono (by have h := vlets_ren_block hi.mvrn b; rwa [hv] at h))
 
 /-- After join points that make no views. -/
 theorem VKept.runJp {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
     (hr : Ref.RunJp p (jpsRen p ρ jps) G k a r) (hG : r.st = G') (hj : jpsVlets p jps = []) : VKept p ρ G' Q := by
   subst hG
-  exact hq.nil hi (by have := views_runJp hr hp; rwa [jpsVlets_ren hi.mvrn, hj] at this)
+  exact hq.nil hi (by have := views_runJp hr hp; exact this.mono (by have h := jpsVlets_ren hi.mvrn jps; rwa [hj] at h))
 
 /-- After a statement, which makes the views of `s`. -/
 theorem VKept.stmt {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
@@ -5755,7 +5785,7 @@ theorem VKept.stmt {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv 
     VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
       (y ∈ vsrcs (Stmt.vlets p s) ∨ ∃ w' ∈ vsrcs (Stmt.vlets p s), Q w' y)) := by
   subst hG
-  exact hq.step hi (by have := views_execStmt hr hp; rwa [vlets_ren_stmt hi.mvrn] at this)
+  exact hq.step hi (by have := views_execStmt hr hp; exact this.mono (vlets_ren_stmt hi.mvrn _))
     fun w hw => (vlets_nonnul_stmt s hc w hw).1
 
 theorem vlets_assign_mem (h : (k, y) ∈ Stmt.vlets p (.assign pl r)) :
@@ -5803,8 +5833,8 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
             simp [Res.eraseView, Res.andThen, Res.record, Res.st] at he
           | ok v t0 =>
             obtain ⟨y', hm', hy'⟩ := repoint_root h1 hcond' he
-            rw [show Stmt.assign (Place.ren p ρ pl) (Rhs.ren p ρ rh) = Stmt.ren p ρ (.assign pl rh) from rfl,
-              vlets_ren_stmt hi.mvrn] at hm'
+            rw [show Stmt.assign (Place.ren p ρ pl) (Rhs.ren p ρ rh) = Stmt.ren p ρ (.assign pl rh) from rfl] at hm'
+            replace hm' := vlets_ren_stmt hi.mvrn _ hm'
             obtain ⟨⟨k1, y1⟩, hm1, e2⟩ := List.mem_map.1 hm'
             simp only [rn2, Prod.mk.injEq] at e2
             have hy1 : y1 ∈ vsrcs (Stmt.vlets p (.assign pl rh)) := List.mem_map.2 ⟨_, hm1, rfl⟩
@@ -5910,6 +5940,36 @@ theorem sim_execBlock_mk (_ : YanCore.ExecSeq p (blockJps b) st b r) (ih : MSeq 
     (hk.imp fun x hx => by rw [hx, jpsNoWriteK_block b hx]; rfl) (hq.imp fun _ _ _ h => QSeq.block h) hc
     (by simpa only [Block.jpsKeep, List.all_eq_true] using hv) (jpsOk_block b hc) hsv
   exact ⟨r', .mk (by rw [blockJps_ren]; exact h1), hs, hb⟩
+
+theorem QSeq.unblock (h : QSeq p (blockJps b) later b w y) : ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true := by
+  obtain ⟨C, hw, h1, h2⟩ := h
+  refine ⟨C, hw, ?_⟩
+  simp only [Block.vkeepsB, h1, Bool.true_and, Bool.or_eq_true, Bool.not_eq_true']
+  rcases h2 with h2 | h2
+  · left
+    simp only [List.any_eq_false, decide_eq_true_eq]
+    intro u hm hu
+    refine h2 u hu ?_
+    simp only [List.mem_append] at hm ⊢
+    rcases hm with hm | hm
+    · exact .inl (.inl hm)
+    · exact .inr hm
+  · exact .inr h2
+
+/-- A block's run, seen as the run of its statements under its own join points. -/
+theorem MSeq_of_MBlock (ih : MBlock p st b r) : MSeq p (blockJps b) st b r :=
+  fun ρ G io later hp h hk hq hc hv _ hsv => by
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp
+    (h.mono fun x hx => by
+      simp only [List.mem_append] at hx ⊢
+      rcases hx with hx | hx
+      · exact .inl (.inl hx)
+      · exact .inr hx)
+    (hk.imp fun x hx => by simp only [Bool.and_eq_true] at hx; exact hx.1)
+    (hq.imp fun _ _ _ h => QSeq.unblock h) hc
+    (by simpa only [Block.jpsKeep, List.all_eq_true] using hv) hsv
+  cases h1 with
+  | mk h1 => exact ⟨r', by rw [blockJps_ren] at h1; exact h1, hs, hb⟩
 
 theorem sim_execSeq_nil : MSeq p jps st [] (.ok () st) := fun ρ G _ _ _ h _ _ _ _ _ _ =>
   ⟨_, by simp only [Block.ren]; exact .nil, Sim.ok (h.mono msub) Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
@@ -6525,36 +6585,109 @@ theorem namesArms_mem : ∀ {arms : List (Pat × Block)} {x : String}, (q, b) �
     · cases e; exact .inl (.inr hx)
     · exact .inr (namesArms_mem h hx)
 
+theorem namesArms_pat : ∀ {arms : List (Pat × Block)} {x : String}, (q, b) ∈ arms → x ∈ Pat.names q →
+    x ∈ Stmt.namesArms arms
+  | [], _, h, _ => by cases h
+  | (q', b') :: arms, x, h, hx => by
+    simp only [Stmt.namesArms, List.mem_append]
+    rcases List.mem_cons.1 h with e | h
+    · cases e; exact .inl (.inl hx)
+    · exact .inr (namesArms_pat h hx)
+
+theorem noWriteK_armB {p : Prog} (hy : (Pat.names q).contains y = false) :
+    Block.noWriteK p y (p.armB a q b) = Block.noWriteK p y b := by
+  unfold Prog.armB; split
+  · rename_i x z hl
+    have hn := armLet_names hl
+    have : x ≠ y := fun e => by subst e; simp [hn.1] at hy
+    simp [Block.noWriteK, Stmt.noWriteK, Stmt.noWrite, Pat.names, Rhs.noWrite, Ne.symm this]
+  · rfl
+
+theorem armLet_eq {p : Prog} (h : p.armLet a q = some (x, y)) : a = .var y ∧ q = .bind x := by
+  cases a <;> cases q <;> simp only [Prog.armLet, reduceCtorEq] at h
+  split at h <;> simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
+  obtain ⟨rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩
+
 theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
-    (_ : YanCore.ExecBlock p (bindSt bs s) b r) (ih : MBlock p (bindSt bs s) b r) :
+    (hb0 : YanCore.ExecBlock p (bindSt bs s) b r) (ih : MBlock p (bindSt bs s) b r) :
     MStmt p st (.match_ a arms) r := fun ρ G io later hp h hk hq hc hsv => by
-  rcases atomValue_ren hp h a with ⟨v', e1, e2⟩ | ⟨w, w', e1, -⟩ <;> rw [e1] at h1
+  rcases atomValue_ren hp h a with ⟨v, e1, e2⟩ | ⟨w, w', e1, -⟩ <;> rw [e1] at h1
   · cases h1
-    obtain ⟨hcb, hkb, -⟩ := selectArm_mem h2 hc
-    obtain ⟨q, hqm, hqp⟩ := selectArm_in h2
-    have hb := matchPat_nonul q v bs hqp
-    have h' : Rel p (· ∈ Block.names b ++ later) ρ st G := h.mono fun x hx => by
-      rcases List.mem_append.1 hx with hx | hx
-      · exact List.mem_append_left _ (List.mem_append_right _ (namesArms_mem hqm hx))
-      · exact List.mem_append_right _ hx
-    have he : ∀ b' ∈ bs, Free p (· ∈ Block.names b ++ later) ρ G b'.1 := fun b' hb' => by
-      have hy := matchPat_names q v bs hqp b' hb'
-      cases e : Stmt.noWriteK p b'.1 (.match_ a arms)
-      · refine hk.freeQ hq (hb b' hb') e fun w _ hl ⟨C, hC, hv⟩ => ?_
-        rw [vkeep_match] at hv
-        rcases (vkeepArms_mem hqm hv).1 with h1 | h1
-        · rw [List.contains_iff_mem.mpr hy] at h1; cases h1
-        · rw [List.any_eq_true.2 ⟨w, hl, by simp [hC]⟩] at h1; cases h1
-      · have := (noWriteKArms_mem hqm (by simpa only [Stmt.noWriteK] using e)).1
-        rw [List.contains_iff_mem.mpr hy] at this; cases this
-    obtain ⟨hrb, hm⟩ := bindT_rel hp h' bs hb he
-    obtain ⟨r', h3, hs, hbo⟩ := ih ρ _ io later hp hrb
-      ((hk.imp fun x hx => (noWriteKArms_mem hqm (by simpa only [Stmt.noWriteK] using hx)).2).call hm h.inv
-        (VStep.of_vk ⟨rfl, rfl⟩))
-      ((hq.imp fun _ _ _ ⟨C, hC, hv⟩ => ⟨C, hC, by rw [vkeep_match] at hv; exact (vkeepArms_mem hqm hv).2⟩).callM
-        hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hcb hkb (by rw [vsrcOk_match] at hsv; exact vsrcOkArms_mem hqm hsv)
-    refine ⟨r', .matchArm e2 ?_ h3, hs.mono hm, hbo.mono fun hn => hn.back hm⟩
-    rw [selectArm_ren (fun x hx => h.inv.nnul hp hx), h2]; rfl
+    have hn : ∀ x, p.nul x = false → p.nul (ρ x) = false := fun x hx => h.inv.nnul hp hx
+    rw [selectArm_q] at h2
+    obtain ⟨⟨q, bs', b'⟩, hQ, e⟩ := Option.map_eq_some_iff.1 h2
+    simp only [Prod.mk.injEq] at e
+    rw [e.1, e.2] at hQ
+    obtain ⟨hqm, hqp, hcb, hkb⟩ := selectArmQ_mem hQ hc
+    have hsel : selectArmQ p (Stmt.renArms p ρ arms) v = some (Pat.ren p ρ q, renB p ρ bs, Block.ren p ρ b) := by
+      rw [selectArmQ_ren hn, hQ]; rfl
+    have hkw : ∀ x, Stmt.noWriteK p x (.match_ a arms) = true →
+        (Pat.names q).contains x = false ∧ Block.noWriteK p x b = true := fun x hx =>
+      noWriteKArms_mem hqm (by simpa only [Stmt.noWriteK] using hx)
+    have hvk := hq.imp fun _ _ _ ⟨C, hC, hv⟩ =>
+      (⟨C, hC, by rw [vkeep_match] at hv; exact (vkeepArms_mem hqm hv).2⟩ :
+        ∃ C, _ ∈ C ∧ Block.vkeepsB p later C _ (p.armB a q b) = true)
+    have hsv : Block.vsrcOk p later (blockJps (p.armB a q b)) (p.armB a q b) = true := by
+      rw [vsrcOk_match] at hsv; exact vsrcOkArms_mem hqm hsv
+    cases hl : p.armLet a q with
+    | none =>
+      have harm : p.armB a q b = b := by unfold Prog.armB; rw [hl]
+      rw [harm] at hcb hkb hvk hsv
+      have hb := matchPat_nonul q v bs hqp
+      have h' : Rel p (· ∈ Block.names b ++ later) ρ st G := h.mono fun x hx => by
+        rcases List.mem_append.1 hx with hx | hx
+        · exact List.mem_append_left _ (List.mem_append_right _ (namesArms_mem hqm hx))
+        · exact List.mem_append_right _ hx
+      have he : ∀ b' ∈ bs, Free p (· ∈ Block.names b ++ later) ρ G b'.1 := fun b' hb' => by
+        have hy := matchPat_names q v bs hqp b' hb'
+        cases e : Stmt.noWriteK p b'.1 (.match_ a arms)
+        · refine hk.freeQ hq (hb b' hb') e fun w _ hl ⟨C, hC, hv⟩ => ?_
+          rw [vkeep_match] at hv
+          rcases (vkeepArms_mem hqm hv).1 with h1 | h1
+          · rw [List.contains_iff_mem.mpr hy] at h1; cases h1
+          · rw [List.any_eq_true.2 ⟨w, hl, by simp [hC]⟩] at h1; cases h1
+        · have := (hkw _ e).1
+          rw [List.contains_iff_mem.mpr hy] at this; cases this
+      obtain ⟨hrb, hm⟩ := bindT_rel hp h' bs hb he
+      obtain ⟨r', h3, hs, hbo⟩ := ih ρ _ io later hp hrb
+        ((hk.imp fun x hx => (hkw x hx).2).call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩))
+        (hvk.callM hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hcb hkb hsv
+      refine ⟨r', .matchArm e2 hsel ?_ h3, hs.mono hm, hbo.mono fun hn => hn.back hm⟩
+      rw [armLet_ren_eq hn, hl]; rfl
+    | some xy =>
+      obtain ⟨x, y⟩ := xy
+      obtain ⟨rfl, rfl⟩ := armLet_eq hl
+      have harm : p.armB (.var y) (.bind x) b = .let_ false (.bind x) (tyName "StrView") (.atom (.var y)) :: b := by
+        unfold Prog.armB; rw [hl]
+      have hlet : (simpleRhs p (.atom (.var y)) st).andThen (letTail p (.bind x)) = .ok () (bindSt bs st) := by
+        show (atomValue p (.var y) st).andThen (letTail p (.bind x)) = _
+        rw [e1]; show letTail p (.bind x) v st = _
+        unfold letTail; rw [hqp]; rfl
+      have hS : YanCore.ExecStmt p st (.let_ false (.bind x) (tyName "StrView") (.atom (.var y)))
+          (.ok () (bindSt bs st)) := by
+        rw [← hlet]; exact .let_ (.simple rfl)
+      have ih1 : MStmt p st (.let_ false (.bind x) (tyName "StrView") (.atom (.var y))) (.ok () (bindSt bs st)) := by
+        rw [← hlet]; exact sim_execStmt_let (.simple rfl) (sim_evalRhs_simple rfl)
+      cases hb0 with
+      | mk hseq =>
+      have hM : MBlock p st (p.armB (.var y) (.bind x) b) r := by
+        have hj := blockJps_armB (p := p) (.var y) (.bind x) b
+        rw [harm] at hj ⊢
+        exact sim_execBlock_mk (by rw [hj]; exact .ok rfl hS hseq)
+          (by rw [hj]; exact sim_execSeq_ok rfl hS hseq ih1 (MSeq_of_MBlock ih))
+      obtain ⟨r', h3, hs, hbo⟩ := hM ρ G io later hp
+        (h.mono fun u hu => by
+          simp only [List.mem_append] at hu ⊢
+          rcases hu with hu | hu
+          · rcases names_armB hu with hu | hu | hu
+            · exact .inl (List.mem_append_left _ hu)
+            · exact .inl (List.mem_append_right _ (namesArms_pat hqm hu))
+            · exact .inl (List.mem_append_right _ (namesArms_mem hqm hu))
+          · exact .inr hu)
+        (hk.imp fun x' hx' => by rw [noWriteK_armB (hkw x' hx').1]; exact (hkw x' hx').2)
+        hvk hcb hkb hsv
+      refine ⟨r', .matchLet e2 hsel (by rw [armLet_ren_eq hn, hl]; rfl) ?_, hs, hbo⟩
+      rw [armB_ren hn]; exact h3
   · cases h1
 
 theorem sim_execStmt_matchNone (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = none) :
@@ -6888,7 +7021,7 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ f.ensNames hp hrt ((hK.imp fun x hx => noWriteK_of_block _ (Fn.keeps_body hx)).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t rb.st := by
-    have := views_execBlock h2 hp; rwa [vlets_ren_block hrt.inv.mvrn] at this
+    exact (views_execBlock h2 hp).mono (vlets_ren_block hrt.inv.mvrn _)
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r'', h3, hcr, hrs⟩ := ih3 tgt G rb.st rb.sig hp hf hmv ht.conv ht.nodup hsig hout
     (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2⟩)

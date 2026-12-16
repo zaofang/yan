@@ -402,17 +402,28 @@ theorem jpsVlets_lookup : ∀ {jps : List (String × (List String × Block))},
     · cases h; exact List.subset_append_left _ _
     · exact (jpsVlets_lookup h).trans (List.subset_append_right _ _)
 
-theorem selectArm_vlets : ∀ {arms : List (Pat × Block)}, selectArm p arms v = some (bs, b) →
-    Block.vlets p b ⊆ Stmt.vletsArms p arms
-  | [], h => by simp [selectArm] at h
-  | (q, b') :: arms, h => by
-    simp only [selectArm, List.findSome?_cons] at h
-    simp only [Stmt.vletsArms]
-    split at h
-    · rename_i e
-      cases hm : matchPat p q v <;> rw [hm] at e <;> simp at e
-      obtain ⟨-, rfl⟩ := e; cases h; exact List.subset_append_left _ _
-    · exact (selectArm_vlets h).trans (List.subset_append_right _ _)
+theorem vlets_armB (a : Atom) (q : Pat) (b : Block) :
+    Block.vlets p (p.armB a q b) = (p.armLet a q).toList ++ Block.vlets p b := by
+  cases h : p.armLet a q with
+  | none => simp [Prog.armB, h]
+  | some xy =>
+    obtain ⟨x, y⟩ := xy
+    simp [Prog.armB, h, Block.vlets, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs]
+
+theorem selectArmQ_vlets : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
+    Block.vlets p (p.armB a q b) ⊆ Stmt.vletsArms p a arms
+  | [], h => by simp [selectArmQ] at h
+  | (q', b') :: arms, h => by
+    simp only [selectArmQ, List.findSome?_cons] at h
+    simp only [Stmt.vletsArms, vlets_armB]
+    cases hm : matchPat p q' v with
+    | none =>
+      rw [hm] at h
+      have := selectArmQ_vlets (a := a) (by simpa using h)
+      rw [vlets_armB] at this; exact this.trans (List.subset_append_right _ _)
+    | some bs' =>
+      rw [hm] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -, rfl⟩ := h; exact List.subset_append_left _ _
 
 theorem viewSrc_ren : ∀ r : Rhs, (Rhs.ren p ρ r).viewSrc? = r.viewSrc?.map (rn p ρ)
   | .call ⟨callee, args, viaVar⟩ => by
@@ -526,43 +537,61 @@ theorem sliceClamped_eq (s : String) (a b : Option Int) :
 /-- A view's two names, renamed. -/
 abbrev rn2 (p : Prog) (ρ : String → String) (xy : String × String) : String × String := (rn p ρ xy.1, rn p ρ xy.2)
 
+theorem append_sub {a b c d : List α} (h1 : a ⊆ c) (h2 : b ⊆ d) : a ++ b ⊆ c ++ d :=
+  List.append_subset.2 ⟨h1.trans (List.subset_append_left _ _), h2.trans (List.subset_append_right _ _)⟩
+
+/-- A renamed arm copies a view only where the arm does: a binder or variable the renaming sends
+to a nullary variant copies none. -/
+theorem armLet_ren (a : Atom) (q : Pat) :
+    (p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q)).toList ⊆ (p.armLet a q).toList.map (rn2 p ρ) := by
+  cases a <;> cases q <;> simp only [Atom.ren, Pat.ren, Prog.armLet, Option.toList_none] <;>
+    try exact List.nil_subset _
+  rename_i y x
+  by_cases hx : p.nul x <;> by_cases hy : p.nul y <;> simp [rn, hx, hy] <;> split <;> simp [rn, hx, hy]
+
+-- The views a renamed statement makes are among the statement's, renamed.
 mutual
-theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) = (Stmt.vlets p s).map (rn2 p ρ)
+theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) ⊆ (Stmt.vlets p s).map (rn2 p ρ)
   | .let_ m pat t r => by
     cases pat with
     | bind x =>
       simp only [Stmt.ren, Pat.ren, Stmt.vlets, letSrcs_ren, List.map_map]
-      rfl
-    | _ => rfl
+      exact List.Subset.refl _
+    | _ => exact List.nil_subset _
   | .if_ c t e => by
-    simp only [Stmt.ren, Stmt.vlets, List.map_append, vlets_ren_block hρ t, vlets_ren_block hρ e]
-  | .match_ a arms => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_arms hρ arms]
-  | .loop l b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block hρ b]
-  | .jp k ps b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block hρ b]
-  | .par bs => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_branches hρ bs]
+    simp only [Stmt.ren, Stmt.vlets, List.map_append]
+    exact append_sub (vlets_ren_block hρ t) (vlets_ren_block hρ e)
+  | .match_ a arms => by simp only [Stmt.ren, Stmt.vlets]; exact vlets_ren_arms hρ a arms
+  | .loop l b => by simp only [Stmt.ren, Stmt.vlets]; exact vlets_ren_block hρ b
+  | .jp k ps b => by simp only [Stmt.ren, Stmt.vlets]; exact vlets_ren_block hρ b
+  | .par bs => by simp only [Stmt.ren, Stmt.vlets]; exact vlets_ren_branches hρ bs
   | .assign pl r => by
     simp only [Stmt.ren, Stmt.vlets, Place.ren, List.isEmpty_map, hρ]
     split
-    · simp only [letSrcs_ren, List.map_map]; rfl
-    · rfl
+    · simp only [letSrcs_ren, List.map_map]; exact List.Subset.refl _
+    · exact List.nil_subset _
   | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _ | .fail _ | .become _ | .assert _
-  | .unreachable | .rhs _ => rfl
+  | .unreachable | .rhs _ => List.nil_subset _
 
-theorem vlets_ren_block (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ b : Block, Block.vlets p (Block.ren p ρ b) = (Block.vlets p b).map (rn2 p ρ)
-  | [] => rfl
-  | s :: ss => by simp only [Block.ren, Block.vlets, List.map_append, vlets_ren_stmt hρ s, vlets_ren_block hρ ss]
+theorem vlets_ren_block (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ b : Block, Block.vlets p (Block.ren p ρ b) ⊆ (Block.vlets p b).map (rn2 p ρ)
+  | [] => List.nil_subset _
+  | s :: ss => by
+    simp only [Block.ren, Block.vlets, List.map_append]
+    exact append_sub (vlets_ren_stmt hρ s) (vlets_ren_block hρ ss)
 
-theorem vlets_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ arms : List (Pat × Block),
-    Stmt.vletsArms p (Stmt.renArms p ρ arms) = (Stmt.vletsArms p arms).map (rn2 p ρ)
-  | [] => rfl
+theorem vlets_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) (a : Atom) : ∀ arms : List (Pat × Block),
+    Stmt.vletsArms p (Atom.ren p ρ a) (Stmt.renArms p ρ arms) ⊆ (Stmt.vletsArms p a arms).map (rn2 p ρ)
+  | [] => List.nil_subset _
   | (q, b) :: rest => by
-    simp only [Stmt.renArms, Stmt.vletsArms, List.map_append, vlets_ren_block hρ b, vlets_ren_arms hρ rest]
+    simp only [Stmt.renArms, Stmt.vletsArms, List.map_append]
+    exact append_sub (append_sub (armLet_ren a q) (vlets_ren_block hρ b)) (vlets_ren_arms hρ a rest)
 
 theorem vlets_ren_branches (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ bs : List Block,
-    Stmt.vletsBranches p (Stmt.renBranches p ρ bs) = (Stmt.vletsBranches p bs).map (rn2 p ρ)
-  | [] => rfl
+    Stmt.vletsBranches p (Stmt.renBranches p ρ bs) ⊆ (Stmt.vletsBranches p bs).map (rn2 p ρ)
+  | [] => List.nil_subset _
   | b :: bs => by
-    simp only [Stmt.renBranches, Stmt.vletsBranches, List.map_append, vlets_ren_block hρ b, vlets_ren_branches hρ bs]
+    simp only [Stmt.renBranches, Stmt.vletsBranches, List.map_append]
+    exact append_sub (vlets_ren_block hρ b) (vlets_ren_branches hρ bs)
 end
 
 theorem vnames_map (l : List (String × String)) : vnames (l.map (rn2 p ρ)) = (vnames l).map (rn p ρ) := by
@@ -601,7 +630,7 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
     rcases hz with hz | hz
     · exact vlets_nonnul_block t hc.1.1.1 z hz
     · exact vlets_nonnul_block e hc.1.1.2 z hz
-  | .match_ a arms, hc, z, hz => vlets_nonnul_arms arms hc z hz
+  | .match_ a arms, hc, z, hz => vlets_nonnul_arms a arms hc z hz
   | .loop l b, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_block b hc.1 z hz
   | .jp k ps b, hc, z, hz => by
@@ -638,15 +667,28 @@ theorem vlets_nonnul_block : ∀ b : Block, Block.clean p io b = true → ∀ z 
     · exact vlets_nonnul_stmt s hc.1.1 z hz
     · exact vlets_nonnul_block ss hc.1.2 z hz
 
-theorem vlets_nonnul_arms : ∀ arms : List (Pat × Block), Stmt.cleanArms p io arms = true →
-    ∀ z ∈ vnames (Stmt.vletsArms p arms), NoOut p z
+theorem vlets_nonnul_arms (a : Atom) : ∀ arms : List (Pat × Block), Stmt.cleanArms p io a arms = true →
+    ∀ z ∈ vnames (Stmt.vletsArms p a arms), NoOut p z
   | [], _, z, hz => by simp [Stmt.vletsArms, vnames] at hz
   | (q, b) :: rest, hc, z, hz => by
     simp only [Stmt.cleanArms, Bool.and_eq_true] at hc
     simp only [Stmt.vletsArms, vnames_append, List.mem_append] at hz
-    rcases hz with hz | hz
-    · exact vlets_nonnul_block b hc.1.1 z hz
-    · exact vlets_nonnul_arms rest hc.2 z hz
+    rcases hz with (hz | hz) | hz
+    · have hk := hc.1.1.2
+      simp only [Prog.armClean] at hk
+      cases h : p.armLet a q with
+      | none => simp [h, vnames] at hz
+      | some xz =>
+        obtain ⟨x, w⟩ := xz
+        simp only [h, vletOk, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs, Bool.and_eq_true,
+          List.all_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hk
+        simp [h, vnames] at hz
+        have hv := hk.1 w (by simp)
+        rcases hz with rfl | rfl
+        · exact ⟨hv.1.2, hv.1.1.1.2⟩
+        · exact ⟨hv.2, hv.1.1.2⟩
+    · exact vlets_nonnul_block b hc.1.1.1 z hz
+    · exact vlets_nonnul_arms a rest hc.2 z hz
 
 theorem vlets_nonnul_branches : ∀ bs : List Block, Stmt.cleanBranches p io bs = true →
     ∀ z ∈ vnames (Stmt.vletsBranches p bs), NoOut p z
@@ -1071,9 +1113,10 @@ theorem vs_body (ht : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs 
   refine ⟨?_, hlt⟩
   refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans ((ih1 hp).mono fun _ e => e.elim)).trans h2).trans
     (h3.mono fun _ e => e.elim)).drop fun k hk => ?_
-  rw [vlets_ren_block (frameRen_mv ht), vkeys_map] at hk
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
-  obtain ⟨xy, hxy, rfl⟩ := List.mem_map.1 hx
+  simp only [vkeys] at hk
+  obtain ⟨xy', hxy', rfl⟩ := List.mem_map.1 hk
+  obtain ⟨xy, hxy, rfl⟩ := List.mem_map.1 (vlets_ren_block (frameRen_mv ht) _ hxy')
+  simp only [rn2]
   obtain ⟨hn, hpar, -, -, -⟩ := Fn.clean_views hf
   rw [rn_of (hn _ (mem_vnames.2 ⟨xy, hxy, .inl rfl⟩)), frameRen_local (hpar xy hxy)]
   exact ⟨fun hk => hk.ne_key rfl, ⟨st.next, _, rfl, by omega⟩⟩
@@ -1406,10 +1449,18 @@ theorem vs_execStmt_ifFalse (h : (atomValue p c >>= asBool) st = .ok false s) (_
 theorem vs_execStmt_matchErr (h : atomValue p a st = .err e s) : AStmt p st (.match_ a arms) (.err e s) :=
   fun _ => FStep.of_call (VStep.of_err h vk_atomValue)
 
-theorem vs_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
-    (_ : ExecBlock p (bindT bs s) b r) (ih : ABlock p (bindT bs s) b r) : AStmt p st (.match_ a arms) r :=
+theorem vs_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArmQ p arms v = some (q, bs, b))
+    (h3 : p.armLet a q = none) (_ : ExecBlock p (bindT bs s) b r) (ih : ABlock p (bindT bs s) b r) :
+    AStmt p st (.match_ a arms) r :=
   fun hp => (FStep.of_call (VStep.of_ok h1 vk_atomValue)).trans ((FStep.of_vk ⟨rfl, rfl⟩).trans
-    ((ih hp).mono (by simp only [Stmt.vlets]; exact selectArm_vlets h2)))
+    ((ih hp).mono (by simpa only [Stmt.vlets, vlets_armB, h3, Option.toList_none, List.nil_append] using
+      selectArmQ_vlets (a := a) h2)))
+
+theorem vs_execStmt_matchLet (h1 : atomValue p a st = .ok v s) (h2 : selectArmQ p arms v = some (q, bs, b))
+    (_ : p.armLet a q = some xy) (_ : ExecBlock p s (p.armB a q b) r) (ih : ABlock p s (p.armB a q b) r) :
+    AStmt p st (.match_ a arms) r :=
+  fun hp => (FStep.of_call (VStep.of_ok h1 vk_atomValue)).trans
+    ((ih hp).mono (by simp only [Stmt.vlets]; exact selectArmQ_vlets h2))
 
 theorem vs_execStmt_matchNone (h1 : atomValue p a st = .ok v s) (_ : selectArm p arms v = none) :
     AStmt p st (.match_ a arms) (.err (.panic "unreachable") s) :=
@@ -1480,7 +1531,7 @@ theorem views_invokeLoop (h : InvokeLoop p tgt f args st r) : AInvoke p tgt f ar
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1508,7 +1559,7 @@ theorem views_afterBody (h : AfterBody p tgt f ρ sig st r) : AAfter p tgt f ρ 
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1536,7 +1587,7 @@ theorem views_checkAll (h : CheckAll p st rs r) : ACheck p st rs r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1564,7 +1615,7 @@ theorem views_callFn (h : CallFn p st c r) : ACall p st c r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1592,7 +1643,7 @@ theorem views_evalRhs (h : EvalRhs p st rhs r) : ARhs p st rhs r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1620,7 +1671,7 @@ theorem views_execBlock (h : ExecBlock p st b r) : ABlock p st b r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1648,7 +1699,7 @@ theorem views_execSeq (h : ExecSeq p jps st ss r) : ASeq p jps st ss r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1676,7 +1727,7 @@ theorem views_runJp (h : RunJp p jps st k args r) : AJp p jps st k args r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1704,7 +1755,7 @@ theorem views_execStmt (h : ExecStmt p st s r) : AStmt p st s r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1732,7 +1783,7 @@ theorem views_loopIter (h : LoopIter p st l body r) : ALoop p st l body r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
@@ -1760,7 +1811,7 @@ theorem views_execPar (h : ExecPar p st bs r) : APar p st bs r :=
     vs_execSeq_nil vs_execSeq_jp vs_execSeq_ok vs_execSeq_err vs_execSeq_jumpOk vs_execSeq_jumpErr
     vs_runJp_unknown vs_runJp_done vs_runJp_jump
     vs_execStmt_let vs_execStmt_assign vs_execStmt_ifErr vs_execStmt_ifTrue vs_execStmt_ifFalse
-    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
+    vs_execStmt_matchErr vs_execStmt_matchArm vs_execStmt_matchLet vs_execStmt_matchNone vs_execStmt_loop vs_execStmt_par
     vs_execStmt_assert vs_execStmt_rhs vs_execStmt_simple
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
