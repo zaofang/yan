@@ -35,6 +35,58 @@ theorem jpsKeepSrc_block : ∀ b : Block, Block.noWrite x b = true → Block.noM
       exact ⟨⟨⟨by simpa [Function.comp_def] using h.1.1, h.1.2⟩, hm.1⟩, ih⟩
     | _ => exact ih
 
+mutual
+theorem noWriteK_of_stmt : ∀ s : Stmt, Stmt.noWrite x s = true → Stmt.noWriteK p x s = true
+  | .assign pl r, h => by
+    simp only [Stmt.noWrite, Stmt.noWriteK, Bool.and_eq_true, Bool.or_eq_true] at h ⊢; exact ⟨.inl h.1, h.2⟩
+  | .if_ _ t e, h => by
+    simp only [Stmt.noWrite, Stmt.noWriteK, Bool.and_eq_true] at h ⊢
+    exact ⟨noWriteK_of_block t h.1, noWriteK_of_block e h.2⟩
+  | .match_ _ arms, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_arms arms h
+  | .jp _ ps b, h => by
+    simp only [Stmt.noWrite, Stmt.noWriteK, Bool.and_eq_true] at h ⊢; exact ⟨h.1, noWriteK_of_block b h.2⟩
+  | .loop .., h | .par _, h | .let_ .., h | .become _, h | .assert _, h | .rhs _, h | .break_ .., h | .continue_ _, h | .jump .., h
+  | .ret _, h | .fail _, h | .unreachable, h => by simpa only [Stmt.noWriteK] using h
+
+theorem noWriteK_of_block : ∀ b : Block, Block.noWrite x b = true → Block.noWriteK p x b = true
+  | [], _ => rfl
+  | s :: ss, h => by
+    simp only [Block.noWrite, Block.noWriteK, Bool.and_eq_true] at h ⊢
+    exact ⟨noWriteK_of_stmt s h.1, noWriteK_of_block ss h.2⟩
+
+theorem noWriteK_of_arms : ∀ arms : List (Pat × Block), Stmt.noWriteArms x arms = true → Stmt.noWriteKArms p x arms = true
+  | [], _ => rfl
+  | (_, b) :: rest, h => by
+    simp only [Stmt.noWriteArms, Stmt.noWriteKArms, Bool.and_eq_true] at h ⊢
+    exact ⟨⟨h.1.1, noWriteK_of_block b h.1.2⟩, noWriteK_of_arms rest h.2⟩
+
+end
+
+theorem jpsNoWriteK_of : ∀ {jps : List (String × (List String × Block))}, jpsNoWrite x jps = true → jpsNoWriteK p x jps = true
+  | [], _ => rfl
+  | _ :: _, h => by
+    simp only [jpsNoWrite, jpsNoWriteK, List.all_cons, Bool.and_eq_true] at h ⊢
+    exact ⟨⟨h.1.1, noWriteK_of_block _ h.1.2⟩, jpsNoWriteK_of (by simpa only [jpsNoWrite] using h.2)⟩
+
+theorem jpsNoWriteK_block : ∀ b : Block, Block.noWriteK p x b = true → jpsNoWriteK p x (blockJps b) = true
+  | [], _ => rfl
+  | s :: ss, h => by
+    simp only [Block.noWriteK, Bool.and_eq_true] at h
+    have ih := jpsNoWriteK_block ss h.2
+    simp only [blockJps, List.filterMap_cons] at ih ⊢
+    cases s with
+    | jp n ps body =>
+      simp only [Stmt.noWriteK, Bool.and_eq_true] at h
+      simp only [jpsNoWriteK, List.all_cons, List.all_map, Bool.and_eq_true] at ih ⊢
+      exact ⟨⟨by simpa [Function.comp_def] using h.1.1, h.1.2⟩, ih⟩
+    | _ => exact ih
+
+theorem jpsNoWrite_of_noWriteK {jps : List (String × (List String × Block))} (h : jpsNoWriteK p x jps = false) :
+    jpsNoWrite x jps = false := by
+  cases e : jpsNoWrite x jps
+  · rfl
+  · rw [jpsNoWriteK_of e] at h; cases h
+
 theorem jpsNoWrite_of_keepSrc : ∀ {jps : List (String × (List String × Block))},
     jpsKeepSrc x jps = true → jpsNoWrite x jps = true
   | [], _ => rfl
@@ -107,7 +159,7 @@ theorem viewSrcs_names {r : Rhs} (h : z ∈ Rhs.viewSrcs p r) : z ∈ Rhs.names 
         · simp at h
     | _ => simp at h
 
-theorem letSrcs_names {r : Rhs} (h : z ∈ Rhs.letSrcs p m ty r) : z ∈ Rhs.names r := by
+theorem letSrcs_names {r : Rhs} (h : z ∈ Rhs.letSrcs p ty r) : z ∈ Rhs.names r := by
   rcases List.mem_append.1 h with h | h
   · exact viewSrcs_names h
   · cases r with
@@ -149,7 +201,17 @@ theorem vlets_names_stmt : ∀ s : Stmt, ∀ z ∈ vnames (Stmt.vlets p s), z �
     simp only [Stmt.vlets] at hz
     simp only [Stmt.names, List.mem_append]; exact .inr (vlets_names_block b z hz)
   | .par bs, z, hz => by simp only [Stmt.vlets] at hz; simp only [Stmt.names]; exact vlets_names_branches bs z hz
-  | .assign _ _, z, hz | .break_ _ _, z, hz | .continue_ _, z, hz | .jump _ _, z, hz
+  | .assign pl r, z, hz => by
+    simp only [Stmt.vlets] at hz
+    split at hz
+    · obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hxy
+      simp only [Stmt.names, Place.names, List.mem_append]
+      rcases e with rfl | rfl
+      · exact .inl (by simp)
+      · exact .inr (letSrcs_names hy)
+    · simp [vnames] at hz
+  | .break_ _ _, z, hz | .continue_ _, z, hz | .jump _ _, z, hz
   | .ret _, z, hz | .fail _, z, hz | .become _, z, hz | .assert _, z, hz
   | .unreachable, z, hz | .rhs _, z, hz => by simp [Stmt.vlets, vnames] at hz
 
@@ -206,7 +268,12 @@ theorem vleaf_of_keepsSrc (h : Stmt.keepsSrc y s = true) : Stmt.vleaf p C y s = 
     simp only [h.1.2, h.2, Bool.true_and, Bool.or_eq_true]; exact .inl h.1.1
   | assign pl r =>
     simp only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove, Bool.and_eq_true] at h
-    simp only [h.1.2, h.2, Bool.and_self]
+    have hk : (Stmt.vlets p (.assign pl r)).any (fun x => x.1 == y && decide (x.2 ∈ C)) = false := by
+      simp only [Stmt.vlets]; split
+      · simp only [List.any_map, List.any_eq_false, Function.comp, Bool.and_eq_true, beq_iff_eq, not_and]
+        intro _ _ e; simp [e] at h
+      · rfl
+    simp only [h.1.2, h.2, hk, Bool.and_self, Bool.not_false]
   | assert r => simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h
   | rhs r => simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h
   | _ => exact h
@@ -366,7 +433,7 @@ theorem vkeep_names (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .
 
 theorem vleaf_let (h : Stmt.vleaf p C y (.let_ m pat t r) = true)
     (ha : (Stmt.names (.let_ m pat t r)).any (· ∈ C) = true) :
-    Rhs.noWrite y r = true ∧ ((Pat.names pat).contains y = false ∨ (Rhs.letSrcs p m t r).any (· ∈ C) = false) := by
+    Rhs.noWrite y r = true ∧ ((Pat.names pat).contains y = false ∨ (Rhs.letSrcs p t r).any (· ∈ C) = false) := by
   unfold Stmt.vleaf at h
   rw [ha] at h
   simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
@@ -377,7 +444,7 @@ theorem vleaf_assign (h : Stmt.vleaf p C y (.assign pl r) = true)
   unfold Stmt.vleaf at h
   rw [ha] at h
   simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true] at h
-  exact h.1
+  exact h.1.1
 
 theorem vleaf_assert (h : Stmt.vleaf p C y (.assert r) = true)
     (ha : (Stmt.names (.assert r)).any (· ∈ C) = true) : Rhs.noWrite y r = true := by
@@ -396,7 +463,7 @@ theorem vleaf_rhs (h : Stmt.vleaf p C y (.rhs r) = true)
 /-- A `let` binding `x` to a view of `z` keeps `x` for no view `z` of `C`: were `z` a view of `x`
 still to be read, the `let` would point `x` at itself. -/
 theorem vkeep_let_src (h : Stmt.vkeep p later C x (.let_ m pat t r) = true) (hz : z ∈ C)
-    (hzs : z ∈ Rhs.letSrcs p m t r) (hx : x ∈ Pat.names pat) : False := by
+    (hzs : z ∈ Rhs.letSrcs p t r) (hx : x ∈ Pat.names pat) : False := by
   have hnw : Stmt.noWrite x (.let_ m pat t r) = false := by
     simp [Stmt.noWrite, hx]
   have hzn : z ∈ Stmt.names (.let_ m pat t r) ++ later := by
@@ -406,6 +473,23 @@ theorem vkeep_let_src (h : Stmt.vkeep p later C x (.let_ m pat t r) = true) (hz 
   · rcases (vleaf_let h' ha).2 with h'' | h''
     · rw [List.contains_iff_mem.2 hx] at h''; cases h''
     · rw [List.any_eq_true.2 ⟨z, hzs, by simp [hz]⟩] at h''; cases h''
+
+/-- An assignment that re-points `x` to a view of `z` keeps `x` for no view `z` of `C`, as
+`vkeep_let_src` for a `let`. -/
+theorem vkeep_assign_src (h : Stmt.vkeep p later C pl.root (.assign pl r) = true) (hz : z ∈ C)
+    (hzs : z ∈ Rhs.letSrcs p (tyName "StrView") r) (hpl : pl.path.isEmpty = true) (hmv : p.mv pl.root = true) :
+    False := by
+  have hnw : Stmt.noWrite pl.root (.assign pl r) = false := by simp [Stmt.noWrite]
+  have hzn : z ∈ Stmt.names (.assign pl r) ++ later := by
+    simp only [Stmt.names, List.mem_append]; exact .inl (.inr (letSrcs_names hzs))
+  rcases vkeep_names (by intros; simp) (by intros; simp) h hz hzn with h' | ⟨h', ha⟩
+  · rw [Stmt.keepsSrc, hnw] at h'; cases h'
+  · unfold Stmt.vleaf at h'
+    rw [ha] at h'
+    simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true'] at h'
+    have h2 := h'.2
+    simp only [Stmt.vlets, hpl, hmv, Bool.and_self, ite_true, List.any_map, List.any_eq_false] at h2
+    exact h2 z hzs (by simp [hz])
 
 theorem vleaf_loop (h : Stmt.vleaf p C y (.loop l b) = true) (ha : (Stmt.names (.loop l b)).any (· ∈ C) = true) :
     (Block.noWrite y b && Block.noMove y b) = true := by

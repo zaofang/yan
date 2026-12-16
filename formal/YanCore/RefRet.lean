@@ -171,6 +171,9 @@ theorem NoRet.record {r : Res Unit} (h : NoRet r) (o : Option (String × (String
     NoRet (r.record o) := by
   rcases o with _ | ⟨k, e⟩ <;> cases r <;> exact h
 
+theorem NoRet.eraseView {r : Res α} (h : NoRet r) (k : String) : NoRet (r.eraseView k) := by
+  cases r <;> exact h
+
 theorem NoRet.setRview {r : Res α} (h : NoRet r) (e : Option (String × Nat × Nat)) : NoRet (r.setRview e) := by
   cases r <;> exact h
 
@@ -254,6 +257,11 @@ theorem nr_letTailT : NR (letTailT p pat v) := fun s => by
 theorem nr_assignTailT : NR (assignTailT pl v) := fun s => by
   have := nr_assignTail (pl := pl) (v := v) s
   unfold assignTailT; cases h : assignTail pl v s <;> rw [h] at this <;> exact this
+
+theorem NoRet.assign {r1 : Res Value} (h : NoRet r1) : NoRet (YanCore.Ref.repoint p st pl rhs r1) := by
+  unfold YanCore.Ref.repoint; split
+  · exact ((h.eraseView _).andThen fun _ => nr_assignTailT).record _
+  · exact h.andThen fun _ => nr_assignTailT
 
 theorem nr_assertTail : NR (assertTail v) := by
   unfold assertTail
@@ -369,7 +377,7 @@ theorem nr_requiresErr (_ : CheckAll p (enter f tgt args st) rs (.err e s))
     (_ : NCheck p (enter f tgt args st) rs (.err e s)) : NInvoke p tgt f args st (.err e.escape s) :=
   escape_noRet e s
 
-theorem nr_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
+theorem nr_body (_ : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
     (_ : ExecBlock p s b r) (_ : AfterBody p tgt f ρ r.sig r.st r')
     (_ : NCheck p (enter f tgt args st) rs (.ok () s)) (_ : NBlock p s b r)
     (ih : NAfter p tgt f ρ r.sig r.st r') : NInvoke p tgt f args st r' := ih
@@ -500,12 +508,12 @@ theorem nr_runJp_jump (_ : jps.lookup k = some (ps, body))
 
 theorem nr_execStmt_let (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
     NStmt p st (.let_ m pat t r)
-      ((r1.andThen (letTailT p pat)).record ((letEntry p st m t pat r).or (callEntry pat r r1.st))) :=
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st t pat r).or (callEntry pat r r1.st))) :=
   RetAt.of_noRet ((NoRet.andThen (fun _ => nr_letTailT) ih).record _)
 
 theorem nr_execStmt_assign (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
-    NStmt p st (.assign pl r) (r1.andThen (assignTailT pl)) :=
-  RetAt.of_noRet (NoRet.andThen (fun _ => nr_assignTailT) ih)
+    NStmt p st (.assign pl r) (repoint p st pl r r1) :=
+  RetAt.of_noRet ih.assign
 
 theorem nr_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : NStmt p st (.if_ c t el) (.err e s) :=
   RetAt.of_noRet (by

@@ -363,6 +363,14 @@ theorem vnames_mono {l l' : List (String × String)} (h : l ⊆ l') (hz : z ∈ 
   obtain ⟨xy, hm, e⟩ := mem_vnames.1 hz
   exact mem_vnames.2 ⟨xy, h hm, e⟩
 
+theorem vsrcs_vnames {l : List (String × String)} (h : y ∈ vsrcs l) : y ∈ vnames l := by
+  obtain ⟨xy, hm, rfl⟩ := List.mem_map.1 h
+  exact mem_vnames.2 ⟨xy, hm, .inr rfl⟩
+
+theorem vsrcs_mono {l l' : List (String × String)} (h : l ⊆ l') (hy : y ∈ vsrcs l) : y ∈ vsrcs l' := by
+  obtain ⟨xy, hm, rfl⟩ := List.mem_map.1 hy
+  exact List.mem_map.2 ⟨xy, h hm, rfl⟩
+
 /-- The views the bodies of some join points make. -/
 def jpsVlets (p : Prog) (jps : List (String × (List String × Block))) : List (String × String) :=
   jps.flatMap fun j => Block.vlets p j.2.2
@@ -461,17 +469,17 @@ theorem viewSrcs_ren (r : Rhs) : Rhs.viewSrcs p (Rhs.ren p ρ r) = (Rhs.viewSrcs
 theorem viewSrcs_some {r : Rhs} (h : r.viewSrc? = some z) : Rhs.viewSrcs p r = [z] := by
   unfold Rhs.viewSrcs; rw [h]
 
-theorem copySrcs_ren (m : Bool) (ty : Ty) (r : Rhs) : Rhs.copySrcs m ty (Rhs.ren p ρ r) = (Rhs.copySrcs m ty r).map (rn p ρ) := by
+theorem copySrcs_ren (ty : Ty) (r : Rhs) : Rhs.copySrcs ty (Rhs.ren p ρ r) = (Rhs.copySrcs ty r).map (rn p ρ) := by
   cases r with
   | atom a => cases a <;> simp only [Rhs.ren, Atom.ren, Rhs.copySrcs] <;> (try split) <;> rfl
   | _ => rfl
 
-theorem letSrcs_ren (m : Bool) (ty : Ty) (r : Rhs) : Rhs.letSrcs p m ty (Rhs.ren p ρ r) = (Rhs.letSrcs p m ty r).map (rn p ρ) := by
+theorem letSrcs_ren (ty : Ty) (r : Rhs) : Rhs.letSrcs p ty (Rhs.ren p ρ r) = (Rhs.letSrcs p ty r).map (rn p ρ) := by
   simp only [Rhs.letSrcs, viewSrcs_ren, copySrcs_ren, List.map_append]
 
-@[simp] theorem copySrcs_call : Rhs.copySrcs m ty (.call c) = [] := rfl
+@[simp] theorem copySrcs_call : Rhs.copySrcs ty (.call c) = [] := rfl
 
-theorem letSrcs_call : Rhs.letSrcs p m ty (.call c) = Rhs.viewSrcs p (.call c) := by
+theorem letSrcs_call : Rhs.letSrcs p ty (.call c) = Rhs.viewSrcs p (.call c) := by
   simp [Rhs.letSrcs]
 
 /-- A view `let`'s right-hand side: a std function on views of a variable it reads. -/
@@ -519,7 +527,7 @@ theorem sliceClamped_eq (s : String) (a b : Option Int) :
 abbrev rn2 (p : Prog) (ρ : String → String) (xy : String × String) : String × String := (rn p ρ xy.1, rn p ρ xy.2)
 
 mutual
-theorem vlets_ren_stmt : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) = (Stmt.vlets p s).map (rn2 p ρ)
+theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) = (Stmt.vlets p s).map (rn2 p ρ)
   | .let_ m pat t r => by
     cases pat with
     | bind x =>
@@ -527,29 +535,34 @@ theorem vlets_ren_stmt : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) = (Stmt.vl
       rfl
     | _ => rfl
   | .if_ c t e => by
-    simp only [Stmt.ren, Stmt.vlets, List.map_append, vlets_ren_block t, vlets_ren_block e]
-  | .match_ a arms => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_arms arms]
-  | .loop l b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block b]
-  | .jp k ps b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block b]
-  | .par bs => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_branches bs]
-  | .assign _ _ | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _ | .fail _ | .become _ | .assert _
+    simp only [Stmt.ren, Stmt.vlets, List.map_append, vlets_ren_block hρ t, vlets_ren_block hρ e]
+  | .match_ a arms => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_arms hρ arms]
+  | .loop l b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block hρ b]
+  | .jp k ps b => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_block hρ b]
+  | .par bs => by simp only [Stmt.ren, Stmt.vlets, vlets_ren_branches hρ bs]
+  | .assign pl r => by
+    simp only [Stmt.ren, Stmt.vlets, Place.ren, List.isEmpty_map, hρ]
+    split
+    · simp only [letSrcs_ren, List.map_map]; rfl
+    · rfl
+  | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _ | .fail _ | .become _ | .assert _
   | .unreachable | .rhs _ => rfl
 
-theorem vlets_ren_block : ∀ b : Block, Block.vlets p (Block.ren p ρ b) = (Block.vlets p b).map (rn2 p ρ)
+theorem vlets_ren_block (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ b : Block, Block.vlets p (Block.ren p ρ b) = (Block.vlets p b).map (rn2 p ρ)
   | [] => rfl
-  | s :: ss => by simp only [Block.ren, Block.vlets, List.map_append, vlets_ren_stmt s, vlets_ren_block ss]
+  | s :: ss => by simp only [Block.ren, Block.vlets, List.map_append, vlets_ren_stmt hρ s, vlets_ren_block hρ ss]
 
-theorem vlets_ren_arms : ∀ arms : List (Pat × Block),
+theorem vlets_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ arms : List (Pat × Block),
     Stmt.vletsArms p (Stmt.renArms p ρ arms) = (Stmt.vletsArms p arms).map (rn2 p ρ)
   | [] => rfl
   | (q, b) :: rest => by
-    simp only [Stmt.renArms, Stmt.vletsArms, List.map_append, vlets_ren_block b, vlets_ren_arms rest]
+    simp only [Stmt.renArms, Stmt.vletsArms, List.map_append, vlets_ren_block hρ b, vlets_ren_arms hρ rest]
 
-theorem vlets_ren_branches : ∀ bs : List Block,
+theorem vlets_ren_branches (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ bs : List Block,
     Stmt.vletsBranches p (Stmt.renBranches p ρ bs) = (Stmt.vletsBranches p bs).map (rn2 p ρ)
   | [] => rfl
   | b :: bs => by
-    simp only [Stmt.renBranches, Stmt.vletsBranches, List.map_append, vlets_ren_block b, vlets_ren_branches bs]
+    simp only [Stmt.renBranches, Stmt.vletsBranches, List.map_append, vlets_ren_block hρ b, vlets_ren_branches hρ bs]
 end
 
 theorem vnames_map (l : List (String × String)) : vnames (l.map (rn2 p ρ)) = (vnames l).map (rn p ρ) := by
@@ -559,6 +572,9 @@ theorem vnames_map (l : List (String × String)) : vnames (l.map (rn2 p ρ)) = (
 
 theorem vkeys_map (l : List (String × String)) : vkeys (l.map (rn2 p ρ)) = (vkeys l).map (rn p ρ) := by
   simp [vkeys]
+
+theorem vsrcs_map (l : List (String × String)) : vsrcs (l.map (rn2 p ρ)) = (vsrcs l).map (rn p ρ) := by
+  simp [vsrcs, rn2]
 
 /-- A name of a view `let`: not a nullary variant, not `out`. -/
 def NoOut (p : Prog) (z : String) : Prop := p.nul z = false ∧ z ≠ "out"
@@ -592,7 +608,24 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
     simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_block b hc.1.2 z hz
   | .par bs, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_branches bs hc.1 z hz
-  | .assign _ _, _, z, hz | .break_ _ _, _, z, hz | .continue_ _, _, z, hz | .jump _ _, _, z, hz
+  | .assign pl r, hc, z, hz => by
+    simp only [Stmt.clean, Bool.and_eq_true] at hc
+    have hv := hc.2
+    simp only [Stmt.vlets] at hz
+    split at hz
+    · rename_i hm
+      obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hxy
+      have hne : (Rhs.letSrcs p (tyName "StrView") r).isEmpty = false :=
+        List.isEmpty_eq_false_iff.2 (List.ne_nil_of_mem hy)
+      simp only [vassignOk, hm, hne, Bool.not_false, Bool.and_true, Bool.not_true, Bool.false_or,
+        Bool.and_eq_true, vletOk, List.all_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hv
+      have hv := hv y hy
+      rcases e with rfl | rfl
+      · exact ⟨hv.1.2, hv.1.1.1.2⟩
+      · exact ⟨hv.2, hv.1.1.2⟩
+    · simp [vnames] at hz
+  | .break_ _ _, _, z, hz | .continue_ _, _, z, hz | .jump _ _, _, z, hz
   | .ret _, _, z, hz | .fail _, _, z, hz | .become _, _, z, hz | .assert _, _, z, hz
   | .unreachable, _, z, hz | .rhs _, _, z, hz => by simp [Stmt.vlets, vnames] at hz
 
@@ -634,17 +667,43 @@ theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
       "out" ∉ vnames (Block.vlets p f.body) := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
   have hf := hf.1
-  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1.1,
-    fun x hx => List.all_eq_true.2 (hf.2.1.2 x hx), fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
+  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1.1.1,
+    fun x hx => List.all_eq_true.2 (hf.2.1.1.2 x hx), fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
   obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
-  have := hf.2.1.1.2 xy hxy q hq
+  have := hf.2.1.1.1.2 xy hxy q hq
   simp [e] at this
 
 /-- A clean function keeps the parameters a direct call passes as views of its arguments. -/
 theorem Fn.clean_borrows {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : f.borrows q = true) :
     f.keeps q.name = true := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
-  simpa [hv] using hf.1.2.2 q hq
+  simpa [hv] using hf.1.2.1.2 q hq
+
+/-- A clean function's `inout` parameters hold no view (`Prog.mv`). -/
+theorem Fn.clean_inout {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hi : q.conv = .inout) :
+    p.mv q.name = false := by
+  simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
+  have := hf.1.2.2 q hq
+  rw [hi, show (Conv.inout != Conv.inout) = false from rfl] at this
+  simpa using this
+
+theorem frameRen_mv {f : Fn} (ht : TgtFree p f tgt) (x : String) : p.mv (rn p (frameRen f tgt n) x) = p.mv x := by
+  unfold rn; split
+  · rfl
+  unfold frameRen
+  cases h : ((f.params.map (·.name)).zip tgt).lookup x with
+  | none => simp [mv_key]
+  | some o =>
+    cases o with
+    | none => simp [mv_key]
+    | some k =>
+      have hm := lookup_mem h
+      rw [List.zip_map_left] at hm
+      obtain ⟨⟨q, t⟩, hq, e⟩ := List.mem_map.1 hm
+      simp only [Prod.map, id, Prod.mk.injEq] at e
+      obtain ⟨rfl, rfl⟩ := e
+      have := ht q k hq
+      simp [this.1, this.2]
 
 theorem frameRen_local {f : Fn} (h : x ∉ f.params.map (·.name)) : frameRen f tgt n x = key n x := by
   unfold frameRen
@@ -700,14 +759,14 @@ theorem VStep.of_err {m : M α} (e : m s = .err x s') (h : VK m) : VStep S s s' 
 /-- Within a frame: an entry at a location of the frames started before frame `n` is the one in
 `G`, or is at a name in `N` and points at a name in `N` or where an entry in `G` at a name in `N`
 points. -/
-def VNew (n : Nat) (N : List String) (G G' : St) : Prop :=
+def VNew (n : Nat) (K N : List String) (G G' : St) : Prop :=
   ∀ k e, Keyed k n → G'.views[k]? = some e → G.views[k]? = some e ∨
-    (k ∈ N ∧ (e.1 ∈ N ∨ ∃ k' ∈ N, ∃ e', G.views[k']? = some e' ∧ e'.1 = e.1))
+    (k ∈ K ∧ (e.1 ∈ N ∨ ∃ k' ∈ N, ∃ e', G.views[k']? = some e' ∧ e'.1 = e.1))
 
-theorem VNew.of_keep (h : ∀ k, Keyed k n → G'.views[k]? = G.views[k]?) : VNew n N G G' :=
+theorem VNew.of_keep (h : ∀ k, Keyed k n → G'.views[k]? = G.views[k]?) : VNew n K N G G' :=
   fun k e hk he => .inl (by rw [← h k hk]; exact he)
 
-theorem VNew.trans (hN : ∀ z ∈ N, Keyed z n) (h1 : VNew n N G G') (h2 : VNew n N G' G'') : VNew n N G G'' := by
+theorem VNew.trans (hN : ∀ z ∈ N, Keyed z n) (h1 : VNew n K N G G') (h2 : VNew n K N G' G'') : VNew n K N G G'' := by
   intro k e hk he
   rcases h2 k e hk he with h | ⟨hkN, h⟩
   · exact h1 k e hk h
@@ -721,21 +780,23 @@ theorem VNew.trans (hN : ∀ z ∈ N, Keyed z n) (h1 : VNew n N G G') (h2 : VNew
 /-- A run of text that makes the views `L`, within a frame. -/
 def FStep (L : List (String × String)) (G G' : St) : Prop :=
   VStep (· ∈ vkeys L) G G' ∧
-    ∀ n N, n ≤ G.next → (∀ z ∈ N, Keyed z n) → (∀ z ∈ vnames L, z ∈ N) → VNew n N G G'
+    ∀ n K N, n ≤ G.next → (∀ z ∈ N, Keyed z n) → (∀ z ∈ vkeys L, z ∈ K) → (∀ z ∈ vsrcs L, z ∈ N) →
+      VNew n K N G G'
 
-theorem FStep.refl : FStep L G G := ⟨VStep.refl, fun _ _ _ _ _ => VNew.of_keep fun _ _ => rfl⟩
+theorem FStep.refl : FStep L G G := ⟨VStep.refl, fun _ _ _ _ _ _ _ => VNew.of_keep fun _ _ => rfl⟩
 
 theorem FStep.of_call (h : VStep (fun _ => False) G G') : FStep L G G' :=
-  ⟨h.mono fun _ e => e.elim, fun _ _ hn _ _ => VNew.of_keep fun _ hk => h.keep (hk.mono hn)⟩
+  ⟨h.mono fun _ e => e.elim, fun _ _ _ hn _ _ _ => VNew.of_keep fun _ hk => h.keep (hk.mono hn)⟩
 
 theorem FStep.of_vk (h : G'.views = G.views ∧ G'.next = G.next) : FStep L G G' := FStep.of_call (VStep.of_vk h)
 
 theorem FStep.mono (h : FStep L G G') (hl : L ⊆ L') : FStep L' G G' :=
-  ⟨h.1.mono fun _ hk => vkeys_mono hl hk, fun n N hn hN hL => h.2 n N hn hN fun z hz => hL z (vnames_mono hl hz)⟩
+  ⟨h.1.mono fun _ hk => vkeys_mono hl hk, fun n K N hn hN hK hL =>
+    h.2 n K N hn hN (fun z hz => hK z (vkeys_mono hl hz)) fun z hz => hL z (vsrcs_mono hl hz)⟩
 
 theorem FStep.trans (h1 : FStep L G G') (h2 : FStep L G' G'') : FStep L G G'' :=
-  ⟨h1.1.trans h2.1, fun n N hn hN hL =>
-    (h1.2 n N hn hN hL).trans hN (h2.2 n N (Nat.le_trans hn h1.1.1) hN hL)⟩
+  ⟨h1.1.trans h2.1, fun n K N hn hN hK hL =>
+    (h1.2 n K N hn hN hK hL).trans hN (h2.2 n K N (Nat.le_trans hn h1.1.1) hN hK hL)⟩
 
 theorem FStep.call_l (h1 : VStep (fun _ => False) G G') (h2 : FStep L G' G'') : FStep L G G'' :=
   (FStep.of_call h1).trans h2
@@ -755,7 +816,7 @@ theorem viewOf_src (h : viewOf st y = some e) : e.1 = y ∨ st.views[y]? = some 
     · cases h; exact .inl rfl
     · cases h
 
-theorem letEntry_some (h : letEntry p st m t pat r = some (k, e)) :
+theorem letEntry_some (h : letEntry p st t pat r = some (k, e)) :
     ∃ y, (k, y) ∈ Stmt.vlets p (.let_ m pat t r) ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
   cases pat with
   | bind x =>
@@ -801,7 +862,7 @@ theorem record_step {R R' : Res Unit} {L : List (String × String)} (hl : (k, y)
   | err => exact FStep.of_call h0
   | ok u s =>
     show FStep L G (stamp k e s)
-    refine ⟨⟨h0.1, fun k' hk' => ?_⟩, fun n N hn hN hL => ?_⟩
+    refine ⟨⟨h0.1, fun k' hk' => ?_⟩, fun n K N hn hN hK hL => ?_⟩
     · by_cases e' : k = k'
       · subst e'; exact .inl (List.mem_map.2 ⟨_, hl, rfl⟩)
       · have : (stamp k e s).views[k']? = s.views[k']? := by
@@ -813,8 +874,8 @@ theorem record_step {R R' : Res Unit} {L : List (String × String)} (hl : (k, y)
       · subst ek
         simp only [stamp, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
         subst he'
-        have hkN : k ∈ N := hL k (mem_vnames.2 ⟨_, hl, .inl rfl⟩)
-        have hyN : y ∈ N := hL y (mem_vnames.2 ⟨_, hl, .inr rfl⟩)
+        have hkN : k ∈ K := hK k (List.mem_map.2 ⟨_, hl, rfl⟩)
+        have hyN : y ∈ N := hL y (List.mem_map.2 ⟨_, hl, rfl⟩)
         refine .inr ⟨hkN, ?_⟩
         rcases hy with h | ⟨e'', h, h'⟩
         · exact .inl (by rw [h]; exact hyN)
@@ -997,7 +1058,7 @@ theorem vs_requiresErr (_ : CheckAll p (enter f tgt args st) rs (.err e s))
   fun hp _ => ⟨(VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (ih hp),
     Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (ih hp).1⟩
 
-theorem vs_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
+theorem vs_body (ht : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
     (_ : ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r)
     (_ : AfterBody p tgt f (frameRen f tgt st.next) r.sig r.st r')
     (ih1 : ACheck p (enter f tgt args st) rs (.ok () s))
@@ -1010,7 +1071,7 @@ theorem vs_body (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
   refine ⟨?_, hlt⟩
   refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans ((ih1 hp).mono fun _ e => e.elim)).trans h2).trans
     (h3.mono fun _ e => e.elim)).drop fun k hk => ?_
-  rw [vlets_ren_block, vkeys_map] at hk
+  rw [vlets_ren_block (frameRen_mv ht), vkeys_map] at hk
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
   obtain ⟨xy, hxy, rfl⟩ := List.mem_map.1 hx
   obtain ⟨hn, hpar, -, -, -⟩ := Fn.clean_views hf
@@ -1172,13 +1233,13 @@ theorem callEntry_some (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 
 
 theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.let_ m pat t r)
-      ((r1.andThen (letTailT p pat)).record ((letEntry p st m t pat r).or (callEntry pat r r1.st))) := fun hp => by
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st t pat r).or (callEntry pat r r1.st))) := fun hp => by
   have h0 : VCall st (r1.andThen (letTailT p pat)).st :=
     (ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_letTailT) r1))
-  cases hE : letEntry p st m t pat r with
+  cases hE : letEntry p st t pat r with
   | some ke =>
     obtain ⟨k, e⟩ := ke
-    obtain ⟨y, hl, hy⟩ := letEntry_some (m := m) (t := t) hE
+    obtain ⟨y, hl, hy⟩ := letEntry_some (t := t) hE
     exact record_step hl hy h0 rfl
   | none =>
     rw [Option.none_or]
@@ -1196,9 +1257,93 @@ theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
         obtain ⟨y, hl, hy⟩ := callEntry_some (m := m) (t := t) h1 hC
         exact record_step hl hy h0 rfl
 
-theorem vs_execStmt_assign (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
-    AStmt p st (.assign pl r) (r1.andThen (assignTailT pl)) :=
-  fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assignTailT) r1)))
+/-- A step that may change the entry at `k` only by dropping it, then a record at `k`. -/
+theorem record_at {R : Res Unit} {L : List (String × String)} (hk : k ∈ vkeys L)
+    (hy : ∀ k' e u s, o = some (k', e) → R = .ok u s →
+      k' = k ∧ ∃ y, (k, y) ∈ L ∧ (e.1 = y ∨ ∃ e', G.views[y]? = some e' ∧ e'.1 = e.1))
+    (h0 : VStep (· = k) G R.st) (hn : ∀ e, Keyed k G.next → R.st.views[k]? = some e → G.views[k]? = some e) :
+    FStep L G (R.record o).st := by
+  have hkeep : ∀ k', k' ≠ k → Keyed k' G.next → R.st.views[k']? = G.views[k']? := fun k' ek hk' =>
+    Classical.byContradiction fun ne => by
+      rcases h0.2 k' ne with h | ⟨h, -⟩
+      · exact ek h
+      · exact h hk'
+  have base : FStep L G R.st := by
+    refine ⟨h0.mono fun _ e => by subst e; exact hk, fun n K N hn' _ _ _ k' e' hk' he' => .inl ?_⟩
+    by_cases ek : k' = k
+    · subst ek; exact hn e' (hk'.mono hn') he'
+    · rw [← hkeep k' ek (hk'.mono hn')]; exact he'
+  rcases o with _ | ⟨k', e⟩
+  · rw [Res.record_none]; exact base
+  cases R with
+  | err => exact base
+  | ok u s =>
+    obtain ⟨rfl, y, hl, hy⟩ := hy k' e u s rfl rfl
+    show FStep L G (stamp k' e s)
+    have hs : ∀ k'', k' ≠ k'' → (stamp k' e s).views[k'']? = s.views[k'']? := fun k'' ek => by
+      simp [stamp, Std.HashMap.getElem?_insert, ek]
+    refine ⟨⟨h0.1, fun k'' hk'' => ?_⟩, fun n K N hn' hN hK hL => ?_⟩
+    · by_cases ek : k' = k''
+      · subst ek; exact .inl hk
+      · rw [hs k'' ek] at hk''; exact base.1.2 k'' hk''
+    · intro k'' e' hk'' he'
+      by_cases ek : k' = k''
+      · subst ek
+        simp only [stamp, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
+        subst he'
+        have hkN : k' ∈ K := hK k' (List.mem_map.2 ⟨_, hl, rfl⟩)
+        have hyN : y ∈ N := hL y (List.mem_map.2 ⟨_, hl, rfl⟩)
+        refine .inr ⟨hkN, ?_⟩
+        rcases hy with h | ⟨e'', h, h'⟩
+        · exact .inl (by rw [h]; exact hyN)
+        · exact .inr ⟨y, hyN, e'', h, h'⟩
+      · rw [hs k'' ek] at he'; exact base.2 n K N hn' hN hK hL k'' e' hk'' he'
+
+theorem vlets_assign (h : (pl.path.isEmpty && p.mv pl.root) = true) :
+    Stmt.vlets p (.assign pl r) = Stmt.vlets p (.let_ m (.bind pl.root) (tyName "StrView") r) := by
+  simp only [Stmt.vlets, h, ↓reduceIte]
+
+theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.assign pl r) (repoint p st pl r r1) := fun hp => by
+  unfold repoint
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hc
+    obtain ⟨hm, hne⟩ := hc
+    show FStep (Stmt.vlets p (.assign pl r)) st _
+    rw [vlets_assign (r := r) (m := false) (by simp [hm.1, hm.2])]
+    obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil _ hne
+    have hk : pl.root ∈ vkeys (Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r)) :=
+      List.mem_map.2 ⟨(pl.root, y), by simpa [Stmt.vlets] using hy, rfl⟩
+    have hroot : ∀ k y', (k, y') ∈ Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r) → k = pl.root := by
+      intro k y' h; simp only [Stmt.vlets, List.mem_map] at h; obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
+    cases r1 with
+    | err x s1 =>
+      exact record_at hk (fun _ _ _ _ _ h => by cases h) ((ih hp).mono fun _ e => e.elim)
+        fun e hk' he => by rw [← (ih hp).keep hk']; exact he
+    | ok v t0 =>
+      have hvk := vk_assignTailT (pl := pl) (v := v) { t0 with views := t0.views.erase pl.root }
+      have h0 : VStep (· = pl.root) st (assignTailT pl v { t0 with views := t0.views.erase pl.root }).st :=
+        ((ih hp).mono fun _ e => e.elim).trans
+          ((VStep.trans (G' := { t0 with views := t0.views.erase pl.root })
+            ⟨Nat.le_refl _, fun k hk => Classical.byContradiction fun ne => by
+              have : pl.root ≠ k := fun h => ne (.inl h.symm)
+              exact hk (by simp [Std.HashMap.getElem?_erase, this, Res.st])⟩
+            (VStep.of_vk hvk)))
+      refine record_at hk ?_ h0 fun e _ he => ?_
+      · intro k' e _ _ ho _
+        cases hE : letEntry p st (tyName "StrView") (.bind pl.root) r with
+        | some ke =>
+          rw [hE, Option.some_or] at ho; cases ho
+          obtain ⟨y', hl, hy'⟩ := letEntry_some (m := false) hE
+          exact ⟨hroot _ _ hl, y', by have e := hroot _ _ hl; rw [e] at hl; exact hl, hy'⟩
+        | none =>
+          rw [hE, Option.none_or] at ho
+          obtain ⟨y', hl, hy'⟩ := callEntry_some (m := false) (t := tyName "StrView") h1 ho
+          exact ⟨hroot _ _ hl, y', by have e := hroot _ _ hl; rw [e] at hl; exact hl, hy'⟩
+      · simp only [Res.eraseView, Res.andThen] at he
+        rw [hvk.1] at he; simp at he
+  · exact FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assignTailT) r1)))
 
 theorem vs_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : AStmt p st (.if_ c t el) (.err e s) :=
   fun _ => FStep.of_call (VStep.of_err h (VK.bind vk_atomValue fun _ => vk_asBool))

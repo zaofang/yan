@@ -1166,8 +1166,6 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 # copies (#3134).
 COPIES = {
     "option_after_last_use",
-    "copy_out_of_branch_after_last_use",
-    "copy_in_one_branch_write_in_other",
     "par_jump_exports_nothing",
     "par_export_bound_in_branch",
     "arm_binder_shadows_carried_view",

@@ -42,6 +42,19 @@ namespace YanCore.Ref
 number is a run of `a`s ended by a NUL, so distinct pairs have distinct locations. -/
 def key (n : Nat) (x : String) : String := ⟨'\x00' :: (List.replicate n 'a' ++ '\x00' :: x.data)⟩
 
+theorem unkey_key (n : Nat) (x : String) : unkey (key n x) = unkey x := by
+  have h : ∀ m : Nat, (List.replicate m 'a' ++ '\x00' :: x.data).dropWhile (· == 'a') = '\x00' :: x.data := by
+    intro m; induction m with
+    | zero => simp
+    | succ m ih => simp [List.replicate_succ, ih]
+  simp only [unkey, key]
+  rw [unkeyData]; split
+  · rename_i xs hd; rw [h] at hd; cases hd; rfl
+  · rename_i hn; exact absurd (h n) (hn _)
+
+theorem mv_key (p : Prog) (n : Nat) (x : String) : p.mv (key n x) = p.mv x := by
+  simp only [Prog.mv, unkey_key]
+
 section
 variable (p : Prog) (ρ : String → String)
 
@@ -318,10 +331,10 @@ def viewEntry (p : Prog) (st : St) (c : Call) : Option (String × Nat × Nat) :=
       | _ => none
 
 /-- The entry a `let` records, at the location it binds: a view a call makes, or the entry of the
-view an immutable `let` of type `StrView` copies, which the copy shares (4.5, #3134). -/
-def letEntry (p : Prog) (st : St) (m : Bool) (ty : Ty) : Pat → Rhs → Option (String × (String × Nat × Nat))
+view a `let` of type `StrView` copies, which the copy shares (4.5, #3134). -/
+def letEntry (p : Prog) (st : St) (ty : Ty) : Pat → Rhs → Option (String × (String × Nat × Nat))
   | .bind x, .call c => (viewEntry p st c).map (x, ·)
-  | .bind x, .atom (.var y) => if !m && ty == tyName "StrView" then st.views[y]?.map (x, ·) else none
+  | .bind x, .atom (.var y) => if ty == tyName "StrView" then st.views[y]?.map (x, ·) else none
   | _, _ => none
 
 /-- The entry a `let` of a direct call records, from the result's store: the entry the call handed
@@ -339,6 +352,11 @@ def stamp (k : String) (e : String × Nat × Nat) (st : St) : St :=
 def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
   | some (k, e), .ok u s => .ok u (stamp k e s)
   | _, r => r
+
+/-- The result with the entry at `k` taken off. -/
+def _root_.YanCore.Res.eraseView (k : String) : Res α → Res α
+  | .ok a s => .ok a { s with views := s.views.erase k }
+  | r => r
 
 /-! ### The loan table (RFC 0191 D5.2)
 
@@ -370,6 +388,16 @@ def letTailT (p : Prog) (pat : Pat) (v : Value) : M Unit := fun st =>
 /-- `assignTail`, moving on the version of the variable it writes. -/
 def assignTailT (pl : Place) (v : Value) : M Unit := fun st => (assignTail pl v st).touch [pl.root]
 
+/-- An assignment that writes whole the location of a variable that may hold a view (`Prog.mv`),
+from a view it makes (`Rhs.letSrcs`), re-points its entry: it drops the old entry once the
+right-hand side is read, writes, and records the entry a `let` of type `StrView` would (#3562
+step 4b). Any other assignment writes. -/
+def repoint (p : Prog) (st : St) (pl : Place) (r : Rhs) (r1 : Res Value) : Res Unit :=
+  if pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty then
+    ((r1.eraseView pl.root).andThen (assignTailT pl)).record
+      ((letEntry p st (tyName "StrView") (.bind pl.root) r).or (callEntry (.bind pl.root) r r1.st))
+  else r1.andThen (assignTailT pl)
+
 /-- The entry `e` at `k` is live: its source was not written since it was made. -/
 def Live (st : St) (k : String) (e : String × Nat × Nat) : Prop := st.ver e.1 < st.ver k
 
@@ -399,13 +427,20 @@ table. -/
 def viewArgs (st : St) (c : Call) (vs : List Value) : List Value :=
   if strName c.callee then (c.args.zip vs).map fun (a, v) => viewArg st a v else vs
 
+/-- No location a frame of `f` writes through, an `inout` parameter's or a by-reference capture's,
+carries a variable that may hold a view (`Prog.mv`), nor does the parameter's name: an assignment
+in the frame re-points no entry of the caller's. A body runs only then; `YanCore.T2` proves a clean
+module always has it. -/
+def TgtFree (p : Prog) (f : Fn) (tgt : List (Option String)) : Prop :=
+  ∀ q k, (q, some k) ∈ f.params.zip tgt → p.mv k = false ∧ p.mv q.name = false
+
 mutual
 
 inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
   | requiresErr :
       CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.err e s) →
       InvokeLoop p tgt f args st (.err e.escape s)
-  | body :
+  | body : TgtFree p f tgt →
       CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.ok () s) →
       ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r →
       AfterBody p tgt f (frameRen f tgt st.next) r.sig r.st r' →
@@ -487,8 +522,8 @@ inductive RunJp : Prog → List (String × (List String × Block)) → St → St
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | let_ : EvalRhs p st r r1 →
       ExecStmt p st (.let_ m pat t r)
-        ((r1.andThen (letTailT p pat)).record ((letEntry p st m t pat r).or (callEntry pat r r1.st)))
-  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTailT pl))
+        ((r1.andThen (letTailT p pat)).record ((letEntry p st t pat r).or (callEntry pat r r1.st)))
+  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (repoint p st pl r r1)
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →
       ExecStmt p st (.if_ c t el) r
