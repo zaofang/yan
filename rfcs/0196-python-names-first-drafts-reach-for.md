@@ -3,7 +3,7 @@
 - Status: accepted
 - Research: the bench drafts and probes below, on main 58b55131, 2026-12-14 (#3201); decision
   #3647
-- Rows: R1464 (D2); D1's rows land with its implementing PR
+- Rows: R1464 (D2), R1468 and R1469 (D1)
 
 ## Summary
 
@@ -72,7 +72,7 @@ more groups fails its `pre` at check time (8.5), and the message names `find_all
 `m.group(i)`.
 
 - Decision: accepted 2026-12-14 under standing acceptance (#2437)
-- Row: numbered in the implementing PR (#3649). Three existing cases pin today's `list[Match]`
+- Rows: R1468, R1469 (#3649). Three existing cases pin today's `list[Match]`
   result (`n35_re_module.yag`, `n34_char_str_regex.yag`, `view/lenient_aliases_yag_to_yag`);
   changing them is the lead's (#3648).
 

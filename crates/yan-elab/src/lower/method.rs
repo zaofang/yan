@@ -1,5 +1,5 @@
 use super::*;
-use yan_hir::raise::lenient::FIND_ALL;
+use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
     /// `module.v` names variant `v` of a std sum type declared in `module`, as `math.Up`.
@@ -434,7 +434,8 @@ impl Lower<'_, '_, '_> {
             (Ty::Str, "is_upper") => "isupper",
             (Ty::Str, "is_lower") => "islower",
             (Ty::Str, "is_space") => "isspace",
-            (Ty::Data(n), m) if n == "Regex" && FIND_ALL[..2].contains(&m) => "find_all",
+            (Ty::Data(n), m) if n == "Regex" && m == FIND_ALL[0] => "find_all",
+            (Ty::Data(n), FIND_ALL_TEXT) if n == "Regex" => "find_all_text",
             (Ty::List(_), "pop") if args.len() == 1 => "remove_at",
             (Ty::Dict(..), "pop") if args.len() == 1 => "remove",
             _ => m,
@@ -455,12 +456,20 @@ impl Lower<'_, '_, '_> {
                 ),
             );
         }
-        if canon == "find_all" && canon != m && !self.cx.strict {
-            // The written name is one of two N34 reads as `find_all` (R853).
+        if matches!(canon, "find_all" | "find_all_text") && canon != m && !self.cx.strict {
+            // Raise prints the Python name back (R853).
             self.mark_call(at, yan_surface::Mark::Lenient("N34".into()));
-            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
         }
         let m = if self.cx.strict { m } else { canon };
+        // `find_all_text`'s `pre`, refuted at check time for a literal pattern (RFC 0196 D1).
+        if matches!(&t, Ty::Data(n) if n == "Regex")
+            && m == "find_all_text"
+            && let Some(n) = literal_groups(b)
+            && n > 1
+        {
+            let msg = yan_diag::message("E501.find_all_text_groups", &[("n", &n.to_string())]);
+            self.err("E501", at, msg);
+        }
         let m = if t == Ty::Str && m == "len" {
             if self.cx.strict {
                 let s = self.cx.text(b.span);
@@ -1196,4 +1205,29 @@ fn content_name(prefix: &str, fd: &y::FnDef) -> String {
         .map(|h| h.identity.to_string())
         .unwrap_or_default();
     format!("{prefix}_{}", &h[..h.len().min(8)])
+}
+
+/// The capturing groups of the pattern when `x` is `regex.compile` of a string literal.
+fn literal_groups(x: &j::Expr) -> Option<usize> {
+    let j::ExprKind::Call(f, args) = &x.kind else {
+        return None;
+    };
+    let j::ExprKind::Attr(m, c, _) = &f.kind else {
+        return None;
+    };
+    let ([a], true) = (args.as_slice(), c == "compile") else {
+        return None;
+    };
+    if !matches!(&m.kind, j::ExprKind::Name(n) if n == "regex" || n == "re") || a.name.is_some() {
+        return None;
+    }
+    match &a.kind {
+        j::ArgKind::Expr(j::Expr {
+            kind: j::ExprKind::Lit(j::Lit::Str { prefix, value }),
+            ..
+        }) if matches!(prefix.as_str(), "" | "r") => yan_std::regex::build(value)
+            .ok()
+            .map(|r| yan_std::regex::groups(&r)),
+        _ => None,
+    }
 }

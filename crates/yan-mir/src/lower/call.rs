@@ -261,6 +261,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_REGEX_MATCH,
             id::STD_REGEX_FULLMATCH,
             id::STD_REGEX_FIND_ALL,
+            id::STD_REGEX_GROUP_COUNT,
             id::STD_REGEX_SPLIT,
             id::STD_REGEX_SUB,
             id::STD_REGEX_GROUP,

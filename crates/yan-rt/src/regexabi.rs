@@ -159,6 +159,15 @@ pub unsafe extern "C" fn yan_rt_regex_find(
     }
 }
 
+/// `group_count`: the capturing groups of pattern `p`.
+///
+/// # Safety
+/// `p` is a `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_regex_group_count(p: *const String) -> i64 {
+    rx::groups(&anchored(p, 0)) as i64
+}
+
 /// `find_all`: a list of five-word `Match` elements.
 ///
 /// # Safety

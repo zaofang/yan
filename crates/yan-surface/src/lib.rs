@@ -53,7 +53,7 @@ pub enum Mark {
     /// The N-code of the lenient rewrite that produced the node (R853).
     Lenient(String),
     /// The name a lenient rewrite read, where it reads several names as the node's: the `re`
-    /// function or `Regex` method N35 and N34 read as `find_all`, the module N54 drops.
+    /// function N35 reads as `find_all`, the module N54 drops.
     Alias(String),
     /// `re` flags written as `flags=re.I` on a `re` call lifted to `regex.compile(..)` (N40).
     FlagsKeyword,

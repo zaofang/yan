@@ -93,6 +93,12 @@ pub fn compiled(pattern: &str, a: Anchor) -> Regex {
     })
 }
 
+/// The capturing groups of `re`, named ones included, as Python's `re.compile(p).groups` counts
+/// them: group 0, the whole match, is not one.
+pub fn groups(re: &Regex) -> usize {
+    re.captures_len() - 1
+}
+
 /// As Python: captured groups are kept between the pieces, "" for one that did not take part.
 pub fn split<'s>(re: &Regex, s: &'s str) -> Vec<&'s str> {
     let mut out = Vec::new();

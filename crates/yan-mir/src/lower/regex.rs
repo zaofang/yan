@@ -49,6 +49,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::RegexSub, Ty::Ptr, a);
                 set(self, vec![r]);
             }
+            (id::STD_REGEX_GROUP_COUNT, 1) => {
+                let r = self.rt(RtFn::RegexGroupCount, I64, vec![v[0][0].clone()]);
+                set(self, vec![r]);
+            }
             (id::STD_REGEX_FIND_ALL, 2) => {
                 let r = self.rt(
                     RtFn::RegexFindAll,

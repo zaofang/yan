@@ -3395,7 +3395,7 @@ sections = "16.5, 14.4"
 
 [[entry]]
 rows = "R1364"
-topic = "the `Alias(name)` spelling mark: elaboration puts it beside `Lenient(code)` on a call where the rewrite reads several names as the node, the `re` function or `Regex` method that N35 and N34 read as `find_all` (`findall`, `finditer`) and the module N54 drops (`collections`, `std`); raise prints `name` while that rewrite reads it as the call's callee, else refuses the mark (decision #2837, #2812)"
+topic = "the `Alias(name)` spelling mark: elaboration puts it beside `Lenient(code)` on a call where the rewrite reads several names as the node, the `re` function that N35 reads as `find_all` (`finditer`, `find_all`) and the module N54 drops (`collections`, `std`); raise prints `name` while that rewrite reads it as the call's callee, else refuses the mark (decision #2837, #2812)"
 sections = "16.5"
 
 [[entry]]
@@ -3912,3 +3912,13 @@ sections = "14.4"
 rows = "R1467"
 topic = "a Yan Core `inout` argument may be a field or element place, passed by value-result on every backend: read into a fresh variable after the other arguments, stored back in argument order after the call; the loan analysis lends the place (E402 on overlap, element steps never provably distinct in Yan Core); E017 for a place argument in a `?`, `become`, contract, assertion or invariant call, in a `let` or assignment that rebinds its root, or of a type Yan Core does not show (RFC 0191 D1; #3628, #3629)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1468"
+topic = "`Regex.group_count() -> int` and `Regex.find_all_text(s) -> list[str]`, Python's `findall` for a pattern of at most one group (`pre self.group_count() <= 1`); `find_all_text` on `compile` of a string literal with two or more groups is E501 at check time (RFC 0196 D1; #3649)"
+sections = "17.3"
+
+[[entry]]
+rows = "R1469"
+topic = "N34 reads `Regex.findall` and N35 `re.findall` as `find_all_text`, `finditer` as `find_all`; raise prints the Python name back (RFC 0196 D1; #3649)"
+sections = "14.4, 16.5"

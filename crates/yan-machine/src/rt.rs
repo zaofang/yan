@@ -2116,6 +2116,11 @@ impl Machine<'_> {
                 let l = yan_rt::regexabi::split_slots(&p, &s);
                 Val::I(i128::from(self.materialize(vec![l])?[0]))
             }
+            RtFn::RegexGroupCount => {
+                let p = self.str_of(a[0].addr())?;
+                let re = yan_rt::regex::compiled(&p, yan_rt::regex::Anchor::None);
+                Val::I(yan_rt::regex::groups(&re) as i128)
+            }
             RtFn::RegexFindAll => {
                 let (p, s) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
                 let l = yan_rt::regexabi::find_all_slots(&p, &s);
