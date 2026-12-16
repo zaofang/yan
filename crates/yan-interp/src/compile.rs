@@ -784,6 +784,25 @@ fn param_name(p: &Param) -> &Name {
     name
 }
 
+/// The names pattern `p` binds; a unit variant's name is no binding.
+fn pat_binds(p: &Pat, n: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>, out: &mut Vec<Name>) {
+    match p {
+        Pat::Bind(x) if !n.contains(x) => out.push(x.clone()),
+        Pat::Ctor {
+            fields: Some((fs, _)),
+            ..
+        } => fs.iter().for_each(|(_, p)| pat_binds(p, n, out)),
+        Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| pat_binds(p, n, out)),
+        Pat::Slice { elems, rest } => {
+            elems.iter().for_each(|p| pat_binds(p, n, out));
+            if let Some(Some(x)) = rest {
+                out.push(x.clone());
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The names a body binds, outside nested closures; with `writes`, also the names it assigns or
 /// passes `inout`.
 fn binds(
@@ -792,23 +811,6 @@ fn binds(
     writes: bool,
     out: &mut Vec<Name>,
 ) {
-    fn pat(p: &Pat, n: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>, out: &mut Vec<Name>) {
-        match p {
-            Pat::Bind(x) if !n.contains(x) => out.push(x.clone()),
-            Pat::Ctor {
-                fields: Some((fs, _)),
-                ..
-            } => fs.iter().for_each(|(_, p)| pat(p, n, out)),
-            Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| pat(p, n, out)),
-            Pat::Slice { elems, rest } => {
-                elems.iter().for_each(|p| pat(p, n, out));
-                if let Some(Some(x)) = rest {
-                    out.push(x.clone());
-                }
-            }
-            _ => {}
-        }
-    }
     fn call(c: &Call, writes: bool, out: &mut Vec<Name>) {
         if !writes {
             return;
@@ -834,7 +836,7 @@ fn binds(
         match &s.kind {
             StmtKind::Let { pat: p, rhs: r, .. } => {
                 rhs(r, writes, out);
-                pat(p, nullary, out);
+                pat_binds(p, nullary, out);
             }
             StmtKind::Assign { place, rhs: r, .. } => {
                 rhs(r, writes, out);
@@ -851,7 +853,7 @@ fn binds(
             }
             StmtKind::Match { arms, .. } => {
                 for (p, b) in arms {
-                    pat(p, nullary, out);
+                    pat_binds(p, nullary, out);
                     binds(b, nullary, writes, out);
                 }
             }
@@ -1757,12 +1759,32 @@ impl<'g, 'm> FnC<'g, 'm> {
                     Atom::Lit(..) => None,
                 };
                 for (p, b) in arms {
+                    // An arm's binders end with the arm (R1466): one that hides a local gets a
+                    // register of its own, and the local is read again after the arm (#3657).
+                    let mut names = Vec::new();
+                    pat_binds(p, &self.g.nullary, &mut names);
+                    names.sort();
+                    names.dedup();
+                    names.retain(|n| self.regs.contains_key(n));
+                    let mut hidden: Vec<Shadowed> = Vec::new();
+                    for n in names {
+                        let ty = self.tys.get(&n).cloned();
+                        let r = self.temp();
+                        let reg = self.rebind(&n, Some(r));
+                        hidden.push((n, reg, ty));
+                    }
                     if let Some(t) = &ty {
                         self.bind_tys(p, t, yan_core::bindings::Site::Test);
                     }
                     let p = self.pat(p);
                     let at = self.emit(Op::Match { pat: p, src, to: 0 });
                     self.block(b);
+                    for (n, reg, ty) in hidden.into_iter().rev() {
+                        self.rebind(&n, reg);
+                        if let Some(t) = ty {
+                            self.tys.insert(n, t);
+                        }
+                    }
                     ends.push(self.emit(Op::Jmp(0)));
                     let next = self.pc();
                     self.patch(at, next);

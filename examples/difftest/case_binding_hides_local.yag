@@ -1,0 +1,25 @@
+# A case binding that hides a local ends with its arm: the local is read again after the match
+# (R1466, #3657).
+
+pub def main() uses io:
+    cs = "abc".chars()
+    match [0]:
+        case cs:
+            io.print(f"{len(cs)}")
+    io.print(f"{cs.count()}")
+    x = 10
+    y = 20
+    r: Result[int, str] = Ok(5)
+    match r:
+        case Ok(x):
+            io.print(f"ok {x} {y}")
+        case Err(e):
+            io.print(f"err {e}")
+    io.print(f"after {x} {y}")
+    for i in range(3):
+        match (i, i + 1):
+            case (x, y) if x > 0:
+                io.print(f"t {x} {y}")
+            case _:
+                io.print(f"w {x} {y}")
+    io.print(f"end {x} {y}")
