@@ -1,8 +1,8 @@
 //! Capability handlers written in Yan (7.3, R672, #3686). A handler is one word wherever it goes:
 //! a host handler's `yan_rt` index, or, for a Yan handler bound by `with`, the address of a block
 //! holding its type's index among the program's trait implementers and then its slots, with
-//! [`TAG`] set. A capability operation on a tagged word calls the type's method with a copy of
-//! the slots; an untagged word takes the std operation, as in the interpreter.
+//! [`TAG`] set. A capability operation on a tagged word calls the type's method on the slots
+//! in the block, which keeps them; an untagged word takes the std operation, as in the interpreter.
 
 use super::*;
 
@@ -159,8 +159,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(true)
     }
 
-    /// Calls the method `def` with a copy of the handler in the block at `addr` and the value
-    /// arguments of `c`.
+    /// Calls the method `def` on the handler in the block at `addr`, as any call passes a value
+    /// its caller keeps, with the value arguments of `c`.
     fn yan_method_call(
         &mut self,
         def: usize,
@@ -180,8 +180,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 c.path.join(".")
             ));
         }
-        let slots = self.read(&At::Mem(addr, 1), me);
-        let mut ops = self.clone_value(slots, me)?;
+        let mut ops = self.read(&At::Mem(addr, 1), me);
         for ((_, a), (_, shape)) in args.into_iter().zip(rest) {
             ops.extend(self.atom(a, shape)?);
         }

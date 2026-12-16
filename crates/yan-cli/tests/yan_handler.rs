@@ -8,7 +8,7 @@ use std::process::Command;
 
 const BACKENDS: [&str; 3] = ["interp", "machine", "cranelift"];
 
-// `tag` is a block the handler owns, so native code copies it into each call and drops it once.
+// `tag` is a block the handler owns: each call borrows it and the end of the `with` drops it.
 const PROGRAM: &str = "class Quiet:
     tag: str
 
