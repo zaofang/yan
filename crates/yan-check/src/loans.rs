@@ -642,7 +642,8 @@ impl<'g, 'm> Graph<'g, 'm> {
                 for s in &mut place.path {
                     if let Step::Slice(lo, hi) = s {
                         for b in [lo, hi] {
-                            if matches!(b, Bound::Val(v, _) if decl.get(v).is_some_and(|d| d.contains(&h))) {
+                            if matches!(b, Bound::Val(v, _) if decl.get(v).is_some_and(|d| d.contains(&h)))
+                            {
                                 *b = Bound::Unknown;
                             }
                         }
