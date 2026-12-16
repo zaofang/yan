@@ -170,6 +170,20 @@ fn eat(sink t: Str) -> Unit {
     ret ()
 }
 
+fn grab(inout t: Str) -> StrView from t {
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+
+fn grabv(inout t: StrView) -> StrView from t {
+    ret t
+}
+
+fn pass(inout a: StrView, inout b: StrView) -> Unit {
+    a = b
+    ret ()
+}
+
 fn pair(let t: Str) -> Tuple(StrView, i64) from t {
     let v: StrView = std.text.view(let t)
     let p: Tuple(StrView, i64) = (v, 1)
@@ -1094,6 +1108,65 @@ hold(let u, inout w)
 y = "bye"
 show(cap io, let w)""",
     ),
+    # A result `from` an `inout` parameter borrows, after the call, the caller's variable, or what
+    # its view borrows; one `inout` view stored in another carries what the caller lent (#3049).
+    (
+        "inout_from_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = grab(inout t)
+show(cap io, let v)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "inout_from_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = grab(inout t)
+t = "bye"
+show(cap io, let v)""",
+    ),
+    (
+        "inout_view_from_repointed",
+        False,
+        """let y: Str = "hello"
+let z: Str = "zz"
+var w: StrView = std.text.view(let z)
+let v: StrView = grabv(inout w)
+w = std.text.view(let y)
+show(cap io, let v)""",
+    ),
+    (
+        "inout_view_from_source_written",
+        True,
+        """var z: Str = "zz"
+var w: StrView = std.text.view(let z)
+let v: StrView = grabv(inout w)
+z = "bye"
+show(cap io, let v)""",
+    ),
+    (
+        "inout_view_passed_then_source_written",
+        True,
+        """let y: Str = "hello"
+var z: Str = "zz"
+var a: StrView = std.text.view(let y)
+var b: StrView = std.text.view(let z)
+pass(inout a, inout b)
+z = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "inout_view_passed_between",
+        False,
+        """let y: Str = "hello"
+let z: Str = "zz"
+var a: StrView = std.text.view(let y)
+var b: StrView = std.text.view(let z)
+pass(inout a, inout b)
+show(cap io, let a)""",
+    ),
     # A tuple carries the borrows of its items, and destructuring it gives each part that may hold
     # a view the whole's borrows (RFC 0191 D4, #3162, #3562).
     (
@@ -1326,6 +1399,24 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
 HOLDER = "record Holder { value: Fn(let i64) -> i64 }\n"
 
 OUTLIVE = [
+    # A function that may return an `inout` view as the caller lent it must name it in its `from`
+    # clause, even after re-pointing it on one path (#3049).
+    (
+        "inout_view_returned_unnamed",
+        "E414",
+        """fn either(inout a: StrView, let s: Str, let c: bool) -> StrView from s {
+    if c {
+        a = std.text.view(let s)
+    }
+    ret a
+}
+""",
+        """let y: Str = "hello"
+let z: Str = "zz"
+var a: StrView = std.text.view(let y)
+let w: StrView = either(inout a, let z, let false)
+show(cap io, let w)""",
+    ),
     # What a function stores through an `inout` parameter outlives the call (R1433, #3162, #3716).
     (
         "inout_store_local_view",
@@ -1742,18 +1833,34 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that T2's premise does not cover yet. One passes a view `inout`, which the
-# premise counts as a copy (`Arg.mayCopy`, #3162). In the other a branch jumps out of a `par`, so
+# Accepted probes that T2's premise does not cover yet. Three pass a view `inout`, which the
+# premise counts as a copy (`Arg.mayCopy`, #3162). In the fourth a branch jumps out of a `par`, so
 # the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
 # (`renameBinds`); `Block.vlets` then gives that name the branch's source too.
 COPIES = {
     "par_jump_exports_nothing",
     "inout_store_other_source_written",
+    "inout_view_from_repointed",
+    "inout_view_passed_between",
 }
 
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
-# no variable of another function (`Prog.mv`, #3701 item 4).
+# no variable of another function (`Prog.mv`, #3701 item 4); a view of an `inout` parameter of
+# type `Str` borrows the caller's variable, whatever the function assigns it (#3049).
 CLEAN = [
+    (
+        "inout_from_after_assign",
+        """\
+fn fresh(inout t: Str) -> StrView from t {
+    t = "fresh"
+    let v: StrView = std.text.view(let t)
+    ret v
+}
+""",
+        """var t: Str = "hello"
+let v: StrView = fresh(inout t)
+show(cap io, let v)""",
+    ),
     (
         "view_var_name_reused_inout",
         """\

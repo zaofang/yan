@@ -8,7 +8,8 @@ view of a `Str`. `YanCore.Eval` reads a view as its chars, so T1 holds without t
 say which programs the pointer reading of a view will have to cover.
 
 The rules, each a check on syntax, reported as E414:
-- `from` names only `let` parameters of type `Str` or `StrView`;
+- `from` names only `let` or `inout` parameters of type `Str` or `StrView`, or `let` parameters of
+  a record or sum that holds a closure and no view (`Param.lendsHolder`, #3712);
 - a function whose result holds a view (a `StrView`, or a type with an argument or a field that
   holds one, a tuple of views or a record with a view field among them: `Shapes.holdsView`) has
   a `from` clause, every `ret` of it returns a value whose sources are among the `from`
@@ -19,7 +20,7 @@ The rules, each a check on syntax, reported as E414:
 - no failure type holds a view. A record or sum whose fields hold a view holds one itself, with
   one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`);
 - an `inout` parameter that holds a view escapes the call: it is assigned only what borrows `let`
-  view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
+  or `inout` view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
   or another parameter's own storage (R1433, #3716).
 
 The sources of a view are found once per function, by its bindings, without regard to their order
@@ -107,17 +108,29 @@ R1435 does not pass what it carries through a call, so a result borrows it only 
 def Param.lendsHolder (S : Shapes) (q : Param) : Bool :=
   q.conv == .let_ && !q.isCap && S.holdsFn q.ty && !q.ty.holdsFn && !S.holds q.ty
 
+/-- A parameter a result may borrow (4.5): a `let` or `inout` parameter of type `Str` or of view
+type. One passed `inout` lends, at the call's end, the caller's variable or what its view borrows
+(`next(self: inout) -> View[T] from self`, #3049). -/
+def Param.lends (q : Param) : Bool :=
+  (q.conv == .let_ || q.conv == .inout) && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty)
+
 section
 variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty)) (S : Shapes)
 
+/-- An `inout` parameter of `f` named `x` of type `Str`: a view of it borrows the caller's
+variable, whatever the function assigns it. -/
+def inoutStr (x : String) : Bool :=
+  f.params.any fun q => q.name == x && q.conv == .inout && !q.isCap && q.ty == tyName "Str"
+
 /-- What `x` borrows, given what the bound variables borrow so far. -/
 def srcOf (m : List (String × List String)) (x : String) : List String :=
+  if inoutStr f x then [x] else
   match m.lookup x with
   | some s => s
   | none =>
     match f.params.find? (·.name == x) with
     | some q =>
-      if q.conv == .let_ && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty) then [x]
+      if q.lends then [x]
       -- a parameter whose type shows a closure and no view is passed on as itself: what it
       -- carries, its caller lends (R1435)
       else if !q.isCap && q.ty.holdsFn && !S.holds q.ty then []
@@ -173,7 +186,9 @@ least one source to some variable until none changes, and there are at most as m
 parameters plus one, so the fuel suffices. -/
 def Fn.viewSrcs : List (String × List String) :=
   let bs := blockBinds f.body
-  let init := (bs.map (·.1)).eraseDups.map (·, [])
+  -- an `inout` parameter the function assigns may still hold what the caller lent
+  let init := (bs.map (·.1)).eraseDups.map fun x =>
+    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && q.lends) then [x] else [])
   let rec go : Nat → List (String × List String) → List (String × List String)
     | 0, m => m
     | n + 1, m =>
@@ -186,11 +201,9 @@ def Fn.viewErrors : List String :=
   let Γ := gamma S f
   let srcs := f.viewSrcs fns Γ S
   let fromBad := f.from_.filter fun x =>
-    !(f.params.any fun q => q.name == x &&
-        (q.conv == .let_ && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty) ||
-          Param.lendsHolder S q))
+    !(f.params.any fun q => q.name == x && (q.lends || Param.lendsHolder S q))
   let e1 := fromBad.map fun x =>
-    s!"`from {x}` does not name a `let` parameter of type `Str`, `StrView` or a record holding a closure"
+    s!"`from {x}` does not name a `let` or `inout` parameter of type `Str` or `StrView`, or a `let` parameter of a record holding a closure"
   let stmts := blockStmts f.body
   -- a result that holds a view needs a `from` clause; one that holds a closure borrows only
   -- what the closure captured (4.6, R1416)
