@@ -2358,15 +2358,24 @@ pub(crate) fn check(
                         .map(|&(.., at)| at)
                 };
                 for l in held {
-                    if let Some((place, _, at)) = stored(l)
-                        && gr.binds[place.root].param.is_none()
-                    {
-                        let msg = yan_diag::message(
-                            "E414.stored_through_parameter",
-                            &[("root", name(place.root)), ("p", name(b))],
-                        );
+                    if let Some((place, _, at)) = stored(l) {
+                        let root = &gr.binds[place.root];
                         // At the store that leaves the view in `b`, not where the view was made.
-                        found.push(("E414", site(l).unwrap_or(at), msg, None));
+                        if root.param.is_none() {
+                            let msg = yan_diag::message(
+                                "E414.stored_through_parameter",
+                                &[("root", name(place.root)), ("p", name(b))],
+                            );
+                            found.push(("E414", site(l).unwrap_or(at), msg, None));
+                        } else if place.root != b && root.owns {
+                            // A view of another parameter's own storage: its caller lent that
+                            // storage for the call only, and does not see `b` keep it (#3716).
+                            let msg = yan_diag::message(
+                                "E414.stored_parameter_through_parameter",
+                                &[("p", name(b)), ("q", name(place.root))],
+                            );
+                            found.push(("E414", site(l).unwrap_or(at), msg, None));
+                        }
                     }
                     // Another parameter's source is the caller's, and the caller cannot see that
                     // `b` now keeps it borrowed (R1433).
@@ -3769,6 +3778,35 @@ let n: int = std.list.len[StrView](let xs)";
 }";
         let call = body.replace("CALL", "stash[StrView](inout xs, let v)");
         assert_eq!(codes(stash, &call), ["E402"]);
+    }
+
+    #[test]
+    fn a_view_of_a_parameters_storage_stored_through_inout_escapes_the_call() {
+        // #3716: the caller lends `y` to `mk` for the call only, so `t` may not keep a view of
+        // it; a view of a view parameter holds the caller's loans, which the caller sees.
+        let body = "var y: Str = \"hello\"
+let z: Str = \"zz\"
+var w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let y)
+CALL
+y = \"bye\"
+let o: Str = std.text.of_view(let w)";
+        let mk = "fn mk(let s: Str, inout t: StrView) -> Unit {
+    t = std.text.view(let s)
+    ret ()
+}";
+        let f = found(mk, &body.replace("CALL", "mk(let y, inout w)"));
+        let at: Vec<_> = f.iter().map(|(c, l, _)| (c.as_str(), *l)).collect();
+        assert_eq!(at, [("E414", 4)]);
+        assert!(f[0].2.contains("parameter `s`"), "{}", f[0].2);
+        let copy = "fn cp(let s: StrView, inout t: StrView) -> Unit {
+    t = s
+    ret ()
+}";
+        assert_eq!(
+            codes(copy, &body.replace("CALL", "cp(let v, inout w)")),
+            ["E402"]
+        );
     }
 
     #[test]
