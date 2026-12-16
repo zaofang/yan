@@ -123,8 +123,9 @@ pub fn find_all_slots(pattern: &str, s: &str) -> Slot {
     let mut offsets = rx::CharOffsets::new(s);
     Slot::List(
         5,
-        re.captures_iter(s)
-            .flat_map(|c| match_slots(&re, &mut offsets, &c))
+        rx::matches(&re, s)
+            .iter()
+            .flat_map(|c| match_slots(&re, &mut offsets, c))
             .collect(),
     )
 }

@@ -99,7 +99,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_REGEX_FIND_ALL, |a| [r, Str(s)] => {
         let re = compiled(r, Anchor::None);
         let mut offsets = rx::CharOffsets::new(s);
-        List(re.captures_iter(s).map(|c| found(&re, &mut offsets, &c)).collect())
+        List(rx::matches(&re, s).iter().map(|c| found(&re, &mut offsets, c)).collect())
     }),
     f!(STD_REGEX_SPLIT, |a| [r, Str(s)] => List(
         rx::split(&compiled(r, Anchor::None), s)
