@@ -2569,7 +2569,30 @@ impl<'g, 'm> FnC<'g, 'm> {
                 [one] => self.regs.get(one).copied(),
                 _ => None,
             };
-            if methods.is_empty() && local.is_none() {
+            if let Some(cap) = registry::id(&name).and_then(|id| registry::entry(id).capability)
+                && let Some(op) = c.path.last()
+                && methods.is_empty()
+                && local.is_none()
+            {
+                // A capability operation on a handler written in Yan runs that handler's method
+                // (7.3, R672, #3686); a host handler, or any value without one, takes the std op.
+                let suffix = yan_core::trait_call::method_suffix(Some(&[cap.into()]), op);
+                let methods: Vec<(Rc<str>, usize)> = self
+                    .g
+                    .methods
+                    .iter()
+                    .filter_map(|(k, f)| k.strip_suffix(&suffix).map(|ty| (ty.into(), *f)))
+                    .collect();
+                if methods.is_empty() {
+                    Callee::Native
+                } else {
+                    Callee::Dyn {
+                        methods,
+                        local: None,
+                        recv: 0,
+                    }
+                }
+            } else if methods.is_empty() && local.is_none() {
                 Callee::Native
             } else {
                 Callee::Dyn {
