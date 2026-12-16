@@ -2199,7 +2199,12 @@ pub(crate) fn check(
                 let v = st.get(&h)?;
                 v.flat().into_iter().find_map(|l| {
                     let (place, mode, _) = made_on(l)?;
-                    (!n.made.contains(&l) && place.overlaps(&a.place) && a.kind.conflicts(mode))
+                    // A loan this node makes that `h` held before it, and still holds, is
+                    // the previous iteration's.
+                    let fresh = n.made.contains(&l)
+                        && (n.defs.iter().any(|(d, _)| *d == h)
+                            || !ins[i].get(&h).is_some_and(|v| v.flat().contains(&l)));
+                    (!fresh && place.overlaps(&a.place) && a.kind.conflicts(mode))
                         .then_some((h, place.root))
                 })
             });
