@@ -1704,6 +1704,8 @@ class Gen:
         if k == "assert" and r.random() < 0.3:
             return [f"{ind}assert le_i64(let {self.atom(ints)}, let {self.atom(ints)})"]
         if k == "view":
+            if r.random() < 0.4:
+                return self.holder(ind, ints, vs, depth, can_fail)
             return self.view(ind, ints, vs, depth, can_fail)
         if k == "emit" and ints:
             return [f"{ind}emit(cap io, let {r.choice(ints)})"]
@@ -1780,6 +1782,61 @@ class Gen:
         ints.append(n)
         return lines
 
+    def holder(
+        self, ind: str, ints: list[str], vs: list[str], depth: int, can_fail: bool
+    ) -> list[str]:
+        """A view of a `Str` put in a tuple, an `Option` or a record and read back out by a
+        pattern, a `match` or a field (RFC 0191 D4): the holder carries the view's loan, so
+        writing the source while the holder is still to be read is E402 on both sides, and
+        writing it after the last read is allowed (#3562)."""
+        r = self.rng
+        t, v, h, u, o = (self.fresh(p) for p in "tvhuo")
+        word = r.choice(WORDS)
+        make = r.choice(["whole(let {t})", "std.text.view(let {t})"]).format(t=t)
+        rewrite = r.random() < 0.5
+        early = rewrite and r.random() < 0.1
+        kw = "var" if rewrite else "let"
+        lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
+        kind = r.choice(["tuple", "option", "record", "field"])
+        if kind == "tuple":
+            lines.append(f"{ind}let {h}: Tuple(StrView, i64) = ({v}, {self.atom(ints)})")
+        elif kind == "option":
+            lines.append(f"{ind}let {h}: Option[StrView] = Some {{ value: {v} }}")
+        else:
+            lines.append(f"{ind}let {h}: Held = Held {{ value: {v} }}")
+        if depth > 0 and r.random() < 0.6:
+            lines += self.block(ind, ints, vs, depth - 1, can_fail, r.randint(1, 3))
+        if early:
+            lines.append(f'{ind}{t} = "{r.choice(WORDS)}"')
+        show = [
+            f"let {o}: Str = std.text.of_view(let {u})",
+            f"std.io.print(cap io, let {o})",
+        ]
+        if kind == "option":
+            lines += [
+                f"{ind}match {h} {{",
+                f"{ind}    Some {{ value: {u} }} => {{",
+                *(f"{ind}        {x}" for x in show),
+                f"{ind}    }}",
+                f"{ind}    None => {{ }}",
+                f"{ind}}}",
+            ]
+        else:
+            if kind == "tuple":
+                k = self.fresh("k")
+                lines.append(f"{ind}let ({u}, {k}): Tuple(StrView, i64) = {h}")
+            elif kind == "record":
+                lines.append(f"{ind}let Held {{ value: {u} }}: Held = {h}")
+            else:
+                lines.append(f"{ind}let {u}: StrView = {h}.value")
+            lines += [f"{ind}{x}" for x in show]
+        if rewrite and not early:
+            lines += [
+                f'{ind}{t} = "{r.choice(WORDS)}"',
+                f"{ind}std.io.print(cap io, let {t})",
+            ]
+        return lines
+
     def function(self, name: str) -> list[str]:
         w = self.fresh("w")
         body = [f"    var {w}: i64 = a", "    acc = add_checked_i64(let acc, let 1)"]
@@ -1844,6 +1901,8 @@ class Gen:
             "sum Sh { A { x: i64 }, B { x: i64, y: i64 }, C }",
             "",
             "record Bad { code: i64 }",
+            "",
+            "record Held { value: StrView }",
             "",
             EMIT,
             VIEWS,

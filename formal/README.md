@@ -42,7 +42,10 @@ contract-free modules recurse without it). The model checks E602 before it runs,
 `ensures` clauses are emitted by default; `--no-ensures` turns them off. Each program also makes
 string views: a `Str`, views of it, slices of them with `std.str_slices.slice_clamped`, a choice
 between two views returned `from` both, and the chosen view's chars and their count; half the
-time the `Str` is a `var` written after the views' last use, as the caller's borrow allows. Each prints branch markers and residues of its values, so
+time the `Str` is a `var` written after the views' last use, as the caller's borrow allows. Some
+put the view in a tuple, an `Option` or a record and read it back by a pattern, a `match` or a field,
+so the holder carries the view's loan (RFC 0191 D4); a few write the `Str` while the holder is still
+to be read, which both sides reject (E402). Each prints branch markers and residues of its values, so
 two runs agree only if they took the same path and computed the same numbers. A program either side
 reports as unsupported (exit 2) is skipped. Any difference is a bug in one implementation or a gap
 in the spec, and `--keep` saves the program.
