@@ -669,7 +669,7 @@ theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
 /-! ## Statements, loops and `par` -/
 
 theorem back_execStmt_let (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
-    BStmt p G (.let_ m pat t r) ((r1.andThen (letTailT p pat)).record ((letEntry p G pat r).or (callEntry pat r r1.st))) :=
+    BStmt p G (.let_ m pat t r) ((r1.andThen (letTailT p pat)).record ((letEntry p G m t pat r).or (callEntry pat r r1.st))) :=
   fun ρ st s0 io later he hp h hk hq hc hsv => by
   obtain ⟨pat0, r0, rfl, rfl, rfl⟩ := ren_let he
   simp only [Stmt.clean, Bool.and_eq_true] at hc

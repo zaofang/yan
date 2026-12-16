@@ -5840,7 +5840,7 @@ theorem Kept.freeStmt (hk : Kept p ρ G (fun x => Stmt.noWrite x s))
 
 /-- A `let` binding `x` to a view of `z`: no entry at `z` points at `x`. -/
 theorem VKept.letSrc (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y (.let_ m pat t r) = true))
-    (hzn : p.nul z = false) (hx : p.nul x = false) (hxp : x ∈ Pat.names pat) (hz : z ∈ Rhs.viewSrcs p r)
+    (hzn : p.nul z = false) (hx : p.nul x = false) (hxp : x ∈ Pat.names pat) (hz : z ∈ Rhs.letSrcs p m t r)
     (he : G.views[ρ z]? = some e) (e1 : e.1 = ρ x) : False :=
   let ⟨_, hC, hv⟩ := hq z x e hzn hx he e1
   vkeep_let_src hv hC hz hxp
@@ -5851,7 +5851,7 @@ the chars the entry covers (`RetOk`). -/
 theorem let_call_sim {c : Call} {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G)
     (hk : Kept p ρ G (fun y => Stmt.noWrite y (.let_ m (.bind x) t (.call c))))
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y (.let_ m (.bind x) t (.call c)) = true))
-    (hLq : ∀ w, L w → w ∈ later) (hc2 : vletOk p (.bind x) (.call c) = true)
+    (hLq : ∀ w, L w → w ∈ later) (hc2 : vletOk p m (.bind x) t (.call c) = true)
     (h1 : Ref.EvalRhs p G (Rhs.ren p ρ (.call c)) r') (hs : Sim p L ρ G r1 r') (hro : c.viaVar = false → RetOk r')
     (hC : callEntry (Pat.ren p ρ (.bind x)) (Rhs.ren p ρ (.call c)) r'.st = some (k, e))
     (hsim : Sim p L ρ G (r1.andThen (letTail p (.bind x))) (r'.andThen (letTailT p (Pat.ren p ρ (.bind x))))) :
@@ -5875,6 +5875,7 @@ theorem let_call_sim {c : Call} {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 
       have hz0' : z0 ∈ Rhs.viewSrcs p (Rhs.ren p ρ (.call c)) := hz0
       rw [viewSrcs_ren] at hz0'
       obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hz0'
+      replace hz : z ∈ Rhs.letSrcs p m t (.call c) := List.mem_append_left _ hz
       have hok := List.all_eq_true.1 hc2 z hz
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at hok
       obtain ⟨⟨⟨⟨hxz, -⟩, -⟩, hx⟩, hzn⟩ := hok
@@ -5911,19 +5912,19 @@ theorem let_call_sim {c : Call} {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 
 theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y ∈ Rhs.names r, L0 y)
     (hk : Kept p ρ G (fun x => Stmt.noWrite x (.let_ m pat t r)))
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y (.let_ m pat t r) = true))
-    (hLq : ∀ w, L w → w ∈ later) (hc2 : vletOk p pat r = true)
+    (hLq : ∀ w, L w → w ∈ later) (hc2 : vletOk p m pat t r = true)
     (h1 : Ref.EvalRhs p G (Rhs.ren p ρ r) r') (hs : Sim p L ρ G r1 r')
     (hro : ∀ c, r = .call c → c.viaVar = false → RetOk r') :
     Sim p L ρ G (r1.andThen (letTail p pat))
       ((r'.andThen (letTailT p (Pat.ren p ρ pat))).record
-        ((letEntry p G (Pat.ren p ρ pat) (Rhs.ren p ρ r)).or (callEntry (Pat.ren p ρ pat) (Rhs.ren p ρ r) r'.st))) := by
+        ((letEntry p G m t (Pat.ren p ρ pat) (Rhs.ren p ρ r)).or (callEntry (Pat.ren p ρ pat) (Rhs.ren p ρ r) r'.st))) := by
   have hP : ∀ y, y ∈ Pat.names pat → Stmt.noWrite y (.let_ m pat t r) = false := fun y hyn => by
     simp [Stmt.noWrite, List.contains_iff_mem, hyn]
   have hsim : Sim p L ρ G (r1.andThen (letTail p pat)) (r'.andThen (letTailT p (Pat.ren p ρ pat))) :=
     hs.andThenOk fun a _ t' he hr hm => letTailT_sim hp hr pat a fun y hy hyn =>
       have hv : VCall G t' := by have := views_evalRhs h1 hp; rw [he] at this; exact this
       (hk.call hm h.inv hv).freeStmt (hq.call h.inv hv) (by intros; simp) (by intros; simp) hy (hP y hyn) hLq
-  cases hE : letEntry p G (Pat.ren p ρ pat) (Rhs.ren p ρ r) with
+  cases hE : letEntry p G m t (Pat.ren p ρ pat) (Rhs.ren p ρ r) with
   | none =>
     rw [Option.none_or]
     cases hC : callEntry (Pat.ren p ρ pat) (Rhs.ren p ρ r) r'.st with
@@ -5954,7 +5955,7 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
           simp only [Rhs.ren] at this
           rw [this] at hE; cases hE
         | some z =>
-          simp only [vletOk, viewSrcs_some hz, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+          simp only [vletOk, letSrcs_call, viewSrcs_some hz, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
             bne_iff_ne, ne_eq, Bool.not_eq_true'] at hsrc
           obtain ⟨⟨⟨⟨hxz, -⟩, -⟩, hx⟩, hzn⟩ := hsrc
           have hz' : (Rhs.call (Call.ren p ρ c)).viewSrc? = some (ρ z) := by
@@ -5980,7 +5981,7 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
                 rcases viewEntry_src hz' hE with h' | ⟨e', h', h''⟩
                 · exact ⟨.inl ⟨z, hzn, h'⟩, fun e => hxz (h.inv.inj z x hzn hx (h'.symm.trans e)).symm⟩
                 · refine ⟨?_, fun e => hq.letSrc hzn hx (by simp [Pat.names])
-                    (by rw [viewSrcs_some hz]; exact List.mem_singleton_self _) h' (h''.trans e)⟩
+                    (by rw [letSrcs_call, viewSrcs_some hz]; exact List.mem_singleton_self _) h' (h''.trans e)⟩
                   rcases h.inv.vsrc z e' hzn h' with ⟨y', hy', hy1⟩ | hF
                   · exact .inl ⟨y', hy', h''.symm.trans hy1⟩
                   · exact .inr (h'' ▸ hmo.foreign hF)
@@ -5997,6 +5998,61 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
                 (by show (Std.HashMap.insert _ (ρ x) _)[ρ x]? = _; rw [getElem?_insert_env, if_pos rfl]) hne
                 (hfr x hx (by simp [Pat.names])).2.2
               exact ⟨⟨rfl, hr2.stamp hi⟩, fun _ => ((hm2 trivial).stamp ⟨x, hx, rfl⟩).of_rview⟩
+      | atom a =>
+        cases a with
+        | var z =>
+          simp only [letEntry, Rhs.ren, Pat.ren, Atom.ren] at hE
+          split at hE
+          · rename_i hty
+            obtain ⟨e1, hze, he⟩ := Option.map_eq_some_iff.1 hE
+            simp only [Prod.mk.injEq] at he
+            obtain ⟨rfl, rfl⟩ := he
+            have hzs : z ∈ Rhs.letSrcs p m t (.atom (.var z)) := by simp [Rhs.letSrcs, Rhs.copySrcs, hty]
+            have hsrc := List.all_eq_true.1 hc2 z hzs
+            simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at hsrc
+            obtain ⟨⟨⟨⟨hxz, -⟩, -⟩, hx⟩, hzn⟩ := hsrc
+            rw [rn_of hzn] at hze
+            simp only [Pat.ren, rn_of hx] at hsim ⊢
+            cases r' with
+            | err e2 s2 => exact hsim
+            | ok v t' =>
+              have hev : atomValue p (.var (rn p ρ z)) G = .ok v t' := by
+                simp only [Rhs.ren, Atom.ren] at h1
+                generalize hrr : Rhs.atom (.var (rn p ρ z)) = rr at h1
+                generalize hres : (Res.ok v t' : Res Value) = res at h1
+                cases h1 with
+                | simple _ => subst hrr; rfl
+                | _ => cases hrr
+              have ht' := atomValue_st hev
+              subst t'
+              rw [rn_of hzn] at hev
+              have hzv := atomValue_var_inv hev (h.inv.nnul hp hzn)
+              obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e1 hze
+              rw [hzs0] at hzv
+              cases hzv
+              obtain ⟨h1', hmo⟩ := hs
+              cases r1 with
+              | err => simp only [RRel] at h1'
+              | ok a st1 =>
+                obtain ⟨rfl, hr⟩ := h1'
+                have hmo := hmo trivial
+                obtain ⟨hy, hne⟩ : ((∃ y, p.nul y = false ∧ e1.1 = ρ y) ∨ Foreign p ρ G e1.1) ∧ e1.1 ≠ ρ x :=
+                  ⟨h.inv.vsrc z e1 hzn hze, fun e => hq.letSrc hzn hx (by simp [Pat.names]) hzs hze e⟩
+                have hfr : ∀ y, p.nul y = false → y ∈ Pat.names (.bind x) → Free p L ρ G y := fun y hy hyn =>
+                  hk.freeStmt hq (by intros; simp) (by intros; simp) hy (hP y hyn) hLq
+                have hl := letTailT_sim hp hr (.bind x) (.str (sub s0 e1.2.1 e1.2.2)) hfr
+                simp only [Pat.ren, rn_of hx, letTail_bind hx, letTailT_bind (h.inv.nnul hp hx)] at hl
+                simp only [Res.andThen, letTail_bind hx, letTailT_bind (h.inv.nnul hp hx), Res.record]
+                obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
+                have hi := hr2.inv.stamp (e := e1) hx hy (s := s0)
+                  (by
+                    show (Std.HashMap.insert _ (ρ x) _)[e1.1]? = _
+                    rw [getElem?_insert_env, if_neg (fun e => hne e.symm)]; exact hs0) hlo hhi
+                  (by show (Std.HashMap.insert _ (ρ x) _)[ρ x]? = _; rw [getElem?_insert_env, if_pos rfl]) hne
+                  (hfr x hx (by simp [Pat.names])).2.2
+                exact ⟨⟨rfl, hr2.stamp hi⟩, fun _ => (hm2 trivial).stamp ⟨x, hx, rfl⟩⟩
+          · cases hE
+        | _ => simp [letEntry, Rhs.ren, Atom.ren] at hE
       | _ => simp [letEntry, Rhs.ren] at hE
     | _ => simp [letEntry, Pat.ren] at hE
 

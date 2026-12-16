@@ -500,7 +500,7 @@ theorem nr_runJp_jump (_ : jps.lookup k = some (ps, body))
 
 theorem nr_execStmt_let (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
     NStmt p st (.let_ m pat t r)
-      ((r1.andThen (letTailT p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) :=
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st m t pat r).or (callEntry pat r r1.st))) :=
   RetAt.of_noRet ((NoRet.andThen (fun _ => nr_letTailT) ih).record _)
 
 theorem nr_execStmt_assign (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :

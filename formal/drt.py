@@ -216,6 +216,18 @@ let w: StrView = v
 t = "bye"
 show(cap io, let w)""",
     ),
+    # A `let` copy of a view shares its entry (#3134), so its source may be written once the copy
+    # and the view are read for the last time.
+    (
+        "copy_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let w: StrView = v
+show(cap io, let w)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
     (
         "pick_in_use",
         True,

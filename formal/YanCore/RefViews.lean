@@ -461,6 +461,19 @@ theorem viewSrcs_ren (r : Rhs) : Rhs.viewSrcs p (Rhs.ren p ρ r) = (Rhs.viewSrcs
 theorem viewSrcs_some {r : Rhs} (h : r.viewSrc? = some z) : Rhs.viewSrcs p r = [z] := by
   unfold Rhs.viewSrcs; rw [h]
 
+theorem copySrcs_ren (m : Bool) (ty : Ty) (r : Rhs) : Rhs.copySrcs m ty (Rhs.ren p ρ r) = (Rhs.copySrcs m ty r).map (rn p ρ) := by
+  cases r with
+  | atom a => cases a <;> simp only [Rhs.ren, Atom.ren, Rhs.copySrcs] <;> (try split) <;> rfl
+  | _ => rfl
+
+theorem letSrcs_ren (m : Bool) (ty : Ty) (r : Rhs) : Rhs.letSrcs p m ty (Rhs.ren p ρ r) = (Rhs.letSrcs p m ty r).map (rn p ρ) := by
+  simp only [Rhs.letSrcs, viewSrcs_ren, copySrcs_ren, List.map_append]
+
+@[simp] theorem copySrcs_call : Rhs.copySrcs m ty (.call c) = [] := rfl
+
+theorem letSrcs_call : Rhs.letSrcs p m ty (.call c) = Rhs.viewSrcs p (.call c) := by
+  simp [Rhs.letSrcs]
+
 /-- A view `let`'s right-hand side: a std function on views of a variable it reads. -/
 theorem viewSrc_call {c : Call} (h : (Rhs.call c).viewSrc? = some z) : c.viaVar = false ∧
     (c.callee = "std.text.view" ∨ c.callee = "std.str_slices.slice_clamped") ∧
@@ -510,7 +523,7 @@ theorem vlets_ren_stmt : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) = (Stmt.vl
   | .let_ m pat t r => by
     cases pat with
     | bind x =>
-      simp only [Stmt.ren, Pat.ren, Stmt.vlets, viewSrcs_ren, List.map_map]
+      simp only [Stmt.ren, Pat.ren, Stmt.vlets, letSrcs_ren, List.map_map]
       rfl
     | _ => rfl
   | .if_ c t e => by
@@ -742,7 +755,7 @@ theorem viewOf_src (h : viewOf st y = some e) : e.1 = y ∨ st.views[y]? = some 
     · cases h; exact .inl rfl
     · cases h
 
-theorem letEntry_some (h : letEntry p st pat r = some (k, e)) :
+theorem letEntry_some (h : letEntry p st m t pat r = some (k, e)) :
     ∃ y, (k, y) ∈ Stmt.vlets p (.let_ m pat t r) ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
   cases pat with
   | bind x =>
@@ -754,7 +767,7 @@ theorem letEntry_some (h : letEntry p st pat r = some (k, e)) :
       split at h
       · cases h
       · rename_i y hy
-        refine ⟨y, by simp [Stmt.vlets, viewSrcs_some hy], ?_⟩
+        refine ⟨y, by simp [Stmt.vlets, letSrcs_call, viewSrcs_some hy], ?_⟩
         split at h
         · rcases viewOf_src h with h | h
           · exact .inl h
@@ -765,6 +778,18 @@ theorem letEntry_some (h : letEntry p st pat r = some (k, e)) :
           rcases viewOf_src hv with h | h
           · exact .inl h
           · exact .inr ⟨_, h, rfl⟩
+    | atom a =>
+      cases a with
+      | var y =>
+        simp only [letEntry] at h
+        split at h
+        · rename_i hty
+          obtain ⟨e0, hy, he⟩ := Option.map_eq_some_iff.1 h
+          simp only [Prod.mk.injEq] at he
+          obtain ⟨rfl, rfl⟩ := he
+          exact ⟨y, by simp [Stmt.vlets, Rhs.letSrcs, Rhs.copySrcs, hty], .inr ⟨_, hy, rfl⟩⟩
+        · cases h
+      | _ => simp [letEntry] at h
     | _ => simp [letEntry] at h
   | _ => simp [letEntry] at h
 
@@ -1141,16 +1166,16 @@ theorem callEntry_some (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 
         simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨e0, h, rfl, rfl⟩ := h
         obtain ⟨y, hy, hs⟩ := evalRhs_rsrc h1 hv rfl h
-        exact ⟨y, by simp [Stmt.vlets, hy], hs⟩
+        exact ⟨y, by simp [Stmt.vlets, letSrcs_call, hy], hs⟩
     | _ => simp [callEntry] at h
   | _ => simp [callEntry] at h
 
 theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.let_ m pat t r)
-      ((r1.andThen (letTailT p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) := fun hp => by
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st m t pat r).or (callEntry pat r r1.st))) := fun hp => by
   have h0 : VCall st (r1.andThen (letTailT p pat)).st :=
     (ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_letTailT) r1))
-  cases hE : letEntry p st pat r with
+  cases hE : letEntry p st m t pat r with
   | some ke =>
     obtain ⟨k, e⟩ := ke
     obtain ⟨y, hl, hy⟩ := letEntry_some (m := m) (t := t) hE

@@ -317,9 +317,11 @@ def viewEntry (p : Prog) (st : St) (c : Call) : Option (String × Nat × Nat) :=
         | _, _ => none
       | _ => none
 
-/-- The entry a `let` records, at the location it binds. -/
-def letEntry (p : Prog) (st : St) : Pat → Rhs → Option (String × (String × Nat × Nat))
+/-- The entry a `let` records, at the location it binds: a view a call makes, or the entry of the
+view an immutable `let` of type `StrView` copies, which the copy shares (4.5, #3134). -/
+def letEntry (p : Prog) (st : St) (m : Bool) (ty : Ty) : Pat → Rhs → Option (String × (String × Nat × Nat))
   | .bind x, .call c => (viewEntry p st c).map (x, ·)
+  | .bind x, .atom (.var y) => if !m && ty == tyName "StrView" then st.views[y]?.map (x, ·) else none
   | _, _ => none
 
 /-- The entry a `let` of a direct call records, from the result's store: the entry the call handed
@@ -485,7 +487,7 @@ inductive RunJp : Prog → List (String × (List String × Block)) → St → St
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | let_ : EvalRhs p st r r1 →
       ExecStmt p st (.let_ m pat t r)
-        ((r1.andThen (letTailT p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st)))
+        ((r1.andThen (letTailT p pat)).record ((letEntry p st m t pat r).or (callEntry pat r r1.st)))
   | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTailT pl))
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →
