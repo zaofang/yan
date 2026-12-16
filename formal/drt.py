@@ -18,6 +18,7 @@ fails the run as stale.
 status and panic kind. Exit status 2 from either side means "not supported yet" and skips the
 program. Any other difference is a bug in one implementation or a gap in the spec; the program is
 kept for a report.
+`gen` also reports how many of its programs meet T2's premise (`yancore clean`).
 `--typecheck` runs only the model's checker (`yancore check`: T1's checker, the view rules and the
 caller's borrow) and counts the programs it accepts.
 """
@@ -1883,6 +1884,23 @@ def typecheck(files: list[Path], yancore: str) -> int:
     return 0
 
 
+def coverage(files: list[Path], yancore: str) -> None:
+    """Report how many programs meet T2's premise (`yancore clean`, `Module.clean`), so T2's
+    coverage of the generated programs is measured (#3035); those with a loop are counted apart,
+    as T2 does not cover a view a loop body binds yet."""
+    clean = loops = 0
+    for f in files:
+        p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
+        if p.returncode == 0:
+            clean += 1
+        elif "loop '" in f.read_text():
+            loops += 1
+    print(
+        f"{clean} of {len(files)} meet T2's premise; "
+        f"{loops} of the {len(files) - clean} others have a loop"
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mode", choices=["cases", "gen"])
@@ -1922,7 +1940,9 @@ def main() -> int:
             files.append(p)
         if a.typecheck:
             return typecheck(files, a.yancore)
-        return compare(files, a.yan, a.yancore, a.keep)
+        rc = compare(files, a.yan, a.yancore, a.keep)
+        coverage(files, a.yancore)
+        return rc
 
 
 if __name__ == "__main__":
