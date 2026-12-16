@@ -4389,9 +4389,10 @@ def MStmt (p : Prog) (st : St) (s : Stmt) (r : Res Unit) : Prop :=
     ∃ r', Ref.ExecStmt p G (Stmt.ren p ρ s) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop :=
-  ∀ ρ G io later, Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWrite x body) →
+  ∀ ρ G io later, Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
-    Block.clean p io body = true → Block.vlets p body = [] →
+    Block.clean p io body = true → Block.loopOk p body = true →
+    Block.vsrcOk p (Block.names body ++ later) (blockJps body) body = true →
     ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def MPar (p : Prog) (st : St) (bs : List Block) (r : Res Unit) : Prop :=
@@ -6700,13 +6701,13 @@ theorem sim_execStmt_matchNone (h1 : atomValue p a st = .ok v s) (h2 : selectArm
 
 theorem sim_execStmt_loop (_ : YanCore.LoopIter p st l body r) (ih : MLoop p st l body r) :
     MStmt p st (.loop l body) r := fun ρ G io later hp h hk hq hc hsv => by
-  simp only [Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at hc
-  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx)
+  simp only [Stmt.clean, Bool.and_eq_true] at hc
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_loop h' ha)
-    hc.1 hc.2
+    hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
   exact ⟨r', .loop h1, hs, hb⟩
 
 theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
@@ -6744,6 +6745,27 @@ theorem sim_execStmt_simple (hc : s.compound = false) : MStmt p st s (simpleStmt
 theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io K (.err e s : Res α)) :
     BecOk p io K (.err e s : Res β) := fun g gargs t e' => h g gargs t (by cases e'; rfl)
 
+theorem loopOk_jpsKeep (h : Block.loopOk p b = true) : Block.jpsKeep p b = true := by
+  simp only [Block.loopOk, Bool.and_eq_true] at h; exact h.1.1
+
+theorem loopOk_keys (h : Block.loopOk p b = true) : ∀ w ∈ vkeys (Block.vlets p b), Block.noWriteK p w b = true := by
+  simp only [Block.loopOk, Bool.and_eq_true, List.all_eq_true] at h; exact h.1.2
+
+/-- After a loop body: a view the body made keeps its source through the next run of the body. -/
+theorem VKept.loopIter {r : Res Unit} (hp : Good p) (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y =>
+      Block.noWrite y body && Block.noMove y body)) (hi : Inv p L ρ G)
+    (hr : Ref.ExecBlock p G (Block.ren p ρ body) r) (hG : r.st = G') (hc : Block.clean p io body = true)
+    (hv : Block.loopOk p body = true) :
+    VKept p ρ G' (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) := by
+  subst hG
+  simp only [Block.loopOk, Bool.and_eq_true, List.all_eq_true] at hv
+  refine (hq.step hi (by have := views_execBlock hr hp; exact this.mono (vlets_ren_block hi.mvrn _))
+    fun w hw => (vlets_nonnul_block body hc w hw).1).imp fun w y _ h => ?_
+  rcases h with h | ⟨-, h | ⟨w', hw', h⟩⟩
+  · exact h
+  · exact fun _ => by simp only [Bool.and_eq_true]; exact hv.2 y h
+  · exact fun _ => h (List.mem_append_left _ (vlets_names_block body w' (vsrcs_vnames hw')))
+
 /-- A loop body, run where each view still to be read keeps its source through the body. -/
 theorem VKept.loopBody (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body)) :
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p (Block.names body ++ later) C y body = true) :=
@@ -6765,33 +6787,30 @@ theorem VKept.parTail (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++
 
 theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : YanCore.LoopIter p s l body r) (ih1 : MBlock p st body r1) (ih2 : MLoop p s l body r) :
-    MLoop p st l body r := fun ρ G io later hp h hk hq hc hv => by
-  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub)
-    (hk.imp fun _ hx => noWriteK_of_block _ hx) hq.loopBody hc
-    (jpsKeep_of_nil hv) (vsrcOk_block_nil body hv)
+    MLoop p st l body r := fun ρ G io later hp h hk hq hc hv hsv => by
+  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub) hk hq.loopBody hc
+    (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io later hp hr
-    (hk.blockNil hp hm h.inv h1 (by rw [← loopStep_st_eq l r1', e]; rfl) hv)
-    (hq.blockNil hp h.inv h1 (by rw [← loopStep_st_eq l r1', e]; rfl) hv) hc hv
+    (hk.block hp hm h.inv h1 (by rw [← loopStep_st_eq l r1', e]; rfl) hc (loopOk_keys hv))
+    (hq.loopIter hp h.inv h1 (by rw [← loopStep_st_eq l r1', e]; rfl) hc hv) hc hv hsv
   exact ⟨r', .again h1 e h3, hs.mono hm, hb.mono fun hn => hn.back hm⟩
 
 theorem sim_loopIter_exit (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
-    (ih1 : MBlock p st body r1) : MLoop p st l body (.ok () s) := fun ρ G io later hp h hk hq hc hv => by
-  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub)
-    (hk.imp fun _ hx => noWriteK_of_block _ hx) hq.loopBody hc
-    (jpsKeep_of_nil hv) (vsrcOk_block_nil body hv)
+    (ih1 : MBlock p st body r1) : MLoop p st l body (.ok () s) := fun ρ G io later hp h hk hq hc hv hsv => by
+  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub) hk hq.loopBody hc
+    (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv
   exact ⟨_, .exit h1 e, Sim.ok (hr.mono msub) hm, BecOk.of_err fun _ _ _ e => by cases e⟩
 
 theorem sim_loopIter_err (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .err e s)
-    (ih1 : MBlock p st body r1) : MLoop p st l body (.err e s) := fun ρ G io later hp h hk hq hc hv => by
-  obtain ⟨r1', h1, hs1, hb1⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub)
-    (hk.imp fun _ hx => noWriteK_of_block _ hx) hq.loopBody hc
-    (jpsKeep_of_nil hv) (vsrcOk_block_nil body hv)
+    (ih1 : MBlock p st body r1) : MLoop p st l body (.err e s) := fun ρ G io later hp h hk hq hc hv hsv => by
+  obtain ⟨r1', h1, hs1, hb1⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub) hk hq.loopBody hc
+    (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   have hb := loopStep_bec hb1 l
   rw [h2] at hl hb

@@ -824,13 +824,14 @@ def Rhs.letSrcs (p : Prog) (ty : Ty) (r : Rhs) : List String :=
 mutual
 /-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
-view `x` may be assigned while it has an entry. A loop or a parallel block makes no views, so it
-writes as `Stmt.noWrite` reads. -/
+view `x` may be assigned while it has an entry. A loop body makes views only by such assignments
+(`Block.loopOk`); a parallel block makes none, so it writes as `Stmt.noWrite` reads. -/
 def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
       Rhs.noWrite x r
   | .if_ _ t e => Block.noWriteK p x t && Block.noWriteK p x e
   | .match_ _ arms => Stmt.noWriteKArms p x arms
+  | .loop _ b => Block.noWriteK p x b
   | .jp _ ps b => ps.all (·.1 != x) && Block.noWriteK p x b
   | s => Stmt.noWrite x s
 
@@ -1059,6 +1060,7 @@ mutual
 def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .if_ _ t e => Block.vsrcOk p later (blockJps t) t && Block.vsrcOk p later (blockJps e) e
   | .match_ a arms => Stmt.vsrcOkArms p later a arms
+  | .loop _ b => Block.vsrcOk p (Block.names b ++ later) (blockJps b) b
   | _ => true
 
 /-- Each view a statement of the block makes keeps what it views while the view is still to be
@@ -1101,6 +1103,13 @@ def vassignOk (p : Prog) (pl : Place) (r : Rhs) : Bool :=
 made. -/
 def Block.jpsKeep (p : Prog) (b : Block) : Bool :=
   (vkeys (Block.vlets p b)).all fun x => jpsNoWriteK p x (blockJps b)
+
+/-- A loop body runs again with the views it made: it makes them only by re-pointing a view it
+writes no other way (`Stmt.noWriteK`), it writes and moves nothing they view, and its join points
+write none of them (#3701 item 2). -/
+def Block.loopOk (p : Prog) (b : Block) : Bool :=
+  Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (Block.noWriteK p · b) &&
+    (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b
 
 /-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
 is passed on only to a parameter its callee keeps, so the closure stays the one passed and its
@@ -1152,7 +1161,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ a arms => Stmt.cleanArms p io a arms
-  | .loop _ b => Block.clean p io b && (Block.vlets p b).isEmpty
+  | .loop _ b => Block.clean p io b && Block.loopOk p b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs && (Stmt.vletsBranches p bs).isEmpty

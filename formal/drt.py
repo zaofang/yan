@@ -371,6 +371,24 @@ loop 'l {
 }""",
     ),
     (
+        "loop_repoint_kept_source",
+        False,
+        """var t: Str = "a"
+let u: Str = "b"
+var d: StrView = std.text.view(let t)
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    d = std.text.view(let u)
+    show(cap io, let d)
+    i = add_checked_i64(let i, let 1)
+}
+show(cap io, let d)
+t = "c"
+std.io.print(cap io, let t)""",
+    ),
+    (
         "loop_read_before_remade",
         False,
         """var t: Str = "a"
@@ -1420,17 +1438,22 @@ COPIES = {
     "inner_let_shadows_carried_view",
 }
 
+# Accepted probes whose loop body makes views only by re-pointing a view it keeps, which T2's
+# premise covers (#3701 item 2).
+LOOP_CLEAN = {"loop_repoint_kept_source"}
+
 
 def clean_check(d: Path, yancore: str) -> int:
     """Every probe that writes a source only after its view's last use meets T2's premise
     (`yancore clean`, `Module.clean`, #3074), and no probe that reads a copy of a view after its
     source is written does (#3133), nor one that moves a view's source while the view is in use
-    (#3128). Probes that make a view in a loop body are left out: T2 does not cover views made in
-    a loop body yet (#3035), and so are those in `COPIES`."""
+    (#3128). Probes with a loop are left out, but those in `LOOP_CLEAN`: T2 covers a loop body
+    that makes views only by re-pointing them (#3701 item 2), not one that binds a view (#3035);
+    so are those in `COPIES`."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
-        if not bad and "loop '" not in body and name not in COPIES
+        if not bad and ("loop '" not in body or name in LOOP_CLEAN) and name not in COPIES
     ]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))

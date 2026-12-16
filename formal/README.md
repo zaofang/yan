@@ -118,7 +118,10 @@ std.text.view(let t)` records x's entry, `slice_clamped` of a view composes its 
 `of_view`, `char_count` and `slice_clamped` read a view argument through the table, at the source's
 current value. `Fn.viewsClean` keeps a view and its source bound once, never written after the view
 is made (no assignment, `inout` or capture by reference, no rebinding by a pattern, join point or
-`become`), with no view made in a loop, join point or `par` body or named by a parameter.
+`become`), with no view made in a join point or `par` body or named by a parameter. A loop body
+may make views only by re-pointing a `var` of type `StrView` it writes no other way, while it
+writes and moves nothing they view (`Block.loopOk`, #3701 item 2): each run of the body then
+starts with the views the last one made, whose sources it keeps (`VKept.loopIter`).
 T2 and `t2_equiv` hold on modules that pass it: `Inv.vsync` says each entry's location holds the
 slice of its source's current value. The second part, views across calls, is in two steps (#3027).
 The first is in (#3031): a direct call that passes a view to a `let` parameter of type `StrView`
@@ -165,5 +168,5 @@ while a view of it is in use, as E402 does (`Stmt.keepsSrc`, #3128): the referen
 not end a location at a move, but 4.5 does. `yancore clean` runs the check, and `drt.py cases`
 checks that the probes that write a source after its view's last use meet it and that
 `sink_while_in_use` does not. E402 still accepts modules the relaxed rule rejects (#3129), and
-views made in a loop body come after (#3035). Then phases 3
+views a loop body binds come after (#3035); `loop_repoint_kept_source` re-points one and meets it. Then phases 3
 and 4 add T3 to T5 of the study. A proof with `sorry` never merges.

@@ -79,9 +79,10 @@ def BStmt (p : Prog) (G : St) (s' : Stmt) (r' : Res Unit) : Prop :=
     ∃ r, YanCore.ExecStmt p st s r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BLoop (p : Prog) (G : St) (l : String) (body' : Block) (r' : Res Unit) : Prop :=
-  ∀ ρ st body io later, body' = Block.ren p ρ body → Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWrite x body) →
+  ∀ ρ st body io later, body' = Block.ren p ρ body → Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
-    Block.clean p io body = true → Block.vlets p body = [] →
+    Block.clean p io body = true → Block.loopOk p body = true →
+    Block.vsrcOk p (Block.names body ++ later) (blockJps body) body = true →
     ∃ r, YanCore.LoopIter p st l body r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BPar (p : Prog) (G : St) (bs' : List Block) (r' : Res Unit) : Prop :=
@@ -919,13 +920,13 @@ theorem back_execStmt_matchNone (h1 : atomValue p a G = .ok v s) (h2 : selectArm
 theorem back_execStmt_loop (_ : LoopIter p G l body r) (ih : BLoop p G l body r) :
     BStmt p G (.loop l body) r := fun ρ st s0 io later he hp h hk hq hc hsv => by
   obtain ⟨body0, rfl, rfl⟩ := ren_loop he
-  simp only [Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at hc
-  obtain ⟨r0, h1, hs, hb⟩ := ih ρ st body0 io later rfl hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite] using hx)
+  simp only [Stmt.clean, Bool.and_eq_true] at hc
+  obtain ⟨r0, h1, hs, hb⟩ := ih ρ st body0 io later rfl hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_loop h' ha)
-    hc.1 hc.2
+    hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
   exact ⟨r0, .loop h1, hs, hb⟩
 
 theorem back_execStmt_par (_ : ExecPar p G bs r) (ih : BPar p G bs r) :
@@ -949,33 +950,33 @@ theorem back_execStmt_simple (hc : s.compound = false) (_ : RetLive G s) : BStmt
 
 theorem back_loopIter_again (h1r : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : LoopIter p s l body r) (ih1 : BBlock p G body r1) (ih2 : BLoop p s l body r) :
-    BLoop p G l body r := fun ρ st body0 io later he hp h hk hq hc hv => by
+    BLoop p G l body r := fun ρ st body0 io later he hp h hk hq hc hv hsv => by
   subst he
-  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) (hk.imp fun _ hx => noWriteK_of_block _ hx) hq.loopBody hc
-    (jpsKeep_of_nil hv) (vsrcOk_block_nil body0 hv)
+  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) hk hq.loopBody hc
+    (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv'
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t body0 io later rfl hp hr
-    (hk.blockNil hp hm h.inv h1r (by rw [← loopStep_st_eq l r1, h2]; rfl) hv)
-    (hq.blockNil hp h.inv h1r (by rw [← loopStep_st_eq l r1, h2]; rfl) hv) hc hv
+    (hk.block hp hm h.inv h1r (by rw [← loopStep_st_eq l r1, h2]; rfl) hc (loopOk_keys hv))
+    (hq.loopIter hp h.inv h1r (by rw [← loopStep_st_eq l r1, h2]; rfl) hc hv) hc hv hsv
   exact ⟨r', .again h1 e h3, hs.mono hm, hb.mono fun hn => hn.back hm⟩
 
 theorem back_loopIter_exit (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok false s)
-    (ih1 : BBlock p G body r1) : BLoop p G l body (.ok () s) := fun ρ st body0 io later he hp h hk hq hc hv => by
+    (ih1 : BBlock p G body r1) : BLoop p G l body (.ok () s) := fun ρ st body0 io later he hp h hk hq hc hv hsv => by
   subst he
-  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) (hk.imp fun _ hx => noWriteK_of_block _ hx) hq.loopBody hc
-    (jpsKeep_of_nil hv) (vsrcOk_block_nil body0 hv)
+  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) hk hq.loopBody hc
+    (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv'
   exact ⟨_, .exit h1 e, Sim.ok (hr.mono msub) hm, BecOk.of_err fun _ _ _ e => by cases e⟩
 
 theorem back_loopIter_err (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .err e s)
-    (ih1 : BBlock p G body r1) : BLoop p G l body (.err e s) := fun ρ st body0 io later he hp h hk hq hc hv => by
+    (ih1 : BBlock p G body r1) : BLoop p G l body (.err e s) := fun ρ st body0 io later he hp h hk hq hc hv hsv => by
   subst he
-  obtain ⟨r0, h1, hs1, hb1⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) (hk.imp fun _ hx => noWriteK_of_block _ hx) hq.loopBody hc
-    (jpsKeep_of_nil hv) (vsrcOk_block_nil body0 hv)
+  obtain ⟨r0, h1, hs1, hb1⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) hk hq.loopBody hc
+    (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   have hb := loopStep_bec hb1 l
   rw [h2] at hl
