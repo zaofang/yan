@@ -15,7 +15,7 @@ def upper(c: char) -> bool:
 def str_digit(s: str) -> bool:
     return s.is_digit()
 
-def all_matches(p: Regex, s: str) -> list[Match]:
+def all_matches(p: Regex, s: str) -> list[str]:
     return p.findall(s)
 
 def whole(m: Match) -> str | None:

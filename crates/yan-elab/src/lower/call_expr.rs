@@ -1,6 +1,6 @@
 use super::*;
 use yan_core::auto_traits::auto_traits;
-use yan_hir::raise::lenient::FIND_ALL;
+use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
     /// Whether a lambda's body names a reassigned local other than its parameters.
@@ -698,6 +698,7 @@ impl Lower<'_, '_, '_> {
                     && let Some(meth) = match m.as_str() {
                         "match" | "search" | "fullmatch" | "split" | "sub" => Some(m.as_str()),
                         f if FIND_ALL.contains(&f) => Some("find_all"),
+                        FIND_ALL_TEXT => Some("find_all_text"),
                         _ => None,
                     }
                     && let [pat, rest @ ..] = args

@@ -93,6 +93,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_REGEX_SEARCH, |a| [r, Str(s)] => first(r, s, Anchor::None)),
     f!(STD_REGEX_MATCH, |a| [r, Str(s)] => first(r, s, Anchor::Start)),
     f!(STD_REGEX_FULLMATCH, |a| [r, Str(s)] => first(r, s, Anchor::Both)),
+    f!(STD_REGEX_GROUP_COUNT, |a| [r] => {
+        Int(rx::groups(&compiled(r, Anchor::None)) as i128)
+    }),
     f!(STD_REGEX_FIND_ALL, |a| [r, Str(s)] => {
         let re = compiled(r, Anchor::None);
         let mut offsets = rx::CharOffsets::new(s);

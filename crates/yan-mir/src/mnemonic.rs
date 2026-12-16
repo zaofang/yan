@@ -234,6 +234,7 @@ rt_fns! {
     RegexSub = "regex_sub" / 3 -> 1,
     RegexFind = "regex_find" / 4 -> 1,
     RegexFindAll = "regex_find_all" / 2 -> 1,
+    RegexGroupCount = "regex_group_count" / 1 -> 1,
     RegexNoGroup = "regex_no_group" / 1 -> 0,
     CharStr = "char_str" / 1 -> 1,
     StrChars = "str_chars" / 1 -> 1,
@@ -549,7 +550,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 341, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 342, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

@@ -541,6 +541,8 @@ pub enum RtFn {
     RegexSub,
     RegexFind,
     RegexFindAll,
+    /// `(pattern) -> int`: `group_count`, the capturing groups of the pattern.
+    RegexGroupCount,
     /// `(name)`: `named(name)` on a match whose pattern has no group `name`; panics `bounds`
     /// with the text of `yan_rt::panic_text::no_group` and does not return (R910).
     RegexNoGroup,
@@ -1106,6 +1108,7 @@ impl RtFn {
                 | RegexSub
                 | RegexFind
                 | RegexFindAll
+                | RegexGroupCount
                 | RegexNoGroup
                 | CharStr
                 | StrChars

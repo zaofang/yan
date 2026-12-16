@@ -80,6 +80,10 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
                     if n == "min" || n == "max" {
                         out.insert(format!("{n}_nonempty"));
                     }
+                    // N34 and N35 read `findall` as `find_all_text` (RFC 0196 D1).
+                    if n == yan_hir::raise::lenient::FIND_ALL_TEXT {
+                        out.insert("find_all_text".into());
+                    }
                     // N37 may collect an `iter` from a source.
                     if matches!(n.as_str(), "chars" | "iter" | "graphemes" | "list") {
                         out.insert("collect".into());

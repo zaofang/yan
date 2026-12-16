@@ -8698,6 +8698,25 @@
    ]
   },
   {
+   "path": "yag/fail/std/e501_find_all_text_groups.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1468"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E501",
+     "line": 6,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/std/e545_backreference.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13744,6 +13763,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/lenient/n34_n35_findall_text.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.4"
+   ],
+   "rows": [
+    "R1469"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['12', '3']\n['hi', 'there']\n7 88\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/lenient/n36_char_as_str.yag",
    "kind": "run",
    "milestone": "M1",
@@ -17888,6 +17922,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n1-2 4 7\n3-4 12 15\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/regex_find_all_text.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1468"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 1 2\n['12', '3']\n['1', '3']\n['b', '']\n[]\n",
    "exit": 0
   },
   {

@@ -1033,6 +1033,7 @@ const RT: &[RtFn] = &[
     RtFn::RegexSub,
     RtFn::RegexFind,
     RtFn::RegexFindAll,
+    RtFn::RegexGroupCount,
     RtFn::RegexNoGroup,
     RtFn::CharStr,
     RtFn::StrChars,
@@ -2289,6 +2290,12 @@ fn rt_fn(
             "yan_rt_regex_find_all",
             regexabi::yan_rt_regex_find_all as *const u8,
             &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::RegexGroupCount => (
+            "yan_rt_regex_group_count",
+            regexabi::yan_rt_regex_group_count as *const u8,
+            &[I64],
             Some(I64),
         ),
         RtFn::RegexNoGroup => (
