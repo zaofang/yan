@@ -59,9 +59,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c).
   `YanCore.Ref` reads any other copy of a view (a join point parameter, a part of a tuple, an
   `Option`, a record or sum) as the string it held, which is what a borrow reads while E402
-  (`Fn.borrowErrors`) holds and each join point body keeps what the function borrows while it
-  reads its parameters (`jpKeeps`); a function where either fails or that makes a copy neither
-  follows (`Fn.copiesView`, step 4d) keeps the rule that kept the source for the rest of its
+  (`Fn.borrowErrors`, which follows a `jump`'s arguments into the join point's body) holds; a
+  function where it fails or that makes a copy it does not follow (`Fn.copiesView`, step 4d) keeps the rule that kept the source for the rest of its
   block, `Fn.cleanStrict` (#3133). Every
   module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). A loop body runs
   again with the views it made: one it binds loses its entry at the back edge (#3035), and it
@@ -1307,43 +1306,35 @@ def Rhs.opaque (p : Prog) : Rhs → Bool
     c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone)
   | _ => false
 
-/-- A join point's body keeps each of `srcs` while a parameter of a type that may hold a view is
-still to be read (`Block.vkeepsB`, with nothing read after the body). -/
-def jpKeeps (p : Prog) (std : String → Bool) (srcs : List String) (ps : List (String × Ty)) (b : Block) : Bool :=
-  srcs.all fun y => Block.vkeepsB p [] ((ps.filter (!·.2.viewFree std)).map (·.1)) y b
-
 mutual
 /-- The statement may copy a view where neither `Block.vsrcOk` nor E402 (`Fn.borrowErrors`)
 follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
 of a call whose sources are unknown (`Rhs.opaque`); an assignment to a part of a variable that may
-hold one, or of such a call to one, or an `inout` argument of one; a join point with a parameter
-of a type that may hold a view whose body may write or move a variable the function borrows
-(`srcs`) while the parameter is still to be read (`jpKeeps`), which E402 does not follow into the
-body; a `break` of one; or a closure capturing one. -/
-def Stmt.copies (p : Prog) (std vf : String → Bool) (srcs : List String) : Stmt → Bool
+hold one, or of such a call to one, or an `inout` argument of one; a `break` of one; or a closure
+capturing one. -/
+def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
   | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy vf r
   | .assign pl r => (!vf pl.root && (!pl.path.isEmpty || Rhs.opaque p r)) || Rhs.mayCopy vf r
   | .assert r | .rhs r => Rhs.mayCopy vf r
-  | .if_ _ t e => Block.copies p std vf srcs t || Block.copies p std vf srcs e
-  | .match_ _ arms => Stmt.copiesArms p std vf srcs arms
-  | .loop _ b => Block.copies p std vf srcs b
-  | .jp _ ps b => !jpKeeps p std srcs ps b || Block.copies p std vf srcs b
+  | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
+  | .match_ _ arms => Stmt.copiesArms p std vf arms
+  | .loop _ b | .jp _ _ b => Block.copies p std vf b
   | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
   | .become c => c.args.any (Arg.mayCopy vf)
-  | .par bs => Stmt.copiesBranches p std vf srcs bs
+  | .par bs => Stmt.copiesBranches p std vf bs
   | _ => false
 
-def Block.copies (p : Prog) (std vf : String → Bool) (srcs : List String) : Block → Bool
+def Block.copies (p : Prog) (std vf : String → Bool) : Block → Bool
   | [] => false
-  | s :: ss => Stmt.copies p std vf srcs s || Block.copies p std vf srcs ss
+  | s :: ss => Stmt.copies p std vf s || Block.copies p std vf ss
 
-def Stmt.copiesArms (p : Prog) (std vf : String → Bool) (srcs : List String) : List (Pat × Block) → Bool
+def Stmt.copiesArms (p : Prog) (std vf : String → Bool) : List (Pat × Block) → Bool
   | [] => false
-  | (_, b) :: rest => Block.copies p std vf srcs b || Stmt.copiesArms p std vf srcs rest
+  | (_, b) :: rest => Block.copies p std vf b || Stmt.copiesArms p std vf rest
 
-def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) (srcs : List String) : List Block → Bool
+def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → Bool
   | [] => false
-  | b :: bs => Block.copies p std vf srcs b || Stmt.copiesBranches p std vf srcs bs
+  | b :: bs => Block.copies p std vf b || Stmt.copiesBranches p std vf bs
 end
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
@@ -1464,29 +1455,6 @@ def Rhs.carried (p : Prog) : Rhs → List String
       (f.params.zip c.args).flatMap fun (q, a) => if q.ty.holdsFn then Arg.names a else []
     | none => []
   | _ => []
-
-mutual
-/-- The variables the values a statement makes borrow (`Rhs.borrowSrcs`), nested blocks included. -/
-def Stmt.loanSrcs (p : Prog) : Stmt → List String
-  | .let_ _ _ _ r | .assign _ r => Rhs.borrowSrcs p r
-  | .if_ _ t e => Block.loanSrcs p t ++ Block.loanSrcs p e
-  | .match_ _ arms => Stmt.loanSrcsArms p arms
-  | .loop _ b | .jp _ _ b => Block.loanSrcs p b
-  | .par bs => Stmt.loanSrcsBranches p bs
-  | _ => []
-
-def Block.loanSrcs (p : Prog) : Block → List String
-  | [] => []
-  | s :: ss => Stmt.loanSrcs p s ++ Block.loanSrcs p ss
-
-def Stmt.loanSrcsArms (p : Prog) : List (Pat × Block) → List String
-  | [] => []
-  | (_, b) :: rest => Block.loanSrcs p b ++ Stmt.loanSrcsArms p rest
-
-def Stmt.loanSrcsBranches (p : Prog) : List Block → List String
-  | [] => []
-  | b :: bs => Block.loanSrcs p b ++ Stmt.loanSrcsBranches p bs
-end
 
 /-- The variable a right-hand side copies whole, if any: a copy of a view borrows what the view
 borrows. -/
@@ -1641,6 +1609,11 @@ def Stmt.carriesNext (p : Prog) (J : JpCarry) (C : List String) (s : Stmt) : Lis
     | .assign ⟨w, []⟩ _ => C.filter (· != w)
     | _ => C) ++ Stmt.carries p J C s
 
+/-- The join points in scope, each with the pairs of a parameter and a variable its body may
+write or move while the parameter, or a view or copy made from it, is still to be read
+(`Block.jpBad`). -/
+abbrev JpBad := List (String × List (String × String))
+
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
 (views of `y`, and the views and copies made from them as `ss` runs, less those assigned anew:
@@ -1649,28 +1622,34 @@ later statement or by `later`, the names read after `ss`. The last statement tha
 them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
 side, which reads the view, has run. A statement whose copies alone are read after it is such a
-last read too, with what follows it read later (#3132). -/
-def Block.borrowKeeps (p : Prog) (J : JpCarry) (later C : List String) (y : String) : Block → Bool
+last read too, with what follows it read later (#3132). No `jump` lends a name of `C` to a join
+point whose body does not keep `y` while it reads the parameter (`Stmt.jumpsKeep`). -/
+def Block.borrowKeeps (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String) (y : String) :
+    Block → Bool
   | [] => true
   | t :: ts =>
+    Stmt.jumpsKeep p J K C y t &&
     if (Block.names ts ++ later).any (· ∈ C) then
-      Stmt.keepsSrc y t && Block.borrowKeeps p J later (Stmt.carriesNext p J C t) y ts
+      Stmt.keepsSrc y t && Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
     else if (Block.names ts ++ later).any (· ∈ Stmt.carries p J C t) then
-      Stmt.borrowLast p J (Block.names ts ++ later) C y t &&
-        Block.borrowKeeps p J later (Stmt.carriesNext p J C t) y ts
-    else Stmt.borrowLast p J later C y t
+      Stmt.borrowLast p J K (Block.names ts ++ later) C y t &&
+        Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
+    else Stmt.borrowLast p J K later C y t
 
 /-- The statement that reads a name of `C` last keeps `y` until its own last read. A branch's
 join points run at each `jump` to them, so the names their bodies read are still to be read at
 every statement of the branch (#3075). -/
-def Stmt.borrowLast (p : Prog) (J : JpCarry) (later C : List String) (y : String) : Stmt → Bool
+def Stmt.borrowLast (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String) (y : String) :
+    Stmt → Bool
   | .if_ a t e =>
     if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.if_ a t e)
-    else Block.borrowKeeps p (Block.jpCarry p J t ++ J) (later ++ jpsNames (blockJps t)) C y t &&
-      Block.borrowKeeps p (Block.jpCarry p J e ++ J) (later ++ jpsNames (blockJps e)) C y e
+    else Block.borrowKeeps p (Block.jpCarry p J t ++ J) (Block.jpBad p J K t ++ K)
+        (later ++ jpsNames (blockJps t)) C y t &&
+      Block.borrowKeeps p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K)
+        (later ++ jpsNames (blockJps e)) C y e
   | .match_ a arms =>
     if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.match_ a arms)
-    else Stmt.borrowLastArms p J later C y arms
+    else Stmt.borrowLastArms p J K later C y arms
   | .let_ m pat t r =>
     if (Rhs.names r).any (· ∈ C) then Rhs.noWrite y r && Rhs.noMove y r
     else !(Pat.names pat).any (· ∈ C) || Stmt.keepsSrc y (.let_ m pat t r)
@@ -1679,13 +1658,66 @@ def Stmt.borrowLast (p : Prog) (J : JpCarry) (later C : List String) (y : String
     else !(Rhs.names r).any (· ∈ C) || (Rhs.noWrite y r && Rhs.noMove y r)
   | s => !(Stmt.names s).any (· ∈ C) || Stmt.keepsSrc y s
 
-def Stmt.borrowLastArms (p : Prog) (J : JpCarry) (later C : List String) (y : String) :
+def Stmt.borrowLastArms (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String) (y : String) :
     List (Pat × Block) → Bool
   | [] => true
   | (q, b) :: rest =>
     !(Pat.names q).contains y &&
-      Block.borrowKeeps p (Block.jpCarry p J b ++ J) (later ++ jpsNames (blockJps b)) C y b &&
-      Stmt.borrowLastArms p J later C y rest
+      Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
+        (later ++ jpsNames (blockJps b)) C y b &&
+      Stmt.borrowLastArms p J K later C y rest
+
+/-- No `jump` in the statement lends a name of `C` to a parameter whose join point body may write
+or move `y` while the parameter is still to be read (`K`), as the body runs with the argument's
+borrows (#3144). -/
+def Stmt.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) : Stmt → Bool
+  | .jump k as =>
+    match J.lookup k, K.lookup k with
+    | some (ps, _), some bad => (ps.zip as).all fun
+      | (q, .var x) => !(C.contains x && bad.contains (q, y))
+      | _ => true
+    | _, _ => true
+  | .if_ _ t e =>
+    Block.jumpsKeep p (Block.jpCarry p J t ++ J) (Block.jpBad p J K t ++ K) C y t &&
+      Block.jumpsKeep p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K) C y e
+  | .match_ _ arms => Stmt.jumpsKeepArms p J K C y arms
+  | .loop _ b | .jp _ _ b =>
+    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b
+  | .par bs => Stmt.jumpsKeepBranches p J K C y bs
+  | _ => true
+
+def Block.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
+    Block → Bool
+  | [] => true
+  | s :: ss => Stmt.jumpsKeep p J K C y s && Block.jumpsKeep p J K (Stmt.carriesNext p J C s) y ss
+
+def Stmt.jumpsKeepArms (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
+    List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest =>
+    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b &&
+      Stmt.jumpsKeepArms p J K C y rest
+
+def Stmt.jumpsKeepBranches (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
+    List Block → Bool
+  | [] => true
+  | b :: bs =>
+    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b &&
+      Stmt.jumpsKeepBranches p J K C y bs
+
+/-- The join points a block declares, each with the pairs of a parameter and a variable its body
+names, or that a join point it jumps to may not keep, that the body does not keep while the
+parameter is still to be read (`Block.borrowKeeps`,
+with nothing read after the body but the names of its own join points' bodies). As in
+`Block.jpCarry`, `J` and `K` are those of the enclosing blocks. -/
+def Block.jpBad (p : Prog) (J : JpCarry) (K : JpBad) : Block → JpBad
+  | [] => []
+  | .jp k ps b :: ss =>
+    (k, ps.flatMap fun (q, _) =>
+      ((Block.names b ++ K.flatMap (·.2.map (·.2))).eraseDups.filter fun y =>
+        !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
+          (jpsNames (blockJps b)) [q] y b).map (q, ·)) :: Block.jpBad p J K ss
+  | _ :: ss => Block.jpBad p J K ss
 end
 
 end YanCore
