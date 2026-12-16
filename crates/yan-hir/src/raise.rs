@@ -33,6 +33,7 @@ mod lookahead;
 mod loops;
 mod marked;
 mod members;
+mod order;
 mod patterns;
 mod short_circuit;
 mod spelled;
