@@ -28,7 +28,7 @@ pub(crate) struct Replay {
     bound: HashMap<String, String>,
 }
 
-const HANDLER: &str = "ReplayHandler";
+pub(crate) const HANDLER: &str = "ReplayHandler";
 
 /// `live` names the capabilities whose entries `replay` skips: they run on their own handlers.
 fn parse(trace: &Value, live: &[String]) -> Option<Replay> {

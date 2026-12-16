@@ -331,6 +331,15 @@ impl Stream {
 /// generator.
 static HANDLERS: std::sync::Mutex<Vec<Stream>> = std::sync::Mutex::new(Vec::new());
 
+/// The handler each split branch was split from (RFC 0176 D3).
+static PARENTS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, i64>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The handler `h` was split from, if it was.
+pub fn parent(h: i64) -> Option<i64> {
+    PARENTS.lock().expect("the rand parents").get(&h).copied()
+}
+
 fn register(s: Stream) -> i64 {
     let mut hs = HANDLERS.lock().expect("the rand handlers");
     hs.push(s);
@@ -443,7 +452,9 @@ pub fn branch(h: i64, c: u64, k: u64) -> Result<i64, InvalidHandler> {
         live_or_replay(h)?;
         return Ok(h);
     }
-    Ok(register(with(h, |s| s.branch(c, k))?))
+    let b = register(with(h, |s| s.branch(c, k))?);
+    PARENTS.lock().expect("the rand parents").insert(b, h);
+    Ok(b)
 }
 
 /// `rand.split(k)`: a split of its own, taking the next counter of `h`.

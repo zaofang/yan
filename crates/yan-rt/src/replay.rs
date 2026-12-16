@@ -224,6 +224,9 @@ struct Rec {
     /// The capabilities whose operations it logs, as `record(caps)` names them; `None` for the
     /// recorder of `yan run --record`, which logs every operation.
     caps: Option<Vec<String>>,
+    /// The handlers `record(caps)` was given, by capability; it logs an operation run under one
+    /// of them or under a handler derived from one (RFC 0176 D3, #3678).
+    through: Vec<(String, i64)>,
     entries: Vec<Entry>,
     next: HashMap<String, i128>,
     /// The handlers the operations ran under and their seeds, as the header names them.
@@ -366,6 +369,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     let op = Op {
         task: task_path(),
         capability,
+        lineage: lineage(capability, h),
         op,
         args,
         binding: format!("{capability}={binding}"),
@@ -379,6 +383,8 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
 struct Op<'a> {
     task: String,
     capability: &'a str,
+    /// The handler it ran under and each handler that one derives from, nearest first.
+    lineage: Vec<i64>,
     op: &'a str,
     args: i128,
     /// `capability=handler`, as the header names it.
@@ -390,10 +396,11 @@ struct Op<'a> {
 impl Recs {
     fn log(&mut self, o: &Op) {
         for rec in self.all() {
-            if rec
-                .caps
-                .as_ref()
-                .is_some_and(|cs| !cs.iter().any(|c| c == o.capability))
+            if rec.caps.is_some()
+                && !rec
+                    .through
+                    .iter()
+                    .any(|(c, h)| c == o.capability && o.lineage.contains(h))
             {
                 continue;
             }
@@ -419,6 +426,44 @@ fn toolchain() -> String {
         env!("CARGO_PKG_VERSION_MAJOR"),
         env!("CARGO_PKG_VERSION_MINOR")
     )
+}
+
+/// The handler `h` of `capability` and each handler it derives from, nearest first: `fs.only`,
+/// `fs.sub`, `env.only`, `rand.split` and `log.span` derive one (RFC 0176 D3).
+fn lineage(capability: &str, h: i64) -> Vec<i64> {
+    let parent = |h: i64| -> Option<i64> {
+        let u = u64::try_from(h).ok()?;
+        let p = match capability {
+            "fs" => crate::fshandler::parent(u)?,
+            "env" => crate::envhandler::parent(u)?,
+            "log" => crate::loghandler::parent(u)?,
+            "rand" => return crate::rand::parent(h),
+            _ => return None,
+        };
+        i64::try_from(p).ok()
+    };
+    let mut out = vec![h];
+    while let Some(p) = parent(*out.last().expect("one")) {
+        out.push(p);
+    }
+    out
+}
+
+/// `record_through(r, capability, handle)`: recorder `id` also logs the operations run under
+/// handler `h` of `capability` and under the handlers derived from it (RFC 0176 D3).
+///
+/// # Safety
+/// `capability` is a live `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_rec_through(id: i64, capability: *const String, h: i64) {
+    // SAFETY: the caller's contract.
+    let capability = unsafe { &*capability }.clone();
+    let mut st = state();
+    let rec = usize::try_from(id)
+        .ok()
+        .and_then(|i| st.recs.made.get_mut(i))
+        .unwrap_or_else(|| unsupported("`record_through` of a value that is not a `Recorder`"));
+    rec.through.push((capability, h));
 }
 
 /// `record(caps)`: a fresh recorder of the capabilities `caps` names, beside any that are on;
@@ -1199,6 +1244,7 @@ mod tests {
         Op {
             task: task.into(),
             capability: "rand",
+            lineage: vec![0],
             op: "below",
             args: 0,
             binding: "rand=Seeded".into(),
@@ -1292,27 +1338,33 @@ mod tests {
         assert_eq!(recs.made[1].bound.seeds(), [3]);
     }
 
-    /// A recorder logs only the operations of the capabilities `record(caps)` names, and its
-    /// header names only their bindings; the run's recorder still logs every one (RFC 0176 D3).
+    /// A recorder logs only the operations run under the handlers `record(caps)` was given and
+    /// those derived from them, and its header names only their bindings; the run's recorder
+    /// still logs every one (RFC 0176 D3, #3678).
     #[test]
-    fn a_recorder_logs_only_the_capabilities_it_names() {
+    fn a_recorder_logs_only_the_handlers_it_was_given() {
         let mut recs = Recs {
             run: Some(Rec::default()),
             made: vec![Rec {
                 caps: Some(vec!["metrics".into()]),
+                through: vec![("metrics".into(), 4)],
                 ..Rec::default()
             }],
         };
-        recs.log(&draw(""));
-        recs.log(&Op {
+        let metrics = |lineage: Vec<i64>| Op {
             capability: "metrics",
             op: "counter",
+            lineage,
             binding: "metrics=DiscardMetrics".into(),
             seed: None,
             ..draw("")
-        });
+        };
+        recs.log(&draw(""));
+        recs.log(&metrics(vec![4]));
+        recs.log(&metrics(vec![5]));
+        recs.log(&metrics(vec![6, 4]));
         let run = recs.run.as_ref().expect("the run's recorder");
-        assert_eq!((run.entries.len(), recs.made[0].entries.len()), (2, 1));
+        assert_eq!((run.entries.len(), recs.made[0].entries.len()), (4, 2));
         let rec = &recs.made[0];
         assert_eq!(
             (rec.entries[0].capability.as_str(), rec.entries[0].index),

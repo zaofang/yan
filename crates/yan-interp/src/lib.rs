@@ -603,6 +603,7 @@ impl<'o> Interp<'o> {
             out,
             clocks: Vec::new(),
             rngs: Vec::new(),
+            rng_parents: Vec::new(),
             args: Vec::new(),
             ceiling: Default::default(),
             deadline: None,
@@ -704,6 +705,8 @@ pub(crate) struct Interp<'o> {
     clocks: Vec<i128>,
     /// The generator of each `seeded` handler, by handler.
     rngs: Vec<yan_rt::rand::Stream>,
+    /// The stream each `seeded` handler was split from, by handler (RFC 0176 D3, #3678).
+    rng_parents: Vec<Option<usize>>,
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).
@@ -1415,13 +1418,13 @@ fn entry_in(
                 if capability == "fs"
                     && let Some(root) = &root
                 {
-                    Ok(Value::Data {
-                        name: "SubFs".into(),
-                        fields: vec![
+                    Ok(record::host(
+                        "SubFs",
+                        vec![
                             ("inner".into(), Value::Cap(capability)),
                             ("dir".into(), Value::Str(root.clone().into())),
                         ],
-                    })
+                    ))
                 } else if capability == "env" {
                     Ok(Value::Cap(env::HOST.into()))
                 } else if capability == "proc" {

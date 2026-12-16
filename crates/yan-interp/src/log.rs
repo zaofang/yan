@@ -24,16 +24,16 @@ fn rank(level: &Value) -> i128 {
     }
 }
 
-fn handler(sink: i128, min: i128, span: &str, fields: Vec<Value>) -> Value {
-    Value::Data {
-        name: "LogHandler".into(),
-        fields: vec![
-            ("sink".into(), Value::Int(sink)),
-            ("min".into(), Value::Int(min)),
-            ("span".into(), Value::Str(span.into())),
-            ("fields".into(), Value::List(fields)),
-        ],
-    }
+/// A log handler; a span keeps its parent as `inner` (RFC 0176 D3).
+fn handler(sink: i128, min: i128, span: &str, fields: Vec<Value>, inner: Option<Value>) -> Value {
+    let mut fs = vec![
+        ("sink".into(), Value::Int(sink)),
+        ("min".into(), Value::Int(min)),
+        ("span".into(), Value::Str(span.into())),
+        ("fields".into(), Value::List(fields)),
+    ];
+    fs.extend(inner.map(|p| ("inner".into(), p)));
+    crate::record::host("LogHandler", fs)
 }
 
 /// The handler a `log` capability value stands for: the default for its mode, or itself.
@@ -45,6 +45,7 @@ fn resolve(it: &Interp, h: &Value) -> (i128, i128, String, Vec<Value>) {
                 (_, Value::Int(m)),
                 (_, Value::Str(sp)),
                 (_, Value::List(fs)),
+                ..,
             ] => (*s, *m, sp.to_string(), fs.clone()),
             _ => unreachable!("a log handler"),
         },
@@ -119,7 +120,7 @@ fn span(it: &mut Interp, a: &[Value]) -> R<Value> {
         format!("{parent}/{name}")
     };
     inherited.extend(fields.iter().cloned());
-    Ok(handler(sink, min, &path, inherited))
+    Ok(handler(sink, min, &path, inherited, Some(h.clone())))
 }
 
 pub(super) static BINDS: &[(Id, Bind)] = &[
@@ -127,15 +128,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (STD_LOG_SPAN, Bind::Cap(|it, a| span(it, a))),
     (
         STD_TEST_LOG_STDERR,
-        Bind::Plain(|a| Ok(handler(STDERR, rank(&a[0]), "", Vec::new()))),
+        Bind::Plain(|a| Ok(handler(STDERR, rank(&a[0]), "", Vec::new(), None))),
     ),
     (
         STD_TEST_LOG_STDOUT,
-        Bind::Plain(|a| Ok(handler(STDOUT, rank(&a[0]), "", Vec::new()))),
+        Bind::Plain(|a| Ok(handler(STDOUT, rank(&a[0]), "", Vec::new(), None))),
     ),
     (
         STD_TEST_DISCARD_LOG,
-        Bind::Plain(|_| Ok(handler(DISCARD, 0, "", Vec::new()))),
+        Bind::Plain(|_| Ok(handler(DISCARD, 0, "", Vec::new(), None))),
     ),
 ];
 

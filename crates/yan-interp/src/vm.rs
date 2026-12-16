@@ -1936,9 +1936,11 @@ impl<'o> Vm<'o> {
                     };
                     let heap = self.it.remaining_heap();
                     let limit = self.it.heap_limit();
+                    let lineage = crate::record::lineage(&self.it, h);
                     self.it.recs.log(
                         id,
                         bound,
+                        &lineage,
                         &self.task_path,
                         args,
                         logged.as_ref().unwrap_or(&r),

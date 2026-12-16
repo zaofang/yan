@@ -61,6 +61,14 @@ pub fn sub(h: u64, dir: String) -> u64 {
     register(Fs::Sub { inner: h, dir })
 }
 
+/// The handler `fs.only` or `fs.sub` derived handler `h` from, if it was.
+pub fn parent(h: u64) -> Option<u64> {
+    HANDLERS.with(|hs| match hs.borrow().get(h.checked_sub(1)? as usize)? {
+        Fs::Only { inner, .. } | Fs::Sub { inner, .. } => Some(*inner),
+        Fs::Fake(_) => None,
+    })
+}
+
 /// `fake_fs(files, os_files)`: the handler of a `dict[str, str]` and a `dict[OsStr, str]`, which
 /// the caller still owns. A name in both holds its `os_files` content.
 ///

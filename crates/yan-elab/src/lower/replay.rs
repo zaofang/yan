@@ -1,6 +1,7 @@
 //! `replay(trace, live: [...])` handler recognition (7.6, E316), and the capability handles
 //! `record(caps)` and `live:` take (R1150, RFC 0176 D3).
 
+use yan_core::ast as y;
 use yan_diag::Span;
 use yan_hir as j;
 
@@ -18,6 +19,39 @@ impl Lower<'_, '_, '_> {
                 && (self.sig.caps.iter().any(|c| c == n) || self.handlers.iter().any(|c| c == n)))
             .then(|| crate::cap_binding(&self.sig.cap_trait(n))),
         }
+    }
+}
+
+impl Lower<'_, '_, '_> {
+    /// After `record(caps)`, `record_through(r, capability, handle)` for each handle of the list,
+    /// so each backend records the operations performed through that handler and the handlers
+    /// derived from it, not every handler of the capability (RFC 0176 D3, #3678).
+    pub(super) fn record_through(
+        &mut self,
+        rec: &y::Atom,
+        handles: &[(String, String)],
+        at: Span,
+    ) -> super::R<()> {
+        for (n, capability) in handles {
+            let e = j::Expr {
+                kind: j::ExprKind::Name(n.clone()),
+                span: at,
+                paren: false,
+            };
+            let (h, _) = self.atom(&e, None)?;
+            let c = super::call(
+                "std.test.record_through",
+                vec![],
+                vec![
+                    super::let_arg(rec.clone()),
+                    super::let_arg(y::Atom::Lit(y::Literal::Str(capability.clone()), at)),
+                    super::let_arg(h),
+                ],
+                at,
+            );
+            self.emit(y::StmtKind::Rhs(y::Rhs::Call(c)), at);
+        }
+        Ok(())
     }
 }
 
@@ -72,7 +106,7 @@ pub(super) enum Handles {
 pub(super) fn handles_as_names(
     args: &[j::Arg],
     which: Handles,
-    name_of: impl Fn(&str) -> Option<String>,
+    mut name_of: impl FnMut(&str) -> Option<String>,
 ) -> (Vec<j::Arg>, Vec<Span>) {
     let mut bad = Vec::new();
     let mut positional = 0;

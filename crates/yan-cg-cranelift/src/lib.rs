@@ -936,6 +936,7 @@ const RT: &[RtFn] = &[
     RtFn::MetricsCounter,
     RtFn::MetricsFloat,
     RtFn::RecStart,
+    RtFn::RecThrough,
     RtFn::RecPart,
     RtFn::ReplayNew,
     RtFn::ReplayDiv,
@@ -1427,6 +1428,12 @@ fn rt_fn(
             yan_rt::replay::yan_rt_rec_start as *const u8,
             &[I64],
             Some(I64),
+        ),
+        RtFn::RecThrough => (
+            "yan_rt_rec_through",
+            yan_rt::replay::yan_rt_rec_through as *const u8,
+            &[I64, I64, I64],
+            None,
         ),
         RtFn::RecPart => (
             "yan_rt_rec_part",

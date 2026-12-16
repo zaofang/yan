@@ -237,14 +237,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_NET_ONLY,
         Bind::Plain(|a| match a {
-            [h, connect, listen] => Ok(Value::Data {
-                name: "OnlyNet".into(),
-                fields: vec![
+            [h, connect, listen] => Ok(crate::record::host(
+                "OnlyNet",
+                vec![
                     ("inner".into(), h.clone()),
                     ("connect".into(), connect.clone()),
                     ("listen".into(), listen.clone()),
                 ],
-            }),
+            )),
             _ => bad_args(STD_NET_ONLY),
         }),
     ),
