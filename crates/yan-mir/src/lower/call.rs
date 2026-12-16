@@ -55,6 +55,14 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
+        if self.yan_handler_call(c, dst.clone())? {
+            return Ok(());
+        }
+        self.call_host(c, dst)
+    }
+
+    /// `call` with the handler a host handler.
+    pub(super) fn call_host(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
         let name = c.path.join(".");
         if let Some(func) = self.callee(c)? {
             self.call_measure(func, c)?;

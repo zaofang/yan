@@ -66,6 +66,7 @@ mod unwind;
 mod values;
 mod view;
 mod wide;
+mod yan_handler;
 
 pub use shape::Shape;
 use shape::*;
