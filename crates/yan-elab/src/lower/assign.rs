@@ -64,7 +64,12 @@ impl Lower<'_, '_, '_> {
                     j::ExprKind::Tuple(vs) if vs.len() == ts.len() => {
                         // R216: snapshot names too, so `a, b = b, a` swaps.
                         for (v, tg) in vs.iter().zip(ts) {
-                            let (a, t) = self.atom(v, None)?;
+                            let (a, mut t) = self.atom(v, None)?;
+                            // A name snapshotted for a view target is viewed, not moved (4.5).
+                            let want = match &tg.kind {
+                                j::ExprKind::Name(m) => self.locals.get(m).map(|l| l.ty.clone()),
+                                _ => None,
+                            };
                             let a = match a {
                                 // A discarded name is read, not snapshotted (4.2, #2694).
                                 Atom::Name(..) if matches!(tg.kind, j::ExprKind::Wild) => a,
@@ -75,7 +80,16 @@ impl Lower<'_, '_, '_> {
                                         && ts.iter().any(
                                             |e| matches!(&e.kind, j::ExprKind::Name(m) if m == x),
                                         );
-                                    let r = if overwritten {
+                                    let (viewed, vt) = self.view_of(
+                                        Rhs::Atom(a.clone()),
+                                        t.clone(),
+                                        want.as_ref(),
+                                        sp,
+                                    );
+                                    let r = if vt != t {
+                                        t = vt;
+                                        viewed
+                                    } else if overwritten {
                                         Rhs::Move(Place {
                                             root: x.clone(),
                                             root_span: sp,
