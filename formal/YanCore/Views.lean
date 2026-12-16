@@ -13,16 +13,19 @@ The rules, each a check on syntax, reported as E414:
   holds one, a tuple of views or a record with a view field among them: `Shapes.holdsView`) has
   a `from` clause, every `ret` of it returns a value whose sources are among the `from`
   parameters, and it does not `become`;
-- no failure type holds a view, and no closure captures a value that does. A record or sum
-  whose fields hold a view holds one itself, with one set of sources (RFC 0174 D6), so it follows
-  these rules too (`Shapes.holdsView`).
+- a function whose result holds a closure returns one whose sources are among the `from`
+  parameters: a closure borrows what its captures borrow, and a closure parameter is passed on
+  as itself (4.6, R1416);
+- no failure type holds a view. A record or sum whose fields hold a view holds one itself, with
+  one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`).
 
 The sources of a view are found once per function, by its bindings, without regard to their order
 (`Fn.viewSrcs`): a view parameter borrows itself, `std.text.view(let t)` borrows `t` when `t` is a
 `let` parameter of type `Str`, a slice borrows what the sliced view borrows, a call of a function
-of the module that returns a view borrows what its arguments in the callee's `from` positions
-borrow, and a copy of a view borrows what that view does. A tuple borrows what its items that hold
-a view borrow, and a name a pattern binds, in a `let` or a `match` arm, borrows what the whole
+of the module that returns a view or a closure borrows what its arguments in the callee's `from`
+positions borrow and what the closures it takes at parameters of a closure type carry, and a copy
+of a view borrows what that view does. A closure borrows what its captures borrow, a tuple what
+its items that hold a view borrow, and a name a pattern binds, in a `let` or a `match` arm, borrows what the whole
 value borrows (RFC 0191 D4). Anything else, a local `Str` among them, is a source that is not a
 parameter, written `""`, which no `from` names. -/
 
@@ -48,6 +51,21 @@ def Shapes.holdsView (S : Shapes) : Nat → Ty → Bool
 
 /-- `Shapes.holdsView` with room for the module's records nested in each other. -/
 def Shapes.holds (S : Shapes) (t : Ty) : Bool := S.holdsView (S.map.size + 8) t
+
+/-- `Ty.holdsFn` read through the module's records and sums, as `Shapes.holdsView`. -/
+def Shapes.holdsFnK (S : Shapes) : Nat → Ty → Bool
+  | 0, _ => true
+  | _ + 1, .named "Fn" _ => true
+  | k + 1, .named n [] =>
+    !builtinTy n &&
+      S.map.fold (fun acc _ sh =>
+        acc || ((sh.name == n && sh.sum.isNone) || sh.sum == some n) &&
+          sh.fields.any (S.holdsFnK k ·.2))
+        false
+  | k + 1, .named _ ts => ts.any (S.holdsFnK k)
+
+/-- `Shapes.holdsFnK` with room for the module's records nested in each other. -/
+def Shapes.holdsFn (S : Shapes) (t : Ty) : Bool := S.holdsFnK (S.map.size + 8) t
 
 /-- A source that is not a parameter of the function. -/
 def localSrc : String := ""
@@ -81,7 +99,7 @@ where
     | _ => []
 
 section
-variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty))
+variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty)) (S : Shapes)
 
 /-- What `x` borrows, given what the bound variables borrow so far. -/
 def srcOf (m : List (String × List String)) (x : String) : List String :=
@@ -90,31 +108,43 @@ def srcOf (m : List (String × List String)) (x : String) : List String :=
   | none =>
     match f.params.find? (·.name == x) with
     | some q =>
-      if q.conv == .let_ && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty) then [x] else [localSrc]
+      if q.conv == .let_ && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty) then [x]
+      -- a parameter that holds a closure and no view is passed on as itself: what it carries,
+      -- its caller lends (R1416)
+      else if !q.isCap && S.holdsFn q.ty && !S.holds q.ty then []
+      else [localSrc]
     | none => [localSrc]
 
-/-- What a right-hand side borrows. A tuple borrows what its items that may hold a view borrow. -/
+/-- What a right-hand side borrows. A tuple borrows what its items that may carry a view borrow,
+and a closure what its captures that may carry one borrow (4.6, R1416). -/
 def rhsSrcs (m : List (String × List String)) : Rhs → List String
-  | .atom (.var y) => srcOf f m y
+  | .atom (.var y) => srcOf f S m y
   | .tuple xs => xs.flatMap fun
-    | .var y => if (Γ.lookup y).any Ty.mayHoldView then srcOf f m y else []
+    | .var y => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
     | _ => []
   | .ctor _ fs => fs.flatMap fun
-    | (_, .var y) => if (Γ.lookup y).any Ty.mayHoldView then srcOf f m y else []
+    | (_, .var y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
     | _ => []
-  | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ => srcOf f m y
-  | .call c =>
+  | .closure _ cs => cs.flatMap fun (_, y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
+  | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ => srcOf f S m y
+  | .call c | .prop c | .try_ c =>
     if c.viaVar then [localSrc]
     else if c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" then
       match c.args with
-      | .val .let_ (.var y) :: _ => srcOf f m y
+      | .val .let_ (.var y) :: _ => srcOf f S m y
       | _ => [localSrc]
     else
       match fns[c.callee]? with
       | some g =>
-        if !g.ret.mayHoldView then [localSrc] else
+        if !g.ret.mayCarry then [localSrc] else
+        -- what the callee's `from` arguments borrow, and what the closures it takes carry, which
+        -- it may return as themselves
         (g.params.zip c.args).flatMap fun
-          | (q, .val _ (.var y)) => if q.name ∈ g.from_ then srcOf f m y else []
+          | (q, .val _ (.var y)) => if q.name ∈ g.from_ || S.holdsFn q.ty then srcOf f S m y else []
+          | (q, .clos _ cs) =>
+            if S.holdsFn q.ty then
+              cs.flatMap fun (_, y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
+            else []
           | (q, _) => if q.name ∈ g.from_ then [localSrc] else []
       | none => [localSrc]
   | _ => [localSrc]
@@ -123,7 +153,7 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
 def srcsStep (bs : List (String × Rhs)) (m : List (String × List String)) : List (String × List String) :=
   bs.foldl (fun acc (x, r) =>
     let old := (acc.lookup x).getD []
-    let new := (rhsSrcs fns f Γ m r).filter (· ∉ old)
+    let new := (rhsSrcs fns f Γ S m r).filter (· ∉ old)
     (x, old ++ new.eraseDups) :: acc.filter (·.1 != x)) m
 
 /-- What each bound variable of `f` borrows: the least solution of its bindings. A round adds at
@@ -135,40 +165,43 @@ def Fn.viewSrcs : List (String × List String) :=
   let rec go : Nat → List (String × List String) → List (String × List String)
     | 0, m => m
     | n + 1, m =>
-      let m' := srcsStep fns f Γ bs m
+      let m' := srcsStep fns f Γ S bs m
       if m'.all (fun (x, s) => ((m.lookup x).getD []).length == s.length) then m else go n m'
   go ((bs.length + 1) * (f.params.length + 2)) init
 
 /-- The E414 problems of `f`, each a line of text. -/
-def Fn.viewErrors (S : Shapes) : List String :=
+def Fn.viewErrors : List String :=
   let Γ := gamma S f
-  let srcs := f.viewSrcs fns Γ
+  let srcs := f.viewSrcs fns Γ S
   let fromBad := f.from_.filter fun x =>
     !(f.params.any fun q => q.name == x && q.conv == .let_ && !q.isCap &&
         (q.ty == tyName "Str" || isViewTy q.ty))
   let e1 := fromBad.map fun x => s!"`from {x}` does not name a `let` parameter of type `Str` or `StrView`"
   let stmts := blockStmts f.body
+  -- a result that holds a view needs a `from` clause; one that holds a closure borrows only
+  -- what the closure captured (4.6, R1416)
   let e2 :=
-    if !S.holds f.ret then [] else
-    (if f.from_.isEmpty then ["returns a view with no `from` clause"] else []) ++
-    stmts.filterMap fun
-      | .ret (.var x) =>
-        let s := srcOf f srcs x
-        if s.all (· ∈ f.from_) then none
-        else some s!"returns `{x}`, a view that borrows something its `from` clause does not name"
-      | .become _ => some "returns a view by `become`"
-      | _ => none
+    if S.holds f.ret then
+      (if f.from_.isEmpty then ["returns a view with no `from` clause"] else []) ++
+      stmts.filterMap fun
+        | .ret (.var x) =>
+          let s := srcOf f S srcs x
+          if s.all (· ∈ f.from_) then none
+          else some s!"returns `{x}`, a view that borrows something its `from` clause does not name"
+        | .become _ => some "returns a view by `become`"
+        | _ => none
+    else if S.holdsFn f.ret then
+      stmts.filterMap fun
+        | .ret (.var x) =>
+          if (srcOf f S srcs x).all (· ∈ f.from_) then none
+          else some s!"returns `{x}`, a closure that borrows something its `from` clause does not name"
+        | .become c =>
+          if (rhsSrcs fns f Γ S srcs (.call c)).all (· ∈ f.from_) then none
+          else some "returns by `become` a closure that borrows something its `from` clause does not name"
+        | _ => none
+    else []
   let e3 := if f.fails.any S.holds then ["fails with a view"] else []
-  let viewVar := fun (x : String) => (Γ.lookup x).any S.holds
-  let e4 := stmts.flatMap fun s =>
-    let caps : List (Conv × String) := match s with
-      | .let_ _ _ _ (.closure _ cs) | .assign _ (.closure _ cs) | .rhs (.closure _ cs) => cs
-      | .let_ _ _ _ (.call c) | .assign _ (.call c) | .rhs (.call c) | .become c =>
-        c.args.flatMap fun | .clos _ cs => cs | _ => []
-      | _ => []
-    caps.filterMap fun (_, x) =>
-      if viewVar x then some s!"a closure captures the view `{x}`" else none
-  e1 ++ e2 ++ e3 ++ e4
+  e1 ++ e2 ++ e3
 
 end
 

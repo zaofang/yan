@@ -177,6 +177,29 @@ fn held(let t: Str) -> Held from t {
     let h: Held = Held { value: v }
     ret h
 }
+
+fn adder(let s: StrView) -> Fn(let i64) -> i64 from s {
+    let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
+        let n: i64 = std.str_slices.char_count(let s)
+        let a: i64 = add_checked_i64(let n, let i)
+        ret a
+    }
+    ret f
+}
+
+fn keep(let g: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
+    ret g
+}
+
+fn say(cap io: Io, let n: i64) -> Unit {
+    let c: bool = ge_i64(let n, let 4)
+    if c {
+        std.io.print(cap io, let "long")
+    } else {
+        std.io.print(cap io, let "short")
+    }
+    ret ()
+}
 """
 
 # (name, E402 expected, body of `main`): writes of a view's source before or after the view's
@@ -948,6 +971,83 @@ t = "bye"
 let (a, n): Tuple(StrView, i64) = q
 show(cap io, let a)""",
     ),
+    (
+        "closure_from_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let f: Fn(let i64) -> i64 = adder(let v)
+let r: i64 = f(let 1)
+say(cap io, let r)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_from_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let f: Fn(let i64) -> i64 = adder(let v)
+t = "bye"
+let r: i64 = f(let 1)
+say(cap io, let r)""",
+    ),
+    (
+        "closure_capture_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let r: i64 = g(let 1)
+say(cap io, let r)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_capture_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+t = "bye"
+let r: i64 = g(let 1)
+say(cap io, let r)""",
+    ),
+    (
+        "closure_kept_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let h: Fn(let i64) -> i64 = keep(let g)
+t = "bye"
+let r: i64 = h(let 1)
+say(cap io, let r)""",
+    ),
+    (
+        "closure_tuple_item_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let p: Tuple(Fn(let i64) -> i64, i64) = (g, 1)
+let (h, k): Tuple(Fn(let i64) -> i64, i64) = p
+t = "bye"
+let r: i64 = h(let 1)
+say(cap io, let r)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
@@ -1063,6 +1163,59 @@ match o {
     Some { value: u } => { show(cap io, let u) }
     None => { }
 }""",
+    ),
+    (
+        "closure_of_local_view_returned",
+        "E414",
+        """fn mkclos() -> Fn(let i64) -> i64 {
+    let t: Str = "hello"
+    let v: StrView = std.text.view(let t)
+    let f: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+        let n: i64 = std.str_slices.char_count(let v)
+        ret n
+    }
+    ret f
+}
+""",
+        """let g: Fn(let i64) -> i64 = mkclos()
+let r: i64 = g(let 1)
+say(cap io, let r)""",
+    ),
+    (
+        "closure_kept_of_local_view_returned",
+        "E414",
+        """fn mkkept() -> Fn(let i64) -> i64 {
+    let t: Str = "hello"
+    let v: StrView = std.text.view(let t)
+    let f: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+        let n: i64 = std.str_slices.char_count(let v)
+        ret n
+    }
+    let k: Fn(let i64) -> i64 = keep(let f)
+    ret k
+}
+""",
+        """let g: Fn(let i64) -> i64 = mkkept()
+let r: i64 = g(let 1)
+say(cap io, let r)""",
+    ),
+    (
+        "closure_of_view_returned_without_from",
+        "E414",
+        """fn mkfree(let s: StrView) -> Fn(let i64) -> i64 {
+    let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
+        let n: i64 = std.str_slices.char_count(let s)
+        ret n
+    }
+    ret f
+}
+""",
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = mkfree(let v)
+t = "bye"
+let r: i64 = g(let 1)
+say(cap io, let r)""",
     ),
 ]
 
