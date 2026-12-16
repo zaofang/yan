@@ -711,14 +711,21 @@ partial def Pat.rename (σ : String → String) : Pat → Pat
   | .alt a b => .alt (a.rename σ) (b.rename σ)
   | q => q
 
-/-- Renaming counts the new names it makes, per function. -/
-abbrev RnM := StateM Nat
+/-- Renaming reads the function's name and the names its `var` views bind, and counts the new
+names it makes, per function. -/
+abbrev RnM := ReaderT (String × List String) (StateM Nat)
 
-/-- Bind `xs` in `r`: a new name for each one in scope already. -/
+/-- Bind `xs` in `r`: a new name for each one in scope already, and for each name a `var` view of
+the function binds, which gets the function's name too: `Prog.mv` marks a name module-wide, so a
+view's name then marks no variable of another function (#3701 item 4). -/
 def rnBinds (r : Ren) : List String → RnM Ren
   | [] => pure r
   | x :: xs => do
-    if r.any (·.1 == x) then
+    let (fn, vs) ← read
+    if vs.contains x then
+      let k ← modifyGet fun n => (n, n + 1)
+      rnBinds ((x, s!"{x}%{fn}%{k}") :: r) xs
+    else if r.any (·.1 == x) then
       let k ← modifyGet fun n => (n, n + 1)
       rnBinds ((x, s!"{x}%{k}") :: r) xs
     else rnBinds ((x, x) :: r) xs
@@ -773,7 +780,8 @@ end
 def renameBinds (m : Module) : Module :=
   let nul := fun x => m.shapes.any fun sh => sh.name == x && sh.fields.isEmpty
   { m with fns := m.fns.map fun f =>
-      { f with body := ((rnBlock nul (f.params.map fun q => (q.name, q.name)) f.body).run' 0).1 } }
+      { f with body := (((rnBlock nul (f.params.map fun q => (q.name, q.name)) f.body).run
+        (f.name, Block.viewVars f.body)).run' 0).1 } }
 
 /-! ### The failure of a closure (R1200)
 

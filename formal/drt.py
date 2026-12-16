@@ -1712,6 +1712,25 @@ COPIES = {
     "inout_store_other_source_written",
 }
 
+# Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
+# no variable of another function (`Prog.mv`, #3701 item 4).
+CLEAN = [
+    (
+        "view_var_name_reused_inout",
+        """\
+fn bump(inout d: i64) -> Unit {
+    d = add_checked_i64(let d, let 1)
+    ret ()
+}
+""",
+        """var t: Str = "ab"
+var d: StrView = std.text.view(let t)
+show(cap io, let d)
+var n: i64 = 0
+bump(inout n)""",
+    ),
+]
+
 
 def clean_check(d: Path, yancore: str) -> int:
     """Every probe that writes a source only after its view's last use meets T2's premise
@@ -1719,14 +1738,16 @@ def clean_check(d: Path, yancore: str) -> int:
     source is written does (#3133), nor one that moves a view's source while the view is in use
     (#3128). A loop body's views are covered: one it binds loses its entry at the back edge
     (#3035), and it re-points any other only where it keeps the source (#3701 item 2). A view
-    re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3). Probes in
-    `COPIES` are left out."""
+    re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3). A `var`
+    view's name marks no variable of another function (#3701 item 4). Probes in `COPIES` are left
+    out."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
         if not bad and name not in COPIES
     ]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
+    want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
     want.append((d / "borrow_sink_while_in_use.yir", 1))
     want.append((d / "borrow_arm_binder_read_after_write.yir", 1))

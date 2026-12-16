@@ -96,8 +96,6 @@ instance : GetElem? Shapes String Shape (fun S x => x ∈ S.map) where
 def Shapes.ofModule (m : Module) : Shapes :=
   { map := m.shapes.foldl (fun h s => h.insert s.name s) {}, fns := (Prog.ofModule m).fns }
 
-def tyName (t : String) : Ty := .named t []
-
 /-- An `Option [a]` type. -/
 def Ty.isOption : Ty → Bool
   | .named "Option" [_] => true
@@ -674,30 +672,6 @@ def unkeyData : List Char → List Char
 termination_by cs => cs.length
 
 def unkey (z : String) : String := ⟨unkeyData z.data⟩
-
-mutual
-/-- The names a statement binds by `var` with type `StrView`: the variables an assignment may
-re-point. -/
-def Stmt.viewVars : Stmt → List String
-  | .let_ true (.bind x) ty _ => if ty == tyName "StrView" then [x] else []
-  | .if_ _ t e => Block.viewVars t ++ Block.viewVars e
-  | .match_ _ arms => Stmt.viewVarsArms arms
-  | .loop _ b | .jp _ _ b => Block.viewVars b
-  | .par bs => Stmt.viewVarsBranches bs
-  | _ => []
-
-def Block.viewVars : Block → List String
-  | [] => []
-  | s :: ss => Stmt.viewVars s ++ Block.viewVars ss
-
-def Stmt.viewVarsArms : List (Pat × Block) → List String
-  | [] => []
-  | (_, b) :: rest => Block.viewVars b ++ Stmt.viewVarsArms rest
-
-def Stmt.viewVarsBranches : List Block → List String
-  | [] => []
-  | b :: bs => Block.viewVars b ++ Stmt.viewVarsBranches bs
-end
 
 /-- `x` may hold a view `YanCore.Ref` re-points (4.5): some function of the program binds a
 variable of the name `x` carries (`unkey`) by `var` with type `StrView`. The reference semantics
