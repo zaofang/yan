@@ -783,6 +783,8 @@ struct Binding {
     /// Bound by `let` or `var` in this body, not a parameter.
     local: bool,
     try_at: Option<Span>,
+    /// How many uses of this name were recorded before this binding: later ones are its own.
+    uses_from: usize,
     /// What the bound closure fails with, when it is fail-transparent (4.6).
     fails: Option<Type>,
     /// Captures that make the bound closure non-escaping: E406, or E306 for a capability (R467).
@@ -818,6 +820,12 @@ fn nondet_marker(c: &Closure) -> Option<(Name, Type)> {
 
 type Shadowed = (Name, Option<Binding>, Option<Vec<How>>);
 
+/// The bindings and views in scope where a block starts.
+struct Scope {
+    env: HashMap<Name, Binding>,
+    views: own::Views,
+}
+
 /// What a `match` arm's binders shadowed, to restore when the arm ends.
 struct ArmScope {
     order_len: usize,
@@ -844,6 +852,8 @@ struct Cx<'g, 'm> {
     /// Names a scope bound and its end took out of scope, with no outer binding to restore: a
     /// read of one is E200 (a `par` whose branches jump out exports nothing, #3148).
     out_of_scope: HashSet<Name>,
+    /// Bindings whose block ended, with their own uses, for the end-of-body checks.
+    retired: Vec<(Name, Binding, Vec<How>)>,
     flow: flow::Flow,
     reported: HashSet<Name>,
     par: Vec<(usize, usize)>,
@@ -955,6 +965,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             order: Vec::new(),
             uses: HashMap::new(),
             out_of_scope: HashSet::new(),
+            retired: Vec::new(),
             flow: flow::Flow::new(),
             reported: HashSet::new(),
             par: Vec::new(),
@@ -1038,6 +1049,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             tag: self.par.last().copied(),
             local,
             try_at: None,
+            uses_from: self.uses.get(name).map_or(0, Vec::len),
             fails: None,
             bad_captures: Vec::new(),
             cap_captures: Vec::new(),
@@ -1070,11 +1082,16 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         let order = mem::take(&mut self.order);
         let mut seen = HashSet::new();
-        for n in order.iter().filter(|n| seen.insert(n.as_str())) {
-            let Some(b) = self.env.get(n).cloned() else {
-                continue;
-            };
-            let uses = self.uses.get(n).cloned().unwrap_or_default();
+        let live: Vec<(Name, Binding, Vec<How>)> = (order.iter())
+            .filter(|n| seen.insert(n.as_str()))
+            .filter_map(|n| {
+                let b = self.env.get(n).cloned()?;
+                Some((n.clone(), b, self.uses.get(n).cloned().unwrap_or_default()))
+            })
+            .collect();
+        let retired = mem::take(&mut self.retired);
+        for (n, b, uses) in live.into_iter().chain(retired) {
+            let n = &n;
             if let Some(at) = b.try_at
                 && uses.is_empty()
             {
@@ -1498,11 +1515,13 @@ impl<'g, 'm> Cx<'g, 'm> {
         let join = self.flow.node();
         for (pat, b) in arms {
             self.flow.cur = self.flow.branch(from);
+            let outer = self.enter_scope();
             let scope = pat.map(|(p, span)| self.enter_arm(p, scrutinee, view, span));
             self.block(b);
             if let Some(scope) = scope {
                 self.leave_arm(scope);
             }
+            self.leave_scope(outer);
             self.flow.edge(self.flow.cur, join);
         }
         if fallthrough {
@@ -1564,6 +1583,55 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
             }
         }
+    }
+
+    /// What is in scope where a block starts, to restore where it ends.
+    fn enter_scope(&self) -> Scope {
+        Scope {
+            env: self.env.clone(),
+            views: self.views.clone(),
+        }
+    }
+
+    /// End a block: what it bound goes out of scope and an outer binding of the same name is in
+    /// scope again, as in the model (`stmtOk`, #3158). Its bindings keep their own uses for the
+    /// end-of-body checks.
+    fn leave_scope(&mut self, mut outer: Scope) {
+        let inner: Vec<Name> = (self.env.iter())
+            .filter(|(n, b)| outer.env.get(*n).is_none_or(|o| o.id != b.id))
+            .map(|(n, _)| n.clone())
+            .collect();
+        for n in inner {
+            let b = self.env.remove(&n).expect("in scope");
+            let uses = match self.uses.get_mut(&n) {
+                Some(u) if u.len() > b.uses_from => u.split_off(b.uses_from),
+                _ => Vec::new(),
+            };
+            self.retired.push((n.clone(), b, uses));
+            match outer.views.remove(&n) {
+                Some(v) => {
+                    self.views.insert(n.clone(), v);
+                }
+                None => {
+                    self.views.remove(&n);
+                }
+            }
+            match outer.env.remove(&n) {
+                Some(b) => {
+                    self.env.insert(n, b);
+                }
+                None => {
+                    self.out_of_scope.insert(n);
+                }
+            }
+        }
+    }
+
+    /// A block nested in another: what it binds ends with it (#3158).
+    fn scoped_block(&mut self, b: &Block) {
+        let outer = self.enter_scope();
+        self.block(b);
+        self.leave_scope(outer);
     }
 
     /// A join point's body is entered only by its jumps and falls through to the end of the
@@ -1805,7 +1873,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     .iter()
                     .chain(decreases)
                     .for_each(|e| self.expr(e));
-                self.block(body);
+                self.scoped_block(body);
                 self.flow.leave_loop();
             }
             StmtKind::Break { label, value } => {
@@ -1929,7 +1997,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
                 self.with_depth += 1;
                 self.main_thread_depth += usize::from(main_thread);
-                self.block(body);
+                self.scoped_block(body);
                 self.main_thread_depth -= usize::from(main_thread);
                 self.with_depth -= 1;
                 if let Some(b) = outer {
@@ -1940,7 +2008,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             StmtKind::Deadline { at, body, .. } => {
                 self.atom(at, How::Read);
-                self.block(body);
+                self.scoped_block(body);
             }
             StmtKind::Par { blocks, .. } => {
                 let id = self.next_par;
@@ -1951,7 +2019,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // A `par` whose branches can jump out of it exports nothing (`stmtOk`, as
                 // `views::par_exports` says): what its branches bind ends with it, and an outer
                 // binding of the same name is in scope again, as after a `with` (#3148).
-                let outer = (!views::par_exports(blocks)).then(|| self.env.clone());
+                let outer = (!views::par_exports(blocks)).then(|| self.enter_scope());
                 self.task_depth += 1;
                 for (i, b) in blocks.iter().enumerate() {
                     self.par.push((id, i));
@@ -1959,22 +2027,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.par.pop();
                 }
                 self.task_depth -= 1;
-                if let Some(mut outer) = outer {
-                    let inner: Vec<Name> = (self.env.iter())
-                        .filter(|(n, b)| outer.get(*n).is_none_or(|o| o.id != b.id))
-                        .map(|(n, _)| n.clone())
-                        .collect();
-                    for n in inner {
-                        match outer.remove(&n) {
-                            Some(b) => {
-                                self.env.insert(n, b);
-                            }
-                            None => {
-                                self.env.remove(&n);
-                                self.out_of_scope.insert(n);
-                            }
-                        }
-                    }
+                if let Some(outer) = outer {
+                    self.leave_scope(outer);
                 }
             }
             StmtKind::ComptimeFor {
@@ -1987,12 +2041,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let head = self.flow.enter_loop(name);
                 self.bind(name, Some(ty.clone()), Kind::Let, s.span, false);
                 self.flow.cur = self.flow.branch(head);
-                self.block(body);
+                self.scoped_block(body);
                 self.flow.leave_loop();
                 self.flow.cur = self.flow.branch(head);
             }
             StmtKind::Assert(e) => self.expr(e),
-            StmtKind::Unsafe(b) => self.block(b),
+            StmtKind::Unsafe(b) => self.scoped_block(b),
             StmtKind::Drop(n) => {
                 self.err(
                     "I001",
