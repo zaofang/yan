@@ -1363,7 +1363,7 @@ fn run_all(
         }
         let (shared, source) = match fuzz {
             Some(_) => (
-                Some(std::rc::Rc::new(run_m.clone())),
+                Some((std::rc::Rc::new(run_m.clone()), std::rc::Rc::new(m.clone()))),
                 Some(std::rc::Rc::<str>::from(&*text)),
             ),
             None => (None, None),
@@ -1430,6 +1430,7 @@ fn run_all(
             if let (Some(opts), true) = (bench, ex.is_none() && fname.starts_with("bench_")) {
                 let target = crate::bench::Target {
                     m: &run_m,
+                    written: &m,
                     fname: &fname,
                     id,
                     hash,
@@ -1460,6 +1461,7 @@ fn run_all(
                 }
                 let t = crate::explore::Target {
                     m: &run_m,
+                    written: &m,
                     fname: &fname,
                     id: &id,
                     hash: &hash,
@@ -1484,7 +1486,7 @@ fn run_all(
                 });
                 continue;
             }
-            if let (Some(m), Some(text)) = (&shared, &source) {
+            if let (Some((m, written)), Some(text)) = (&shared, &source) {
                 match prop {
                     Some(_) => targets.push(crate::fuzz::Target {
                         id,
@@ -1492,6 +1494,7 @@ fn run_all(
                         build,
                         fname,
                         m: m.clone(),
+                        written: written.clone(),
                         shown: shown.clone(),
                         text: text.clone(),
                         reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
@@ -1553,6 +1556,7 @@ fn run_all(
                                 let file = examples_file(root, &hash);
                                 let p = yan_interp::test_prop(
                                     &run_m,
+                                    &m,
                                     &fname,
                                     limits,
                                     &mut out,
@@ -1568,7 +1572,7 @@ fn run_all(
                             }
                             None => {
                                 let t = yan_interp::test_sim(
-                                    &run_m, &fname, limits, &mut out, &mut steps, seed,
+                                    &run_m, &m, &fname, limits, &mut out, &mut steps, seed,
                                 );
                                 (t.result, t.fired, t.snaps)
                             }

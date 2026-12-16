@@ -148,7 +148,7 @@ fn profile(
             )));
         }
     };
-    Ok(yan_interp::prof::run(&m, out, args.to_vec()))
+    Ok(yan_interp::prof::run(&m, module, out, args.to_vec()))
 }
 
 /// Profile one run of the `bench_` function `f` of `m`, on the module `yan test` runs.
@@ -178,7 +178,7 @@ fn bench_profile(
         ));
     }
     let mut buf = Vec::new();
-    let (r, p) = yan_interp::prof::bench(m, f, &mut buf);
+    let (r, p) = yan_interp::prof::bench(m, m, f, &mut buf);
     let _ = out.write_all(&buf);
     let run = r.map(|ok| {
         if ok {

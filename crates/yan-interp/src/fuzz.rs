@@ -315,6 +315,7 @@ fn flip_sign(c: &mut [u64], bounds: &[u64], j: usize) {
 #[allow(clippy::too_many_arguments)]
 pub fn fuzz_prop(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -325,7 +326,7 @@ pub fn fuzz_prop(
     until: Option<Instant>,
 ) -> Option<Prop> {
     on_test_thread(|| {
-        let mut runner = match Runner::new(m, f, limits, spent, sim) {
+        let mut runner = match Runner::new(m, written, f, limits, spent, sim) {
             Ok(runner) => runner,
             Err(e) => return Some(Prop::unsupported(e.to_string(), 0)),
         };
@@ -382,6 +383,7 @@ mod tests {
         let mut f = Fuzz::new(seed, Vec::new());
         let found = fuzz_prop(
             m,
+            m,
             "test_rare",
             Limits::default(),
             &mut Vec::new(),
@@ -399,6 +401,7 @@ mod tests {
         let m = module(RARE);
         for seed in 0..4 {
             let p = test_prop(
+                &m,
                 &m,
                 "test_rare",
                 Limits::default(),
@@ -487,6 +490,7 @@ jump _k2(false)\n\
         let mut split = Fuzz::new(3, Vec::new());
         for _ in 0..2 {
             fuzz_prop(
+                &m,
                 &m,
                 "test_rare",
                 Limits::default(),

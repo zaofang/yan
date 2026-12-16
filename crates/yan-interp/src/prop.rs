@@ -103,6 +103,7 @@ pub struct Prop {
 #[allow(clippy::too_many_arguments)]
 pub fn test_prop(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -112,7 +113,7 @@ pub fn test_prop(
     cases: u32,
     replay: &[Vec<u64>],
 ) -> Prop {
-    on_test_thread(|| match Runner::new(m, f, limits, spent, sim) {
+    on_test_thread(|| match Runner::new(m, written, f, limits, spent, sim) {
         Ok(mut runner) => runner.run(out, seed, cases, replay),
         Err(e) => Prop::unsupported(e.to_string(), 0),
     })
@@ -197,6 +198,7 @@ type Best = Option<(f64, Vec<u64>)>;
 impl<'m, 's> Runner<'m, 's> {
     pub(crate) fn new(
         m: &'m Module,
+        written: &Module,
         f: &'m str,
         limits: Limits,
         spent: &'s mut u64,
@@ -205,7 +207,12 @@ impl<'m, 's> Runner<'m, 's> {
         Ok(Runner {
             m,
             f,
-            program: compile::compile(m)?,
+            program: compile::compile_for(
+                m,
+                written,
+                None,
+                yan_core::build_mode::BuildMode::CheckedAll,
+            )?,
             limits,
             heap_base: yan_rt::heap::live(),
             exhausted: None,
@@ -1015,6 +1022,7 @@ fn property_cases_draw_from_one_step_allowance() {
     let mut spent = 0;
     let mut runner = Runner::new(
         &m,
+        &m,
         "check",
         Limits {
             steps: 1,
@@ -1035,6 +1043,7 @@ fn property_arguments_fit_the_heap_before_invoking_the_body() {
     let m = crate::selftest::checked_module("fn check(let x: Unit) -> Unit {\n ret ()\n}\n");
     let mut spent = 0;
     let mut runner = Runner::new(
+        &m,
         &m,
         "check",
         Limits {

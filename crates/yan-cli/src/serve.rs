@@ -113,6 +113,7 @@ impl Package {
         let (start, mut steps) = (Instant::now(), 0);
         let r = yan_interp::tool(
             &self.module,
+            &self.module,
             name,
             &args.to_string(),
             &self.root.display().to_string(),

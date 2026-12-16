@@ -546,11 +546,26 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.unwrap();
         // Without collecting, a test runs with no sink and nothing is kept.
-        assert!(crate::test(&m, "test_clamp", crate::Limits::default(), &mut Vec::new()).unwrap());
+        assert!(
+            crate::test(
+                &m,
+                &m,
+                "test_clamp",
+                crate::Limits::default(),
+                &mut Vec::new()
+            )
+            .unwrap()
+        );
         assert!(collect_end().codes.is_empty());
         collect_begin();
         for _ in 0..2 {
-            let r = crate::test(&m, "test_clamp", crate::Limits::default(), &mut Vec::new());
+            let r = crate::test(
+                &m,
+                &m,
+                "test_clamp",
+                crate::Limits::default(),
+                &mut Vec::new(),
+            );
             assert!(r.unwrap());
         }
         let mut c = collect_end();
@@ -633,7 +648,16 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.unwrap();
         collect_begin();
-        assert!(crate::test(&m, "test_both", crate::Limits::default(), &mut Vec::new()).unwrap());
+        assert!(
+            crate::test(
+                &m,
+                &m,
+                "test_both",
+                crate::Limits::default(),
+                &mut Vec::new()
+            )
+            .unwrap()
+        );
         let c = collect_end();
         let held = |name| {
             (code(&c, name).ops.iter())
@@ -663,7 +687,16 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.unwrap();
         collect_begin();
-        assert!(crate::test(&m, "test_pick", crate::Limits::default(), &mut Vec::new()).unwrap());
+        assert!(
+            crate::test(
+                &m,
+                &m,
+                "test_pick",
+                crate::Limits::default(),
+                &mut Vec::new()
+            )
+            .unwrap()
+        );
         let c = collect_end();
         let pick = code(&c, "pick");
         // Both arms ran; what no path reaches did not, and every other op did.

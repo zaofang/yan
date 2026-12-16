@@ -25,6 +25,7 @@ pub struct Bench {
 /// compiling the module or binding its arguments.
 pub fn bench(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -38,7 +39,7 @@ pub fn bench(
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || measure(m, f, limits, out, samples))
+            .spawn_scoped(s, || measure(m, written, f, limits, out, samples))
             .expect("spawn the bench thread")
             .join()
             .unwrap_or_else(|_| crashed())
@@ -73,12 +74,18 @@ pub(crate) fn once(
 
 fn measure(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
     samples: &(dyn Fn(Duration) -> u32 + Sync),
 ) -> Bench {
-    let program = match compile::compile(m) {
+    let program = match compile::compile_for(
+        m,
+        written,
+        None,
+        yan_core::build_mode::BuildMode::CheckedAll,
+    ) {
         Ok(program) => program,
         Err(e) => {
             return Bench {
