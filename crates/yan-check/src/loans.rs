@@ -389,7 +389,7 @@ struct Graph<'g, 'm> {
     /// Each binding a closure captures by `let`, at the node that makes the closure.
     captures: Vec<(usize, Bid, Span)>,
     /// Each binding passed `sink`, at the node of the call: it may outlive this body.
-    sunk: Vec<(usize, Bid)>,
+    sunk: Vec<(usize, Bid, Span)>,
     /// Each closure literal made in this body, with its captures as parameters of their types
     /// where every type is known: `check` checks its body's operands as a body of its own.
     lits: Vec<(Closure, Vec<Param>)>,
@@ -1111,7 +1111,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
             }
         }
-        self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
+        for b in sunk {
+            let at = spans.get(&b).copied().unwrap_or(c.span);
+            self.sunk.push((n, b, at));
+        }
         // A store into a container through `inout` adds what the call's other arguments hold,
         // a unique view's with its reborrow.
         // A user function whose parameter's type keeps views may not store a parameter it holds
@@ -1832,7 +1835,7 @@ fn guard_escapes(
             &Esc::Via(n, b) => out.extend(escapes(gr, held(n, b))),
         }
     }
-    for &(n, b) in &gr.sunk {
+    for &(n, b, _) in &gr.sunk {
         if types.get(&b).is_none_or(|t| gr.holds_closure(t)) {
             out.extend(escapes(gr, held(n, b)));
         }
@@ -2107,6 +2110,27 @@ pub(crate) fn check(
     for e in guard_escapes(&gr, &ins, &types, None) {
         if let Esc::At(at, g) = e {
             let msg = yan_diag::message("E406", &[("n", g.as_str())]);
+            found.push(("E406", at, msg, None));
+        }
+    }
+    // A closure passed `sink` escapes (4.6), so it may not borrow: a view of a local or of a
+    // parameter. A closure parameter passed on holds only what its caller lent it (#3333).
+    for &(n, b, at) in &gr.sunk {
+        if !types.get(&b).is_some_and(|t| gr.holds_closure(t)) {
+            continue;
+        }
+        let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
+        // A captured guard is that one finding.
+        if (held.iter()).any(|&l| matches!(gr.loans[l], Loan::Capture { .. })) {
+            continue;
+        }
+        let root = held.into_iter().find_map(|l| match &gr.loans[l] {
+            Loan::Made { place, .. } => Some(place.root),
+            &Loan::Param(p) => (!types.get(&p).is_some_and(|t| gr.holds_closure(t))).then_some(p),
+            Loan::Capture { .. } => None,
+        });
+        if let Some(r) = root {
+            let msg = yan_diag::message("E406.borrows", &[("n", name(r))]);
             found.push(("E406", at, msg, None));
         }
     }
