@@ -49,8 +49,12 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   view, or a view made from it, is still to be read by a later statement, a join point of an
   enclosing block or an `ensures` clause, and may be written after that last read
   (`Block.vsrcOk`, `Block.vkeeps`, #3074); no loop, join point or `par` body makes a view, and no
-  view is a parameter (`Fn.viewsClean`). An immutable `let` of type `StrView` of a variable is a
-  view `let` of that variable (`Rhs.copySrcs`): the copy shares the view's entry (#3134).
+  view is a parameter (`Fn.viewsClean`). A `let` or `var` of type `StrView` of a variable is a
+  view `let` of that variable (`Rhs.copySrcs`): the copy shares the view's entry (#3134). A
+  variable that may hold a view (`Prog.mv`), reassigned whole to a view of a variable, meets the
+  checks of a view `let` (`vassignOk`); the reference semantics then records its new entry in place
+  of the old (`Ref.repoint`), so its old source is kept only until that assignment and its new one
+  from there (`Stmt.noWriteK`, #3562 step 4b). Any other assignment to it writes it.
   `YanCore.Ref` reads any other copy of a view as the string it held, so this check does not
   follow those: a function that may make one (`Fn.copiesView`) keeps the rule that kept the
   source for the rest of its block, `Fn.cleanStrict` (#3133). Every
@@ -624,6 +628,79 @@ def Pat.namesItems : List Pat → List String
   | q :: qs => Pat.names q ++ Pat.namesItems qs
 end
 
+mutual
+/-- The variables a statement binds, with the type it gives each where it gives one. -/
+def Stmt.binds : Stmt → List (String × Option Ty)
+  | .let_ _ (.bind x) ty _ => [(x, some ty)]
+  | .let_ _ pat _ _ => (Pat.names pat).map (·, none)
+  | .if_ _ t e => Block.binds t ++ Block.binds e
+  | .match_ _ arms => Stmt.bindsArms arms
+  | .loop _ b => Block.binds b
+  | .jp _ ps b => ps.map (fun q => (q.1, some q.2)) ++ Block.binds b
+  | .par bs => Stmt.bindsBranches bs
+  | _ => []
+
+def Block.binds : Block → List (String × Option Ty)
+  | [] => []
+  | s :: ss => Stmt.binds s ++ Block.binds ss
+
+def Stmt.bindsArms : List (Pat × Block) → List (String × Option Ty)
+  | [] => []
+  | (q, b) :: rest => (Pat.names q).map (·, none) ++ Block.binds b ++ Stmt.bindsArms rest
+
+def Stmt.bindsBranches : List Block → List (String × Option Ty)
+  | [] => []
+  | b :: bs => Block.binds b ++ Stmt.bindsBranches bs
+end
+
+/-- A name with every frame prefix, a NUL, a run of `a`s and a NUL (`YanCore.Ref.key`), taken
+off: the name a location carries. -/
+def unkeyData : List Char → List Char
+  | '\x00' :: cs =>
+    match h : cs.dropWhile (· == 'a') with
+    | '\x00' :: xs =>
+      have : xs.length < cs.length + 1 := by
+        have := (List.dropWhile_suffix (p := (· == 'a')) (l := cs)).length_le
+        rw [h] at this; simp at this; omega
+      unkeyData xs
+    | _ => '\x00' :: cs
+  | cs => cs
+termination_by cs => cs.length
+
+def unkey (z : String) : String := ⟨unkeyData z.data⟩
+
+mutual
+/-- The names a statement binds by `var` with type `StrView`: the variables an assignment may
+re-point. -/
+def Stmt.viewVars : Stmt → List String
+  | .let_ true (.bind x) ty _ => if ty == tyName "StrView" then [x] else []
+  | .if_ _ t e => Block.viewVars t ++ Block.viewVars e
+  | .match_ _ arms => Stmt.viewVarsArms arms
+  | .loop _ b | .jp _ _ b => Block.viewVars b
+  | .par bs => Stmt.viewVarsBranches bs
+  | _ => []
+
+def Block.viewVars : Block → List String
+  | [] => []
+  | s :: ss => Stmt.viewVars s ++ Block.viewVars ss
+
+def Stmt.viewVarsArms : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => Block.viewVars b ++ Stmt.viewVarsArms rest
+
+def Stmt.viewVarsBranches : List Block → List String
+  | [] => []
+  | b :: bs => Block.viewVars b ++ Stmt.viewVarsBranches bs
+end
+
+/-- `x` may hold a view `YanCore.Ref` re-points (4.5): some function of the program binds a
+variable of the name `x` carries (`unkey`) by `var` with type `StrView`. The reference semantics
+re-points the entry of such a variable when an assignment writes it whole from a view (#3562 step
+4b), and asks of its location: a location carries its variable's name. A parameter or an
+immutable `let` is never assigned a view, so neither marks its name. -/
+def Prog.mv (p : Prog) (x : String) : Bool :=
+  p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any fun y => unkey y == unkey x) false
+
 def Call.noWrite (x : String) (c : Call) : Bool := !(c.args.flatMap Arg.writes).contains x
 
 def Rhs.noWrite (x : String) : Rhs → Bool
@@ -712,22 +789,50 @@ def Rhs.viewSrcs (p : Prog) (r : Rhs) : List String :=
         | none => []
     | _ => []
 
-/-- The variable a `let` copies whole, where the copy borrows what it copies (4.5, #3134): an
-immutable `let` of type `StrView` of a variable. A `var` copy is #3562 step 4. -/
-def Rhs.copySrcs (m : Bool) (ty : Ty) : Rhs → List String
-  | .atom (.var y) => if !m && ty == tyName "StrView" then [y] else []
+/-- The variable a `let` of type `ty` copies whole, where the copy borrows what it copies (4.5,
+#3134): a variable, where `ty` is `StrView`. -/
+def Rhs.copySrcs (ty : Ty) : Rhs → List String
+  | .atom (.var y) => if ty == tyName "StrView" then [y] else []
   | _ => []
 
 /-- The variables a `let` makes a view of: those of `Rhs.viewSrcs`, and the variable a view copy
 copies (`Rhs.copySrcs`). -/
-def Rhs.letSrcs (p : Prog) (m : Bool) (ty : Ty) (r : Rhs) : List String :=
-  Rhs.viewSrcs p r ++ Rhs.copySrcs m ty r
+def Rhs.letSrcs (p : Prog) (ty : Ty) (r : Rhs) : List String :=
+  Rhs.viewSrcs p r ++ Rhs.copySrcs ty r
+
+mutual
+/-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
+(`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
+view `x` may be assigned while it has an entry. A loop or a parallel block makes no views, so it
+writes as `Stmt.noWrite` reads. -/
+def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
+  | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
+      Rhs.noWrite x r
+  | .if_ _ t e => Block.noWriteK p x t && Block.noWriteK p x e
+  | .match_ _ arms => Stmt.noWriteKArms p x arms
+  | .jp _ ps b => ps.all (·.1 != x) && Block.noWriteK p x b
+  | s => Stmt.noWrite x s
+
+def Block.noWriteK (p : Prog) (x : String) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.noWriteK p x s && Block.noWriteK p x ss
+
+def Stmt.noWriteKArms (p : Prog) (x : String) : List (Pat × Block) → Bool
+  | [] => true
+  | (q, b) :: rest => !(Pat.names q).contains x && Block.noWriteK p x b && Stmt.noWriteKArms p x rest
+
+end
+
+/-- No join point writes `x`, as `Stmt.noWriteK` reads a write. -/
+def jpsNoWriteK (p : Prog) (x : String) (jps : List (String × (List String × Block))) : Bool :=
+  jps.all fun j => j.2.1.all (· != x) && Block.noWriteK p x j.2.2
 
 mutual
 /-- The views a statement makes, nested blocks included: each view variable with each variable
 it views. -/
 def Stmt.vlets (p : Prog) : Stmt → List (String × String)
-  | .let_ m (.bind x) ty r => (Rhs.letSrcs p m ty r).map (x, ·)
+  | .let_ _ (.bind x) ty r => (Rhs.letSrcs p ty r).map (x, ·)
+  | .assign pl r => if pl.path.isEmpty && p.mv pl.root then (Rhs.letSrcs p (tyName "StrView") r).map (pl.root, ·) else []
   | .if_ _ t e => Block.vlets p t ++ Block.vlets p e
   | .match_ _ arms => Stmt.vletsArms p arms
   | .loop _ b => Block.vlets p b
@@ -753,6 +858,9 @@ def vnames (l : List (String × String)) : List String := l.flatMap fun (x, y) =
 
 /-- The view variables of some views. -/
 def vkeys (l : List (String × String)) : List String := l.map (·.1)
+
+/-- The variables some views view. -/
+def vsrcs (l : List (String × String)) : List String := l.map (·.2)
 
 def Atom.names : Atom → List String
   | .var x => [x]
@@ -813,10 +921,20 @@ def jpsNames (jps : List (String × (List String × Block))) : List String :=
 /-- The variables the `ensures` clauses of `f` name: what is read after its body. -/
 def Fn.ensNames (f : Fn) : List String := f.ensures.flatMap Rhs.names
 
-/-- The views a statement makes, where one of them is or views one of `C`: a view made from a view
-of `C` points where that view points, so it carries the same borrow. -/
+/-- The views a statement makes, where one of them views one of `C`: a view made from a view of
+`C` points where that view points, so it carries the same borrow. -/
 def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
-  if (vnames (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
+  if (vsrcs (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
+
+/-- The view an assignment re-points (`Ref.repoint`): its old entry is gone. -/
+def Stmt.rpk (p : Prog) : Stmt → List String
+  | .assign pl r => vkeys (Stmt.vlets p (.assign pl r))
+  | _ => []
+
+/-- A group of views past a statement: a view it re-points leaves the group, and a view it makes
+from a view of the group joins it. -/
+def Stmt.vnext (p : Prog) (C : List String) (s : Stmt) : List String :=
+  C.filter (fun u => !(Stmt.rpk p s).contains u) ++ Stmt.vcar p C s
 
 /-- The variable an argument passes `sink`, which leaves the caller. -/
 def Arg.sinkVar? : Arg → Option String
@@ -861,13 +979,15 @@ def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bo
 
 /-- What a statement after which no view of `C` is read needs, to write or move `y`: a statement
 that names no view of `C` may do either; one that reads one moves nothing of `y` and may write it
-only once that read is done, by binding or assigning, and a `let` may not bind `y` to a view made
-from a view of `C`. A move ends `y` in 4.5, so a view of it read by the same call would dangle
+only once that read is done, by binding or assigning, and a `let` may not bind, nor an assignment
+re-point, `y` to a view made from a view of `C`. A move ends `y` in 4.5, so a view of it read by the same call would dangle
 (#3128). -/
 def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
   !(Stmt.names s).any (· ∈ C) || match s with
-    | .let_ m pat ty r => Rhs.noWrite y r && Rhs.noMove y r && (!(Pat.names pat).contains y || !(Rhs.letSrcs p m ty r).any (· ∈ C))
-    | .assign _ r | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
+    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r && (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C))
+    | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
+        !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
+    | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
     | s => Stmt.keepsSrc y s
 
 mutual
@@ -882,7 +1002,7 @@ read at every statement of the branch, and they keep `y` while the branch or `la
 of `C`. -/
 def Block.vkeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
   | [] => true
-  | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (C ++ Stmt.vcar p C t) y ts
+  | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (Stmt.vnext p C t) y ts
 
 def Stmt.vkeep (p : Prog) (later C : List String) (y : String) : Stmt → Bool
   | .if_ _ t e =>
@@ -920,7 +1040,7 @@ def Block.vsrcOk (p : Prog) (later : List String) (jps : List (String × (List S
   | [] => true
   | s :: ss =>
     Stmt.vsrcOk p (Block.names ss ++ jpsNames jps ++ later) s && Block.vsrcOk p later jps ss &&
-      (vkeys (Stmt.vlets p s)).all fun x => (vnames (Stmt.vlets p s)).all fun u =>
+      (vkeys (Stmt.vlets p s)).all fun x => (vsrcs (Stmt.vlets p s)).all fun u =>
         Block.vkeeps p (jpsNames jps ++ later) [x] u ss &&
           (!(Block.names ss ++ jpsNames jps ++ later).contains x || jpsKeepSrc u jps)
 
@@ -931,15 +1051,22 @@ end
 
 /-- A view `let` the reference semantics records binds a name that is not a nullary variant, not
 `out` and not a name it views, which is not `out` or a nullary variant either. -/
-def vletOk (p : Prog) (m : Bool) (pat : Pat) (ty : Ty) (r : Rhs) : Bool :=
+def vletOk (p : Prog) (pat : Pat) (ty : Ty) (r : Rhs) : Bool :=
   match pat with
-  | .bind x => (Rhs.letSrcs p m ty r).all fun y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
+  | .bind x => (Rhs.letSrcs p ty r).all fun y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
   | _ => true
+
+/-- An assignment the reference semantics re-points (`Stmt.vlets`: it writes whole a variable that
+may hold a view) makes a view, of a variable or by a view call, as a view `let` does (`vletOk`):
+the entry it records, or the lack of one, is at a view it makes. -/
+def vassignOk (p : Prog) (pl : Place) (r : Rhs) : Bool :=
+  !(pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) ||
+    vletOk p (.bind pl.root) (tyName "StrView") r
 
 /-- No join point of the block writes a view the block makes: a jump may run one after the view is
 made. -/
 def Block.jpsKeep (p : Prog) (b : Block) : Bool :=
-  (vkeys (Block.vlets p b)).all fun x => jpsNoWrite x (blockJps b)
+  (vkeys (Block.vlets p b)).all fun x => jpsNoWriteK p x (blockJps b)
 
 /-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
 is passed on only to a parameter its callee keeps, so the closure stays the one passed and its
@@ -954,12 +1081,14 @@ closure that captures by reference. A call of a function of the module may pass 
 captures by reference, to a parameter the callee keeps. -/
 def Call.clean (p : Prog) (c : Call) : Bool :=
   if c.viaVar then
-    c.args.all (Arg.clean p) && exclusiveArgs c.args && c.args.all (·.inoutVar? != some c.callee)
+    c.args.all (Arg.clean p) && exclusiveArgs c.args && c.args.all (·.inoutVar? != some c.callee) &&
+    (c.args.flatMap Arg.writes).all (!p.mv ·)
   else
     c.args.all (Arg.cleanRef p) && exclusiveArgs c.args && exclusiveCaps c.args &&
+    (c.args.flatMap Arg.writes).all (!p.mv ·) &&
     match p.fns[c.callee]? with
     | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) =>
-        a.convOk q && (a.refCaps.isEmpty || f.keeps q.name)
+        a.convOk q && (a.refCaps.isEmpty || f.keeps q.name && !p.mv q.name)
     | none => true
 
 def Rhs.clean (p : Prog) : Rhs → Bool
@@ -970,8 +1099,9 @@ mutual
 /-- `io` lists, per parameter of the enclosing function, the name of an `inout` parameter; a
 `become` passes exactly these in place. -/
 def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
-  | .let_ m pat ty r => r.clean p && vletOk p m pat ty r
-  | .assign _ r | .assert r | .rhs r => r.clean p
+  | .let_ _ pat ty r => r.clean p && vletOk p pat ty r
+  | .assign pl r => r.clean p && vassignOk p pl r
+  | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ _ arms => Stmt.cleanArms p io arms
   | .loop _ b => Block.clean p io b && (Block.vlets p b).isEmpty
@@ -984,7 +1114,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
 the view (4.5). What it views is kept while the view is still to be read (`Block.vsrcOk`). -/
 def Block.clean (p : Prog) (io : List (Option String)) : Block → Bool
   | [] => true
-  | s :: ss => Stmt.clean p io s && Block.clean p io ss && (vkeys (Stmt.vlets p s)).all fun x => Block.noWrite x ss
+  | s :: ss => Stmt.clean p io s && Block.clean p io ss && (vkeys (Stmt.vlets p s)).all fun x => Block.noWriteK p x ss
 
 def Stmt.cleanArms (p : Prog) (io : List (Option String)) : List (Pat × Block) → Bool
   | [] => true
@@ -1006,7 +1136,8 @@ caller's argument (4.5). -/
 def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
   Block.jpsKeep p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
-    f.params.all fun q => !f.borrows q || f.keeps q.name
+    f.params.all (fun q => !f.borrows q || f.keeps q.name) &&
+    f.params.all fun q => q.conv != .inout || !p.mv q.name
 
 /-! ### The rule up to #3043
 
@@ -1020,8 +1151,9 @@ def Block.jpsKeepStrict (p : Prog) (b : Block) : Bool :=
 
 mutual
 def Stmt.cleanStrict (p : Prog) (io : List (Option String)) : Stmt → Bool
-  | .let_ m pat ty r => r.clean p && vletOk p m pat ty r
-  | .assign _ r | .assert r | .rhs r => r.clean p
+  | .let_ _ pat ty r => r.clean p && vletOk p pat ty r
+  | .assign pl r => r.clean p && vassignOk p pl r
+  | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.cleanStrict p io t && Block.cleanStrict p io e && Block.jpsKeepStrict p t &&
       Block.jpsKeepStrict p e
   | .match_ _ arms => Stmt.cleanArmsStrict p io arms
@@ -1050,7 +1182,8 @@ end
 def Fn.viewsCleanStrict (p : Prog) (f : Fn) : Bool :=
   Block.jpsKeepStrict p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
-    f.params.all fun q => !f.borrows q || f.keeps q.name
+    f.params.all (fun q => !f.borrows q || f.keeps q.name) &&
+    f.params.all fun q => q.conv != .inout || !p.mv q.name
 
 def Fn.cleanStrict (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" &&
@@ -1079,30 +1212,6 @@ def Module.stdSum (m : Module) (t : String) : Bool :=
         (sh.name == "None" && sh.fields.isEmpty)
   else t == "Result" && !m.shapes.any (·.sum == some "Result")
 
-mutual
-/-- The variables a statement binds, with the type it gives each where it gives one. -/
-def Stmt.binds : Stmt → List (String × Option Ty)
-  | .let_ _ (.bind x) ty _ => [(x, some ty)]
-  | .let_ _ pat _ _ => (Pat.names pat).map (·, none)
-  | .if_ _ t e => Block.binds t ++ Block.binds e
-  | .match_ _ arms => Stmt.bindsArms arms
-  | .loop _ b => Block.binds b
-  | .jp _ ps b => ps.map (fun q => (q.1, some q.2)) ++ Block.binds b
-  | .par bs => Stmt.bindsBranches bs
-  | _ => []
-
-def Block.binds : Block → List (String × Option Ty)
-  | [] => []
-  | s :: ss => Stmt.binds s ++ Block.binds ss
-
-def Stmt.bindsArms : List (Pat × Block) → List (String × Option Ty)
-  | [] => []
-  | (q, b) :: rest => (Pat.names q).map (·, none) ++ Block.binds b ++ Stmt.bindsArms rest
-
-def Stmt.bindsBranches : List Block → List (String × Option Ty)
-  | [] => []
-  | b :: bs => Block.binds b ++ Stmt.bindsBranches bs
-end
 
 /-- `x` holds no view in `f`: `f` binds it, and every binding of it, a parameter, a `let` or a
 join point parameter, gives it a view-free type. -/
@@ -1128,10 +1237,12 @@ a type that may hold a view, other than a view `let` `Stmt.vlets` tracks; an ass
 an `inout` argument of, a variable that may hold one; a `match` or `break` of one; a join point
 parameter of such a type; or a closure capturing one. -/
 def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
-  | .let_ m pat ty r =>
-    !(ty.viewFree std || match pat with | .bind _ => !(Rhs.letSrcs p m ty r).isEmpty | _ => false) ||
+  | .let_ _ pat ty r =>
+    !(ty.viewFree std || match pat with | .bind _ => !(Rhs.letSrcs p ty r).isEmpty | _ => false) ||
       Rhs.mayCopy vf r
-  | .assign pl r => !vf pl.root || Rhs.mayCopy vf r
+  | .assign pl r =>
+    (!vf pl.root && !(pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) ||
+      Rhs.mayCopy vf r
   | .assert r | .rhs r => Rhs.mayCopy vf r
   | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
   | .match_ a arms => (Atom.names a).any (!vf ·) || Stmt.copiesArms p std vf arms
@@ -1156,7 +1267,7 @@ def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → B
 end
 
 /-- `f` may copy a view (`Stmt.copies`) other than by a view `let`. `YanCore.Ref` reads such a
-copy as the string it held (only a view `let`, an immutable `let` copy of a view included,
+copy as the string it held (only a view `let`, a copy of a view included,
 records an entry), while 4.5 has the copy borrow what the view borrows, so `Block.vsrcOk` does not
 follow it, and a function that may make one keeps the strict rule (`Fn.cleanStrict`, #3133)
 until every copy carries the entry (#3134). -/
@@ -1436,9 +1547,18 @@ def Block.carriesOut (p : Prog) (J : JpCarry) (C bound : List String) (own : Boo
     let bd := bound ++ (if own then Stmt.topBinds t else [])
     n.filter (· ∉ bd) ++ Block.carriesOut p J (C.filter (· ∉ Stmt.topBinds t) ++ n) bd own ts
 
+/-- The names of `C` that still carry its borrow past `s`, with what `s` carries from them: an
+assignment to a whole variable replaces its value, so the variable carries only what its new value
+does (#3562 step 4b). -/
+def Stmt.carriesNext (p : Prog) (J : JpCarry) (C : List String) (s : Stmt) : List String :=
+  (match s with
+    | .assign ⟨w, []⟩ _ => C.filter (· != w)
+    | _ => C) ++ Stmt.carries p J C s
+
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
-(views of `y`, and the views and copies made from them as `ss` runs) is still to be read by a
+(views of `y`, and the views and copies made from them as `ss` runs, less those assigned anew:
+`Stmt.carriesNext`) is still to be read by a
 later statement or by `later`, the names read after `ss`. The last statement that reads one of
 them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
@@ -1448,10 +1568,10 @@ def Block.borrowKeeps (p : Prog) (J : JpCarry) (later C : List String) (y : Stri
   | [] => true
   | t :: ts =>
     if (Block.names ts ++ later).any (· ∈ C) then
-      Stmt.keepsSrc y t && Block.borrowKeeps p J later (C ++ Stmt.carries p J C t) y ts
+      Stmt.keepsSrc y t && Block.borrowKeeps p J later (Stmt.carriesNext p J C t) y ts
     else if (Block.names ts ++ later).any (· ∈ Stmt.carries p J C t) then
       Stmt.borrowLast p J (Block.names ts ++ later) C y t &&
-        Block.borrowKeeps p J later (C ++ Stmt.carries p J C t) y ts
+        Block.borrowKeeps p J later (Stmt.carriesNext p J C t) y ts
     else Stmt.borrowLast p J later C y t
 
 /-- The statement that reads a name of `C` last keeps `y` until its own last read. A branch's

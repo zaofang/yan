@@ -17,7 +17,7 @@ theorem all_vkeys {l : List (String × String)} {P : String → Bool} (h : (vnam
   List.all_eq_true.2 fun x hx => List.all_eq_true.1 h x (vkeys_vnames hx)
 
 theorem jpsKeep_of_strict (h : Block.jpsKeepStrict p b = true) : Block.jpsKeep p b = true :=
-  List.all_eq_true.2 fun x hx => jpsNoWrite_of_keepSrc (List.all_eq_true.1 (all_vkeys h) x hx)
+  List.all_eq_true.2 fun x hx => jpsNoWriteK_of (jpsNoWrite_of_keepSrc (List.all_eq_true.1 (all_vkeys h) x hx))
 
 mutual
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
@@ -46,7 +46,7 @@ theorem block_clean_of_strict : ∀ b : Block, Block.cleanStrict p io b = true �
   | s :: ss, h => by
     simp only [Block.cleanStrict, Block.clean, Bool.and_eq_true] at h ⊢
     exact ⟨⟨stmt_clean_of_strict s h.1.1, block_clean_of_strict ss h.1.2⟩, all_vkeys (List.all_eq_true.2 fun x hx => by
-      have := List.all_eq_true.1 h.2 x hx; simp only [Bool.and_eq_true] at this; exact this.1)⟩
+      have := List.all_eq_true.1 h.2 x hx; simp only [Bool.and_eq_true] at this; exact noWriteK_of_block _ this.1)⟩
 
 theorem arms_clean_of_strict : ∀ arms : List (Pat × Block),
     Stmt.cleanArmsStrict p io arms = true → Stmt.cleanArms p io arms = true
@@ -87,9 +87,10 @@ theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : Li
     simp only [Block.cleanStrict, Bool.and_eq_true, List.all_eq_true] at h
     simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
     refine ⟨⟨stmt_vsrcOk_of_strict s h.1.1, block_vsrcOk_of_strict ss h.1.2 fun x hx => hj x ?_⟩,
-      fun x _ u hu => ⟨vkeeps_of_keepsSrc ss (h.2 u hu).1 (h.2 u hu).2, .inr (hj u ?_)⟩⟩
+      fun x _ u hu => ⟨vkeeps_of_keepsSrc ss (h.2 u (vsrcs_vnames hu)).1 (h.2 u (vsrcs_vnames hu)).2,
+        .inr (hj u ?_)⟩⟩
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
-    · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl hu
+    · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames hu)
 
 theorem arms_vsrcOk_of_strict : ∀ (arms : List (Pat × Block)) {later : List String},
     Stmt.cleanArmsStrict p io arms = true → Stmt.vsrcOkArms p later arms = true
@@ -103,8 +104,8 @@ end
 theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true) : f.clean p = true := by
   simp only [Fn.cleanStrict, Fn.viewsCleanStrict, Bool.and_eq_true] at h
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true]
-  exact ⟨⟨⟨h.1.1, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨jpsKeep_of_strict h.2.1.1.1, h.2.1.1.2⟩, h.2.1.2⟩, h.2.2⟩⟩,
-    block_vsrcOk_of_strict _ h.1.2 (List.all_eq_true.1 h.2.1.1.1)⟩
+  exact ⟨⟨⟨h.1.1, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, h.2.1.1.1.2⟩, h.2.1.1.2⟩, h.2.1.2⟩, h.2.2⟩⟩,
+    block_vsrcOk_of_strict _ h.1.2 (List.all_eq_true.1 h.2.1.1.1.1)⟩
 
 /-- The relaxed rule is a strict generalisation: every module the rule up to #3043 accepted is
 clean, so T2 and `t2_equiv` hold on it. -/
