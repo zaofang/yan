@@ -248,7 +248,17 @@ theorem any_mem_false {N C : List String} (h : ∀ u ∈ C, u ∉ N) : N.any (·
 
 theorem vcar_nil (h : ∀ u ∈ C, u ∉ Stmt.names s) : Stmt.vcar p C s = [] := by
   unfold Stmt.vcar
-  rw [any_mem_false fun u hu hm => h u hu (vlets_names_stmt s u hm)]; rfl
+  rw [any_mem_false fun u hu hm => h u hu (vlets_names_stmt s u (vsrcs_vnames hm))]; rfl
+
+theorem mem_vnext (h : u ∈ Stmt.vnext p C s) : (u ∈ C ∧ u ∉ Stmt.rpk p s) ∨ u ∈ Stmt.vcar p C s := by
+  simp only [Stmt.vnext, List.mem_append, List.mem_filter, Bool.not_eq_true'] at h
+  refine h.imp_left fun h' => ⟨h'.1, fun hm => ?_⟩
+  rw [List.contains_iff_mem.2 hm] at h'; cases h'.2
+
+theorem vnext_sub (h : ∀ u ∈ C, u ∉ Stmt.names s) : ∀ u ∈ Stmt.vnext p C s, u ∈ C := fun u hu => by
+  rcases mem_vnext hu with h' | h'
+  · exact h'.1
+  · rw [vcar_nil h] at h'; cases h'
 
 /-- A statement that is not an `if` or `match`: it keeps `y` as `Stmt.vleaf` says, or whole while a
 view of `C` is read after it. -/
@@ -373,9 +383,9 @@ theorem vkeeps_of_disj : ∀ (b : Block) {later C : List String}, (∀ u ∈ C, 
   | [], _, _, _ => rfl
   | t :: ts, later, C, h => by
     simp only [Block.vkeeps, Bool.and_eq_true]
-    rw [vcar_nil fun u hu hm => h u hu (by simp only [Block.names, List.mem_append]; exact .inl (.inl hm)),
-      List.append_nil]
-    refine ⟨vkeep_of_disj t fun u hu hm => h u hu ?_, vkeeps_of_disj ts fun u hu hm => h u hu ?_⟩
+    have hsub := vnext_sub (p := p) (s := t) fun u hu hm =>
+      h u hu (by simp only [Block.names, List.mem_append]; exact .inl (.inl hm))
+    refine ⟨vkeep_of_disj t fun u hu hm => h u hu ?_, vkeeps_of_disj ts fun u hu hm => h u (hsub u hu) ?_⟩
     · simp only [Block.names, List.mem_append] at hm ⊢
       rcases hm with hm | hm | hm
       · exact .inl (.inl hm)

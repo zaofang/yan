@@ -1319,8 +1319,12 @@ theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
       intro k y' h; simp only [Stmt.vlets, List.mem_map] at h; obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
     cases r1 with
     | err x s1 =>
-      exact record_at hk (fun _ _ _ _ _ h => by cases h) ((ih hp).mono fun _ e => e.elim)
-        fun e hk' he => by rw [← (ih hp).keep hk']; exact he
+      refine record_at hk (fun _ _ _ _ _ h => by cases h)
+        (((ih hp).mono fun _ e => e.elim).trans ⟨Nat.le_refl _, fun k hk => Classical.byContradiction fun ne => by
+          have : pl.root ≠ k := fun h => ne (.inl h.symm)
+          exact hk (by simp [Res.eraseView, Res.andThen, Std.HashMap.getElem?_erase, this, Res.st])⟩)
+        fun e _ he => ?_
+      simp [Res.eraseView, Res.andThen, Res.st] at he
     | ok v t0 =>
       have hvk := vk_assignTailT (pl := pl) (v := v) { t0 with views := t0.views.erase pl.root }
       have h0 : VStep (· = pl.root) st (assignTailT pl v { t0 with views := t0.views.erase pl.root }).st :=
@@ -1344,6 +1348,47 @@ theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
       · simp only [Res.eraseView, Res.andThen] at he
         rw [hvk.1] at he; simp at he
   · exact FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assignTailT) r1)))
+
+/-- After an assignment that re-points `pl.root` and ends normally, an entry at `pl.root` is one
+it recorded from a source of the assignment, whatever entry was there before. -/
+theorem repoint_root (h1 : EvalRhs p st r (.ok v t0))
+    (hc : (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true)
+    (he : (repoint p st pl r (.ok v t0)).st.views[pl.root]? = some e) :
+    ∃ y, (pl.root, y) ∈ Stmt.vlets p (.assign pl r) ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
+  have hm : (pl.path.isEmpty && p.mv pl.root) = true := by
+    simp only [Bool.and_eq_true] at hc ⊢; exact hc.1
+  rw [vlets_assign (r := r) (m := false) hm]
+  have hroot : ∀ k y', (k, y') ∈ Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r) → k = pl.root := by
+    intro k y' h; simp only [Stmt.vlets, List.mem_map] at h; obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
+  have hvk := vk_assignTailT (pl := pl) (v := v) { t0 with views := t0.views.erase pl.root }
+  unfold repoint at he; rw [if_pos hc] at he
+  simp only [Res.eraseView, Res.andThen] at he
+  have hv2 : (assignTailT pl v { t0 with views := t0.views.erase pl.root }).st.views = t0.views.erase pl.root :=
+    hvk.1
+  cases hA : assignTailT pl v { t0 with views := t0.views.erase pl.root } with
+  | err x s2 =>
+    rw [hA] at hv2 he; simp only [Res.st] at hv2
+    unfold Res.record at he; split at he <;> simp_all
+  | ok u s2 =>
+    rw [hA] at hv2 he; simp only [Res.st] at hv2
+    unfold Res.record at he
+    split at he
+    · rename_i k e0 _ _ ho _
+      have hk : ∃ y, (k, y) ∈ Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r) ∧
+          (e0.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e0.1) := by
+        cases hE : letEntry p st (tyName "StrView") (.bind pl.root) r with
+        | some ke' =>
+          rw [hE, Option.some_or] at ho; cases ho
+          exact letEntry_some (m := false) hE
+        | none =>
+          rw [hE, Option.none_or] at ho
+          exact callEntry_some (m := false) (t := tyName "StrView") h1 ho
+      obtain ⟨y, hl, hy⟩ := hk
+      have ek := hroot _ _ hl; subst ek
+      simp only [Res.st, stamp, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he
+      subst he
+      exact ⟨y, hl, hy⟩
+    · simp only [Res.st, hv2] at he; simp at he
 
 theorem vs_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : AStmt p st (.if_ c t el) (.err e s) :=
   fun _ => FStep.of_call (VStep.of_err h (VK.bind vk_atomValue fun _ => vk_asBool))

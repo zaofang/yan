@@ -535,6 +535,27 @@ y = "bye"
 std.io.print(cap io, let y)""",
     ),
     (
+        "repoint_frees_old_source",
+        False,
+        """var a: Str = "aa"
+var b: Str = "bb"
+var d: StrView = std.text.view(let a)
+d = std.text.view(let b)
+a = "new"
+show(cap io, let d)
+std.io.print(cap io, let a)""",
+    ),
+    (
+        "repoint_new_source_in_use",
+        True,
+        """var a: Str = "aa"
+var b: Str = "bb"
+var d: StrView = std.text.view(let a)
+d = std.text.view(let b)
+b = "new"
+show(cap io, let d)""",
+    ),
+    (
         "copy_out_of_branch_after_last_use",
         False,
         """var y: Str = "hello"

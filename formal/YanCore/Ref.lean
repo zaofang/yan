@@ -353,10 +353,10 @@ def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Re
   | some (k, e), .ok u s => .ok u (stamp k e s)
   | _, r => r
 
-/-- The result with the entry at `k` taken off. -/
+/-- The result with the entry at `k` taken off, however the run ended. -/
 def _root_.YanCore.Res.eraseView (k : String) : Res α → Res α
   | .ok a s => .ok a { s with views := s.views.erase k }
-  | r => r
+  | .err e s => .err e { s with views := s.views.erase k }
 
 /-! ### The loan table (RFC 0191 D5.2)
 
@@ -390,8 +390,8 @@ def assignTailT (pl : Place) (v : Value) : M Unit := fun st => (assignTail pl v 
 
 /-- An assignment that writes whole the location of a variable that may hold a view (`Prog.mv`),
 from a view it makes (`Rhs.letSrcs`), re-points its entry: it drops the old entry once the
-right-hand side is read, writes, and records the entry a `let` of type `StrView` would (#3562
-step 4b). Any other assignment writes. -/
+right-hand side has run, whether it ended normally or not, writes, and records the entry a `let`
+of type `StrView` would (#3562 step 4b). Any other assignment writes. -/
 def repoint (p : Prog) (st : St) (pl : Place) (r : Rhs) (r1 : Res Value) : Res Unit :=
   if pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty then
     ((r1.eraseView pl.root).andThen (assignTailT pl)).record

@@ -669,13 +669,37 @@ termination_by cs => cs.length
 
 def unkey (z : String) : String := ⟨unkeyData z.data⟩
 
-/-- `x` may hold a view `YanCore.Ref` reads as a pointer (4.5): some function of the program binds
-a variable of the name `x` carries (`unkey`), as a parameter or by a `let`, with type `StrView`.
-The reference semantics re-points the entry of such a variable when an assignment writes it whole
-(#3562 step 4b), and asks of its location: a location carries its variable's name. -/
+mutual
+/-- The names a statement binds by `var` with type `StrView`: the variables an assignment may
+re-point. -/
+def Stmt.viewVars : Stmt → List String
+  | .let_ true (.bind x) ty _ => if ty == tyName "StrView" then [x] else []
+  | .if_ _ t e => Block.viewVars t ++ Block.viewVars e
+  | .match_ _ arms => Stmt.viewVarsArms arms
+  | .loop _ b | .jp _ _ b => Block.viewVars b
+  | .par bs => Stmt.viewVarsBranches bs
+  | _ => []
+
+def Block.viewVars : Block → List String
+  | [] => []
+  | s :: ss => Stmt.viewVars s ++ Block.viewVars ss
+
+def Stmt.viewVarsArms : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => Block.viewVars b ++ Stmt.viewVarsArms rest
+
+def Stmt.viewVarsBranches : List Block → List String
+  | [] => []
+  | b :: bs => Block.viewVars b ++ Stmt.viewVarsBranches bs
+end
+
+/-- `x` may hold a view `YanCore.Ref` re-points (4.5): some function of the program binds a
+variable of the name `x` carries (`unkey`) by `var` with type `StrView`. The reference semantics
+re-points the entry of such a variable when an assignment writes it whole from a view (#3562 step
+4b), and asks of its location: a location carries its variable's name. A parameter or an
+immutable `let` is never assigned a view, so neither marks its name. -/
 def Prog.mv (p : Prog) (x : String) : Bool :=
-  p.fns.fold (fun b _ f => b || (f.params.any fun q => unkey q.name == unkey x && q.ty == tyName "StrView") ||
-    (Block.binds f.body).any fun (y, t) => unkey y == unkey x && t == some (tyName "StrView")) false
+  p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any fun y => unkey y == unkey x) false
 
 def Call.noWrite (x : String) (c : Call) : Bool := !(c.args.flatMap Arg.writes).contains x
 
@@ -897,10 +921,20 @@ def jpsNames (jps : List (String × (List String × Block))) : List String :=
 /-- The variables the `ensures` clauses of `f` name: what is read after its body. -/
 def Fn.ensNames (f : Fn) : List String := f.ensures.flatMap Rhs.names
 
-/-- The views a statement makes, where one of them is or views one of `C`: a view made from a view
-of `C` points where that view points, so it carries the same borrow. -/
+/-- The views a statement makes, where one of them views one of `C`: a view made from a view of
+`C` points where that view points, so it carries the same borrow. -/
 def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
-  if (vnames (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
+  if (vsrcs (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
+
+/-- The view an assignment re-points (`Ref.repoint`): its old entry is gone. -/
+def Stmt.rpk (p : Prog) : Stmt → List String
+  | .assign pl r => vkeys (Stmt.vlets p (.assign pl r))
+  | _ => []
+
+/-- A group of views past a statement: a view it re-points leaves the group, and a view it makes
+from a view of the group joins it. -/
+def Stmt.vnext (p : Prog) (C : List String) (s : Stmt) : List String :=
+  C.filter (fun u => !(Stmt.rpk p s).contains u) ++ Stmt.vcar p C s
 
 /-- The variable an argument passes `sink`, which leaves the caller. -/
 def Arg.sinkVar? : Arg → Option String
@@ -968,7 +1002,7 @@ read at every statement of the branch, and they keep `y` while the branch or `la
 of `C`. -/
 def Block.vkeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
   | [] => true
-  | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (C ++ Stmt.vcar p C t) y ts
+  | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (Stmt.vnext p C t) y ts
 
 def Stmt.vkeep (p : Prog) (later C : List String) (y : String) : Stmt → Bool
   | .if_ _ t e =>
@@ -1206,7 +1240,9 @@ def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
   | .let_ _ pat ty r =>
     !(ty.viewFree std || match pat with | .bind _ => !(Rhs.letSrcs p ty r).isEmpty | _ => false) ||
       Rhs.mayCopy vf r
-  | .assign pl r => (!vf pl.root && !(pl.path.isEmpty && p.mv pl.root)) || Rhs.mayCopy vf r
+  | .assign pl r =>
+    (!vf pl.root && !(pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) ||
+      Rhs.mayCopy vf r
   | .assert r | .rhs r => Rhs.mayCopy vf r
   | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
   | .match_ a arms => (Atom.names a).any (!vf ·) || Stmt.copiesArms p std vf arms
@@ -1511,9 +1547,18 @@ def Block.carriesOut (p : Prog) (J : JpCarry) (C bound : List String) (own : Boo
     let bd := bound ++ (if own then Stmt.topBinds t else [])
     n.filter (· ∉ bd) ++ Block.carriesOut p J (C.filter (· ∉ Stmt.topBinds t) ++ n) bd own ts
 
+/-- The names of `C` that still carry its borrow past `s`, with what `s` carries from them: an
+assignment to a whole variable replaces its value, so the variable carries only what its new value
+does (#3562 step 4b). -/
+def Stmt.carriesNext (p : Prog) (J : JpCarry) (C : List String) (s : Stmt) : List String :=
+  (match s with
+    | .assign ⟨w, []⟩ _ => C.filter (· != w)
+    | _ => C) ++ Stmt.carries p J C s
+
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
-(views of `y`, and the views and copies made from them as `ss` runs) is still to be read by a
+(views of `y`, and the views and copies made from them as `ss` runs, less those assigned anew:
+`Stmt.carriesNext`) is still to be read by a
 later statement or by `later`, the names read after `ss`. The last statement that reads one of
 them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
@@ -1523,10 +1568,10 @@ def Block.borrowKeeps (p : Prog) (J : JpCarry) (later C : List String) (y : Stri
   | [] => true
   | t :: ts =>
     if (Block.names ts ++ later).any (· ∈ C) then
-      Stmt.keepsSrc y t && Block.borrowKeeps p J later (C ++ Stmt.carries p J C t) y ts
+      Stmt.keepsSrc y t && Block.borrowKeeps p J later (Stmt.carriesNext p J C t) y ts
     else if (Block.names ts ++ later).any (· ∈ Stmt.carries p J C t) then
       Stmt.borrowLast p J (Block.names ts ++ later) C y t &&
-        Block.borrowKeeps p J later (C ++ Stmt.carries p J C t) y ts
+        Block.borrowKeeps p J later (Stmt.carriesNext p J C t) y ts
     else Stmt.borrowLast p J later C y t
 
 /-- The statement that reads a name of `C` last keeps `y` until its own last read. A branch's
