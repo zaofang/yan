@@ -1767,7 +1767,7 @@ theorem Call.clean_fn {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
       c.args.length = f.params.length ∧
       ((c.args.zip f.params).all fun (a, q) => a.convOk q && (a.refCaps.isEmpty || f.keeps q.name)) = true := by
   simp only [Call.clean, hv, hf, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hc
-  refine ⟨hc.1.1.1.1, hc.1.1.1.2, hc.1.1.2, hc.2.1, List.all_eq_true.2 fun aq haq => ?_⟩
+  refine ⟨hc.1.1.1.1.1, hc.1.1.1.1.2, hc.1.1.1.2, hc.2.1, List.all_eq_true.2 fun aq haq => ?_⟩
   have := List.all_eq_true.1 hc.2.2 aq haq
   simp only [Bool.and_eq_true, Bool.or_eq_true] at this ⊢
   exact ⟨this.1, this.2.imp id fun h => h.1⟩
@@ -1779,7 +1779,7 @@ theorem Call.clean_mv {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
     (∀ x ∈ c.args.flatMap Arg.writes, p.mv x = false) ∧
       ∀ a q, (a, q) ∈ c.args.zip f.params → a.refCaps.isEmpty = false → p.mv q.name = false := by
   simp only [Call.clean, hv, hf, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hc
-  refine ⟨fun x hx => by simpa using List.all_eq_true.1 hc.1.2 x hx, fun a q haq hr => ?_⟩
+  refine ⟨fun x hx => by simpa using List.all_eq_true.1 hc.1.1.2 x hx, fun a q haq hr => ?_⟩
   have := List.all_eq_true.1 hc.2.2 (a, q) haq
   simp only [hr, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true'] at this
   exact this.2.2
@@ -5815,9 +5815,9 @@ theorem VKept.stmt {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv 
   exact hq.step hi (by have := views_execStmt hr hp; exact this.mono (vlets_ren_stmt hi.mvrn _))
     fun w hw => (vlets_nonnul_stmt s hc w hw).1
 
-theorem vlets_assign_mem (h : (k, y) ∈ Stmt.vlets p (.assign pl r)) :
+theorem vlets_assign_mem (hp : Good p) (h : (k, y) ∈ Stmt.vlets p (.assign pl r)) :
     k = pl.root ∧ (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true := by
-  simp only [Stmt.vlets] at h
+  simp only [Stmt.vlets, copyPairs_good hp, List.append_nil] at h
   split at h
   · rename_i hc
     obtain ⟨z, hz, e⟩ := List.mem_map.1 h
@@ -5842,7 +5842,7 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
         simp only [Stmt.rpk] at hk
         refine ⟨hk, ?_⟩
         obtain ⟨⟨k0, y0⟩, hm0, rfl⟩ := List.mem_map.1 hk
-        obtain ⟨ek, hcond⟩ := vlets_assign_mem hm0
+        obtain ⟨ek, hcond⟩ := vlets_assign_mem hp hm0
         subst hG
         have hcond' : ((Place.ren p ρ pl).path.isEmpty && p.mv (Place.ren p ρ pl).root &&
             !(Rhs.letSrcs p (tyName "StrView") (Rhs.ren p ρ rh)).isEmpty) = true := by
@@ -5871,7 +5871,7 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
             · have := hi.inj y1 y hn1 hy (h'.symm.trans e1); subst this; exact .inl hy1
             · exact .inr ⟨y1, hy1, hq y1 y e' hn1 hy he' (h'.trans e1)⟩
         | simple hcomp _ => simp [Stmt.compound] at hcomp
-      | _ => simp [Stmt.rpk] at hk
+      | _ => simp [Stmt.rpk, copyPairs_good hp, vkeys] at hk
     · exact .inl ⟨hQ, hk⟩
   · exact .inr hn
 
@@ -5911,7 +5911,8 @@ theorem QSeq.stepJ (hj : (∀ u ∈ C, u ∉ Block.names (s :: ss) ++ jpsNames j
 /-- Past a statement that makes no views. -/
 theorem rpk_nil (h : Stmt.vlets p s = []) : Stmt.rpk p s = [] := by
   cases s <;> simp only [Stmt.rpk]
-  rename_i pl r; rw [h]; rfl
+  case assign pl r => rw [h]; rfl
+  all_goals simp only [Stmt.vlets, List.append_eq_nil_iff] at h; simp [vkeys, h]
 
 theorem mem_vnext_of (hw : w ∈ C) (hr : w ∉ Stmt.rpk p s) : w ∈ Stmt.vnext p C s := by
   simp only [Stmt.vnext, List.mem_append, List.mem_filter, Bool.not_eq_true']
@@ -6516,20 +6517,20 @@ theorem sim_execStmt_let (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.let_ m pat t r) (r1.andThen (letTail p pat)) := fun ρ G io later hp h hk hq hc hsv => by
   simp only [Stmt.clean, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, hn, hro⟩ := ih ρ G (Stmt.names (.let_ m pat t r) ++ later) hp (h.mono msub)
-    (hk.imp fun x hx => by simp only [Stmt.noWriteK, Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2)
+    (hk.imp fun x hx => by simp only [Stmt.noWriteK, Stmt.noWrite, Bool.and_eq_true, noWriteC_good hp] at hx; exact hx.2)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
       · exact (vleaf_let h' ha).1) hc.1
   exact ⟨_, .let_ h1, let_sim hp h (fun y hy => by simp [Stmt.names, hy])
-    (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx) hq (fun _ hw => hw) hc.2 h1
+    (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite, noWriteC_good hp] using hx) hq (fun _ hw => hw) hc.2 h1
     (hs.monoL msub) hro, BecOk.of_err (hn.andThen fun a s => letTail_noBec pat a s)⟩
 
 theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.assign pl r) (r1.andThen (assignTail pl)) := fun ρ G io later hp h hk hq hc hsv => by
   simp only [Stmt.clean, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, hn, hro⟩ := ih ρ G (Stmt.names (.assign pl r) ++ later) hp (h.mono msub)
-    (hk.imp fun x hx => by simp only [Stmt.noWriteK, Bool.and_eq_true] at hx; exact hx.2)
+    (hk.imp fun x hx => by simp only [Stmt.noWriteK, Bool.and_eq_true, noWriteC_good hp] at hx; exact hx.2)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
@@ -6559,7 +6560,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
 
 theorem sim_execStmt_assert (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.assert r) (r1.andThen assertTail) := fun ρ G io later hp h hk hq hc hsv => by
-  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite] using hx)
+  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite, noWriteC_good hp] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simpa only [Stmt.noWrite] using h'
@@ -6569,7 +6570,7 @@ theorem sim_execStmt_assert (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
 
 theorem sim_execStmt_rhs (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.rhs r) (r1.andThen fun _ => pure ()) := fun ρ G io later hp h hk hq hc hsv => by
-  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite] using hx)
+  obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite, noWriteC_good hp] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simpa only [Stmt.noWrite] using h'
@@ -6677,7 +6678,8 @@ theorem noWriteK_armB {p : Prog} (hy : (Pat.names q).contains y = false) :
   · rename_i x z hl
     have hn := armLet_names hl
     have : x ≠ y := fun e => by subst e; simp [hn.1] at hy
-    simp [Block.noWriteK, Stmt.noWriteK, Stmt.noWrite, Pat.names, Rhs.noWrite, Ne.symm this]
+    simp [Block.noWriteK, Stmt.noWriteK, Stmt.noWrite, Pat.names, Rhs.noWriteC, Rhs.copyPairs, Rhs.noWrite,
+      Ne.symm this]
   · rfl
 
 theorem armLet_eq {p : Prog} (h : p.armLet a q = some (x, y)) : a = .var y ∧ q = .bind x := by

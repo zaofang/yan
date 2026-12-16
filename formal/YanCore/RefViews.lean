@@ -408,7 +408,7 @@ theorem vlets_armB (a : Atom) (q : Pat) (b : Block) :
   | none => simp [Prog.armB, h]
   | some xy =>
     obtain ⟨x, y⟩ := xy
-    simp [Prog.armB, h, Block.vlets, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs]
+    simp [Prog.armB, h, Block.vlets, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs, Rhs.copyPairs]
 
 theorem selectArmQ_vlets : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
     Block.vlets p (p.armB a q b) ⊆ Stmt.vletsArms p a arms
@@ -507,6 +507,94 @@ theorem viewSrc_call {c : Call} (h : (Rhs.call c).viewSrc? = some z) : c.viaVar 
     · cases h
   · rw [if_neg hc] at h; cases h
 
+theorem copyKeys_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) (f : Fn) (c : Call) :
+    (Call.ren p ρ c).copyKeys p f = (c.copyKeys p f).map (rn p ρ) := by
+  simp only [Call.copyKeys, Call.ren]
+  rw [List.zip_map_right, List.filterMap_map, List.map_filterMap]
+  congr 1
+  funext ⟨q, a⟩
+  rcases a with ⟨k, a⟩ | n | ⟨g, caps⟩
+  · cases k <;> cases a <;> simp only [Function.comp_apply, Prod.map, id, Arg.ren, Atom.ren, hρ] <;>
+      (try split) <;> simp
+  · simp [Prod.map, Arg.ren]
+  · simp [Prod.map, Arg.ren]
+
+theorem entSrcs_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) (f : Fn) (c : Call) :
+    (Call.ren p ρ c).entSrcs p f = (c.entSrcs p f).map (rn p ρ) := by
+  simp only [Call.entSrcs, Call.ren]
+  rw [List.zip_map_right, List.filterMap_map, List.map_filterMap]
+  congr 1
+  funext ⟨q, a⟩
+  rcases a with ⟨k, a⟩ | n | ⟨g, caps⟩
+  · cases k <;> cases a <;> simp only [Function.comp_apply, Prod.map, id, Arg.ren, Atom.ren, hρ] <;>
+      (try split) <;> simp
+  · simp [Prod.map, Arg.ren]
+  · simp [Prod.map, Arg.ren]
+
+theorem copyPairs_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) (r : Rhs) :
+    Rhs.copyPairs p (Rhs.ren p ρ r) = (Rhs.copyPairs p r).map fun xy => (rn p ρ xy.1, rn p ρ xy.2) := by
+  have hc : ∀ c : Call, Rhs.copyPairs p (.call (Call.ren p ρ c)) =
+      (Rhs.copyPairs p (.call c)).map fun xy => (rn p ρ xy.1, rn p ρ xy.2) := fun c => by
+    simp only [Rhs.copyPairs, Call.ren]
+    cases hv : c.viaVar
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      cases p.fns[c.callee]? with
+      | none => rfl
+      | some f =>
+        have h1 := copyKeys_ren hρ f c
+        have h2 := entSrcs_ren hρ f c
+        simp only [Call.ren, hv, Bool.false_eq_true, ↓reduceIte] at h1 h2
+        simp only [h1, h2, List.flatMap_map, List.map_flatMap, List.map_map]
+        rfl
+    · simp
+  cases r with
+  | call c => exact hc c
+  | prop c => have := hc c; simpa [Rhs.copyPairs, Rhs.ren] using this
+  | try_ c => have := hc c; simpa [Rhs.copyPairs, Rhs.ren] using this
+  | _ => rfl
+
+theorem copyKeys_mem {c : Call} {f : Fn} (h : w ∈ c.copyKeys p f) : Arg.val .inout (.var w) ∈ c.args := by
+  unfold Call.copyKeys at h
+  obtain ⟨⟨q, a⟩, hm, e⟩ := List.mem_filterMap.1 h
+  have ha := (List.of_mem_zip hm).2
+  rcases a with ⟨k, a⟩ | _ | _
+  · cases k <;> cases a <;> simp only [Option.ite_none_right_eq_some, reduceCtorEq] at e
+    · obtain ⟨-, e⟩ := e; cases e; exact ha
+  · simp at e
+  · simp at e
+
+theorem entSrcs_mem {c : Call} {f : Fn} (h : x ∈ c.entSrcs p f) : ∃ k, Arg.val k (.var x) ∈ c.args := by
+  unfold Call.entSrcs at h
+  obtain ⟨⟨q, a⟩, hm, e⟩ := List.mem_filterMap.1 h
+  have ha := (List.of_mem_zip hm).2
+  rcases a with ⟨k, a⟩ | _ | _
+  · cases a <;> simp only [Option.ite_none_right_eq_some, reduceCtorEq] at e
+    · obtain ⟨-, e⟩ := e; cases e; exact ⟨k, ha⟩
+  · simp at e
+  · simp at e
+
+theorem copyPairs_call {r : Rhs} (h : (w, x) ∈ Rhs.copyPairs p r) : ∃ c f, (r = .call c ∨ r = .prop c ∨ r = .try_ c) ∧
+    c.viaVar = false ∧ p.fns[c.callee]? = some f ∧ w ∈ c.copyKeys p f ∧ x ∈ c.entSrcs p f := by
+  have key : ∀ c : Call, (w, x) ∈ Rhs.copyPairs p (.call c) → ∃ f, c.viaVar = false ∧ p.fns[c.callee]? = some f ∧
+      w ∈ c.copyKeys p f ∧ x ∈ c.entSrcs p f := fun c h => by
+    simp only [Rhs.copyPairs] at h
+    split at h
+    · simp at h
+    · rename_i hv
+      cases hf : p.fns[c.callee]? with
+      | none => rw [hf] at h; simp at h
+      | some f =>
+        rw [hf] at h
+        obtain ⟨w', hw, hm⟩ := List.mem_flatMap.1 h
+        obtain ⟨x', hx, e⟩ := List.mem_map.1 hm
+        cases e
+        exact ⟨f, by simpa using hv, rfl, hw, hx⟩
+  cases r with
+  | call c => obtain ⟨f, h1⟩ := key c h; exact ⟨c, f, .inl rfl, h1⟩
+  | prop c => obtain ⟨f, h1⟩ := key c h; exact ⟨c, f, .inr (.inl rfl), h1⟩
+  | try_ c => obtain ⟨f, h1⟩ := key c h; exact ⟨c, f, .inr (.inr rfl), h1⟩
+  | _ => simp [Rhs.copyPairs] at h
+
 /-! ### Chars of a string -/
 
 theorem sub_length {s : String} (h1 : lo ≤ hi) (h2 : hi ≤ s.length) : (sub s lo hi).length = hi - lo := by
@@ -553,11 +641,13 @@ theorem armLet_ren (a : Atom) (q : Pat) :
 mutual
 theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, Stmt.vlets p (Stmt.ren p ρ s) ⊆ (Stmt.vlets p s).map (rn2 p ρ)
   | .let_ m pat t r => by
+    simp only [Stmt.ren, Stmt.vlets, copyPairs_ren hρ, List.map_append]
+    refine append_sub ?_ (List.Subset.refl _)
     cases pat with
     | bind x =>
-      simp only [Stmt.ren, Pat.ren, Stmt.vlets, letSrcs_ren, List.map_map]
+      simp only [Pat.ren, letSrcs_ren, List.map_map]
       exact List.Subset.refl _
-    | _ => exact List.nil_subset _
+    | _ => simp only [Pat.ren]; exact List.nil_subset _
   | .if_ c t e => by
     simp only [Stmt.ren, Stmt.vlets, List.map_append]
     exact append_sub (vlets_ren_block hρ t) (vlets_ren_block hρ e)
@@ -566,12 +656,15 @@ theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, 
   | .jp k ps b => by simp only [Stmt.ren, Stmt.vlets]; exact vlets_ren_block hρ b
   | .par bs => by simp only [Stmt.ren, Stmt.vlets]; exact vlets_ren_branches hρ bs
   | .assign pl r => by
-    simp only [Stmt.ren, Stmt.vlets, Place.ren, List.isEmpty_map, hρ]
+    simp only [Stmt.ren, Stmt.vlets, Place.ren, List.isEmpty_map, hρ, copyPairs_ren hρ, List.map_append]
+    refine append_sub ?_ (List.Subset.refl _)
     split
     · simp only [letSrcs_ren, List.map_map]; exact List.Subset.refl _
     · exact List.nil_subset _
-  | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _ | .fail _ | .become _ | .assert _
-  | .unreachable | .rhs _ => List.nil_subset _
+  | .assert r | .rhs r => by
+    simp only [Stmt.ren, Stmt.vlets, copyPairs_ren hρ]; exact List.Subset.refl _
+  | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _ | .fail _ | .become _
+  | .unreachable => List.nil_subset _
 
 theorem vlets_ren_block (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ b : Block, Block.vlets p (Block.ren p ρ b) ⊆ (Block.vlets p b).map (rn2 p ρ)
   | [] => List.nil_subset _
@@ -608,14 +701,37 @@ theorem vsrcs_map (l : List (String × String)) : vsrcs (l.map (rn2 p ρ)) = (vs
 /-- A name of a view `let`: not a nullary variant, not `out`. -/
 def NoOut (p : Prog) (z : String) : Prop := p.nul z = false ∧ z ≠ "out"
 
+theorem copyPairs_noOut {r : Rhs} (hc : r.clean p = true) : ∀ z ∈ vnames (Rhs.copyPairs p r), NoOut p z := by
+  have key : ∀ c : Call, c.clean p = true → ∀ z ∈ vnames (Rhs.copyPairs p (.call c)), NoOut p z := by
+    intro c hc z hz
+    obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
+    cases hv : c.viaVar
+    · simp only [Call.clean, hv, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hc
+      have h := List.all_eq_true.1 hc.1.2 xy hxy
+      obtain ⟨w, x⟩ := xy
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at h
+      rcases e with rfl | rfl
+      · exact ⟨h.1.2, h.1.1.1⟩
+      · exact ⟨h.2, h.1.1.2⟩
+    · simp [Rhs.copyPairs, hv] at hxy
+  cases r with
+  | call c => exact key c hc
+  | prop c => exact key c hc
+  | try_ c => exact key c hc
+  | _ => intro z hz; simp [Rhs.copyPairs, vnames] at hz
+
 mutual
 theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈ vnames (Stmt.vlets p s), NoOut p z
   | .let_ m pat t r, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc
     have hv := hc.2
+    simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    rotate_left
+    · exact copyPairs_noOut hc.1 z hz
     cases pat with
     | bind x =>
-      simp only [Stmt.vlets] at hz
+      simp only at hz
       simp only [vletOk, List.all_eq_true, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hv
       obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hxy
@@ -623,7 +739,7 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
       rcases e with rfl | rfl
       · exact ⟨hv.1.2, hv.1.1.1.2⟩
       · exact ⟨hv.2, hv.1.1.2⟩
-    | _ => simp [Stmt.vlets, vnames] at hz
+    | _ => simp [vnames] at hz
   | .if_ c t e, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc
     simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
@@ -640,7 +756,10 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
   | .assign pl r, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc
     have hv := hc.2
-    simp only [Stmt.vlets] at hz
+    simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
+    rcases hz with hz | hz
+    rotate_left
+    · exact copyPairs_noOut hc.1 z hz
     split at hz
     · rename_i hm
       obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
@@ -657,9 +776,11 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
         · exact ⟨hn, ho⟩
         · exact ⟨hyn, hyo⟩
     · simp [vnames] at hz
+  | .assert r, hc, z, hz | .rhs r, hc, z, hz => by
+    simp only [Stmt.clean] at hc; simp only [Stmt.vlets] at hz; exact copyPairs_noOut hc z hz
   | .break_ _ _, _, z, hz | .continue_ _, _, z, hz | .jump _ _, _, z, hz
-  | .ret _, _, z, hz | .fail _, _, z, hz | .become _, _, z, hz | .assert _, _, z, hz
-  | .unreachable, _, z, hz | .rhs _, _, z, hz => by simp [Stmt.vlets, vnames] at hz
+  | .ret _, _, z, hz | .fail _, _, z, hz | .become _, _, z, hz
+  | .unreachable, _, z, hz => by simp [Stmt.vlets, vnames] at hz
 
 theorem vlets_nonnul_block : ∀ b : Block, Block.clean p io b = true → ∀ z ∈ vnames (Block.vlets p b), NoOut p z
   | [], _, z, hz => by simp [Block.vlets, vnames] at hz
@@ -743,9 +864,31 @@ theorem copies_clean {f : Fn} (hf : f.clean p = true) : copies p n c f = [] := b
   unfold copies
   refine List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_
   rcases a with ⟨k, a⟩ | _ | _
-  · cases a <;> simp [Fn.clean_viewIn hf (List.of_mem_zip hm).1]
+  · cases k <;> cases a <;> simp [Fn.clean_viewIn hf (List.of_mem_zip hm).1]
   · rfl
   · rfl
+
+/-- In a program of clean functions no call passes anything by copy, so none re-points a view. -/
+theorem copyPairs_good (hp : Good p) (r : Rhs) : Rhs.copyPairs p r = [] := by
+  have hk : ∀ (c : Call) (f : Fn), p.fns[c.callee]? = some f → c.copyKeys p f = [] := fun c f hf => by
+    unfold Call.copyKeys
+    refine List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_
+    rcases a with ⟨k, a⟩ | _ | _
+    · cases k <;> cases a <;> simp [Fn.clean_viewIn (hp.fns _ _ hf) (List.of_mem_zip hm).1]
+    · rfl
+    · rfl
+  cases r with
+  | call c | prop c | try_ c =>
+    simp only [Rhs.copyPairs]
+    split
+    · rfl
+    · cases hf : p.fns[c.callee]? with
+      | none => rfl
+      | some f => simp [hk c f hf]
+  | _ => rfl
+
+theorem noWriteC_good (hp : Good p) (x : String) (r : Rhs) : Rhs.noWriteC p x r = Rhs.noWrite x r := by
+  simp [Rhs.noWriteC, copyPairs_good hp]
 
 /-- Ending a call that passes nothing by copy changes nothing. -/
 theorem copyEnd_nil (srcs : List String) (r : Res Value) : copyEnd srcs [] r = r := by
@@ -1300,7 +1443,7 @@ theorem callEntry_some (hp : Good p) (h1 : EvalRhs p st r (.ok v t0)) (h : callE
         simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨e0, h, rfl, rfl⟩ := h
         obtain ⟨y, hy, hs⟩ := evalRhs_rsrc hp h1 hv rfl h
-        exact ⟨y, by simp [Stmt.vlets, letSrcs_call, hy], hs⟩
+        exact ⟨y, by simp [Stmt.vlets, letSrcs_call, hy, copyPairs_good hp], hs⟩
     | _ => simp [callEntry] at h
   | _ => simp [callEntry] at h
 
@@ -1387,9 +1530,10 @@ theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     rw [vlets_assign (r := r) (m := false) (by simp [hm.1, hm.2])]
     obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil _ hne
     have hk : pl.root ∈ vkeys (Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r)) :=
-      List.mem_map.2 ⟨(pl.root, y), by simpa [Stmt.vlets] using hy, rfl⟩
+      List.mem_map.2 ⟨(pl.root, y), by simpa [Stmt.vlets, copyPairs_good hp] using hy, rfl⟩
     have hroot : ∀ k y', (k, y') ∈ Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r) → k = pl.root := by
-      intro k y' h; simp only [Stmt.vlets, List.mem_map] at h; obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
+      intro k y' h; simp only [Stmt.vlets, copyPairs_good hp, List.append_nil, List.mem_map] at h
+      obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
     cases r1 with
     | err x s1 =>
       refine record_at hk (fun _ _ _ _ _ h => by cases h)
@@ -1433,7 +1577,8 @@ theorem repoint_root (hp : Good p) (h1 : EvalRhs p st r (.ok v t0))
     simp only [Bool.and_eq_true] at hc ⊢; exact hc.1
   rw [vlets_assign (r := r) (m := false) hm]
   have hroot : ∀ k y', (k, y') ∈ Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r) → k = pl.root := by
-    intro k y' h; simp only [Stmt.vlets, List.mem_map] at h; obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
+    intro k y' h; simp only [Stmt.vlets, copyPairs_good hp, List.append_nil, List.mem_map] at h
+    obtain ⟨_, _, h⟩ := h; exact (Prod.mk.inj h).1.symm
   have hvk := vk_assignTailT (pl := pl) (v := v) { t0 with views := t0.views.erase pl.root }
   unfold repoint at he; rw [if_pos hc] at he
   simp only [Res.eraseView, Res.andThen] at he
