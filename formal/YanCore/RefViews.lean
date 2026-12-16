@@ -732,6 +732,31 @@ theorem Fn.clean_inout {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ 
   rw [hi, show (Conv.inout != Conv.inout) = false from rfl] at this
   simpa using this
 
+/-- A clean function has no `inout` parameter that a call passes by copy (`Param.viewIn`). -/
+theorem Fn.clean_viewIn {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) : q.viewIn p = false := by
+  cases hc : q.conv with
+  | inout => simp [Param.viewIn, Fn.clean_inout hf hq hc]
+  | _ => simp only [Param.viewIn, hc]; rfl
+
+/-- A call of a clean function passes nothing by copy. -/
+theorem copies_clean {f : Fn} (hf : f.clean p = true) : copies p n c f = [] := by
+  unfold copies
+  refine List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_
+  rcases a with ⟨k, a⟩ | _ | _
+  · cases a <;> simp [Fn.clean_viewIn hf (List.of_mem_zip hm).1]
+  · rfl
+  · rfl
+
+/-- Ending a call that passes nothing by copy changes nothing. -/
+theorem copyEnd_nil (srcs : List String) (r : Res Value) : copyEnd srcs [] r = r := by
+  unfold copyEnd; split <;> rfl
+
+/-- A clean function's parameters take no entry as an `inout` parameter passed by copy. -/
+theorem viewArgEnt_clean {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) :
+    viewArgEnt p f st q (.val k (.var y)) =
+      if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y else none := by
+  simp only [viewArgEnt, Fn.clean_viewIn hf hq, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
 theorem frameRen_mv {f : Fn} (ht : TgtFree p f tgt) (x : String) : p.mv (rn p (frameRen f tgt n) x) = p.mv x := by
   unfold rn; split
   · rfl
@@ -940,7 +965,7 @@ theorem viewSrc_builtin {c : Call} (h : (Rhs.call c).viewSrc? = some z) : builti
 
 /-- A source of the entries a call records at its callee's `from` parameters: a variable passed
 in a `from` position, or where that variable's entry points. -/
-theorem fromSrcs_mem (h : z ∈ fromSrcs f args st) :
+theorem fromSrcs_mem (hf : f.clean p = true) (h : z ∈ fromSrcs p f args st) :
     ∃ y ∈ f.fromVars args, z = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = z := by
   unfold fromSrcs at h
   obtain ⟨⟨q, a⟩, hm, he⟩ := List.mem_filterMap.1 h
@@ -951,7 +976,7 @@ theorem fromSrcs_mem (h : z ∈ fromSrcs f args st) :
     · cases a with
       | var y =>
         refine ⟨y, List.mem_filterMap.2 ⟨(q, .val k (.var y)), hm, by simp only [hq, ↓reduceIte]⟩, ?_⟩
-        simp only [viewArgEnt, Option.map_eq_some_iff] at he
+        simp only [viewArgEnt_clean hf (List.of_mem_zip hm).1, Option.map_eq_some_iff] at he
         obtain ⟨e', he', rfl⟩ := he
         split at he'
         · exact .inr ⟨e', he', rfl⟩
@@ -965,13 +990,13 @@ theorem fromSrcs_mem (h : z ∈ fromSrcs f args st) :
     · simp [viewArgEnt] at he
   · cases he
 
-theorem retEntry_src (h : retEntry f args st e0 = some e) :
+theorem retEntry_src (hf : f.clean p = true) (h : retEntry p f args st e0 = some e) :
     f.ret = tyName "StrView" ∧ e0 = some e ∧ ∃ y ∈ f.fromVars args, e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
   unfold retEntry at h
   split at h
   · rename_i hr
     rw [Option.filter_eq_some_iff] at h
-    obtain ⟨y, hy, hs⟩ := fromSrcs_mem (List.contains_iff_mem.1 h.2)
+    obtain ⟨y, hy, hs⟩ := fromSrcs_mem hf (List.contains_iff_mem.1 h.2)
     exact ⟨by simpa using hr, h.1, y, hy, hs⟩
   · cases h
 
@@ -989,7 +1014,7 @@ theorem builtin_rview (h : builtin c vs = some act) (s : St) : (act { s with rvi
 
 /-- A direct call hands back only an entry at a variable it passes in a `from` position of a
 function of the module that returns a view, or where that variable's entry points. -/
-theorem callFn_rsrc (h : CallFn p st c r) (hv : c.viaVar = false) (hr : r = .ok v t) (he : t.rview = some e) :
+theorem callFn_rsrc (hp : Good p) (h : CallFn p st c r) (hv : c.viaVar = false) (hr : r = .ok v t) (he : t.rview = some e) :
     ∃ y ∈ Rhs.viewSrcs p (.call c), e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
   cases h with
   | argsErr _ => cases hr
@@ -1004,12 +1029,13 @@ theorem callFn_rsrc (h : CallFn p st c r) (hv : c.viaVar = false) (hr : r = .ok 
     rename_i vs s f r'
     have hvk := vk_evalArgs (p := p) (args := c.args) st
     rw [h1] at hvk
-    have ht : t.rview = retEntry f c.args s r'.st.rview := by
+    have hfc := hp.fns _ _ h3
+    have ht : t.rview = retEntry p f c.args s r'.st.rview := by
       have := congrArg (fun r => r.st.rview) hr
-      simp only [Res.setRview_st] at this
+      simp only [copies_clean hfc, copyEnd_nil, Res.setRview_st] at this
       exact this.symm
     rw [he] at ht
-    obtain ⟨hret, -, y, hy, hs⟩ := retEntry_src ht.symm
+    obtain ⟨hret, -, y, hy, hs⟩ := retEntry_src hfc ht.symm
     have hns : (Rhs.call c).viewSrc? = none := by
       cases hz : (Rhs.call c).viewSrc? with
       | none => rfl
@@ -1023,10 +1049,10 @@ theorem callFn_rsrc (h : CallFn p st c r) (hv : c.viaVar = false) (hr : r = .ok 
   | closUnknown _ hv' _ _ => rw [hv] at hv'; cases hv'
   | clos _ hv' _ _ _ => rw [hv] at hv'; cases hv'
 
-theorem evalRhs_rsrc (h : EvalRhs p st (.call c) r) (hv : c.viaVar = false) (hr : r = .ok v t) (he : t.rview = some e) :
+theorem evalRhs_rsrc (hp : Good p) (h : EvalRhs p st (.call c) r) (hv : c.viaVar = false) (hr : r = .ok v t) (he : t.rview = some e) :
     ∃ y ∈ Rhs.viewSrcs p (.call c), e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
   cases h with
-  | call h => exact callFn_rsrc h hv hr he
+  | call h => exact callFn_rsrc hp h hv hr he
   | simple hc => simp [Rhs.calls] at hc
 
 /-! ### What a call records -/
@@ -1071,9 +1097,9 @@ theorem binds_mem {β : Type} (h : Param → Arg → Option β) : ∀ (ps : List
       · exact ⟨0, q, a, rfl, rfl, rfl, hpa⟩
       · exact hrest hm
 
-theorem viewBinds_key (h : k ∈ (viewBinds n f args G).map Prod.fst) : ∃ y, k = key n y := by
+theorem viewBinds_key (h : k ∈ (viewBinds p n f args G).map Prod.fst) : ∃ y, k = key n y := by
   obtain ⟨⟨k', e⟩, hm, rfl⟩ := List.mem_map.1 h
-  obtain ⟨j, q, a, -, -, hk, -⟩ := binds_mem (n := n) (viewArgEnt f G) f.params args hm
+  obtain ⟨j, q, a, -, -, hk, -⟩ := binds_mem (n := n) (viewArgEnt p f G) f.params args hm
   exact ⟨q.name, hk⟩
 
 /-! ### Every judgment -/
@@ -1172,11 +1198,12 @@ theorem vs_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar =
 
 theorem vs_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (_ : builtin c vs = none)
     (hf : p.fns[c.callee]? = some f) (_ : LiveArgs s c.args)
-    (_ : InvokeLoop p tgt f vs (addViews (viewBinds s.next f c.args s) (addPtrs bs s)) r)
-    (ih : AInvoke p tgt f vs (addViews (viewBinds s.next f c.args s) (addPtrs bs s)) r) : ACall p st c (r.setRview x) :=
+    (_ : InvokeLoop p tgt f vs (addViews (viewBinds p s.next f c.args s) (addPtrs bs s)) r)
+    (ih : AInvoke p tgt f vs (addViews (viewBinds p s.next f c.args s) (addPtrs bs s)) r) :
+    ACall p st c (copyEnd srcs (copies p s.next c f) (r.setRview x)) :=
   fun hp => by
   obtain ⟨h2, hlt⟩ := ih hp (hp.fns _ _ hf)
-  rw [Res.setRview_st]
+  rw [copies_clean (hp.fns _ _ hf), copyEnd_nil, Res.setRview_st]
   refine (VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
     ((((VStep.of_eq (S := fun k => ∃ y, k = key s.next y) (G := s) (G' := addPtrs bs s) rfl (Nat.le_refl _)).trans
       (addViews_step (fun k hk => viewBinds_key hk))).trans (h2.mono fun _ e => e.elim)).drop ?_)
@@ -1259,7 +1286,7 @@ theorem vs_runJp_jump (h1 : jps.lookup k = some (ps, body))
 
 /-- The entry a `let` of a direct call records: at the variable it binds, pointing at a variable
 of a `from` position or where that variable's entry points. -/
-theorem callEntry_some (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 = some (k, e)) :
+theorem callEntry_some (hp : Good p) (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 = some (k, e)) :
     ∃ y, (k, y) ∈ Stmt.vlets p (.let_ m pat t r) ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
   cases pat with
   | bind x =>
@@ -1272,7 +1299,7 @@ theorem callEntry_some (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 
         simp only [Bool.not_eq_true] at hv
         simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
         obtain ⟨e0, h, rfl, rfl⟩ := h
-        obtain ⟨y, hy, hs⟩ := evalRhs_rsrc h1 hv rfl h
+        obtain ⟨y, hy, hs⟩ := evalRhs_rsrc hp h1 hv rfl h
         exact ⟨y, by simp [Stmt.vlets, letSrcs_call, hy], hs⟩
     | _ => simp [callEntry] at h
   | _ => simp [callEntry] at h
@@ -1300,7 +1327,7 @@ theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
       | none => rw [Res.record_none]; exact FStep.of_call h0
       | some ke =>
         obtain ⟨k, e⟩ := ke
-        obtain ⟨y, hl, hy⟩ := callEntry_some (m := m) (t := t) h1 hC
+        obtain ⟨y, hl, hy⟩ := callEntry_some (m := m) (t := t) hp h1 hC
         exact record_step hl hy h0 rfl
 
 /-- A step that may change the entry at `k` only by dropping it, then a record at `k`. -/
@@ -1390,7 +1417,7 @@ theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
           exact ⟨hroot _ _ hl, y', by have e := hroot _ _ hl; rw [e] at hl; exact hl, hy'⟩
         | none =>
           rw [hE, Option.none_or] at ho
-          obtain ⟨y', hl, hy'⟩ := callEntry_some (m := false) (t := tyName "StrView") h1 ho
+          obtain ⟨y', hl, hy'⟩ := callEntry_some (m := false) (t := tyName "StrView") hp h1 ho
           exact ⟨hroot _ _ hl, y', by have e := hroot _ _ hl; rw [e] at hl; exact hl, hy'⟩
       · simp only [Res.eraseView, Res.andThen] at he
         rw [hvk.1] at he; simp at he
@@ -1398,7 +1425,7 @@ theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
 
 /-- After an assignment that re-points `pl.root` and ends normally, an entry at `pl.root` is one
 it recorded from a source of the assignment, whatever entry was there before. -/
-theorem repoint_root (h1 : EvalRhs p st r (.ok v t0))
+theorem repoint_root (hp : Good p) (h1 : EvalRhs p st r (.ok v t0))
     (hc : (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true)
     (he : (repoint p st pl r (.ok v t0)).st.views[pl.root]? = some e) :
     ∃ y, (pl.root, y) ∈ Stmt.vlets p (.assign pl r) ∧ (e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
@@ -1430,7 +1457,7 @@ theorem repoint_root (h1 : EvalRhs p st r (.ok v t0))
           exact letEntry_some (m := false) hE
         | none =>
           rw [hE, Option.none_or] at ho
-          exact callEntry_some (m := false) (t := tyName "StrView") h1 ho
+          exact callEntry_some (m := false) (t := tyName "StrView") hp h1 ho
       obtain ⟨y, hl, hy⟩ := hk
       have ek := hroot _ _ hl; subst ek
       simp only [Res.st, stamp, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he

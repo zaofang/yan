@@ -13,6 +13,13 @@ the frame's own, an `inout` parameter is the location of the caller's argument. 
 caller's variable as it runs; nothing is copied back. Statements that call nothing run the same
 functions as `YanCore.Sem`, on the renamed text.
 
+A direct call passes a variable that may hold a view (`Prog.mv`) to an `inout` parameter of view
+type that may too (`Param.viewIn`) by copy-in, copy-out, as `YanCore.Sem` does (`copies`): the
+parameter gets a location of the callee's frame and the variable's entry, and when the call ends
+normally or fails the variable takes the parameter's final value and re-points to its final entry
+(`copyEnd`, #3134). `Fn.viewsClean` still forbids such a parameter, so a clean module passes
+nothing by copy yet.
+
 A `become` passes the frame's `inout` locations on by position, which is the pointer reading only
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
 `inout` parameter in the same position.
@@ -143,10 +150,27 @@ end
 
 end
 
-/-- The locations a frame's `inout` parameters stand for, by position: the caller's arguments. -/
-def targets (c : Call) (f : Fn) : List (Option String) :=
+/-- An `inout` parameter of view type whose name may hold a view (`Prog.mv`): an assignment in
+the frame re-points its entry, so a call that passes it a variable by copy (`copies`) passes the
+variable's entry too (#3134). -/
+def _root_.YanCore.Param.viewIn (p : Prog) (q : Param) : Bool :=
+  q.conv == .inout && q.ty == tyName "StrView" && p.mv q.name
+
+/-- The locations a frame's `inout` parameters stand for, by position: the caller's arguments, but
+one that may hold a view (`Prog.mv`) passed to a parameter that may too (`Param.viewIn`), which the
+call passes by copy (`copies`, #3134). -/
+def targets (p : Prog) (c : Call) (f : Fn) : List (Option String) :=
   (f.params.zip c.args).map fun
-    | ({ conv := .inout, .. }, .val _ (.var k)) => some k
+    | (q@{ conv := .inout, .. }, .val _ (.var k)) => if q.viewIn p && p.mv k then none else some k
+    | _ => none
+
+/-- The variables a direct call of `f` passes by copy-in, copy-out, each with its parameter's
+location in frame `n`: one that may hold a view (`Prog.mv`) passed to an `inout` parameter that may
+too (`Param.viewIn`). A pointer to it would let an assignment in the frame write it without
+re-pointing its entry (#3134). -/
+def copies (p : Prog) (n : Nat) (c : Call) (f : Fn) : List (String × String) :=
+  (f.params.zip c.args).filterMap fun
+    | (q, .val _ (.var k)) => if q.viewIn p && p.mv k then some (k, key n q.name) else none
     | _ => none
 
 /-- Frame `n` of `f` with `inout` locations `tgt`: each name to its location. -/
@@ -227,32 +251,36 @@ def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
     | _ => none
 
 /-- The entry an argument passes to parameter `q` of `f`: a variable's entry, where `q` is a `let`
-parameter of view type; what a view of the variable covers, where `q` is a `let` parameter of
-type `Str` in `f`'s `from` clause (`Fn.strFrom`). -/
-def viewArgEnt (f : Fn) (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
-  | .val _ (.var y) => if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y else none
+parameter of view type, or an `inout` one passed by copy (`Param.viewIn`); what a view of the
+variable covers, where `q` is a `let` parameter of type `Str` in `f`'s `from` clause
+(`Fn.strFrom`). -/
+def viewArgEnt (p : Prog) (f : Fn) (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
+  | .val _ (.var y) =>
+    if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y
+    else if q.viewIn p && p.mv y then st.views[y]? else none
   | _ => none
 
 /-- What a call of `f` on `args` records in the view table (4.5): each `let` parameter of view
 type passed a variable whose location has an entry gets that entry, and each `let` parameter of
 type `Str` in the `from` clause passed a string variable gets an entry covering it, at its
 location in frame `n`. The callee then reads the parameter through the table, at its source's
-current value, which is a location of an older frame: it borrows the caller's string. -/
-def viewBinds (n : Nat) (f : Fn) (args : List Arg) (st : St) : List (String × (String × Nat × Nat)) :=
-  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt f st q a).map (key n q.name, ·)
+current value, which is a location of an older frame: it borrows the caller's string. An `inout`
+parameter of view type passed by copy gets the entry of the variable passed (#3134). -/
+def viewBinds (p : Prog) (n : Nat) (f : Fn) (args : List Arg) (st : St) : List (String × (String × Nat × Nat)) :=
+  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt p f st q a).map (key n q.name, ·)
 
 /-- The sources of the entries a call of `f` on `args` records at the parameters `f`'s `from`
 clause names: what a view `f` returns may cover, in the caller's store. -/
-def fromSrcs (f : Fn) (args : List Arg) (st : St) : List String :=
+def fromSrcs (p : Prog) (f : Fn) (args : List Arg) (st : St) : List String :=
   (f.params.zip args).filterMap fun (q, a) =>
-    if f.from_.contains q.name then (viewArgEnt f st q a).map (·.1) else none
+    if f.from_.contains q.name then (viewArgEnt p f st q a).map (·.1) else none
 
 /-- The entry a direct call of `f` hands back with its value (4.5): the entry of the view `f`
 returned, where `f` returns a view and the entry's source is one of the caller's that a `from`
 parameter borrows; else none, and the caller holds a copy. -/
-def retEntry (f : Fn) (args : List Arg) (st : St) (e : Option (String × Nat × Nat)) :
+def retEntry (p : Prog) (f : Fn) (args : List Arg) (st : St) (e : Option (String × Nat × Nat)) :
     Option (String × Nat × Nat) :=
-  if f.ret == tyName "StrView" then e.filter fun e => (fromSrcs f args st).contains e.1 else none
+  if f.ret == tyName "StrView" then e.filter fun e => (fromSrcs p f args st).contains e.1 else none
 
 /-- A result with the entry `e` handed back. -/
 def _root_.YanCore.Res.setRview (e : Option (String × Nat × Nat)) : Res α → Res α
@@ -440,6 +468,27 @@ def repoint (p : Prog) (st : St) (pl : Place) (r : Rhs) (r1 : Res Value) : Res U
         fun ke => ke.2.1 != ke.1)
   else r1.andThen (assignTailT pl)
 
+/-- After a direct call, the variable at `kz.1` it passed by copy to the parameter at `kz.2`
+(`copies`): the variable takes the parameter's final value, drops its entry and, where the
+parameter's final entry points at the source of an entry the call recorded (`srcs`) other than
+the variable, re-points to it, as an assignment from a view does (`repoint`); else it has none and
+holds a copy (#3134). -/
+def copyOut (srcs : List String) (st : St) (kz : String × String) : St :=
+  match st.env[kz.2]? with
+  | none => st
+  | some v =>
+    let st' := touch [kz.1] { st with env := st.env.insert kz.1 v, views := st.views.erase kz.1 }
+    match st.views[kz.2]? with
+    | some e => if srcs.contains e.1 && e.1 != kz.1 then stamp kz.1 e st' else st'
+    | none => st'
+
+/-- After a direct call that ended normally or failed (R765): each variable it passed by copy
+takes its parameter's final value and entry (`copyOut`). -/
+def copyEnd (srcs : List String) (cs : List (String × String)) : Res Value → Res Value
+  | .ok v s => .ok v (cs.foldl (copyOut srcs) s)
+  | .err (.fail v) s => .err (.fail v) (cs.foldl (copyOut srcs) s)
+  | r => r
+
 /-- The map without the keys `ks`. -/
 def eraseAll : List String → Std.HashMap String (String × Nat × Nat) → Std.HashMap String (String × Nat × Nat)
   | [], m => m
@@ -561,8 +610,9 @@ inductive CallFn : Prog → St → Call → Res Value → Prop
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
   | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = some f → LiveArgs s c.args →
-      InvokeLoop p (targets c f) f vs (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
-      CallFn p st c (r.setRview (retEntry f c.args s r.st.rview))
+      InvokeLoop p (targets p c f) f vs (addViews (viewBinds p s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
+      CallFn p st c (copyEnd ((viewBinds p s.next f c.args s).map (·.2.1)) (copies p s.next c f)
+        (r.setRview (retEntry p f c.args s r.st.rview)))
   | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
       CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)
   | closUnknown : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
