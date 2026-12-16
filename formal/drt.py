@@ -1147,6 +1147,17 @@ z = "bye"
 show(cap io, let v)""",
     ),
     (
+        "inout_view_passed_then_source_written",
+        True,
+        """let y: Str = "hello"
+var z: Str = "zz"
+var a: StrView = std.text.view(let y)
+var b: StrView = std.text.view(let z)
+pass(inout a, inout b)
+z = "bye"
+show(cap io, let a)""",
+    ),
+    (
         "inout_view_passed_between",
         False,
         """let y: Str = "hello"

@@ -1460,8 +1460,8 @@ def Rhs.carried (p : Prog) : Rhs → List String
   | _ => []
 
 /-- What a direct call of a function of the module carries to its `inout` arguments that may hold
-a view: the borrows of its `let` arguments that may hold one, which the callee may store there.
-It goes by the signature, as the caller sees the call (4.5, R1433, #3162). -/
+a view: the borrows of its other `let` and `inout` arguments that may hold one, which the callee
+may store there. It goes by the signature, as the caller sees the call (4.5, R1433, #3162, #3049). -/
 def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
   | .prop c | .try_ c | .call c =>
     if c.viaVar then [] else
@@ -1472,7 +1472,8 @@ def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
         | (q, .val .inout (.var w)) =>
           if q.ty.mayCarry then
             qs.flatMap fun
-              | (q', .val .let_ (.var x)) => if q'.ty.mayCarry && x != w then [(x, w)] else []
+              | (q', .val c' (.var x)) =>
+                if (c' == .let_ || c' == .inout) && q'.ty.mayCarry && x != w then [(x, w)] else []
               | _ => []
           else []
         | _ => []

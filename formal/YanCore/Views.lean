@@ -8,7 +8,8 @@ view of a `Str`. `YanCore.Eval` reads a view as its chars, so T1 holds without t
 say which programs the pointer reading of a view will have to cover.
 
 The rules, each a check on syntax, reported as E414:
-- `from` names only `let` parameters of type `Str` or `StrView`;
+- `from` names only `let` or `inout` parameters of type `Str` or `StrView`, or `let` parameters of
+  a record or sum that holds a closure and no view (`Param.lendsHolder`, #3712);
 - a function whose result holds a view (a `StrView`, or a type with an argument or a field that
   holds one, a tuple of views or a record with a view field among them: `Shapes.holdsView`) has
   a `from` clause, every `ret` of it returns a value whose sources are among the `from`
@@ -19,7 +20,7 @@ The rules, each a check on syntax, reported as E414:
 - no failure type holds a view. A record or sum whose fields hold a view holds one itself, with
   one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`);
 - an `inout` parameter that holds a view escapes the call: it is assigned only what borrows `let`
-  view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
+  or `inout` view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
   or another parameter's own storage (R1433, #3716).
 
 The sources of a view are found once per function, by its bindings, without regard to their order

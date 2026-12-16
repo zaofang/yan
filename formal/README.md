@@ -12,7 +12,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Step.lean` | one step of each interpreter function, in the form the rules use |
 | `YanCore/Equiv.lean` | the semantics equals the interpreter (`invokeLoop_equiv`, `runsTo_of_runMainN`, `runMainN_of_runsTo`) and is deterministic (`RunsTo.det`) |
 | `YanCore/Check.lean` | the E602 check: recursion needs `decreases` in a module with contracts |
-| `YanCore/Views.lean` | the view rules of 4.5 (E414): `from` names `let` parameters, a returned view borrows only what its `from` clause names, and no view is stored where it escapes; and the caller's borrow (E402, 4.5 with 4.3): no source is written or moved while a view of it is still to be read |
+| `YanCore/Views.lean` | the view rules of 4.5 (E414): `from` names `let` or `inout` parameters, a returned view borrows only what its `from` clause names, and no view is stored where it escapes; and the caller's borrow (E402, 4.5 with 4.3): no source is written or moved while a view of it is still to be read |
 | `YanCore/Typing.lean` | the types of values (`VTy`) and the checker `Module.typeOk`, with its restrictions beyond 3.5 |
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment; a view is an entry of `St.views`, its source's location and a char range, read through the table |
@@ -106,11 +106,13 @@ syntax. Views with `from` (4.5) come next, in two steps. The first is in: `StrVi
 semantics read a view as its chars, as the elaborator once copied it, so T1 and T2 hold with views
 in. The reader declares the std sum `Option` (`Some { value }`, `None`) for slice bounds when the
 module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer reading needs, as
-`yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView` or
-of a record or sum that holds a closure and no view, a
+`yancore check` reports them (E414): `from` names `let` or `inout` parameters of type `Str` or
+`StrView`, or `let` parameters of a record or sum that holds a closure and no view (a view of an
+`inout` `Str` borrows the caller's variable, and an `inout` view the function re-points may still
+return what the caller lent, #3049), a
 function whose result holds a view has a `from` clause and returns only values whose sources it
 names (found once per function from its bindings), no failure type holds a view, and an `inout`
-parameter that holds a view is assigned only views of `let` view parameters, never of a local or
+parameter that holds a view is assigned only views that `let` or `inout` view parameters lent, never of a local or
 of another parameter's own storage (R1433, #3716). The caller sees what such a store can do by the
 signature: E402 takes a direct call to carry its `let` arguments' borrows to its `inout` arguments
 that may hold a view (`Rhs.inoutCarry`, #3162). A closure
