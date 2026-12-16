@@ -1460,6 +1460,26 @@ def Rhs.carried (p : Prog) : Rhs → List String
     | none => []
   | _ => []
 
+/-- What a direct call of a function of the module carries to its `inout` arguments that may hold
+a view: the borrows of its `let` arguments that may hold one, which the callee may store there.
+It goes by the signature, as the caller sees the call (4.5, R1433, #3162). -/
+def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
+  | .prop c | .try_ c | .call c =>
+    if c.viaVar then [] else
+    match p.fns[c.callee]? with
+    | some f =>
+      let qs := f.params.zip c.args
+      qs.flatMap fun
+        | (q, .val .inout (.var w)) =>
+          if q.ty.mayCarry then
+            qs.flatMap fun
+              | (q', .val .let_ (.var x)) => if q'.ty.mayCarry && x != w then [(x, w)] else []
+              | _ => []
+          else []
+        | _ => []
+    | none => []
+  | _ => []
+
 /-- The variable a right-hand side copies whole, if any: a copy of a view borrows what the view
 borrows. -/
 def Rhs.copyOf? : Rhs → Option String
@@ -1531,12 +1551,14 @@ parameter it binds (#3144); `J` holds the join points in scope. -/
 def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
   | .let_ _ (.bind w) t r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++
-      (if t.mayCarry then r.items else [])).eraseDups.map (·, w)
+      (if t.mayCarry then r.items else [])).eraseDups.map (·, w) ++
+      Rhs.inoutCarry p r
   | .assign ⟨w, []⟩ r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w)
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w) ++
+      Rhs.inoutCarry p r
   | .let_ _ q t r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.flatMap fun y =>
-      (Pat.viewNames q t).map (y, ·)
+    ((Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.flatMap
+      fun y => (Pat.viewNames q t).map (y, ·)) ++ Rhs.inoutCarry p r
   | .if_ _ t e =>
     (Block.carry p (Block.jpCarry p J t ++ J) [] true t).2 ++
       (Block.carry p (Block.jpCarry p J e ++ J) [] true e).2
@@ -1553,6 +1575,7 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
       | _ => []
     | none => []
   | .par bs => Stmt.carryBranches p J (parExports bs) bs
+  | .rhs r => Rhs.inoutCarry p r
   | _ => []
 
 /-- What a block carries as it runs, bound in it or not, and what it carries to names it has not

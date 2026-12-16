@@ -161,6 +161,11 @@ fn put(let v: StrView, inout t: Str) -> Unit {
     ret ()
 }
 
+fn hold(let v: StrView, inout t: StrView) -> Unit {
+    t = v
+    ret ()
+}
+
 fn eat(sink t: Str) -> Unit {
     ret ()
 }
@@ -1039,6 +1044,30 @@ if c0 { let v: StrView = std.text.view(let y)
              u => { jump k(u) }
          } } else { jump k(w) }""",
     ),
+    # A call carries its `let` arguments' borrows to its `inout` arguments, by the signature
+    # (R1433, #3162).
+    (
+        "inout_store_then_source_written",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+var w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let y)
+hold(let v, inout w)
+y = "bye"
+show(cap io, let w)""",
+    ),
+    (
+        "inout_store_other_source_written",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+var w: StrView = std.text.view(let z)
+let u: StrView = std.text.view(let z)
+hold(let u, inout w)
+y = "bye"
+show(cap io, let w)""",
+    ),
     # A tuple carries the borrows of its items, and destructuring it gives each part that may hold
     # a view the whole's borrows (RFC 0191 D4, #3162, #3562).
     (
@@ -1271,6 +1300,54 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
 HOLDER = "record Holder { value: Fn(let i64) -> i64 }\n"
 
 OUTLIVE = [
+    # What a function stores through an `inout` parameter outlives the call (R1433, #3162, #3716).
+    (
+        "inout_store_local_view",
+        "E414",
+        """fn stash(inout t: StrView) -> Unit {
+    let s: Str = std.text.concat(let "lo", let "cal-heap-string-long-enough")
+    let v: StrView = std.text.view(let s)
+    t = v
+    ret ()
+}
+""",
+        """let z: Str = "zz"
+var w: StrView = std.text.view(let z)
+stash(inout w)
+show(cap io, let w)""",
+    ),
+    (
+        "inout_store_view_of_str_parameter",
+        "E414",
+        """fn mk(let s: Str, inout t: StrView) -> Unit {
+    t = std.text.view(let s)
+    ret ()
+}
+""",
+        """let h: Str = "hel"
+let z: Str = "zz"
+var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+var w: StrView = std.text.view(let z)
+mk(let y, inout w)
+y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+show(cap io, let w)""",
+    ),
+    (
+        "inout_passed_on_then_source_written",
+        "E402",
+        """fn via(let s: StrView, inout t: StrView) -> Unit {
+    hold(let s, inout t)
+    ret ()
+}
+""",
+        """var y: Str = "hello"
+let z: Str = "zz"
+var w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let y)
+via(let v, inout w)
+y = "bye"
+show(cap io, let w)""",
+    ),
     (
         "view_of_branch_local_copied_out",
         "E414",
@@ -1628,10 +1705,11 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 
 
 # Accepted probes that T2's premise does not cover yet: each binds a view in a `par` branch
-# (#3134).
+# (#3134), or passes a view `inout`, which the premise counts as a copy (`Arg.mayCopy`, #3162).
 COPIES = {
     "par_jump_exports_nothing",
     "par_export_bound_in_branch",
+    "inout_store_other_source_written",
 }
 
 
