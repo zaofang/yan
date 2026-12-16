@@ -256,8 +256,14 @@ def _root_.YanCore.Res.retMark : Stmt → Res Unit → Res Unit
   | .ret a, .err e s => .err e { s with rview := retView s a }
   | _, r => r
 
+/-- What a call records in the view table: each entry, and at its location its source's version
+plus one (`St.ver`), so the entry is live. -/
 def addViews (bs : List (String × (String × Nat × Nat))) (st : St) : St :=
-  { st with views := bs.foldl (fun m b => m.insert b.1 b.2) st.views }
+  { st with
+    views := bs.foldl (fun m b => m.insert b.1 b.2) st.views
+    ver := fun z => match (bs.reverse.lookup z) with
+      | some e => st.ver e.1 + 1
+      | none => st.ver z }
 
 /-- The final values of a closure call's `inout` captures. -/
 def capOuts (tc : List (Option String)) (st : St) : List (Option Value) :=
@@ -323,10 +329,56 @@ def callEntry (pat : Pat) (r : Rhs) (s : St) : Option (String × (String × Nat 
   | .bind x, .call c => if c.viaVar then none else s.rview.map (x, ·)
   | _, _ => none
 
+/-- The store with entry `e` made at `k`: `k` takes the version of `e`'s source plus one. -/
+def stamp (k : String) (e : String × Nat × Nat) (st : St) : St :=
+  { st with views := st.views.insert k e, ver := fun z => if z = k then st.ver e.1 + 1 else st.ver z }
+
 /-- A `let` that ended normally records its entry. -/
 def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
-  | some (k, e), .ok u s => .ok u { s with views := s.views.insert k e }
+  | some (k, e), .ok u s => .ok u (stamp k e s)
   | _, r => r
+
+/-! ### The loan table (RFC 0191 D5.2)
+
+The view table is a table of loans. Each write of a location moves its version on (`touch`), and
+an entry takes its source's version plus one when it is made (`stamp`, `addViews`). An entry is
+live while its source's version stays below the version of the entry's location (`Live`): no
+write of the source since the entry was made, since a view's location is never written while it
+has an entry. A write that conflicts with a loan invalidates it, and reading an invalidated entry
+has no rule: a std function on views, a direct call and a `ret` each need the entries they read
+live (`LiveArgs`, `RetLive`). `YanCore.T2` proves a clean module never reads one. -/
+
+/-- The store after a write of the locations `ks`: each one's version moves on. -/
+def touch (ks : List String) (st : St) : St :=
+  { st with ver := fun z => if z ∈ ks then st.ver z + 1 else st.ver z }
+
+def _root_.YanCore.Res.touch (ks : List String) : Res α → Res α
+  | .ok a s => .ok a (YanCore.Ref.touch ks s)
+  | r => r
+
+/-- `bindSt`, moving on the version of each location it writes. -/
+def bindT (bs : List (String × Value)) (st : St) : St := touch (bs.map Prod.fst) (bindSt bs st)
+
+/-- `letTail`, moving on the version of each location it binds. -/
+def letTailT (p : Prog) (pat : Pat) (v : Value) : M Unit := fun st =>
+  match matchPat p pat v with
+  | some bs => .ok () (bindT bs st)
+  | none => panic "unreachable" st
+
+/-- `assignTail`, moving on the version of the variable it writes. -/
+def assignTailT (pl : Place) (v : Value) : M Unit := fun st => (assignTail pl v st).touch [pl.root]
+
+/-- The entry `e` at `k` is live: its source was not written since it was made. -/
+def Live (st : St) (k : String) (e : String × Nat × Nat) : Prop := st.ver e.1 < st.ver k
+
+/-- Every variable passed with a view entry has a live one. -/
+def LiveArgs (st : St) (args : List Arg) : Prop :=
+  ∀ k y e, Arg.val k (.var y) ∈ args → st.views[y]? = some e → Live st y e
+
+/-- A `ret` of a variable with a view entry hands back a live one. -/
+def RetLive (st : St) : Stmt → Prop
+  | .ret (.var y) => ∀ e, st.views[y]? = some e → Live st y e
+  | _ => True
 
 /-- An argument read through the table: a variable with an entry is the chars of its source. A
 variable whose source holds no string, which no clean run reaches, is read as it is. -/
@@ -381,12 +433,12 @@ inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
 
 inductive CallFn : Prog → St → Call → Res Value → Prop
   | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
-  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c (viewArgs s c vs) = some act →
-      CallFn p st c (act { s with rview := none })
+  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → (strName c.callee → LiveArgs s c.args) →
+      builtin c (viewArgs s c vs) = some act → CallFn p st c (act { s with rview := none })
   | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
   | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
-      p.fns[c.callee]? = some f →
+      p.fns[c.callee]? = some f → LiveArgs s c.args →
       InvokeLoop p (targets c f) f vs (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
       CallFn p st c (r.setRview (retEntry f c.args s r.st.rview))
   | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
@@ -424,17 +476,17 @@ inductive ExecSeq : Prog → List (String × (List String × Block)) → St → 
 
 inductive RunJp : Prog → List (String × (List String × Block)) → St → String → List Value → Res Unit → Prop
   | unknown : jps.lookup k = none → RunJp p jps st k args (.err (.jump k args) st)
-  | done : jps.lookup k = some (ps, body) → ExecBlock p (bindSt (ps.zip args) st) body r →
+  | done : jps.lookup k = some (ps, body) → ExecBlock p (bindT (ps.zip args) st) body r →
       r.jump? = none → RunJp p jps st k args r
   | jump : jps.lookup k = some (ps, body) →
-      ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s) →
+      ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s) →
       RunJp p jps s k' a' r → RunJp p jps st k args r
 
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | let_ : EvalRhs p st r r1 →
       ExecStmt p st (.let_ m pat t r)
-        ((r1.andThen (letTail p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st)))
-  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTail pl))
+        ((r1.andThen (letTailT p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st)))
+  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTailT pl))
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →
       ExecStmt p st (.if_ c t el) r
@@ -442,14 +494,14 @@ inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
       ExecStmt p st (.if_ c t el) r
   | matchErr : atomValue p a st = .err e s → ExecStmt p st (.match_ a arms) (.err e s)
   | matchArm : atomValue p a st = .ok v s → selectArm p arms v = some (bs, b) →
-      ExecBlock p (bindSt bs s) b r → ExecStmt p st (.match_ a arms) r
+      ExecBlock p (bindT bs s) b r → ExecStmt p st (.match_ a arms) r
   | matchNone : atomValue p a st = .ok v s → selectArm p arms v = none →
       ExecStmt p st (.match_ a arms) (.err (.panic "unreachable") s)
   | loop : LoopIter p st l body r → ExecStmt p st (.loop l body) r
   | par : ExecPar p st bs r → ExecStmt p st (.par bs) r
   | assert : EvalRhs p st r r1 → ExecStmt p st (.assert r) (r1.andThen assertTail)
   | rhs : EvalRhs p st r r1 → ExecStmt p st (.rhs r) (r1.andThen fun _ => pure ())
-  | simple : s.compound = false → ExecStmt p st s ((simpleStmt p s st).retMark s)
+  | simple : s.compound = false → RetLive st s → ExecStmt p st s ((simpleStmt p s st).retMark s)
 
 inductive LoopIter : Prog → St → String → Block → Res Unit → Prop
   | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p s l body r →

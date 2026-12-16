@@ -264,6 +264,15 @@ theorem vk_assignTail : VK (assignTail pl v) := by
   unfold assignTail
   exact VK.bind vk_getVar fun _ => VK.bind (vk_writePath _ _ _) fun _ => vk_setVar
 
+theorem vk_letTailT : VK (letTailT p pat v) := fun s => by
+  unfold letTailT; split
+  · exact ⟨rfl, rfl⟩
+  · exact VK.panic _ s
+
+theorem vk_assignTailT : VK (assignTailT pl v) := fun s => by
+  have := vk_assignTail (pl := pl) (v := v) s
+  unfold assignTailT; cases h : assignTail pl v s <;> rw [h] at this <;> exact this
+
 theorem vk_assertTail : VK (assertTail v) := by
   unfold assertTail
   exact VK.bind vk_asBool fun b => VK.ite (VK.pure _) (VK.panic _)
@@ -766,18 +775,18 @@ theorem record_step {R R' : Res Unit} {L : List (String × String)} (hl : (k, y)
   cases R with
   | err => exact FStep.of_call h0
   | ok u s =>
-    show FStep L G { s with views := s.views.insert k e }
+    show FStep L G (stamp k e s)
     refine ⟨⟨h0.1, fun k' hk' => ?_⟩, fun n N hn hN hL => ?_⟩
     · by_cases e' : k = k'
       · subst e'; exact .inl (List.mem_map.2 ⟨_, hl, rfl⟩)
-      · have : ({ s with views := s.views.insert k e } : St).views[k']? = s.views[k']? := by
-          simp [Std.HashMap.getElem?_insert, e']
+      · have : (stamp k e s).views[k']? = s.views[k']? := by
+          simp [stamp, Std.HashMap.getElem?_insert, e']
         rw [this] at hk'
         exact (h0.2 k' hk').elim False.elim .inr
     · intro k' e' hk' he'
       by_cases ek : k = k'
       · subst ek
-        simp only [Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
+        simp only [stamp, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
         subst he'
         have hkN : k ∈ N := hL k (mem_vnames.2 ⟨_, hl, .inl rfl⟩)
         have hyN : y ∈ N := hL y (mem_vnames.2 ⟨_, hl, .inr rfl⟩)
@@ -785,7 +794,7 @@ theorem record_step {R R' : Res Unit} {L : List (String × String)} (hl : (k, y)
         rcases hy with h | ⟨e'', h, h'⟩
         · exact .inl (by rw [h]; exact hyN)
         · exact .inr ⟨y, hyN, e'', h, h'⟩
-      · simp only [Std.HashMap.getElem?_insert, beq_iff_eq, ek, ↓reduceIte] at he'
+      · simp only [stamp, Std.HashMap.getElem?_insert, beq_iff_eq, ek, ↓reduceIte] at he'
         exact .inl (by rw [← h0.keep (hk'.mono hn)]; exact he')
 
 theorem builtin_str {c : Call} (hn : strName c.callee = true) : builtin c vs = some (strOp c.callee vs) := by
@@ -853,14 +862,14 @@ theorem callFn_rsrc (h : CallFn p st c r) (hv : c.viaVar = false) (hr : r = .ok 
     ∃ y ∈ Rhs.viewSrcs p (.call c), e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
   cases h with
   | argsErr _ => cases hr
-  | builtin h1 h1' h3 =>
+  | builtin h1 h1' hl h3 =>
     rename_i vs s act
     have := builtin_rview h3 s
     rw [hr] at this
     have h' : t.rview = none := this
     rw [h'] at he; cases he
   | unknown _ _ _ _ => cases hr
-  | fn h1 h1' h2 h3 h4 =>
+  | fn h1 h1' h2 h3 hl h4 =>
     rename_i vs s f r'
     have hvk := vk_evalArgs (p := p) (args := c.args) st
     rw [h1] at hvk
@@ -1021,7 +1030,7 @@ theorem vs_callFn_argsErr (h : evalArgs p c.args st = .err e s) : ACall p st c (
   fun _ => VStep.of_err (m := evalArgs p c.args) h vk_evalArgs
 
 theorem vs_callFn_builtin (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false)
-    (h3 : builtin c (viewArgs s c vs) = some act) : ACall p st c (act { s with rview := none }) :=
+    (_ : strName c.callee → LiveArgs s c.args) (h3 : builtin c (viewArgs s c vs) = some act) : ACall p st c (act { s with rview := none }) :=
   fun _ => ((VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans (VStep.of_vk (G' := { s with rview := none }) ⟨rfl, rfl⟩)).trans
     (VStep.of_vk (VK.ofOutOnly (builtin_outOnly h3) _))
 
@@ -1030,7 +1039,7 @@ theorem vs_callFn_unknown (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar =
   fun _ => VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs
 
 theorem vs_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (_ : builtin c vs = none)
-    (hf : p.fns[c.callee]? = some f)
+    (hf : p.fns[c.callee]? = some f) (_ : LiveArgs s c.args)
     (_ : InvokeLoop p tgt f vs (addViews (viewBinds s.next f c.args s) (addPtrs bs s)) r)
     (ih : AInvoke p tgt f vs (addViews (viewBinds s.next f c.args s) (addPtrs bs s)) r) : ACall p st c (r.setRview x) :=
   fun hp => by
@@ -1106,13 +1115,13 @@ theorem vs_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jum
 theorem vs_runJp_unknown (_ : jps.lookup k = none) : AJp p jps st k args (.err (.jump k args) st) :=
   fun _ => FStep.refl
 
-theorem vs_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindSt (ps.zip args) st) body r)
-    (_ : r.jump? = none) (ih : ABlock p (bindSt (ps.zip args) st) body r) : AJp p jps st k args r :=
+theorem vs_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindT (ps.zip args) st) body r)
+    (_ : r.jump? = none) (ih : ABlock p (bindT (ps.zip args) st) body r) : AJp p jps st k args r :=
   fun hp => (FStep.of_vk ⟨rfl, rfl⟩).trans ((ih hp).mono (jpsVlets_lookup h1))
 
 theorem vs_runJp_jump (h1 : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
-    (ih1 : ABlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : AJp p jps s k' a' r) :
+    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
+    (ih1 : ABlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : AJp p jps s k' a' r) :
     AJp p jps st k args r :=
   fun hp => ((FStep.of_vk ⟨rfl, rfl⟩).trans ((ih1 hp).mono (jpsVlets_lookup h1))).trans (ih2 hp)
 
@@ -1138,9 +1147,9 @@ theorem callEntry_some (h1 : EvalRhs p st r (.ok v t0)) (h : callEntry pat r t0 
 
 theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.let_ m pat t r)
-      ((r1.andThen (letTail p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) := fun hp => by
-  have h0 : VCall st (r1.andThen (letTail p pat)).st :=
-    (ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_letTail) r1))
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) := fun hp => by
+  have h0 : VCall st (r1.andThen (letTailT p pat)).st :=
+    (ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_letTailT) r1))
   cases hE : letEntry p st pat r with
   | some ke =>
     obtain ⟨k, e⟩ := ke
@@ -1150,7 +1159,7 @@ theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     rw [Option.none_or]
     cases r1 with
     | err x s1 =>
-      have : ∀ o, ((Res.err x s1 : Res Value).andThen (letTail p pat)).record o = .err x s1 := fun o => by
+      have : ∀ o, ((Res.err x s1 : Res Value).andThen (letTailT p pat)).record o = .err x s1 := fun o => by
         rcases o with _ | ⟨k, e⟩ <;> rfl
       rw [this]; exact FStep.of_call h0
     | ok v t0 =>
@@ -1163,8 +1172,8 @@ theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
         exact record_step hl hy h0 rfl
 
 theorem vs_execStmt_assign (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
-    AStmt p st (.assign pl r) (r1.andThen (assignTail pl)) :=
-  fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assignTail) r1)))
+    AStmt p st (.assign pl r) (r1.andThen (assignTailT pl)) :=
+  fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => vk_assignTailT) r1)))
 
 theorem vs_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : AStmt p st (.if_ c t el) (.err e s) :=
   fun _ => FStep.of_call (VStep.of_err h (VK.bind vk_atomValue fun _ => vk_asBool))
@@ -1183,7 +1192,7 @@ theorem vs_execStmt_matchErr (h : atomValue p a st = .err e s) : AStmt p st (.ma
   fun _ => FStep.of_call (VStep.of_err h vk_atomValue)
 
 theorem vs_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
-    (_ : ExecBlock p (bindSt bs s) b r) (ih : ABlock p (bindSt bs s) b r) : AStmt p st (.match_ a arms) r :=
+    (_ : ExecBlock p (bindT bs s) b r) (ih : ABlock p (bindT bs s) b r) : AStmt p st (.match_ a arms) r :=
   fun hp => (FStep.of_call (VStep.of_ok h1 vk_atomValue)).trans ((FStep.of_vk ⟨rfl, rfl⟩).trans
     ((ih hp).mono (by simp only [Stmt.vlets]; exact selectArm_vlets h2)))
 
@@ -1205,7 +1214,7 @@ theorem vs_execStmt_rhs (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.rhs r) (r1.andThen fun _ => pure ()) :=
   fun hp => FStep.of_call ((ih hp).trans (VStep.of_vk (VK.andThen (fun _ => VK.pure _) r1)))
 
-theorem vs_execStmt_simple (_ : s.compound = false) : AStmt p st s ((simpleStmt p s st).retMark s) :=
+theorem vs_execStmt_simple (_ : s.compound = false) (_ : RetLive st s) : AStmt p st s ((simpleStmt p s st).retMark s) :=
   fun _ => FStep.of_vk (by rw [(Res.retMark_vk _ s).1, (Res.retMark_vk _ s).2]; exact vk_simpleStmt st)
 
 theorem loopStep_eq (h : loopStep l r = r') : r'.st.views = r.st.views ∧ r'.st.next = r.st.next := by

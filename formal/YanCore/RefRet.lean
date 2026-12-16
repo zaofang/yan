@@ -246,6 +246,15 @@ theorem nr_assignTail : NR (assignTail pl v) := by
   unfold assignTail
   exact NR.bind nr_getVar fun _ => NR.bind (nr_writePath _ _ _) fun _ => nr_setVar
 
+theorem nr_letTailT : NR (letTailT p pat v) := fun s => by
+  unfold letTailT; split
+  · rfl
+  · exact NR.panic _ s
+
+theorem nr_assignTailT : NR (assignTailT pl v) := fun s => by
+  have := nr_assignTail (pl := pl) (v := v) s
+  unfold assignTailT; cases h : assignTail pl v s <;> rw [h] at this <;> exact this
+
 theorem nr_assertTail : NR (assertTail v) := by
   unfold assertTail
   exact NR.bind nr_asBool fun b => NR.ite (NR.pure _) (NR.panic _)
@@ -400,14 +409,14 @@ theorem nr_callFn_argsErr (h : evalArgs p c.args st = .err e s) : NCall p st c (
   have := nr_evalArgs (p := p) (args := c.args) st; rw [h] at this; exact this
 
 theorem nr_callFn_builtin (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false)
-    (h3 : builtin c (viewArgs s c vs) = some act) : NCall p st c (act { s with rview := none }) :=
+    (_ : strName c.callee → LiveArgs s c.args) (h3 : builtin c (viewArgs s c vs) = some act) : NCall p st c (act { s with rview := none }) :=
   NR.ofOutOnly (builtin_outOnly h3) _
 
 theorem nr_callFn_unknown (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false)
     (_ : builtin c vs = none) (_ : p.fns[c.callee]? = none) : NCall p st c (.err (.unsupported w) s) := rfl
 
 theorem nr_callFn_fn (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (_ : builtin c vs = none)
-    (_ : p.fns[c.callee]? = some f) (_ : InvokeLoop p tgt f vs G r)
+    (_ : p.fns[c.callee]? = some f) (_ : LiveArgs s c.args) (_ : InvokeLoop p tgt f vs G r)
     (ih : NInvoke p tgt f vs G r) : NCall p st c (r.setRview x) := NoRet.setRview ih _
 
 theorem nr_callFn_closNone (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
@@ -480,23 +489,23 @@ theorem nr_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jum
 theorem nr_runJp_unknown (_ : jps.lookup k = none) : NJp p jps st k args (.err (.jump k args) st) :=
   RetAt.of_noRet rfl
 
-theorem nr_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindSt (ps.zip args) st) body r)
-    (_ : r.jump? = none) (ih : NBlock p (bindSt (ps.zip args) st) body r) : NJp p jps st k args r :=
+theorem nr_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindT (ps.zip args) st) body r)
+    (_ : r.jump? = none) (ih : NBlock p (bindT (ps.zip args) st) body r) : NJp p jps st k args r :=
   ih.mono (jpsRets_lookup h1)
 
 theorem nr_runJp_jump (_ : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
-    (_ : NBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : NJp p jps s k' a' r) :
+    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
+    (_ : NBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : NJp p jps s k' a' r) :
     NJp p jps st k args r := ih2
 
 theorem nr_execStmt_let (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
     NStmt p st (.let_ m pat t r)
-      ((r1.andThen (letTail p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) :=
-  RetAt.of_noRet ((NoRet.andThen (fun _ => nr_letTail) ih).record _)
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st))) :=
+  RetAt.of_noRet ((NoRet.andThen (fun _ => nr_letTailT) ih).record _)
 
 theorem nr_execStmt_assign (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
-    NStmt p st (.assign pl r) (r1.andThen (assignTail pl)) :=
-  RetAt.of_noRet (NoRet.andThen (fun _ => nr_assignTail) ih)
+    NStmt p st (.assign pl r) (r1.andThen (assignTailT pl)) :=
+  RetAt.of_noRet (NoRet.andThen (fun _ => nr_assignTailT) ih)
 
 theorem nr_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : NStmt p st (.if_ c t el) (.err e s) :=
   RetAt.of_noRet (by
@@ -515,7 +524,7 @@ theorem nr_execStmt_matchErr (h : atomValue p a st = .err e s) : NStmt p st (.ma
   RetAt.of_noRet (by have := nr_atomValue (p := p) (a := a) st; rw [h] at this; exact this)
 
 theorem nr_execStmt_matchArm (_ : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
-    (_ : ExecBlock p (bindSt bs s) b r) (ih : NBlock p (bindSt bs s) b r) : NStmt p st (.match_ a arms) r := by
+    (_ : ExecBlock p (bindT bs s) b r) (ih : NBlock p (bindT bs s) b r) : NStmt p st (.match_ a arms) r := by
   unfold NStmt; simp only [Stmt.rets]; exact ih.mono (selectArm_rets h2)
 
 theorem nr_execStmt_matchNone (_ : atomValue p a st = .ok v s) (_ : selectArm p arms v = none) :
@@ -533,7 +542,7 @@ theorem nr_execStmt_rhs (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
     NStmt p st (.rhs r) (r1.andThen fun _ => pure ()) :=
   RetAt.of_noRet (NoRet.andThen (fun _ => NR.pure _) ih)
 
-theorem nr_execStmt_simple (_ : s.compound = false) : NStmt p st s ((simpleStmt p s st).retMark s) := by
+theorem nr_execStmt_simple (_ : s.compound = false) (_ : RetLive st s) : NStmt p st s ((simpleStmt p s st).retMark s) := by
   by_cases hs : ∃ a, s = .ret a
   · obtain ⟨a, rfl⟩ := hs
     intro v t e hr he
