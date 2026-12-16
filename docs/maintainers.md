@@ -20,7 +20,7 @@ Status: generated per commit on the status page (`tools/status.py`, artifact `st
 Accepted decisions and studies: [decisions-2026-11-04.md](decisions-2026-11-04.md), [studies/](studies),
 [research/README.md](research/README.md).
 
-The developer owns the spec, tests and gates; agents write the code and never edit tests.
+The developer owns the spec, tests and gates; agents write the code, never edit top-level `tests/`, and add `conformance/` cases only in a paired PR (CLAUDE.md, Paths). Crate tests are ordinary code.
 Authoritative documents: the Yan 0.1.0 spec (draft) in [`spec/`](../spec/README.md) and the 0.1.0 Development Roadmap.
 
 ## Layout
