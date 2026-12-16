@@ -389,7 +389,10 @@ struct Graph<'g, 'm> {
     /// Each binding a closure captures by `let`, at the node that makes the closure.
     captures: Vec<(usize, Bid, Span)>,
     /// Each binding passed `sink`, at the node of the call: it may outlive this body.
-    sunk: Vec<(usize, Bid, Span, bool)>,
+    sunk: Vec<(usize, Bid)>,
+    /// Each closure-holding argument passed `sink` to a user function, at its call's node: it
+    /// escapes even where the result carries it on (4.6, #3333).
+    escaping: Vec<(usize, Bid, Span)>,
     /// Each closure literal made in this body, with its captures as parameters of their types
     /// where every type is known: `check` checks its body's operands as a body of its own.
     lits: Vec<(Closure, Vec<Param>)>,
@@ -452,6 +455,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             reads: Vec::new(),
             inout_caps: HashSet::new(),
             sunk: Vec::new(),
+            escaping: Vec::new(),
             inner: Vec::new(),
             outer: 0,
             caps: HashMap::new(),
@@ -1071,6 +1075,10 @@ impl<'g, 'm> Graph<'g, 'm> {
             };
             if goes {
                 sunk.push(b);
+                // A std call stores what it sinks into its `inout` container.
+                if c.path.first().is_none_or(|s| s != "std") {
+                    self.escaping.push((n, b, span));
+                }
             }
             if lends {
                 let mode = if conv == Conv::Inout {
@@ -1111,13 +1119,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
             }
         }
-        // A std call that takes a container `inout` stores what it sinks there.
-        let stores = c.path.first().is_some_and(|s| s == "std")
-            && (c.args.iter()).any(|a| matches!(a, Arg::Value(Conv::Inout, ..)));
-        for b in sunk {
-            let at = spans.get(&b).copied().unwrap_or(c.span);
-            self.sunk.push((n, b, at, stores));
-        }
+        self.sunk.extend(sunk.into_iter().map(|b| (n, b)));
         // A store into a container through `inout` adds what the call's other arguments hold,
         // a unique view's with its reborrow.
         // A user function whose parameter's type keeps views may not store a parameter it holds
@@ -1838,7 +1840,7 @@ fn guard_escapes(
             &Esc::Via(n, b) => out.extend(escapes(gr, held(n, b))),
         }
     }
-    for &(n, b, ..) in &gr.sunk {
+    for &(n, b) in &gr.sunk {
         if types.get(&b).is_none_or(|t| gr.holds_closure(t)) {
             out.extend(escapes(gr, held(n, b)));
         }
@@ -2118,8 +2120,8 @@ pub(crate) fn check(
     }
     // A closure passed `sink` escapes (4.6), so it may not borrow: a view of a local or of a
     // parameter. A closure parameter passed on holds only what its caller lent it (#3333).
-    for &(n, b, at, stores) in &gr.sunk {
-        if stores || !types.get(&b).is_some_and(|t| gr.holds_closure(t)) {
+    for &(n, b, at) in &gr.escaping {
+        if !types.get(&b).is_some_and(|t| gr.holds_closure(t)) {
             continue;
         }
         let held = ins[n].get(&b).map(Val::flat).unwrap_or_default();
