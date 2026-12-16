@@ -155,9 +155,9 @@ fn a_nested_store_reaches_a_list_or_tuple_around_the_result() {
 
 #[test]
 fn a_pending_lambda_lends_before_it_is_typed() {
-    // The escape check runs before the call types `id`; Yan Core refuses the `become` (E273).
+    // Yan Core refuses the `become` (E273), and its escape check finds the lent view (E414).
     let src = "def wrap(s: View[int]) -> Callable[[int], int]:\n    id = lambda f: f\n    become id(adder(s))\n";
-    assert_eq!(codes(src), ["E414", "E273"]);
+    assert_eq!(codes(src), ["E273", "E414"]);
 }
 
 #[test]

@@ -3084,7 +3084,8 @@ fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
 fn a_call_argument_diagnostic_spans_the_whole_argument() {
     let src = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
                def f() -> int:\n    xs = [1, 2, 3, 4]\n    return both(&xs[0:2], &xs[1:3])\n";
-    let (_, d) = lower(src);
+    let (m, d) = lower(src);
+    let d = yan_check::check_after("t.yag", src, &m, false, &d);
     let e402: Vec<_> = d.iter().filter(|d| d.code == "E402").collect();
     assert_eq!(e402.len(), 1, "{d:?}");
     let s = e402[0].span;
