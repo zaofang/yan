@@ -1941,13 +1941,14 @@ fn run_program(
     }
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
-        && let Ok((p, _)) = yan_mir::lower_in(&m, build)
+        && let Ok((p, _)) = yan_mir::lower_in(&m, module, build)
         && touches_raw_memory(&p)
         && record.is_none()
     {
         return machine(&p, None);
     }
-    let optimized;
+    let (optimized, written);
+    written = module;
     let module = if opt {
         match yan_opt::optimize(&file.display().to_string(), module) {
             Ok(m) => {
@@ -1980,13 +1981,13 @@ fn run_program(
     let mut out = std::io::stdout().lock();
     let run = match record {
         Some(path) => {
-            let (run, trace) = yan_interp::run_recording(module, &mut out, args);
+            let (run, trace) = yan_interp::run_recording(module, written, &mut out, args);
             if let Err(e) = std::fs::write(path, trace) {
                 return tool_failure(&format!("cannot write `{}`: {e}", path.display()));
             }
             run
         }
-        None => yan_interp::run_in(module, &mut out, args, build),
+        None => yan_interp::run_in(module, written, &mut out, args, build),
     };
     run_exit(run, file, &files)
 }
@@ -2292,7 +2293,7 @@ fn lower_native_reporting(
     m: &yan_core::ast::Module,
     build: yan_core::build_mode::BuildMode,
 ) -> Result<(yan_mir::Program, Vec<yan_mir::Inline>), ExitCode> {
-    let m = match yan_opt::optimize(file, m) {
+    let optimized = match yan_opt::optimize(file, m) {
         Ok(m) => m,
         Err(yan_opt::Error::Diag(d)) => {
             print_diags(&[*d]);
@@ -2304,7 +2305,7 @@ fn lower_native_reporting(
             )));
         }
     };
-    yan_mir::lower_located(&m, build).map_err(|r| {
+    yan_mir::lower_located(&optimized, m, build).map_err(|r| {
         print_diags(&[native_refusal(file, files, &r)]);
         ExitCode::FAILURE
     })
@@ -2531,6 +2532,70 @@ main() uses io =
         assert!(
             output.contains("a[\"x\"]\n    ()\n    f[i64]()"),
             "{output}"
+        );
+    }
+
+    /// A failing check names its item by the hash `yan hash` gives it, on the interpreter and in
+    /// native code, though both run the item rewritten: drops elaborated, a place argument
+    /// passed by value-result, a generic made an instance (R796, #3673).
+    #[test]
+    fn a_contract_failure_names_the_checked_item_hash_on_both_backends() {
+        use yan_core::build_mode::BuildMode;
+        let failing = |item: &str, src: &str| {
+            let m = yan_core::parse("t.yir", src).0.expect("parses");
+            let want = (yan_core::hash::hash_module(&m).unwrap().into_iter())
+                .find(|h| h.key == item)
+                .expect("hashed")
+                .identity
+                .group;
+            let run_m = interp_module("t.yir", &m).expect("elaborates");
+            let Err(yan_interp::Stop::Panic(p)) = yan_interp::run_in(
+                &run_m,
+                &m,
+                &mut Vec::new(),
+                Vec::new(),
+                BuildMode::CheckedAll,
+            ) else {
+                panic!("expected a panic")
+            };
+            let interp = p.fields.iter().find_map(|(n, v)| match v {
+                yan_interp::Operand::Hash(h) if n == "item" => Some(*h),
+                _ => None,
+            });
+            assert_eq!(interp, Some(*want.as_bytes()), "interpreter, {item}");
+            let opt = yan_opt::optimize("t.yir", &m).expect("optimizes");
+            let (prog, _) = yan_mir::lower_in(&opt, &m, BuildMode::CheckedAll).expect("lowers");
+            let native: Vec<&str> = (prog.funcs.iter().flat_map(|f| &f.blocks))
+                .filter_map(|b| match &b.term {
+                    yan_mir::Term::PanicFields { kind, fields } if kind.starts_with("contract") => {
+                        fields.iter().find_map(|(n, v)| match (n, v) {
+                            (yan_mir::Operand::Str(n), yan_mir::Operand::Str(h))
+                                if prog.strings[*n as usize] == "item" =>
+                            {
+                                Some(prog.strings[*h as usize].as_str())
+                            }
+                            _ => None,
+                        })
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(native, [want.to_hex().as_str()], "native, {item}");
+        };
+        failing(
+            "f",
+            "module t\nrecord P { x: i64 }\n\
+             fn bump(inout p: P) -> Unit {\n let t: i64 = p.x\n p.x = add_checked_i64(let t, let 1)\n ret ()\n}\n\
+             fn f(let n: i64) -> i64\n requires gt_i64(let n, let 0)\n{\n\
+             let a: P = P { x: 1 }\n var b: List[P] = std.list.new[P]()\n\
+             std.list.append[P](inout b, sink a)\n var s: List[P] = move b\n bump(inout s[0])\n\
+             let c: i64 = s[0].x\n let d: i64 = add_checked_i64(let n, let c)\n ret d\n}\n\
+             fn main() -> Unit {\n let r: i64 = f(let -1)\n ret ()\n}\n",
+        );
+        failing(
+            "g",
+            "module t\nfn g[T: Type](let x: T, let n: i64) -> T\n requires gt_i64(let n, let 0)\n{\n ret x\n}\n\
+             fn main() -> Unit {\n let r: i64 = g[i64](let 1, let -1)\n ret ()\n}\n",
         );
     }
 

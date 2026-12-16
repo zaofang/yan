@@ -192,7 +192,8 @@ mod tests {
              fn main() -> Unit {\n let r: i64 = f(let 3)\n ret ()\n}\n";
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
-        let (p, _) = crate::lower_in(&m.unwrap(), mode).expect("lowers");
+        let m = m.unwrap();
+        let (p, _) = crate::lower_in(&m, &m, mode).expect("lowers");
         let mut out: Vec<_> = p
             .funcs
             .iter()

@@ -98,6 +98,62 @@ pub fn checked_at_run_time(item: &Item) -> bool {
     any
 }
 
+/// The identity hashes a failing check names its item by (R796), taken from the checked module
+/// and found again for a rewritten copy of an item (#3673): the backends run a module after
+/// drop elaboration, place-argument rewriting and monomorphization, which change its text but
+/// keep each item's span.
+#[derive(Clone, Debug, Default)]
+pub struct Identities(HashMap<yan_diag::Span, Vec<(String, ItemHash)>>);
+
+impl Identities {
+    /// Empty when no item of `m` is checked at run time.
+    pub fn of(m: &Module) -> Result<Self, NestingLimit> {
+        let mut by_span = HashMap::<_, Vec<_>>::new();
+        if m.items.iter().any(checked_at_run_time) {
+            for (it, h) in m.items.iter().zip(hash_module(m)?) {
+                by_span
+                    .entry(it.span)
+                    .or_default()
+                    .push((origin(it), h.identity));
+            }
+        }
+        Ok(Self(by_span))
+    }
+
+    /// The hash of the item `it` was rewritten from: the one item at its span, or, where items
+    /// share a span, the one of its name. An instance is found as its generic function.
+    pub fn get(&self, it: &Item) -> Option<ItemHash> {
+        let at = self.0.get(&it.span)?;
+        let named = |k: &str| at.iter().find(|(n, _)| n == k);
+        match at.as_slice() {
+            [(_, h)] => Some(h),
+            _ => named(&origin(it))
+                .or_else(|| match &it.kind {
+                    ItemKind::Inst(i) => named(&i.def.path.join(".")),
+                    _ => None,
+                })
+                .map(|(_, h)| h),
+        }
+        .copied()
+    }
+}
+
+/// `key`, with an instance keyed by its arguments, as the interpreter names it.
+fn origin(it: &Item) -> String {
+    match &it.kind {
+        ItemKind::Inst(i) => {
+            let args: Vec<String> = (i.args.iter())
+                .map(|a| match a {
+                    TArg::Type(t) => printer::ty(t),
+                    TArg::Nat(n) => n.clone(),
+                })
+                .collect();
+            format!("{}[{}]", i.def.path.join("."), args.join(", "))
+        }
+        _ => key(it),
+    }
+}
+
 /// The hashes of `m`'s items, in item order.
 pub fn hash_module(m: &Module) -> Result<Vec<Hashed>, NestingLimit> {
     hash_module_salted(m, SALT)

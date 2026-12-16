@@ -34,11 +34,12 @@ pub struct Refusal {
 /// [`super::lower_in`], with a refusal located.
 pub fn lower_located(
     m: &y::Module,
+    written: &y::Module,
     mode: yan_core::build_mode::BuildMode,
 ) -> Result<(Program, Vec<Inline>), Refusal> {
     AT.with(|a| a.set(None));
     ITEM.with(|i| i.borrow_mut().take());
-    let r = super::lower_in(m, mode);
+    let r = super::lower_in(m, written, mode);
     let at = AT.with(|a| a.take());
     let item = ITEM.with(|i| i.borrow_mut().take());
     r.map_err(|what| Refusal { what, at, item })
@@ -85,7 +86,8 @@ mod tests {
     fn refusal(src: &str) -> Refusal {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
-        lower_located(&m.unwrap(), Default::default()).expect_err("refused")
+        let m = m.unwrap();
+        lower_located(&m, &m, Default::default()).expect_err("refused")
     }
 
     #[test]
@@ -100,8 +102,8 @@ mod tests {
         assert_eq!(r.at.map(|s| (s.line, s.col)), Some((5, 25)));
         // A later lowering starts with nothing noted.
         let ok = "module t\nfn main() -> Unit {\n    ret ()\n}\n";
-        let (m, _) = yan_core::parse("t.yir", ok);
-        assert!(lower_located(&m.unwrap(), Default::default()).is_ok());
+        let m = yan_core::parse("t.yir", ok).0.unwrap();
+        assert!(lower_located(&m, &m, Default::default()).is_ok());
         assert_eq!(AT.with(|a| a.get()), None);
     }
 }
