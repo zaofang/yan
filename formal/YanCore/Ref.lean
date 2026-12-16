@@ -345,9 +345,11 @@ def callEntry (pat : Pat) (r : Rhs) (s : St) : Option (String × (String × Nat 
   | .bind x, .call c => if c.viaVar then none else s.rview.map (x, ·)
   | _, _ => none
 
-/-- The store with entry `e` made at `k`: `k` takes the version of `e`'s source plus one. -/
+/-- The store with entry `e` made at `k`: `k` takes the version of `e`'s source plus one, or keeps
+its own where that is higher, so a version never goes down and an entry made from `k` that a write
+of `k` ended stays dead (#3701 item 1). -/
 def stamp (k : String) (e : String × Nat × Nat) (st : St) : St :=
-  { st with views := st.views.insert k e, ver := fun z => if z = k then st.ver e.1 + 1 else st.ver z }
+  { st with views := st.views.insert k e, ver := fun z => if z = k then max (st.ver k) (st.ver e.1 + 1) else st.ver z }
 
 /-- A `let` that ended normally records its entry. -/
 def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
@@ -362,7 +364,7 @@ def _root_.YanCore.Res.eraseView (k : String) : Res α → Res α
 /-! ### The loan table (RFC 0191 D5.2)
 
 The view table is a table of loans. Each write of a location moves its version on (`touch`), and
-an entry takes its source's version plus one when it is made (`stamp`, `addViews`). An entry is
+an entry takes its source's version plus one when it is made, or keeps a higher one (`stamp`, `addViews`). An entry is
 live while its source's version stays below the version of the entry's location (`Live`): no
 write of the source since the entry was made, since a view's location is never written while it
 has an entry. A write that conflicts with a loan invalidates it, and reading an invalidated entry

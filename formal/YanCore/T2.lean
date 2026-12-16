@@ -537,7 +537,7 @@ theorem Inv.stamp (h : Inv p L ρ G) (hx : p.nul x = false) (hy : (∃ y, p.nul 
     by_cases ew : ρ x = ρ w
     · rw [ew, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
       subst he'
-      rw [if_neg hne, if_pos ew.symm]; exact Nat.lt_succ_self _
+      rw [if_neg hne, if_pos ew.symm]; exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_right _ _)
     · rw [Std.HashMap.getElem?_insert, if_neg (by simpa using ew)] at he'
       rw [if_neg (hF w e' hw hl he'), if_neg (Ne.symm ew)]; exact h.vlive w e' hw hl he'
   vsrc w e' hw he' := by
