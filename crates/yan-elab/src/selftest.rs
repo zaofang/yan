@@ -583,7 +583,6 @@ fn unhandled_failure_in_a_failing_function_gets_the_question_mark_fix() {
 
 #[test]
 fn early_return_guards_prove_indices() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let guarded = "\
 def first(xs: list[int]) -> int:
     if len(xs) == 0:
@@ -608,7 +607,6 @@ def inner(xs: list[int], i: int) -> int:
 
 #[test]
 fn binary_search_and_counting_loops_prove_indices() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let proven = "\
 def find(xs: list[int], t: int) -> int:
     lo = 0
@@ -1080,7 +1078,6 @@ pub def main() uses io:
 
 #[test]
 fn nested_optional_levels_are_not_added_inside_containers() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let src = "type M = int | None\n\ndef f(xs: list[int | None]) -> int:\n    ys: list[M | None] = xs\n    return len(ys)\n";
     assert!(codes(src).contains(&"E201".to_string()));
     let ok = "type M = int | None\n\ndef f(x: int | None) -> int:\n    y: M | None = x\n    if y is None:\n        return 0\n    return 1\n";
@@ -2088,7 +2085,6 @@ fn trait_methods_on_sum_values_dispatch_by_the_sum() {
 
 #[test]
 fn a_returned_value_holding_a_view_of_a_local_is_e414() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let tok = "class Tok:\n    text: View[int]\n\n";
     let head = "def head(xs: View[int]) -> View[int] from xs:\n    return xs\n\n";
     assert_eq!(
@@ -2125,7 +2121,6 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
     // #2524: `v = w.xs[a:b]` borrows the parameter `w`, and so does a call `from` it given
     // `&r.inner`; returning either under `from` is legal (4.5). The same through a local record
     // still escapes.
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let types = "class Windows:\n    xs: View[int]\n    pos: int\n\n\
                  class Rising:\n    inner: Windows\n\n";
     let ok = format!(
