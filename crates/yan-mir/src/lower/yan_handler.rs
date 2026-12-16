@@ -6,8 +6,9 @@
 
 use super::*;
 
-/// Set in the word of a Yan handler; no `yan_rt` handler index has it.
-const TAG: i128 = 1 << 62;
+/// Set in the word of a Yan handler. No host handler index, replay id (`REPLAY_BASE` plus a
+/// table index, bit 62) or heap address has it.
+const TAG: i128 = 1 << 61;
 
 impl<'a, 'm> Fn<'a, 'm> {
     /// The types with a trait method, sorted: a Yan handler's block holds its type's position.
@@ -55,7 +56,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             args: vec![Operand::Local(addr), Operand::Int(TAG)],
         });
         let mut var = self.var(Shape::Scalar(I64));
-        var.handler = self.names.get(name).and_then(|v| v.handler);
+        var.handler = self
+            .names
+            .get(name)
+            .and_then(|v| v.handler)
+            .or_else(|| (name == "fs").then_some("Fs"));
         self.copy_to(&var.locals.clone(), vec![Operand::Local(word)]);
         let outer = self.names.insert(name.to_owned(), var);
         self.block(body)?;

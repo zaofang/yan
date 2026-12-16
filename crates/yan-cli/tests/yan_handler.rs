@@ -67,3 +67,38 @@ fn a_yan_handler_method_runs_rather_than_the_host_sink() {
         assert!(!err.contains("metric="), "{backend}: {err}");
     }
 }
+
+// A replay handler's word (`REPLAY_BASE` plus a table index) is not a Yan handler's, though the
+// program has a Yan implementation of the operation it replays. The machine backend has no
+// recorder yet.
+#[test]
+fn a_replay_handler_beside_a_yan_handler_replays() {
+    let src = "class Named:
+    tag: str
+
+impl Fault for Named:
+    def maybe(self: Self, name: str) -> bool:
+        return self.tag == name
+
+pub def main() uses io, fault:
+    with fault = Named(tag=\"n\"):
+        a = fault.maybe(\"disk\")
+    with fault = sim(3):
+        s = record([fault])
+        b = fault.maybe(\"disk\")
+        t = trace(s)
+        with fault = replay(t):
+            c = fault.maybe(\"disk\")
+        io.print(f\"{a} {b} {c}\")
+";
+    for backend in ["interp", "cranelift"] {
+        let out = run(backend, "replay.yag", src);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{backend}: {err}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "False True True\n",
+            "{backend}"
+        );
+    }
+}
