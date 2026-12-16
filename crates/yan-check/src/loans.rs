@@ -44,7 +44,8 @@ enum Bound {
     /// `None`: the run starts at 0 or ends at the end.
     Open,
     Lit(i128),
-    /// The value of an immutable `i64` binding.
+    /// The value of an `i64` binding that nothing in the function changes: a `let`, or a `var`
+    /// or `inout` that no statement writes, assigns or lends uniquely (`seal` drops the rest).
     Val(Bid),
     /// A bound that may change, or may be `None`, so it proves no split.
     Unknown,
@@ -544,6 +545,31 @@ impl<'g, 'm> Graph<'g, 'm> {
     /// Adds to each node's `unlend` loans the reborrows rooted at its binding, once every loan
     /// is made.
     fn seal(&mut self) {
+        // A mutable binding's value is a bound only if nothing changes it (`Bound::Val`).
+        let changed: HashSet<Bid> = (self.nodes.iter().flat_map(|n| &n.acc))
+            .filter(|a| !matches!(a.kind, Kind::Read | Kind::Lend(Mode::Shared)))
+            .map(|a| a.place.root)
+            .filter(|b| !self.fixed.contains(b))
+            .collect();
+        let settle = |p: &mut Pl| {
+            for s in &mut p.path {
+                if let Step::Slice(lo, hi) = s {
+                    for b in [lo, hi] {
+                        if matches!(b, Bound::Val(v) if changed.contains(v)) {
+                            *b = Bound::Unknown;
+                        }
+                    }
+                }
+            }
+        };
+        for a in self.nodes.iter_mut().flat_map(|n| &mut n.acc) {
+            settle(&mut a.place);
+        }
+        for l in &mut self.loans {
+            if let Loan::Made { place, .. } = l {
+                settle(place);
+            }
+        }
         let loans = &self.loans;
         let relent = &self.relent;
         for node in &mut self.nodes {
@@ -704,16 +730,13 @@ impl<'g, 'm> Graph<'g, 'm> {
     }
 
     /// The place `path` in `b`, through the part of a scrutinee `b` names.
-    /// The bound an `i64` atom gives: a literal, or an immutable binding's value.
+    /// The bound an `i64` atom gives: a literal, or a binding's value.
     fn int_bound(&self, a: &Atom) -> Bound {
         match a {
             Atom::Lit(Literal::Int(t), _) => int_parts(t)
                 .and_then(|(neg, m)| i128::try_from(m).ok().map(|v| if neg { -v } else { v }))
                 .map_or(Bound::Unknown, Bound::Lit),
-            Atom::Name(x, _) => match self.lookup(x) {
-                Some(b) if self.fixed.contains(&b) => Bound::Val(b),
-                _ => Bound::Unknown,
-            },
+            Atom::Name(x, _) => self.lookup(x).map_or(Bound::Unknown, Bound::Val),
             Atom::Lit(..) => Bound::Unknown,
         }
     }
@@ -2975,6 +2998,18 @@ fn f({params}) -> i64 {{
         let got = slices(p, var, ("None", "_a"), ("_b", "None"));
         assert_eq!(got.len(), 1, "{got:?}");
         assert_eq!(got[0].0, "E402", "{got:?}");
+        // An `inout` bound (a `var` parameter) that nothing changes holds one value, so it
+        // splits.
+        let read = "    let _a: Option[i64] = Some { value: k }
+    let _b: Option[i64] = Some { value: k }
+";
+        let p = "let m: MutView[i64], inout k: i64";
+        let got = slices(p, read, ("None", "_a"), ("_b", "None"));
+        assert!(got.is_empty(), "{got:?}");
+        // Written anywhere in the function, it proves no split.
+        let later = format!("{read}    k = 0\n");
+        let got = slices(p, &later, ("None", "_a"), ("_b", "None"));
+        assert_eq!(got.len(), 1, "{got:?}");
     }
 
     #[test]
