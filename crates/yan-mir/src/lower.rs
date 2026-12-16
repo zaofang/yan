@@ -158,11 +158,16 @@ pub fn lower(m: &y::Module) -> R<Program> {
 
 /// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
 pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
-    lower_in(m, BuildMode::CheckedAll)
+    lower_in(m, m, BuildMode::CheckedAll)
 }
 
-/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5).
-pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::Inline>)> {
+/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5), of `m`
+/// optimized from `written`, the checked module, whose item hashes a failing check names (R796).
+pub fn lower_in(
+    m: &y::Module,
+    written: &y::Module,
+    mode: BuildMode,
+) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
@@ -171,17 +176,12 @@ pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::
     };
     let mut defs = Vec::new();
     let mut by_name = HashMap::new();
-    let hashes = m
-        .items
-        .iter()
-        .any(yan_core::hash::checked_at_run_time)
-        .then(|| yan_core::hash::hash_module(m))
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let ids = yan_core::hash::Identities::of(written).map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
     let mut sources = Vec::new();
     let mut consts = Vec::new();
-    for (ix, i) in m.items.iter().enumerate() {
+    for i in &m.items {
+        let ih = ids.get(i).map(|h| h.group.to_hex().to_string());
         let (f, args) = match &i.kind {
             y::ItemKind::Fn(f) => (f, &[][..]),
             y::ItemKind::Inst(i) => (&i.def, &i.args[..]),
@@ -203,11 +203,7 @@ pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::
                 for f in &im.fns {
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
                     // A method's checks name its impl, as on the interpreter.
-                    item_hashes.push(
-                        hashes
-                            .as_ref()
-                            .map(|h| h[ix].identity.group.to_hex().to_string()),
-                    );
+                    item_hashes.push(ih.clone());
                     sources.push(None);
                     defs.push(f);
                 }
@@ -226,11 +222,7 @@ pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::
             ));
         }
         by_name.insert(key(&f.path, args), defs.len());
-        item_hashes.push(
-            hashes
-                .as_ref()
-                .map(|h| h[ix].identity.group.to_hex().to_string()),
-        );
+        item_hashes.push(ih);
         sources.push(Some(f.path.join(".")));
         defs.push(f);
     }

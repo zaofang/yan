@@ -951,12 +951,14 @@ pub fn run_with(m: &Module, out: &mut dyn Write, args: Vec<String>) -> R<i32> {
 /// `checked-all`, the mode `yan debug` replays in, since a trace names no build mode (#3615).
 pub fn run_recording(
     m: &Module,
+    written: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> (R<(i32, Option<String>)>, Vec<u8>) {
     let mut trace = Vec::new();
     let r = run_main(
         m,
+        written,
         out,
         args,
         BuildMode::CheckedAll,
@@ -971,28 +973,31 @@ pub fn run_reporting(
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> R<(i32, Option<String>)> {
-    run_in(m, out, args, BuildMode::CheckedAll)
+    run_in(m, m, out, args, BuildMode::CheckedAll)
 }
 
-/// [`run_reporting`] in build mode `build`, which decides which contracts run (8.5).
+/// [`run_reporting`] in build mode `build`, which decides which contracts run (8.5), of `m`
+/// rewritten from `written`, the checked module, whose item hashes a failing check names (R796).
 pub fn run_in(
     m: &Module,
+    written: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
     build: BuildMode,
 ) -> R<(i32, Option<String>)> {
-    run_main(m, out, args, build, Mode::Run)
+    run_main(m, written, out, args, build, Mode::Run)
 }
 
 fn run_main(
     m: &Module,
+    written: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
     build: BuildMode,
     mode: Mode,
 ) -> R<(i32, Option<String>)> {
-    let program =
-        compile::compile_for(m, m, None, build).map_err(|e| Stop::Unsupported(e.to_string()))?;
+    let program = compile::compile_for(m, written, None, build)
+        .map_err(|e| Stop::Unsupported(e.to_string()))?;
     let mut code = None;
     Ok(
         match entry_in(m, program, "main", out, None, args, &mut 0, mode, &mut code)? {
@@ -1782,7 +1787,7 @@ mod selftest {
              fn main() -> Unit {\n let a: i64 = f(let ARG)\n ret ()\n}\n";
         let at = |arg: &str, build| {
             let m = checked_module(&src.replace("ARG", arg));
-            match run_in(&m, &mut Vec::new(), Vec::new(), build) {
+            match run_in(&m, &m, &mut Vec::new(), Vec::new(), build) {
                 Err(Stop::Panic(p)) => Some((p.message, p.fields)),
                 Ok(_) => None,
                 Err(e) => panic!("{e:?}"),
