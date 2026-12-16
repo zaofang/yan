@@ -4418,9 +4418,9 @@ def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop
 
 def MPar (p : Prog) (st : St) (bs : List Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Stmt.namesBranches bs ++ later) ρ st G →
-    Kept p ρ G (fun x => Stmt.noWriteBranches x bs) →
+    Kept p ρ G (fun x => Stmt.noWriteKBranches p x bs) →
     VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) →
-    Stmt.cleanBranches p io bs = true → Stmt.vletsBranches p bs = [] →
+    Stmt.cleanBranches p io bs = true → Stmt.parKeys p bs = true → Stmt.vsrcOkBranches p later bs = true →
     ∃ r', Ref.ExecPar p G (Stmt.renBranches p ρ bs) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 /-! ## The simulation: contracts -/
@@ -6784,13 +6784,13 @@ theorem sim_execStmt_loop (_ : YanCore.LoopIter p st l body r) (ih : MLoop p st 
 
 theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
     MStmt p st (.par bs) r := fun ρ G io later hp h hk hq hc hsv => by
-  simp only [Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at hc
-  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWrite] using hx)
+  simp only [Stmt.clean, Bool.and_eq_true] at hc
+  obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_par h' ha)
-    hc.1 hc.2
+    hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
   exact ⟨r', .par h1, hs, hb⟩
 
 /-- A `ret` hands back a live view: every view still to be read is. -/
@@ -6968,6 +6968,29 @@ theorem VKept.parTail (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++
   hq.live (fun w hw => by mmem hw) fun y hy => by
     simp only [Stmt.noWriteBranches, Stmt.noMoveBranches, Bool.and_eq_true] at hy ⊢; exact ⟨hy.1.2, hy.2.2⟩
 
+/-- After a `par` branch: a view the branch made that is still to be read keeps its source
+through the later branches (`Stmt.vsrcOkBranches`). -/
+theorem VKept.parIter {r : Res Unit} (hp : Good p) (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++ later) fun y =>
+      Stmt.noWriteBranches y (b :: bs) && Stmt.noMoveBranches y (b :: bs)))
+    (hi : Inv p L ρ G) (hr : Ref.ExecBlock p G (Block.ren p ρ b) r) (hG : r.st = t) (hc : Block.clean p io b = true)
+    (hv : ((vkeys (Block.vlets p b)).all (fun x => !(Stmt.namesBranches bs ++ later).contains x) ||
+      (vsrcs (Block.vlets p b)).all fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) = true) :
+    VKept p ρ t (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) := by
+  have hf : FStep (Block.vlets p (Block.ren p ρ b)) G t := hG ▸ views_execBlock hr hp
+  have hq' := hq.step hi (hf.mono (vlets_ren_block hi.mvrn _)) fun w hw => (vlets_nonnul_block b hc w hw).1
+  have hdrop : ∀ y, (Stmt.noWriteBranches y (b :: bs) && Stmt.noMoveBranches y (b :: bs)) = true →
+      (Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) = true := fun y hy => by
+    simp only [Stmt.noWriteBranches, Stmt.noMoveBranches, Bool.and_eq_true] at hy ⊢; exact ⟨hy.1.2, hy.2.2⟩
+  intro w y e hw hy he e1 hN
+  rcases hq' w y e hw hy he e1 with h | ⟨hwk, h | ⟨w', hw', h⟩⟩
+  · exact hdrop y (h (by mmem hN))
+  · simp only [Bool.or_eq_true, List.all_eq_true] at hv
+    rcases hv with hv | hv
+    · have := hv w hwk
+      rw [List.contains_iff_mem.2 hN] at this; cases this
+    · exact hv y h
+  · exact hdrop y (h (List.mem_append_left _ (List.mem_append_left _ (vlets_names_block b w' (vsrcs_vnames hw')))))
+
 theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : YanCore.LoopIter p s l body r) (ih1 : MBlock p st body r1) (ih2 : MLoop p s l body r) :
     MLoop p st l body r := fun ρ G io later hp h hk hq hc hv hsv => by
@@ -7001,33 +7024,35 @@ theorem sim_loopIter_err (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r
   | ok => rw [e2] at hl; exact hl.1.elim
   | err e' t => rw [e2] at hl; exact ⟨_, .err h1 e2, hl.monoL msub, hb.cast⟩
 
-theorem sim_execPar_nil : MPar p st [] (.ok () st) := fun ρ G io _ _ h _ _ _ _ =>
+theorem sim_execPar_nil : MPar p st [] (.ok () st) := fun ρ G io _ _ h _ _ _ _ _ =>
   ⟨_, by simp only [Stmt.renBranches]; exact .nil, Sim.ok (h.mono msub) Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
 
 theorem sim_execPar_err (_ : YanCore.ExecBlock p st b (.err e s)) (ih : MBlock p st b (.err e s)) :
-    MPar p st (b :: bs) (.err e s) := fun ρ G io later hp h hk hq hc hv => by
+    MPar p st (b :: bs) (.err e s) := fun ρ G io later hp h hk hq hc hv hsv => by
   simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
-  simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at hv
+  simp only [Stmt.parKeys, Bool.and_eq_true] at hv
+  simp only [Stmt.vsrcOkBranches, Bool.and_eq_true] at hsv
   obtain ⟨r', h1, hs, hb⟩ := ih ρ G io (Stmt.namesBranches bs ++ later) hp (h.mono msub)
-    (hk.imp fun x hx => by
-      simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact noWriteK_of_block _ hx.1) hq.parHead hc.1
-    (jpsKeep_of_nil hv.1) (vsrcOk_block_nil b hv.1)
+    (hk.imp fun x hx => by simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.1) hq.parHead hc.1
+    hv.1.1 hsv.1.1
   cases r' with
   | ok => exact hs.1.elim
   | err => exact ⟨_, by simp only [Stmt.renBranches]; exact .err h1, hs.monoL msub, hb⟩
 
 theorem sim_execPar_ok (_ : YanCore.ExecBlock p st b (.ok () s)) (_ : YanCore.ExecPar p s bs r)
-    (ih1 : MBlock p st b (.ok () s)) (ih2 : MPar p s bs r) : MPar p st (b :: bs) r := fun ρ G io later hp h hk hq hc hv => by
+    (ih1 : MBlock p st b (.ok () s)) (ih2 : MPar p s bs r) : MPar p st (b :: bs) r := fun ρ G io later hp h hk hq hc hv hsv => by
   simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
-  simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at hv
+  simp only [Stmt.parKeys, Bool.and_eq_true] at hv
+  simp only [Stmt.vsrcOkBranches, Bool.and_eq_true] at hsv
   obtain ⟨r1, h1, hs1, -⟩ := ih1 ρ G io (Stmt.namesBranches bs ++ later) hp (h.mono msub)
-    (hk.imp fun x hx => by
-      simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact noWriteK_of_block _ hx.1) hq.parHead hc.1
-    (jpsKeep_of_nil hv.1) (vsrcOk_block_nil b hv.1)
+    (hk.imp fun x hx => by simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.1) hq.parHead hc.1
+    hv.1.1 hsv.1.1
   obtain ⟨t, rfl, hr, hm⟩ := hs1.okInv
   obtain ⟨r', h2, hs, hb⟩ := ih2 ρ t io later hp hr
-    ((hk.imp fun x hx => by simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact hx.2).blockNil hp hm
-      h.inv h1 rfl hv.1) (hq.parTail.blockNil hp h.inv h1 rfl hv.1) hc.2 hv.2
+    ((hk.imp (Q := fun x => Stmt.noWriteKBranches p x bs) fun x hx => by
+      simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.2).block hp hm h.inv h1 rfl hc.1
+      (List.all_eq_true.1 hv.1.2))
+    (hq.parIter hp h.inv h1 rfl hc.1 hsv.1.2) hc.2 hv.2 hsv.2
   exact ⟨r', by simp only [Stmt.renBranches]; exact .ok h1 h2, hs.mono hm, hb.mono fun hn => hn.back hm⟩
 
 /-! ## Function bodies -/

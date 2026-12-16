@@ -409,6 +409,22 @@ t = "c"
 std.io.print(cap io, let t)""",
     ),
     (
+        "par_repoint_kept_source",
+        False,
+        """var t: Str = "a"
+let u: Str = "b"
+let x: Str = "x"
+var d: StrView = std.text.view(let t)
+par {
+    { d = std.text.view(let u)
+      show(cap io, let d) }
+    { std.io.print(cap io, let x) }
+}
+show(cap io, let d)
+t = "c"
+std.io.print(cap io, let t)""",
+    ),
+    (
         "loop_read_before_remade",
         False,
         """var t: Str = "a"
@@ -1642,6 +1658,18 @@ fn pickf(let s: StrView) -> StrView from s fail Bad {
 
 NOT_CLEAN = [
     (
+        "par_source_written_in_later_branch",
+        "",
+        """var y: Str = "hello"
+let z: Str = "zz"
+var d: StrView = std.text.view(let z)
+par {
+    { d = std.text.view(let y) }
+    { y = "bye" }
+}
+show(cap io, let d)""",
+    ),
+    (
         "copy_out_of_branch",
         "",
         """var y: Str = "hello"
@@ -1794,11 +1822,12 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that T2's premise does not cover yet: each binds a view in a `par` branch
-# (#3134), or passes a view `inout`, which the premise counts as a copy (`Arg.mayCopy`, #3162).
+# Accepted probes that T2's premise does not cover yet. Three pass a view `inout`, which the
+# premise counts as a copy (`Arg.mayCopy`, #3162). In the fourth a branch jumps out of a `par`, so
+# the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
+# (`renameBinds`); `Block.vlets` then gives that name the branch's source too.
 COPIES = {
     "par_jump_exports_nothing",
-    "par_export_bound_in_branch",
     "inout_store_other_source_written",
     "inout_view_from_repointed",
     "inout_view_passed_between",
@@ -1846,7 +1875,8 @@ def clean_check(d: Path, yancore: str) -> int:
     (#3035), and it re-points any other only where it keeps the source (#3701 item 2). A view
     re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3), however
     often (#3701 item 6). A `var` view's name marks no variable of another function (#3701 item
-    4). Probes in `COPIES` are left out."""
+    4). A `par` branch re-points a view only where the later branches keep its source (#3701 item
+    2). Probes in `COPIES` are left out."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW

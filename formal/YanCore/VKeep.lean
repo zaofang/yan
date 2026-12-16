@@ -82,7 +82,8 @@ theorem noWriteK_of_stmt : ∀ s : Stmt, Stmt.noWrite x s = true → Stmt.noWrit
   | .jp _ ps b, h => by
     simp only [Stmt.noWrite, Stmt.noWriteK, Bool.and_eq_true] at h ⊢; exact ⟨h.1, noWriteK_of_block b h.2⟩
   | .loop _ b, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_block b h
-  | .par _, h | .let_ .., h | .become _, h | .assert _, h | .rhs _, h | .break_ .., h | .continue_ _, h | .jump .., h
+  | .par bs, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_branches bs h
+  | .let_ .., h | .become _, h | .assert _, h | .rhs _, h | .break_ .., h | .continue_ _, h | .jump .., h
   | .ret _, h | .fail _, h | .unreachable, h => by simpa only [Stmt.noWriteK] using h
 
 theorem noWriteK_of_block : ∀ b : Block, Block.noWrite x b = true → Block.noWriteK p x b = true
@@ -96,6 +97,12 @@ theorem noWriteK_of_arms : ∀ arms : List (Pat × Block), Stmt.noWriteArms x ar
   | (_, b) :: rest, h => by
     simp only [Stmt.noWriteArms, Stmt.noWriteKArms, Bool.and_eq_true] at h ⊢
     exact ⟨⟨h.1.1, noWriteK_of_block b h.1.2⟩, noWriteK_of_arms rest h.2⟩
+
+theorem noWriteK_of_branches : ∀ bs : List Block, Stmt.noWriteBranches x bs = true → Stmt.noWriteKBranches p x bs = true
+  | [], _ => rfl
+  | b :: bs, h => by
+    simp only [Stmt.noWriteBranches, Stmt.noWriteKBranches, Bool.and_eq_true] at h ⊢
+    exact ⟨noWriteK_of_block b h.1, noWriteK_of_branches bs h.2⟩
 
 end
 
@@ -688,9 +695,20 @@ theorem vsrcOk_stmt_nil : ∀ (s : Stmt) {later : List String}, Stmt.vlets p s =
   | .match_ a arms, later, h => by
     simp only [Stmt.vlets] at h; simp only [Stmt.vsrcOk]; exact vsrcOk_arms_nil a arms h
   | .loop _ b, later, h => by simp only [Stmt.vlets] at h; simp only [Stmt.vsrcOk]; exact vsrcOk_block_nil b h
+  | .par bs, later, h => by
+    simp only [Stmt.vlets] at h; simp only [Stmt.vsrcOk]; exact vsrcOk_branches_nil bs h
   | .let_ .., _, _ | .assign .., _, _ | .break_ .., _, _ | .continue_ .., _, _
   | .jp .., _, _ | .jump .., _, _ | .ret .., _, _ | .fail .., _, _ | .become .., _, _
-  | .par .., _, _ | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
+  | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
+
+theorem vsrcOk_branches_nil : ∀ (bs : List Block) {later : List String},
+    Stmt.vletsBranches p bs = [] → Stmt.vsrcOkBranches p later bs = true
+  | [], _, _ => rfl
+  | b :: bs, later, h => by
+    simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at h
+    simp only [Stmt.vsrcOkBranches, h.1, vkeys, List.map_nil, List.all_nil, Bool.true_or, Bool.and_true,
+      Bool.and_eq_true]
+    exact ⟨vsrcOk_block_nil b h.1, vsrcOk_branches_nil bs h.2⟩
 
 theorem vsrcOk_block_nil : ∀ (b : Block) {later : List String} {jps : List (String × (List String × Block))},
     Block.vlets p b = [] → Block.vsrcOk p later jps b = true
@@ -826,7 +844,8 @@ theorem binds_noWriteK_stmt : ∀ s : Stmt, Stmt.noWriteK p x s = true → x ∉
       not_exists, not_and]
     exact ⟨fun q hq e => h.1 q hq e, by simpa only [List.mem_map, not_exists, not_and] using binds_noWriteK_block b h.2⟩
   | .assign .., _ => by simp [Stmt.binds]
-  | .let_ .., h | .par _, h | .break_ .., h | .continue_ _, h | .jump .., h | .ret _, h | .fail _, h | .become _, h
+  | .par bs, h => by simp only [Stmt.noWriteK] at h; simp only [Stmt.binds]; exact binds_noWriteK_branches bs h
+  | .let_ .., h | .break_ .., h | .continue_ _, h | .jump .., h | .ret _, h | .fail _, h | .become _, h
   | .assert _, h | .unreachable, h | .rhs _, h => binds_noWrite_stmt _ (by simpa only [Stmt.noWriteK] using h)
 
 theorem binds_noWriteK_block : ∀ b : Block, Block.noWriteK p x b = true → x ∉ (Block.binds b).map Prod.fst
@@ -843,7 +862,23 @@ theorem binds_noWriteK_arms : ∀ arms : List (Pat × Block), Stmt.noWriteKArms 
     simp only [Stmt.noWriteKArms, Bool.and_eq_true] at h
     simp only [Stmt.bindsArms, List.map_append, List.mem_append, not_or, List.map_map, Function.comp_def, List.map_id']
     exact ⟨⟨by simpa using h.1.1, binds_noWriteK_block b h.1.2⟩, binds_noWriteK_arms rest h.2⟩
+
+theorem binds_noWriteK_branches : ∀ bs : List Block, Stmt.noWriteKBranches p x bs = true →
+    x ∉ (Stmt.bindsBranches bs).map Prod.fst
+  | [], _ => by simp [Stmt.bindsBranches]
+  | b :: bs, h => by
+    simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at h
+    simp only [Stmt.bindsBranches, List.map_append, List.mem_append, not_or]
+    exact ⟨binds_noWriteK_block b h.1, binds_noWriteK_branches bs h.2⟩
 end
+
+/-- A `par` block whose branches make no views passes `Stmt.parKeys`. -/
+theorem parKeys_of_nil : ∀ {bs : List Block}, Stmt.vletsBranches p bs = [] → Stmt.parKeys p bs = true
+  | [], _ => rfl
+  | b :: bs, h => by
+    simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at h
+    simp only [Stmt.parKeys, Block.jpsKeep, h.1, vkeys, List.map_nil, List.all_nil, Bool.and_true, Bool.true_and]
+    exact parKeys_of_nil h.2
 
 /-- A body keeps none of the variables it binds. -/
 theorem noWriteK_locals (h : x ∈ Block.locals b) : Block.noWriteK p x b = false := by
