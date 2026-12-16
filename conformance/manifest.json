@@ -29525,6 +29525,25 @@
    ]
   },
   {
+   "path": "yir/fail/e414_record_param_holding_closure_returned.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1416"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E414",
+     "line": 11,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e414_returns_view_of_local.yir",
    "kind": "fail",
    "milestone": "M0",
