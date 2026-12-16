@@ -44,9 +44,10 @@ enum Bound {
     /// `None`: the run starts at 0 or ends at the end.
     Open,
     Lit(i128),
-    /// The value of an `i64` binding that nothing in the function changes: a `let`, or a `var`
-    /// or `inout` that no statement writes, assigns or lends uniquely (`seal` drops the rest).
-    Val(Bid),
+    /// The value of an `i64` binding after its `n`th write in walk order: two reads with one
+    /// `n` see one value, except across a loop that writes the binding or after a closure that
+    /// can (`seal` drops those).
+    Val(Bid, u32),
     /// A bound that may change, or may be `None`, so it proves no split.
     Unknown,
 }
@@ -55,7 +56,7 @@ enum Bound {
 /// starts, at one known position (`m[:k]` and `m[k:]` split at one position however `k` clamps),
 /// or both are runs of non-negative literals that do not meet.
 fn disjoint((lo1, hi1): (&Bound, &Bound), (lo2, hi2): (&Bound, &Bound)) -> bool {
-    let at = |b: &Bound| matches!(b, Bound::Lit(_) | Bound::Val(_));
+    let at = |b: &Bound| matches!(b, Bound::Lit(_) | Bound::Val(..));
     if (at(hi1) && hi1 == lo2) || (at(hi2) && hi2 == lo1) {
         return true;
     }
@@ -389,6 +390,17 @@ struct Graph<'g, 'm> {
     captures: Vec<(usize, Bid, Span)>,
     /// Each binding passed `sink`, at the node of the call: it may outlive this body.
     sunk: Vec<(usize, Bid)>,
+    /// Each closure literal made in this body, with its captures as parameters of their types
+    /// where every type is known: `check` checks its body's operands as a body of its own.
+    lits: Vec<(Closure, Vec<Param>)>,
+    /// Writes so far of each binding, the loop heads around each binding's declaration, each
+    /// write and each read as a bound (`Bound::Val`), and the bindings closures capture
+    /// `inout`.
+    gens: HashMap<Bid, u32>,
+    decl_loops: HashMap<Bid, Vec<usize>>,
+    writes: Vec<(Bid, Vec<usize>)>,
+    reads: Vec<(Bid, u32, Vec<usize>)>,
+    inout_caps: HashSet<Bid>,
     /// Guard captures that closure literals' bodies let escape.
     inner: Vec<Esc>,
     /// In a closure literal's body: the node of the enclosing body that makes it, and each
@@ -433,6 +445,12 @@ impl<'g, 'm> Graph<'g, 'm> {
             jps: Vec::new(),
             consumed: HashSet::new(),
             captures: Vec::new(),
+            lits: Vec::new(),
+            gens: HashMap::new(),
+            decl_loops: HashMap::new(),
+            writes: Vec::new(),
+            reads: Vec::new(),
+            inout_caps: HashSet::new(),
             sunk: Vec::new(),
             inner: Vec::new(),
             outer: 0,
@@ -545,17 +563,26 @@ impl<'g, 'm> Graph<'g, 'm> {
     /// Adds to each node's `unlend` loans the reborrows rooted at its binding, once every loan
     /// is made.
     fn seal(&mut self) {
-        // A mutable binding's value is a bound only if nothing changes it (`Bound::Val`).
-        let changed: HashSet<Bid> = (self.nodes.iter().flat_map(|n| &n.acc))
-            .filter(|a| !matches!(a.kind, Kind::Read | Kind::Lend(Mode::Shared)))
-            .map(|a| a.place.root)
-            .filter(|b| !self.fixed.contains(b))
+        // A read inside a loop that writes the binding, declared outside it, may see another
+        // iteration's value; a closure that captures it `inout` writes it unseen.
+        let unsettled: HashSet<(Bid, u32)> = (self.reads.iter())
+            .filter(|(b, _, around)| {
+                self.inout_caps.contains(b)
+                    || (self.writes.iter()).any(|(w, wl)| {
+                        w == b
+                            && around.iter().any(|l| {
+                                wl.contains(l)
+                                    && !self.decl_loops.get(b).is_some_and(|d| d.contains(l))
+                            })
+                    })
+            })
+            .map(|&(b, g, _)| (b, g))
             .collect();
         let settle = |p: &mut Pl| {
             for s in &mut p.path {
                 if let Step::Slice(lo, hi) = s {
                     for b in [lo, hi] {
-                        if matches!(b, Bound::Val(v) if changed.contains(v)) {
+                        if matches!(b, Bound::Val(v, g) if unsettled.contains(&(*v, *g))) {
                             *b = Bound::Unknown;
                         }
                     }
@@ -593,8 +620,23 @@ impl<'g, 'm> Graph<'g, 'm> {
             .map(|&(_, b)| b)
     }
 
+    fn loop_heads(&self) -> Vec<usize> {
+        self.loops.iter().map(|l| l.head).collect()
+    }
+
+    /// Counts a write to `b` for its bounds (`Bound::Val`).
+    fn wrote(&mut self, b: Bid, kind: Kind) {
+        if !matches!(kind, Kind::Read | Kind::Lend(Mode::Shared)) {
+            *self.gens.entry(b).or_default() += 1;
+            let around = self.loop_heads();
+            self.writes.push((b, around));
+        }
+    }
+
     fn declare(&mut self, name: &str, ty: Option<&Type>, param: Option<Conv>) -> Bid {
         let b = self.binds.len();
+        let around = self.loop_heads();
+        self.decl_loops.insert(b, around);
         // A guard, or the option `try_lock` returns; a container that holds one was already
         // reported where the guard was stored in it.
         let is_guard = |t: &Type| self.g.ctors.is_guard(t);
@@ -721,6 +763,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
         self.nodes[n].uses.push(b);
         let place = self.pl(b, path);
+        self.wrote(place.root, kind);
         self.nodes[n].acc.push(Access {
             place,
             kind,
@@ -731,12 +774,20 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     /// The place `path` in `b`, through the part of a scrutinee `b` names.
     /// The bound an `i64` atom gives: a literal, or a binding's value.
-    fn int_bound(&self, a: &Atom) -> Bound {
+    fn int_bound(&mut self, a: &Atom) -> Bound {
         match a {
             Atom::Lit(Literal::Int(t), _) => int_parts(t)
                 .and_then(|(neg, m)| i128::try_from(m).ok().map(|v| if neg { -v } else { v }))
                 .map_or(Bound::Unknown, Bound::Lit),
-            Atom::Name(x, _) => self.lookup(x).map_or(Bound::Unknown, Bound::Val),
+            Atom::Name(x, _) => match self.lookup(x) {
+                Some(b) => {
+                    let g = self.gens.get(&b).copied().unwrap_or(0);
+                    let around = self.loop_heads();
+                    self.reads.push((b, g, around));
+                    Bound::Val(b, g)
+                }
+                None => Bound::Unknown,
+            },
             Atom::Lit(..) => Bound::Unknown,
         }
     }
@@ -853,6 +904,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     };
                     match conv {
                         Conv::Inout => {
+                            self.inout_caps.insert(b);
                             self.access(n, b, Vec::new(), Kind::Lend(Mode::Unique), *at);
                             held.push(Ve::Loan(self.loan(
                                 n,
@@ -881,6 +933,20 @@ impl<'g, 'm> Graph<'g, 'm> {
                 self.misplaced.extend(misplaced);
                 self.closure_passes = Some(passes);
                 self.closure_sinks = Some(sinks);
+                let caps: Option<Vec<Param>> = (c.captures.iter())
+                    .map(|(conv, name, _)| {
+                        let ty = types.get(&self.lookup(name)?)?.clone();
+                        Some(Param::Value {
+                            comptime: false,
+                            conv: *conv,
+                            name: name.clone(),
+                            ty,
+                        })
+                    })
+                    .collect();
+                if let Some(caps) = caps {
+                    self.lits.push(((**c).clone(), caps));
+                }
                 Ve::Union(held)
             }
         }
@@ -1386,6 +1452,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                         Kind::Write
                     };
                     let place = self.pl(b, path.clone());
+                    self.wrote(place.root, kind);
                     self.nodes[n].acc.push(Access {
                         place,
                         kind,
@@ -2208,6 +2275,28 @@ pub(crate) fn check(
             }
         }
     }
+    // A closure body's operands, with its captures as parameters; what escapes it is the
+    // literal scan's.
+    for (c, caps) in &gr.lits {
+        let params: Vec<Param> = caps.iter().chain(&c.params).cloned().collect();
+        let from = (params.iter())
+            .map(|p| match p {
+                Param::Value { name, .. } | Param::Cap { name, .. } => name.clone(),
+            })
+            .collect();
+        let lit = FnDef {
+            params,
+            ret: c.ret.clone(),
+            from,
+            fail: c.fail.clone(),
+            contracts: Vec::new(),
+            body: Some(c.body.clone()),
+            ..def.clone()
+        };
+        let mut inner = Vec::new();
+        check(g, file, src, item, &lit, reported, &mut inner);
+        diags.extend(inner.into_iter().filter(|d| d.code == "E402"));
+    }
     let mut seen = HashSet::new();
     for (code, at, msg, used) in found {
         if !seen.insert((code, at.line, at.col, msg.clone())) {
@@ -3006,10 +3095,32 @@ fn f({params}) -> i64 {{
         let p = "let m: MutView[i64], inout k: i64";
         let got = slices(p, read, ("None", "_a"), ("_b", "None"));
         assert!(got.is_empty(), "{got:?}");
-        // Written anywhere in the function, it proves no split.
+        // A write after both reads leaves them one value.
         let later = format!("{read}    k = 0\n");
         let got = slices(p, &later, ("None", "_a"), ("_b", "None"));
+        assert!(got.is_empty(), "{got:?}");
+        // A loop that writes `k` gives a read in it another iteration's value.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], inout k: i64) -> i64 {
+    let _a: Option[i64] = Some { value: k }
+    let a: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _a)
+    loop 'l {
+        let _b: Option[i64] = Some { value: k }
+        let b: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _b, let None)
+        let n: i64 = both(let a, let b)
+        k = 0
+    }
+    ret 0
+}
+";
+        let got = found(items, "let z: i64 = 0");
         assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
+        let quiet = items.replace("        k = 0\n", "");
+        let got = found(&quiet, "let z: i64 = 0");
+        assert!(got.is_empty(), "{got:?}");
     }
 
     #[test]
