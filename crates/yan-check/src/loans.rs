@@ -1908,15 +1908,7 @@ fn guard_escapes(
 /// Whether type `t` holds a closure other than through a declared record or sum: the callee
 /// checks a declared holder it returns or stores (R1416), not a closure it is handed.
 fn bare_fn(t: &Type) -> bool {
-    match t {
-        Type::Fn(_) => true,
-        Type::Named(n) if is_container(n) => {
-            (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if bare_fn(t)))
-        }
-        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(bare_fn),
-        Type::Refined { ty, .. } => bare_fn(ty),
-        _ => false,
-    }
+    views::shows(t, &|t| matches!(t, Type::Fn(_)))
 }
 
 /// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
@@ -1925,7 +1917,7 @@ fn yields(t: &Type, p: &str) -> bool {
     match t {
         Type::Named(n) if n.args.is_empty() && n.path.len() == 1 && n.path[0] == p => true,
         Type::Named(n)
-            if is_container(n)
+            if views::is_container(n)
                 || matches!(n.path.as_slice(), [b] if b == "View" || b == "MutView") =>
         {
             (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if yields(t, p)))
@@ -1935,11 +1927,6 @@ fn yields(t: &Type, p: &str) -> bool {
         Type::Refined { ty, .. } => yields(ty, p),
         _ => false,
     }
-}
-
-/// A built-in container, whose type shows what it holds only through its arguments.
-fn is_container(n: &Named) -> bool {
-    matches!(n.path.as_slice(), [b] if ["List", "Set", "Map", "Option", "Result"].contains(&b.as_str()))
 }
 
 /// Whether a parameter of type `p`, of a function with type parameters `tps`, passes what its
@@ -2074,12 +2061,10 @@ fn loaned(g: &Globals<'_>, conv: Conv, ty: &Type, ret: &Type) -> bool {
     !passed_as_itself(g, conv, ty, ret) && carries(g, ty)
 }
 
-/// As `views::Fx::lends`: a `sink` parameter, and one that holds no view but holds closures or
-/// iterators or is returned where no view is, is passed on as itself (#3299), with no loan of
-/// its own in the callee.
+/// As `views::Fx::lends`: a `sink` parameter, and one `views::passed_on` names, is passed on as
+/// itself (#3299), with no loan of its own in the callee.
 fn passed_as_itself(g: &Globals<'_>, conv: Conv, ty: &Type, ret: &Type) -> bool {
-    conv == Conv::Sink
-        || (!views::holds_view(g, ty) && (views::holds_fn(g, ty) || !views::holds_view(g, ret)))
+    conv == Conv::Sink || views::passed_on(g, ty, ret)
 }
 
 /// E402 and E414 from the loan analysis for the body `def`. Reports nothing when the older
