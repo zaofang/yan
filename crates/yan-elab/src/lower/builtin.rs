@@ -39,6 +39,11 @@ impl Lower<'_, '_, '_> {
                     ("len", Ty::MutView(e)) => ("std.mut_slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Dict(k, v)) => ("std.dict.len", vec![k.targ(), v.targ()], Ty::Int),
+                    // As `it.len()`: an `iter` is single-pass (R510, #3644).
+                    ("len", Ty::Coll("iter", _)) => {
+                        self.err("E203", at, yan_diag::message("E203.iter_len_single", &[]));
+                        return Ok(err);
+                    }
                     ("len", Ty::Coll(..)) => {
                         let path = format!("std.{}.len", t.module().expect("a collection"));
                         let c = call(&path, coll_targs(&t), vec![let_arg(a)], at);
