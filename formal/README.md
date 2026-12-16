@@ -109,7 +109,11 @@ module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer r
 `yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView` or
 of a record or sum that holds a closure and no view, a
 function whose result holds a view has a `from` clause and returns only values whose sources it
-names (found once per function from its bindings), and no failure type holds a view. A closure
+names (found once per function from its bindings), no failure type holds a view, and an `inout`
+parameter that holds a view is assigned only views of `let` view parameters, never of a local or
+of another parameter's own storage (R1433, #3716). The caller sees what such a store can do by the
+signature: E402 takes a direct call to carry its `let` arguments' borrows to its `inout` arguments
+that may hold a view (`Rhs.inoutCarry`, #3162). A closure
 may capture a view (#3562 step 4e, #3272, R1416): it carries its captures' sources, a call of a
 function of the module whose result may carry them carries what the closures it takes as
 closure parameters carry, a parameter whose type shows a closure is passed on as itself (R1435)
