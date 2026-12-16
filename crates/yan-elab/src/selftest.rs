@@ -416,6 +416,22 @@ fn str_advice_names_the_receiver() {
     );
 }
 
+/// `len(it)` on an `iter` parameter is E203, as `it.len()` is (#3644).
+#[test]
+fn len_of_an_iter_parameter_is_e203() {
+    for body in ["len(it)", "it.len()"] {
+        let (_, d) = lower(&format!(
+            "def f(it: iter[int]) -> int:\n    return {body}\n"
+        ));
+        assert_eq!(d.len(), 1, "{body}: {d:?}");
+        assert_eq!(d[0].code, "E203", "{body}: {d:?}");
+        assert!(
+            d[0].message.contains("`.count()` consumes it"),
+            "{body}: {d:?}"
+        );
+    }
+}
+
 /// A strict slice of a `str` by `int` names what can be sliced, not `chars()`, a single-pass
 /// iterator (#3404).
 #[test]
