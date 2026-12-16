@@ -1,0 +1,28 @@
+-- spec: 4.5, 6.7
+-- rows: R1462
+-- note: the arms of a `par` run in source order or on workers, so a view the first arm keeps past the `par` is live while the second arm writes its source (#3761)
+-- expect: E402 at 24:11
+
+module conf.e402_par_view_source_written_in_later_arm
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    var s: Str = "a"
+    let z: Str = "z"
+    let w: StrView = std.text.view(let z)
+    var t: StrView = w
+    par {
+        {
+            let v: StrView = std.text.view(let s)
+            t = v
+        }
+        { s = "b" }
+    }
+    show(cap io, let t)
+    ret ()
+}
