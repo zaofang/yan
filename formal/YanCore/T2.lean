@@ -604,9 +604,10 @@ theorem Inv.touch (h : Inv p L ρ G)
     pclean := ⟨h.pclean.keys, h.pclean.ptrs⟩
     vlive := fun w e hw hl he => by
       have := h.vlive w e hw hl he
-      simp only [Live, Ref.touch] at this ⊢
-      rw [if_neg (fun hm => hk e.1 hm w e hw hl he rfl)]
-      split <;> omega }
+      have h1 := (Ref.touch_ver ks G e.1).2 (fun hm => hk e.1 hm w e hw hl he rfl)
+      have h2 := (Ref.touch_ver ks G (ρ w)).1
+      simp only [Live] at this ⊢
+      omega }
 
 theorem Rel.touch (h : Rel p L ρ st G)
     (hk : ∀ k ∈ ks, ∀ w e, p.nul w = false → L w → G.views[ρ w]? = some e → e.1 ≠ k) :
@@ -615,8 +616,7 @@ theorem Rel.touch (h : Rel p L ρ st G)
 
 theorem Mono.touch (hk : ∀ k ∈ ks, ∃ x, p.nul x = false ∧ k = ρ x) : Mono p ρ G (Ref.touch ks G) :=
   ⟨Nat.le_refl _, fun _ h => h, fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun z _ hr => by
-    show (if z ∈ ks then _ else _) = _
-    rw [if_neg fun hm => by obtain ⟨x, hx, rfl⟩ := hk z hm; exact (hr x hx).1 rfl]⟩
+    exact (Ref.touch_ver ks G z).2 fun hm => by obtain ⟨x, hx, rfl⟩ := hk z hm; exact (hr x hx).1 rfl⟩
 
 /-- Fewer variables still to be read: the invariant holds of them. -/
 theorem Inv.mono (h : Inv p L ρ G) (hL : ∀ x, L' x → L x) : Inv p L' ρ G :=
