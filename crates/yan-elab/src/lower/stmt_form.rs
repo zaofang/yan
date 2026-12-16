@@ -7,7 +7,7 @@ impl Lower<'_, '_, '_> {
     fn pinned_place(&mut self, e: &j::Expr) -> R<j::Expr> {
         fn calls(e: &j::Expr) -> bool {
             match &e.kind {
-                j::ExprKind::Index(b, k) => calls(b) || super::borrows::has_call(k),
+                j::ExprKind::Index(b, k) => calls(b) || super::written::has_call(k),
                 j::ExprKind::Attr(b, ..) => calls(b),
                 _ => false,
             }

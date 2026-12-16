@@ -27,7 +27,6 @@ pub(crate) mod bits;
 mod blocks;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
 use reach::{continues, reaches_end};
-mod borrows;
 mod builtin;
 mod call_expr;
 mod calls;
@@ -75,6 +74,7 @@ pub(crate) mod subscript;
 mod tuple_seq;
 mod view;
 mod widen;
+mod written;
 
 /// List and dict methods whose receiver is `var` (R421).
 const MUTATING: [&str; 11] = [
@@ -832,7 +832,7 @@ fn function_body_with(
     l.n37 = n37::N37::new(&body.stmts, &|m| g.fns.contains_key(m));
     let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
     let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
-    borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
+    written::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
     l.infer_decreases(f, &body.stmts);
     for p in &sig.params {
         if let Ty::Coll("Atomic", ts) = &p.ty

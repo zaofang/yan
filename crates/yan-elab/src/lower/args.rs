@@ -153,8 +153,8 @@ impl Lower<'_, '_, '_> {
         let mut written = self.may_write(args.iter().map(|a| match &a.kind {
             j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => x,
         }));
-        written.extend(super::borrows::args_written(args));
-        written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
+        written.extend(super::written::args_written(args));
+        written.extend(recv.and_then(super::written::root_name).map(|(n, _)| n));
         let mut lent: Vec<(String, Atom)> = Vec::new();
         let mut deferred: Vec<(usize, Place, Ty, Span)> = Vec::new();
         for k in order {
@@ -832,7 +832,7 @@ impl Lower<'_, '_, '_> {
         }
         let (a, t) = self.atom(e, want)?;
         let a = match a {
-            Atom::Lit(..) if !super::borrows::has_call(e) => return Ok(e.clone()),
+            Atom::Lit(..) if !super::written::has_call(e) => return Ok(e.clone()),
             Atom::Lit(..) => {
                 let n = self.fresh("t");
                 self.bind(&n, false, &t, Rhs::Atom(a), e.span, e.span);

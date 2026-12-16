@@ -260,7 +260,7 @@ impl Lower<'_, '_, '_> {
         let from_name = matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_));
         let lent = match &r {
             Rhs::Call(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
-            Rhs::Try(c) => borrows::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
+            Rhs::Try(c) => written::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
             _ => false,
         };
         let r = if lent {
