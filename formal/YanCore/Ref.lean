@@ -345,9 +345,11 @@ def callEntry (pat : Pat) (r : Rhs) (s : St) : Option (String × (String × Nat 
   | .bind x, .call c => if c.viaVar then none else s.rview.map (x, ·)
   | _, _ => none
 
-/-- The store with entry `e` made at `k`: `k` takes the version of `e`'s source plus one. -/
+/-- The store with entry `e` made at `k`: `k` takes the version of `e`'s source plus one, or keeps
+its own where that is higher, so a version never goes down and an entry made from `k` that a write
+of `k` ended stays dead (#3701 item 1). -/
 def stamp (k : String) (e : String × Nat × Nat) (st : St) : St :=
-  { st with views := st.views.insert k e, ver := fun z => if z = k then st.ver e.1 + 1 else st.ver z }
+  { st with views := st.views.insert k e, ver := fun z => if z = k then max (st.ver k) (st.ver e.1 + 1) else st.ver z }
 
 /-- A `let` that ended normally records its entry. -/
 def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
@@ -361,17 +363,53 @@ def _root_.YanCore.Res.eraseView (k : String) : Res α → Res α
 
 /-! ### The loan table (RFC 0191 D5.2)
 
-The view table is a table of loans. Each write of a location moves its version on (`touch`), and
-an entry takes its source's version plus one when it is made (`stamp`, `addViews`). An entry is
-live while its source's version stays below the version of the entry's location (`Live`): no
-write of the source since the entry was made, since a view's location is never written while it
-has an entry. A write that conflicts with a loan invalidates it, and reading an invalidated entry
+The view table is a table of loans. Each write of a location moves its version past every
+version an entry's location or a written location has (`touch`), and an entry takes its source's
+version plus one when it is made, or keeps a higher one (`stamp`, `addViews`). An entry is live
+while its source's version stays below the version of the entry's location (`Live`): no write of
+the source since the entry was made (`touch_kills`), since a view's location is never written
+while it has an entry. A write that conflicts with a loan invalidates it, and reading an invalidated entry
 has no rule: a std function on views, a direct call and a `ret` each need the entries they read
 live (`LiveArgs`, `RetLive`). `YanCore.T2` proves a clean module never reads one. -/
 
-/-- The store after a write of the locations `ks`: each one's version moves on. -/
+/-- The highest version of an entry's location or of a location of `ks`. -/
+def verTop (ks : List String) (st : St) : Nat :=
+  max (st.views.fold (fun m k _ => max m (st.ver k)) 0) (ks.foldl (fun m z => max m (st.ver z)) 0)
+
+/-- The store after a write of the locations `ks`: each one's version moves past `verTop`, so
+every entry whose source is written is dead, whatever its location's version (#3701 item 1). -/
 def touch (ks : List String) (st : St) : St :=
-  { st with ver := fun z => if z ∈ ks then st.ver z + 1 else st.ver z }
+  { st with ver := fun z => if z ∈ ks then verTop ks st + 1 else st.ver z }
+
+theorem le_foldl_max (f : String → Nat) : ∀ (l : List String) (a : Nat),
+    a ≤ l.foldl (fun m z => max m (f z)) a ∧ ∀ z ∈ l, f z ≤ l.foldl (fun m z => max m (f z)) a
+  | [], _ => ⟨Nat.le_refl _, fun _ h => nomatch h⟩
+  | y :: l, a => by
+    obtain ⟨h1, h2⟩ := le_foldl_max f l (max a (f y))
+    refine ⟨Nat.le_trans (Nat.le_max_left _ _) h1, fun z hz => ?_⟩
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact Nat.le_trans (Nat.le_max_right _ _) h1
+    · exact h2 z hz
+
+theorem ver_le_top (ks : List String) (st : St) (z : String)
+    (h : z ∈ ks ∨ (st.views[z]?).isSome) : st.ver z ≤ verTop ks st := by
+  unfold verTop
+  rcases h with h | h
+  · exact Nat.le_trans ((le_foldl_max st.ver ks 0).2 z h) (Nat.le_max_right _ _)
+  · obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h
+    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
+    rw [Std.HashMap.fold_eq_foldl_toList]
+    have hm : (z, e) ∈ st.views.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.2 he
+    have := (le_foldl_max st.ver (st.views.toList.map Prod.fst) 0).2 z (List.mem_map.2 ⟨_, hm, rfl⟩)
+    rwa [List.foldl_map] at this
+
+/-- A write of a location moves its version up, and keeps every other. -/
+theorem touch_ver (ks : List String) (st : St) (z : String) :
+    st.ver z ≤ (touch ks st).ver z ∧ (z ∉ ks → (touch ks st).ver z = st.ver z) := by
+  show st.ver z ≤ (if z ∈ ks then _ else _) ∧ (z ∉ ks → (if z ∈ ks then _ else _) = _)
+  by_cases hz : z ∈ ks
+  · rw [if_pos hz]; exact ⟨Nat.le_succ_of_le (ver_le_top ks st z (.inl hz)), fun h => absurd hz h⟩
+  · rw [if_neg hz]; exact ⟨Nat.le_refl _, fun _ => rfl⟩
 
 def _root_.YanCore.Res.touch (ks : List String) : Res α → Res α
   | .ok a s => .ok a (YanCore.Ref.touch ks s)
@@ -427,6 +465,13 @@ def loopDrops (p : Prog) (b : Block) : List String := (Block.locals b).filter (�
 
 /-- The entry `e` at `k` is live: its source was not written since it was made. -/
 def Live (st : St) (k : String) (e : String × Nat × Nat) : Prop := st.ver e.1 < st.ver k
+
+/-- A write of an entry's source kills the entry, where its location is not written too. -/
+theorem touch_kills (ks : List String) (st : St) (k : String) (e : String × Nat × Nat)
+    (he : st.views[k]? = some e) (hs : e.1 ∈ ks) (hk : k ∉ ks) : ¬Live (touch ks st) k e := by
+  have h1 := ver_le_top ks st k (.inr (by rw [he]; rfl))
+  show ¬(if e.1 ∈ ks then _ else _) < (if k ∈ ks then _ else _)
+  rw [if_pos hs, if_neg hk]; omega
 
 /-- Every variable passed with a view entry has a live one. -/
 def LiveArgs (st : St) (args : List Arg) : Prop :=
