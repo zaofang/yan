@@ -800,7 +800,7 @@ mutual
 /-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
 view `x` may be assigned while it has an entry. A loop body makes views only by such assignments
-(`Block.loopOk`); a parallel block makes none, so it writes as `Stmt.noWrite` reads. -/
+(`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). -/
 def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
       Rhs.noWrite x r
@@ -808,6 +808,7 @@ def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .match_ _ arms => Stmt.noWriteKArms p x arms
   | .loop _ b => Block.noWriteK p x b
   | .jp _ ps b => ps.all (·.1 != x) && Block.noWriteK p x b
+  | .par bs => Stmt.noWriteKBranches p x bs
   | s => Stmt.noWrite x s
 
 def Block.noWriteK (p : Prog) (x : String) : Block → Bool
@@ -817,6 +818,10 @@ def Block.noWriteK (p : Prog) (x : String) : Block → Bool
 def Stmt.noWriteKArms (p : Prog) (x : String) : List (Pat × Block) → Bool
   | [] => true
   | (q, b) :: rest => !(Pat.names q).contains x && Block.noWriteK p x b && Stmt.noWriteKArms p x rest
+
+def Stmt.noWriteKBranches (p : Prog) (x : String) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.noWriteK p x b && Stmt.noWriteKBranches p x bs
 
 end
 
@@ -1044,6 +1049,7 @@ def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .if_ _ t e => Block.vsrcOk p later (blockJps t) t && Block.vsrcOk p later (blockJps e) e
   | .match_ a arms => Stmt.vsrcOkArms p later a arms
   | .loop _ b => Block.vsrcOk p (Block.loopNames b ++ later) (blockJps b) b
+  | .par bs => Stmt.vsrcOkBranches p later bs
   | _ => true
 
 /-- Each view a statement of the block makes keeps what it views while the view is still to be
@@ -1068,6 +1074,17 @@ def Stmt.vsrcOkArms (p : Prog) (later : List String) (a : Atom) : List (Pat × B
             (!(Block.names b ++ jpsNames (blockJps b) ++ later).contains x || jpsKeepSrc z (blockJps b))
         | none => true) &&
       Stmt.vsrcOkArms p later a rest
+
+/-- `par` runs its branches in order. Each branch is checked as a block with the later branches
+still to run; a view a branch makes that is still to be read after the branch keeps what its
+branch's views view through the later branches (#3701 item 2). -/
+def Stmt.vsrcOkBranches (p : Prog) (later : List String) : List Block → Bool
+  | [] => true
+  | b :: bs =>
+    Block.vsrcOk p (Stmt.namesBranches bs ++ later) (blockJps b) b &&
+      ((vkeys (Block.vlets p b)).all (fun x => !(Stmt.namesBranches bs ++ later).contains x) ||
+        (vsrcs (Block.vlets p b)).all fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) &&
+      Stmt.vsrcOkBranches p later bs
 end
 
 /-- A view `let` the reference semantics records binds a name that is not a nullary variant, not
@@ -1100,6 +1117,12 @@ def Block.loopOk (p : Prog) (b : Block) : Bool :=
   Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (fun k => k ∈ Block.locals b || Block.noWriteK p k b) &&
     ((vkeys (Block.vlets p b)).all (· ∈ Block.locals b) ||
       (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b)
+
+/-- A view a `par` branch makes is not written by a later branch but by a re-point
+(`Stmt.noWriteK`), and the branch's join points write none of its views (#3701 item 2). -/
+def Stmt.parKeys (p : Prog) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (Stmt.noWriteKBranches p · bs) && Stmt.parKeys p bs
 
 /-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
 is passed on only to a parameter its callee keeps, so the closure stays the one passed and its
@@ -1154,7 +1177,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .loop _ b => Block.clean p io b && Block.loopOk p b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
-  | .par bs => Stmt.cleanBranches p io bs && (Stmt.vletsBranches p bs).isEmpty
+  | .par bs => Stmt.cleanBranches p io bs && Stmt.parKeys p bs
   | _ => true
 
 /-- A clean block: clean statements, and once a statement makes a view, no later statement writes
