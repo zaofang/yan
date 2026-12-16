@@ -2146,10 +2146,12 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
 }
 
 /// The E402 and E414 codes that elaborating `src` reports, in order.
+/// The E402 and E414 of `src`, which the loan analysis reports (RFC 0191 D5.1).
 fn view_codes(src: &str) -> Vec<String> {
-    lower(src)
-        .1
-        .into_iter()
+    let (m, d) = lower(src);
+    let checked = yan_check::check_after("t.yag", src, &m, false, &d);
+    d.into_iter()
+        .chain(checked)
         .map(|d| d.code)
         .filter(|c| c == "E402" || c == "E414")
         .collect()
