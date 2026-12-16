@@ -3932,3 +3932,8 @@ sections = "7.6, 17"
 rows = "R1471"
 topic = "`find_all`, `find_all_text`, `split` and `sub` take Python 3.7's matches: an empty match right after a nonempty one is kept, and after an empty match the next starts at least one char further on; where a pattern prefers an empty match to a nonempty one at the same place (`a*?`), Python takes the nonempty one (#3681; gap #3684)"
 sections = "17.3"
+
+[[entry]]
+rows = "R1472"
+topic = "raise keeps the source order of effects: a temporary whose value has an effect (a call, other than a std call whose arguments are all `let`) stays a binding where folding it into its one read would put it after an argument read before it that is a temporary bound after it with an effect, or one that took such a temporary in; `f(b=g(), a=h())` prints `t = g()` then `f(a=h(), b=t)` (#3675)"
+sections = "16.5"

@@ -1,0 +1,26 @@
+def f(a: int, var b: int) uses io:
+    b += a
+    io.print(f"{a} {b}")
+
+def index() -> int uses io:
+    io.print("index")
+    return 1
+
+def other() -> int uses io:
+    io.print("other")
+    return 5
+
+def g(x: int) -> int uses io:
+    io.print("g")
+    return x + 1
+
+def h(a: int, b: int) uses io:
+    io.print(f"{a} {b}")
+
+def main() uses io:
+    h(b=index(), a=other())
+    h(a=other(), b=index())
+    xs = [10, 20]
+    f(b=&xs[index()], a=other())
+    f(b=&xs[index()], a=g(other()))
+    io.print(f"{xs}")
