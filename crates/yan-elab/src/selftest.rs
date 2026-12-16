@@ -220,6 +220,33 @@ pub def main() uses io:
     assert_eq!(raised(src), src);
 }
 
+/// Named arguments written out of parameter order keep their effects' source order: the
+/// earlier temporary stays bound rather than fold after the later one (#3675).
+#[test]
+fn raise_keeps_the_source_order_of_effectful_named_arguments() {
+    let src = "\
+def h(a: int, b: int) uses io:
+    io.print(f\"{a} {b}\")
+
+def index() -> int uses io:
+    io.print(\"index\")
+    return 1
+
+def other() -> int uses io:
+    io.print(\"other\")
+    return 5
+
+pub def main() uses io:
+    h(b=index(), a=other())
+    h(a=other(), b=index())
+";
+    let (text, _) = raised_marked(src);
+    assert!(
+        text.contains("    t1 = index()\n    h(a=other(), b=t1)\n    h(a=other(), b=index())\n"),
+        "{text}"
+    );
+}
+
 #[test]
 fn question_mark_needs_a_function_that_can_fail() {
     let g = "def g() -> int fail str:\n    fail \"x\"\n\n";

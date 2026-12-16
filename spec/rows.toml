@@ -3927,3 +3927,8 @@ sections = "14.4, 16.5"
 rows = "R1470"
 topic = "a recorder matches operations by handler identity: it logs an operation performed through a handler a handle of `record(caps)` held at the call, or through one derived from it by `fs.only`, `fs.sub`, `env.only`, `rand.split` or `log.span`, and no handler bound later that is not so derived; a handler written in Yan has no identity of its own; `record(caps)` passes each handle to `record_through(capability, handle)`; both backends (RFC 0176 D3, decision #3678, #3501)"
 sections = "7.6, 17"
+
+[[entry]]
+rows = "R1472"
+topic = "raise keeps the source order of effects: a temporary whose value has an effect (a call, other than a std call whose arguments are all `let`) stays a binding where folding it into its one read would put it after an argument read before it that is a temporary bound after it with an effect, or one that took such a temporary in; `f(b=g(), a=h())` prints `t = g()` then `f(a=h(), b=t)` (#3675)"
+sections = "16.5"

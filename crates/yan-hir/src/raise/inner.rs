@@ -80,12 +80,8 @@ impl<'a> Fold<'a> {
                         self.bind_pending(n, b);
                         return Ok(1);
                     }
-                    // yan-elab leaves unused temporaries where it lowers an expression twice;
-                    // a std call without capabilities or `inout` arguments has no effect.
-                    let pure = matches!(rhs, y::Rhs::Closure(_) | y::Rhs::Atom(y::Atom::Lit(..)))
-                        || matches!(rhs, y::Rhs::Call(c)
-                            if c.path.first().is_some_and(|p| p == "std")
-                                && c.args.iter().all(|a| matches!(a, y::Arg::Value(y::Conv::Let, ..))));
+                    // yan-elab leaves unused temporaries where it lowers an expression twice.
+                    let pure = order::pure(rhs);
                     if self.uses(n) == 0 && pure && !discarded(n) {
                         return Ok(1);
                     }
@@ -98,7 +94,10 @@ impl<'a> Fold<'a> {
                         self.bind_pending(n, Pending::Expr(x));
                         return Ok(1);
                     }
-                    if self.uses(n) <= 1 && !super::stmt::crosses_handler(rhs, n, &ss[1..]) {
+                    if self.uses(n) <= 1
+                        && !super::stmt::crosses_handler(rhs, n, &ss[1..])
+                        && !order::read_late(rhs, n, &ss[1..])
+                    {
                         let x = self.rhs(rhs)?;
                         let Err(x) = self.fold_single_use(n, x) else {
                             return Ok(1);
