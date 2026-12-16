@@ -1,5 +1,6 @@
 import YanCore.Sem
 import YanCore.Typing
+import YanCore.Views
 
 /-! The reference semantics of Yan-K (formal core, phase 2, T2).
 

@@ -56,12 +56,13 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   of the old (`Ref.repoint`), so its old source is kept only until that assignment and its new one
   from there (`Stmt.noWriteK`, #3562 step 4b). Any other assignment to it writes it. A `match`
   arm that binds the whole of the variable it matches to one name runs as a view `let` of that
-  variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c). A
-  join point parameter is a copy whose body keeps every variable a view of the function views
-  while it reads the parameter (`jpKeeps`), or else is one `Fn.copiesView` counts.
-  `YanCore.Ref` reads any other copy of a view as the string it held, so this check does not
-  follow those: a function that may make one (`Fn.copiesView`) keeps the rule that kept the
-  source for the rest of its block, `Fn.cleanStrict` (#3133). Every
+  variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c).
+  `YanCore.Ref` reads any other copy of a view (a join point parameter, a part of a tuple, an
+  `Option`, a record or sum) as the string it held, which is what a borrow reads while E402
+  (`Fn.borrowErrors`) holds and each join point body keeps what the function borrows while it
+  reads its parameters (`jpKeeps`); a function where either fails or that makes a copy neither
+  follows (`Fn.copiesView`, step 4d) keeps the rule that kept the source for the rest of its
+  block, `Fn.cleanStrict` (#3133). Every
   module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). Views made in a
   loop body are #3035;
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
@@ -1279,31 +1280,32 @@ def Rhs.mayCopy (vf : String → Bool) : Rhs → Bool
   | .closure _ caps => caps.any fun c => !vf c.2
   | _ => false
 
+/-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
+a function that is neither of the module nor a std view function. -/
+def Rhs.opaque (p : Prog) : Rhs → Bool
+  | .call c | .prop c | .try_ c =>
+    c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone)
+  | _ => false
+
 /-- A join point's body keeps each of `srcs` while a parameter of a type that may hold a view is
 still to be read (`Block.vkeepsB`, with nothing read after the body). -/
 def jpKeeps (p : Prog) (std : String → Bool) (srcs : List String) (ps : List (String × Ty)) (b : Block) : Bool :=
   srcs.all fun y => Block.vkeepsB p [] ((ps.filter (!·.2.viewFree std)).map (·.1)) y b
 
 mutual
-/-- The statement may copy a view into a variable `Block.vsrcOk` does not follow (`vf` says which
-variables hold no view). It decides by type, not by the form of the right-hand side: a `let` of
-a type that may hold a view, other than a view `let` `Stmt.vlets` tracks; an assignment to, or
-an `inout` argument of, a variable that may hold one; a `match` of one with an arm that binds
-names other than by `Prog.armLet`, or a `break` of one; a join point with a parameter of such a
-type whose body may write or move a variable a view of the function views (`srcs`) while the
-parameter is still to be read (`jpKeeps`); or a closure capturing one. -/
+/-- The statement may copy a view where neither `Block.vsrcOk` nor E402 (`Fn.borrowErrors`)
+follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
+of a call whose sources are unknown (`Rhs.opaque`); an assignment to a part of a variable that may
+hold one, or of such a call to one, or an `inout` argument of one; a join point with a parameter
+of a type that may hold a view whose body may write or move a variable the function borrows
+(`srcs`) while the parameter is still to be read (`jpKeeps`), which E402 does not follow into the
+body; a `break` of one; or a closure capturing one. -/
 def Stmt.copies (p : Prog) (std vf : String → Bool) (srcs : List String) : Stmt → Bool
-  | .let_ _ pat ty r =>
-    !(ty.viewFree std || match pat with | .bind _ => !(Rhs.letSrcs p ty r).isEmpty | _ => false) ||
-      Rhs.mayCopy vf r
-  | .assign pl r =>
-    (!vf pl.root && !(pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) ||
-      Rhs.mayCopy vf r
+  | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy vf r
+  | .assign pl r => (!vf pl.root && (!pl.path.isEmpty || Rhs.opaque p r)) || Rhs.mayCopy vf r
   | .assert r | .rhs r => Rhs.mayCopy vf r
   | .if_ _ t e => Block.copies p std vf srcs t || Block.copies p std vf srcs e
-  | .match_ a arms =>
-    ((Atom.names a).any (!vf ·) && arms.any fun (q, _) => !(Pat.names q).isEmpty && (p.armLet a q).isNone) ||
-      Stmt.copiesArms p std vf srcs arms
+  | .match_ _ arms => Stmt.copiesArms p std vf srcs arms
   | .loop _ b => Block.copies p std vf srcs b
   | .jp _ ps b => !jpKeeps p std srcs ps b || Block.copies p std vf srcs b
   | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
@@ -1324,22 +1326,6 @@ def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) (srcs : List Strin
   | b :: bs => Block.copies p std vf srcs b || Stmt.copiesBranches p std vf srcs bs
 end
 
-/-- `f` may copy a view (`Stmt.copies`) other than by a view `let`. `YanCore.Ref` reads such a
-copy as the string it held (only a view `let`, a copy of a view included,
-records an entry), while 4.5 has the copy borrow what the view borrows, so `Block.vsrcOk` does not
-follow it, and a function that may make one keeps the strict rule (`Fn.cleanStrict`, #3133)
-until every copy carries the entry (#3134).
-
-A join point parameter is such a copy only where the body may write or move a variable some view
-of `f` views (`vsrcs` of `Block.vlets`) while the parameter is still to be read (`jpKeeps`). Every
-entry in a frame points at such a variable or at a location of another frame, which the body
-cannot name. A jump reads its argument, so where `Fn.clean` holds the argument's source is kept to
-the jump, and the parameter holds the view's string (`Inv.vsync`). A body that keeps every such
-variable while it reads the parameter leaves that string as a borrow would see it (#3562 step
-4c). -/
-def Fn.copiesView (p : Prog) (std : String → Bool) (f : Fn) : Bool :=
-  Block.copies p std (f.viewFreeVar std) (vsrcs (Block.vlets p f.body)) f.body
-
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
     f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body && f.viewsClean p &&
@@ -1357,14 +1343,6 @@ def Module.typeOk (m : Module) : Bool :=
   match p.fns["main"]? with
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false
-
-/-- Every function is clean: the modules T2 covers. Closures passed on may capture by copy or by
-reference; one that captures by reference goes only to a parameter its callee keeps, in a call of
-a function of the module, and its by-reference captures are named once among the call's
-arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
-def Module.clean (m : Module) : Bool :=
-  let p := Prog.ofModule m
-  m.fns.all fun f => f.clean p && (!f.copiesView p m.stdSum || f.cleanStrict p)
 
 /-! ### The caller's borrow (4.5 with 4.3)
 
@@ -1434,6 +1412,29 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
       | some f => if f.ret.mayHoldView then f.fromVars c.args else []
       | none => []
   | r => Rhs.viewSrcs p r
+
+mutual
+/-- The variables the values a statement makes borrow (`Rhs.borrowSrcs`), nested blocks included. -/
+def Stmt.loanSrcs (p : Prog) : Stmt → List String
+  | .let_ _ _ _ r | .assign _ r => Rhs.borrowSrcs p r
+  | .if_ _ t e => Block.loanSrcs p t ++ Block.loanSrcs p e
+  | .match_ _ arms => Stmt.loanSrcsArms p arms
+  | .loop _ b | .jp _ _ b => Block.loanSrcs p b
+  | .par bs => Stmt.loanSrcsBranches p bs
+  | _ => []
+
+def Block.loanSrcs (p : Prog) : Block → List String
+  | [] => []
+  | s :: ss => Stmt.loanSrcs p s ++ Block.loanSrcs p ss
+
+def Stmt.loanSrcsArms (p : Prog) : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => Block.loanSrcs p b ++ Stmt.loanSrcsArms p rest
+
+def Stmt.loanSrcsBranches (p : Prog) : List Block → List String
+  | [] => []
+  | b :: bs => Block.loanSrcs p b ++ Stmt.loanSrcsBranches p bs
+end
 
 /-- The variable a right-hand side copies whole, if any: a copy of a view borrows what the view
 borrows. -/
