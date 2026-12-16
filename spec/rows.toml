@@ -3927,3 +3927,8 @@ sections = "14.4, 16.5"
 rows = "R1470"
 topic = "a recorder matches operations by handler identity: it logs an operation performed through a handler a handle of `record(caps)` held at the call, or through one derived from it by `fs.only`, `fs.sub`, `env.only`, `rand.split` or `log.span`, and no handler bound later that is not so derived; a handler written in Yan has no identity of its own; `record(caps)` passes each handle to `record_through(capability, handle)`; both backends (RFC 0176 D3, decision #3678, #3501)"
 sections = "7.6, 17"
+
+[[entry]]
+rows = "R1471"
+topic = "`find_all`, `find_all_text`, `split` and `sub` take Python 3.7's matches: an empty match right after a nonempty one is kept, and after an empty match the next starts at least one char further on; where a pattern prefers an empty match to a nonempty one at the same place (`a*?`), Python takes the nonempty one (#3681; gap #3684)"
+sections = "17.3"

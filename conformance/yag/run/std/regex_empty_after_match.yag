@@ -1,0 +1,19 @@
+# spec: 17.3
+# rows: R1471
+# note: an empty match right after a nonempty one is kept, as in Python 3.7's re: findall, finditer, split and sub
+# stdout:
+# ['', 'aa', '', '']
+# ['a', '']
+# 4 1 3
+# ['', 'a', '', 'b', 'c', '']
+# -a-b--d-
+
+pub def main() uses io:
+    a = regex.compile("a*")
+    io.print(f"{a.find_all_text('baac')}")
+    io.print(f"{a.find_all_text('a')}")
+    ms = a.find_all("baac")
+    io.print(f"{len(ms)} {ms[1].start()} {ms[2].start()}")
+    x = regex.compile("x*")
+    io.print(f"{x.split('axbc')}")
+    io.print(x.sub("-", "abxd"))

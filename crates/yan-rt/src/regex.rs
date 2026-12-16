@@ -99,11 +99,34 @@ pub fn groups(re: &Regex) -> usize {
     re.captures_len() - 1
 }
 
+/// Every match of `re` in `s`, left to right, as Python's `finditer` from 3.7: an empty match
+/// right after a nonempty one is kept (`find_iter` skips it), and after an empty match the next
+/// one starts further on. Where the pattern prefers an empty match to a nonempty one at the same
+/// place (`a*?`, `|a`), Python takes the nonempty one there instead.
+pub fn matches<'s>(re: &Regex, s: &'s str) -> Vec<Captures<'s>> {
+    let mut out = Vec::new();
+    let (mut at, mut after_empty) = (0, false);
+    while at <= s.len() {
+        let Some(c) = re.captures_at(s, at) else {
+            break;
+        };
+        let m = c.get(0).expect("group 0");
+        if after_empty && m.is_empty() && m.start() == at {
+            at += s[at..].chars().next().map_or(1, char::len_utf8);
+            after_empty = false;
+            continue;
+        }
+        (at, after_empty) = (m.end(), m.is_empty());
+        out.push(c);
+    }
+    out
+}
+
 /// As Python: captured groups are kept between the pieces, "" for one that did not take part.
 pub fn split<'s>(re: &Regex, s: &'s str) -> Vec<&'s str> {
     let mut out = Vec::new();
     let mut last = 0;
-    for c in re.captures_iter(s) {
+    for c in matches(re, s) {
         let m = c.get(0).expect("group 0");
         out.push(&s[last..m.start()]);
         out.extend(c.iter().skip(1).map(|g| g.map_or("", |g| g.as_str())));
@@ -115,7 +138,17 @@ pub fn split<'s>(re: &Regex, s: &'s str) -> Vec<&'s str> {
 
 /// Every match of `re` in `s` replaced by `repl` in Python's syntax.
 pub fn sub(re: &Regex, repl: &str, s: &str) -> String {
-    re.replace_all(s, replacement(repl).as_str()).into_owned()
+    let repl = replacement(repl);
+    let mut out = String::new();
+    let mut last = 0;
+    for c in matches(re, s) {
+        let m = c.get(0).expect("group 0");
+        out.push_str(&s[last..m.start()]);
+        c.expand(&repl, &mut out);
+        last = m.end();
+    }
+    out.push_str(&s[last..]);
+    out
 }
 
 /// Converts nondecreasing byte offsets to character offsets in a single pass.
@@ -166,6 +199,21 @@ mod tests {
     fn split_keeps_groups() {
         let re = compiled(r"(-)|,", Anchor::None);
         assert_eq!(split(&re, "a-b,c"), ["a", "-", "b", "", "c"]);
+    }
+
+    /// CPython 3.12: `re.findall("a*", "baac")`, `re.split("x*", "axbc")` and
+    /// `re.sub("x*", "-", "abxd")`.
+    #[test]
+    fn an_empty_match_after_a_nonempty_one_is_kept() {
+        let re = compiled("a*", Anchor::None);
+        let ms = matches(&re, "baac");
+        let found: Vec<_> = ms.iter().map(|c| &c[0]).collect();
+        assert_eq!(found, ["", "aa", "", ""]);
+        let all = |s| matches(&re, s).len();
+        assert_eq!((all("a"), all(""), all("é")), (2, 1, 2));
+        let x = compiled("x*", Anchor::None);
+        assert_eq!(split(&x, "axbc"), ["", "a", "", "b", "c", ""]);
+        assert_eq!(sub(&x, "-", "abxd"), "-a-b--d-");
     }
 
     #[test]

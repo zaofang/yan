@@ -792,6 +792,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1468 | `Regex.group_count() -> int` and `Regex.find_all_text(s) -> list[str]`, Python's `findall` for a pattern of at most one group (`pre self.group_count() <= 1`); `find_all_text` on `compile` of a string literal with two or more groups is E501 at check time (RFC 0196 D1; #3649) | 17.3 |
 | R1469 | N34 reads `Regex.findall` and N35 `re.findall` as `find_all_text`, `finditer` as `find_all`; raise prints the Python name back (RFC 0196 D1; #3649) | 14.4, 16.5 |
 | R1470 | a recorder matches operations by handler identity: it logs an operation performed through a handler a handle of `record(caps)` held at the call, or through one derived from it by `fs.only`, `fs.sub`, `env.only`, `rand.split` or `log.span`, and no handler bound later that is not so derived; a handler written in Yan has no identity of its own; `record(caps)` passes each handle to `record_through(capability, handle)`; both backends (RFC 0176 D3, decision #3678, #3501) | 7.6, 17 |
+| R1471 | `find_all`, `find_all_text`, `split` and `sub` take Python 3.7's matches: an empty match right after a nonempty one is kept, and after an empty match the next starts at least one char further on; where a pattern prefers an empty match to a nonempty one at the same place (`a*?`), Python takes the nonempty one (#3681; gap #3684) | 17.3 |
 
 <!-- /rows -->
 
