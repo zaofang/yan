@@ -525,7 +525,7 @@ struct Globals<'m> {
     consts: Map<Name, Value>,
     codes: Vec<Option<Code>>,
     pending: Vec<PendingCode<'m>>,
-    hashes: Option<Vec<yan_core::hash::Hashed>>,
+    ids: yan_core::hash::Identities,
     module: &'m Module,
     types: Rc<crate::meta::Types>,
     /// Extern functions by name, or why one cannot be called yet (practice 13: the call reports it).
@@ -581,17 +581,16 @@ pub(crate) fn compile(m: &Module) -> Result<Program, yan_core::hash::NestingLimi
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
-/// `entry` is written over. `build` decides which contracts run (8.5).
+/// `entry` is written over. `written` is `m` before monomorphization and drop elaboration, and
+/// gives the item hashes. `build` decides which contracts run (8.5).
 pub(crate) fn compile_for(
     m: &Module,
     written: &Module,
     entry: Option<&str>,
     build: BuildMode,
 ) -> Result<Program, yan_core::hash::NestingLimit> {
-    let hashes = (m.items.iter())
-        .any(yan_core::hash::checked_at_run_time)
-        .then(|| yan_core::hash::hash_module(m))
-        .transpose()?;
+    // A failing check names its item by the hash `written` gives it (R796, #3673).
+    let ids = yan_core::hash::Identities::of(written)?;
     // A place argument passes by value-result through a variable (RFC 0191), as on native; a
     // call the pass leaves keeps it, and the checker reports E017 there.
     let (lent, _) = yan_core::lent::unlend(m);
@@ -603,7 +602,7 @@ pub(crate) fn compile_for(
         consts: Map::default(),
         codes: Vec::new(),
         pending: Vec::new(),
-        hashes,
+        ids,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -617,8 +616,8 @@ pub(crate) fn compile_for(
         ctors: yan_check::own::ctors(&m.items),
         checks_ensures: build.checks_ensures(),
     };
-    for (ix, item) in m.items.iter().enumerate() {
-        let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
+    for item in &m.items {
+        let ih = g.ids.get(item).map(|h| *h.group.as_bytes());
         match &item.kind {
             // The interpreter erases types, so an instance runs as its generic function.
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
