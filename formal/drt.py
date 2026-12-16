@@ -163,6 +163,12 @@ fn put(let v: StrView, inout t: Str) -> Unit {
 fn eat(sink t: Str) -> Unit {
     ret ()
 }
+
+fn pair(let t: Str) -> Tuple(StrView, i64) from t {
+    let v: StrView = std.text.view(let t)
+    let p: Tuple(StrView, i64) = (v, 1)
+    ret p
+}
 """
 
 # (name, E402 expected, body of `main`): writes of a view's source before or after the view's
@@ -754,6 +760,37 @@ if c { let v: StrView = std.text.view(let y)
 y = "bye"
 show(cap io, let w)""",
     ),
+    # A tuple carries the borrows of its items, and destructuring it gives each part that may hold
+    # a view the whole's borrows (RFC 0191 D4, #3162, #3562).
+    (
+        "tuple_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let p: Tuple(StrView, i64) = (v, 1)
+t = "bye"
+let (a, n): Tuple(StrView, i64) = p
+show(cap io, let a)""",
+    ),
+    (
+        "tuple_from_call_in_use",
+        True,
+        """var t: Str = "hello"
+let (a, n): Tuple(StrView, i64) = pair(let t)
+t = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "tuple_after_last_use",
+        False,
+        """var t: Str = "hello"
+let p: Tuple(StrView, i64) = pair(let t)
+let (a, n): Tuple(StrView, i64) = p
+show(cap io, let a)
+t = "bye"
+let k: i64 = n
+std.io.print(cap io, let t)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
@@ -826,6 +863,19 @@ let bx: Box = Box { value: v }
 y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
 let u: StrView = bx.value
 show(cap io, let u)""",
+    ),
+    (
+        "tuple_of_local_view_returned",
+        "E414",
+        """fn mk() -> Tuple(StrView, i64) {
+    let t: Str = "hi"
+    let v: StrView = std.text.view(let t)
+    let p: Tuple(StrView, i64) = (v, 1)
+    ret p
+}
+""",
+        """let (a, n): Tuple(StrView, i64) = mk()
+show(cap io, let a)""",
     ),
 ]
 

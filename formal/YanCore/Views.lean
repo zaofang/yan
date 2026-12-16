@@ -9,16 +9,20 @@ say which programs the pointer reading of a view will have to cover.
 
 The rules, each a check on syntax, reported as E414:
 - `from` names only `let` parameters of type `Str` or `StrView`;
-- a function that returns a view has a `from` clause, every `ret` of it returns a view whose
-  sources are among the `from` parameters, and it does not `become`;
-- no failure type, record field or variant field is a view, and no closure captures one.
+- a function whose result holds a view (a `StrView`, or a type with an argument that holds one,
+  a tuple of views among them: `Ty.holdsView`) has a `from` clause, every `ret` of it returns a
+  value whose sources are among the `from` parameters, and it does not `become`;
+- no failure type, record field or variant field holds a view, and no closure captures a value
+  that does.
 
 The sources of a view are found once per function, by its bindings, without regard to their order
 (`Fn.viewSrcs`): a view parameter borrows itself, `std.text.view(let t)` borrows `t` when `t` is a
 `let` parameter of type `Str`, a slice borrows what the sliced view borrows, a call of a function
 of the module that returns a view borrows what its arguments in the callee's `from` positions
-borrow, and a copy of a view borrows what that view does. Anything else, a local `Str` among them,
-is a source that is not a parameter, written `""`, which no `from` names. -/
+borrow, and a copy of a view borrows what that view does. A tuple borrows what its items that hold
+a view borrow, and a name a pattern binds, in a `let` or a `match` arm, borrows what the whole
+value borrows (RFC 0191 D4). Anything else, a local `Str` among them, is a source that is not a
+parameter, written `""`, which no `from` names. -/
 
 namespace YanCore
 
@@ -36,9 +40,10 @@ partial def blockBinds : Block → List (String × Rhs)
 where
   stmt : Stmt → List (String × Rhs)
     | .let_ _ (.bind x) _ r => [(x, r)]
+    | .let_ _ q t r => (Pat.viewNames q t).map (·, r)
     | .assign ⟨x, []⟩ r => [(x, r)]
     | .if_ _ t e => blockBinds t ++ blockBinds e
-    | .match_ _ arms => arms.flatMap fun (_, b) => blockBinds b
+    | .match_ a arms => arms.flatMap fun (q, b) => (Pat.names q).map (·, .atom a) ++ blockBinds b
     | .loop _ b | .jp _ _ b => blockBinds b
     | .par bs => bs.flatMap blockBinds
     | _ => []
@@ -56,7 +61,7 @@ where
     | _ => []
 
 section
-variable (fns : Std.HashMap String Fn) (f : Fn)
+variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty))
 
 /-- What `x` borrows, given what the bound variables borrow so far. -/
 def srcOf (m : List (String × List String)) (x : String) : List String :=
@@ -68,9 +73,12 @@ def srcOf (m : List (String × List String)) (x : String) : List String :=
       if q.conv == .let_ && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty) then [x] else [localSrc]
     | none => [localSrc]
 
-/-- What a right-hand side borrows. -/
+/-- What a right-hand side borrows. A tuple borrows what its items that may hold a view borrow. -/
 def rhsSrcs (m : List (String × List String)) : Rhs → List String
   | .atom (.var y) => srcOf f m y
+  | .tuple xs => xs.flatMap fun
+    | .var y => if (Γ.lookup y).any Ty.holdsView then srcOf f m y else []
+    | _ => []
   | .copy ⟨y, []⟩ | .move ⟨y, []⟩ | .proj ⟨y, []⟩ => srcOf f m y
   | .call c =>
     if c.viaVar then [localSrc]
@@ -81,7 +89,7 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
     else
       match fns[c.callee]? with
       | some g =>
-        if !isViewTy g.ret then [localSrc] else
+        if !g.ret.holdsView then [localSrc] else
         (g.params.zip c.args).flatMap fun
           | (q, .val _ (.var y)) => if q.name ∈ g.from_ then srcOf f m y else []
           | (q, _) => if q.name ∈ g.from_ then [localSrc] else []
@@ -92,7 +100,7 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
 def srcsStep (bs : List (String × Rhs)) (m : List (String × List String)) : List (String × List String) :=
   bs.foldl (fun acc (x, r) =>
     let old := (acc.lookup x).getD []
-    let new := (rhsSrcs fns f m r).filter (· ∉ old)
+    let new := (rhsSrcs fns f Γ m r).filter (· ∉ old)
     (x, old ++ new.eraseDups) :: acc.filter (·.1 != x)) m
 
 /-- What each bound variable of `f` borrows: the least solution of its bindings. A round adds at
@@ -104,21 +112,21 @@ def Fn.viewSrcs : List (String × List String) :=
   let rec go : Nat → List (String × List String) → List (String × List String)
     | 0, m => m
     | n + 1, m =>
-      let m' := srcsStep fns f bs m
+      let m' := srcsStep fns f Γ bs m
       if m'.all (fun (x, s) => ((m.lookup x).getD []).length == s.length) then m else go n m'
   go ((bs.length + 1) * (f.params.length + 2)) init
 
 /-- The E414 problems of `f`, each a line of text. -/
 def Fn.viewErrors (S : Shapes) : List String :=
   let Γ := gamma S f
-  let srcs := f.viewSrcs fns
+  let srcs := f.viewSrcs fns Γ
   let fromBad := f.from_.filter fun x =>
     !(f.params.any fun q => q.name == x && q.conv == .let_ && !q.isCap &&
         (q.ty == tyName "Str" || isViewTy q.ty))
   let e1 := fromBad.map fun x => s!"`from {x}` does not name a `let` parameter of type `Str` or `StrView`"
   let stmts := blockStmts f.body
   let e2 :=
-    if !isViewTy f.ret then [] else
+    if !f.ret.holdsView then [] else
     (if f.from_.isEmpty then ["returns a view with no `from` clause"] else []) ++
     stmts.filterMap fun
       | .ret (.var x) =>
@@ -127,8 +135,8 @@ def Fn.viewErrors (S : Shapes) : List String :=
         else some s!"returns `{x}`, a view that borrows something its `from` clause does not name"
       | .become _ => some "returns a view by `become`"
       | _ => none
-  let e3 := if f.fails.any isViewTy then ["fails with a view"] else []
-  let viewVar := fun (x : String) => (Γ.lookup x).any isViewTy
+  let e3 := if f.fails.any Ty.holdsView then ["fails with a view"] else []
+  let viewVar := fun (x : String) => (Γ.lookup x).any Ty.holdsView
   let e4 := stmts.flatMap fun s =>
     let caps : List (Conv × String) := match s with
       | .let_ _ _ _ (.closure _ cs) | .assign _ (.closure _ cs) | .rhs (.closure _ cs) => cs
@@ -146,7 +154,7 @@ def Module.viewErrors (m : Module) : List (String × String) :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
   (m.shapes.flatMap fun sh =>
-    (sh.fields.filter (isViewTy ·.2)).map fun (x, _) => (sh.name, s!"field `{x}` is a view")) ++
+    (sh.fields.filter (·.2.holdsView)).map fun (x, _) => (sh.name, s!"field `{x}` is a view")) ++
   m.fns.flatMap fun f => (f.viewErrors p.fns S).map (f.name, ·)
 
 def Module.viewsOk (m : Module) : Bool := m.viewErrors.isEmpty
@@ -162,7 +170,9 @@ they write or move is kept by none. In a loop body, what runs before
 a view is made runs again before the next iteration makes it again, so a variable read there is
 read later too. A borrow a loop leaves in a variable reaches the top of the next iteration, so the
 body keeps its source from its start (#3143), and a `jump` lends its arguments' borrows to the
-join point's parameters (#3144). The check assumes the module is well typed: a variable is read only in its scope. -/
+join point's parameters (#3144). A tuple carries its items' borrows, and a `let` that takes a
+value apart gives each name it binds to a part that may hold a view the whole's borrows (RFC 0191
+D4). The check assumes the module is well typed: a variable is read only in its scope. -/
 
 section
 variable (p : Prog) (Γ : List (String × Ty))
@@ -177,6 +187,9 @@ the join points in scope, whose bodies a `jump` carries its arguments' borrows i
 def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
   | .let_ _ (.bind x) _ r | .assign ⟨x, []⟩ r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
+  | .let_ _ q t r =>
+    ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).flatMap fun y =>
+      (Pat.viewNames q t).map (·, y)
   | .if_ _ t e =>
     (Block.borrowsOut (Block.jpCarry p J t ++ J) [] true t ++
       Block.borrowsOut (Block.jpCarry p J e ++ J) [] true e).eraseDups
