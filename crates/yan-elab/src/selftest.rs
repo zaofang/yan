@@ -2131,9 +2131,14 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
          \x20       return None\n    v = w.xs[w.pos:w.pos + 1]\n    w.pos += 1\n    return v\n\n\
          def opt(var r: Rising) -> View[int] | None from r:\n    w = next(&r.inner) else return None\n\
          \x20   return w\n\n\
-         def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"
+         def first(xs: List[int]) -> View[int] from xs:\n    v: View[int] = xs[0:1]\n    return v\n"
     );
     assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+    // Unannotated, `v` is an owned copy (R1410), and its view is of a local.
+    assert_eq!(
+        codes("def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"),
+        ["E414"]
+    );
     assert_eq!(
         codes(&format!(
             "{types}def f() -> View[int]:\n    xs = [1, 2]\n    w = Windows(xs=xs, pos=0)\n\
@@ -2483,14 +2488,15 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
 fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
     // The annotated `out` in the block assigns the outer one (R214, #3437), so after the block
     // `out` may view `xs` or `ys` and a write to either is E402, while a write to the loop's own
-    // `ys` leaves the outer view `a` alone (#3171 item 8).
+    // `zs` leaves the outer view `a` alone (#3171 item 8). `a` views its own list: a view of
+    // `ys` beside the unique `a` would be E402 itself.
     let src = |write: &str| {
         format!(
             "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
-             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    a = tail(&ys)\n\
-             \x20   out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
-             \x20       out: list[View[int]] = [xs]\n        for ys in [[4]]:\n\
-             \x20           ys.append(5)\n        n = len(out)\n\
+             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    zs = [6]\n\
+             \x20   a = tail(&zs)\n    out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
+             \x20       out: list[View[int]] = [xs]\n        for zs in [[4]]:\n\
+             \x20           zs.append(5)\n        n = len(out)\n\
              \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
         )
     };
