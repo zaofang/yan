@@ -940,6 +940,67 @@ if c { let v: StrView = std.text.view(let y)
        show(cap io, let v)
        jump k(w) } else { jump k(w) }""",
     ),
+    # A loop's back edge and a match arm's binders carry the borrow to the jump too.
+    (
+        "loop_jump_arg_carried_back",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    y = "bye"
+    show(cap io, let p)
+}
+let c0: bool = ge_i64(let 1, let 0)
+if c0 { let v: StrView = std.text.view(let y)
+         var a: StrView = w
+         var i: i64 = 0
+         loop 'l {
+             let c: bool = ge_i64(let i, let 1)
+             if c { jump k(a) }
+             a = v
+             i = add_checked_i64(let i, let 1)
+         }
+         jump k(w) } else { jump k(w) }""",
+    ),
+    (
+        "loop_jump_arg_unrelated",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    y = "bye"
+    show(cap io, let p)
+}
+let c0: bool = ge_i64(let 1, let 0)
+if c0 { let v: StrView = std.text.view(let y)
+         var a: StrView = w
+         var i: i64 = 0
+         loop 'l {
+             let c: bool = ge_i64(let i, let 1)
+             if c { jump k(a) }
+             show(cap io, let v)
+             i = add_checked_i64(let i, let 1)
+         }
+         jump k(w) } else { jump k(w) }""",
+    ),
+    (
+        "match_binder_jump_arg",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    y = "bye"
+    show(cap io, let p)
+}
+let c0: bool = ge_i64(let 1, let 0)
+if c0 { let v: StrView = std.text.view(let y)
+         match v {
+             u => { jump k(u) }
+         } } else { jump k(w) }""",
+    ),
     # A tuple carries the borrows of its items, and destructuring it gives each part that may hold
     # a view the whole's borrows (RFC 0191 D4, #3162, #3562).
     (

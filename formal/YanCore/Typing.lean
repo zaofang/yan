@@ -1609,6 +1609,14 @@ def Stmt.carriesNext (p : Prog) (J : JpCarry) (C : List String) (s : Stmt) : Lis
     | .assign ⟨w, []⟩ _ => C.filter (· != w)
     | _ => C) ++ Stmt.carries p J C s
 
+/-- `C` with what a loop body carries from it across its back edge, to a fixed point: the names
+that may hold a borrow of `C` at the top of some iteration (`Stmt.jumpsKeep`). -/
+def loopCarries (p : Prog) (J : JpCarry) (b : Block) : Nat → List String → List String
+  | 0, C => C
+  | n + 1, C =>
+    let C' := (C ++ b.foldl (fun D s => Stmt.carriesNext p J D s) C).eraseDups
+    if C'.length == C.length then C else loopCarries p J b n C'
+
 /-- The join points in scope, each with the pairs of a parameter and a variable its body may
 write or move while the parameter, or a view or copy made from it, is still to be read
 (`Block.jpBad`). -/
@@ -1680,8 +1688,13 @@ def Stmt.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : S
   | .if_ _ t e =>
     Block.jumpsKeep p (Block.jpCarry p J t ++ J) (Block.jpBad p J K t ++ K) C y t &&
       Block.jumpsKeep p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K) C y e
-  | .match_ _ arms => Stmt.jumpsKeepArms p J K C y arms
-  | .loop _ b | .jp _ _ b =>
+  | .match_ a arms =>
+    Stmt.jumpsKeepArms p J K ((Atom.names a).any (· ∈ C)) C y arms
+  | .loop _ b =>
+    let J' := Block.jpCarry p J b ++ J
+    Block.jumpsKeep p J' (Block.jpBad p J K b ++ K)
+      (loopCarries p J' b ((Block.names b).length + 1) C) y b
+  | .jp _ _ b =>
     Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b
   | .par bs => Stmt.jumpsKeepBranches p J K C y bs
   | _ => true
@@ -1691,12 +1704,15 @@ def Block.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : 
   | [] => true
   | s :: ss => Stmt.jumpsKeep p J K C y s && Block.jumpsKeep p J K (Stmt.carriesNext p J C s) y ss
 
-def Stmt.jumpsKeepArms (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
-    List (Pat × Block) → Bool
+/-- An arm's binders carry the scrutinee's borrows when it reads a name of `C` (`on`), as in
+`Stmt.carryArms`. -/
+def Stmt.jumpsKeepArms (p : Prog) (J : JpCarry) (K : JpBad) (on : Bool)
+    (C : List String) (y : String) : List (Pat × Block) → Bool
   | [] => true
-  | (_, b) :: rest =>
-    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b &&
-      Stmt.jumpsKeepArms p J K C y rest
+  | (q, b) :: rest =>
+    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
+        (C ++ if on then Pat.names q else []) y b &&
+      Stmt.jumpsKeepArms p J K on C y rest
 
 def Stmt.jumpsKeepBranches (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
     List Block → Bool
