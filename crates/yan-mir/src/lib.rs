@@ -345,6 +345,9 @@ pub enum RtFn {
     /// `(caps) -> recorder`: starts the recorder of `record(caps)`, which logs the operations of
     /// the capabilities `caps` (a `List` of `Str` blocks) names (R305, RFC 0176 D3).
     RecStart,
+    /// `(recorder, Str, handler)`: the recorder also logs the operations run under `handler` of
+    /// the capability the `Str` names, and under the handlers derived from it (RFC 0176 D3).
+    RecThrough,
     /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 root item hashes,
     /// 2 edition, 3 bindings, 4 seeds, 5 entries.
     RecPart,

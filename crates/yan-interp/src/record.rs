@@ -3,11 +3,77 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use yan_std::registry::{Effect, Id, entry, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{R, Value, tracewire, value_storage};
+use super::{Interp, R, Value, tracewire, value_storage};
+
+/// The field that holds a host handler's identity (RFC 0176 D3, #3678).
+const ID: &str = "#id";
+
+static HOSTS: AtomicU64 = AtomicU64::new(0);
+
+/// A host handler `name` with `fields` and a fresh identity, which a recorder matches its
+/// operations by (RFC 0176 D3, #3678). A derived handler keeps its parent in field `inner`.
+pub(crate) fn host(name: &str, mut fields: Vec<(super::Sym, Value)>) -> Value {
+    let id = HOSTS.fetch_add(1, Ordering::Relaxed);
+    fields.push((ID.into(), Value::Int(id.into())));
+    Value::Data {
+        name: name.into(),
+        fields,
+    }
+}
+
+/// The identity of a host handler; none for a handler written in Yan.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Ident {
+    Root(String),
+    Net(super::net::HandleKind, usize),
+    Stream(usize),
+    Made(i128),
+    Replay(i128),
+}
+
+fn ident(h: &Value) -> Option<Ident> {
+    match h {
+        Value::Cap(n) => Some(Ident::Root(n.to_string())),
+        Value::Net(k, i) => Some(Ident::Net(*k, *i)),
+        Value::Seeded { stream, .. } => Some(Ident::Stream(*stream)),
+        Value::Data { name, fields } => fields.iter().find_map(|(n, v)| match (&**n, v) {
+            (ID, Value::Int(i)) => Some(Ident::Made(*i)),
+            // A replay handler and the handlers derived from it stand for one replay.
+            ("id", Value::Int(i)) if &**name == crate::replay::HANDLER => Some(Ident::Replay(*i)),
+            _ => None,
+        }),
+        _ => None,
+    }
+}
+
+/// The identities of `h` and of each handler it derives from, nearest first.
+pub(crate) fn lineage(it: &Interp, h: &Value) -> Vec<Ident> {
+    let mut out = Vec::new();
+    let mut h = h.clone();
+    while let Some(i) = ident(&h) {
+        out.push(i);
+        h = match &h {
+            Value::Seeded { stream, .. } => match it.rng_parents[*stream] {
+                Some(p) => Value::Seeded {
+                    stream: p,
+                    seed: it.rngs[p].seed(),
+                },
+                None => break,
+            },
+            Value::Data { fields, .. } => match fields.iter().find(|(n, _)| &**n == "inner") {
+                Some((_, p)) => p.clone(),
+                None => break,
+            },
+            _ => break,
+        };
+    }
+    out
+}
 
 /// A task path as a trace names it: indices joined by `.`.
 pub(crate) fn task_path(task: &[usize]) -> String {
@@ -43,6 +109,9 @@ pub(crate) struct Rec {
     /// The capabilities whose operations it logs, as `record(caps)` names them; `None` for the
     /// recorder of `yan run --record` (or of the debugger), which logs every operation.
     caps: Option<Vec<String>>,
+    /// The handlers `record(caps)` was given, by capability and identity; it logs an operation
+    /// run under one of them or under a handler derived from one (RFC 0176 D3, #3678).
+    through: Vec<(String, Ident)>,
     entries: Vec<Entry>,
     next: HashMap<Vec<usize>, i128>,
     /// `capability=handler` for each handler an operation ran under and its seeds, as the header
@@ -92,6 +161,8 @@ pub(crate) fn bound(handler: &Value) -> (&str, Option<u64>) {
         Value::Net(k, _) => (k.name(), None),
         Value::Seeded { seed, .. } => ("Seeded", Some(*seed)),
         Value::Cap(_) => ("live", None),
+        // A header named the bare file map of `fake_fs` so before it had an identity.
+        Value::Data { name, .. } if &**name == crate::native::FAKE_FS => ("handler", None),
         Value::Data { name, fields } => (
             name.strip_prefix('#').unwrap_or(name),
             fields.iter().find_map(|(n, v)| match (n.as_str(), v) {
@@ -159,6 +230,7 @@ impl Recs {
         &mut self,
         id: Id,
         bound: (&str, Option<u64>),
+        lineage: &[Ident],
         task: &[usize],
         args: i128,
         r: &Result<Value, Value>,
@@ -174,7 +246,11 @@ impl Recs {
             + capability.len()
             + 1
             + std::mem::size_of_val(task).saturating_mul(2);
-        let count = self.made.iter().filter(|r| r.logs(capability)).count()
+        let count = self
+            .made
+            .iter()
+            .filter(|r| r.logs(capability, lineage))
+            .count()
             + usize::from(self.run.is_some());
         if count == 0 {
             return Ok(());
@@ -228,7 +304,7 @@ impl Recs {
             let (capability, op) = split(id);
             crate::debug::sink::cap(task_path(task), index, capability, op);
         }
-        for rec in self.made.iter_mut().filter(|r| r.logs(capability)) {
+        for rec in self.made.iter_mut().filter(|r| r.logs(capability, lineage)) {
             rec.log(id, bound, task, args, &result);
         }
         Ok(())
@@ -246,11 +322,13 @@ impl Recs {
 }
 
 impl Rec {
-    /// Whether it logs the operations of `capability`.
-    fn logs(&self, capability: &str) -> bool {
-        self.caps
-            .as_ref()
-            .is_none_or(|cs| cs.iter().any(|c| c == capability))
+    /// Whether it logs an operation of `capability` run under a handler of `lineage`.
+    fn logs(&self, capability: &str, lineage: &[Ident]) -> bool {
+        self.caps.is_none()
+            || self
+                .through
+                .iter()
+                .any(|(c, i)| c == capability && lineage.contains(i))
     }
 
     /// Logs one operation and its recorded `result`; its index in its task.
@@ -391,6 +469,32 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
     (
+        STD_TEST_RECORD_THROUGH,
+        Bind::Cap(|it, a| match a {
+            [Value::Data { fields, .. }, Value::Str(c), h] => match fields.first() {
+                Some((_, Value::Int(id))) => {
+                    let Some(r) = usize::try_from(*id)
+                        .ok()
+                        .filter(|&r| r < it.recs.made.len())
+                    else {
+                        return bad_args(STD_TEST_RECORD_THROUGH);
+                    };
+                    // A handler written in Yan has no host identity, so it adds nothing.
+                    let Some(i) = ident(h) else {
+                        return Ok(Value::Unit);
+                    };
+                    let (heap, limit) = (it.remaining_heap(), it.heap_limit());
+                    let width = std::mem::size_of::<(String, Ident)>() + c.len();
+                    it.recs.reserve(1, width, heap, limit)?;
+                    it.recs.made[r].through.push((c.to_string(), i));
+                    Ok(Value::Unit)
+                }
+                _ => bad_args(STD_TEST_RECORD_THROUGH),
+            },
+            _ => bad_args(STD_TEST_RECORD_THROUGH),
+        }),
+    ),
+    (
         STD_TEST_TRACE,
         Bind::Cap(|it, a| match a {
             [Value::Data { fields, .. }] => match fields.first() {
@@ -414,6 +518,20 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
 #[cfg(test)]
 fn all() -> Vec<String> {
     ["rand", "cluster", "metrics"].map(String::from).into()
+}
+
+/// The handler every test operation runs under.
+#[cfg(test)]
+fn t() -> [Ident; 1] {
+    [Ident::Root("t".into())]
+}
+
+/// A recorder of `all()`, given the test handler of each.
+#[cfg(test)]
+fn start_all(recs: &mut Recs) -> usize {
+    let id = recs.start(all(), usize::MAX, usize::MAX).unwrap();
+    recs.made[id].through = all().into_iter().map(|c| (c, t()[0].clone())).collect();
+    id
 }
 
 #[cfg(test)]
@@ -442,6 +560,7 @@ mod tests {
             recs.log(
                 STD_RAND_BELOW,
                 ("Seeded", Some(3)),
+                &t(),
                 task,
                 0,
                 &ok,
@@ -451,9 +570,9 @@ mod tests {
             .unwrap();
         };
         below(&mut recs, &[]);
-        assert_eq!(recs.start(all(), usize::MAX, usize::MAX).unwrap(), 0);
+        assert_eq!(start_all(&mut recs), 0);
         below(&mut recs, &[]);
-        assert_eq!(recs.start(all(), usize::MAX, usize::MAX).unwrap(), 1);
+        assert_eq!(start_all(&mut recs), 1);
         below(&mut recs, &[]);
         below(&mut recs, &[0]);
         let count = |r: &Rec| r.entries.len();
@@ -485,10 +604,11 @@ mod tests {
         assert_eq!(bound(&seeded(-5)), ("Seeded", Some(-5i64 as u64)));
         assert_eq!(bound(&seeded(1 << 64)).1, None);
         let mut recs = Recs::new(true);
-        let id = recs.start(all(), usize::MAX, usize::MAX).unwrap();
+        let id = start_all(&mut recs);
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", Some(1 << 63)),
+            &t(),
             &[],
             0,
             &Ok(Value::Int(4)),
@@ -511,11 +631,12 @@ mod tests {
     #[test]
     fn seeds_of_different_bindings_are_not_merged() {
         let mut recs = Recs::new(false);
-        let id = recs.start(all(), usize::MAX, usize::MAX).unwrap();
+        let id = start_all(&mut recs);
         let ok = Ok(Value::Int(4));
         recs.log(
             STD_CLUSTER_NODES,
             ("Sim", Some(7)),
+            &t(),
             &[],
             0,
             &ok,
@@ -526,6 +647,7 @@ mod tests {
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", Some(7)),
+            &t(),
             &[],
             0,
             &ok,
@@ -536,6 +658,7 @@ mod tests {
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", Some(9)),
+            &t(),
             &[],
             0,
             &ok,
@@ -546,6 +669,7 @@ mod tests {
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", Some(7)),
+            &t(),
             &[],
             0,
             &ok,
@@ -558,21 +682,39 @@ mod tests {
         assert_eq!(rec.bound.seeds(), [7, 7, 9]);
     }
 
-    /// A recorder logs only the operations of the capabilities `record(caps)` names, and its
-    /// header names only their bindings; the run's recorder still logs every one (RFC 0176 D3).
+    /// A recorder logs only the operations run through the handlers it was given or derived from
+    /// them, and its header names only their bindings; the run's recorder still logs every one
+    /// (RFC 0176 D3, R1470).
     #[test]
-    fn a_recorder_logs_only_the_capabilities_it_names() {
+    fn a_recorder_logs_only_the_handlers_it_was_given() {
         let mut recs = Recs::new(true);
         let id = recs
             .start(vec!["metrics".into()], usize::MAX, usize::MAX)
             .unwrap();
+        let m = Ident::Root("m".into());
+        recs.made[id].through = vec![("metrics".into(), m.clone())];
         let ok = Ok(Value::Int(4));
-        for op in [STD_RAND_BELOW, STD_METRICS_COUNTER, STD_RAND_BELOW] {
-            recs.log(op, ("H", None), &[], 0, &ok, usize::MAX, usize::MAX)
-                .unwrap();
+        let other = [Ident::Root("other".into())];
+        for (op, lineage) in [
+            (STD_RAND_BELOW, &[m.clone()][..]),
+            (STD_METRICS_COUNTER, &[m.clone()][..]),
+            (STD_METRICS_COUNTER, &other[..]),
+            (STD_RAND_BELOW, &[Ident::Made(1), m.clone()][..]),
+        ] {
+            recs.log(
+                op,
+                ("H", None),
+                lineage,
+                &[],
+                0,
+                &ok,
+                usize::MAX,
+                usize::MAX,
+            )
+            .unwrap();
         }
         let rec = &recs.made[id];
-        assert_eq!(recs.run.as_ref().map(|r| r.entries.len()), Some(3));
+        assert_eq!(recs.run.as_ref().map(|r| r.entries.len()), Some(4));
         let logged: Vec<(&str, i128)> = rec
             .entries
             .iter()
@@ -608,11 +750,12 @@ mod tests {
 #[test]
 fn recorder_fanout_is_reserved_before_any_entry_is_added() {
     let mut recs = Recs::new(true);
-    recs.start(all(), usize::MAX, usize::MAX).unwrap();
-    recs.start(all(), usize::MAX, usize::MAX).unwrap();
+    start_all(&mut recs);
+    start_all(&mut recs);
     let result = recs.log(
         STD_RAND_BELOW,
         ("Seeded", None),
+        &t(),
         &[],
         0,
         &Ok(Value::Int(4)),
@@ -633,6 +776,7 @@ fn recorder_rejects_a_result_whose_encoding_buffers_cannot_overlap() {
         recs.log(
             STD_RAND_BELOW,
             ("Seeded", None),
+            &t(),
             &[],
             0,
             &value,

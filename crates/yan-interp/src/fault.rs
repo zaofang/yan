@@ -30,13 +30,13 @@ pub(crate) fn take_fired() -> Vec<(String, u64)> {
 }
 
 fn handler(seed: Option<i128>) -> Value {
-    Value::Data {
-        name: "FaultHandler".into(),
-        fields: match seed {
+    crate::record::host(
+        "FaultHandler",
+        match seed {
             Some(s) => vec![("seed".into(), Value::Int(s))],
             None => Vec::new(),
         },
-    }
+    )
 }
 
 pub(super) static BINDS: &[(Id, Bind)] = &[
@@ -53,7 +53,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Cap(|_, a| match a {
             [Value::Data { fields, .. }, Value::Str(n)] => {
                 let fired = match fields.as_slice() {
-                    [(_, Value::Int(s))] => yan_rt::fault::fires(*s as u64, n),
+                    [(k, Value::Int(s)), ..] if &**k == "seed" => {
+                        yan_rt::fault::fires(*s as u64, n)
+                    }
                     _ => false,
                 };
                 if fired {

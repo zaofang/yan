@@ -1,0 +1,44 @@
+-- spec: 7.6, 17
+-- rows: R1470
+-- note: a recorder logs the operations performed through the handlers record([..]) was given and those derived from them by rand.split, fs.sub, env.only and log.span; a later seeded, fake_fs, fake_env or discard_log of the same capability is not logged (RFC 0176 D3, #3678)
+-- stdout:
+-- True B C 1 1
+-- :0:rand:below
+-- :1:rand:split
+-- :2:rand:below
+-- :3:fs:sub
+-- :4:fs:read
+-- :5:env:only
+-- :6:env:vars
+-- log:span log:event
+
+main() uses io, fs, rand, env, log =
+  with fs = fake_fs({"a.txt": "A", "d/b.txt": "B"})
+    with rand = seeded(7)
+      with env = fake_env(vars: {"K": "k", "J": "j"})
+        r = record([fs, rand, env])
+        a = rand.below(10)
+        with rand = rand.split(1)
+          b = rand.below(10)
+        with rand = seeded(7)
+          c = rand.below(10)
+        with fs = fs.sub("d")
+          x = fs.read("b.txt") else "?"
+        with fs = fake_fs({"a.txt": "C"})
+          y = fs.read("a.txt") else "?"
+        with env = env.only(vars: ["K"])
+          k = env.vars().len()
+        with env = fake_env(vars: {"K": "z"})
+          z = env.vars().len()
+        io.print("\(a == c) \(x) \(y) \(k) \(z)")
+        t = trace(r)
+        for e in t.entries
+          io.print("\(e.task):\(e.index):\(e.capability):\(e.op)")
+  with log = discard_log()
+    q = record([log])
+    with log = log.span("load")
+      log.event(InfoLevel(), "parsed", [])
+    with log = discard_log()
+      log.event(InfoLevel(), "other", [])
+    u = trace(q)
+    io.print(" ".join(u.entries.map(e -> "\(e.capability):\(e.op)")))

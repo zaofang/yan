@@ -187,15 +187,16 @@ fn faults_fire_and_trace_as_on_the_interpreter() {
         "def flaky(n: int) -> int uses fault:\n    if fault.maybe(f\"step{n}\"):\n        return 0\n    return n\n\n\
          pub def main() uses io, fault:\n    r = record([fault])\n    a = fault.maybe(\"disk\")\n\
          \x20   with fault = never():\n        b = fault.maybe(\"disk\")\n\
-         \x20   with fault = sim(3):\n        c = fault.maybe(\"disk\")\n        d = flaky(4)\n\
-         \x20   t = trace(r)\n\
-         \x20   io.print(f\"{a} {b} {c} {d} {t.header.bindings} {t.header.seeds} {len(t.entries)}\")\n\
-         \x20   with fault = replay(t):\n        a2 = fault.maybe(\"disk\")\n        b2 = fault.maybe(\"disk\")\n\
-         \x20       c2 = fault.maybe(\"disk\")\n        io.print(f\"{a2} {b2} {c2}\")\n",
+         \x20   with fault = sim(3):\n        s = record([fault])\n        c = fault.maybe(\"disk\")\n\
+         \x20       d = flaky(4)\n        u = trace(s)\n        t = trace(r)\n\
+         \x20       io.print(f\"{a} {b} {c} {d} {t.header.bindings} {u.header.bindings} {u.header.seeds} {len(t.entries)} {len(u.entries)}\")\n\
+         \x20       with fault = replay(t):\n            a2 = fault.maybe(\"disk\")\n\
+         \x20       with fault = replay(u):\n            c2 = fault.maybe(\"disk\")\n            d2 = flaky(4)\n\
+         \x20       io.print(f\"{a2} {c2} {d2}\")\n",
     );
     assert_eq!(native, interp);
     assert_eq!(
         native,
-        "False False True 0 ['fault=live', 'fault=FaultHandler'] [3] 4\nFalse False True\n"
+        "False False True 0 ['fault=live'] ['fault=FaultHandler'] [3] 1 2\nFalse True 0\n"
     );
 }

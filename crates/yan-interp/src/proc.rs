@@ -293,7 +293,7 @@ fn run(it: &Interp, h: &Value, cmd: &Value, grants: &Ceiling) -> crate::R<Result
     match h {
         Value::Cap(n) if n == HOST => return host_run(it, cmd, grants),
         Value::Data { name, fields } if name == ONLY => {
-            if let [(_, inner), (_, Value::List(ps))] = &fields[..] {
+            if let [(_, inner), (_, Value::List(ps)), ..] = &fields[..] {
                 if ps
                     .iter()
                     .any(|p| matches!(p, Value::Str(s) if &**s == program))
@@ -308,7 +308,7 @@ fn run(it: &Interp, h: &Value, cmd: &Value, grants: &Ceiling) -> crate::R<Result
             }
         }
         Value::Data { name, fields } if name == FAKE => {
-            if let [(_, Value::Dict(d))] = &fields[..] {
+            if let [(_, Value::Dict(d)), ..] = &fields[..] {
                 return Ok(d
                     .get(&Key(Value::Str(program.into())))
                     .cloned()
@@ -329,10 +329,7 @@ pub(crate) fn test_default() -> Value {
 }
 
 fn fake(outputs: Value) -> Value {
-    Value::Data {
-        name: FAKE.into(),
-        fields: vec![("outputs".into(), outputs)],
-    }
+    crate::record::host(FAKE, vec![("outputs".into(), outputs)])
 }
 
 pub(super) static BINDS: &[(Id, Bind)] = &[
@@ -429,13 +426,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_PROC_ONLY,
         Bind::Plain(|a| match a {
-            [h, programs] => Ok(Value::Data {
-                name: ONLY.into(),
-                fields: vec![
+            [h, programs] => Ok(crate::record::host(
+                ONLY,
+                vec![
                     ("inner".into(), h.clone()),
                     ("programs".into(), programs.clone()),
                 ],
-            }),
+            )),
             _ => bad_args(STD_PROC_ONLY),
         }),
     ),

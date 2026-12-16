@@ -484,6 +484,7 @@ impl Lower<'_, '_, '_> {
                 }
                 self.civil_literal(n, args, at);
                 let named;
+                let mut handles = Vec::new();
                 let args = if let Some((which, key)) = match path.as_str() {
                     "std.test.replay" => {
                         Some((super::replay::Handles::Live, "E201.live_takes_capability"))
@@ -496,7 +497,11 @@ impl Lower<'_, '_, '_> {
                 } {
                     let bad;
                     (named, bad) = super::replay::handles_as_names(args, which, |n| {
-                        self.capability_named(n, which)
+                        let c = self.capability_named(n, which);
+                        if let (Some(c), super::replay::Handles::Record) = (&c, which) {
+                            handles.push((n.to_owned(), c.clone()));
+                        }
+                        c
                     });
                     for at in bad {
                         self.err("E201", at, yan_diag::message(key, &[]));
@@ -506,7 +511,12 @@ impl Lower<'_, '_, '_> {
                     args
                 };
                 let (r, t, _) = self.std_call(&path, p, Vec::new(), args, n, at)?;
-                Ok((r, t))
+                if handles.is_empty() {
+                    return Ok((r, t));
+                }
+                let rec = self.tmp(&t, r, at);
+                self.record_through(&rec, &handles, at)?;
+                Ok((Rhs::Atom(rec), t))
             }
             _ if let Some(r) = self.lenient_free(n, args, at, want)? => Ok(r),
             _ if let Some(r) = self.lenient_py(n, args, at, want)? => Ok(r),

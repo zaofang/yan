@@ -75,9 +75,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                     return crate::panic_with("contract", message);
                 }
                 let seed = &super::fault::seed(*seed);
-                let sim = Value::Data {
-                    name: "Sim".into(),
-                    fields: vec![
+                let sim = crate::record::host(
+                    "Sim",
+                    vec![
                         (
                             "nodes".into(),
                             Value::List((0..*n).map(|i| node_id(*seed, i)).collect()),
@@ -86,7 +86,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                         ("seed".into(), Value::Int(*seed)),
                         ("epoch".into(), Value::Int(crate::time::mono_now(it))),
                     ],
-                };
+                );
                 it.sim = Some(std::rc::Rc::new(crate::simfault::Faults::of(&sim, it)?));
                 it.seq.clear();
                 Ok(sim)

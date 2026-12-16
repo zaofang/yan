@@ -17,17 +17,18 @@ fn stream(h: &Value) -> Option<usize> {
 
 /// A `seeded` handler for stream `s` (yan_rt's, shared with native code, R683, R823): the index
 /// of its stream in the interpreter, with its seed and algorithm, which a trace header reads.
-fn handler(it: &mut Interp, s: Stream) -> Value {
+fn handler(it: &mut Interp, s: Stream, parent: Option<usize>) -> Value {
     let seed = s.seed();
     let stream = it.rngs.len();
     it.rngs.push(s);
+    it.rng_parents.push(parent);
     Value::Seeded { stream, seed }
 }
 
 /// A `seeded(seed, algorithm)` handler at the start of its stream.
 pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
     let s = Stream::new(seed, algorithm == "Pcg64Dxsm", 0).expect("0 is a position");
-    handler(it, s)
+    handler(it, s, None)
 }
 
 /// `rand.state()` under `h` (R823): `Some` of a `RandState` for a `seeded` handler, `None` for
@@ -77,7 +78,7 @@ pub(crate) fn branch(it: &mut Interp, h: &Value, c: u64, k: i128) -> R<Value> {
         return Ok(h.clone());
     };
     let b = it.rngs[i].branch(c, k as u64);
-    Ok(handler(it, b))
+    Ok(handler(it, b, Some(i)))
 }
 
 /// Replay of `rand.shuffle`: the recorded permutation reorders the list (7.6, R305). The
@@ -132,7 +133,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             [Value::Int(s), Value::Data { name, .. }, Value::Int(at)] => {
                 let at = i64::try_from(*at).unwrap_or(-1);
                 match Stream::new(*s as u64, &**name == "Pcg64Dxsm", at) {
-                    Some(st) => Ok(handler(it, st)),
+                    Some(st) => Ok(handler(it, st, None)),
                     None => panic("value"),
                 }
             }
@@ -144,7 +145,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Cap(|it, a| match a {
             [Value::Data { name, fields }] if name == "RandState" => match &fields[..] {
                 [(_, Value::Bytes(b))] => match Stream::restore(b) {
-                    Some(st) => Ok(handler(it, st)),
+                    Some(st) => Ok(handler(it, st, None)),
                     None => panic("value"),
                 },
                 _ => bad_args(STD_TEST_SEEDED_STATE),

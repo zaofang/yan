@@ -102,24 +102,24 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     (
         STD_FS_ONLY,
         Bind::Plain(|a| match a {
-            [h, read, write] => Ok(Data {
-                name: "OnlyFs".into(),
-                fields: vec![
+            [h, read, write] => Ok(crate::record::host(
+                "OnlyFs",
+                vec![
                     ("inner".into(), h.clone()),
                     ("read".into(), read.clone()),
                     ("write".into(), write.clone()),
                 ],
-            }),
+            )),
             _ => bad_args(STD_FS_ONLY),
         }),
     ),
     (
         STD_FS_SUB,
         Bind::Plain(|a| match a {
-            [h, dir] => Ok(Data {
-                name: "SubFs".into(),
-                fields: vec![("inner".into(), h.clone()), ("dir".into(), dir.clone())],
-            }),
+            [h, dir] => Ok(crate::record::host(
+                "SubFs",
+                vec![("inner".into(), h.clone()), ("dir".into(), dir.clone())],
+            )),
             _ => bad_args(STD_FS_SUB),
         }),
     ),
@@ -275,11 +275,13 @@ fn fake_fs(files: Files, os_files: Files) -> Value {
             map.insert(Key(Bytes(name)), v);
         }
     }
-    Dict(map)
+    crate::record::host(FAKE_FS, vec![("files".into(), Dict(map))])
 }
 
-/// `fs.only` and `fs.sub` resolve paths beneath their grants, never above them (R674). A
-/// `fake_fs` handler is its file map.
+/// The `fake_fs` handler: its file map, keyed by each name's platform bytes, and its identity.
+pub(crate) const FAKE_FS: &str = "FakeFs";
+
+/// `fs.only` and `fs.sub` resolve paths beneath their grants, never above them (R674).
 ///
 /// `trusted` is how many leading components of `path` are the outermost grant root. A host read
 /// under a grant opens everything after it without following symlinks.
@@ -367,6 +369,7 @@ fn fs_op(
             .collect()
     };
     match h {
+        Data { name, fields } if name == FAKE_FS => fs_op(&fields[0].1, path, test, trusted, op),
         Dict(files) => match op {
             FsOp::Read => files
                 .get(&Key(Bytes(path.into())))

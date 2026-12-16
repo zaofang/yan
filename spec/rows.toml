@@ -3775,7 +3775,7 @@ sections = "11.1"
 
 [[entry]]
 rows = "R1439"
-topic = "`record(caps)` takes the capability handles it records, as `live` does (R1150): each element is a capability the function holds, from its `uses` or an enclosing `with`, and any other element, or a list not written out, is E201; a recorder logs only the operations of the capabilities it names, under whichever handler of that capability performs them while it records (an attenuation included), on both backends; a whole run is recorded by `yan run --record` (RFC 0176 D3, #3282)"
+topic = "`record(caps)` takes the capability handles it records, as `live` does (R1150): each element is a capability the function holds, from its `uses` or an enclosing `with`, and any other element, or a list not written out, is E201; a recorder logs only the operations performed through the handlers it was given and those derived from them (R1470), on both backends; a whole run is recorded by `yan run --record` (RFC 0176 D3, #3282)"
 sections = "7.6, 17"
 
 [[entry]]
@@ -3922,3 +3922,8 @@ sections = "17.3"
 rows = "R1469"
 topic = "N34 reads `Regex.findall` and N35 `re.findall` as `find_all_text`, `finditer` as `find_all`; raise prints the Python name back (RFC 0196 D1; #3649)"
 sections = "14.4, 16.5"
+
+[[entry]]
+rows = "R1470"
+topic = "a recorder matches operations by handler identity: it logs an operation performed through a handler a handle of `record(caps)` held at the call, or through one derived from it by `fs.only`, `fs.sub`, `env.only`, `rand.split` or `log.span`, and no handler bound later that is not so derived; a handler written in Yan has no identity of its own; `record(caps)` passes each handle to `record_through(capability, handle)`; both backends (RFC 0176 D3, decision #3678, #3501)"
+sections = "7.6, 17"

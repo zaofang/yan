@@ -17,6 +17,8 @@ struct Handler {
     min: i64,
     span: String,
     fields: Vec<(String, String)>,
+    /// The handler a span was made from (RFC 0176 D3).
+    parent: Option<u64>,
 }
 
 thread_local! {
@@ -25,6 +27,7 @@ thread_local! {
         min: 1,
         span: String::new(),
         fields: Vec::new(),
+        parent: None,
     }]);
 }
 
@@ -62,6 +65,7 @@ pub extern "C" fn yan_rt_log_new(sink: i64, min: i64) -> u64 {
             min,
             span: String::new(),
             fields: Vec::new(),
+            parent: None,
         });
         h.len() as u64 - 1
     })
@@ -78,6 +82,7 @@ pub fn span(h: u64, name: String, fields: Vec<(String, String)>) -> u64 {
             format!("{}/{name}", child.span)
         };
         child.fields.extend(fields);
+        child.parent = Some(h);
         hs.push(child);
         hs.len() as u64 - 1
     })
@@ -90,6 +95,11 @@ pub unsafe extern "C" fn yan_rt_log_span(h: u64, name: *const String, fields: *c
     // SAFETY: the caller's contract.
     let (name, fields) = unsafe { ((*name).clone(), pairs(fields)) };
     span(h, name, fields)
+}
+
+/// The handler span `h` was made from, if it was.
+pub fn parent(h: u64) -> Option<u64> {
+    HANDLERS.with(|hs| hs.borrow().get(h as usize)?.parent)
 }
 
 /// An event of level `rank` (debug 0 to error 3).

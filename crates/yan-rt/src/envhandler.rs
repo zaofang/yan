@@ -165,6 +165,14 @@ pub unsafe extern "C" fn yan_rt_env_only(h: u64, vars: *const List) -> u64 {
     only(h, strings(vars))
 }
 
+/// The handler `env.only` derived handler `h` from, if it was.
+pub fn parent(h: u64) -> Option<u64> {
+    with_envs(|e| match e.get(h as usize)? {
+        Env::Only { inner, .. } => Some(*inner),
+        _ => None,
+    })
+}
+
 fn granted(e: &[Env], h: u64, name: &str) -> bool {
     match &e[h as usize] {
         Env::Only { inner, vars } => vars.iter().any(|v| v == name) && granted(e, *inner, name),

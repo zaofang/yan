@@ -206,13 +206,13 @@ pub(super) fn dur(v: &Value) -> i128 {
 /// A `fixed_time` or `virtual` handler: its start and the index of its clock in the interpreter.
 fn handler(it: &mut Interp, name: &str, start: &Value) -> Value {
     it.clocks.push(0);
-    Data {
-        name: name.into(),
-        fields: vec![
+    crate::record::host(
+        name,
+        vec![
             ("start".into(), start.clone()),
             ("clock".into(), Int(it.clocks.len() as i128 - 1)),
         ],
-    }
+    )
 }
 
 /// Nanoseconds slept under handler `h`, or `None` for the host clock.

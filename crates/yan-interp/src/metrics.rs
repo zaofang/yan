@@ -13,17 +13,14 @@ const STDOUT: i128 = 1;
 const DISCARD: i128 = 2;
 
 fn handler(sink: i128) -> Value {
-    Value::Data {
-        name: "MetricsHandler".into(),
-        fields: vec![("sink".into(), Value::Int(sink))],
-    }
+    crate::record::host("MetricsHandler", vec![("sink".into(), Value::Int(sink))])
 }
 
 /// The sink a `metrics` capability value stands for: the default for its mode, or itself.
 fn sink(it: &Interp, h: &Value) -> i128 {
     match h {
         Value::Data { name, fields } if name == "MetricsHandler" => match &fields[..] {
-            [(_, Value::Int(s))] => *s,
+            [(_, Value::Int(s)), ..] => *s,
             _ => unreachable!("a metrics handler"),
         },
         _ if it.test => STDOUT,
