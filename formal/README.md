@@ -175,6 +175,8 @@ module the old rule (`Module.cleanStrict`) did. Both rules keep a source from a 
 while a view of it is in use, as E402 does (`Stmt.keepsSrc`, #3128): the reference semantics does
 not end a location at a move, but 4.5 does. `yancore clean` runs the check, and `drt.py cases`
 checks that the probes that write a source after its view's last use meet it and that
-`sink_while_in_use` does not. E402 still accepts modules the relaxed rule rejects (#3129), and
-views a loop body binds come after (#3035); `loop_repoint_kept_source` re-points one and meets it. Then phases 3
+`sink_while_in_use` does not. E402 still accepts modules the relaxed rule rejects (#3129). A loop
+body's views are covered: `YanCore.Ref` drops the entries of the views a body binds at its back
+edge, where their scope ends, and the body re-points any other view only where it keeps the
+source (#3035, #3701 item 2); every accepted loop probe meets the rule. Then phases 3
 and 4 add T3 to T5 of the study. A proof with `sorry` never merges.

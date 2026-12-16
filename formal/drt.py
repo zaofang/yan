@@ -1443,22 +1443,18 @@ COPIES = {
     "par_export_bound_in_branch",
 }
 
-# Accepted probes whose loop body makes views only by re-pointing a view it keeps, which T2's
-# premise covers (#3701 item 2).
-LOOP_CLEAN = {"loop_repoint_kept_source"}
-
 
 def clean_check(d: Path, yancore: str) -> int:
     """Every probe that writes a source only after its view's last use meets T2's premise
     (`yancore clean`, `Module.clean`, #3074), and no probe that reads a copy of a view after its
     source is written does (#3133), nor one that moves a view's source while the view is in use
-    (#3128). Probes with a loop are left out, but those in `LOOP_CLEAN`: T2 covers a loop body
-    that makes views only by re-pointing them (#3701 item 2), not one that binds a view (#3035);
-    so are those in `COPIES`."""
+    (#3128). A loop body's views are covered: one it binds loses its entry at the back edge
+    (#3035), and it re-points any other only where it keeps the source (#3701 item 2). Probes in
+    `COPIES` are left out."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
-        if not bad and ("loop '" not in body or name in LOOP_CLEAN) and name not in COPIES
+        if not bad and name not in COPIES
     ]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
@@ -1972,8 +1968,7 @@ def typecheck(files: list[Path], yancore: str) -> int:
 
 def coverage(files: list[Path], yancore: str) -> None:
     """Report how many programs meet T2's premise (`yancore clean`, `Module.clean`), so T2's
-    coverage of the generated programs is measured (#3035); those with a loop are counted apart,
-    as T2 does not cover a view a loop body binds yet."""
+    coverage of the generated programs is measured (#3035); those with a loop are counted apart."""
     clean = loops = 0
     for f in files:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)

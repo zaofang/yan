@@ -714,4 +714,141 @@ theorem vsrcOk_arms_nil : ∀ (a : Atom) (arms : List (Pat × Block)) {later : L
     exact ⟨vsrcOk_block_nil b h.1.2, vsrcOk_arms_nil a rest h.2⟩
 end
 
+
+/-! The variables a loop body binds: none of them is kept by the body (`Stmt.noWriteK` reads a
+`let`, a join point parameter or an arm pattern as a write), and renaming renames them (#3035). -/
+
+mutual
+theorem names_ren_pat : ∀ q : Pat, Pat.names (Pat.ren p ρ q) = (Pat.names q).map (rn p ρ)
+  | .bind x => rfl
+  | .ctor _ fs _ => by simp only [Pat.ren, Pat.names]; exact names_ren_fields fs
+  | .tuple qs => by simp only [Pat.ren, Pat.names]; exact names_ren_items qs
+  | .alt a b => by simp only [Pat.ren, Pat.names, List.map_append, names_ren_pat a, names_ren_pat b]
+  | .wild | .lit _ => rfl
+
+theorem names_ren_fields : ∀ fs : List (String × Pat), Pat.namesFields (Pat.renFields p ρ fs) = (Pat.namesFields fs).map (rn p ρ)
+  | [] => rfl
+  | (_, q) :: rest => by
+    simp only [Pat.renFields, Pat.namesFields, List.map_append, names_ren_pat q, names_ren_fields rest]
+
+theorem names_ren_items : ∀ qs : List Pat, Pat.namesItems (Pat.renItems p ρ qs) = (Pat.namesItems qs).map (rn p ρ)
+  | [] => rfl
+  | q :: qs => by simp only [Pat.renItems, Pat.namesItems, List.map_append, names_ren_pat q, names_ren_items qs]
+end
+
+mutual
+theorem binds_ren_stmt : ∀ s : Stmt, (Stmt.binds (Stmt.ren p ρ s)).map Prod.fst = (Stmt.binds s).map (rn p ρ ∘ Prod.fst)
+  | .let_ m q t r => by
+    cases q <;> simp [Stmt.ren, Pat.ren, Stmt.binds, names_ren_pat, names_ren_fields, names_ren_items, Pat.names,
+      Function.comp_def]
+  | .if_ c t e => by simp only [Stmt.ren, Stmt.binds, List.map_append, binds_ren_block t, binds_ren_block e]
+  | .match_ a arms => by simp only [Stmt.ren, Stmt.binds]; exact binds_ren_arms arms
+  | .loop l b => by simp only [Stmt.ren, Stmt.binds]; exact binds_ren_block b
+  | .jp k ps b => by
+    simp only [Stmt.ren, Stmt.binds, List.map_append, List.map_map, binds_ren_block b]; rfl
+  | .par bs => by simp only [Stmt.ren, Stmt.binds]; exact binds_ren_branches bs
+  | .assign .. | .break_ .. | .continue_ _ | .jump .. | .ret _ | .fail _ | .become _ | .assert _
+  | .unreachable | .rhs _ => rfl
+
+theorem binds_ren_block : ∀ b : Block, (Block.binds (Block.ren p ρ b)).map Prod.fst = (Block.binds b).map (rn p ρ ∘ Prod.fst)
+  | [] => rfl
+  | s :: ss => by simp only [Block.ren, Block.binds, List.map_append, binds_ren_stmt s, binds_ren_block ss]
+
+theorem binds_ren_arms : ∀ arms : List (Pat × Block),
+    (Stmt.bindsArms (Stmt.renArms p ρ arms)).map Prod.fst = (Stmt.bindsArms arms).map (rn p ρ ∘ Prod.fst)
+  | [] => rfl
+  | (q, b) :: rest => by
+    simp only [Stmt.renArms, Stmt.bindsArms, List.map_append, binds_ren_block b, binds_ren_arms rest, List.map_map,
+      names_ren_pat]; rfl
+
+theorem binds_ren_branches : ∀ bs : List Block,
+    (Stmt.bindsBranches (Stmt.renBranches p ρ bs)).map Prod.fst = (Stmt.bindsBranches bs).map (rn p ρ ∘ Prod.fst)
+  | [] => rfl
+  | b :: bs => by simp only [Stmt.renBranches, Stmt.bindsBranches, List.map_append, binds_ren_block b, binds_ren_branches bs]
+end
+
+theorem locals_ren (b : Block) : Block.locals (Block.ren p ρ b) = (Block.locals b).map (rn p ρ) := by
+  simp only [Block.locals, binds_ren_block, List.map_map]
+
+mutual
+theorem binds_noWrite_stmt : ∀ s : Stmt, Stmt.noWrite x s = true → x ∉ (Stmt.binds s).map Prod.fst
+  | .let_ m q t r, h => by
+    simp only [Stmt.noWrite, Bool.and_eq_true] at h
+    cases q <;> simp_all [Stmt.binds, Pat.names]
+  | .if_ c t e, h => by
+    simp only [Stmt.noWrite, Bool.and_eq_true] at h
+    simp only [Stmt.binds, List.map_append, List.mem_append, not_or]
+    exact ⟨binds_noWrite_block t h.1, binds_noWrite_block e h.2⟩
+  | .match_ a arms, h => by simp only [Stmt.noWrite] at h; simp only [Stmt.binds]; exact binds_noWrite_arms arms h
+  | .loop l b, h => by simp only [Stmt.noWrite] at h; simp only [Stmt.binds]; exact binds_noWrite_block b h
+  | .jp k ps b, h => by
+    simp only [Stmt.noWrite, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at h
+    simp only [Stmt.binds, List.map_append, List.map_map, List.mem_append, not_or, List.mem_map, Function.comp_def,
+      not_exists, not_and]
+    exact ⟨fun q hq e => h.1 q hq e, by simpa only [List.mem_map, not_exists, not_and] using binds_noWrite_block b h.2⟩
+  | .par bs, h => by simp only [Stmt.noWrite] at h; simp only [Stmt.binds]; exact binds_noWrite_branches bs h
+  | .assign .., _ | .break_ .., _ | .continue_ _, _ | .jump .., _ | .ret _, _ | .fail _, _ | .become _, _
+  | .assert _, _ | .unreachable, _ | .rhs _, _ => by simp [Stmt.binds]
+
+theorem binds_noWrite_block : ∀ b : Block, Block.noWrite x b = true → x ∉ (Block.binds b).map Prod.fst
+  | [], _ => by simp [Block.binds]
+  | s :: ss, h => by
+    simp only [Block.noWrite, Bool.and_eq_true] at h
+    simp only [Block.binds, List.map_append, List.mem_append, not_or]
+    exact ⟨binds_noWrite_stmt s h.1, binds_noWrite_block ss h.2⟩
+
+theorem binds_noWrite_arms : ∀ arms : List (Pat × Block), Stmt.noWriteArms x arms = true → x ∉ (Stmt.bindsArms arms).map Prod.fst
+  | [], _ => by simp [Stmt.bindsArms]
+  | (q, b) :: rest, h => by
+    simp only [Stmt.noWriteArms, Bool.and_eq_true] at h
+    simp only [Stmt.bindsArms, List.map_append, List.mem_append, not_or, List.map_map, Function.comp_def, List.map_id']
+    exact ⟨⟨by simpa using h.1.1, binds_noWrite_block b h.1.2⟩, binds_noWrite_arms rest h.2⟩
+
+theorem binds_noWrite_branches : ∀ bs : List Block, Stmt.noWriteBranches x bs = true → x ∉ (Stmt.bindsBranches bs).map Prod.fst
+  | [], _ => by simp [Stmt.bindsBranches]
+  | b :: bs, h => by
+    simp only [Stmt.noWriteBranches, Bool.and_eq_true] at h
+    simp only [Stmt.bindsBranches, List.map_append, List.mem_append, not_or]
+    exact ⟨binds_noWrite_block b h.1, binds_noWrite_branches bs h.2⟩
+end
+
+mutual
+theorem binds_noWriteK_stmt : ∀ s : Stmt, Stmt.noWriteK p x s = true → x ∉ (Stmt.binds s).map Prod.fst
+  | .if_ c t e, h => by
+    simp only [Stmt.noWriteK, Bool.and_eq_true] at h
+    simp only [Stmt.binds, List.map_append, List.mem_append, not_or]
+    exact ⟨binds_noWriteK_block t h.1, binds_noWriteK_block e h.2⟩
+  | .match_ a arms, h => by simp only [Stmt.noWriteK] at h; simp only [Stmt.binds]; exact binds_noWriteK_arms arms h
+  | .loop l b, h => by simp only [Stmt.noWriteK] at h; simp only [Stmt.binds]; exact binds_noWriteK_block b h
+  | .jp k ps b, h => by
+    simp only [Stmt.noWriteK, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, ne_eq] at h
+    simp only [Stmt.binds, List.map_append, List.map_map, List.mem_append, not_or, List.mem_map, Function.comp_def,
+      not_exists, not_and]
+    exact ⟨fun q hq e => h.1 q hq e, by simpa only [List.mem_map, not_exists, not_and] using binds_noWriteK_block b h.2⟩
+  | .assign .., _ => by simp [Stmt.binds]
+  | .let_ .., h | .par _, h | .break_ .., h | .continue_ _, h | .jump .., h | .ret _, h | .fail _, h | .become _, h
+  | .assert _, h | .unreachable, h | .rhs _, h => binds_noWrite_stmt _ (by simpa only [Stmt.noWriteK] using h)
+
+theorem binds_noWriteK_block : ∀ b : Block, Block.noWriteK p x b = true → x ∉ (Block.binds b).map Prod.fst
+  | [], _ => by simp [Block.binds]
+  | s :: ss, h => by
+    simp only [Block.noWriteK, Bool.and_eq_true] at h
+    simp only [Block.binds, List.map_append, List.mem_append, not_or]
+    exact ⟨binds_noWriteK_stmt s h.1, binds_noWriteK_block ss h.2⟩
+
+theorem binds_noWriteK_arms : ∀ arms : List (Pat × Block), Stmt.noWriteKArms p x arms = true →
+    x ∉ (Stmt.bindsArms arms).map Prod.fst
+  | [], _ => by simp [Stmt.bindsArms]
+  | (q, b) :: rest, h => by
+    simp only [Stmt.noWriteKArms, Bool.and_eq_true] at h
+    simp only [Stmt.bindsArms, List.map_append, List.mem_append, not_or, List.map_map, Function.comp_def, List.map_id']
+    exact ⟨⟨by simpa using h.1.1, binds_noWriteK_block b h.1.2⟩, binds_noWriteK_arms rest h.2⟩
+end
+
+/-- A body keeps none of the variables it binds. -/
+theorem noWriteK_locals (h : x ∈ Block.locals b) : Block.noWriteK p x b = false := by
+  cases e : Block.noWriteK p x b
+  · rfl
+  · exact (binds_noWriteK_block b e h).elim
+
 end YanCore.Ref

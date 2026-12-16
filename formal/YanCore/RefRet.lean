@@ -585,7 +585,8 @@ theorem nr_execStmt_simple (_ : s.compound = false) (_ : RetLive st s) : NStmt p
     exact RetAt.of_noRet (nr_simpleStmt hs' st)
 
 theorem nr_loopIter_again (_ : ExecBlock p st body r1) (_ : loopStep l r1 = .ok true s)
-    (_ : LoopIter p s l body r) (_ : NBlock p st body r1) (ih2 : NLoop p s l body r) : NLoop p st l body r := ih2
+    (_ : LoopIter p (dropViews (loopDrops p body) s) l body r) (_ : NBlock p st body r1)
+    (ih2 : NLoop p (dropViews (loopDrops p body) s) l body r) : NLoop p st l body r := ih2
 
 theorem nr_loopIter_exit (_ : ExecBlock p st body r1) (_ : loopStep l r1 = .ok false s) (_ : NBlock p st body r1) :
     NLoop p st l body (.ok () s) := RetAt.of_noRet rfl

@@ -1486,9 +1486,23 @@ theorem vs_execStmt_simple (_ : s.compound = false) (_ : RetLive st s) : AStmt p
 theorem loopStep_eq (h : loopStep l r = r') : r'.st.views = r.st.views ∧ r'.st.next = r.st.next := by
   rw [← h]; exact loopStep_st l r
 
+/-- Dropping entries at views of `L` is a step that makes the views `L`. -/
+theorem FStep.drop (hk : ∀ k ∈ ks, k ∈ vkeys L) : FStep L G (dropViews ks G) := by
+  refine ⟨⟨Nat.le_refl _, fun k h => .inl ?_⟩, fun _ _ _ _ _ _ _ k e _ he => .inl ?_⟩
+  · simp only [dropViews, eraseAll_get] at h
+    split at h
+    · exact hk k (by assumption)
+    · exact (h rfl).elim
+  · simp only [dropViews, eraseAll_get] at he
+    split at he
+    · cases he
+    · exact he
+
 theorem vs_loopIter_again (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
-    (_ : LoopIter p s l body r) (ih1 : ABlock p st body r1) (ih2 : ALoop p s l body r) : ALoop p st l body r :=
-  fun hp => ((ih1 hp).trans (FStep.of_vk (loopStep_eq h2))).trans (ih2 hp)
+    (_ : LoopIter p (dropViews (loopDrops p body) s) l body r) (ih1 : ABlock p st body r1)
+    (ih2 : ALoop p (dropViews (loopDrops p body) s) l body r) : ALoop p st l body r :=
+  fun hp => (((ih1 hp).trans (FStep.of_vk (loopStep_eq h2))).trans
+    (FStep.drop fun _ hk => (List.mem_filter.1 hk).2 |> of_decide_eq_true)).trans (ih2 hp)
 
 theorem vs_loopIter_exit (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
     (ih1 : ABlock p st body r1) : ALoop p st l body (.ok () s) :=
