@@ -251,11 +251,14 @@ impl Lower<'_, '_, '_> {
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
                     let mark = self.out.len();
+                    let shared = lent.len();
                     let (a, t, _) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
                     // A whole list's view is made once every argument has run (RFC 0191 D2), as
-                    // an `&` place is read; a slice's bounds run here, in source order.
+                    // an `&` place is read; a slice's bounds run here, in source order. A later
+                    // slice cannot take a view not made yet, so it makes its own.
                     if !matches!(e.kind, j::ExprKind::Slice(..)) {
                         reads.extend(self.out.drain(mark..));
+                        lent.truncate(shared);
                     }
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
