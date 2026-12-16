@@ -1073,12 +1073,14 @@ def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | _ => true
 
 /-- Each view a statement of the block makes keeps what it views while the view is still to be
-read: by the rest of the block (`Block.vkeeps`), by the block's join points `jps`, or by `later`. -/
+read: by the rest of the block (`Block.vkeeps`), by the block's join points `jps`, or by `later`.
+A view re-pointed at a slice of itself keeps nothing new: no entry points at the location that
+holds it (`Ref.repoint`, #3701 items 3 and 6). -/
 def Block.vsrcOk (p : Prog) (later : List String) (jps : List (String × (List String × Block))) : Block → Bool
   | [] => true
   | s :: ss =>
     Stmt.vsrcOk p (Block.names ss ++ jpsNames jps ++ later) s && Block.vsrcOk p later jps ss &&
-      (vkeys (Stmt.vlets p s)).all fun x => (vsrcs (Stmt.vlets p s)).all fun u =>
+      (vkeys (Stmt.vlets p s)).all fun x => (vsrcs (Stmt.vlets p s)).all fun u => u == x ||
         Block.vkeeps p (jpsNames jps ++ later) [x] u ss &&
           (!(Block.names ss ++ jpsNames jps ++ later).contains x || jpsKeepSrc u jps)
 
@@ -1087,7 +1089,7 @@ def Stmt.vsrcOkArms (p : Prog) (later : List String) (a : Atom) : List (Pat × B
   | (q, b) :: rest =>
     Block.vsrcOk p later (blockJps b) b &&
       (match p.armLet a q with
-        | some (x, z) =>
+        | some (x, z) => z == x ||
           Block.vkeeps p (jpsNames (blockJps b) ++ later) [x] z b &&
             (!(Block.names b ++ jpsNames (blockJps b) ++ later).contains x || jpsKeepSrc z (blockJps b))
         | none => true) &&
