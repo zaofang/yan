@@ -17895,6 +17895,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/regex_empty_after_match.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R1471"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['', 'aa', '', '']\n['a', '']\n4 1 3\n['', 'a', '', 'b', 'c', '']\n-a-b--d-\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/regex_escape.yag",
    "kind": "run",
    "milestone": "M1",
