@@ -1005,8 +1005,15 @@ pub def main() uses io:
     assert!(unused.is_empty(), "{unused:?}");
 }
 
+/// The codes of elaboration, then those of the loan analysis that follows it (RFC 0191 D5.1).
 fn codes(src: &str) -> Vec<String> {
-    lower(src).1.into_iter().map(|d| d.code).collect()
+    let (m, d) = lower(src);
+    let loans: Vec<String> = yan_check::check_after("t.yag", src, &m, false, &d)
+        .into_iter()
+        .map(|d| d.code)
+        .filter(|c| ["E402", "E406", "E414"].contains(&c.as_str()))
+        .collect();
+    d.into_iter().map(|d| d.code).chain(loans).collect()
 }
 
 #[test]
@@ -2344,8 +2351,9 @@ fn yn_view_codes(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
     assert!(d.is_empty(), "{d:?}");
-    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
-    let codes = d.into_iter().map(|d| d.code);
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let checked = yan_check::check_after("t.yn", src, &m, false, &d);
+    let codes = d.into_iter().chain(checked).map(|d| d.code);
     codes.filter(|c| c == "E402" || c == "E414").collect()
 }
 
