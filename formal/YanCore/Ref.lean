@@ -399,6 +399,29 @@ def repoint (p : Prog) (st : St) (pl : Place) (r : Rhs) (r1 : Res Value) : Res U
       ((letEntry p st (tyName "StrView") (.bind pl.root) r).or (callEntry (.bind pl.root) r r1.st))
   else r1.andThen (assignTailT pl)
 
+/-- The map without the keys `ks`. -/
+def eraseAll : List String → Std.HashMap String (String × Nat × Nat) → Std.HashMap String (String × Nat × Nat)
+  | [], m => m
+  | k :: ks, m => eraseAll ks (m.erase k)
+
+theorem eraseAll_get : ∀ (ks : List String) (m : Std.HashMap String (String × Nat × Nat)) (k : String),
+    (eraseAll ks m)[k]? = if k ∈ ks then none else m[k]?
+  | [], _, _ => by simp [eraseAll]
+  | a :: ks, m, k => by
+    rw [eraseAll, eraseAll_get ks, Std.HashMap.getElem?_erase]
+    by_cases h : k ∈ ks
+    · simp [h]
+    · by_cases e : a = k
+      · subst e; simp
+      · simp [h, e, Ne.symm e]
+
+/-- The store with the view entries at `ks` taken off. -/
+def dropViews (ks : List String) (st : St) : St := { st with views := eraseAll ks st.views }
+
+/-- The views a loop body binds: their scope ends with the body, so their entries go at the back
+edge (#3035). -/
+def loopDrops (p : Prog) (b : Block) : List String := (Block.locals b).filter (· ∈ vkeys (Block.vlets p b))
+
 /-- The entry `e` at `k` is live: its source was not written since it was made. -/
 def Live (st : St) (k : String) (e : String × Nat × Nat) : Prop := st.ver e.1 < st.ver k
 
@@ -556,8 +579,12 @@ inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | rhs : EvalRhs p st r r1 → ExecStmt p st (.rhs r) (r1.andThen fun _ => pure ())
   | simple : s.compound = false → RetLive st s → ExecStmt p st s ((simpleStmt p s st).retMark s)
 
+/-- A loop runs its body again from the store its back edge leaves: the view entries of the
+names the body binds go (`loopDrops`), as their scope ends with the body. A view a later run binds
+again gets a fresh entry; until then a read of that name reads the chars its location holds, as
+`YanCore.Sem` does (#3035). -/
 inductive LoopIter : Prog → St → String → Block → Res Unit → Prop
-  | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p s l body r →
+  | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p (dropViews (loopDrops p body) s) l body r →
       LoopIter p st l body r
   | exit : ExecBlock p st body r1 → loopStep l r1 = .ok false s → LoopIter p st l body (.ok () s)
   | err : ExecBlock p st body r1 → loopStep l r1 = .err e s → LoopIter p st l body (.err e s)

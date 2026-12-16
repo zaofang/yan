@@ -63,8 +63,9 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   reads its parameters (`jpKeeps`); a function where either fails or that makes a copy neither
   follows (`Fn.copiesView`, step 4d) keeps the rule that kept the source for the rest of its
   block, `Fn.cleanStrict` (#3133). Every
-  module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). Views made in a
-  loop body are #3035;
+  module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). A loop body runs
+  again with the views it made: one it binds loses its entry at the back edge (#3035), and it
+  re-points any other only where it keeps the source (`Block.loopOk`);
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
@@ -936,6 +937,14 @@ def Stmt.namesBranches : List Block → List String
   | b :: bs => Block.names b ++ Stmt.namesBranches bs
 end
 
+/-- The variables a block binds, its join points' parameters included: their scope ends with
+the block, so `YanCore.Ref` drops their view entries at a loop's back edge (#3035). -/
+def Block.locals (b : Block) : List String := (Block.binds b).map Prod.fst
+
+/-- The names a loop body reads that it does not bind: what it may still read after its back edge,
+where `YanCore.Ref` drops the view entries of the names it binds (#3035). -/
+def Block.loopNames (b : Block) : List String := (Block.names b).filter (· ∉ Block.locals b)
+
 /-- Join point bodies' variables: what a jump may read later. -/
 def jpsNames (jps : List (String × (List String × Block))) : List String :=
   jps.flatMap fun j => Block.names j.2.2
@@ -1060,7 +1069,7 @@ mutual
 def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .if_ _ t e => Block.vsrcOk p later (blockJps t) t && Block.vsrcOk p later (blockJps e) e
   | .match_ a arms => Stmt.vsrcOkArms p later a arms
-  | .loop _ b => Block.vsrcOk p (Block.names b ++ later) (blockJps b) b
+  | .loop _ b => Block.vsrcOk p (Block.loopNames b ++ later) (blockJps b) b
   | _ => true
 
 /-- Each view a statement of the block makes keeps what it views while the view is still to be
@@ -1104,12 +1113,14 @@ made. -/
 def Block.jpsKeep (p : Prog) (b : Block) : Bool :=
   (vkeys (Block.vlets p b)).all fun x => jpsNoWriteK p x (blockJps b)
 
-/-- A loop body runs again with the views it made: it makes them only by re-pointing a view it
-writes no other way (`Stmt.noWriteK`), it writes and moves nothing they view, and its join points
-write none of them (#3701 item 2). -/
+/-- A loop body runs again with the views it made: a view it binds loses its entry at the back
+edge, and it makes any other view only by re-pointing a view it writes no other way
+(`Stmt.noWriteK`, #3701 item 2). Where it makes such a view, it writes and moves nothing its views
+view; its join points write none of them. -/
 def Block.loopOk (p : Prog) (b : Block) : Bool :=
-  Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (Block.noWriteK p · b) &&
-    (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b
+  Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (fun k => k ∈ Block.locals b || Block.noWriteK p k b) &&
+    ((vkeys (Block.vlets p b)).all (· ∈ Block.locals b) ||
+      (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b)
 
 /-- `f` keeps its parameter `x`: nothing in it writes `x`. A closure that captures by reference
 is passed on only to a parameter its callee keeps, so the closure stays the one passed and its

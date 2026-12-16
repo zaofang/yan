@@ -82,7 +82,7 @@ def BLoop (p : Prog) (G : St) (l : String) (body' : Block) (r' : Res Unit) : Pro
   ∀ ρ st body io later, body' = Block.ren p ρ body → Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
     Block.clean p io body = true → Block.loopOk p body = true →
-    Block.vsrcOk p (Block.names body ++ later) (blockJps body) body = true →
+    Block.vsrcOk p (Block.loopNames body ++ later) (blockJps body) body = true →
     ∃ r, YanCore.LoopIter p st l body r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BPar (p : Prog) (G : St) (bs' : List Block) (r' : Res Unit) : Prop :=
@@ -949,23 +949,24 @@ theorem back_execStmt_simple (hc : s.compound = false) (_ : RetLive G s) : BStmt
     subst e; exact (hk.imp fun x hx => by simp [Stmt.noWriteK, Stmt.noWrite] at hx).noEnt⟩
 
 theorem back_loopIter_again (h1r : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok true s)
-    (_ : LoopIter p s l body r) (ih1 : BBlock p G body r1) (ih2 : BLoop p s l body r) :
+    (_ : LoopIter p (dropViews (loopDrops p body) s) l body r) (ih1 : BBlock p G body r1)
+    (ih2 : BLoop p (dropViews (loopDrops p body) s) l body r) :
     BLoop p G l body r := fun ρ st body0 io later he hp h hk hq hc hv hsv => by
   subst he
-  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) hk hq.loopBody hc
+  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.loopNames body0 ++ later) rfl hp (h.mono fun _ => loopNames_sub) hk hq.loopBody hc
     (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv'
-  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t body0 io later rfl hp hr
-    (hk.block hp hm h.inv h1r (by rw [← loopStep_st_eq l r1, h2]; rfl) hc (loopOk_keys hv))
-    (hq.loopIter hp h.inv h1r (by rw [← loopStep_st_eq l r1, h2]; rfl) hc hv) hc hv hsv
-  exact ⟨r', .again h1 e h3, hs.mono hm, hb.mono fun hn => hn.back hm⟩
+  have hG : r1.st = s := by rw [← loopStep_st_eq l r1, h2]; rfl
+  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t body0 io later rfl hp (hr.loopDrop hk h.inv (hG ▸ views_execBlock h1r hp))
+    (hk.loopIter hp hm h.inv h1r hG hc hv) (hq.loopIter hp hk h.inv h1r hG hc hv) hc hv hsv
+  exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb.mono fun hn => hn.back hm.drop⟩
 
 theorem back_loopIter_exit (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok false s)
     (ih1 : BBlock p G body r1) : BLoop p G l body (.ok () s) := fun ρ st body0 io later he hp h hk hq hc hv hsv => by
   subst he
-  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) hk hq.loopBody hc
+  obtain ⟨r0, h1, hs1, -⟩ := ih1 ρ st body0 io (Block.loopNames body0 ++ later) rfl hp (h.mono fun _ => loopNames_sub) hk hq.loopBody hc
     (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
@@ -975,7 +976,7 @@ theorem back_loopIter_exit (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok
 theorem back_loopIter_err (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .err e s)
     (ih1 : BBlock p G body r1) : BLoop p G l body (.err e s) := fun ρ st body0 io later he hp h hk hq hc hv hsv => by
   subst he
-  obtain ⟨r0, h1, hs1, hb1⟩ := ih1 ρ st body0 io (Block.names body0 ++ later) rfl hp (h.mono msub) hk hq.loopBody hc
+  obtain ⟨r0, h1, hs1, hb1⟩ := ih1 ρ st body0 io (Block.loopNames body0 ++ later) rfl hp (h.mono fun _ => loopNames_sub) hk hq.loopBody hc
     (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   have hb := loopStep_bec hb1 l

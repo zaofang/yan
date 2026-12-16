@@ -4392,7 +4392,7 @@ def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
     Block.clean p io body = true → Block.loopOk p body = true →
-    Block.vsrcOk p (Block.names body ++ later) (blockJps body) body = true →
+    Block.vsrcOk p (Block.loopNames body ++ later) (blockJps body) body = true →
     ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def MPar (p : Prog) (st : St) (bs : List Block) (r : Res Unit) : Prop :=
@@ -6748,28 +6748,138 @@ theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io K (.err e s : Res 
 theorem loopOk_jpsKeep (h : Block.loopOk p b = true) : Block.jpsKeep p b = true := by
   simp only [Block.loopOk, Bool.and_eq_true] at h; exact h.1.1
 
-theorem loopOk_keys (h : Block.loopOk p b = true) : ∀ w ∈ vkeys (Block.vlets p b), Block.noWriteK p w b = true := by
-  simp only [Block.loopOk, Bool.and_eq_true, List.all_eq_true] at h; exact h.1.2
+theorem loopOk_keys (h : Block.loopOk p b = true) :
+    ∀ w ∈ vkeys (Block.vlets p b), (decide (w ∈ Block.locals b) || Block.noWriteK p w b) = true := by
+  unfold Block.loopOk at h; simp only [Bool.and_eq_true, List.all_eq_true] at h; exact h.1.2
 
-/-- After a loop body: a view the body made keeps its source through the next run of the body. -/
-theorem VKept.loopIter {r : Res Unit} (hp : Good p) (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y =>
-      Block.noWrite y body && Block.noMove y body)) (hi : Inv p L ρ G)
-    (hr : Ref.ExecBlock p G (Block.ren p ρ body) r) (hG : r.st = G') (hc : Block.clean p io body = true)
-    (hv : Block.loopOk p body = true) :
-    VKept p ρ G' (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) := by
-  subst hG
-  simp only [Block.loopOk, Bool.and_eq_true, List.all_eq_true] at hv
-  refine (hq.step hi (by have := views_execBlock hr hp; exact this.mono (vlets_ren_block hi.mvrn _))
-    fun w hw => (vlets_nonnul_block body hc w hw).1).imp fun w y _ h => ?_
-  rcases h with h | ⟨-, h | ⟨w', hw', h⟩⟩
+theorem loopOk_srcs (h : Block.loopOk p b = true) : (∀ w ∈ vkeys (Block.vlets p b), w ∈ Block.locals b) ∨
+    ∀ y ∈ vsrcs (Block.vlets p b), Block.noWrite y b = true ∧ Block.noMove y b = true := by
+  unfold Block.loopOk at h
+  simp only [Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, decide_eq_true_eq] at h; exact h.2
+
+theorem loopNames_sub (h : x ∈ Block.names b ++ (Block.loopNames b ++ later)) : x ∈ Block.names b ++ later := by
+  simp only [List.mem_append, Block.loopNames, List.mem_filter] at h ⊢
+  rcases h with h | ⟨h, -⟩ | h
+  · exact .inl h
+  · exact .inl h
+  · exact .inr h
+
+/-! ## A loop's back edge: the views the body binds lose their entries (#3035) -/
+
+theorem dropViews_get {ks : List String} {t : St} {k : String} : (dropViews ks t).views[k]? = if k ∈ ks then none else t.views[k]? :=
+  eraseAll_get ks t.views k
+
+theorem dropViews_sub {ks : List String} {t : St} {k : String} {e : String × Nat × Nat} (h : (dropViews ks t).views[k]? = some e) : t.views[k]? = some e := by
+  rw [dropViews_get] at h; split at h
+  · cases h
   · exact h
-  · exact fun _ => by simp only [Bool.and_eq_true]; exact hv.2 y h
+
+theorem dropViews_some {ks : List String} {t : St} {k : String} (h : ((dropViews ks t).views[k]?).isSome) : (t.views[k]?).isSome := by
+  obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h; rw [dropViews_sub he]; rfl
+
+/-- Taking entries off keeps every clause, and a variable without an entry needs none read. -/
+theorem Inv.drop {ks : List String} (hi : Inv p L ρ t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
+    Inv p L' ρ (dropViews ks t) where
+  range := hi.range
+  inj := hi.inj
+  clean := hi.clean
+  pclean := ⟨hi.pclean.keys, hi.pclean.ptrs⟩
+  sync := hi.sync
+  pdisj := hi.pdisj
+  pinj := hi.pinj
+  pnodup := hi.pnodup
+  vclean k h := hi.vclean k (dropViews_some h)
+  vstr x hx h := hi.vstr x hx (dropViews_some h)
+  vsync x hx hl e he := by
+    rcases hL x hl hx with h | h
+    · exact hi.vsync x hx h e (dropViews_sub he)
+    · rw [h] at he; cases he
+  vfor x e hx he hf e' he' := hi.vfor x e hx (dropViews_sub he) hf e' (dropViews_sub he')
+  vlive x e hx hl he := by
+    rcases hL x hl hx with h | h
+    · exact hi.vlive x e hx h (dropViews_sub he)
+    · rw [h] at he; cases he
+  vsrc x e hx he := hi.vsrc x e hx (dropViews_sub he)
+  pview x z hx hz := by rw [dropViews_get, hi.pview x z hx hz]; split <;> rfl
+  mvk := hi.mvk
+  zmv := hi.zmv
+
+theorem Rel.drop {ks : List String} (hr : Rel p L ρ st t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
+    Rel p L' ρ st (dropViews ks t) :=
+  ⟨hr.out, hr.env, hr.nonul, hr.inv.drop hL⟩
+
+theorem Mono.drop {ks : List String} (hm : Mono p ρ G t) : Mono p ρ G (dropViews ks t) :=
+  ⟨hm.next, hm.grow, hm.keep, hm.pkeep, hm.prho, hm.wkeep⟩
+
+/-- After the body and its back edge, no variable the body binds has a view entry: it had none
+before the body, which keeps none of them, and any the body made is taken off. -/
+theorem loopDrops_none (hk : Kept p ρ G fun x => Block.noWriteK p x body) (hi : Inv p L ρ G)
+    (hf : FStep (Block.vlets p (Block.ren p ρ body)) G t) (hx : p.nul x = false) (hl : x ∈ Block.locals body) :
+    (dropViews (loopDrops p (Block.ren p ρ body)) t).views[ρ x]? = none := by
+  rw [dropViews_get]
+  split
+  · rfl
+  · rename_i hn
+    by_cases e : t.views[ρ x]? = G.views[ρ x]?
+    · rw [e]; exact hk.vnone hx (noWriteK_locals hl)
+    · rcases hf.1.2 _ e with h | ⟨h, -⟩
+      · exact (hn (List.mem_filter.2 ⟨by rw [locals_ren]; exact List.mem_map.2 ⟨x, hl, rn_of hx⟩,
+          decide_eq_true h⟩)).elim
+      · exact (h (hi.range x hx)).elim
+
+/-- Each variable still to be read after the back edge is still to be read after the body, or
+is one the body binds. -/
+theorem Rel.loopDrop (hr : Rel p (· ∈ Block.loopNames body ++ later) ρ st t)
+    (hk : Kept p ρ G fun x => Block.noWriteK p x body) (hi : Inv p L ρ G)
+    (hf : FStep (Block.vlets p (Block.ren p ρ body)) G t) :
+    Rel p (· ∈ Block.names body ++ later) ρ st (dropViews (loopDrops p (Block.ren p ρ body)) t) :=
+  hr.drop fun x hx hn => by
+    by_cases hl : x ∈ Block.locals body
+    · exact .inr (loopDrops_none hk hi hf hn hl)
+    · refine .inl ?_
+      simp only [List.mem_append, Block.loopNames, List.mem_filter, decide_eq_true_eq] at hx ⊢
+      rcases hx with h | h
+      · exact .inl ⟨h, hl⟩
+      · exact .inr h
+
+theorem Kept.loopIter {r : Res Unit} (hp : Good p) (hk : Kept p ρ G fun x => Block.noWriteK p x body)
+    (hm : Mono p ρ G t) (hi : Inv p L ρ G) (hr : Ref.ExecBlock p G (Block.ren p ρ body) r) (hG : r.st = t)
+    (hc : Block.clean p io body = true) (hv : Block.loopOk p body = true) :
+    Kept p ρ (dropViews (loopDrops p (Block.ren p ρ body)) t) fun x => Block.noWriteK p x body := by
+  have hf : FStep (Block.vlets p (Block.ren p ρ body)) G t := hG ▸ views_execBlock hr hp
+  have hk' := (hk.imp (Q := fun x => decide (x ∈ Block.locals body) || Block.noWriteK p x body)
+    fun x h => by simp [h]).block hp hm hi hr hG hc (loopOk_keys hv)
+  intro x hx h
+  by_cases hl : x ∈ Block.locals body
+  · rcases h with h | h
+    · have e : (dropViews (loopDrops p (Block.ren p ρ body)) t).ptrs[ρ x]? = G.ptrs[ρ x]? := hm.prho x hx
+      rw [e, hk.none hx (noWriteK_locals hl)] at h; cases h
+    · rw [loopDrops_none hk hi hf hx hl] at h; cases h
+  · have := hk' x hx (h.imp id dropViews_some)
+    simpa [hl] using this
+
+/-- After a loop body and its back edge: a view the body made keeps its source through the next
+run of the body, or was taken off. -/
+theorem VKept.loopIter {r : Res Unit} (hp : Good p) (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y =>
+      Block.noWrite y body && Block.noMove y body)) (hk : Kept p ρ G fun x => Block.noWriteK p x body)
+    (hi : Inv p L ρ G) (hr : Ref.ExecBlock p G (Block.ren p ρ body) r) (hG : r.st = t) (hc : Block.clean p io body = true)
+    (hv : Block.loopOk p body = true) :
+    VKept p ρ (dropViews (loopDrops p (Block.ren p ρ body)) t)
+      (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) := by
+  have hf : FStep (Block.vlets p (Block.ren p ρ body)) G t := hG ▸ views_execBlock hr hp
+  have hq' := hq.step hi (hf.mono (vlets_ren_block hi.mvrn _)) fun w hw => (vlets_nonnul_block body hc w hw).1
+  intro w y e hw hy he e1
+  rcases hq' w y e hw hy (dropViews_sub he) e1 with h | ⟨hwk, h | ⟨w', hw', h⟩⟩
+  · exact h
+  · rcases loopOk_srcs hv with hs | hs
+    · rw [loopDrops_none hk hi hf hw (hs w hwk)] at he; cases he
+    · exact fun _ => by simp only [Bool.and_eq_true]; exact hs y h
   · exact fun _ => h (List.mem_append_left _ (vlets_names_block body w' (vsrcs_vnames hw')))
 
 /-- A loop body, run where each view still to be read keeps its source through the body. -/
 theorem VKept.loopBody (hq : VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body)) :
-    VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p (Block.names body ++ later) C y body = true) :=
-  hq.imp fun w _ _ hQ => ⟨[w], List.mem_singleton_self _, vkeepsB_of fun hw => hQ (by mmem hw)⟩
+    VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p (Block.loopNames body ++ later) C y body = true) :=
+  hq.imp fun w _ _ hQ => ⟨[w], List.mem_singleton_self _, vkeepsB_of fun hw => hQ (loopNames_sub hw)⟩
 
 theorem VKept.parHead (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++ later) fun y =>
       Stmt.noWriteBranches y (b :: bs) && Stmt.noMoveBranches y (b :: bs))) :
@@ -6788,20 +6898,20 @@ theorem VKept.parTail (hq : VKept p ρ G (QLive (Stmt.namesBranches (b :: bs) ++
 theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : YanCore.LoopIter p s l body r) (ih1 : MBlock p st body r1) (ih2 : MLoop p s l body r) :
     MLoop p st l body r := fun ρ G io later hp h hk hq hc hv hsv => by
-  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub) hk hq.loopBody hc
-    (loopOk_jpsKeep hv) hsv
+  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.loopNames body ++ later) hp (h.mono fun _ => loopNames_sub) hk
+    hq.loopBody hc (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv
-  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io later hp hr
-    (hk.block hp hm h.inv h1 (by rw [← loopStep_st_eq l r1', e]; rfl) hc (loopOk_keys hv))
-    (hq.loopIter hp h.inv h1 (by rw [← loopStep_st_eq l r1', e]; rfl) hc hv) hc hv hsv
-  exact ⟨r', .again h1 e h3, hs.mono hm, hb.mono fun hn => hn.back hm⟩
+  have hG : r1'.st = t := by rw [← loopStep_st_eq l r1', e]; rfl
+  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ _ io later hp (hr.loopDrop hk h.inv (hG ▸ views_execBlock h1 hp))
+    (hk.loopIter hp hm h.inv h1 hG hc hv) (hq.loopIter hp hk h.inv h1 hG hc hv) hc hv hsv
+  exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb.mono fun hn => hn.back hm.drop⟩
 
 theorem sim_loopIter_exit (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
     (ih1 : MBlock p st body r1) : MLoop p st l body (.ok () s) := fun ρ G io later hp h hk hq hc hv hsv => by
-  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub) hk hq.loopBody hc
-    (loopOk_jpsKeep hv) hsv
+  obtain ⟨r1', h1, hs1, -⟩ := ih1 ρ G io (Block.loopNames body ++ later) hp (h.mono fun _ => loopNames_sub) hk
+    hq.loopBody hc (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv
@@ -6809,8 +6919,8 @@ theorem sim_loopIter_exit (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l 
 
 theorem sim_loopIter_err (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .err e s)
     (ih1 : MBlock p st body r1) : MLoop p st l body (.err e s) := fun ρ G io later hp h hk hq hc hv hsv => by
-  obtain ⟨r1', h1, hs1, hb1⟩ := ih1 ρ G io (Block.names body ++ later) hp (h.mono msub) hk hq.loopBody hc
-    (loopOk_jpsKeep hv) hsv
+  obtain ⟨r1', h1, hs1, hb1⟩ := ih1 ρ G io (Block.loopNames body ++ later) hp (h.mono fun _ => loopNames_sub) hk
+    hq.loopBody hc (loopOk_jpsKeep hv) hsv
   have hl := loopStep_sim hs1 l
   have hb := loopStep_bec hb1 l
   rw [h2] at hl hb
