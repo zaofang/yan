@@ -355,3 +355,23 @@ fn a_view_stored_as_its_copy_borrows_nothing() {
                \x20   v: StrView = s\n    out.append([v, v])\n";
     assert_eq!(codes(arr), ["E414"]);
 }
+
+/// E501 on `find_all_text` counts the groups of the std module's `compile` only: a parameter
+/// named `regex` whose own `compile` returns a `Regex` hides the module (#3680).
+#[test]
+fn a_shadowed_regex_is_not_counted_for_find_all_text() {
+    let decls = "class Rx:\n    n: int\n\ntrait Compiles:\n\
+                 \x20   def compile(self: Self, _: str) -> Regex: ...\n\n\
+                 impl Compiles for Rx:\n    def compile(self: Self, _: str) -> Regex:\n\
+                 \x20       return regex.compile(r\"\\d\")\n\n";
+    let shadowed = format!(
+        "{decls}def pairs(regex: Rx, s: str) -> list[str]:\n\
+         \x20   return regex.compile(r\"(\\d)(x)\").find_all_text(s)\n\n\
+         pub def main() uses io:\n    io.print(f\"{{pairs(Rx(n=0), 'a1x2')}}\")\n"
+    );
+    assert_eq!(codes(&shadowed), Vec::<String>::new());
+    assert_eq!(run(&shadowed), "['1', '2']\n");
+    let std = "def pairs(s: str) -> list[str]:\n\
+               \x20   return regex.compile(r\"(\\d)(x)\").find_all_text(s)\n";
+    assert_eq!(codes(std), ["E501"]);
+}

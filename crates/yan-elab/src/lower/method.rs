@@ -24,6 +24,35 @@ impl Lower<'_, '_, '_> {
         self.locals.contains_key(n) || self.g.consts.contains_key(n)
     }
 
+    /// The capturing groups of the pattern when `x` is the std module's `regex.compile` (or
+    /// `re.compile`) of a string literal, with no local or const hiding the module.
+    fn literal_groups(&self, x: &j::Expr) -> Option<usize> {
+        let j::ExprKind::Call(f, args) = &x.kind else {
+            return None;
+        };
+        let j::ExprKind::Attr(m, c, _) = &f.kind else {
+            return None;
+        };
+        let ([a], true) = (args.as_slice(), c == "compile") else {
+            return None;
+        };
+        let j::ExprKind::Name(n) = &m.kind else {
+            return None;
+        };
+        if !matches!(n.as_str(), "regex" | "re") || self.value_bound(n) || a.name.is_some() {
+            return None;
+        }
+        match &a.kind {
+            j::ArgKind::Expr(j::Expr {
+                kind: j::ExprKind::Lit(j::Lit::Str { prefix, value }),
+                ..
+            }) if matches!(prefix.as_str(), "" | "r") => yan_std::regex::build(value)
+                .ok()
+                .map(|r| yan_std::regex::groups(&r)),
+            _ => None,
+        }
+    }
+
     /// Construct variant `n` of sum `s`, written bare or as `S.n` (R799).
     pub(super) fn variant_call(
         &mut self,
@@ -464,7 +493,7 @@ impl Lower<'_, '_, '_> {
         // `find_all_text`'s `pre`, refuted at check time for a literal pattern (RFC 0196 D1).
         if matches!(&t, Ty::Data(n) if n == "Regex")
             && m == "find_all_text"
-            && let Some(n) = literal_groups(b)
+            && let Some(n) = self.literal_groups(b)
             && n > 1
         {
             let msg = yan_diag::message("E501.find_all_text_groups", &[("n", &n.to_string())]);
@@ -1205,29 +1234,4 @@ fn content_name(prefix: &str, fd: &y::FnDef) -> String {
         .map(|h| h.identity.to_string())
         .unwrap_or_default();
     format!("{prefix}_{}", &h[..h.len().min(8)])
-}
-
-/// The capturing groups of the pattern when `x` is `regex.compile` of a string literal.
-fn literal_groups(x: &j::Expr) -> Option<usize> {
-    let j::ExprKind::Call(f, args) = &x.kind else {
-        return None;
-    };
-    let j::ExprKind::Attr(m, c, _) = &f.kind else {
-        return None;
-    };
-    let ([a], true) = (args.as_slice(), c == "compile") else {
-        return None;
-    };
-    if !matches!(&m.kind, j::ExprKind::Name(n) if n == "regex" || n == "re") || a.name.is_some() {
-        return None;
-    }
-    match &a.kind {
-        j::ArgKind::Expr(j::Expr {
-            kind: j::ExprKind::Lit(j::Lit::Str { prefix, value }),
-            ..
-        }) if matches!(prefix.as_str(), "" | "r") => yan_std::regex::build(value)
-            .ok()
-            .map(|r| yan_std::regex::groups(&r)),
-        _ => None,
-    }
 }
