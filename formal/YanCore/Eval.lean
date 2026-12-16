@@ -59,6 +59,10 @@ structure St where
   /-- the view entry a `ret` or a direct call hands back with the value it returns: what a view
   returned `from` a parameter covers of its source; only `YanCore.Ref` uses it -/
   rview : Option (String × Nat × Nat) := none
+  /-- each location's version (RFC 0191 D5.2): a write moves it on, and a view's location takes
+  its source's version plus one when the entry is made, so the entry is live while its source's
+  version stays below its own; only `YanCore.Ref` uses it -/
+  ver : String → Nat := fun _ => 0
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where

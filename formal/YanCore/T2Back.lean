@@ -301,7 +301,7 @@ theorem back_callFn_argsErr (h1 : evalArgs p c.args G = .err e s) : BCall p G c 
     exact ⟨_, .argsErr e1, Sim.weakErr rfl ⟨w', rfl⟩ h.out, (fun _ _ _ e => by cases e), fun _ => RetOk.err⟩
 
 theorem back_callFn_builtin (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
-    (h2 : builtin c (viewArgs s c vs) = some act) :
+    (_ : strName c.callee → LiveArgs s c.args) (h2 : builtin c (viewArgs s c vs) = some act) :
     BCall p G c (act { s with rview := none }) := fun ρ st c0 later he hp h hk hq hc => by
   subst he
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
@@ -328,7 +328,7 @@ theorem back_callFn_unknown (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar
 
 theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
     (h2 : builtin c vs = none)
-    (h3 : p.fns[c.callee]? = some f)
+    (h3 : p.fns[c.callee]? = some f) (_ : LiveArgs s c.args)
     (h4r : InvokeLoop p (targets c f) f vs
       (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r)
     (ih : BInvoke p (targets c f) f vs
@@ -628,8 +628,8 @@ theorem back_runJp_unknown (h1 : jps.lookup k = none) : BJp p jps G k args (.err
   | some => rw [e] at h1; cases h1
 
 theorem back_runJp_done (h1 : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindSt (ps.zip args) G) body r) (h3 : r.jump? = none)
-    (ih : BBlock p (bindSt (ps.zip args) G) body r) : BJp p jps G k args r := fun ρ st jps0 io later hj hp h hk hq hjo => by
+    (_ : ExecBlock p (bindT (ps.zip args) G) body r) (h3 : r.jump? = none)
+    (ih : BBlock p (bindT (ps.zip args) G) body r) : BJp p jps G k args r := fun ρ st jps0 io later hj hp h hk hq hjo => by
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
   obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
@@ -645,8 +645,8 @@ theorem back_runJp_done (h1 : jps.lookup k = some (ps, body))
   exact ⟨r0, .done e1 h2 (by rw [hs.1.jump, h3]), hs.mono hm, hb.mono fun hn' => hn'.back hm⟩
 
 theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
-    (h2r : ExecBlock p (bindSt (ps.zip args) G) body (.err (.jump k' a') G1))
-    (_ : RunJp p jps G1 k' a' r) (ih1 : BBlock p (bindSt (ps.zip args) G) body (.err (.jump k' a') G1))
+    (h2r : ExecBlock p (bindT (ps.zip args) G) body (.err (.jump k' a') G1))
+    (_ : RunJp p jps G1 k' a' r) (ih1 : BBlock p (bindT (ps.zip args) G) body (.err (.jump k' a') G1))
     (ih2 : BJp p jps G1 k' a' r) : BJp p jps G k args r := fun ρ st jps0 io later hj hp h hk hq hjo => by
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
@@ -669,7 +669,7 @@ theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
 /-! ## Statements, loops and `par` -/
 
 theorem back_execStmt_let (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
-    BStmt p G (.let_ m pat t r) ((r1.andThen (letTail p pat)).record ((letEntry p G pat r).or (callEntry pat r r1.st))) :=
+    BStmt p G (.let_ m pat t r) ((r1.andThen (letTailT p pat)).record ((letEntry p G pat r).or (callEntry pat r r1.st))) :=
   fun ρ st s0 io later he hp h hk hq hc hsv => by
   obtain ⟨pat0, r0, rfl, rfl, rfl⟩ := ren_let he
   simp only [Stmt.clean, Bool.and_eq_true] at hc
@@ -683,7 +683,7 @@ theorem back_execStmt_let (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
     (hs.monoL msub) hro, BecOk.of_err (hn.andThen fun a s => letTail_noBec pat0 a s)⟩
 
 theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
-    BStmt p G (.assign pl r) (r1.andThen (assignTail pl)) := fun ρ st s0 io later he hp h hk hq hc hsv => by
+    BStmt p G (.assign pl r) (r1.andThen (assignTailT pl)) := fun ρ st s0 io later he hp h hk hq hc hsv => by
   obtain ⟨pl0, r0, rfl, rfl, rfl⟩ := ren_assign he
   obtain ⟨r2, h1, hs, hn, -⟩ := ih ρ st r0 (Stmt.names (.assign pl0 r0) ++ later) rfl hp (h.mono msub)
     (hk.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2)
@@ -691,7 +691,7 @@ theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
       · exact vleaf_assign h' ha) hc
-  exact ⟨_, .assign h1, (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTail_sim hp hr pl0 a fun hx =>
+  exact ⟨_, .assign h1, (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl0 a fun hx =>
     have hv : VCall G t' := by have := views_evalRhs h1r hp; rw [he] at this; exact this
     (hk.call hm h.inv hv).freeStmt (hq.call h.inv hv) (by intros; simp) (by intros; simp) hx
       (by simp [Stmt.noWrite]) fun _ hw => hw,
@@ -762,7 +762,7 @@ theorem back_execStmt_matchErr (h1 : atomValue p a G = .err e s) :
     exact ⟨_, .matchErr e1, Sim.weakErr rfl ⟨w', rfl⟩ h.out, BecOk.of_err fun _ _ _ e => by cases e⟩
 
 theorem back_execStmt_matchArm (h1 : atomValue p a G = .ok v s) (h2 : selectArm p arms v = some (bs, b))
-    (_ : ExecBlock p (bindSt bs s) b r) (ih : BBlock p (bindSt bs s) b r) :
+    (_ : ExecBlock p (bindT bs s) b r) (ih : BBlock p (bindT bs s) b r) :
     BStmt p G (.match_ a arms) r := fun ρ st s0 io later he hp h hk hq hc hsv => by
   obtain ⟨a0, arms0, rfl, rfl, rfl⟩ := ren_match he
   rcases atomValue_ren hp h a0 with ⟨v', e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1
@@ -792,8 +792,8 @@ theorem back_execStmt_matchArm (h1 : atomValue p a G = .ok v s) (h2 : selectArm 
           · rw [List.any_eq_true.2 ⟨w, hl, by simp [hC]⟩] at h1; cases h1
         · have := (noWriteArms_mem hqm (by simpa only [Stmt.noWrite] using e)).1
           rw [List.contains_iff_mem.mpr hy] at this; cases this
-      have hm := Mono.bindEnv bs0 h'.inv hb he
-      obtain ⟨r0, h3, hs, hbo⟩ := ih ρ _ b0 io later rfl hp (h'.bindEnv hp bs0 hb he)
+      obtain ⟨hrb, hm⟩ := bindT_rel hp h' bs0 hb he
+      obtain ⟨r0, h3, hs, hbo⟩ := ih ρ _ b0 io later rfl hp hrb
         ((hk.imp fun x hx => (noWriteArms_mem hqm (by simpa only [Stmt.noWrite] using hx)).2).call hm h.inv
           (VStep.of_vk ⟨rfl, rfl⟩))
         ((hq.imp fun _ _ _ ⟨C, hC, hv⟩ => ⟨C, hC, by rw [vkeep_match] at hv; exact (vkeepArms_mem hqm hv).2⟩).callM
@@ -836,7 +836,7 @@ theorem back_execStmt_par (_ : ExecPar p G bs r) (ih : BPar p G bs r) :
     hc.1 hc.2
   exact ⟨r0, .par h1, hs, hb⟩
 
-theorem back_execStmt_simple (hc : s.compound = false) : BStmt p G s ((simpleStmt p s G).retMark s) :=
+theorem back_execStmt_simple (hc : s.compound = false) (_ : RetLive G s) : BStmt p G s ((simpleStmt p s G).retMark s) :=
   fun ρ st s0 io later he hp h hk hq hcl _ => by
   subst he
   have hc' := (compound_ren s0).symm.trans hc
