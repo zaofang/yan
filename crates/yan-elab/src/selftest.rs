@@ -220,6 +220,23 @@ pub def main() uses io:
     assert_eq!(raised(src), src);
 }
 
+/// A local named like the trait method does not stop the place argument raising (#3676).
+#[test]
+fn raise_restores_a_place_argument_to_a_trait_method_shadowed_by_a_parameter() {
+    let src = "\
+trait Touch:
+    def touch(self: Self, var n: int): ...
+
+impl Touch for int:
+    def touch(self: int, var n: int):
+        n += self
+
+def go(touch: int, var xs: list[int]):
+    touch.touch(&xs[0])
+";
+    assert_eq!(raised_marked(src).0, src);
+}
+
 /// Named arguments written out of parameter order keep their effects' source order: the
 /// earlier temporary stays bound rather than fold after the later one (#3675).
 #[test]
