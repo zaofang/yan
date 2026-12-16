@@ -1181,11 +1181,17 @@ def Ty.holdsViewList : List Ty → Bool
   | t :: ts => Ty.holdsView t || Ty.holdsViewList ts
 end
 
+/-- A type whose values may hold a view, read without the module's shapes: one that holds a view
+(`Ty.holdsView`), or a record or sum of the module, which may (RFC 0174 D6). -/
+def Ty.mayHoldView : Ty → Bool
+  | .named n [] => !builtinTy n || n == "StrView"
+  | t => t.holdsView
+
 mutual
 /-- The names a pattern for a value of type `t` binds to a part that may hold a view: a tuple's
 items by position, and every name a constructor pattern binds. -/
 def Pat.viewNames : Pat → Ty → List String
-  | .bind x, t => if t.holdsView then [x] else []
+  | .bind x, t => if t.mayHoldView then [x] else []
   | .tuple qs, .named "Tuple" ts => Pat.viewNamesItems qs ts
   | .alt a _, t => Pat.viewNames a t
   | q, _ => Pat.names q
@@ -1195,9 +1201,13 @@ def Pat.viewNamesItems : List Pat → List Ty → List String
   | _, _ => []
 end
 
-/-- The variables a tuple right-hand side holds as its items. -/
+/-- The variables whose borrows a right-hand side's value holds as a part or takes a part of: a
+tuple's items, a record's or variant's fields, and the root of a projection, whose part has the
+whole's borrows (RFC 0191 D4). -/
 def Rhs.items : Rhs → List String
   | .tuple xs => xs.flatMap Atom.names
+  | .ctor _ fs => fs.flatMap (Atom.names ·.2)
+  | .proj pl | .copy pl | .move pl => if pl.path.isEmpty then [] else [pl.root]
   | _ => []
 
 /-- The variables the value of a right-hand side borrows (4.5): those of `Rhs.viewSrcs`, also
@@ -1211,7 +1221,7 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
     | none =>
       if c.viaVar then [] else
       match p.fns[c.callee]? with
-      | some f => if f.ret.holdsView then f.fromVars c.args else []
+      | some f => if f.ret.mayHoldView then f.fromVars c.args else []
       | none => []
   | r => Rhs.viewSrcs p r
 
@@ -1317,7 +1327,10 @@ the variables of an enclosing block (#3132): a loop body as it runs again, to a 
 with them. A `jump k(args)` carries from each argument what `k`'s body carries from the
 parameter it binds (#3144); `J` holds the join points in scope. -/
 def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
-  | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
+  | .let_ _ (.bind w) t r =>
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ (if t.mayHoldView then r.items else [])).eraseDups.map
+      (·, w)
+  | .assign ⟨w, []⟩ r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.map (·, w)
   | .let_ _ q t r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.flatMap fun y =>

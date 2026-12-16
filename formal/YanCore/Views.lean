@@ -9,11 +9,13 @@ say which programs the pointer reading of a view will have to cover.
 
 The rules, each a check on syntax, reported as E414:
 - `from` names only `let` parameters of type `Str` or `StrView`;
-- a function whose result holds a view (a `StrView`, or a type with an argument that holds one,
-  a tuple of views among them: `Ty.holdsView`) has a `from` clause, every `ret` of it returns a
-  value whose sources are among the `from` parameters, and it does not `become`;
-- no failure type, record field or variant field holds a view, and no closure captures a value
-  that does.
+- a function whose result holds a view (a `StrView`, or a type with an argument or a field that
+  holds one, a tuple of views or a record with a view field among them: `Shapes.holdsView`) has
+  a `from` clause, every `ret` of it returns a value whose sources are among the `from`
+  parameters, and it does not `become`;
+- no failure type holds a view, and no closure captures a value that does. A record or sum
+  whose fields hold a view holds one itself, with one set of sources (RFC 0174 D6), so it follows
+  these rules too (`Shapes.holdsView`).
 
 The sources of a view are found once per function, by its bindings, without regard to their order
 (`Fn.viewSrcs`): a view parameter borrows itself, `std.text.view(let t)` borrows `t` when `t` is a
@@ -28,6 +30,24 @@ namespace YanCore
 
 /-- A view type. -/
 def isViewTy (t : Ty) : Bool := t == tyName "StrView"
+
+/-- `Ty.holdsView` read through the module's records and sums: a record holds a view when one of
+its fields does, and a sum when a field of one of its variants does (RFC 0174 D6, one origin per
+record). `n` bounds the nesting; past it a type may hold a view. -/
+def Shapes.holdsView (S : Shapes) : Nat → Ty → Bool
+  | 0, _ => true
+  | _ + 1, .named "StrView" [] => true
+  | _ + 1, .named "Fn" _ => false
+  | k + 1, .named n [] =>
+    !builtinTy n &&
+      S.map.fold (fun acc _ sh =>
+        acc || ((sh.name == n && sh.sum.isNone) || sh.sum == some n) &&
+          sh.fields.any (S.holdsView k ·.2))
+        false
+  | k + 1, .named _ ts => ts.any (S.holdsView k)
+
+/-- `Shapes.holdsView` with room for the module's records nested in each other. -/
+def Shapes.holds (S : Shapes) (t : Ty) : Bool := S.holdsView (S.map.size + 8) t
 
 /-- A source that is not a parameter of the function. -/
 def localSrc : String := ""
@@ -77,9 +97,12 @@ def srcOf (m : List (String × List String)) (x : String) : List String :=
 def rhsSrcs (m : List (String × List String)) : Rhs → List String
   | .atom (.var y) => srcOf f m y
   | .tuple xs => xs.flatMap fun
-    | .var y => if (Γ.lookup y).any Ty.holdsView then srcOf f m y else []
+    | .var y => if (Γ.lookup y).any Ty.mayHoldView then srcOf f m y else []
     | _ => []
-  | .copy ⟨y, []⟩ | .move ⟨y, []⟩ | .proj ⟨y, []⟩ => srcOf f m y
+  | .ctor _ fs => fs.flatMap fun
+    | (_, .var y) => if (Γ.lookup y).any Ty.mayHoldView then srcOf f m y else []
+    | _ => []
+  | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ => srcOf f m y
   | .call c =>
     if c.viaVar then [localSrc]
     else if c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" then
@@ -89,7 +112,7 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
     else
       match fns[c.callee]? with
       | some g =>
-        if !g.ret.holdsView then [localSrc] else
+        if !g.ret.mayHoldView then [localSrc] else
         (g.params.zip c.args).flatMap fun
           | (q, .val _ (.var y)) => if q.name ∈ g.from_ then srcOf f m y else []
           | (q, _) => if q.name ∈ g.from_ then [localSrc] else []
@@ -126,7 +149,7 @@ def Fn.viewErrors (S : Shapes) : List String :=
   let e1 := fromBad.map fun x => s!"`from {x}` does not name a `let` parameter of type `Str` or `StrView`"
   let stmts := blockStmts f.body
   let e2 :=
-    if !f.ret.holdsView then [] else
+    if !S.holds f.ret then [] else
     (if f.from_.isEmpty then ["returns a view with no `from` clause"] else []) ++
     stmts.filterMap fun
       | .ret (.var x) =>
@@ -135,8 +158,8 @@ def Fn.viewErrors (S : Shapes) : List String :=
         else some s!"returns `{x}`, a view that borrows something its `from` clause does not name"
       | .become _ => some "returns a view by `become`"
       | _ => none
-  let e3 := if f.fails.any Ty.holdsView then ["fails with a view"] else []
-  let viewVar := fun (x : String) => (Γ.lookup x).any Ty.holdsView
+  let e3 := if f.fails.any S.holds then ["fails with a view"] else []
+  let viewVar := fun (x : String) => (Γ.lookup x).any S.holds
   let e4 := stmts.flatMap fun s =>
     let caps : List (Conv × String) := match s with
       | .let_ _ _ _ (.closure _ cs) | .assign _ (.closure _ cs) | .rhs (.closure _ cs) => cs
@@ -153,8 +176,6 @@ end
 def Module.viewErrors (m : Module) : List (String × String) :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
-  (m.shapes.flatMap fun sh =>
-    (sh.fields.filter (·.2.holdsView)).map fun (x, _) => (sh.name, s!"field `{x}` is a view")) ++
   m.fns.flatMap fun f => (f.viewErrors p.fns S).map (f.name, ·)
 
 def Module.viewsOk (m : Module) : Bool := m.viewErrors.isEmpty

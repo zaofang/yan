@@ -102,8 +102,10 @@ in. The reader declares the std sum `Option` (`Some { value }`, `None`) for slic
 module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer reading needs, as
 `yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView`, a
 function whose result holds a view has a `from` clause and returns only values whose sources it
-names (found once per function from its bindings), and no failure type, field or closure capture
-holds a view. Tuples are in (#3562 step 1): T1 types `Tuple(..)` values and tuple patterns, a
+names (found once per function from its bindings), and no failure type or closure capture holds
+a view. A record or sum with a field that holds a view holds one itself, with one set of sources
+for the whole (RFC 0174 D6): building it takes its fields' sources, and a field read or a record
+pattern gives the whole's (#3049). Tuples are in (#3562 step 1): T1 types `Tuple(..)` values and tuple patterns, a
 tuple carries its items' sources, and a tuple pattern gives each name that may hold a view the
 whole's sources, for E414 and the caller's borrow (E402), as RFC 0191 D4 says. T2's premise
 leaves a tuple that holds a view to the strict rule (`Fn.copiesView`) until the loan table lands. The second step is the pointer reading, in three parts. The first is in: in `YanCore.Ref`

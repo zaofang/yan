@@ -169,6 +169,14 @@ fn pair(let t: Str) -> Tuple(StrView, i64) from t {
     let p: Tuple(StrView, i64) = (v, 1)
     ret p
 }
+
+record Held { value: StrView }
+
+fn held(let t: Str) -> Held from t {
+    let v: StrView = std.text.view(let t)
+    let h: Held = Held { value: v }
+    ret h
+}
 """
 
 # (name, E402 expected, body of `main`): writes of a view's source before or after the view's
@@ -791,6 +799,37 @@ t = "bye"
 let k: i64 = n
 std.io.print(cap io, let t)""",
     ),
+    # A record with a view field holds its fields' borrows, one set for the record (RFC 0174 D6),
+    # and a field read or a record pattern gives the whole's (#3049, #3562).
+    (
+        "record_in_use",
+        True,
+        """var t: Str = "hello"
+let h: Held = held(let t)
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "record_pattern_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let h: Held = Held { value: v }
+t = "bye"
+let Held { value: u }: Held = h
+show(cap io, let u)""",
+    ),
+    (
+        "record_after_last_use",
+        False,
+        """var t: Str = "hello"
+let h: Held = held(let t)
+let u: StrView = h.value
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
@@ -876,6 +915,20 @@ show(cap io, let u)""",
 """,
         """let (a, n): Tuple(StrView, i64) = mk()
 show(cap io, let a)""",
+    ),
+    (
+        "record_of_local_view_returned",
+        "E414",
+        """fn mkheld() -> Held {
+    let t: Str = "hi"
+    let v: StrView = std.text.view(let t)
+    let h: Held = Held { value: v }
+    ret h
+}
+""",
+        """let h: Held = mkheld()
+let u: StrView = h.value
+show(cap io, let u)""",
     ),
 ]
 
