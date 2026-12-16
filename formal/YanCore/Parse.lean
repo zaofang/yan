@@ -776,12 +776,28 @@ partial def rnStmt (nul : String → Bool) (r : Ren) : Stmt → RnM (Stmt × Ren
   | s => pure (s, r)
 end
 
-/-- Each binding that shadows a name in scope renamed apart. -/
+def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
+
+/-- The name a parameter is read as: an `inout` parameter of type `StrView` of a declared function
+(not a lifted closure) gets the function's name, `x%f`, as a `var` view does, so a name that
+marks it marks no variable of another function (#3134). -/
+def paramName (f : Fn) (q : Param) : String :=
+  if !isClosureFn f.name && q.conv == .inout && q.ty == tyName "StrView" then s!"{q.name}%{f.name}"
+  else q.name
+
+/-- Each binding that shadows a name in scope renamed apart, and each `inout` parameter of type
+`StrView` of a declared function given the function's name (`paramName`) in its parameters, its
+`from` clause, its contracts and its body. -/
 def renameBinds (m : Module) : Module :=
   let nul := fun x => m.shapes.any fun sh => sh.name == x && sh.fields.isEmpty
   { m with fns := m.fns.map fun f =>
-      { f with body := (((rnBlock nul (f.params.map fun q => (q.name, q.name)) f.body).run
-        (f.name, Block.viewVars f.body)).run' 0).1 } }
+      let r0 : Ren := f.params.map fun q => (q.name, paramName f q)
+      { f with
+        params := f.params.map fun q => { q with name := paramName f q }
+        from_ := f.from_.map r0.get
+        requires := f.requires.map (rnRhs r0)
+        ensures := f.ensures.map (rnRhs r0)
+        body := (((rnBlock nul r0 f.body).run (f.name, Block.viewVars f.body)).run' 0).1 } }
 
 /-! ### The failure of a closure (R1200)
 
@@ -839,8 +855,6 @@ where
     | .jp _ ps b => do return (← raised m fns (ps ++ forget tys (ps.map (·.1))) acc b, tys)
     | .par bs => do return (← bs.foldlM (raised m fns tys) acc, tys)
     | _ => pure (acc, tys)
-
-def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
 
 def inferFails (m : Module) : Except String Module := do
   let todo := (m.fns.filter fun f => isClosureFn f.name && f.fails.isEmpty).map (·.name)
