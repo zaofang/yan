@@ -563,7 +563,7 @@ theorem back_execSeq_ok (h1 : s.isJp = false) (h2r : ExecStmt p G s (.ok () G1))
     hk.seqTail.stmt hp hm h.inv h2r rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
   obtain ⟨r0, h3, hs, hb⟩ := ih2 ρ t jps0 ss0 io later hj rfl hp hr hk1
-    ((hq.stmtR hp h.inv h2r rfl hc.1.1).imp fun _ _ _ h => QSeq.tail hsv h) hc.1.2
+    ((hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
     (fun x hx => hv x (vkeys_mono vlets_tail hx)) hjo (vsrcOk_tail hsv)
   exact ⟨r0, .ok ((isJp_ren s0).symm.trans h1) h2 h3, hs.mono hm, hb.mono fun hn => hn.back hm⟩
 
@@ -591,7 +591,7 @@ theorem back_execSeq_jumpOk (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (.
     hk.seqTail.stmt hp hm1 h.inv h2r rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
   have hq1 : VKept p ρ G1 (QSeq p jps0 later ss0) :=
-    (hq.stmtR hp h.inv h2r rfl hc.1.1).imp fun _ _ _ h => QSeq.tail hsv h
+    (hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, -⟩ := ih2 ρ t1 jps0 io (Block.names ss0 ++ later) rfl hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by
       simp only [List.mem_append, or_assoc] at hw ⊢
@@ -618,7 +618,7 @@ theorem back_execSeq_jumpErr (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (
     hk.seqTail.stmt hp hm1 h.inv h2r rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
   have hq1 : VKept p ρ G1 (QSeq p jps0 later ss0) :=
-    (hq.stmtR hp h.inv h2r rfl hc.1.1).imp fun _ _ _ h => QSeq.tail hsv h
+    (hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, hb⟩ := ih2 ρ t1 jps0 io later hj hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hjo
   obtain ⟨e0, s2, rfl, -⟩ := hs2.errInv

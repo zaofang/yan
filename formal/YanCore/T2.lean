@@ -127,6 +127,7 @@ structure Inv (p : Prog) (L : String → Prop) (ρ : String → String) (G : St)
   pview : ∀ x z, p.nul x = false → PtrAt G (ρ x) z → G.views[z]? = none
   mvk : ∀ x, p.nul x = false → p.mv (ρ x) = p.mv x
   zmv : ∀ x e, p.nul x = false → G.ptrs[ρ x]? = some e → p.mv x = false ∧ ∀ l, some l ∈ e.2 → p.mv l = false
+  vnself : ∀ x e, p.nul x = false → G.views[ρ x]? = some e → e.1 ≠ ρ x
 
 /-- A frame `st` of the copy semantics and the store `G`, seen through `ρ`. -/
 structure Rel (p : Prog) (L : String → Prop) (ρ : String → String) (st G : St) : Prop where
@@ -188,6 +189,11 @@ def QLive (N : List String) (nw : String → Bool) : String → String → Prop 
 
 theorem VKept.imp (hq : VKept p ρ G Q) (h : ∀ w y, p.nul w = false → Q w y → Q' w y) : VKept p ρ G Q' :=
   fun w y e hw hy he e1 => h w y hw (hq w y e hw hy he e1)
+
+/-- As `VKept.imp`, where a view never points at its own location (`Inv.vnself`). -/
+theorem VKept.impNe (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
+    (h : ∀ w y, p.nul w = false → w ≠ y → Q w y → Q' w y) : VKept p ρ G Q' :=
+  fun w y e hw hy he e1 => h w y hw (fun hwy => hi.vnself w e hw he (by rw [e1, hwy])) (hq w y e hw hy he e1)
 
 theorem VKept.live (hq : VKept p ρ G (QLive N nw)) (hN : ∀ w, w ∈ N' → w ∈ N) (h : ∀ y, nw y = true → nw' y = true) :
     VKept p ρ G (QLive N' nw') :=
@@ -468,6 +474,7 @@ theorem Inv.insert (h : Inv p L ρ G) (hx : p.nul x = false) (hv : FreeV p L ρ 
   pview := h.pview
   mvk := h.mvk
   zmv := h.zmv
+  vnself := h.vnself
 
 theorem Rel.insert (hp : Good p) (h : Rel p L ρ st G) (hx : p.nul x = false) (v : Value) (hv : FreeV p L ρ G x)
     (hs : SyncAt { G with env := G.env.insert (ρ x) v } (ρ x)) :
@@ -554,6 +561,13 @@ theorem Inv.stamp (h : Inv p L ρ G) (hx : p.nul x = false) (hy : (∃ y, p.nul 
     exact h.pview w z hw hz
   mvk := h.mvk
   zmv := h.zmv
+  vnself w e' hw he' := by
+    change (G.views.insert (ρ x) e)[ρ w]? = some e' at he'
+    by_cases ew : ρ x = ρ w
+    · rw [ew, Std.HashMap.getElem?_insert_self, Option.some.injEq] at he'
+      subst he'; rw [← ew]; exact hne
+    · rw [Std.HashMap.getElem?_insert, if_neg (by simpa using ew)] at he'
+      exact h.vnself w e' hw he'
 
 theorem Rel.stamp (h : Rel p L ρ st G) (hi : Inv p L ρ (Ref.stamp k e G)) : Rel p L ρ st (Ref.stamp k e G) :=
   ⟨h.out, h.env, h.nonul, hi⟩
@@ -582,6 +596,7 @@ theorem Inv.eraseView (h : Inv p L ρ G) (k : String) : Inv p L ρ { G with view
     vfor := fun x e hx he hF e' he' => h.vfor x e hx (views_erase he) hF e' (views_erase he')
     vlive := fun x e hx hl he => h.vlive x e hx hl (views_erase he)
     vsrc := fun x e hx he => h.vsrc x e hx (views_erase he)
+    vnself := fun x e hx he => h.vnself x e hx (views_erase he)
     pview := fun x z hx hz => by
       change (G.views.erase k)[z]? = none
       rw [Std.HashMap.getElem?_erase]
@@ -1150,13 +1165,13 @@ theorem Rel.withOut (h : Rel p L ρ st G) (o : Array String) :
     Rel p L ρ { st with out := o } { G with out := o } :=
   ⟨rfl, h.env, h.nonul, ⟨h.inv.range, h.inv.inj, h.inv.clean, ⟨h.inv.pclean.keys, h.inv.pclean.ptrs⟩,
     h.inv.sync, h.inv.pdisj, h.inv.pinj, h.inv.pnodup, h.inv.vclean, h.inv.vstr, h.inv.vsync, h.inv.vfor,
-    h.inv.vlive, h.inv.vsrc, h.inv.pview, h.inv.mvk, h.inv.zmv⟩⟩
+    h.inv.vlive, h.inv.vsrc, h.inv.pview, h.inv.mvk, h.inv.zmv, h.inv.vnself⟩⟩
 
 /-! ## The entry handed back: no invariant reads it -/
 
 theorem Inv.rview (h : Inv p L ρ G) (o : Option (String × Nat × Nat)) : Inv p L ρ { G with rview := o } :=
   ⟨h.range, h.inj, h.clean, ⟨h.pclean.keys, h.pclean.ptrs⟩, h.sync, h.pdisj, h.pinj, h.pnodup, h.vclean,
-    h.vstr, h.vsync, h.vfor, h.vlive, h.vsrc, h.pview, h.mvk, h.zmv⟩
+    h.vstr, h.vsync, h.vfor, h.vlive, h.vsrc, h.pview, h.mvk, h.zmv, h.vnself⟩
 
 theorem Rel.rview (h : Rel p L ρ st G) (o : Option (String × Nat × Nat)) : Rel p L ρ st { G with rview := o } :=
   ⟨h.out, h.env, h.nonul, h.inv.rview o⟩
@@ -2205,7 +2220,8 @@ theorem Step.inv (h : Inv p L ρ G) (hs : Step ts G G') (hv : VCall G G')
     fun x z hx hz => by
       have hz' := hp x z hx hz
       rw [hv.keep (h.pclean.ptrs _ _ hz').1]; exact h.pview x z hx hz',
-    h.mvk, fun x e hx he => h.zmv x e hx (by rw [← hm.prho x hx]; exact he)⟩
+    h.mvk, fun x e hx he => h.zmv x e hx (by rw [← hm.prho x hx]; exact he),
+    fun x e hx he => h.vnself x e hx (by rw [← hv.keep (h.range x hx)]; exact he)⟩
   · rw [hm.prho y hy] at hl
     obtain ⟨cv, h1, h2⟩ := h.sync y hy g ls hl
     refine ⟨cv, ?_, fun i l hi => ?_⟩
@@ -3766,7 +3782,12 @@ theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G
     fun x hx => by have := frameRen_mv (n := G.next) hmv x; rwa [rn_of hx] at this,
     fun x e _ he => by
       have e' : G.ptrs[frameRen f tgt G.next x]? = some e := he
-      rw [hkey x _ e'] at e'; exact hem x e e'⟩⟩
+      rw [hkey x _ e'] at e'; exact hem x e e',
+    fun x e _ he => by
+      have he' : G.views[frameRen f tgt G.next x]? = some e := he
+      obtain ⟨e1, -⟩ := enter_view ht hve he'
+      rw [e1] at he' ⊢
+      exact (hve.src x e he').1.ne_key⟩⟩
   · rw [frameRen_eq]
     show Keyed _ (G.next + 1)
     rcases fr_cases G.next (f.params.map (·.name)) tgt x with ⟨k, hm, e1, -⟩ | e1 <;> rw [e1]
@@ -5303,7 +5324,8 @@ theorem Step.invEx {ex ts : List (Option String)} {x : String} {v : Value} (h : 
       have hz' := hp y z hy hz
       show G'.views[z]? = none
       rw [hv.keep (h.pclean.ptrs _ _ hz').1]; exact h.pview y z hy hz',
-    h.mvk, fun y e hy he => h.zmv y e hy (by rw [← hm.prho y hy]; exact he)⟩
+    h.mvk, fun y e hy he => h.zmv y e hy (by rw [← hm.prho y hy]; exact he),
+    fun y e hy he => h.vnself y e hy (by rw [← hv.keep (h.range y hy)]; exact he)⟩
   · by_cases e : y = x
     · subst e; exact hsx g ls hl
     rw [hm.prho y hy] at hl
@@ -5899,15 +5921,15 @@ theorem QSeq.skip (hv : Stmt.vlets p s = []) (h : QSeq p jps later (s :: ss) w y
 /-- Past a statement: a view that was there keeps its group, with the views the statement made from
 it; a view the statement made is checked by `Block.vsrcOk`, or joins the group of the view it was
 made from. -/
-theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true)
+theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hne : w ≠ y)
     (h : (QSeq p jps later (s :: ss) w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
       (y ∈ vsrcs (Stmt.vlets p s) ∨ ∃ w' ∈ vsrcs (Stmt.vlets p s), QSeq p jps later (s :: ss) w' y))) :
     QSeq p jps later ss w y := by
   rcases h with ⟨⟨C, hw, h, hj⟩, hr⟩ | ⟨hk, hy | ⟨w', hw', C, hwC, h, hj⟩⟩
   · simp only [Block.vkeeps, Bool.and_eq_true] at h
     exact ⟨Stmt.vnext p C s, mem_vnext_of hw hr, h.2, QSeq.stepJ hj⟩
-  · simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hsv
-    obtain ⟨h1, h2⟩ := hsv.2 w hk y hy
+  · simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hsv
+    obtain ⟨h1, h2⟩ := (hsv.2 w hk y hy).resolve_left fun h => hne (by subst h; rfl)
     refine ⟨[w], List.mem_singleton_self _, h1, h2.imp (fun h' u hu hm => ?_) id⟩
     simp only [List.mem_singleton] at hu; subst hu
     rw [List.contains_iff_mem.2 hm] at h'; cases h'
@@ -6019,7 +6041,7 @@ theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok (
     hk.seqTail.stmt hp hm h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io later hp hr hk1
-    ((hq.stmtR hp h.inv h2 rfl hc.1.1).imp fun _ _ _ h => QSeq.tail hsv h) hc.1.2
+    ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
     (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .ok (by rw [isJp_ren]; exact h1) h2 h3, hs.mono hm,
     hb.mono fun hn => hn.back hm⟩
@@ -6048,7 +6070,7 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
   have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
-    (hq.stmtR hp h.inv h2 rfl hc.1.1).imp fun _ _ _ h => QSeq.tail hsv h
+    (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, -⟩ := ih2 ρ t1 io (Block.names ss ++ later) hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by
       simp only [List.mem_append, or_assoc] at hw ⊢
@@ -6074,7 +6096,7 @@ theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
   have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
-    (hq.stmtR hp h.inv h2 rfl hc.1.1).imp fun _ _ _ h => QSeq.tail hsv h
+    (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, hb⟩ := ih2 ρ t1 io later hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hj
   cases r2 with
@@ -6853,6 +6875,7 @@ theorem Inv.drop {ks : List String} (hi : Inv p L ρ t) (hL : ∀ x, L' x → p.
   pview x z hx hz := by rw [dropViews_get, hi.pview x z hx hz]; split <;> rfl
   mvk := hi.mvk
   zmv := hi.zmv
+  vnself x e hx he := hi.vnself x e hx (dropViews_sub he)
 
 theorem Rel.drop {ks : List String} (hr : Rel p L ρ st t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
     Rel p L' ρ st (dropViews ks t) :=
