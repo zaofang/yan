@@ -1742,18 +1742,21 @@ impl<'g, 'm> Graph<'g, 'm> {
             }
             StmtKind::Unsafe(body) => self.block(body, cur, types),
             StmtKind::Par { blocks, .. } => {
+                // A loan an arm keeps past the `par` is live while the later arms run, in source
+                // order or on workers (R1072), so the arms are checked in sequence (#3761). An arm
+                // after one that cannot end is still checked, from the block's start.
                 let n = self.node(sp, cur);
                 let scope = !views::par_exports(blocks);
                 let mut exported = Vec::new();
-                let mut outs = Vec::new();
+                let mut at = Some(n);
                 for b in blocks {
                     let mark = self.scopes.last().map_or(0, Vec::len);
-                    outs.push(self.scoped(b, Some(n), types, scope));
+                    at = self.scoped(b, at.or(Some(n)), types, scope);
                     let top = self.scopes.last_mut().expect("a scope");
                     exported.extend(top.drain(mark..));
                 }
                 self.scopes.last_mut().expect("a scope").extend(exported);
-                self.join(sp, &outs)
+                at
             }
             StmtKind::ComptimeFor {
                 name, iter, body, ..

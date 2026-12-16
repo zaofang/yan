@@ -408,6 +408,53 @@ show(cap io, let d)
 t = "c"
 std.io.print(cap io, let t)""",
     ),
+    # The branches of a `par` run in source order (R1072): a view a branch leaves in a variable
+    # read after the `par` keeps its source through the later branches (#3761).
+    (
+        "par_view_source_written_in_later_branch",
+        True,
+        """var s: Str = "a"
+let z: Str = "z"
+var t: StrView = std.text.view(let z)
+par {
+    { let v: StrView = std.text.view(let s)
+      t = v }
+    { s = "new" }
+}
+show(cap io, let t)""",
+    ),
+    (
+        "par_option_source_written_in_later_branch",
+        True,
+        """var s: Str = "a"
+let z: Str = "z"
+let w: StrView = std.text.view(let z)
+var t: Option[StrView] = Some { value: w }
+par {
+    { let v: StrView = std.text.view(let s)
+      t = Some { value: v } }
+    { s = "new" }
+}
+match t {
+    Some { value: q } => { show(cap io, let q) }
+    None => { }
+}""",
+    ),
+    (
+        "par_view_source_written_after_last_use",
+        False,
+        """var s: Str = "a"
+let z: Str = "z"
+var t: StrView = std.text.view(let z)
+par {
+    { let v: StrView = std.text.view(let s)
+      t = v }
+    { std.io.print(cap io, let z) }
+}
+show(cap io, let t)
+s = "new"
+std.io.print(cap io, let s)""",
+    ),
     (
         "par_repoint_kept_source",
         False,
