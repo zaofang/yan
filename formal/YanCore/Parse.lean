@@ -663,6 +663,118 @@ def desugar (m : Module) : Except String Module := do
   let (fns, _) ← (m.fns.mapM dFn).run []
   return { m with fns }
 
+/-! ### Bindings (RFC 0191 D1)
+
+A `let`, a pattern, a join point parameter or a `match` arm that binds a name already in scope
+makes a new variable, which ends with its block: a loop body's ends with each iteration. The
+semantics keep one flat environment, so the reader gives each such binding a name of its own,
+`x%k`, and renames its uses in its scope. A name read before a loop body rebinds it then reads the
+outer variable in every iteration, as `yan` does (R1462). A pattern's bare name that is a nullary
+variant of the module is a value, not a binding. -/
+
+/-- The names in scope, each with the name it is read as. -/
+abbrev Ren := List (String × String)
+
+def Ren.get (r : Ren) (x : String) : String := (r.lookup x).getD x
+
+def rnAtom (r : Ren) : Atom → Atom
+  | .var x => .var (r.get x)
+  | a => a
+
+def rnArg (r : Ren) : Arg → Arg
+  | .val k a => .val k (rnAtom r a)
+  | .cap x => .cap (r.get x)
+  | .clos f caps => .clos f (caps.map fun (k, x) => (k, r.get x))
+
+def rnCall (r : Ren) (c : Call) : Call :=
+  { c with callee := r.get c.callee, args := c.args.map (rnArg r) }
+
+def rnPlace (r : Ren) (pl : Place) : Place :=
+  { root := r.get pl.root, path := pl.path.map fun | .index a => .index (rnAtom r a) | st => st }
+
+def rnRhs (r : Ren) : Rhs → Rhs
+  | .atom a => .atom (rnAtom r a)
+  | .call c => .call (rnCall r c)
+  | .prop c => .prop (rnCall r c)
+  | .try_ c => .try_ (rnCall r c)
+  | .ctor n fs => .ctor n (fs.map fun (f, a) => (f, rnAtom r a))
+  | .tuple xs => .tuple (xs.map (rnAtom r))
+  | .proj pl => .proj (rnPlace r pl)
+  | .copy pl => .copy (rnPlace r pl)
+  | .move pl => .move (rnPlace r pl)
+  | .closure f caps => .closure f (caps.map fun (k, x) => (k, r.get x))
+
+partial def Pat.rename (σ : String → String) : Pat → Pat
+  | .bind x => .bind (σ x)
+  | .ctor n fs rest => .ctor n (fs.map fun (f, q) => (f, q.rename σ)) rest
+  | .tuple qs => .tuple (qs.map (·.rename σ))
+  | .alt a b => .alt (a.rename σ) (b.rename σ)
+  | q => q
+
+/-- Renaming counts the new names it makes, per function. -/
+abbrev RnM := StateM Nat
+
+/-- Bind `xs` in `r`: a new name for each one in scope already. -/
+def rnBinds (r : Ren) : List String → RnM Ren
+  | [] => pure r
+  | x :: xs => do
+    if r.any (·.1 == x) then
+      let k ← modifyGet fun n => (n, n + 1)
+      rnBinds ((x, s!"{x}%{k}") :: r) xs
+    else rnBinds ((x, x) :: r) xs
+
+/-- Bind what a pattern binds, other than the nullary variants `nul` names. -/
+def rnPat (nul : String → Bool) (r : Ren) (q : Pat) : RnM (Pat × Ren) := do
+  let xs := (Pat.binds q).eraseDups.filter (!nul ·)
+  let r' ← rnBinds r xs
+  return (q.rename fun x => if xs.contains x then r'.get x else x, r')
+
+mutual
+partial def rnBlock (nul : String → Bool) (r : Ren) : Block → RnM (Block × Ren)
+  | [] => pure ([], r)
+  | s :: ss => do
+    let (s', r') ← rnStmt nul r s
+    let (ss', r'') ← rnBlock nul r' ss
+    return (s' :: ss', r'')
+
+/-- A statement renamed, and the names in scope after it. -/
+partial def rnStmt (nul : String → Bool) (r : Ren) : Stmt → RnM (Stmt × Ren)
+  | .let_ m q t rhs => do
+    let rhs := rnRhs r rhs
+    let (q', r') ← rnPat nul r q
+    return (.let_ m q' t rhs, r')
+  | .assign pl rhs => return (.assign (rnPlace r pl) (rnRhs r rhs), r)
+  | .if_ a t e => return (.if_ (rnAtom r a) (← rnBlock nul r t).1 (← rnBlock nul r e).1, r)
+  | .match_ a arms => do
+    let arms ← arms.mapM fun (q, b) => do
+      let (q', r') ← rnPat nul r q
+      return (q', (← rnBlock nul r' b).1)
+    return (.match_ (rnAtom r a) arms, r)
+  | .loop l b => return (.loop l (← rnBlock nul r b).1, r)
+  | .break_ l v => return (.break_ l (v.map (rnAtom r)), r)
+  | .jp k ps b => do
+    let r' ← rnBinds r (ps.map (·.1))
+    return (.jp k (ps.map fun (x, t) => (r'.get x, t)) (← rnBlock nul r' b).1, r)
+  | .jump k as => return (.jump k (as.map (rnAtom r)), r)
+  | .ret a => return (.ret (rnAtom r a), r)
+  | .fail a => return (.fail (rnAtom r a), r)
+  | .become c => return (.become (rnCall r c), r)
+  | .par bs => do
+    let outs ← bs.mapM (rnBlock nul r)
+    -- a `par` that exports its bindings leaves them in scope
+    let r' := if parExports bs then outs.foldl (fun acc (_, rb) => rb.filter (· ∉ acc) ++ acc) r else r
+    return (.par (outs.map (·.1)), r')
+  | .assert rhs => return (.assert (rnRhs r rhs), r)
+  | .rhs rhs => return (.rhs (rnRhs r rhs), r)
+  | s => pure (s, r)
+end
+
+/-- Each binding that shadows a name in scope renamed apart. -/
+def renameBinds (m : Module) : Module :=
+  let nul := fun x => m.shapes.any fun sh => sh.name == x && sh.fields.isEmpty
+  { m with fns := m.fns.map fun f =>
+      { f with body := ((rnBlock nul (f.params.map fun q => (q.name, q.name)) f.body).run' 0).1 } }
+
 /-! ### The failure of a closure (R1200)
 
 A closure written without `fail` fails with the types its `fail` statements raise and the
@@ -736,6 +848,6 @@ def inferFails (m : Module) : Except String Module := do
 def parse (src : String) : Except String Module := do
   let toks ← lex src
   let (m, _) ← (moduleP.run toks).run {}
-  inferFails (← desugar m)
+  inferFails (← desugar (renameBinds m))
 
 end YanCore

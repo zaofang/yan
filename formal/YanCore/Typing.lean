@@ -1474,39 +1474,6 @@ def Rhs.copyOf? : Rhs → Option String
   | .atom (.var v) | .proj ⟨v, []⟩ | .copy ⟨v, []⟩ | .move ⟨v, []⟩ => some v
   | _ => none
 
-/-- The join points a block declares itself. -/
-def blockJpNames (b : Block) : List String :=
-  b.filterMap fun | .jp k _ _ => some k | _ => none
-
-mutual
-/-- The join points a statement jumps to that no block within it declares (`Block.jumpsOut` is
-a block's before its own join points are taken out). -/
-def Stmt.jumpsOut : Stmt → List String
-  | .jump k _ => [k]
-  | .if_ _ t e =>
-    (Block.jumpsOut t).filter (· ∉ blockJpNames t) ++ (Block.jumpsOut e).filter (· ∉ blockJpNames e)
-  | .match_ _ arms => Stmt.jumpsOutArms arms
-  | .loop _ b | .jp _ _ b => (Block.jumpsOut b).filter (· ∉ blockJpNames b)
-  | .par bs => Stmt.jumpsOutBranches bs
-  | _ => []
-
-def Block.jumpsOut : Block → List String
-  | [] => []
-  | s :: ss => Stmt.jumpsOut s ++ Block.jumpsOut ss
-
-def Stmt.jumpsOutArms : List (Pat × Block) → List String
-  | [] => []
-  | (_, b) :: rest => (Block.jumpsOut b).filter (· ∉ blockJpNames b) ++ Stmt.jumpsOutArms rest
-
-def Stmt.jumpsOutBranches : List Block → List String
-  | [] => []
-  | b :: bs => (Block.jumpsOut b).filter (· ∉ blockJpNames b) ++ Stmt.jumpsOutBranches bs
-end
-
-/-- A `par` whose branches jump to no join point outside them: `stmtOk` then exports what its
-branches bind to the enclosing block, so their bindings are no boundary. -/
-def parExports (bs : List Block) : Bool := (Stmt.jumpsOutBranches bs).isEmpty
-
 mutual
 /-- The names a statement binds in its own block: what a `let` binds, and what the branches of a
 `par` that exports them bind in theirs (`parOk`). A name bound in a nested block is bound there,
