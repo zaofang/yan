@@ -1420,6 +1420,34 @@ par {
 y = "bye"
 show(cap io, let v)""",
     ),
+    # What a nested block binds ends with it (#3158): an `if` branch's, a loop body's and a
+    # `match` arm's.
+    (
+        "if_binding_read_after",
+        """let y: Str = "hello"
+let c: bool = ge_i64(let 1, let 0)
+if c { let v: StrView = std.text.view(let y) }
+show(cap io, let v)""",
+    ),
+    (
+        "loop_binding_read_after",
+        """let y: Str = "hello"
+loop 'l {
+    let v: StrView = std.text.view(let y)
+    break 'l
+}
+show(cap io, let v)""",
+    ),
+    (
+        "match_arm_binding_read_after",
+        """let y: Str = "hello"
+let n: i64 = 1
+match n {
+    1 => { let v: StrView = std.text.view(let y) }
+    _ => { }
+}
+show(cap io, let v)""",
+    ),
 ]
 
 
