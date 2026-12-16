@@ -107,6 +107,20 @@ theorem viewSrcs_names {r : Rhs} (h : z ∈ Rhs.viewSrcs p r) : z ∈ Rhs.names 
         · simp at h
     | _ => simp at h
 
+theorem letSrcs_names {r : Rhs} (h : z ∈ Rhs.letSrcs p m ty r) : z ∈ Rhs.names r := by
+  rcases List.mem_append.1 h with h | h
+  · exact viewSrcs_names h
+  · cases r with
+    | atom a =>
+      cases a with
+      | var y =>
+        simp only [Rhs.copySrcs] at h
+        split at h
+        · simp only [List.mem_singleton] at h; subst h; simp [Rhs.names, Atom.names]
+        · simp at h
+      | _ => simp [Rhs.copySrcs] at h
+    | _ => simp [Rhs.copySrcs] at h
+
 mutual
 /-- A view a statement makes, and what it views, are names of the statement. -/
 theorem vlets_names_stmt : ∀ s : Stmt, ∀ z ∈ vnames (Stmt.vlets p s), z ∈ Stmt.names s
@@ -119,7 +133,7 @@ theorem vlets_names_stmt : ∀ s : Stmt, ∀ z ∈ vnames (Stmt.vlets p s), z �
       simp only [Stmt.names, Pat.names, List.mem_append]
       rcases e with rfl | rfl
       · exact .inl (by simp)
-      · exact .inr (viewSrcs_names hy)
+      · exact .inr (letSrcs_names hy)
     | _ => simp [Stmt.vlets, vnames] at hz
   | .if_ c t e, z, hz => by
     simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
@@ -352,7 +366,7 @@ theorem vkeep_names (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .
 
 theorem vleaf_let (h : Stmt.vleaf p C y (.let_ m pat t r) = true)
     (ha : (Stmt.names (.let_ m pat t r)).any (· ∈ C) = true) :
-    Rhs.noWrite y r = true ∧ ((Pat.names pat).contains y = false ∨ (Rhs.viewSrcs p r).any (· ∈ C) = false) := by
+    Rhs.noWrite y r = true ∧ ((Pat.names pat).contains y = false ∨ (Rhs.letSrcs p m t r).any (· ∈ C) = false) := by
   unfold Stmt.vleaf at h
   rw [ha] at h
   simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
@@ -382,11 +396,11 @@ theorem vleaf_rhs (h : Stmt.vleaf p C y (.rhs r) = true)
 /-- A `let` binding `x` to a view of `z` keeps `x` for no view `z` of `C`: were `z` a view of `x`
 still to be read, the `let` would point `x` at itself. -/
 theorem vkeep_let_src (h : Stmt.vkeep p later C x (.let_ m pat t r) = true) (hz : z ∈ C)
-    (hzs : z ∈ Rhs.viewSrcs p r) (hx : x ∈ Pat.names pat) : False := by
+    (hzs : z ∈ Rhs.letSrcs p m t r) (hx : x ∈ Pat.names pat) : False := by
   have hnw : Stmt.noWrite x (.let_ m pat t r) = false := by
     simp [Stmt.noWrite, hx]
   have hzn : z ∈ Stmt.names (.let_ m pat t r) ++ later := by
-    simp only [Stmt.names, List.mem_append]; exact .inl (.inr (viewSrcs_names hzs))
+    simp only [Stmt.names, List.mem_append]; exact .inl (.inr (letSrcs_names hzs))
   rcases vkeep_names (by intros; simp) (by intros; simp) h hz hzn with h' | ⟨h', ha⟩
   · rw [Stmt.keepsSrc, hnw] at h'; cases h'
   · rcases (vleaf_let h' ha).2 with h'' | h''
