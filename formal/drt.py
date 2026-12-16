@@ -1169,6 +1169,8 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
 # Programs whose view outlives its source by a path neither E402 nor the scope rule names: each
 # (name, `yan check` code, extra items, body of `main`) both checkers reject, `yancore check` by
 # any error. Native code read freed memory on each before `yan check` rejected it.
+HOLDER = "record Holder { value: Fn(let i64) -> i64 }\n"
+
 OUTLIVE = [
     (
         "view_of_branch_local_copied_out",
@@ -1292,6 +1294,49 @@ let v: StrView = std.text.view(let t)
 let g: Fn(let i64) -> i64 = mkfree(let v)
 t = "bye"
 let r: i64 = g(let 1)
+say(cap io, let r)""",
+    ),
+    # A declared record hides its closure from R1435, so a function returns a parameter of that
+    # type only `from` it, and its caller keeps what the closure borrows (R1416, #3712).
+    (
+        "holder_param_returned_without_from",
+        "E414",
+        HOLDER
+        + """
+fn keepfree(let h: Holder) -> Holder {
+    ret h
+}
+""",
+        """let g: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 {
+    ret i
+}
+let h: Holder = Holder { value: g }
+let k: Holder = keepfree(let h)
+let f: Fn(let i64) -> i64 = k.value
+let r: i64 = f(let 1)
+say(cap io, let r)""",
+    ),
+    (
+        "holder_from_param_of_local_returned",
+        "E414",
+        HOLDER
+        + """
+fn keepfrom(let h: Holder) -> Holder from h {
+    ret h
+}
+
+fn leak() -> Holder {
+    let t: Str = "hello"
+    let s: StrView = std.text.view(let t)
+    let f: Fn(let i64) -> i64 = adder(let s)
+    let h: Holder = Holder { value: f }
+    let k: Holder = keepfrom(let h)
+    ret k
+}
+""",
+        """let k: Holder = leak()
+let f: Fn(let i64) -> i64 = k.value
+let r: i64 = f(let 1)
 say(cap io, let r)""",
     ),
 ]

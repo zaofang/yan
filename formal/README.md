@@ -106,13 +106,16 @@ syntax. Views with `from` (4.5) come next, in two steps. The first is in: `StrVi
 semantics read a view as its chars, as the elaborator once copied it, so T1 and T2 hold with views
 in. The reader declares the std sum `Option` (`Some { value }`, `None`) for slice bounds when the
 module declares none. `YanCore.Views` checks the rules of 4.5 that the pointer reading needs, as
-`yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView`, a
+`yancore check` reports them (E414): `from` names `let` parameters of type `Str` or `StrView` or
+of a record or sum that holds a closure and no view, a
 function whose result holds a view has a `from` clause and returns only values whose sources it
 names (found once per function from its bindings), and no failure type holds a view. A closure
 may capture a view (#3562 step 4e, #3272, R1416): it carries its captures' sources, a call of a
 function of the module whose result may carry them carries what the closures it takes as
-closure parameters carry, a closure parameter is passed on as itself, and a function whose
-result holds a closure returns only closures whose sources its `from` clause names. E402
+closure parameters carry, a parameter whose type shows a closure is passed on as itself (R1435)
+while one that holds a closure only through a declared record or sum is lent only through `from`
+(#3712), and a function whose result holds a closure returns only closures whose sources its
+`from` clause names. E402
 follows the same carries (`Rhs.carried`). A record or sum with a field that holds a view holds one itself, with one set of sources
 for the whole (RFC 0174 D6): building it takes its fields' sources, and a field read or a record
 pattern gives the whole's (#3049). The std `Option[T]` is typed in T1 (`Some { value: a }` or
