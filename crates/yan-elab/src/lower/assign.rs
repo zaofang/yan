@@ -64,7 +64,15 @@ impl Lower<'_, '_, '_> {
                     j::ExprKind::Tuple(vs) if vs.len() == ts.len() => {
                         // R216: snapshot names too, so `a, b = b, a` swaps.
                         for (v, tg) in vs.iter().zip(ts) {
-                            let (a, t) = self.atom(v, None)?;
+                            let (a, mut t) = self.atom(v, None)?;
+                            // A name snapshotted for a view target is viewed, not moved (4.5).
+                            let want = match &tg.kind {
+                                j::ExprKind::Name(m) => self.locals.get(m).map(|l| l.ty.clone()),
+                                j::ExprKind::Attr(..) | j::ExprKind::Index(..) => {
+                                    self.ty_of_local(tg)
+                                }
+                                _ => None,
+                            };
                             let a = match a {
                                 // A discarded name is read, not snapshotted (4.2, #2694).
                                 Atom::Name(..) if matches!(tg.kind, j::ExprKind::Wild) => a,
@@ -75,7 +83,16 @@ impl Lower<'_, '_, '_> {
                                         && ts.iter().any(
                                             |e| matches!(&e.kind, j::ExprKind::Name(m) if m == x),
                                         );
-                                    let r = if overwritten {
+                                    let (viewed, vt) = self.view_of(
+                                        Rhs::Atom(a.clone()),
+                                        t.clone(),
+                                        want.as_ref(),
+                                        sp,
+                                    );
+                                    let r = if vt != t {
+                                        t = vt;
+                                        viewed
+                                    } else if overwritten {
                                         Rhs::Move(Place {
                                             root: x.clone(),
                                             root_span: sp,
@@ -225,13 +242,16 @@ impl Lower<'_, '_, '_> {
                 self.store(target, ann, r, t, value.span)
             }
             _ => {
-                // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`.
+                // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`;
+                // an element's or a field's, so a slice stored where a view is held is a view
+                // (R1410).
                 let want = match &target.kind {
                     j::ExprKind::Index(b, _) => match self.ty_of_local(b) {
                         Some(Ty::List(x)) => Some(*x),
                         Some(Ty::Coll("bytearray", _)) => Some(Ty::Fixed("u8")),
-                        _ => None,
+                        _ => self.ty_of_local(target),
                     },
+                    j::ExprKind::Attr(..) => self.ty_of_local(target),
                     _ => None,
                 };
                 let (r, t) = self.rhs(value, want.as_ref())?;
@@ -260,7 +280,7 @@ impl Lower<'_, '_, '_> {
         let from_name = matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_));
         let lent = match &r {
             Rhs::Call(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
-            Rhs::Try(c) => borrows::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
+            Rhs::Try(c) => written::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
             _ => false,
         };
         let r = if lent {
@@ -272,6 +292,7 @@ impl Lower<'_, '_, '_> {
         let declared = match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() => self.locals.get(n).map(|l| l.ty.clone()),
             j::ExprKind::Name(_) => ann.clone(),
+            j::ExprKind::Attr(..) | j::ExprKind::Index(..) => self.ty_of_local(target),
             _ => None,
         };
         let (r, t) = self.view_of(r, t, declared.as_ref(), at);

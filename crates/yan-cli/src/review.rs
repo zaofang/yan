@@ -349,8 +349,12 @@ fn facts(root: &Path) -> Result<(BTreeMap<String, Facts>, Vec<String>), String> 
     for (name, file) in test::modules(root)? {
         let mut db = Database::new(false, false);
         let f = db.open(&file)?;
+        // A module the checker refuses (E402, E406, E414 among them) is unchecked too.
+        let refused = yan_db::diagnostics(&db, f)
+            .as_ref()
+            .is_ok_and(|d| yan_db::has_error(d));
         let m = match yan_db::load(&db, f) {
-            Ok(Loaded::Ready(m, _, _)) => m.clone(),
+            Ok(Loaded::Ready(m, _, _)) if !refused => m.clone(),
             _ => {
                 broken.push(name);
                 continue;

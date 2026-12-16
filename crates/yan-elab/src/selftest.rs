@@ -583,7 +583,6 @@ fn unhandled_failure_in_a_failing_function_gets_the_question_mark_fix() {
 
 #[test]
 fn early_return_guards_prove_indices() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let guarded = "\
 def first(xs: list[int]) -> int:
     if len(xs) == 0:
@@ -608,7 +607,6 @@ def inner(xs: list[int], i: int) -> int:
 
 #[test]
 fn binary_search_and_counting_loops_prove_indices() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let proven = "\
 def find(xs: list[int], t: int) -> int:
     lo = 0
@@ -1005,8 +1003,15 @@ pub def main() uses io:
     assert!(unused.is_empty(), "{unused:?}");
 }
 
+/// The codes of elaboration, then those of the loan analysis that follows it (RFC 0191 D5.1).
 fn codes(src: &str) -> Vec<String> {
-    lower(src).1.into_iter().map(|d| d.code).collect()
+    let (m, d) = lower(src);
+    let loans: Vec<String> = yan_check::check_after("t.yag", src, &m, false, &d)
+        .into_iter()
+        .map(|d| d.code)
+        .filter(|c| ["E402", "E406", "E414"].contains(&c.as_str()))
+        .collect();
+    d.into_iter().map(|d| d.code).chain(loans).collect()
 }
 
 #[test]
@@ -1073,7 +1078,6 @@ pub def main() uses io:
 
 #[test]
 fn nested_optional_levels_are_not_added_inside_containers() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let src = "type M = int | None\n\ndef f(xs: list[int | None]) -> int:\n    ys: list[M | None] = xs\n    return len(ys)\n";
     assert!(codes(src).contains(&"E201".to_string()));
     let ok = "type M = int | None\n\ndef f(x: int | None) -> int:\n    y: M | None = x\n    if y is None:\n        return 0\n    return 1\n";
@@ -2081,7 +2085,6 @@ fn trait_methods_on_sum_values_dispatch_by_the_sum() {
 
 #[test]
 fn a_returned_value_holding_a_view_of_a_local_is_e414() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let tok = "class Tok:\n    text: View[int]\n\n";
     let head = "def head(xs: View[int]) -> View[int] from xs:\n    return xs\n\n";
     assert_eq!(
@@ -2118,7 +2121,6 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
     // #2524: `v = w.xs[a:b]` borrows the parameter `w`, and so does a call `from` it given
     // `&r.inner`; returning either under `from` is legal (4.5). The same through a local record
     // still escapes.
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let types = "class Windows:\n    xs: View[int]\n    pos: int\n\n\
                  class Rising:\n    inner: Windows\n\n";
     let ok = format!(
@@ -2129,9 +2131,14 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
          \x20       return None\n    v = w.xs[w.pos:w.pos + 1]\n    w.pos += 1\n    return v\n\n\
          def opt(var r: Rising) -> View[int] | None from r:\n    w = next(&r.inner) else return None\n\
          \x20   return w\n\n\
-         def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"
+         def first(xs: List[int]) -> View[int] from xs:\n    v: View[int] = xs[0:1]\n    return v\n"
     );
     assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+    // Unannotated, `v` is an owned copy (R1410), and its view is of a local.
+    assert_eq!(
+        codes("def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"),
+        ["E414"]
+    );
     assert_eq!(
         codes(&format!(
             "{types}def f() -> View[int]:\n    xs = [1, 2]\n    w = Windows(xs=xs, pos=0)\n\
@@ -2146,10 +2153,12 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
 }
 
 /// The E402 and E414 codes that elaborating `src` reports, in order.
+/// The E402 and E414 of `src`, which the loan analysis reports (RFC 0191 D5.1).
 fn view_codes(src: &str) -> Vec<String> {
-    lower(src)
-        .1
-        .into_iter()
+    let (m, d) = lower(src);
+    let checked = yan_check::check_after("t.yag", src, &m, false, &d);
+    d.into_iter()
+        .chain(checked)
         .map(|d| d.code)
         .filter(|c| c == "E402" || c == "E414")
         .collect()
@@ -2342,8 +2351,9 @@ fn yn_view_codes(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
     assert!(d.is_empty(), "{d:?}");
-    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
-    let codes = d.into_iter().map(|d| d.code);
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let checked = yan_check::check_after("t.yn", src, &m, false, &d);
+    let codes = d.into_iter().chain(checked).map(|d| d.code);
     codes.filter(|c| c == "E402" || c == "E414").collect()
 }
 
@@ -2478,14 +2488,15 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
 fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
     // The annotated `out` in the block assigns the outer one (R214, #3437), so after the block
     // `out` may view `xs` or `ys` and a write to either is E402, while a write to the loop's own
-    // `ys` leaves the outer view `a` alone (#3171 item 8).
+    // `zs` leaves the outer view `a` alone (#3171 item 8). `a` views its own list: a view of
+    // `ys` beside the unique `a` would be E402 itself.
     let src = |write: &str| {
         format!(
             "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
-             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    a = tail(&ys)\n\
-             \x20   out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
-             \x20       out: list[View[int]] = [xs]\n        for ys in [[4]]:\n\
-             \x20           ys.append(5)\n        n = len(out)\n\
+             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    zs = [6]\n\
+             \x20   a = tail(&zs)\n    out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
+             \x20       out: list[View[int]] = [xs]\n        for zs in [[4]]:\n\
+             \x20           zs.append(5)\n        n = len(out)\n\
              \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
         )
     };
@@ -2815,8 +2826,10 @@ fn yan_reports_the_same_view_holes() {
         let (ast, d) = yan_yn::parse("t.yn", src);
         assert!(d.is_empty(), "{d:?}");
         let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
-        let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        let checked = yan_check::check_after("t.yn", src, &m, false, &d);
         d.into_iter()
+            .chain(checked)
             .map(|d| d.code)
             .filter(|c| c == "E402" || c == "E414")
             .collect()
@@ -3073,7 +3086,8 @@ fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
 fn a_call_argument_diagnostic_spans_the_whole_argument() {
     let src = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
                def f() -> int:\n    xs = [1, 2, 3, 4]\n    return both(&xs[0:2], &xs[1:3])\n";
-    let (_, d) = lower(src);
+    let (m, d) = lower(src);
+    let d = yan_check::check_after("t.yag", src, &m, false, &d);
     let e402: Vec<_> = d.iter().filter(|d| d.code == "E402").collect();
     assert_eq!(e402.len(), 1, "{d:?}");
     let s = e402[0].span;
@@ -4346,7 +4360,8 @@ fn the_statement_check_follows_a_method_that_lends_a_view() {
         )
     };
     let src = f("(c.part(&xs), c.part(&xs))");
-    let made = lower(&src).1;
+    let (m, d) = lower(&src);
+    let made = yan_check::check_after("t.yag", &src, &m, false, &d);
     let e402: Vec<_> = made.iter().filter(|d| d.code == "E402").collect();
     assert_eq!(e402.len(), 1, "{src}");
     assert!(
