@@ -2232,7 +2232,12 @@ pub(crate) fn check(
                 })
             });
             if let Some((h, src)) = hits.min_by_key(|&(h, _)| h) {
-                let msg = yan_diag::message(a.kind.key(), &[("n", name(src)), ("v", name(h))]);
+                // A view held only by a temporary is one of this statement's operands.
+                let key = match a.kind {
+                    Kind::Lend(_) if is_temporary(name(h)) => "E402.views_overlap",
+                    k => k.key(),
+                };
+                let msg = yan_diag::message(key, &[("n", name(src)), ("v", name(h))]);
                 found.push(("E402", a.at, msg, next_use(&gr.nodes, i, h)));
             }
         }

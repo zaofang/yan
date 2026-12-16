@@ -2826,8 +2826,10 @@ fn yan_reports_the_same_view_holes() {
         let (ast, d) = yan_yn::parse("t.yn", src);
         assert!(d.is_empty(), "{d:?}");
         let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
-        let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        let checked = yan_check::check_after("t.yn", src, &m, false, &d);
         d.into_iter()
+            .chain(checked)
             .map(|d| d.code)
             .filter(|c| c == "E402" || c == "E414")
             .collect()
@@ -4358,7 +4360,8 @@ fn the_statement_check_follows_a_method_that_lends_a_view() {
         )
     };
     let src = f("(c.part(&xs), c.part(&xs))");
-    let made = lower(&src).1;
+    let (m, d) = lower(&src);
+    let made = yan_check::check_after("t.yag", &src, &m, false, &d);
     let e402: Vec<_> = made.iter().filter(|d| d.code == "E402").collect();
     assert_eq!(e402.len(), 1, "{src}");
     assert!(
