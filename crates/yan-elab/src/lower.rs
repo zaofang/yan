@@ -203,15 +203,6 @@ struct Lower<'a, 'c, 's> {
     /// a view (4.5).
     views: Vec<String>,
     returns_view: bool,
-    /// Each local bound from a view or `Ref` (`let v = r.get()`, `let r = arena.alloc(x)`), with
-    /// every local and parameter it borrows from, transitively (4.5, R1002).
-    borrows: HashMap<String, Vec<String>>,
-    /// What [`Self::borrows`] holds at each `break` or `continue` of the loop with that label,
-    /// joined: the loop's exit sees each (#3361).
-    jumped: HashMap<String, HashMap<String, Vec<String>>>,
-    /// What [`Self::borrows`] holds at each `continue` of the loop with that label, joined: the
-    /// top of the next iteration sees each (#3407).
-    continued: HashMap<String, HashMap<String, Vec<String>>>,
     /// Whether the loop body just lowered reaches its end, set by the body's lowering (#3407).
     body_ends: bool,
     /// Loans carried around each loop's back edge, shared by every lowering of the function.
@@ -830,14 +821,11 @@ fn function_body_with(
             .ret
             .as_ref()
             .is_some_and(|r| !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| g.views.holds(t))),
-        borrows: HashMap::new(),
-        jumped: HashMap::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
         back_edges: Rc::clone(back),
         loops_seen: HashMap::new(),
         loop_keys: Vec::new(),
-        continued: HashMap::new(),
         body_ends: true,
         open: HashMap::new(),
     };
@@ -1431,9 +1419,6 @@ impl Lower<'_, '_, '_> {
         if self.scopes.is_empty() {
             return;
         }
-        if prev.is_some() {
-            borrows::hide(&mut self.borrows, name);
-        }
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.to_owned(), prev));
         }
@@ -1520,11 +1505,9 @@ impl Lower<'_, '_, '_> {
         for (name, prev) in scope.into_iter().rev() {
             match prev {
                 Some(p) => {
-                    borrows::unhide(&mut self.borrows, &name, true);
                     self.locals.insert(name, p);
                 }
                 None => {
-                    borrows::unhide(&mut self.borrows, &name, false);
                     if let Some(l) = self.locals.remove(&name) {
                         self.gone.insert(name, l.ty);
                     }

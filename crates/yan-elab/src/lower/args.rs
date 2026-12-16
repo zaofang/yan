@@ -149,15 +149,12 @@ impl Lower<'_, '_, '_> {
         let mut order: Vec<usize> = (0..ps.len()).collect();
         order.sort_by_key(|&k| (inert(&slots[k]), written_at[k], k));
         let mut done: Vec<Option<Arg>> = (0..ps.len()).map(|_| None).collect();
-        // The sources of the `MutView` arguments, for E402, and the locals the arguments may
-        // change, which no slice bound may name to prove two slices apart.
-        let mut views: Vec<(String, Option<super::borrows::Cut>)> = Vec::new();
+        // The locals the arguments may change.
         let mut written = self.may_write(args.iter().map(|a| match &a.kind {
             j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => x,
         }));
         written.extend(super::borrows::args_written(args));
         written.extend(recv.and_then(super::borrows::root_name).map(|(n, _)| n));
-        let mut view_args: Vec<usize> = Vec::new();
         let mut lent: Vec<(String, Atom)> = Vec::new();
         let mut deferred: Vec<(usize, Place, Ty, Span)> = Vec::new();
         for k in order {
@@ -215,9 +212,6 @@ impl Lower<'_, '_, '_> {
                     if root(e).is_none() {
                         self.err("E403", sp, temporary_receiver("this call"));
                     }
-                    if let Some((r, rs)) = super::borrows::root_name(e) {
-                        self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
-                    }
                     let marks = (self.out.len(), self.dict_places.len());
                     let (pl, mut t) = self.place(e)?;
                     if let Some(read) = self.hold_dict_read(&pl, marks, &written, sp) {
@@ -256,11 +250,8 @@ impl Lower<'_, '_, '_> {
                     deferred.push((k, pl, t, sp));
                 }
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
-                    if let Some((r, rs)) = super::borrows::root_name(e) {
-                        self.source_exclusive(&r, rs, at, super::borrows::Access::Write);
-                    }
                     let mark = self.out.len();
-                    let (a, t, src) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
+                    let (a, t, _) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
                     // A whole list's view is made once every argument has run (RFC 0191 D2), as
                     // an `&` place is read; a slice's bounds run here, in source order.
                     if !matches!(e.kind, j::ExprKind::Slice(..)) {
@@ -268,12 +259,6 @@ impl Lower<'_, '_, '_> {
                     }
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
-                    if let Some(src) = src {
-                        let cut = super::borrows::cut(e)
-                            .map(|c| c.settle(&written, |n| self.int_bound(n)));
-                        self.mut_view_overlap(&mut views, src, cut, sp);
-                    }
-                    view_args.push(k);
                     *out = Some(Arg::Value(p.conv, a, sp));
                 }
                 (Conv::Inout, false) => {
@@ -326,10 +311,6 @@ impl Lower<'_, '_, '_> {
                         );
                         continue;
                     }
-                    if let (Ty::MutView(_), Some(src)) = (&t, root(e)) {
-                        self.mut_view_overlap(&mut views, src.to_owned(), None, sp);
-                        view_args.push(k);
-                    }
                     let (a, t) = if std {
                         let (a, t) = self.mut_as_view(&p.ty, a, t, sp);
                         self.str_of_view(&p.ty, a, t, sp)
@@ -354,7 +335,7 @@ impl Lower<'_, '_, '_> {
                         // A parameter the result holds (`from`) does not escape: the result
                         // carries what the argument borrows (`it.map(f)`, R1335).
                         if !held.contains(&p.name) {
-                            self.sink_escape(e, &t, sp);
+                            self.sink_escape(e);
                         }
                     }
                     *out = Some(Arg::Value(conv, a, sp));
@@ -393,43 +374,7 @@ impl Lower<'_, '_, '_> {
                 Arg::Place(pl, sp)
             });
         }
-        // E402: a `MutView`'s source passed again in the call (4.5, 4.3).
-        for (k, a) in done.iter().enumerate() {
-            if let Some(Arg::Value(_, Atom::Name(n, sp), _)) = a
-                && views.iter().any(|(s, _)| s == n)
-                && !view_args.contains(&k)
-            {
-                let msg = yan_diag::message("E402.passed_mutation_accessed", &[("nj", n)]);
-                self.err("E402", *sp, msg);
-            }
-        }
         Ok(Some(done.into_iter().flatten().collect()))
-    }
-
-    /// E402: two `MutView` arguments of one call borrowing one source (4.5), unless both are
-    /// slices of one place that cannot meet; else `src` joins `views`.
-    fn mut_view_overlap(
-        &mut self,
-        views: &mut Vec<(String, Option<super::borrows::Cut>)>,
-        src: String,
-        cut: Option<super::borrows::Cut>,
-        sp: Span,
-    ) {
-        let overlaps = views
-            .iter()
-            .any(|(s, c)| *s == src && !matches!((c, &cut), (Some(a), Some(b)) if a.apart(b)));
-        if overlaps {
-            let msg = yan_diag::message("E402.place_overlaps_another", &[("root", &src)]);
-            self.err("E402", sp, msg);
-        }
-        views.push((src, cut));
-    }
-
-    /// E414: the option `try_lock` returns is only a `match` scrutinee (R1038).
-    pub(super) fn try_lock_named(&mut self, value: &j::Expr) {
-        if j::is_try_lock_call(value) {
-            self.err("E414", value.span, yan_diag::message("E414", &[]));
-        }
     }
 
     /// Whether `t` mentions a type parameter of the callee that is not yet bound; the caller's
@@ -486,35 +431,22 @@ impl Lower<'_, '_, '_> {
         self.atom(&call, None)
     }
 
-    /// A closure passed to a `sink` parameter escapes (4.6): a lambda that captures a view, a
-    /// guard or a `var` binding is E406, and so is a value that holds a closure, directly or in a
-    /// container, record or sum, and borrows (#3333). A conditional value escapes as each of its
-    /// arms does, so an arm that is a parameter itself borrows nothing here, as `keep(f)` does.
-    fn sink_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
+    /// A lambda passed to a `sink` parameter escapes (4.6), as does each arm of a conditional
+    /// value: a `var` it captures is E406.
+    fn sink_escape(&mut self, e: &j::Expr) {
         match &e.kind {
-            j::ExprKind::Lambda(..) => self.lambda_escape(e, false),
+            j::ExprKind::Lambda(..) => self.var_capture(e),
             j::ExprKind::Cond { then, els, .. } => {
-                self.sink_escape(then, t, then.span);
-                self.sink_escape(els, t, els.span);
+                self.sink_escape(then);
+                self.sink_escape(els);
             }
             j::ExprKind::Fallback(x, fb) => {
-                self.sink_escape(x, t, x.span);
+                self.sink_escape(x);
                 if let j::Fallback::Value(v) | j::Fallback::Bind(_, v) = &**fb {
-                    self.sink_escape(v, t, v.span);
+                    self.sink_escape(v);
                 }
             }
-            _ => self.held_closure_escape(e, t, sp),
-        }
-    }
-
-    /// E406 when a value of type `t` that holds a closure borrows.
-    fn held_closure_escape(&mut self, e: &j::Expr, t: &Ty, sp: Span) {
-        if self.g.views.carries_fn(t)
-            && let Some(n) = self
-                .sources(e)
-                .and_then(|s| self.root_of(&s).or(s.into_iter().next()))
-        {
-            self.err("E406", sp, yan_diag::message("E406.borrows", &[("n", &n)]));
+            _ => {}
         }
     }
 

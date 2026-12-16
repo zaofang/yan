@@ -128,12 +128,7 @@ impl Lower<'_, '_, '_> {
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
         let view = matches!(&a, Atom::Name(n, _) if self.index_views.contains_key(n));
         let mut arms = Vec::new();
-        // Each arm starts from the loans before the `match`; after it a binding borrows what it
-        // borrows on any arm that reaches the join (#3361).
-        let before = self.borrows.clone();
-        let mut joined: Option<HashMap<String, Vec<String>>> = None;
         for (i, c) in cases.iter().enumerate() {
-            self.borrows = before.clone();
             let mut pat = y::Pat::Wild;
             let b = self.block_with(|l| {
                 let (inner, alias) = split_as(&c.pat);
@@ -154,14 +149,7 @@ impl Lower<'_, '_, '_> {
                 l.stmts(&c.body.stmts)
             })?;
             arms.push((pat, b));
-            if reaches_end(&c.body.stmts, &self.stage) {
-                match &mut joined {
-                    Some(j) => super::borrows::join_loans(j, &self.borrows),
-                    None => joined = Some(self.borrows.clone()),
-                }
-            }
         }
-        self.borrows = joined.unwrap_or(before);
         self.emit(StmtKind::Match { scrutinee: a, arms }, at);
         Ok(())
     }
@@ -177,18 +165,8 @@ impl Lower<'_, '_, '_> {
             },
             span: at,
         };
-        // A case is tried with the loans of the cases tried before it: their guards ran, their
-        // bodies did not. After the `match` a binding borrows what it borrows at the end of any
-        // body that reaches it. A `match` is exhaustive (R606), so no path leaves it unmatched
-        // (#3361).
-        let mut tried = self.borrows.clone();
-        let mut joined: Option<HashMap<String, Vec<String>>> = None;
         let b = self.block_with(|l| {
-            // What a case's guard and body leave is seen at the depth of this block, past the
-            // bindings of the case's pattern and body (#3171 item 8).
-            let depth = l.scopes.len();
             for c in cases {
-                l.borrows = tried.clone();
                 let mut pat = y::Pat::Wild;
                 let arm = l.block_with(|l| {
                     let (inner, alias) = split_as(&c.pat);
@@ -204,13 +182,11 @@ impl Lower<'_, '_, '_> {
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
-                    // The guard runs before the body, and its loans stay when it fails.
                     let cond = match &c.guard {
                         None => None,
                         Some(g) => {
                             let (cond, gt) = l.atom(g, Some(&Ty::Bool))?;
                             l.expect(&gt, &Ty::Bool, g.span);
-                            super::borrows::join_loans(&mut tried, &l.loans_at(depth));
                             Some(cond)
                         }
                     };
@@ -218,13 +194,6 @@ impl Lower<'_, '_, '_> {
                         l.stmts(&c.body.stmts)?;
                         if !ends(&c.body.stmts) {
                             l.out.push(leave(c.span));
-                        }
-                        if reaches_end(&c.body.stmts, &l.stage) {
-                            let now = l.loans_at(depth);
-                            match &mut joined {
-                                Some(j) => super::borrows::join_loans(j, &now),
-                                None => joined = Some(now),
-                            }
                         }
                         Ok(())
                     })?;
@@ -253,7 +222,6 @@ impl Lower<'_, '_, '_> {
             l.out.push(leave(at));
             Ok(())
         })?;
-        self.borrows = joined.unwrap_or(tried);
         self.emit(
             StmtKind::Loop {
                 label: done.clone(),

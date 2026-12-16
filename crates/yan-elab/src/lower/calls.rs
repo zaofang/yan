@@ -430,10 +430,6 @@ impl Lower<'_, '_, '_> {
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
         let vals = self.args(&sig.params, recv, args, std, &sig.from, at);
-        // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
-        if !std {
-            self.note_call_store(sig, recv, args);
-        }
         let got = mem::replace(&mut self.arg_tys, outer);
         let Some(vals) = vals? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
@@ -691,113 +687,6 @@ impl Lower<'_, '_, '_> {
             targs: Vec::new(),
             fields,
         }))
-    }
-
-    /// A returned closure may capture a view only when everything the view borrows is a
-    /// parameter the `from` clause names, else E406; a returned value that holds a view must
-    /// borrow from parameters only, not a local (E414, 4.5).
-    pub(super) fn view_escape(&mut self, e: &j::Expr) {
-        if let j::ExprKind::Lambda(..) = &e.kind {
-            self.lambda_escape(e, true);
-            return;
-        }
-        if holds_fn(&self.sig.ret) {
-            self.closure_escape(e);
-        }
-        if !self.returns_view {
-            return;
-        }
-        // What the value lends at the written return type: a tuple, list or `Some` display
-        // lends what each element does at its own type (#2454). An owned local returned as a
-        // view lends itself.
-        let ret = self.sig.ret.clone();
-        let mut sources = self.lent_at(e, &ret);
-        if let (true, j::ExprKind::Name(x)) = (sources.is_empty(), &e.kind) {
-            sources.push(x.clone());
-        }
-        if let Some(root) = self.root_of(&sources) {
-            match super::borrows::temporary_at(&root) {
-                Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
-                None => self.err(
-                    "E414",
-                    e.span,
-                    yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
-                ),
-            }
-        }
-    }
-
-    /// E406 at the first name the escaping lambda `e` captures that it may not: a view, a
-    /// guard or a `var` binding (4.6). A returned lambda may capture a view whose sources are
-    /// all parameters the `from` clause names (`from_ok`, R1416); one passed to a `sink`
-    /// parameter may not (#3333).
-    pub(super) fn lambda_escape(&mut self, e: &j::Expr, from_ok: bool) {
-        let j::ExprKind::Lambda(ps, body) = &e.kind else {
-            return;
-        };
-        let mut hit = None;
-        walk(body, &mut |x| {
-            if let j::ExprKind::Name(n) = &x.kind
-                && hit.is_none()
-                && ((self.views.contains(n)
-                    || self.borrows.contains_key(n)
-                    || self
-                        .ty_of_local(x)
-                        .is_some_and(|t| self.g.views.holds_ty(&t)))
-                    && !(from_ok && self.lent_from(n))
-                    || self.captured_var(n))
-                && !ps.contains(n)
-            {
-                hit = Some((n.clone(), x.span));
-            }
-        });
-        if let Some((n, sp)) = hit {
-            self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
-        }
-    }
-
-    /// [`Self::view_escape`] again once the returned value `e` has run, when the first check
-    /// found nothing: a call inside it can store a borrower where a later part reads it,
-    /// `return pick(put(&hs, adder(s)), hs[0])` (R1415, #3368).
-    pub(super) fn escape_after_call(&mut self, e: &j::Expr, checked: bool) {
-        if !checked && !matches!(e.kind, j::ExprKind::Lambda(..)) && super::borrows::has_call(e) {
-            self.view_escape(e);
-        }
-    }
-
-    /// A returned closure that a `from` function made keeps the views it captured, so it
-    /// borrows that call's `from` arguments (4.6), and an iterator borrows what its `from`
-    /// adapters hold (R1335): each must be a parameter the `from` clause names, not a local
-    /// (E414).
-    fn closure_escape(&mut self, e: &j::Expr) {
-        let Some(sources) = self.sources(e) else {
-            return;
-        };
-        // A function that returns a view reports a local source below, with its other values.
-        if !self.returns_view
-            && let Some(root) = self.root_of(&sources)
-        {
-            match super::borrows::temporary_at(&root) {
-                Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
-                None => self.err(
-                    "E414",
-                    e.span,
-                    yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
-                ),
-            }
-            return;
-        }
-        let unnamed = sources
-            .iter()
-            .find(|s| self.is_param(s) && !self.is_from(s))
-            .map(|s| super::borrows::plain(s).to_owned());
-        if let Some(n) = unnamed {
-            let key = match self.sig.ret {
-                Ty::Coll("iter", _) => "E414.iter_unnamed_source",
-                _ => "E414.closure_unnamed_source",
-            };
-            self.err("E414", e.span, yan_diag::message(key, &[("n", &n)]));
-        }
     }
 
     /// `return C(..., become f(x))` (R456): `become` is legal as the last argument of a constructor

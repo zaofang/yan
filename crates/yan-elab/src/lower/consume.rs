@@ -90,8 +90,6 @@ impl Lower<'_, '_, '_> {
             self.err("E413", sp, yan_diag::message("E413", &[("n", n)]));
             Some(later)
         } else {
-            // The value leaves by `move`: a view of it must not be read later (E402).
-            self.moved_source(n, *read, sp);
             return false;
         };
         let copied = format!("{}.copy()", self.cx.text(sp));
