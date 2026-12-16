@@ -824,6 +824,22 @@ if c { let v: StrView = std.text.view(let y)
 y = "bye"
 show(cap io, let w)""",
     ),
+    # The body writes the source only after its last read of the parameter (#3562 step 4c).
+    (
+        "jump_arg_source_written_after_read",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    show(cap io, let p)
+    y = "bye"
+}
+let c: bool = ge_i64(let 1, let 0)
+if c { let v: StrView = std.text.view(let y)
+       jump k(v) } else { jump k(w) }
+show(cap io, let w)""",
+    ),
     # A tuple carries the borrows of its items, and destructuring it gives each part that may hold
     # a view the whole's borrows (RFC 0191 D4, #3162, #3562).
     (
@@ -1050,8 +1066,9 @@ def outlive_check(d: Path, yan: str, yancore: str) -> int:
 # `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch
 # (E402 too, as its source is written while the copy is in use, #3132), a `match` binding of a
 # view, a view a call returns assigned to an `inout` parameter, a view a fallible call returns
-# through `?` and through `try`, and a view in a module's own sum named `Option`, which is not the
-# std one.
+# through `?` and through `try`, a view in a module's own sum named `Option`, which is not the
+# std one, and a view passed to a join point whose body writes its source before it reads the
+# parameter.
 # `copy_in_use` (above) is another. Each entry is (name, extra functions, body of `main`).
 PICKF = """\
 record Bad { code: i64 }
@@ -1155,6 +1172,21 @@ match r {
     Err { error: e } => { jump k() }
 }""",
     ),
+    (
+        "jump_arg_source_written_in_body",
+        "",
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    y = "bye"
+    show(cap io, let p)
+}
+let c: bool = ge_i64(let 1, let 0)
+if c { let v: StrView = std.text.view(let y)
+       jump k(v) } else { jump k(w) }
+show(cap io, let w)""",
+    ),
 ]
 
 
@@ -1214,7 +1246,6 @@ COPIES = {
     "par_export_bound_in_branch",
     "arm_binder_shadows_carried_view",
     "inner_let_shadows_carried_view",
-    "jump_arg_read_in_body_only",
 }
 
 
