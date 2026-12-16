@@ -387,6 +387,17 @@ loop 'l {
 }""",
     ),
     (
+        "branch_let_ends_with_block",
+        False,
+        """let s: Str = "outer"
+let c: bool = true
+if c {
+    let s: Str = "inner"
+    std.io.print(cap io, let s)
+}
+std.io.print(cap io, let s)""",
+    ),
+    (
         "jp_in_use",
         True,
         """var t: Str = "a"
@@ -1364,14 +1375,9 @@ show(cap io, let w)""",
 ]
 
 
-# Probes the Lean model still rejects by decision #3045's rule that a read before a loop body
-# remakes a view counts as a later read of it. RFC 0191 D1 keys a place by its binding, so a read
-# of the outer binding the body's `let` shadows keeps nothing borrowed (R1462): `yan` accepts and
-# runs these. Until #3562 brings the model to D4, `yancore` reports E402 and each pinned result
-# must still hold.
-MODEL_LAGS = {
-    "loop_read_before_remade": Allow("#3562", Run(0, "z\nz\n", ""), Run(1, "", "")),
-}
+# Probes the Lean model still rejects where `yan` accepts, each with its pinned results. None now:
+# a read before a loop body rebinds a name reads the outer binding (RFC 0191 D1, R1462).
+MODEL_LAGS: dict[str, Allow] = {}
 
 
 def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
@@ -1411,13 +1417,11 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that T2's premise does not cover yet: each binds a view in a `par` branch or
-# rebinds a view's name in a nested block (#3134).
+# Accepted probes that T2's premise does not cover yet: each binds a view in a `par` branch
+# (#3134).
 COPIES = {
     "par_jump_exports_nothing",
     "par_export_bound_in_branch",
-    "arm_binder_shadows_carried_view",
-    "inner_let_shadows_carried_view",
 }
 
 
