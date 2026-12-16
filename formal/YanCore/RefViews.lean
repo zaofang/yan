@@ -648,11 +648,14 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
       have hne : (Rhs.letSrcs p (tyName "StrView") r).isEmpty = false :=
         List.isEmpty_eq_false_iff.2 (List.ne_nil_of_mem hy)
       simp only [vassignOk, hm, hne, Bool.not_false, Bool.and_true, Bool.not_true, Bool.false_or,
-        Bool.and_eq_true, vletOk, List.all_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hv
-      have hv := hv y hy
+        Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.all_eq_true, Bool.not_eq_true', bne_iff_ne,
+        ne_eq] at hv
+      obtain ⟨⟨hs, ho⟩, hn⟩ := hv y hy
       rcases e with rfl | rfl
-      · exact ⟨hv.1.2, hv.1.1.1.2⟩
-      · exact ⟨hv.2, hv.1.1.2⟩
+      · exact ⟨hn, ho⟩
+      · rcases hs with rfl | ⟨⟨-, hyo⟩, hyn⟩
+        · exact ⟨hn, ho⟩
+        · exact ⟨hyn, hyo⟩
     · simp [vnames] at hz
   | .break_ _ _, _, z, hz | .continue_ _, _, z, hz | .jump _ _, _, z, hz
   | .ret _, _, z, hz | .fail _, _, z, hz | .become _, _, z, hz | .assert _, _, z, hz
@@ -1379,6 +1382,7 @@ theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
             (VStep.of_vk hvk)))
       refine record_at hk ?_ h0 fun e _ he => ?_
       · intro k' e _ _ ho _
+        replace ho := Option.eq_some_of_filter_eq_some ho
         cases hE : letEntry p st (tyName "StrView") (.bind pl.root) r with
         | some ke =>
           rw [hE, Option.some_or] at ho; cases ho
@@ -1417,6 +1421,7 @@ theorem repoint_root (h1 : EvalRhs p st r (.ok v t0))
     unfold Res.record at he
     split at he
     · rename_i k e0 _ _ ho _
+      replace ho := Option.eq_some_of_filter_eq_some ho
       have hk : ∃ y, (k, y) ∈ Stmt.vlets p (.let_ false (.bind pl.root) (tyName "StrView") r) ∧
           (e0.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e0.1) := by
         cases hE : letEntry p st (tyName "StrView") (.bind pl.root) r with
