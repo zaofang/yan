@@ -704,6 +704,29 @@ y = "bye"
 show(cap io, let e)""",
     ),
     (
+        "arm_binder_copies_view",
+        False,
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+match v {
+    u => { show(cap io, let u) }
+}
+y = "bye"
+""",
+    ),
+    (
+        "arm_binder_read_after_write",
+        True,
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+match v {
+    u => {
+        y = "bye"
+        show(cap io, let u)
+    }
+}""",
+    ),
+    (
         "copy_in_one_branch_write_in_other",
         False,
         """var y: Str = "hello"
@@ -1209,6 +1232,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
     want.append((d / "borrow_sink_while_in_use.yir", 1))
+    want.append((d / "borrow_arm_binder_read_after_write.yir", 1))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)

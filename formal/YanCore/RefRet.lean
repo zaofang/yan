@@ -72,17 +72,20 @@ theorem jpsRets_lookup : ∀ {jps : List (String × (List String × Block))},
     · cases h; exact List.subset_append_left _ _
     · exact (jpsRets_lookup h).trans (List.subset_append_right _ _)
 
-theorem selectArm_rets : ∀ {arms : List (Pat × Block)}, selectArm p arms v = some (bs, b) →
+theorem rets_armB (a : Atom) (q : Pat) (b : Block) : Block.rets (p.armB a q b) = Block.rets b := by
+  unfold Prog.armB; split <;> simp [Block.rets, Stmt.rets]
+
+theorem selectArmQ_rets : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
     Block.rets b ⊆ Stmt.retsArms arms
-  | [], h => by simp [selectArm] at h
-  | (q, b') :: arms, h => by
-    simp only [selectArm, List.findSome?_cons] at h
+  | [], h => by simp [selectArmQ] at h
+  | (q', b') :: arms, h => by
+    simp only [selectArmQ, List.findSome?_cons] at h
     simp only [Stmt.retsArms]
-    split at h
-    · rename_i e
-      cases hm : matchPat p q v <;> rw [hm] at e <;> simp at e
-      obtain ⟨-, rfl⟩ := e; cases h; exact List.subset_append_left _ _
-    · exact (selectArm_rets h).trans (List.subset_append_right _ _)
+    cases hm : matchPat p q' v with
+    | none => rw [hm] at h; exact (selectArmQ_rets (by simpa using h)).trans (List.subset_append_right _ _)
+    | some bs' =>
+      rw [hm] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -, rfl⟩ := h; exact List.subset_append_left _ _
 
 mutual
 theorem rets_ren_stmt : ∀ s : Stmt, Stmt.rets (Stmt.ren p ρ s) = (Stmt.rets s).map (rn p ρ)
@@ -531,9 +534,15 @@ theorem nr_execStmt_ifFalse (_ : (atomValue p c >>= asBool) st = .ok false s) (_
 theorem nr_execStmt_matchErr (h : atomValue p a st = .err e s) : NStmt p st (.match_ a arms) (.err e s) :=
   RetAt.of_noRet (by have := nr_atomValue (p := p) (a := a) st; rw [h] at this; exact this)
 
-theorem nr_execStmt_matchArm (_ : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
-    (_ : ExecBlock p (bindT bs s) b r) (ih : NBlock p (bindT bs s) b r) : NStmt p st (.match_ a arms) r := by
-  unfold NStmt; simp only [Stmt.rets]; exact ih.mono (selectArm_rets h2)
+theorem nr_execStmt_matchArm (_ : atomValue p a st = .ok v s) (h2 : selectArmQ p arms v = some (q, bs, b))
+    (_ : p.armLet a q = none) (_ : ExecBlock p (bindT bs s) b r) (ih : NBlock p (bindT bs s) b r) :
+    NStmt p st (.match_ a arms) r := by
+  unfold NStmt; simp only [Stmt.rets]; exact ih.mono (selectArmQ_rets h2)
+
+theorem nr_execStmt_matchLet (_ : atomValue p a st = .ok v s) (h2 : selectArmQ p arms v = some (q, bs, b))
+    (_ : p.armLet a q = some xy) (_ : ExecBlock p s (p.armB a q b) r) (ih : NBlock p s (p.armB a q b) r) :
+    NStmt p st (.match_ a arms) r := by
+  unfold NStmt NBlock at *; simp only [Stmt.rets]; rw [rets_armB] at ih; exact ih.mono (selectArmQ_rets h2)
 
 theorem nr_execStmt_matchNone (_ : atomValue p a st = .ok v s) (_ : selectArm p arms v = none) :
     NStmt p st (.match_ a arms) (.err (.panic "unreachable") s) := RetAt.of_noRet rfl
@@ -627,7 +636,7 @@ theorem rets_execBlock (h : ExecBlock p st b r) : NBlock p st b r :=
     nr_execSeq_nil nr_execSeq_jp nr_execSeq_ok nr_execSeq_err nr_execSeq_jumpOk nr_execSeq_jumpErr
     nr_runJp_unknown nr_runJp_done nr_runJp_jump
     nr_execStmt_let nr_execStmt_assign nr_execStmt_ifErr nr_execStmt_ifTrue nr_execStmt_ifFalse
-    nr_execStmt_matchErr nr_execStmt_matchArm nr_execStmt_matchNone nr_execStmt_loop nr_execStmt_par
+    nr_execStmt_matchErr nr_execStmt_matchArm nr_execStmt_matchLet nr_execStmt_matchNone nr_execStmt_loop nr_execStmt_par
     nr_execStmt_assert nr_execStmt_rhs nr_execStmt_simple
     nr_loopIter_again nr_loopIter_exit nr_loopIter_err
     nr_execPar_nil nr_execPar_err nr_execPar_ok

@@ -19,6 +19,19 @@ theorem all_vkeys {l : List (String × String)} {P : String → Bool} (h : (vnam
 theorem jpsKeep_of_strict (h : Block.jpsKeepStrict p b = true) : Block.jpsKeep p b = true :=
   List.all_eq_true.2 fun x hx => jpsNoWriteK_of (jpsNoWrite_of_keepSrc (List.all_eq_true.1 (all_vkeys h) x hx))
 
+theorem armClean_of_strict {p : Prog} (h : p.armCleanStrict a q b = true) : p.armClean a q b = true := by
+  unfold Prog.armCleanStrict at h; unfold Prog.armClean; split
+  · rename_i x z hl
+    rw [hl] at h; simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    simp only [Bool.and_eq_true]; exact ⟨h.1, noWriteK_of_block _ h.2.1.1⟩
+  · rfl
+
+/-- The source of an arm's view `let` is kept by the arm's join points, under the strict rule. -/
+theorem jpsKeepSrc_armB {p : Prog} (hl : p.armLet a q = some (x, z)) (h : Block.jpsKeepStrict p (p.armB a q b) = true) :
+    jpsKeepSrc z (blockJps b) = true := by
+  simp only [Block.jpsKeepStrict, vlets_armB, blockJps_armB, hl, List.all_eq_true] at h
+  exact h z (by simp [vnames])
+
 mutual
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
   | .let_ .., h | .assign .., h | .assert _, h | .rhs _, h | .become _, h => by
@@ -28,7 +41,7 @@ theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → 
     exact ⟨⟨⟨block_clean_of_strict t h.1.1.1, block_clean_of_strict e h.1.1.2⟩, jpsKeep_of_strict h.1.2⟩,
       jpsKeep_of_strict h.2⟩
   | .match_ a arms, h => by
-    simp only [Stmt.cleanStrict, Stmt.clean] at h ⊢; exact arms_clean_of_strict arms h
+    simp only [Stmt.cleanStrict, Stmt.clean] at h ⊢; exact arms_clean_of_strict a arms h
   | .loop l b, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
     exact ⟨block_clean_of_strict b h.1, h.2⟩
@@ -48,12 +61,13 @@ theorem block_clean_of_strict : ∀ b : Block, Block.cleanStrict p io b = true �
     exact ⟨⟨stmt_clean_of_strict s h.1.1, block_clean_of_strict ss h.1.2⟩, all_vkeys (List.all_eq_true.2 fun x hx => by
       have := List.all_eq_true.1 h.2 x hx; simp only [Bool.and_eq_true] at this; exact noWriteK_of_block _ this.1)⟩
 
-theorem arms_clean_of_strict : ∀ arms : List (Pat × Block),
-    Stmt.cleanArmsStrict p io arms = true → Stmt.cleanArms p io arms = true
-  | [], _ => rfl
-  | (_, b) :: rest, h => by
+theorem arms_clean_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)),
+    Stmt.cleanArmsStrict p io a arms = true → Stmt.cleanArms p io a arms = true
+  | _, [], _ => rfl
+  | a, (_, b) :: rest, h => by
     simp only [Stmt.cleanArmsStrict, Stmt.cleanArms, Bool.and_eq_true] at h ⊢
-    exact ⟨⟨block_clean_of_strict b h.1.1, jpsKeep_of_strict h.1.2⟩, arms_clean_of_strict rest h.2⟩
+    exact ⟨⟨⟨block_clean_of_strict b h.1.1.1, armClean_of_strict h.1.1.2⟩, jpsKeep_of_strict h.1.2⟩,
+      arms_clean_of_strict a rest h.2⟩
 
 theorem branches_clean_of_strict : ∀ bs : List Block,
     Stmt.cleanBranchesStrict p io bs = true → Stmt.cleanBranches p io bs = true
@@ -74,7 +88,7 @@ theorem stmt_vsrcOk_of_strict : ∀ (s : Stmt) {later : List String},
     exact ⟨block_vsrcOk_of_strict t h.1.1.1 (List.all_eq_true.1 h.1.2),
       block_vsrcOk_of_strict e h.1.1.2 (List.all_eq_true.1 h.2)⟩
   | .match_ a arms, later, h => by
-    simp only [Stmt.cleanStrict] at h; simp only [Stmt.vsrcOk]; exact arms_vsrcOk_of_strict arms h
+    simp only [Stmt.cleanStrict] at h; simp only [Stmt.vsrcOk]; exact arms_vsrcOk_of_strict a arms h
   | .let_ .., _, _ | .assign .., _, _ | .loop .., _, _ | .break_ .., _, _ | .continue_ .., _, _
   | .jp .., _, _ | .jump .., _, _ | .ret .., _, _ | .fail .., _, _ | .become .., _, _
   | .par .., _, _ | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
@@ -92,13 +106,22 @@ theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : Li
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames hu)
 
-theorem arms_vsrcOk_of_strict : ∀ (arms : List (Pat × Block)) {later : List String},
-    Stmt.cleanArmsStrict p io arms = true → Stmt.vsrcOkArms p later arms = true
-  | [], _, _ => rfl
-  | (_, b) :: rest, later, h => by
+theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {later : List String},
+    Stmt.cleanArmsStrict p io a arms = true → Stmt.vsrcOkArms p later a arms = true
+  | _, [], _, _ => rfl
+  | a, (q, b) :: rest, later, h => by
     simp only [Stmt.cleanArmsStrict, Bool.and_eq_true] at h
     simp only [Stmt.vsrcOkArms, Bool.and_eq_true]
-    exact ⟨block_vsrcOk_of_strict b h.1.1 (List.all_eq_true.1 h.1.2), arms_vsrcOk_of_strict rest h.2⟩
+    refine ⟨⟨block_vsrcOk_of_strict b h.1.1.1 fun x hx => ?_, ?_⟩, arms_vsrcOk_of_strict a rest h.2⟩
+    · have := h.1.2; simp only [Block.jpsKeepStrict, vlets_armB, blockJps_armB, List.all_eq_true] at this
+      exact this x (by simp only [vnames_append, List.mem_append]; exact .inr hx)
+    · have hs := h.1.1.2
+      unfold Prog.armCleanStrict at hs; split
+      · rename_i x z hl
+        rw [hl] at hs; simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hs
+        simp only [Bool.and_eq_true, Bool.or_eq_true]
+        exact ⟨vkeeps_of_keepsSrc b hs.2.2.1 hs.2.2.2, .inr (jpsKeepSrc_armB hl h.1.2)⟩
+      · rfl
 end
 
 theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true) : f.clean p = true := by

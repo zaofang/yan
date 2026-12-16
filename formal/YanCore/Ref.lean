@@ -434,6 +434,19 @@ module always has it. -/
 def TgtFree (p : Prog) (f : Fn) (tgt : List (Option String)) : Prop :=
   ∀ q k, (q, some k) ∈ f.params.zip tgt → p.mv k = false ∧ p.mv q.name = false
 
+/-- The arm a value selects, with its pattern: `selectArm`, keeping the pattern. -/
+def selectArmQ (p : Prog) (arms : List (Pat × Block)) (v : Value) : Option (Pat × List (String × Value) × Block) :=
+  arms.findSome? fun (q, b) => (matchPat p q v).map (q, ·, b)
+
+theorem selectArm_q (p : Prog) : ∀ (arms : List (Pat × Block)) (v : Value),
+    selectArm p arms v = (selectArmQ p arms v).map fun t => (t.2.1, t.2.2)
+  | [], _ => rfl
+  | (q, b) :: arms, v => by
+    simp only [selectArm, selectArmQ, List.findSome?_cons]
+    cases matchPat p q v with
+    | none => exact selectArm_q p arms v
+    | some bs => rfl
+
 mutual
 
 inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
@@ -530,8 +543,10 @@ inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | ifFalse : (atomValue p c >>= asBool) st = .ok false s → ExecBlock p s el r →
       ExecStmt p st (.if_ c t el) r
   | matchErr : atomValue p a st = .err e s → ExecStmt p st (.match_ a arms) (.err e s)
-  | matchArm : atomValue p a st = .ok v s → selectArm p arms v = some (bs, b) →
+  | matchArm : atomValue p a st = .ok v s → selectArmQ p arms v = some (q, bs, b) → p.armLet a q = none →
       ExecBlock p (bindT bs s) b r → ExecStmt p st (.match_ a arms) r
+  | matchLet : atomValue p a st = .ok v s → selectArmQ p arms v = some (q, bs, b) → p.armLet a q = some xy →
+      ExecBlock p s (p.armB a q b) r → ExecStmt p st (.match_ a arms) r
   | matchNone : atomValue p a st = .ok v s → selectArm p arms v = none →
       ExecStmt p st (.match_ a arms) (.err (.panic "unreachable") s)
   | loop : LoopIter p st l body r → ExecStmt p st (.loop l body) r
