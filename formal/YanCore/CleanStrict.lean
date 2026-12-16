@@ -107,7 +107,7 @@ theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : Li
     simp only [Block.cleanStrict, Bool.and_eq_true, List.all_eq_true] at h
     simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
     refine ⟨⟨stmt_vsrcOk_of_strict s h.1.1, block_vsrcOk_of_strict ss h.1.2 fun x hx => hj x ?_⟩,
-      fun x _ u hu => ⟨vkeeps_of_keepsSrc ss (h.2 u (vsrcs_vnames hu)).1 (h.2 u (vsrcs_vnames hu)).2,
+      fun x _ u hu => .inr ⟨vkeeps_of_keepsSrc ss (h.2 u (vsrcs_vnames hu)).1 (h.2 u (vsrcs_vnames hu)).2,
         .inr (hj u ?_)⟩⟩
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames hu)
@@ -126,7 +126,7 @@ theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {lat
       · rename_i x z hl
         rw [hl] at hs; simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hs
         simp only [Bool.and_eq_true, Bool.or_eq_true]
-        exact ⟨vkeeps_of_keepsSrc b hs.2.2.1 hs.2.2.2, .inr (jpsKeepSrc_armB hl h.1.2)⟩
+        exact .inr ⟨vkeeps_of_keepsSrc b hs.2.2.1 hs.2.2.2, .inr (jpsKeepSrc_armB hl h.1.2)⟩
       · rfl
 end
 

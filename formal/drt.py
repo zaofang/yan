@@ -631,6 +631,16 @@ d = std.str_slices.slice_clamped(let d, let b, let None)
 show(cap io, let d)""",
     ),
     (
+        "self_slice_twice",
+        False,
+        """let s: Str = "abc"
+var d: StrView = std.text.view(let s)
+let b: Option[i64] = Some { value: 1 }
+d = std.str_slices.slice_clamped(let d, let b, let None)
+d = std.str_slices.slice_clamped(let d, let b, let None)
+show(cap io, let d)""",
+    ),
+    (
         "self_slice_source_written_after",
         False,
         """var t: Str = "hello"
@@ -1719,8 +1729,8 @@ def clean_check(d: Path, yancore: str) -> int:
     source is written does (#3133), nor one that moves a view's source while the view is in use
     (#3128). A loop body's views are covered: one it binds loses its entry at the back edge
     (#3035), and it re-points any other only where it keeps the source (#3701 item 2). A view
-    re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3). Probes in
-    `COPIES` are left out."""
+    re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3), however
+    often (#3701 item 6). Probes in `COPIES` are left out."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
