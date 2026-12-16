@@ -1291,15 +1291,21 @@ def Fn.viewFreeVar (std : String → Bool) (f : Fn) (x : String) : Bool :=
   let bs := f.params.map (fun q => (q.name, some q.ty)) ++ Block.binds f.body
   bs.any (·.1 == x) && bs.all fun (y, t) => y != x || (t.map (Ty.viewFree std)).getD false
 
-/-- An argument that may copy a variable that can hold a view: a closure capturing one, or one
-passed `inout`, where the callee may store a view. Making a closure copies none: a direct call
-of it passes its captures as arguments (RFC 0121). -/
-def Arg.mayCopy (vf : String → Bool) : Arg → Bool
-  | .clos _ caps => caps.any fun c => !vf c.2
-  | a => a.inoutVar?.any fun x => !vf x
+/-- A direct call of a function of the module: E402 follows what it stores in its `inout`
+arguments (`Rhs.inoutCarry`), and `YanCore.Ref` passes them as the caller's locations, so a view
+the callee stores there is the caller's entry. -/
+def Call.known (p : Prog) (c : Call) : Bool := !c.viaVar && (p.fns[c.callee]?).isSome
 
-def Rhs.mayCopy (vf : String → Bool) : Rhs → Bool
-  | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf)
+/-- An argument that may copy a variable that can hold a view: a closure capturing one, or one
+passed `inout` to a call that is not `Call.known`, where the callee may store a view E402 does not
+follow (#3134). Making a closure copies none: a direct call of it passes its captures as arguments
+(RFC 0121). -/
+def Arg.mayCopy (vf : String → Bool) (known : Bool) : Arg → Bool
+  | .clos _ caps => caps.any fun c => !vf c.2
+  | a => !known && a.inoutVar?.any fun x => !vf x
+
+def Rhs.mayCopy (p : Prog) (vf : String → Bool) : Rhs → Bool
+  | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf (c.known p))
   | _ => false
 
 /-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
@@ -1313,17 +1319,17 @@ mutual
 /-- The statement may copy a view where neither `Block.vsrcOk` nor E402 (`Fn.borrowErrors`)
 follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
 of a call whose sources are unknown (`Rhs.opaque`); an assignment to a part of a variable that may
-hold one, or of such a call to one, or an `inout` argument of one; a `break` of one; or a closure
-capturing one. -/
+hold one, or of such a call to one, or an `inout` argument of one to a call that is not
+`Call.known`; a `break` of one; or a closure capturing one. -/
 def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
-  | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy vf r
-  | .assign pl r => (!vf pl.root && (!pl.path.isEmpty || Rhs.opaque p r)) || Rhs.mayCopy vf r
-  | .assert r | .rhs r => Rhs.mayCopy vf r
+  | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy p vf r
+  | .assign pl r => (!vf pl.root && (!pl.path.isEmpty || Rhs.opaque p r)) || Rhs.mayCopy p vf r
+  | .assert r | .rhs r => Rhs.mayCopy p vf r
   | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
   | .match_ _ arms => Stmt.copiesArms p std vf arms
   | .loop _ b | .jp _ _ b => Block.copies p std vf b
   | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
-  | .become c => c.args.any (Arg.mayCopy vf)
+  | .become c => c.args.any (Arg.mayCopy vf (c.known p))
   | .par bs => Stmt.copiesBranches p std vf bs
   | _ => false
 
