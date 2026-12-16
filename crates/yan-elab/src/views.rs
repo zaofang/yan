@@ -6,7 +6,6 @@ use std::collections::{HashMap, HashSet};
 
 use yan_hir as j;
 
-use crate::ty::Ty;
 
 /// The records and sums that hold a view, those that hold a closure, and the fields of each
 /// constructor that hold either.
