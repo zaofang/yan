@@ -1,0 +1,27 @@
+# A Metrics handler written in Yan serves `with` scopes, callees included, and owns a block
+# (7.3, R672, #3686). The host sink takes the operations outside them.
+class Tally:
+    tag: str
+    step: int
+
+impl Metrics for Tally:
+    def counter(self: Self, name: str, delta: int) -> None:
+        assert self.tag == "t" and name == "hits" and delta == self.step
+    def gauge(self: Self, name: str, value: float) -> None:
+        assert self.tag == "t" and name == "load" and value == 0.5
+    def histogram(self: Self, name: str, value: float) -> None:
+        assert False
+
+def tick(step: int) uses metrics:
+    metrics.counter("hits", step)
+    metrics.gauge("load", 0.5)
+
+pub def main() uses io, metrics:
+    with metrics = Tally(tag="t", step=1):
+        tick(1)
+        metrics.counter("hits", 1)
+    let named = Tally(tag="t", step=2)
+    with metrics = named:
+        tick(2)
+    metrics.counter("after", 3)
+    io.print("done")
