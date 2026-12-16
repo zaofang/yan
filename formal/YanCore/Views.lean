@@ -17,7 +17,10 @@ The rules, each a check on syntax, reported as E414:
   parameters: a closure borrows what its captures borrow, and a closure parameter is passed on
   as itself (4.6, R1416);
 - no failure type holds a view. A record or sum whose fields hold a view holds one itself, with
-  one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`).
+  one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`);
+- an `inout` parameter that holds a view escapes the call: it is assigned only what borrows `let`
+  view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
+  or another parameter's own storage (R1433, #3716).
 
 The sources of a view are found once per function, by its bindings, without regard to their order
 (`Fn.viewSrcs`): a view parameter borrows itself, `std.text.view(let t)` borrows `t` when `t` is a
@@ -212,7 +215,15 @@ def Fn.viewErrors : List String :=
         | _ => none
     else []
   let e3 := if f.fails.any S.holds then ["fails with a view"] else []
-  e1 ++ e2 ++ e3
+  -- an `inout` parameter escapes the call: what is stored there may borrow only what the caller
+  -- lent as a view, which the caller sees the call carry there (R1433, #3162, #3716)
+  let e4 := f.params.filterMap fun q =>
+    if q.conv == .inout && S.holds q.ty &&
+        ((srcs.lookup q.name).getD []).any (fun x =>
+          x == localSrc || f.params.any fun q' => q'.name == x && q'.name != q.name && !isViewTy q'.ty)
+    then some s!"stores in `{q.name}`, which the caller reads, a view of a local or of another parameter's own storage"
+    else none
+  e1 ++ e2 ++ e3 ++ e4
 
 end
 
