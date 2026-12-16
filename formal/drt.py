@@ -1967,18 +1967,24 @@ def typecheck(files: list[Path], yancore: str) -> int:
 
 
 def coverage(files: list[Path], yancore: str) -> None:
-    """Report how many programs meet T2's premise (`yancore clean`, `Module.clean`), so T2's
-    coverage of the generated programs is measured (#3035); those with a loop are counted apart."""
-    clean = loops = 0
+    """Report how many well-typed programs meet T2's premise (`yancore clean`, `Module.clean`), so
+    T2's coverage of the generated programs is measured (#3035). A program `yancore check` rejects
+    is outside T2 whatever the premise says, so it is counted apart."""
+    typed = clean = 0
     for f in files:
+        if (
+            subprocess.run([*shlex.split(yancore), "check", str(f)], capture_output=True).returncode
+            != 0
+        ):
+            continue
+        typed += 1
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
         if p.returncode == 0:
             clean += 1
-        elif "loop '" in f.read_text():
-            loops += 1
+        else:
+            print(f"{f.name}: {(p.stdout + p.stderr).strip()[:200]}")
     print(
-        f"{clean} of {len(files)} meet T2's premise; "
-        f"{loops} of the {len(files) - clean} others have a loop"
+        f"{clean} of {typed} well-typed programs meet T2's premise; {len(files) - typed} ill-typed"
     )
 
 
