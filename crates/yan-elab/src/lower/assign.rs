@@ -68,6 +68,9 @@ impl Lower<'_, '_, '_> {
                             // A name snapshotted for a view target is viewed, not moved (4.5).
                             let want = match &tg.kind {
                                 j::ExprKind::Name(m) => self.locals.get(m).map(|l| l.ty.clone()),
+                                j::ExprKind::Attr(..) | j::ExprKind::Index(..) => {
+                                    self.ty_of_local(tg)
+                                }
                                 _ => None,
                             };
                             let a = match a {
@@ -240,12 +243,13 @@ impl Lower<'_, '_, '_> {
             }
             _ => {
                 // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`;
-                // a field's, so a slice stored in a view field is a view (R1410).
+                // an element's or a field's, so a slice stored where a view is held is a view
+                // (R1410).
                 let want = match &target.kind {
                     j::ExprKind::Index(b, _) => match self.ty_of_local(b) {
                         Some(Ty::List(x)) => Some(*x),
                         Some(Ty::Coll("bytearray", _)) => Some(Ty::Fixed("u8")),
-                        _ => None,
+                        _ => self.ty_of_local(target),
                     },
                     j::ExprKind::Attr(..) => self.ty_of_local(target),
                     _ => None,

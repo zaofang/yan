@@ -404,6 +404,8 @@ struct Graph<'g, 'm> {
     /// Each closure literal made in this body, with its captures as parameters of their types
     /// where every type is known: `check` checks its body's operands as a body of its own.
     lits: Vec<(Closure, Vec<Param>)>,
+    /// The capabilities among the parameters, with their types, for a closure that captures one.
+    cap_types: HashMap<Bid, Named>,
     /// Writes so far of each binding, the loop heads around each binding's declaration, each
     /// write and each read as a bound (`Bound::Val`), and the bindings closures capture
     /// `inout`.
@@ -457,6 +459,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             consumed: HashSet::new(),
             captures: Vec::new(),
             lits: Vec::new(),
+            cap_types: HashMap::new(),
             gens: HashMap::new(),
             decl_loops: HashMap::new(),
             writes: Vec::new(),
@@ -616,6 +619,35 @@ impl<'g, 'm> Graph<'g, 'm> {
                 drop.extend((relent.iter().copied()).filter(
                     |&l| matches!(&loans[l], Loan::Made { place, .. } if place.root == *b),
                 ));
+            }
+        }
+    }
+
+    /// A loan a live binding holds at the head of a loop it was made in came round the back
+    /// edge, so a bound on a binding declared in that loop is another iteration's value: it
+    /// proves no split.
+    fn carry(&mut self, ins: &[State], live: &[BTreeSet<Bid>]) {
+        let heads: BTreeSet<usize> = self.decl_loops.values().flatten().copied().collect();
+        let back: Vec<(Lid, usize)> = (heads.into_iter())
+            .flat_map(|h| {
+                (ins[h].iter())
+                    .filter(move |(b, _)| live[h].contains(b))
+                    .flat_map(|(_, v)| v.flat())
+                    .map(move |l| (l, h))
+            })
+            .collect();
+        let decl = &self.decl_loops;
+        for (l, h) in back {
+            if let Loan::Made { place, .. } = &mut self.loans[l] {
+                for s in &mut place.path {
+                    if let Step::Slice(lo, hi) = s {
+                        for b in [lo, hi] {
+                            if matches!(b, Bound::Val(v, _) if decl.get(v).is_some_and(|d| d.contains(&h))) {
+                                *b = Bound::Unknown;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -947,12 +979,18 @@ impl<'g, 'm> Graph<'g, 'm> {
                 self.closure_sinks = Some(sinks);
                 let caps: Option<Vec<Param>> = (c.captures.iter())
                     .map(|(conv, name, _)| {
-                        let ty = types.get(&self.lookup(name)?)?.clone();
+                        let b = self.lookup(name)?;
+                        if let Some(ty) = self.cap_types.get(&b) {
+                            return Some(Param::Cap {
+                                name: name.clone(),
+                                ty: ty.clone(),
+                            });
+                        }
                         Some(Param::Value {
                             comptime: false,
                             conv: *conv,
                             name: name.clone(),
-                            ty,
+                            ty: types.get(&b)?.clone(),
                         })
                     })
                     .collect();
@@ -2077,6 +2115,9 @@ pub(crate) fn check(
         if let Some(t) = ty {
             types.insert(b, t.clone());
         }
+        if let Param::Cap { ty, .. } = p {
+            gr.cap_types.insert(b, ty.clone());
+        }
         if def.from.contains(name) {
             from.insert(b);
         }
@@ -2097,10 +2138,11 @@ pub(crate) fn check(
     }
     gr.seal();
     let ins = origins(&gr.nodes, start);
+    let live = live_out(&gr.nodes);
+    gr.carry(&ins, &live);
     let outs: Vec<State> = (gr.nodes.iter().zip(&ins))
         .map(|(n, s)| transfer(n, s))
         .collect();
-    let live = live_out(&gr.nodes);
     // A returned closure that captures a view its `from` does not name: E406 at the capture.
     // The closure is the returned expression itself, where lowering puts the value returned;
     // a closure named first is a returned value that holds it, E414 at the return (R1416).
@@ -2357,8 +2399,25 @@ pub(crate) fn check(
             }
         }
     }
-    // A closure body's operands, with its captures as parameters; what escapes it is the
-    // literal scan's.
+    // One source expression, one E402 or E414: what is lowered from it shares its span.
+    let mut seen = HashSet::new();
+    for (code, at, msg, used) in found {
+        let key = if matches!(code, "E402" | "E414") {
+            String::new()
+        } else {
+            msg.clone()
+        };
+        if !seen.insert((code, at.line, at.col, key)) {
+            continue;
+        }
+        let d = error(file, src, item, code, at, msg);
+        diags.push(match used {
+            Some(u) => d.with_label(u, yan_diag::message("E402.label_view_used_here", &[])),
+            None => d,
+        });
+    }
+    // A closure body's operands, with its captures as parameters. A guard it lets escape is
+    // also the literal scan's, so one source span gives one finding.
     for (c, caps) in &gr.lits {
         let params: Vec<Param> = caps.iter().chain(&c.params).cloned().collect();
         let from = (params.iter())
@@ -2377,24 +2436,14 @@ pub(crate) fn check(
         };
         let mut inner = Vec::new();
         check(g, file, src, item, &lit, reported, &mut inner);
-        diags.extend(inner.into_iter().filter(|d| d.code == "E402"));
-    }
-    // One source expression, one E402 or E414: what is lowered from it shares its span.
-    let mut seen = HashSet::new();
-    for (code, at, msg, used) in found {
-        let key = if matches!(code, "E402" | "E414") {
-            String::new()
-        } else {
-            msg.clone()
-        };
-        if !seen.insert((code, at.line, at.col, key)) {
-            continue;
+        for d in inner {
+            let at = (d.code.as_str(), d.span.line, d.span.col);
+            if matches!(at.0, "E402" | "E406")
+                && !(diags.iter()).any(|e| (e.code.as_str(), e.span.line, e.span.col) == at)
+            {
+                diags.push(d);
+            }
         }
-        let d = error(file, src, item, code, at, msg);
-        diags.push(match used {
-            Some(u) => d.with_label(u, yan_diag::message("E402.label_view_used_here", &[])),
-            None => d,
-        });
     }
 }
 
@@ -4066,5 +4115,99 @@ let n: i64 = std.mut_slices.len[i64](let _t3)";
         let f = found("", body);
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].2.contains("in the same statement"), "{f:?}");
+    }
+
+    #[test]
+    fn a_bound_from_another_iteration_splits_nothing() {
+        // `prev` keeps `m[:j]` round the back edge, where `j` is the next iteration's.
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let o: MutView[i64], inout k: i64) -> i64 {
+    var prev: MutView[i64] = std.mut_slices.slice_clamped[i64](let o, let None, let None)
+    loop 'l {
+        let j: i64 = k
+        let _a: Option[i64] = Some { value: j }
+        let cur: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _a, let None)
+        let n: i64 = both(let prev, let cur)
+        let _b: Option[i64] = Some { value: j }
+        let p: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _b)
+        prev = p
+        k = 0
+    }
+    ret 0
+}
+";
+        let got = found(items, "let z: i64 = 0");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
+        // Within one iteration `j` holds one value, so it splits.
+        let one = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn f(let m: MutView[i64], let k: i64) -> i64 {
+    loop 'l {
+        let j: i64 = k
+        let _a: Option[i64] = Some { value: j }
+        let lo: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let None, let _a)
+        let hi: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let _a, let None)
+        let n: i64 = both(let lo, let hi)
+    }
+    ret 0
+}
+";
+        let got = found(one, "let z: i64 = 0");
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn a_closure_in_a_closure_body_that_escapes_may_not_borrow() {
+        let items = "fn run(sink f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+fn apply(let f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+fn outer(let v: View[i64]) -> i64 {
+    let _t4: Fn() -> i64 = fn [let v]() -> i64 {
+        let _t2: Fn() -> i64 = fn [let v]() -> i64 {
+            let _t1: i64 = v[0]
+            ret _t1
+        }
+        let _t3: i64 = run(sink _t2)
+        ret _t3
+    }
+    let _t5: i64 = apply(let _t4)
+    ret _t5
+}
+";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E406"]);
+    }
+
+    #[test]
+    fn a_closure_that_captures_a_capability_is_checked() {
+        let items = "fn both(let a: MutView[i64], let b: MutView[i64]) -> i64 {
+    ret 1
+}
+fn touch(cap fs: Fs) -> i64 {
+    ret 0
+}
+fn apply(let f: Fn() -> i64) -> i64 {
+    let r: i64 = f()
+    ret r
+}
+fn go(cap fs: Fs, let xs: MutView[i64]) -> i64 {
+    let _t3: Fn() -> i64 = fn [let xs let fs]() -> i64 {
+        let _t1: i64 = both(let xs, let xs)
+        let _t2: i64 = touch(cap fs)
+        ret _t2
+    }
+    let _t4: i64 = apply(let _t3)
+    ret _t4
+}
+";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
     }
 }

@@ -49,6 +49,13 @@ fn render(file: &Path) -> Result<String, ExitCode> {
     // `ex` lines become `ex_of_f_k` functions, which export as pytest tests.
     let (text, _) = crate::examples::augment(&file.display().to_string(), &src, false);
     let f = db.file(file, &text);
+    // The checker's refusals (E402, E406, E414 among them) stop export as elaboration's do.
+    if let Ok(d) = yan_db::diagnostics(&db, f)
+        && yan_db::has_error(d)
+    {
+        crate::print_diags(d);
+        return Err(ExitCode::FAILURE);
+    }
     let (m, trivia) = match yan_db::load(&db, f) {
         Ok(Loaded::Ready(m, t, _)) => (m, t),
         Ok(Loaded::Stopped(d)) => {
