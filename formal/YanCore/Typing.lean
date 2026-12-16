@@ -1270,14 +1270,14 @@ def Fn.viewFreeVar (std : String → Bool) (f : Fn) (x : String) : Bool :=
   bs.any (·.1 == x) && bs.all fun (y, t) => y != x || (t.map (Ty.viewFree std)).getD false
 
 /-- An argument that may copy a variable that can hold a view: a closure capturing one, or one
-passed `inout`, where the callee may store a view. -/
+passed `inout`, where the callee may store a view. Making a closure copies none: a direct call
+of it passes its captures as arguments (RFC 0121). -/
 def Arg.mayCopy (vf : String → Bool) : Arg → Bool
   | .clos _ caps => caps.any fun c => !vf c.2
   | a => a.inoutVar?.any fun x => !vf x
 
 def Rhs.mayCopy (vf : String → Bool) : Rhs → Bool
   | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf)
-  | .closure _ caps => caps.any fun c => !vf c.2
   | _ => false
 
 /-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
@@ -1376,6 +1376,23 @@ def Ty.mayHoldView : Ty → Bool
   | t => t.holdsView
 
 mutual
+/-- A type whose values hold a closure: a function type, or a type with an argument that holds
+one. A closure holds the views it captures (4.6, R1416). -/
+def Ty.holdsFn : Ty → Bool
+  | .named "Fn" _ => true
+  | .named _ ts => Ty.holdsFnList ts
+
+def Ty.holdsFnList : List Ty → Bool
+  | [] => false
+  | t :: ts => Ty.holdsFn t || Ty.holdsFnList ts
+end
+
+/-- A type whose values may carry a view's sources: one that may hold a view, or a closure, which
+carries what it captures. Its type does not say what it captured, so its bindings decide what it
+borrows. -/
+def Ty.mayCarry (t : Ty) : Bool := t.mayHoldView || t.holdsFn
+
+mutual
 /-- The names a pattern for a value of type `t` binds to a part that may hold a view: a tuple's
 items by position, and every name a constructor pattern binds. -/
 def Pat.viewNames : Pat → Ty → List String
@@ -1409,9 +1426,23 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
     | none =>
       if c.viaVar then [] else
       match p.fns[c.callee]? with
-      | some f => if f.ret.mayHoldView then f.fromVars c.args else []
+      | some f => if f.ret.mayCarry then f.fromVars c.args else []
       | none => []
   | r => Rhs.viewSrcs p r
+
+/-- The variables whose borrows a value carries beside `Rhs.borrowSrcs`: a closure's captures,
+and the closures a direct call of a function of the module whose result may carry a view passes
+at parameters of a closure type, which it may return as themselves (4.6, R1416). -/
+def Rhs.carried (p : Prog) : Rhs → List String
+  | .closure _ caps => caps.map (·.2)
+  | .prop c | .try_ c | .call c =>
+    if c.viaVar then [] else
+    match p.fns[c.callee]? with
+    | some f =>
+      if !f.ret.mayCarry then [] else
+      (f.params.zip c.args).flatMap fun (q, a) => if q.ty.holdsFn then Arg.names a else []
+    | none => []
+  | _ => []
 
 mutual
 /-- The variables the values a statement makes borrow (`Rhs.borrowSrcs`), nested blocks included. -/
@@ -1539,12 +1570,12 @@ with them. A `jump k(args)` carries from each argument what `k`'s body carries f
 parameter it binds (#3144); `J` holds the join points in scope. -/
 def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
   | .let_ _ (.bind w) t r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ (if t.mayHoldView then r.items else [])).eraseDups.map
-      (·, w)
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++
+      (if t.mayCarry then r.items else [])).eraseDups.map (·, w)
   | .assign ⟨w, []⟩ r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.map (·, w)
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w)
   | .let_ _ q t r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.flatMap fun y =>
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.flatMap fun y =>
       (Pat.viewNames q t).map (y, ·)
   | .if_ _ t e =>
     (Block.carry p (Block.jpCarry p J t ++ J) [] true t).2 ++
