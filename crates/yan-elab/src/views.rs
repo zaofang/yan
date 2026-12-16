@@ -54,59 +54,6 @@ impl Holders {
         }
     }
 
-    /// Whether a value of type `t` may carry a view's sources: it holds a view, or it holds a
-    /// closure, which holds what it captures (4.6). The type of a closure does not say whether
-    /// it captured a view, so the value's own sources decide; this only says it can have some.
-    pub fn carries(&self, t: &Ty) -> bool {
-        self.holds_ty(t) || self.carries_fn(t)
-    }
-
-    /// Whether a value of type `t` holds a closure: one itself, an iterator, which holds the
-    /// closures its adapters take (R1335), or a container, tuple, record or sum that holds one
-    /// (the typed form of [`Holders::holds_fn`]).
-    pub fn carries_fn(&self, t: &Ty) -> bool {
-        match t {
-            Ty::Fn(..) | Ty::Coll("iter", _) => true,
-            Ty::List(e) | Ty::Set(e) | Ty::Option(e) | Ty::Array(_, e) => self.carries_fn(e),
-            Ty::Dict(k, v) | Ty::Result(k, v) => self.carries_fn(k) || self.carries_fn(v),
-            Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => {
-                ts.iter().any(|t| self.carries_fn(t))
-            }
-            Ty::Data(n) => self.fns.contains(n),
-            Ty::Inst(n, ts) => self.fns.contains(n) || ts.iter().any(|t| self.carries_fn(t)),
-            _ => false,
-        }
-    }
-
-    /// Whether a value of type `t` holds a view or `Ref`: one itself, or a container (an array
-    /// included), tuple, record or sum that holds one (the typed form of [`Holders::holds`]).
-    pub fn holds_ty(&self, t: &Ty) -> bool {
-        match t {
-            Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Coll("Ref", _) => true,
-            Ty::List(e) | Ty::Set(e) | Ty::Option(e) | Ty::Array(_, e) => self.holds_ty(e),
-            Ty::Dict(k, v) | Ty::Result(k, v) => self.holds_ty(k) || self.holds_ty(v),
-            Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) => ts.iter().any(|t| self.holds_ty(t)),
-            Ty::Data(n) => self.types.contains(n),
-            Ty::Inst(n, ts) => self.types.contains(n) || ts.iter().any(|t| self.holds_ty(t)),
-            _ => false,
-        }
-    }
-
-    /// Whether written type `t` is itself a view, or an `Option` of one: a list or `str` bound
-    /// to it is viewed, not held.
-    pub fn is_view(t: &j::Type) -> bool {
-        let j::Type::Named { path, args } = t else {
-            return false;
-        };
-        match path.last().map(String::as_str) {
-            Some("View" | "MutView" | "StrView") => true,
-            Some("Option") => args
-                .iter()
-                .any(|a| matches!(a, j::TArg::Type(t) if Self::is_view(t))),
-            _ => false,
-        }
-    }
-
     /// Adds the records, sums and aliases of `items` that hold a view or a closure, through each
     /// other in any order.
     pub fn collect(&mut self, items: &[j::Item]) {

@@ -294,11 +294,11 @@ impl Lower<'_, '_, '_> {
                         .loops
                         .iter()
                         .rev()
-                        .find(|(_, name, _)| name.as_ref() == Some(n))
-                        .map(|(l, _, d)| (l.clone(), *d)),
-                    _ => self.loops.last().map(|(l, _, d)| (l.clone(), *d)),
+                        .find(|(_, name)| name.as_ref() == Some(n))
+                        .map(|(l, _)| l.clone()),
+                    _ => self.loops.last().map(|(l, _)| l.clone()),
                 };
-                let Some((label, depth)) = label else {
+                let Some(label) = label else {
                     return unsupported(yan_diag::message("E017.break_outside_loop", &[]));
                 };
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
@@ -323,8 +323,7 @@ impl Lower<'_, '_, '_> {
                 let clauses = self.loop_clauses(contracts, &[])?;
                 self.unnarrow_loop(name.as_deref(), Some(cond), &[], body);
                 let label = self.label();
-                self.loops
-                    .push((label.clone(), name.clone(), self.scopes.len()));
+                self.loops.push((label.clone(), name.clone()));
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;
                     let stop = y::Block {
@@ -348,7 +347,6 @@ impl Lower<'_, '_, '_> {
                         l.narrow_to(&x, inner, cond.span);
                     }
                     l.stmts(body)?;
-                    l.body_ends = super::reaches_end(body, &l.stage);
                     Ok(())
                 });
                 self.loops.pop();
@@ -374,7 +372,6 @@ impl Lower<'_, '_, '_> {
                 self.for_(label.as_deref(), target, iter, at, clauses, |l| {
                     l.unnarrow_loop(label.as_deref(), None, target, body);
                     l.stmts(body)?;
-                    l.body_ends = super::reaches_end(body, &l.stage);
                     Ok(())
                 })?
             }

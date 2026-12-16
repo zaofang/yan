@@ -66,7 +66,7 @@ impl Lower<'_, '_, '_> {
     /// implicit copy, because `a` names a list element or is read again later. Returns whether
     /// it fired; the fix inserts `.copy()`.
     pub(super) fn implicit_copy(&mut self, a: &Atom, t: &Ty, sp: Span) -> bool {
-        let Atom::Name(n, read) = a else {
+        let Atom::Name(n, _) = a else {
             return false;
         };
         if t.is_copy() {

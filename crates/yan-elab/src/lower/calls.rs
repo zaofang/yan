@@ -750,15 +750,3 @@ impl Lower<'_, '_, '_> {
         }
     }
 }
-
-/// Whether a value of type `t` is or holds a closure: an iterator holds what its adapters take
-/// (R1335).
-pub(super) fn holds_fn(t: &Ty) -> bool {
-    match t {
-        Ty::Fn(..) | Ty::Coll("iter", _) => true,
-        Ty::Option(x) | Ty::List(x) | Ty::Set(x) => holds_fn(x),
-        Ty::Dict(a, b) | Ty::Result(a, b) => holds_fn(a) || holds_fn(b),
-        Ty::Tuple(ts) => ts.iter().any(holds_fn),
-        _ => false,
-    }
-}
