@@ -279,9 +279,12 @@ impl<'a> Fold<'a> {
         if c.args.iter().any(|a| matches!(a, y::Arg::Place(..))) {
             let p = c.path.join(".");
             let fns = self.marks.fns;
+            // A `Method` mark prints the call on its receiver, which a local of the method's
+            // name does not shadow (#3676).
             let module = fns.contains_key(&p)
                 || caps::operation(c, fns)
-                || trait_call::unqualified(c, fns, &self.types);
+                || trait_call::unqualified(c, fns, &self.types)
+                || self.marks.call_mark(c, &Mark::Method).is_some();
             if p.starts_with("std.") || !module {
                 return no(format!(
                     "a place argument to `{p}`, which is not a module function"
