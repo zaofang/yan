@@ -1393,10 +1393,11 @@ borrows. -/
 def Ty.mayCarry (t : Ty) : Bool := t.mayHoldView || t.holdsFn
 
 mutual
-/-- The names a pattern for a value of type `t` binds to a part that may hold a view: a tuple's
-items by position, and every name a constructor pattern binds. -/
+/-- The names a pattern for a value of type `t` binds to a part that may carry a view (a view or
+a closure, `Ty.mayCarry`): a tuple's items by position, and every name a constructor pattern
+binds. -/
 def Pat.viewNames : Pat → Ty → List String
-  | .bind x, t => if t.mayHoldView then [x] else []
+  | .bind x, t => if t.mayCarry then [x] else []
   | .tuple qs, .named "Tuple" ts => Pat.viewNamesItems qs ts
   | .alt a _, t => Pat.viewNames a t
   | q, _ => Pat.names q

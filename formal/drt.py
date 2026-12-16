@@ -1033,6 +1033,21 @@ t = "bye"
 let r: i64 = h(let 1)
 say(cap io, let r)""",
     ),
+    (
+        "closure_tuple_item_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let p: Tuple(Fn(let i64) -> i64, i64) = (g, 1)
+let (h, k): Tuple(Fn(let i64) -> i64, i64) = p
+t = "bye"
+let r: i64 = h(let 1)
+say(cap io, let r)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
