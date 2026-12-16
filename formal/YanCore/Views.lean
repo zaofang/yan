@@ -332,7 +332,7 @@ def Stmt.borrowBad (later : List String) (wrap : Bool) (pre : List String) (J : 
           [w] y b).map (fun (w, y) => (y, w))
   | .jp _ _ b =>
     Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b
-  | .par bs => Stmt.borrowBadBranches later wrap pre J K bs
+  | .par bs => Stmt.borrowBadBranches later wrap pre J K (parExports bs) bs
   | _ => []
 
 /-- The borrows broken in a block with join points `jps`, from the statement after `pre`; `after`
@@ -357,12 +357,17 @@ def Stmt.borrowBadArms (later : List String) (wrap : Bool) (pre : List String) (
     Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b ++
       Stmt.borrowBadArms later wrap pre J K rest
 
-def Stmt.borrowBadBranches (later : List String) (wrap : Bool) (pre : List String) (J : JpCarry) (K : JpBad) :
-    List Block → List (String × String)
+/-- The branches of a `par` run in source order (R1072), so a borrow a branch leaves in a variable
+read later is kept through the later branches too (#3761). -/
+def Stmt.borrowBadBranches (later : List String) (wrap : Bool) (pre : List String) (J : JpCarry) (K : JpBad)
+    (exports : Bool) : List Block → List (String × String)
   | [] => []
   | b :: bs =>
+    let rest := bs.flatten
     Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b ++
-      Stmt.borrowBadBranches later wrap pre J K bs
+      ((Block.borrowsOut p Γ (Block.jpCarry p J b ++ J) [] (!exports) b).filter fun (x, y) =>
+        !Block.borrowKeeps p J K later [x] y rest).map (fun (x, y) => (y, x)) ++
+      Stmt.borrowBadBranches later wrap pre J K exports bs
 end
 
 end
