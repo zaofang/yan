@@ -394,11 +394,14 @@ def assignTailT (pl : Place) (v : Value) : M Unit := fun st => (assignTail pl v 
 /-- An assignment that writes whole the location of a variable that may hold a view (`Prog.mv`),
 from a view it makes (`Rhs.letSrcs`), re-points its entry: it drops the old entry once the
 right-hand side has run, whether it ended normally or not, writes, and records the entry a `let`
-of type `StrView` would (#3562 step 4b). Any other assignment writes. -/
+of type `StrView` would (#3562 step 4b), unless that entry's source is the variable it writes:
+`d = slice_clamped(let d, ..)` of a `d` with no entry leaves `d` with none, holding the chars the
+call returned (#3701 item 3). Any other assignment writes. -/
 def repoint (p : Prog) (st : St) (pl : Place) (r : Rhs) (r1 : Res Value) : Res Unit :=
   if pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty then
     ((r1.eraseView pl.root).andThen (assignTailT pl)).record
-      ((letEntry p st (tyName "StrView") (.bind pl.root) r).or (callEntry (.bind pl.root) r r1.st))
+      (((letEntry p st (tyName "StrView") (.bind pl.root) r).or (callEntry (.bind pl.root) r r1.st)).filter
+        fun ke => ke.2.1 != ke.1)
   else r1.andThen (assignTailT pl)
 
 /-- The map without the keys `ks`. -/

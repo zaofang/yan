@@ -54,7 +54,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   variable that may hold a view (`Prog.mv`), reassigned whole to a view of a variable, meets the
   checks of a view `let` (`vassignOk`); the reference semantics then records its new entry in place
   of the old (`Ref.repoint`), so its old source is kept only until that assignment and its new one
-  from there (`Stmt.noWriteK`, #3562 step 4b). Any other assignment to it writes it. A `match`
+  from there (`Stmt.noWriteK`, #3562 step 4b). It may view itself, as a slice of itself does: it then
+  keeps its source, or its lack of one (#3701 item 3). Any other assignment to it writes it. A `match`
   arm that binds the whole of the variable it matches to one name runs as a view `let` of that
   variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c).
   `YanCore.Ref` reads any other copy of a view (a join point parameter, a part of a tuple, an
@@ -1102,10 +1103,13 @@ def vletOk (p : Prog) (pat : Pat) (ty : Ty) (r : Rhs) : Bool :=
 
 /-- An assignment the reference semantics re-points (`Stmt.vlets`: it writes whole a variable that
 may hold a view) makes a view, of a variable or by a view call, as a view `let` does (`vletOk`):
-the entry it records, or the lack of one, is at a view it makes. -/
+the entry it records, or the lack of one, is at a view it makes. It may view the variable it
+writes, as `d = slice_clamped(let d, ..)` does: the new entry is then that of the old one, or none
+where the old view had none (`Ref.repoint`, #3701 item 3). -/
 def vassignOk (p : Prog) (pl : Place) (r : Rhs) : Bool :=
   !(pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) ||
-    vletOk p (.bind pl.root) (tyName "StrView") r
+    (Rhs.letSrcs p (tyName "StrView") r).all fun y =>
+      (pl.root == y || pl.root != y && y != "out" && !p.nul y) && pl.root != "out" && !p.nul pl.root
 
 /-- No join point of the block writes a view the block makes: a jump may run one after the view is
 made. -/

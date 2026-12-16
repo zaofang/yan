@@ -6185,18 +6185,46 @@ theorem VKept.letSrc (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkee
   let ⟨_, hC, hv⟩ := hq z x e hzn hx he e1
   vkeep_let_src hv hC hz hxp
 
+theorem vletOk_nul (h : vletOk p (.bind x) t r = true) :
+    (Rhs.letSrcs p t r).all (fun y => !p.nul x && !p.nul y) = true := by
+  unfold vletOk at h
+  refine List.all_eq_true.2 fun y hy => ?_
+  have := List.all_eq_true.1 h y hy
+  simp only [Bool.and_eq_true] at this ⊢; exact ⟨this.1.2, this.2⟩
+
+theorem vletOk_self (h : vletOk p (.bind x) t r = true) (hx : x ∈ Rhs.letSrcs p t r) : False := by
+  unfold vletOk at h
+  have := List.all_eq_true.1 h x hx
+  simp at this
+
+theorem vassignOk_nul
+    (hrp : (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true)
+    (h : vassignOk p pl r = true) :
+    (Rhs.letSrcs p (tyName "StrView") r).all (fun y => !p.nul pl.root && !p.nul y) = true := by
+  unfold vassignOk at h; rw [hrp] at h
+  simp only [Bool.not_true, Bool.false_or] at h
+  refine List.all_eq_true.2 fun y hy => ?_
+  have := List.all_eq_true.1 h y hy
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true', bne_iff_ne, ne_eq] at this ⊢
+  obtain ⟨⟨hs, -⟩, hn⟩ := this
+  rcases hs with rfl | ⟨-, hyn⟩
+  · exact ⟨hn, hn⟩
+  · exact ⟨hn, hyn⟩
+
 /-- The entry a view `let` of `x`, or an assignment that re-points `x`, records once its right-hand
 side ends normally: at `x`'s location, covering chars of its source's string, which are the value
-bound; the source is a variable of the frame or a foreign location, and not `x` (`hns`). The
-source of a direct call's entry is a variable passed in a `from` position or that variable's
-source, which the frame does not write (`RetOk`). -/
+bound; the source is a variable of the frame or a foreign location, and not `x` (`hns`, or `hke`
+where `x` views itself, as a re-point may). The source of a direct call's entry is a variable passed
+in a `from` position or that variable's source, which the frame does not write (`RetOk`). -/
 theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y ∈ Rhs.names r, L0 y)
-    (hc2 : vletOk p (.bind x) t r = true)
-    (hns : p.nul x = false → ∀ z e, p.nul z = false → z ∈ Rhs.letSrcs p t r → G.views[ρ z]? = some e → e.1 ≠ ρ x)
+    (hc2 : (Rhs.letSrcs p t r).all (fun y => !p.nul x && !p.nul y) = true)
+    (hns : p.nul x = false → ∀ z e, p.nul z = false → z ≠ x → z ∈ Rhs.letSrcs p t r → G.views[ρ z]? = some e →
+      e.1 ≠ ρ x)
     (h1 : Ref.EvalRhs p G (Rhs.ren p ρ r) (.ok v t')) (hmo : Mono p ρ G t')
     (hro : ∀ c, r = .call c → c.viaVar = false → RetOk (.ok v t' : Res Value))
     (hE : ((letEntry p G t (.bind (rn p ρ x)) (Rhs.ren p ρ r)).or
-      (callEntry (.bind (rn p ρ x)) (Rhs.ren p ρ r) t')) = some (k, e)) :
+      (callEntry (.bind (rn p ρ x)) (Rhs.ren p ρ r) t')) = some (k, e))
+    (hke : x ∈ Rhs.letSrcs p t r → e.1 ≠ k) :
     p.nul x = false ∧ k = ρ x ∧
       (∃ s0, t'.env[e.1]? = some (.str s0) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s0.length ∧ v = .str (sub s0 e.2.1 e.2.2)) ∧
       ((∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ t' e.1) ∧ e.1 ≠ ρ x := by
@@ -6220,13 +6248,21 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
         obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hz0'
         replace hz : z ∈ Rhs.letSrcs p t (.call c) := List.mem_append_left _ hz
         have hok := List.all_eq_true.1 hc2 z hz
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at hok
-        obtain ⟨⟨⟨⟨hxz, -⟩, -⟩, hx⟩, hzn⟩ := hok
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hok
+        obtain ⟨hx, hzn⟩ := hok
+        rw [rn_of hx] at hke
         rw [rn_of hzn] at hsrc
         refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, rfl⟩, ?_⟩
         rcases hsrc with h' | ⟨e', h', h''⟩
-        · exact ⟨.inl ⟨z, hzn, h'⟩, fun e => hxz (h.inv.inj z x hzn hx (h'.symm.trans e)).symm⟩
-        · refine ⟨?_, fun e => hns hx z e' hzn hz h' (h''.trans e)⟩
+        · refine ⟨.inl ⟨z, hzn, h'⟩, fun he1 => ?_⟩
+          by_cases hxz : z = x
+          · exact hke (hxz ▸ hz) he1
+          · exact hxz (h.inv.inj z x hzn hx (h'.symm.trans he1))
+        · refine ⟨?_, fun he1 => ?_⟩
+          rotate_left
+          · by_cases hxz : z = x
+            · exact hke (hxz ▸ hz) he1
+            · exact hns hx z e' hzn hxz hz h' (h''.trans he1)
           rcases h.inv.vsrc z e' hzn h' with ⟨y', hy', hy1⟩ | hF
           · exact .inl ⟨y', hy', h''.symm.trans hy1⟩
           · exact .inr (h'' ▸ hmo.foreign hF)
@@ -6246,9 +6282,11 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
         simp only [Rhs.ren] at this
         rw [this] at hl; cases hl
       | some z =>
-        simp only [vletOk, letSrcs_call, viewSrcs_some hz, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
-          bne_iff_ne, ne_eq, Bool.not_eq_true'] at hc2
-        obtain ⟨⟨⟨⟨hxz, -⟩, -⟩, hx⟩, hzn⟩ := hc2
+        have hzs : z ∈ Rhs.letSrcs p t (.call c) := by
+          rw [letSrcs_call, viewSrcs_some hz]; exact List.mem_singleton_self _
+        simp only [letSrcs_call, viewSrcs_some hz, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+          Bool.not_eq_true'] at hc2
+        obtain ⟨hx, hzn⟩ := hc2
         have hz' : (Rhs.call (Call.ren p ρ c)).viewSrc? = some (ρ z) := by
           have := viewSrc_ren (p := p) (ρ := ρ) (.call c)
           rw [hz, Option.map_some, rn_of hzn] at this; exact this
@@ -6258,10 +6296,17 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
         obtain ⟨rfl, s0, hs0, hlo, hhi, rfl⟩ := view_val hz' (h.inv.nnul hp hzn)
           (h.inv.vsync z hzn (hL z (viewSrc_names hz))) (fun vs he => viewArgs_eq hp h.inv hL he) h1 hl
         refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, rfl⟩, ?_⟩
+        rw [rn_of hx] at hke
         rcases viewEntry_src hz' hl with h' | ⟨e', h', h''⟩
-        · exact ⟨.inl ⟨z, hzn, h'⟩, fun e => hxz (h.inv.inj z x hzn hx (h'.symm.trans e)).symm⟩
-        · refine ⟨?_, fun e => hns hx z e' hzn
-            (by rw [letSrcs_call, viewSrcs_some hz]; exact List.mem_singleton_self _) h' (h''.trans e)⟩
+        · refine ⟨.inl ⟨z, hzn, h'⟩, fun he1 => ?_⟩
+          by_cases hxz : z = x
+          · exact hke (hxz ▸ hzs) he1
+          · exact hxz (h.inv.inj z x hzn hx (h'.symm.trans he1))
+        · refine ⟨?_, fun he1 => ?_⟩
+          rotate_left
+          · by_cases hxz : z = x
+            · exact hke (hxz ▸ hzs) he1
+            · exact hns hx z e' hzn hxz hzs h' (h''.trans he1)
           rcases h.inv.vsrc z e' hzn h' with ⟨y', hy', hy1⟩ | hF
           · exact .inl ⟨y', hy', h''.symm.trans hy1⟩
           · exact .inr (h'' ▸ hmo.foreign hF)
@@ -6277,7 +6322,7 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
           have hzs : z ∈ Rhs.letSrcs p t (.atom (.var z)) := by simp [Rhs.letSrcs, Rhs.copySrcs, hty]
           have hsrc := List.all_eq_true.1 hc2 z hzs
           simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at hsrc
-          obtain ⟨⟨⟨⟨-, -⟩, -⟩, hx⟩, hzn⟩ := hsrc
+          obtain ⟨hx, hzn⟩ := hsrc
           rw [rn_of hzn] at hze
           have hev : atomValue p (.var (rn p ρ z)) G = .ok v t' := by
             simp only [Rhs.ren, Atom.ren] at h1
@@ -6293,7 +6338,10 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
           obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e1 hze
           rw [hzs0] at hzv
           cases hzv
-          exact ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, rfl⟩, h.inv.vsrc z e1 hzn hze, fun e => hns hx z e1 hzn hzs hze e⟩
+          refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, rfl⟩, h.inv.vsrc z e1 hzn hze, fun he1 => ?_⟩
+          by_cases hxz : z = x
+          · rw [rn_of hx] at hke; exact hke (hxz ▸ hzs) he1
+          · exact hns hx z e1 hzn hxz hzs hze he1
         · cases hl
       | _ => simp [letEntry, Rhs.ren, Atom.ren] at hl
     | _ => simp [letEntry, Rhs.ren] at hl
@@ -6339,8 +6387,9 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
         | ok a st1 =>
           obtain ⟨rfl, hr⟩ := h1'
           have hmo := hmo trivial
-          obtain ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, rfl⟩, hy, hne⟩ := entry_facts hp h hL hc2
-            (fun hx z e hzn hz he e1 => hq.letSrc hzn hx (by simp [Pat.names]) hz he e1) h1 hmo hro hE
+          obtain ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, rfl⟩, hy, hne⟩ := entry_facts hp h hL (vletOk_nul hc2)
+            (fun hx z e hzn _ hz he e1 => hq.letSrc hzn hx (by simp [Pat.names]) hz he e1) h1 hmo hro hE
+            (fun hx' => (vletOk_self hc2 hx').elim)
           have hv := views_evalRhs h1 hp
           have hfr : ∀ y, p.nul y = false → y ∈ Pat.names (.bind x) → Free p L ρ t' y := fun y hy hyn =>
             (hk.call hmo h.inv hv).freeStmt (hq.call h.inv hv) (by intros; simp) (by intros; simp) hy (hP y hyn) hLq
@@ -6363,21 +6412,21 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y (.assign pl r) = true))
     (hLq : ∀ w, L w → w ∈ later) (hpl : pl.path.isEmpty = true) (hmv : p.mv pl.root = true)
     (hsn : (Rhs.letSrcs p (tyName "StrView") r).isEmpty = false)
-    (hc2 : vletOk p (.bind pl.root) (tyName "StrView") r = true)
+    (hc2 : (Rhs.letSrcs p (tyName "StrView") r).all (fun y => !p.nul pl.root && !p.nul y) = true)
     (h1 : Ref.EvalRhs p G (Rhs.ren p ρ r) r') (hs : Sim p L ρ G r1 r')
     (hro : ∀ c, r = .call c → c.viaVar = false → RetOk r') :
     Sim p L ρ G (r1.andThen (assignTail pl))
       (((r'.eraseView (rn p ρ pl.root)).andThen (assignTailT (Place.ren p ρ pl))).record
-        ((letEntry p G (tyName "StrView") (.bind (rn p ρ pl.root)) (Rhs.ren p ρ r)).or
-          (callEntry (.bind (rn p ρ pl.root)) (Rhs.ren p ρ r) r'.st))) := by
+        (((letEntry p G (tyName "StrView") (.bind (rn p ρ pl.root)) (Rhs.ren p ρ r)).or
+          (callEntry (.bind (rn p ρ pl.root)) (Rhs.ren p ρ r) r'.st)).filter fun ke => ke.2.1 != ke.1)) := by
   have hP : Stmt.noWrite pl.root (.assign pl r) = false := by simp [Stmt.noWrite]
   have hx : p.nul pl.root = false := by
     cases hz : Rhs.letSrcs p (tyName "StrView") r with
     | nil => rw [hz] at hsn; cases hsn
     | cons z _ =>
       have hok := List.all_eq_true.1 hc2 z (by rw [hz]; exact List.mem_cons_self ..)
-      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at hok
-      exact hok.1.2
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hok
+      exact hok.1
   obtain ⟨h1', hmo⟩ := hs
   cases r' with
   | err e2 s2 =>
@@ -6409,16 +6458,18 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
       have hl := assignTailT_sim hp (hr.eraseView (ρ pl.root)) pl a fun _ => hfree
       rw [rn_of hx]
       show Sim p L ρ G (assignTail pl a st1) ((assignTailT _ a _).record
-        ((letEntry p G (tyName "StrView") (.bind (ρ pl.root)) (Rhs.ren p ρ r)).or
-          (callEntry (.bind (ρ pl.root)) (Rhs.ren p ρ r) t')))
-      cases hE : (letEntry p G (tyName "StrView") (.bind (ρ pl.root)) (Rhs.ren p ρ r)).or
-          (callEntry (.bind (ρ pl.root)) (Rhs.ren p ρ r) t') with
+        (((letEntry p G (tyName "StrView") (.bind (ρ pl.root)) (Rhs.ren p ρ r)).or
+          (callEntry (.bind (ρ pl.root)) (Rhs.ren p ρ r) t')).filter fun ke => ke.2.1 != ke.1))
+      cases hE : ((letEntry p G (tyName "StrView") (.bind (ρ pl.root)) (Rhs.ren p ρ r)).or
+          (callEntry (.bind (ρ pl.root)) (Rhs.ren p ρ r) t')).filter fun ke => ke.2.1 != ke.1 with
       | none => rw [Res.record_none]; exact ⟨hl.1, fun hs => hmo.trans ((Mono.refl.views _).trans (hl.2 hs))⟩
       | some ke =>
         obtain ⟨k, e⟩ := ke
+        obtain ⟨hE, hf⟩ := Option.filter_eq_some_iff.1 hE
         obtain ⟨-, rfl, ⟨s0, hs0, hlo, hhi, rfl⟩, hy, hne⟩ := entry_facts (x := pl.root) hp h hL hc2
-          (fun _ z e hzn hz he e1 => let ⟨_, hC, hk⟩ := hq z pl.root e hzn hx he e1
+          (fun _ z e hzn _ hz he e1 => let ⟨_, hC, hk⟩ := hq z pl.root e hzn hx he e1
             vkeep_assign_src hk hC hz hpl hmv) h1 hmo hro (by rw [rn_of hx]; exact hE)
+          (fun _ => by simpa using hf)
         obtain ⟨hl1, hl2⟩ := hl
         generalize hA : assignTail pl _ st1 = A at hl1 hl2 ⊢
         generalize hB : assignTailT _ _ _ = B at hl1 hl2 ⊢
@@ -6465,8 +6516,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
   unfold repoint
   by_cases hrp : (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true
   · rw [if_pos (hcond.trans hrp)]
-    have hc2 : vletOk p (.bind pl.root) (tyName "StrView") r = true := by
-      have hva := hc.2; unfold vassignOk at hva; rw [hrp] at hva; simpa using hva
+    have hc2 := vassignOk_nul hrp hc.2
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hrp
     obtain ⟨⟨hpl, hmv⟩, hsn⟩ := hrp
     exact repoint_sim hp h (fun y hy => by simp [Stmt.names, hy]) hq (fun _ hw => hw) hpl hmv hsn hc2 h1
