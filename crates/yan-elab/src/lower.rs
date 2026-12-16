@@ -689,8 +689,6 @@ pub(crate) fn function(
 
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
 type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
-/// What each loop lends back to the top of its body, and how many times that grew. A loop is
-/// its span and how many times the lowering reached that span before it.
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
 /// those types, so `xs = []` then `xs.append(1)` needs no annotation.
