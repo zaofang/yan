@@ -283,12 +283,29 @@ theorem atomOk_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc s
       cases args with
       | nil => exact ⟨_, rfl, .int (by simpa [isIntTy] using h)⟩
       | cons => simp [isIntTy] at h
+  · rename_i x
+    simp only [Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true] at h
+    rcases h with h | ⟨⟨⟨rfl, _⟩, hnul⟩, ht⟩
+    · exact atomTy_ok hp he hs h
+    · obtain ⟨u, rfl⟩ : ∃ u, t = .named "Option" [u] := by
+        unfold Ty.isOption at ht; split at ht
+        · exact ⟨_, rfl⟩
+        · cases ht
+      have hnone : st.env["None"]? = none := by
+        cases hv : st.env["None"]? with
+        | none => rfl
+        | some v => obtain ⟨_, _, _, hn⟩ := he "None" v hv; rw [hnul] at hn; cases hn
+      refine ⟨.data "None" [], ?_, .none⟩
+      have := shapes_nullary hp "None"
+      rw [hnul] at this
+      simp [atomValue, hnone, this]
   · exact atomTy_ok hp he hs (by simpa using h)
 
 theorem atomOk_of_atomTy (h : c.atomTy sc a = some t) : c.atomOk sc a t = true := by
   unfold Ctx.atomOk
   split
   · simp [Ctx.atomTy] at h; subst h; rfl
+  · simp [h]
   · simp [h]
 
 theorem getVar_ok (h : st.env[x]? = some v) : getVar x st = .ok v st := by simp [getVar, h]
@@ -504,20 +521,27 @@ theorem writePath_ok (hp : ProgOk c.p c.S) : ∀ (path : List Step) (old new : V
 theorem vty_data_inv (h : VTy S (.data n vs) t) :
     (∃ sh, S[n]? = some sh ∧ t = tyName (sh.sum.getD n) ∧ builtinTy (sh.sum.getD n) = false ∧ FTy S vs sh.fields) ∨
     (∃ v a e, n = "Ok" ∧ vs = [("value", v)] ∧ t = .named "Result" [a, e] ∧ VTy S v a) ∨
-    (∃ v a e, n = "Err" ∧ vs = [("error", v)] ∧ t = .named "Result" [a, e] ∧ VTy S v e) := by
+    (∃ v a e, n = "Err" ∧ vs = [("error", v)] ∧ t = .named "Result" [a, e] ∧ VTy S v e) ∨
+    (∃ v a, n = "Some" ∧ vs = [("value", v)] ∧ t = .named "Option" [a] ∧ VTy S v a) ∨
+    (∃ a, n = "None" ∧ vs = [] ∧ t = .named "Option" [a]) := by
   cases h with
   | data h1 h2 h3 => exact .inl ⟨_, h1, rfl, h2, h3⟩
   | ok h => exact .inr (.inl ⟨_, _, _, rfl, rfl, rfl, h⟩)
-  | err h => exact .inr (.inr ⟨_, _, _, rfl, rfl, rfl, h⟩)
+  | err h => exact .inr (.inr (.inl ⟨_, _, _, rfl, rfl, rfl, h⟩))
+  | some h => exact .inr (.inr (.inr (.inl ⟨_, _, rfl, rfl, rfl, h⟩)))
+  | none => exact .inr (.inr (.inr (.inr ⟨_, rfl, rfl, rfl⟩)))
 
 theorem ctorFields_fty (h : c.ctorFields t n = some fts) (hv : VTy c.S (.data n vs) t) : FTy c.S vs fts := by
-  rcases vty_data_inv hv with ⟨sh, hsh, rfl, hb, hf⟩ | ⟨v, a, e, rfl, rfl, rfl, hva⟩ | ⟨v, a, e, rfl, rfl, rfl, hve⟩
+  rcases vty_data_inv hv with ⟨sh, hsh, rfl, hb, hf⟩ | ⟨v, a, e, rfl, rfl, rfl, hva⟩ | ⟨v, a, e, rfl, rfl, rfl, hve⟩ |
+    ⟨v, a, rfl, rfl, rfl, hva⟩ | ⟨a, rfl, rfl, rfl⟩
   · simp only [Ctx.ctorFields, tyName, hsh] at h
     split at h
     · cases h; exact hf
     · cases h
   · simp [Ctx.ctorFields] at h; subst h; exact .cons hva .nil
   · simp [Ctx.ctorFields] at h; subst h; exact .cons hve .nil
+  · simp [Ctx.ctorFields] at h; subst h; exact .cons hva .nil
+  · simp [Ctx.ctorFields] at h; subst h; exact .nil
 
 mutual
 theorem matchPat_ok (hp : ProgOk c.p c.S) : ∀ (q : Pat) (t : Ty) (v : Value) (xs : List String)
@@ -693,10 +717,16 @@ theorem vtys_three (h : VTys S vs [t1, t2, t3]) :
   match vs, h with
   | [v1, v2, v3], ⟨h1, h2, h3, _⟩ => exact ⟨v1, v2, v3, rfl, h1, h2, h3⟩
 
-/-- No value has type `Option[T]`: the checker types no `Some` or `None`. -/
-theorem vty_option (h : VTy S v (.named "Option" [t])) : False := by
-  generalize hT : Ty.named "Option" [t] = T at h
-  cases h <;> simp_all [tyName, Ty.fn]
+/-- A value of type `Option[i64]` is a slice bound. -/
+theorem vty_optInt (h : VTy S v (.named "Option" [tyName "i64"])) : ∃ o, optInt? v = some o := by
+  generalize hT : Ty.named "Option" [tyName "i64"] = T at h
+  cases h
+  case some hv =>
+    simp only [Ty.named.injEq, List.cons.injEq, and_true, true_and] at hT; subst hT
+    obtain ⟨i, rfl⟩ := vty_int hv (by decide)
+    exact ⟨_, rfl⟩
+  case none => exact ⟨_, rfl⟩
+  all_goals simp_all [tyName, Ty.fn]
 
 /-- A std function on string views, given values of its argument types, returns a value of its
 result type. -/
@@ -710,9 +740,13 @@ theorem strOp_ok (hv : VTys S vs (strSig name).1) : IntrOk S (strOp name vs) (st
     exact intrOk_pure (.int (by decide))
   simp only [h1, if_false, Bool.false_eq_true] at hv ⊢
   by_cases h2 : (name == "std.str_slices.slice_clamped") = true
-  · simp only [h2, if_true] at hv
-    obtain ⟨_, _, _, _, _, hv2, _⟩ := vtys_three hv
-    exact (vty_option hv2).elim
+  · simp only [h2, if_true] at hv ⊢
+    obtain ⟨v1, v2, v3, rfl, hv1, hv2, hv3⟩ := vtys_three hv
+    obtain ⟨x, rfl⟩ := vty_strView hv1
+    obtain ⟨o2, e2⟩ := vty_optInt hv2
+    obtain ⟨o3, e3⟩ := vty_optInt hv3
+    simp only [e2, e3]
+    exact intrOk_pure .strView
   simp only [h2, if_false, Bool.false_eq_true] at hv ⊢
   by_cases h3 : (name == "std.text.view") = true
   · simp only [h3, if_true] at hv ⊢
@@ -1283,6 +1317,15 @@ theorem bindsOk_zip {nm : α → String} {ty : α → Ty} : ∀ (ps : List α) (
     · exact bindsOk_zip qs as (fun q' h' => hb q' (by simp [h'])) hvs x v h
   | _ :: _, [], _, h => h.elim
 
+theorem someOk_inv (h : c.someOk sc n fs t = true) :
+    ∃ a u, n = "Some" ∧ fs = [("value", a)] ∧ t = .named "Option" [u] ∧ c.atomOk sc a u = true := by
+  unfold Ctx.someOk at h
+  split at h
+  · simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, ha⟩ := h
+    exact ⟨_, _, rfl, rfl, rfl, ha⟩
+  · cases h
+
 theorem rhsOk_of_rhsTy (h : c.rhsTy sc r = some t) : c.rhsOk sc r t = true := by
   cases r with
   | atom a => exact atomOk_of_atomTy h
@@ -1302,17 +1345,25 @@ theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope s
       exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .tuple (lty_of_vtys hv)⟩
     · cases h
   | ctor n fs =>
-    simp only [Ctx.rhsOk, Ctx.rhsTy, beq_iff_eq] at h
-    split at h
-    · rename_i sh hsh
+    simp only [Ctx.rhsOk, Bool.or_eq_true, beq_iff_eq] at h
+    rcases h with h | h
+    · simp only [Ctx.rhsTy] at h
       split at h
-      · rename_i hc'
-        cases h
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc'
-        obtain ⟨vs, e, hf⟩ := fields_ok hp he hs hc'.2
-        exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .data hsh hc'.1 hf⟩
+      · rename_i sh hsh
+        split at h
+        · rename_i hc'
+          cases h
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc'
+          obtain ⟨vs, e, hf⟩ := fields_ok hp he hs hc'.2
+          exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .data hsh hc'.1 hf⟩
+        · cases h
       · cases h
-    · cases h
+    · obtain ⟨a, u, rfl, rfl, rfl, ha⟩ := someOk_inv h
+      obtain ⟨vs, e, hf⟩ := fields_ok (fs := [("value", a)]) (fts := [("value", u)]) hp he hs (by simp [Ctx.fieldsOk, ha])
+      cases hf with
+      | cons hv hn =>
+        cases hn
+        exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .some hv⟩
   | proj pl | copy pl | move pl =>
     simp only [Ctx.rhsOk, Ctx.rhsTy, Ctx.placeTy, beq_iff_eq] at h
     split at h

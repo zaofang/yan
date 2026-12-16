@@ -18,8 +18,8 @@ Restrictions beyond 3.5, each a choice of this model:
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
 - the one capability type is `Io`, the string type is `Str` and the one view type is `StrView`,
-  a view of a `Str` read as its chars; a slice bound is an `Option[i64]`, which has no values
-  here, so a typed module does not slice;
+  a view of a `Str` read as its chars; a slice bound is an `Option[i64]`;
+- the std `Option[T]` (3.3) is `Some { value: a }`, with `a` of type `T`, or `None`;
 - a closure's type is the `Fn` type of its own parameters, result and failure (R1200); its
   captures are not part of it. So a closure that fails is bound or passed only at a `Fn` type
   with that `fail`, and a call through a `Fn` parameter fails only with the parameter's `fail`:
@@ -86,6 +86,11 @@ def Shapes.ofModule (m : Module) : Shapes :=
 
 def tyName (t : String) : Ty := .named t []
 
+/-- An `Option [a]` type. -/
+def Ty.isOption : Ty → Bool
+  | .named "Option" [_] => true
+  | _ => false
+
 def isCapTy (t : String) : Bool := t == "Io"
 
 /-- Type names that are not records or sums. -/
@@ -115,6 +120,9 @@ inductive VTy (S : Shapes) : Value → Ty → Prop
       VTy S (.data n fs) (tyName (sh.sum.getD n))
   | ok : VTy S v a → VTy S (.data "Ok" [("value", v)]) (.named "Result" [a, e])
   | err : VTy S v e → VTy S (.data "Err" [("error", v)]) (.named "Result" [a, e])
+  /-- the std `Option` (3.3): `Some` of a value of its argument, or `None` -/
+  | some : VTy S v t → VTy S (.data "Some" [("value", v)]) (.named "Option" [t])
+  | none : VTy S (.data "None" []) (.named "Option" [t])
   /-- a tuple of at least one item, each of its type -/
   | tuple : LTy S vs (t :: ts) → VTy S (.tuple vs) (.named "Tuple" (t :: ts))
   /-- A closure of `g`: its captures have the types of `g`'s first parameters, and its type is
@@ -145,7 +153,7 @@ theorem fnSig_fn (ps : List (Conv × Ty)) (r : Ty) (fs : List Ty) : Ty.fnSig? (.
   simp [Ty.fn, Ty.fnSig?, fnParams_map]
 
 /-- Argument and result types of a std function on string views (4.5). A slice bound is an
-`Option[i64]`, a type the checker gives no value, so a typed module does not slice. -/
+`Option[i64]`. -/
 def strSig (name : String) : List Ty × Ty :=
   if name == "std.str_slices.char_count" then ([tyName "StrView"], tyName "i64")
   else if name == "std.str_slices.slice_clamped" then
@@ -257,10 +265,12 @@ def atomTy (sc : List String) : Atom → Option Ty
   | .lit (.str _) => some (tyName "Str")
   | .lit .unit => some (tyName "Unit")
 
-/-- An integer literal has every integer type. -/
+/-- An integer literal has every integer type, and the variant `None`, when it is a nullary
+variant the module has, every `Option` type. -/
 def atomOk (sc : List String) (a : Atom) (t : Ty) : Bool :=
   match a with
   | .lit (.int _) => isIntTy t
+  | .var x => c.atomTy sc (.var x) == some t || (x == "None" && !decide (x ∈ sc) && nullary c.S x && t.isOption)
   | a => c.atomTy sc a == some t
 
 def atomsOk (sc : List String) : List Atom → List Ty → Bool
@@ -361,6 +371,12 @@ def rhsTy (sc : List String) : Rhs → Option Ty
   | .proj pl | .copy pl | .move pl => c.placeTy sc pl
   | .closure g caps => c.closTy sc g caps
 
+/-- `Some { value: a }` at a std `Option` type. -/
+def someOk (sc : List String) (n : String) (fs : List (String × Atom)) (t : Ty) : Bool :=
+  match fs, t with
+  | [(f, a)], .named o [u] => n == "Some" && f == "value" && o == "Option" && c.atomOk sc a u
+  | _, _ => false
+
 def rhsOk (sc : List String) (r : Rhs) (t : Ty) : Bool :=
   match r with
   | .atom a => c.atomOk sc a t
@@ -368,6 +384,7 @@ def rhsOk (sc : List String) (r : Rhs) (t : Ty) : Bool :=
     match t with
     | .named "Tuple" (u :: us) => c.atomsOk sc xs (u :: us)
     | _ => false
+  | .ctor n fs => c.rhsTy sc (.ctor n fs) == some t || c.someOk sc n fs t
   | r => c.rhsTy sc r == some t
 
 /-- The fields a pattern for constructor `n` sees in a value of type `t`. -/
@@ -375,6 +392,7 @@ def ctorFields (t : Ty) (n : String) : Option (List (String × Ty)) :=
   match t with
   | .named "Result" [a, e] =>
     if n == "Ok" then some [("value", a)] else if n == "Err" then some [("error", e)] else none
+  | .named "Option" [a] => if n == "Some" then some [("value", a)] else if n == "None" then some [] else none
   | .named tn [] =>
     match c.S[n]? with
     | some sh => if sh.sum.getD n == tn && !builtinTy tn then some sh.fields else none
@@ -519,6 +537,7 @@ partial def patBinders (S : Shapes) : Pat → Ty → List (String × Ty)
   | .ctor n fs _, t =>
     let fts : List (String × Ty) := match t with
       | .named "Result" [a, e] => [("Ok.value", a), ("Err.error", e)]
+      | .named "Option" [a] => [("value", a)]
       | _ => match S[n]? with | some sh => sh.fields | none => []
     let key := fun (f : String) => if n == "Ok" || n == "Err" then n ++ "." ++ f else f
     fs.flatMap fun (f, q) =>
@@ -1181,11 +1200,17 @@ def Ty.holdsViewList : List Ty → Bool
   | t :: ts => Ty.holdsView t || Ty.holdsViewList ts
 end
 
+/-- A type whose values may hold a view, read without the module's shapes: one that holds a view
+(`Ty.holdsView`), or a record or sum of the module, which may (RFC 0174 D6). -/
+def Ty.mayHoldView : Ty → Bool
+  | .named n [] => !builtinTy n || n == "StrView"
+  | t => t.holdsView
+
 mutual
 /-- The names a pattern for a value of type `t` binds to a part that may hold a view: a tuple's
 items by position, and every name a constructor pattern binds. -/
 def Pat.viewNames : Pat → Ty → List String
-  | .bind x, t => if t.holdsView then [x] else []
+  | .bind x, t => if t.mayHoldView then [x] else []
   | .tuple qs, .named "Tuple" ts => Pat.viewNamesItems qs ts
   | .alt a _, t => Pat.viewNames a t
   | q, _ => Pat.names q
@@ -1195,9 +1220,13 @@ def Pat.viewNamesItems : List Pat → List Ty → List String
   | _, _ => []
 end
 
-/-- The variables a tuple right-hand side holds as its items. -/
+/-- The variables whose borrows a right-hand side's value holds as a part or takes a part of: a
+tuple's items, a record's or variant's fields, and the root of a projection, whose part has the
+whole's borrows (RFC 0191 D4). -/
 def Rhs.items : Rhs → List String
   | .tuple xs => xs.flatMap Atom.names
+  | .ctor _ fs => fs.flatMap (Atom.names ·.2)
+  | .proj pl | .copy pl | .move pl => if pl.path.isEmpty then [] else [pl.root]
   | _ => []
 
 /-- The variables the value of a right-hand side borrows (4.5): those of `Rhs.viewSrcs`, also
@@ -1211,7 +1240,7 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
     | none =>
       if c.viaVar then [] else
       match p.fns[c.callee]? with
-      | some f => if f.ret.holdsView then f.fromVars c.args else []
+      | some f => if f.ret.mayHoldView then f.fromVars c.args else []
       | none => []
   | r => Rhs.viewSrcs p r
 
@@ -1317,7 +1346,10 @@ the variables of an enclosing block (#3132): a loop body as it runs again, to a 
 with them. A `jump k(args)` carries from each argument what `k`'s body carries from the
 parameter it binds (#3144); `J` holds the join points in scope. -/
 def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
-  | .let_ _ (.bind w) _ r | .assign ⟨w, []⟩ r =>
+  | .let_ _ (.bind w) t r =>
+    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ (if t.mayHoldView then r.items else [])).eraseDups.map
+      (·, w)
+  | .assign ⟨w, []⟩ r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.map (·, w)
   | .let_ _ q t r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ r.items).eraseDups.flatMap fun y =>
