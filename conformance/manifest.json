@@ -20292,6 +20292,44 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e201_replay_live_local.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1473"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 8,
+     "col": 36
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e201_replay_live_not_held.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1473"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e201_replay_live_text.yn",
    "kind": "fail",
    "milestone": "M3",

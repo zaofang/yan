@@ -8,17 +8,17 @@ use yan_hir as j;
 use super::Lower;
 
 impl Lower<'_, '_, '_> {
-    /// The capability that handle `n` names, as a trace names it (`rand`, `crypto_rand`). For
-    /// `record`, only a capability the function holds, in its `uses` or bound by an enclosing
-    /// `with`, and not shadowed by a local: a recorder records only what its caller holds. `live`
-    /// keeps R1150's reading, the written name.
+    /// The capability that handle `n` names, when `n` is a capability the function holds, in its
+    /// `uses` or bound by an enclosing `with`, and not shadowed by a local: a recorder records, and
+    /// `live` runs, only what the caller holds (R1439, R1150). `record` gives the name a trace
+    /// gives it (`rand`, `crypto_rand`); `live` the written name, which `replay` matches.
     pub(super) fn capability_named(&self, n: &str, which: Handles) -> Option<String> {
-        match which {
-            Handles::Live => Some(n.to_owned()),
-            Handles::Record => (!self.locals.contains_key(n)
-                && (self.sig.caps.iter().any(|c| c == n) || self.handlers.iter().any(|c| c == n)))
-            .then(|| crate::cap_binding(&self.sig.cap_trait(n))),
-        }
+        let held = !self.locals.contains_key(n)
+            && (self.sig.caps.iter().any(|c| c == n) || self.handlers.iter().any(|c| c == n));
+        held.then(|| match which {
+            Handles::Live => n.to_owned(),
+            Handles::Record => crate::cap_binding(&self.sig.cap_trait(n)),
+        })
     }
 }
 
@@ -94,15 +94,17 @@ pub(super) enum Handles {
     /// `record(caps)` (RFC 0176 D3): the first positional argument or `caps:`. Each element is a
     /// capability handle the caller holds; anything else is E201.
     Record,
-    /// `replay(trace, live: [...])` (R1150, RFC 0102 D1): a text element is E201.
+    /// `replay(trace, live: [...])` (R1150, RFC 0102 D1): each named element is a capability
+    /// handle the caller holds; text, a local or a capability it does not hold is E201.
     Live,
 }
 
 /// The arguments of a `record(caps)` or `replay(trace, live: [...])` call with each capability
 /// handle of the list replaced by the text of its capability (`name_of`), which is what both
 /// backends match operations and trace entries by. An element that is not a handle is returned
-/// by span (E201): for `live`, a text element; for `record`, any element `name_of` does not map,
-/// and the argument itself when it is not a list literal, whose elements cannot be checked.
+/// by span (E201): for `live`, a text element or a name `name_of` does not map; for `record`, any
+/// element `name_of` does not map, and the argument itself when it is not a list literal, whose
+/// elements cannot be checked.
 pub(super) fn handles_as_names(
     args: &[j::Arg],
     which: Handles,
@@ -143,12 +145,10 @@ pub(super) fn handles_as_names(
                         }
                         // A refused element stands as empty text, so the E201 is its only
                         // diagnostic.
-                        if name.is_some() || which == Handles::Record {
-                            e.kind = j::ExprKind::Lit(j::Lit::Str {
-                                prefix: String::new(),
-                                value: name.unwrap_or_default(),
-                            });
-                        }
+                        e.kind = j::ExprKind::Lit(j::Lit::Str {
+                            prefix: String::new(),
+                            value: name.unwrap_or_default(),
+                        });
                     }
                 }
                 j::ArgKind::Expr(e) | j::ArgKind::Ref(e) if which == Handles::Record => {
