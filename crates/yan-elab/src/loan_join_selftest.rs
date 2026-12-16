@@ -92,8 +92,10 @@ fn yn_codes(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
     assert!(d.is_empty(), "{d:?}");
-    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let checked = yan_check::check_after("t.yn", src, &m, false, &d);
     d.into_iter()
+        .chain(checked)
         .map(|d| d.code)
         .filter(|c| c == "E402")
         .collect()
@@ -161,8 +163,9 @@ fn yn_diags(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
     assert!(d.is_empty(), "{d:?}");
-    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
-    d.into_iter().map(|d| d.code).collect()
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let checked = yan_check::check_after("t.yn", src, &m, false, &d);
+    d.into_iter().chain(checked).map(|d| d.code).collect()
 }
 
 #[test]
