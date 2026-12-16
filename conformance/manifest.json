@@ -16050,7 +16050,7 @@
    ],
    "flags": [],
    "expect": [],
-   "stdout": "False False True 0 ['fault=live', 'fault=FaultHandler'] [3] 4\nFalse False True\n",
+   "stdout": "False False True 0 ['fault=live'] ['fault=FaultHandler'] [3] 1 2\nFalse True 0\n",
    "exit": 0
   },
   {
@@ -27206,6 +27206,22 @@
    "flags": [],
    "expect": [],
    "stdout": "live\nA B not granted\n:0:fs:read\n:1:fs:only\n:2:fs:read\n:3:fs:read\nA B not granted\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/record_handles_identity.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.6",
+    "17"
+   ],
+   "rows": [
+    "R1470"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True B C 1 1\n:0:rand:below\n:1:rand:split\n:2:rand:below\n:3:fs:sub\n:4:fs:read\n:5:env:only\n:6:env:vars\nlog:span log:event\n",
    "exit": 0
   },
   {
