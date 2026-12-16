@@ -609,6 +609,44 @@ b = "new"
 show(cap io, let d)""",
     ),
     (
+        "self_slice_literal",
+        False,
+        """var d: StrView = std.text.view(let "ab")
+let b: Option[i64] = Some { value: 1 }
+d = std.str_slices.slice_clamped(let d, let b, let None)
+show(cap io, let d)""",
+    ),
+    (
+        "self_slice_local",
+        False,
+        """let s: Str = "abc"
+var d: StrView = std.text.view(let s)
+let b: Option[i64] = Some { value: 1 }
+d = std.str_slices.slice_clamped(let d, let b, let None)
+show(cap io, let d)""",
+    ),
+    (
+        "self_slice_source_written_after",
+        False,
+        """var t: Str = "hello"
+var d: StrView = std.text.view(let t)
+let b: Option[i64] = Some { value: 1 }
+d = std.str_slices.slice_clamped(let d, let b, let None)
+show(cap io, let d)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "self_slice_source_written",
+        True,
+        """var t: Str = "hello"
+var d: StrView = std.text.view(let t)
+let b: Option[i64] = Some { value: 1 }
+d = std.str_slices.slice_clamped(let d, let b, let None)
+t = "bye"
+show(cap io, let d)""",
+    ),
+    (
         "copy_out_of_branch_after_last_use",
         False,
         """var y: Str = "hello"
@@ -1602,7 +1640,8 @@ def clean_check(d: Path, yancore: str) -> int:
     (`yancore clean`, `Module.clean`, #3074), and no probe that reads a copy of a view after its
     source is written does (#3133), nor one that moves a view's source while the view is in use
     (#3128). A loop body's views are covered: one it binds loses its entry at the back edge
-    (#3035), and it re-points any other only where it keeps the source (#3701 item 2). Probes in
+    (#3035), and it re-points any other only where it keeps the source (#3701 item 2). A view
+    re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3). Probes in
     `COPIES` are left out."""
     want = [
         (d / f"borrow_{name}.yir", 0)

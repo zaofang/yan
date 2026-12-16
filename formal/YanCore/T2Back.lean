@@ -707,8 +707,7 @@ theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
   unfold repoint
   by_cases hrp : (pl0.path.isEmpty && p.mv pl0.root && !(Rhs.letSrcs p (tyName "StrView") r0).isEmpty) = true
   · rw [if_pos (hcond.trans hrp)]
-    have hc2 : vletOk p (.bind pl0.root) (tyName "StrView") r0 = true := by
-      have hva := hc.2; unfold vassignOk at hva; rw [hrp] at hva; simpa using hva
+    have hc2 := vassignOk_nul hrp hc.2
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hrp
     obtain ⟨⟨hpl, hmv⟩, hsn⟩ := hrp
     exact repoint_sim hp h (fun y hy => by simp [Stmt.names, hy]) hq (fun _ hw => hw) hpl hmv hsn hc2 h1r
