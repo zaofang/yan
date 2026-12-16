@@ -56,7 +56,9 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   of the old (`Ref.repoint`), so its old source is kept only until that assignment and its new one
   from there (`Stmt.noWriteK`, #3562 step 4b). Any other assignment to it writes it. A `match`
   arm that binds the whole of the variable it matches to one name runs as a view `let` of that
-  variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c).
+  variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c). A
+  join point parameter is a copy whose body keeps every variable a view of the function views
+  while it reads the parameter (`jpKeeps`), or else is one `Fn.copiesView` counts.
   `YanCore.Ref` reads any other copy of a view as the string it held, so this check does not
   follow those: a function that may make one (`Fn.copiesView`) keeps the rule that kept the
   source for the rest of its block, `Fn.cleanStrict` (#3133). Every
@@ -1277,14 +1279,20 @@ def Rhs.mayCopy (vf : String → Bool) : Rhs → Bool
   | .closure _ caps => caps.any fun c => !vf c.2
   | _ => false
 
+/-- A join point's body keeps each of `srcs` while a parameter of a type that may hold a view is
+still to be read (`Block.vkeepsB`, with nothing read after the body). -/
+def jpKeeps (p : Prog) (std : String → Bool) (srcs : List String) (ps : List (String × Ty)) (b : Block) : Bool :=
+  srcs.all fun y => Block.vkeepsB p [] ((ps.filter (!·.2.viewFree std)).map (·.1)) y b
+
 mutual
 /-- The statement may copy a view into a variable `Block.vsrcOk` does not follow (`vf` says which
 variables hold no view). It decides by type, not by the form of the right-hand side: a `let` of
 a type that may hold a view, other than a view `let` `Stmt.vlets` tracks; an assignment to, or
 an `inout` argument of, a variable that may hold one; a `match` of one with an arm that binds
-names other than by `Prog.armLet`, or a `break` of one; a join point
-parameter of such a type; or a closure capturing one. -/
-def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
+names other than by `Prog.armLet`, or a `break` of one; a join point with a parameter of such a
+type whose body may write or move a variable a view of the function views (`srcs`) while the
+parameter is still to be read (`jpKeeps`); or a closure capturing one. -/
+def Stmt.copies (p : Prog) (std vf : String → Bool) (srcs : List String) : Stmt → Bool
   | .let_ _ pat ty r =>
     !(ty.viewFree std || match pat with | .bind _ => !(Rhs.letSrcs p ty r).isEmpty | _ => false) ||
       Rhs.mayCopy vf r
@@ -1292,37 +1300,45 @@ def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
     (!vf pl.root && !(pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) ||
       Rhs.mayCopy vf r
   | .assert r | .rhs r => Rhs.mayCopy vf r
-  | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
+  | .if_ _ t e => Block.copies p std vf srcs t || Block.copies p std vf srcs e
   | .match_ a arms =>
     ((Atom.names a).any (!vf ·) && arms.any fun (q, _) => !(Pat.names q).isEmpty && (p.armLet a q).isNone) ||
-      Stmt.copiesArms p std vf arms
-  | .loop _ b => Block.copies p std vf b
-  | .jp _ ps b => ps.any (!·.2.viewFree std) || Block.copies p std vf b
+      Stmt.copiesArms p std vf srcs arms
+  | .loop _ b => Block.copies p std vf srcs b
+  | .jp _ ps b => !jpKeeps p std srcs ps b || Block.copies p std vf srcs b
   | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
   | .become c => c.args.any (Arg.mayCopy vf)
-  | .par bs => Stmt.copiesBranches p std vf bs
+  | .par bs => Stmt.copiesBranches p std vf srcs bs
   | _ => false
 
-def Block.copies (p : Prog) (std vf : String → Bool) : Block → Bool
+def Block.copies (p : Prog) (std vf : String → Bool) (srcs : List String) : Block → Bool
   | [] => false
-  | s :: ss => Stmt.copies p std vf s || Block.copies p std vf ss
+  | s :: ss => Stmt.copies p std vf srcs s || Block.copies p std vf srcs ss
 
-def Stmt.copiesArms (p : Prog) (std vf : String → Bool) : List (Pat × Block) → Bool
+def Stmt.copiesArms (p : Prog) (std vf : String → Bool) (srcs : List String) : List (Pat × Block) → Bool
   | [] => false
-  | (_, b) :: rest => Block.copies p std vf b || Stmt.copiesArms p std vf rest
+  | (_, b) :: rest => Block.copies p std vf srcs b || Stmt.copiesArms p std vf srcs rest
 
-def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → Bool
+def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) (srcs : List String) : List Block → Bool
   | [] => false
-  | b :: bs => Block.copies p std vf b || Stmt.copiesBranches p std vf bs
+  | b :: bs => Block.copies p std vf srcs b || Stmt.copiesBranches p std vf srcs bs
 end
 
 /-- `f` may copy a view (`Stmt.copies`) other than by a view `let`. `YanCore.Ref` reads such a
 copy as the string it held (only a view `let`, a copy of a view included,
 records an entry), while 4.5 has the copy borrow what the view borrows, so `Block.vsrcOk` does not
 follow it, and a function that may make one keeps the strict rule (`Fn.cleanStrict`, #3133)
-until every copy carries the entry (#3134). -/
+until every copy carries the entry (#3134).
+
+A join point parameter is such a copy only where the body may write or move a variable some view
+of `f` views (`vsrcs` of `Block.vlets`) while the parameter is still to be read (`jpKeeps`). Every
+entry in a frame points at such a variable or at a location of another frame, which the body
+cannot name. A jump reads its argument, so where `Fn.clean` holds the argument's source is kept to
+the jump, and the parameter holds the view's string (`Inv.vsync`). A body that keeps every such
+variable while it reads the parameter leaves that string as a borrow would see it (#3562 step
+4c). -/
 def Fn.copiesView (p : Prog) (std : String → Bool) (f : Fn) : Bool :=
-  Block.copies p std (f.viewFreeVar std) f.body
+  Block.copies p std (f.viewFreeVar std) (vsrcs (Block.vlets p f.body)) f.body
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
