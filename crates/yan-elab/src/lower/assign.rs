@@ -225,13 +225,15 @@ impl Lower<'_, '_, '_> {
                 self.store(target, ann, r, t, value.span)
             }
             _ => {
-                // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`.
+                // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`;
+                // a field's, so a slice stored in a view field is a view (R1410).
                 let want = match &target.kind {
                     j::ExprKind::Index(b, _) => match self.ty_of_local(b) {
                         Some(Ty::List(x)) => Some(*x),
                         Some(Ty::Coll("bytearray", _)) => Some(Ty::Fixed("u8")),
                         _ => None,
                     },
+                    j::ExprKind::Attr(..) => self.ty_of_local(target),
                     _ => None,
                 };
                 let (r, t) = self.rhs(value, want.as_ref())?;
@@ -272,6 +274,7 @@ impl Lower<'_, '_, '_> {
         let declared = match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() => self.locals.get(n).map(|l| l.ty.clone()),
             j::ExprKind::Name(_) => ann.clone(),
+            j::ExprKind::Attr(..) | j::ExprKind::Index(..) => self.ty_of_local(target),
             _ => None,
         };
         let (r, t) = self.view_of(r, t, declared.as_ref(), at);

@@ -352,6 +352,14 @@ struct Binding {
     guard: bool,
 }
 
+impl Binding {
+    /// A parameter whose stores the caller sees after the call: an `inout` one, or a `MutView`
+    /// one, which writes the caller's elements (4.5).
+    fn writes_back(&self) -> bool {
+        self.param == Some(Conv::Inout) || (self.param == Some(Conv::Let) && self.unique)
+    }
+}
+
 struct LoopCx {
     label: Name,
     head: usize,
@@ -708,7 +716,7 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     /// Notes that node `n` stores `v`, written at `at`, in `b`, if `b` is an `inout` parameter.
     fn store_into(&mut self, n: usize, b: Bid, v: &Ve, at: Span) {
-        if self.binds[b].param == Some(Conv::Inout) && self.binds[b].carries {
+        if self.binds[b].writes_back() && self.binds[b].carries {
             self.into.push((n, b, v.clone(), at));
         }
     }
@@ -2265,7 +2273,7 @@ pub(crate) fn check(
         }
         if n.exit {
             for (b, bd) in gr.binds.iter().enumerate() {
-                if bd.param != Some(Conv::Inout) {
+                if !bd.writes_back() {
                     continue;
                 }
                 // After the exit's own effects, a `become`'s store among them.
