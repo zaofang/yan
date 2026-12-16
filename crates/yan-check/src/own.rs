@@ -212,10 +212,9 @@ impl Ctors {
     pub fn is_copy(&self, t: &Type) -> bool {
         match t {
             _ if self.is_view(t) => true,
-            Type::Named(n) => n
-                .path
-                .last()
-                .is_some_and(|b| intrinsics::is_int(b) || COPY_SCALARS.contains(&b.as_str())),
+            // A record or sum the module declares by a scalar's name hides it (17.2, #3295).
+            Type::Named(n) => matches!(n.path.as_slice(), [b] if !self.declared.contains(b)
+                && (intrinsics::is_int(b) || COPY_SCALARS.contains(&b.as_str()))),
             Type::Tuple(ts) => ts.iter().all(|t| self.is_copy(t)),
             Type::Refined { ty, .. } => self.is_copy(ty),
             _ => false,
@@ -571,5 +570,17 @@ mod tests {
         let qualified = ctors(&m.expect("parses").items);
         assert!(qualified.is_arena_ref(&r) && qualified.is_copy(&r));
         assert!(qualified.is_view(&v) && qualified.is_copy(&v));
+    }
+
+    #[test]
+    fn a_declared_record_named_like_a_scalar_is_not_copy() {
+        let idx = named("StrIndex", vec![]);
+        assert!(ctors(&[]).is_copy(&idx));
+        let src = "module t\nrecord StrIndex { name: Str }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let declared = ctors(&m.expect("parses").items);
+        assert!(!declared.is_copy(&idx));
+        assert!(declared.is_copy(&named("i64", vec![])));
     }
 }
