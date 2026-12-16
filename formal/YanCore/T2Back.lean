@@ -330,12 +330,14 @@ theorem back_callFn_unknown (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar
 theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = false)
     (h2 : builtin c vs = none)
     (h3 : p.fns[c.callee]? = some f) (_ : LiveArgs s c.args)
-    (h4r : InvokeLoop p (targets c f) f vs
-      (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r)
-    (ih : BInvoke p (targets c f) f vs
-      (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r) :
-    BCall p G c (r.setRview (retEntry f c.args s r.st.rview)) := fun ρ st c0 later he hp h hk hq hc => by
+    (h4r : InvokeLoop p (targets p c f) f vs
+      (addViews (viewBinds p s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r)
+    (ih : BInvoke p (targets p c f) f vs
+      (addViews (viewBinds p s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r) :
+    BCall p G c (copyEnd ((viewBinds p s.next f c.args s).map (·.2.1)) (copies p s.next c f)
+      (r.setRview (retEntry p f c.args s r.st.rview))) := fun ρ st c0 later he hp h hk hq hc => by
   subst he
+  rw [copies_clean (hp.fns _ _ h3), copyEnd_nil]
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'

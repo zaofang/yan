@@ -1920,13 +1920,16 @@ theorem CallRel.setRview (h : CallRel saved ns tgt G r r') (o : Option (String �
 
 theorem targets_ren (hp : Good p) : ∀ (ps : List Param) (args : List Arg),
     All2 (fun a q => a.convOk q = true) args ps → args.all (Arg.cleanRef p) = true →
+    (∀ q ∈ ps, q.viewIn p = false) →
     (ps.zip (args.map (Arg.ren p ρ))).map (fun
-      | ({ conv := .inout, .. }, .val _ (.var k)) => some k
+      | (q@{ conv := .inout, .. }, .val _ (.var k)) => if q.viewIn p && p.mv k then none else some k
       | _ => none) = args.map fun a => a.inoutVar?.map ρ
-  | [], [], _, _ => rfl
-  | q :: ps, a :: args, ⟨hq, hs⟩, hc => by
+  | [], [], _, _, _ => rfl
+  | q :: ps, a :: args, ⟨hq, hs⟩, hc, hvi => by
     simp only [List.all_cons, Bool.and_eq_true] at hc
-    simp only [List.map_cons, List.zip_cons_cons, targets_ren hp ps args hs hc.2, List.cons.injEq, and_true]
+    simp only [List.map_cons, List.zip_cons_cons,
+      targets_ren hp ps args hs hc.2 fun q' h => hvi q' (List.mem_cons_of_mem _ h), List.cons.injEq, and_true]
+    have hq0 := hvi q (List.mem_cons_self ..)
     obtain ⟨cv, nm, ty, cap⟩ := q
     cases a with
     | cap n => cases cv <;> rfl
@@ -1934,17 +1937,17 @@ theorem targets_ren (hp : Good p) : ∀ (ps : List Param) (args : List Arg),
     | val k b =>
       simp only [Arg.convOk, beq_iff_eq] at hq
       subst hq
-      cases k <;> cases b <;> simp [Arg.ren, Atom.ren, Arg.inoutVar?]
+      cases k <;> cases b <;> simp [Arg.ren, Atom.ren, Arg.inoutVar?, hq0]
       rename_i x
       have hn : p.nul x = false := by simpa [Arg.cleanRef, Arg.clean] using hc.1
       exact rn_of hn
-  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 theorem targets_eq (hp : Good p) (hc : c.clean p = true) (hv : c.viaVar = false)
     (hf : p.fns[c.callee]? = some f) :
-    targets (Call.ren p ρ c) f = c.args.map fun a => a.inoutVar?.map ρ := by
+    targets p (Call.ren p ρ c) f = c.args.map fun a => a.inoutVar?.map ρ := by
   obtain ⟨hargs, -⟩ := Call.clean_fn hc hv hf
-  exact targets_ren hp _ _ (Call.clean_conv hc hv hf) hargs
+  exact targets_ren hp _ _ (Call.clean_conv hc hv hf) hargs fun _ hq => Fn.clean_viewIn (hp.fns _ _ hf) hq
 
 theorem All2.zip_map {R : α → β → Prop} : ∀ {as : List α} {bs : List β}, All2 R as bs →
     ∀ (g : α → γ), All2 (fun c b => ∃ a, c = g a ∧ R a b) (as.map g) bs
@@ -2826,10 +2829,10 @@ theorem VEntOk.none (h : ∀ k, (G.views[k]?).isSome → Keyed k G.next) : VEntO
 /-- The store a direct call starts from: the entries of closures passed on by reference, and of
 views passed to `let` parameters of view type. -/
 abbrev callSt (p : Prog) (ρ : String → String) (G : St) (f : Fn) (c : Call) : St :=
-  addViews (viewBinds G.next f (c.args.map (Arg.ren p ρ)) G) (addPtrs (ptrBinds G.next f (c.args.map (Arg.ren p ρ))) G)
+  addViews (viewBinds p G.next f (c.args.map (Arg.ren p ρ)) G) (addPtrs (ptrBinds G.next f (c.args.map (Arg.ren p ρ))) G)
 
 theorem viewBinds_keys {n : Nat} {f : Fn} {args : List Arg} {G : St} (hn : (f.params.map (·.name)).Nodup) :
-    ((viewBinds n f args G).map Prod.fst).Nodup := by
+    ((viewBinds p n f args G).map Prod.fst).Nodup := by
   unfold viewBinds
   generalize f.params = ps at hn
   induction ps generalizing args with
@@ -2840,18 +2843,18 @@ theorem viewBinds_keys {n : Nat} {f : Fn} {args : List Arg} {G : St} (hn : (f.pa
     | cons a args =>
       simp only [List.map_cons, List.nodup_cons] at hn
       simp only [List.zip_cons_cons, List.filterMap_cons]
-      cases viewArgEnt f G q a with
+      cases viewArgEnt p f G q a with
       | none => exact ih hn.2
       | some e =>
         simp only [Option.map_some, List.map_cons, List.nodup_cons]
         refine ⟨fun hm => ?_, ih hn.2⟩
         obtain ⟨⟨k, e'⟩, hm', e1⟩ := List.mem_map.1 hm
         simp only at e1; subst e1
-        obtain ⟨j, q', a', hq', -, hk, -⟩ := binds_mem (n := n) (viewArgEnt f G) ps args hm'
+        obtain ⟨j, q', a', hq', -, hk, -⟩ := binds_mem (n := n) (viewArgEnt p f G) ps args hm'
         exact hn.1 (by rw [(key_inj hk).2]; exact List.mem_map.2 ⟨q', List.mem_of_getElem? hq', rfl⟩)
 
 theorem callSt_views (hn : (f.params.map (·.name)).Nodup) (k : String) :
-    (callSt p ρ G f c).views[k]? = ((viewBinds G.next f (c.args.map (Arg.ren p ρ)) G).lookup k).or G.views[k]? :=
+    (callSt p ρ G f c).views[k]? = ((viewBinds p G.next f (c.args.map (Arg.ren p ρ)) G).lookup k).or G.views[k]? :=
   foldl_insert_get _ _ (viewBinds_keys hn) k
 
 /-- A call from the store it starts from leaves the caller's views alone. -/
@@ -3047,16 +3050,16 @@ theorem refCap_once {c : Call} (hcap : exclusiveCaps c.args = true) {j j' : Nat}
 
 /-- A view entry of the call's store at the new frame: what a view of a variable covers, passed
 at a position of a parameter the callee borrows. -/
-theorem callSt_vnew (hn : (f.params.map (·.name)).Nodup) (hcl : G.views[key G.next y]? = none)
+theorem callSt_vnew (hf : f.clean p = true) (hn : (f.params.map (·.name)).Nodup) (hcl : G.views[key G.next y]? = none)
     (h : (callSt p ρ G f c).views[key G.next y]? = some e) :
     ∃ (j : Nat) (q : Param) (k : Conv) (w : String), f.params[j]? = some q ∧ c.args[j]? = some (.val k (.var w)) ∧
       q.name = y ∧ f.borrows q = true ∧ viewOf G (rn p ρ w) = some e := by
   rw [callSt_views hn, hcl] at h
-  cases hl : (viewBinds G.next f (c.args.map (Arg.ren p ρ)) G).lookup (key G.next y) with
+  cases hl : (viewBinds p G.next f (c.args.map (Arg.ren p ρ)) G).lookup (key G.next y) with
   | none => rw [hl] at h; cases h
   | some e' =>
     rw [hl] at h; cases h
-    obtain ⟨j, q, a', h1, h2, h3, h4⟩ := binds_mem (viewArgEnt f G) f.params _ (lookup_mem hl)
+    obtain ⟨j, q, a', h1, h2, h3, h4⟩ := binds_mem (viewArgEnt p f G) f.params _ (lookup_mem hl)
     rw [List.getElem?_map] at h2
     cases ha : c.args[j]? with
     | none => rw [ha] at h2; cases h2
@@ -3066,7 +3069,7 @@ theorem callSt_vnew (hn : (f.params.map (·.name)).Nodup) (hcl : G.views[key G.n
       | val k b =>
         cases b with
         | var w =>
-          simp only [Arg.ren, Atom.ren, viewArgEnt] at h4
+          simp only [Arg.ren, Atom.ren, viewArgEnt_clean hf (List.mem_of_getElem? h1)] at h4
           split at h4
           · rename_i hvl
             refine ⟨j, q, k, w, h1, ha, (key_inj h3).2.symm, by simp [Fn.borrows, hvl], ?_⟩
@@ -3153,7 +3156,7 @@ theorem retIn_body (h : Ref.ExecBlock p s (Block.ren p ρ b) r) : RetIn p ρ r.s
 
 /-- A source a `from` parameter borrows is the source of the entry the call records at it. -/
 theorem fromSrcs_callSt (hn : (f.params.map (·.name)).Nodup)
-    (h : z ∈ fromSrcs f (c.args.map (Arg.ren p ρ)) G) :
+    (h : z ∈ fromSrcs p f (c.args.map (Arg.ren p ρ)) G) :
     ∃ y e, (callSt p ρ G f c).views[key G.next y]? = some e ∧ e.1 = z := by
   unfold fromSrcs at h
   obtain ⟨⟨q, a⟩, hm, he⟩ := List.mem_filterMap.1 h
@@ -3162,7 +3165,7 @@ theorem fromSrcs_callSt (hn : (f.params.map (·.name)).Nodup)
   · obtain ⟨e, he1, rfl⟩ := Option.map_eq_some_iff.1 he
     refine ⟨q.name, e, ?_, rfl⟩
     rw [callSt_views hn]
-    have hb : (key G.next q.name, e) ∈ viewBinds G.next f (c.args.map (Arg.ren p ρ)) G :=
+    have hb : (key G.next q.name, e) ∈ viewBinds p G.next f (c.args.map (Arg.ren p ρ)) G :=
       List.mem_filterMap.2 ⟨(q, a), hm, by simp [he1]⟩
     rw [lookup_of_mem (viewBinds_keys hn) hb]; rfl
   · cases he
@@ -3170,7 +3173,7 @@ theorem fromSrcs_callSt (hn : (f.params.map (·.name)).Nodup)
 /-- A direct call hands back only an entry whose source a `from` parameter borrows: a location of
 the caller's that is no target (`VEntOk`), so the callee handed it back in sync. -/
 theorem retOk_fn (hn : (f.params.map (·.name)).Nodup) (hve : VEntOk f vs tgt (callSt p ρ G f c))
-    (hr : RetSync G.next tgt r) : RetOk (r.setRview (retEntry f (c.args.map (Arg.ren p ρ)) G r.st.rview)) := by
+    (hr : RetSync G.next tgt r) : RetOk (r.setRview (retEntry p f (c.args.map (Arg.ren p ρ)) G r.st.rview)) := by
   intro v G' e he1 he2
   cases r with
   | err => cases he1
@@ -3253,7 +3256,7 @@ theorem call_pre (hp : Good p) (h : Rel p L ρ st G) {c : Call} (hc : c.clean p 
   have hvn : ∀ y e, (callSt p ρ G f c).views[key G.next y]? = some e →
       ∃ (j : Nat) (q : Param) (w : String), f.params[j]? = some q ∧ c.args[j]? = some (.val .let_ (.var w)) ∧
         q.name = y ∧ f.borrows q = true ∧ p.nul w = false ∧ viewOf G (ρ w) = some e := fun y e he => by
-    obtain ⟨j, q, k, w, hq, ha, hy, hvl, hw⟩ := callSt_vnew hn (hvcl y) he
+    obtain ⟨j, q, k, w, hq, ha, hy, hvl, hw⟩ := callSt_vnew (hp.fns _ _ hf) hn (hvcl y) he
     have hkq : k = .let_ := by
       obtain ⟨q', hq', hh⟩ := All2.get (Call.clean_conv hc hv hf) ha
       rw [hq] at hq'; cases hq'; rw [← Fn.borrows_let hvl]; simpa [Arg.convOk] using hh
@@ -3289,7 +3292,7 @@ theorem call_pre (hp : Good p) (h : Rel p L ρ st G) {c : Call} (hc : c.clean p 
   · obtain ⟨x, hx, rfl⟩ := mem_tgt hm
     rw [hold _ (h.inv.range x (inoutVar_clean hargs hx))]; exact ht.noent _ hm
   · rw [callSt_views hn] at hk'
-    cases hl : (viewBinds G.next f (c.args.map (Arg.ren p ρ)) G).lookup k with
+    cases hl : (viewBinds p G.next f (c.args.map (Arg.ren p ρ)) G).lookup k with
     | some e =>
       obtain ⟨y, rfl⟩ := viewBinds_key (List.mem_map.2 ⟨_, lookup_mem hl, rfl⟩)
       exact ⟨G.next, y, rfl, Nat.lt_succ_self _⟩
@@ -5697,8 +5700,9 @@ theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = fa
     obtain ⟨r', h4, hr, hrs⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen hve h.out hmv hem
     refine ⟨_, .fn e2 hv (by rw [builtin_ren hv]; exact h2) (by rw [Call.ren_callee hv]; exact h3)
       (liveArgs_ren hp h.inv fun y hy => List.mem_append_left _ (List.mem_append.2 (.inr hy)))
-      (by rw [targets_eq hp hc hv h3]; exact h4),
-      ((call_sim hp h hc hv h3 hk hq (fun _ hw => hw) e1 hr (callSt_vcall (views_invokeLoop h4 hp (hp.fns _ _ h3)))).setRview _).monoL msub,
+      (by rw [targets_eq hp hc hv h3]; exact h4), ?_⟩
+    rw [copies_clean (hp.fns _ _ h3), copyEnd_nil]
+    exact ⟨((call_sim hp h hc hv h3 hk hq (fun _ hw => hw) e1 hr (callSt_vcall (views_invokeLoop h4 hp (hp.fns _ _ h3)))).setRview _).monoL msub,
       callRes_noBec hr.noBec, fun _ => retOk_fn (Fn.clean_nodup (hp.fns _ _ h3)) hve hrs⟩
   · cases h1
 
@@ -5855,7 +5859,7 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
             unfold repoint at he; rw [if_pos hcond'] at he
             simp [Res.eraseView, Res.andThen, Res.record, Res.st] at he
           | ok v t0 =>
-            obtain ⟨y', hm', hy'⟩ := repoint_root h1 hcond' he
+            obtain ⟨y', hm', hy'⟩ := repoint_root hp h1 hcond' he
             rw [show Stmt.assign (Place.ren p ρ pl) (Rhs.ren p ρ rh) = Stmt.ren p ρ (.assign pl rh) from rfl] at hm'
             replace hm' := vlets_ren_stmt hi.mvrn _ hm'
             obtain ⟨⟨k1, y1⟩, hm1, e2⟩ := List.mem_map.1 hm'
@@ -6264,7 +6268,7 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
         simp only [Prod.mk.injEq] at he0
         obtain ⟨rfl, rfl⟩ := he0
         obtain ⟨s0, hs0, hlo, hhi, rfl⟩ := hro c rfl hv _ _ _ rfl hrv
-        obtain ⟨z0, hz0, hsrc⟩ := evalRhs_rsrc (c := Call.ren p ρ c) h1 hv rfl hrv
+        obtain ⟨z0, hz0, hsrc⟩ := evalRhs_rsrc (c := Call.ren p ρ c) hp h1 hv rfl hrv
         have hz0' : z0 ∈ Rhs.viewSrcs p (Rhs.ren p ρ (.call c)) := hz0
         rw [viewSrcs_ren] at hz0'
         obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hz0'

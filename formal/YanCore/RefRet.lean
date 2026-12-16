@@ -180,6 +180,11 @@ theorem NoRet.eraseView {r : Res α} (h : NoRet r) (k : String) : NoRet (r.erase
 theorem NoRet.setRview {r : Res α} (h : NoRet r) (e : Option (String × Nat × Nat)) : NoRet (r.setRview e) := by
   cases r <;> exact h
 
+/-- Copying out a call's `inout` views keeps a result that is no `ret` (`copyEnd`). -/
+theorem NoRet.copyOut {r : Res Value} (h : NoRet r) (srcs : List String) (cs : List (String × String)) :
+    NoRet (copyEnd srcs cs r) := by
+  unfold copyEnd; split <;> first | rfl | exact h
+
 theorem NoRet.err {r : Res α} (h : NoRet r) (hr : r = .err (.ret v) t) : False := by
   subst hr; cases h
 
@@ -428,7 +433,8 @@ theorem nr_callFn_unknown (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = 
 
 theorem nr_callFn_fn (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = false) (_ : builtin c vs = none)
     (_ : p.fns[c.callee]? = some f) (_ : LiveArgs s c.args) (_ : InvokeLoop p tgt f vs G r)
-    (ih : NInvoke p tgt f vs G r) : NCall p st c (r.setRview x) := NoRet.setRview ih _
+    (ih : NInvoke p tgt f vs G r) : NCall p st c (copyEnd srcs cs (r.setRview x)) :=
+  (NoRet.setRview ih _).copyOut _ _
 
 theorem nr_callFn_closNone (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
     (_ : closAt s c.callee = none) : NCall p st c (.err (.unsupported w) s) := rfl
