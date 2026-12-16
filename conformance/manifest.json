@@ -29168,6 +29168,26 @@
    ]
   },
   {
+   "path": "yir/fail/e402_par_view_source_written_in_later_arm.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "6.7"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 24,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e402_place_argument_elements.yir",
    "kind": "fail",
    "milestone": "M0",
