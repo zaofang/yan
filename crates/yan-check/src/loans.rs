@@ -2339,9 +2339,11 @@ pub(crate) fn check(
         check(g, file, src, item, &lit, reported, &mut inner);
         diags.extend(inner.into_iter().filter(|d| d.code == "E402"));
     }
+    // One source expression, one E402: accesses lowered from the same expression share a span.
     let mut seen = HashSet::new();
     for (code, at, msg, used) in found {
-        if !seen.insert((code, at.line, at.col, msg.clone())) {
+        let key = if code == "E402" { String::new() } else { msg.clone() };
+        if !seen.insert((code, at.line, at.col, key)) {
             continue;
         }
         let d = error(file, src, item, code, at, msg);
