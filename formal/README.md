@@ -42,9 +42,7 @@ contract-free modules recurse without it). The model checks E602 before it runs,
 `ensures` clauses are emitted by default; `--no-ensures` turns them off. Each program also makes
 string views: a `Str`, views of it, slices of them with `std.str_slices.slice_clamped`, a choice
 between two views returned `from` both, and the chosen view's chars and their count; half the
-time the `Str` is a `var` written after the views' last use, as the caller's borrow allows. Under
-`--typecheck` the programs slice nothing, since the checker gives a slice bound (`Option[i64]`) no
-type. Each prints branch markers and residues of its values, so
+time the `Str` is a `var` written after the views' last use, as the caller's borrow allows. Each prints branch markers and residues of its values, so
 two runs agree only if they took the same path and computed the same numbers. A program either side
 reports as unsupported (exit 2) is skipped. Any difference is a bug in one implementation or a gap
 in the spec, and `--keep` saves the program.
@@ -105,7 +103,8 @@ function whose result holds a view has a `from` clause and returns only values w
 names (found once per function from its bindings), and no failure type or closure capture holds
 a view. A record or sum with a field that holds a view holds one itself, with one set of sources
 for the whole (RFC 0174 D6): building it takes its fields' sources, and a field read or a record
-pattern gives the whole's (#3049). Tuples are in (#3562 step 1): T1 types `Tuple(..)` values and tuple patterns, a
+pattern gives the whole's (#3049). The std `Option[T]` is typed in T1 (`Some { value: a }` or
+`None`) and is such a sum, so slices type-check too. Tuples are in (#3562 step 1): T1 types `Tuple(..)` values and tuple patterns, a
 tuple carries its items' sources, and a tuple pattern gives each name that may hold a view the
 whole's sources, for E414 and the caller's borrow (E402), as RFC 0191 D4 says. T2's premise
 leaves a tuple that holds a view to the strict rule (`Fn.copiesView`) until the loan table lands. The second step is the pointer reading, in three parts. The first is in: in `YanCore.Ref`

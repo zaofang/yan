@@ -830,6 +830,31 @@ show(cap io, let u)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    (
+        "option_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let o: Option[StrView] = Some { value: v }
+t = "bye"
+match o {
+    Some { value: u } => { show(cap io, let u) }
+    None => { }
+}""",
+    ),
+    (
+        "option_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = whole(let t)
+let o: Option[StrView] = Some { value: v }
+match o {
+    Some { value: u } => { show(cap io, let u) }
+    None => { }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
@@ -929,6 +954,22 @@ show(cap io, let a)""",
         """let h: Held = mkheld()
 let u: StrView = h.value
 show(cap io, let u)""",
+    ),
+    (
+        "option_of_local_view_returned",
+        "E414",
+        """fn mkopt() -> Option[StrView] {
+    let t: Str = "hi"
+    let v: StrView = std.text.view(let t)
+    let o: Option[StrView] = Some { value: v }
+    ret o
+}
+""",
+        """let o: Option[StrView] = mkopt()
+match o {
+    Some { value: u } => { show(cap io, let u) }
+    None => { }
+}""",
     ),
 ]
 
@@ -1108,9 +1149,11 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that copy a view (out of a branch, or `let v: StrView = w`), which T2's premise
-# leaves to the strict rule (`Fn.copiesView`, #3133) until `YanCore.Ref` tracks copies (#3134).
+# Accepted probes that copy a view (out of a branch, `let v: StrView = w`, or into an `Option`),
+# which T2's premise leaves to the strict rule (`Fn.copiesView`, #3133) until `YanCore.Ref` tracks
+# copies (#3134).
 COPIES = {
+    "option_after_last_use",
     "copy_out_of_branch_after_last_use",
     "copy_in_one_branch_write_in_other",
     "par_jump_exports_nothing",
@@ -1217,11 +1260,9 @@ WORDS = ["", "a", "abcdef", "héllo", "naïve café", "日本語"]
 class Gen:
     """Random well-typed Yan Core-K programs over i64, a sum, a failure record and `inout`."""
 
-    def __init__(self, rng: random.Random, ensures: bool = False, slices: bool = True) -> None:
+    def __init__(self, rng: random.Random, ensures: bool = False) -> None:
         self.rng = rng
         self.ensures = ensures
-        # a slice bound is an `Option[i64]`, which the T1 checker does not type
-        self.slices = slices
         self.n = 0
         self.fns: list[str] = []
         self.rec: list[str] = []
@@ -1433,7 +1474,7 @@ class Gen:
         rewrite = r.random() < 0.5
         kw = "var" if rewrite else "let"
         lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
-        if self.slices and r.random() < 0.7:
+        if r.random() < 0.7:
             lo, hi = r.randint(-8, 8), r.randint(-8, 8)
             if r.random() < 0.5:
                 lines.append(f"{ind}let {w}: StrView = cut(let {v}, let {lo}, let {hi})")
@@ -1547,7 +1588,7 @@ class Gen:
             "",
             EMIT,
             VIEWS,
-            *([CUT] if self.slices else []),
+            CUT,
         ]
         for i in range(self.rng.randint(1, 4)):
             lines += self.function(f"f{i}")
@@ -1618,7 +1659,7 @@ def main() -> int:
         for i in range(a.count):
             p = Path(d) / f"g{a.seed}_{i}.yir"
             rng = random.Random(a.seed * 1_000_003 + i)
-            p.write_text(Gen(rng, a.ensures, slices=not a.typecheck).program(f"g{i}"))
+            p.write_text(Gen(rng, a.ensures).program(f"g{i}"))
             files.append(p)
         if a.typecheck:
             return typecheck(files, a.yancore)
