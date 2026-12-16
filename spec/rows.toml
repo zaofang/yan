@@ -3937,3 +3937,8 @@ sections = "17.3"
 rows = "R1472"
 topic = "raise keeps the source order of effects: a temporary whose value has an effect (a call, other than a std call whose arguments are all `let`) stays a binding where folding it into its one read would put it after an argument read before it that is a temporary bound after it with an effect, or one that took such a temporary in; `f(b=g(), a=h())` prints `t = g()` then `f(a=h(), b=t)` (#3675)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1473"
+topic = "each element of `replay(trace, live: [...])` is a capability handle the function holds, from its `uses` or an enclosing `with`, as for `record(caps)` (R1439); a local, or a capability the function does not hold, is E201 like text, never read as its written name (decision #3694, #3501 item 2)"
+sections = "7.6"
