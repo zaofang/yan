@@ -2187,6 +2187,29 @@ pub(crate) fn check(
             }
         }
     }
+    // A temporary ends with its statement (4.5), so a named binding, or a place stored into
+    // through one, that comes to hold a view of it outlives it.
+    let temporary = |b: Bid| {
+        let bd = &gr.binds[b];
+        bd.param.is_none() && bd.owns && is_temporary(&bd.name)
+    };
+    for i in 0..gr.nodes.len() {
+        let mut held: Vec<(Bid, &Val)> = (outs[i].iter())
+            .filter(|(h, _)| !gr.binds[**h].name.starts_with('_'))
+            .map(|(&h, v)| (h, v))
+            .collect();
+        held.sort_by_key(|&(h, _)| h);
+        for (h, v) in held {
+            let before = ins[i].get(&h).map(Val::flat).unwrap_or_default();
+            let kept = (v.flat().into_iter())
+                .filter(|l| !before.contains(l))
+                .find_map(|l| stored(l).filter(|(p, ..)| temporary(p.root)));
+            if let Some((_, _, at)) = kept {
+                let msg = yan_diag::message("E414.borrows_temporary", &[("n", name(h))]);
+                found.push(("E414", at, msg, None));
+            }
+        }
+    }
     for (i, n) in gr.nodes.iter().enumerate() {
         for a in &n.acc {
             let mut holders: Vec<(Bid, &State)> = live[i].iter().map(|&b| (b, &outs[i])).collect();
@@ -2256,6 +2279,18 @@ pub(crate) fn check(
                 if closure_ret && let Some(&(_, b, at)) = hit {
                     let msg = yan_diag::message("E406", &[("n", name(b))]);
                     found.push(("E406", at, msg, None));
+                    continue;
+                }
+                if local
+                    && temporary(root)
+                    && let Some((.., at)) = stored(l)
+                {
+                    found.push((
+                        "E414",
+                        at,
+                        yan_diag::message("E414.returns_temporary", &[]),
+                        None,
+                    ));
                     continue;
                 }
                 let msg = if local {
@@ -2339,10 +2374,14 @@ pub(crate) fn check(
         check(g, file, src, item, &lit, reported, &mut inner);
         diags.extend(inner.into_iter().filter(|d| d.code == "E402"));
     }
-    // One source expression, one E402: accesses lowered from the same expression share a span.
+    // One source expression, one E402 or E414: what is lowered from it shares its span.
     let mut seen = HashSet::new();
     for (code, at, msg, used) in found {
-        let key = if code == "E402" { String::new() } else { msg.clone() };
+        let key = if matches!(code, "E402" | "E414") {
+            String::new()
+        } else {
+            msg.clone()
+        };
         if !seen.insert((code, at.line, at.col, key)) {
             continue;
         }
@@ -2352,6 +2391,12 @@ pub(crate) fn check(
             None => d,
         });
     }
+}
+
+/// An elaborator temporary: a call's or display's result bound to `_tN` (`yan-elab`'s `tmp`).
+fn is_temporary(name: &str) -> bool {
+    name.strip_prefix("_t")
+        .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()))
 }
 
 /// The span of the first node after `from` that reads `h`.
