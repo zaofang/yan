@@ -4033,7 +4033,10 @@ show(cap io, let v)";
         let f = found("", body);
         assert_eq!(f.len(), 1, "{f:?}");
         assert_eq!(f[0].0, "E414");
-        assert!(f[0].2.contains("`v` would keep a view of this temporary"), "{f:?}");
+        assert!(
+            f[0].2.contains("`v` would keep a view of this temporary"),
+            "{f:?}"
+        );
         let ok = body
             .replace("let v: StrView", "let _t2: StrView")
             .replace("let v)", "let _t2)");
@@ -4045,7 +4048,11 @@ show(cap io, let v)";
 }";
         let f = found(ret, "");
         assert_eq!(f.len(), 1, "{f:?}");
-        assert!(f[0].2.contains("returned value would keep a view of this temporary"), "{f:?}");
+        assert!(
+            f[0].2
+                .contains("returned value would keep a view of this temporary"),
+            "{f:?}"
+        );
     }
 
     #[test]
