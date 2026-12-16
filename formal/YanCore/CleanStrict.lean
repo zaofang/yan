@@ -52,8 +52,8 @@ theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → 
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
     exact ⟨⟨h.1.1, block_clean_of_strict b h.1.2⟩, h.2⟩
   | .par bs, h => by
-    simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
-    exact ⟨branches_clean_of_strict bs h.1, h.2⟩
+    simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
+    exact ⟨branches_clean_of_strict bs h.1, parKeys_of_nil h.2⟩
   | .break_ .., _ | .continue_ _, _ | .jump .., _ | .ret _, _ | .fail _, _ | .unreachable, _ => by
     simp only [Stmt.clean]
 
@@ -95,9 +95,12 @@ theorem stmt_vsrcOk_of_strict : ∀ (s : Stmt) {later : List String},
   | .loop _ b, _, h => by
     simp only [Stmt.cleanStrict, Bool.and_eq_true, List.isEmpty_iff] at h
     simp only [Stmt.vsrcOk]; exact vsrcOk_block_nil b h.2
+  | .par bs, _, h => by
+    simp only [Stmt.cleanStrict, Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [Stmt.vsrcOk]; exact vsrcOk_branches_nil bs h.2
   | .let_ .., _, _ | .assign .., _, _ | .break_ .., _, _ | .continue_ .., _, _
   | .jp .., _, _ | .jump .., _, _ | .ret .., _, _ | .fail .., _, _ | .become .., _, _
-  | .par .., _, _ | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
+  | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
 
 theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : List (String × (List String × Block))},
     Block.cleanStrict p io b = true → (∀ x ∈ vnames (Block.vlets p b), jpsKeepSrc x jps = true) →

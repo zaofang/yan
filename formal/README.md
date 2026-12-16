@@ -133,10 +133,13 @@ std.text.view(let t)` records x's entry, `slice_clamped` of a view composes its 
 `of_view`, `char_count` and `slice_clamped` read a view argument through the table, at the source's
 current value. `Fn.viewsClean` keeps a view and its source bound once, never written after the view
 is made (no assignment, `inout` or capture by reference, no rebinding by a pattern, join point or
-`become`), with no view made in a join point or `par` body or named by a parameter. A loop body
+`become`), with no view made in a join point body or named by a parameter. A loop body
 may make views only by re-pointing a `var` of type `StrView` it writes no other way, while it
 writes and moves nothing they view (`Block.loopOk`, #3701 item 2): each run of the body then
-starts with the views the last one made, whose sources it keeps (`VKept.loopIter`).
+starts with the views the last one made, whose sources it keeps (`VKept.loopIter`). A `par`
+branch is checked as a block with the later branches still to run; a view it makes is written by no
+later branch but by a re-point (`Stmt.parKeys`), and one still to be read after the branch keeps
+its source through the later branches (`Stmt.vsrcOkBranches`, `VKept.parIter`, #3701 item 2).
 T2 and `t2_equiv` hold on modules that pass it: `Inv.vsync` says each entry's location holds the
 slice of its source's current value. The second part, views across calls, is in two steps (#3027).
 The first is in (#3031): a direct call that passes a view to a `let` parameter of type `StrView`
@@ -185,5 +188,6 @@ checks that the probes that write a source after its view's last use meet it and
 `sink_while_in_use` does not. E402 still accepts modules the relaxed rule rejects (#3129). A loop
 body's views are covered: `YanCore.Ref` drops the entries of the views a body binds at its back
 edge, where their scope ends, and the body re-points any other view only where it keeps the
-source (#3035, #3701 item 2); every accepted loop probe meets the rule. Then phases 3
-and 4 add T3 to T5 of the study. A proof with `sorry` never merges.
+source (#3035, #3701 item 2); every accepted loop probe meets the rule, and so does every accepted
+`par` probe but one, where a branch jumps out and the reader leaves a later `let` of a branch's
+name unrenamed. Then phases 3 and 4 add T3 to T5 of the study. A proof with `sorry` never merges.

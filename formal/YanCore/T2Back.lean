@@ -86,9 +86,9 @@ def BLoop (p : Prog) (G : St) (l : String) (body' : Block) (r' : Res Unit) : Pro
     ∃ r, YanCore.LoopIter p st l body r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 def BPar (p : Prog) (G : St) (bs' : List Block) (r' : Res Unit) : Prop :=
-  ∀ ρ st bs io later, bs' = Stmt.renBranches p ρ bs → Good p → Rel p (· ∈ Stmt.namesBranches bs ++ later) ρ st G → Kept p ρ G (fun x => Stmt.noWriteBranches x bs) →
+  ∀ ρ st bs io later, bs' = Stmt.renBranches p ρ bs → Good p → Rel p (· ∈ Stmt.namesBranches bs ++ later) ρ st G → Kept p ρ G (fun x => Stmt.noWriteKBranches p x bs) →
     VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) →
-    Stmt.cleanBranches p io bs = true → Stmt.vletsBranches p bs = [] →
+    Stmt.cleanBranches p io bs = true → Stmt.parKeys p bs = true → Stmt.vsrcOkBranches p later bs = true →
     ∃ r, YanCore.ExecPar p st bs r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
 
 /-! ## Results read backwards -/
@@ -931,13 +931,13 @@ theorem back_execStmt_loop (_ : LoopIter p G l body r) (ih : BLoop p G l body r)
 theorem back_execStmt_par (_ : ExecPar p G bs r) (ih : BPar p G bs r) :
     BStmt p G (.par bs) r := fun ρ st s0 io later he hp h hk hq hc hsv => by
   obtain ⟨bs0, rfl, rfl⟩ := ren_par he
-  simp only [Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at hc
-  obtain ⟨r0, h1, hs, hb⟩ := ih ρ st bs0 io later rfl hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite] using hx)
+  simp only [Stmt.clean, Bool.and_eq_true] at hc
+  obtain ⟨r0, h1, hs, hb⟩ := ih ρ st bs0 io later rfl hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_par h' ha)
-    hc.1 hc.2
+    hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
   exact ⟨r0, .par h1, hs, hb⟩
 
 theorem back_execStmt_simple (hc : s.compound = false) (_ : RetLive G s) : BStmt p G s ((simpleStmt p s G).retMark s) :=
@@ -984,36 +984,38 @@ theorem back_loopIter_err (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .err
   rw [e3] at hb hl
   exact ⟨_, .err h1 e3, hl.monoL msub, hb.cast⟩
 
-theorem back_execPar_nil : BPar p G [] (.ok () G) := fun ρ st bs0 io later he _ h _ _ _ _ => by
+theorem back_execPar_nil : BPar p G [] (.ok () G) := fun ρ st bs0 io later he _ h _ _ _ _ _ => by
   obtain rfl := renBr_nil he
   exact ⟨_, .nil, Sim.ok (h.mono msub) Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
 
 theorem back_execPar_err (_ : ExecBlock p G b (.err e s)) (ih : BBlock p G b (.err e s)) :
-    BPar p G (b :: bs) (.err e s) := fun ρ st bs0 io later he hp h hk hq hc hv => by
+    BPar p G (b :: bs) (.err e s) := fun ρ st bs0 io later he hp h hk hq hc hv hsv => by
   obtain ⟨b0, bs1, rfl, rfl, rfl⟩ := renBr_cons he
   simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
-  simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at hv
+  simp only [Stmt.parKeys, Bool.and_eq_true] at hv
+  simp only [Stmt.vsrcOkBranches, Bool.and_eq_true] at hsv
   obtain ⟨r0, h1, hs, hb⟩ := ih ρ st b0 io (Stmt.namesBranches bs1 ++ later) rfl hp (h.mono msub)
-    (hk.imp fun x hx => by
-      simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact noWriteK_of_block _ hx.1) hq.parHead hc.1
-    (jpsKeep_of_nil hv.1) (vsrcOk_block_nil b0 hv.1)
+    (hk.imp fun x hx => by simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.1) hq.parHead hc.1
+    hv.1.1 hsv.1.1
   obtain ⟨e0, s0, rfl, -⟩ := hs.errInv
   exact ⟨_, .err h1, hs.monoL msub, hb⟩
 
 theorem back_execPar_ok (h1r : ExecBlock p G b (.ok () s)) (_ : ExecPar p s bs r)
     (ih1 : BBlock p G b (.ok () s)) (ih2 : BPar p s bs r) : BPar p G (b :: bs) r :=
-  fun ρ st bs0 io later he hp h hk hq hc hv => by
+  fun ρ st bs0 io later he hp h hk hq hc hv hsv => by
   obtain ⟨b0, bs1, rfl, rfl, rfl⟩ := renBr_cons he
   simp only [Stmt.cleanBranches, Bool.and_eq_true] at hc
-  simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at hv
+  simp only [Stmt.parKeys, Bool.and_eq_true] at hv
+  simp only [Stmt.vsrcOkBranches, Bool.and_eq_true] at hsv
   obtain ⟨r1, h1, hs1, -⟩ := ih1 ρ st b0 io (Stmt.namesBranches bs1 ++ later) rfl hp (h.mono msub)
-    (hk.imp fun x hx => by
-      simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact noWriteK_of_block _ hx.1) hq.parHead hc.1
-    (jpsKeep_of_nil hv.1) (vsrcOk_block_nil b0 hv.1)
+    (hk.imp fun x hx => by simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.1) hq.parHead hc.1
+    hv.1.1 hsv.1.1
   obtain ⟨t, rfl, hr, hm⟩ := hs1.okInv'
   obtain ⟨r', h2, hs, hb⟩ := ih2 ρ t bs1 io later rfl hp hr
-    ((hk.imp fun x hx => by simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact hx.2).blockNil hp hm
-      h.inv h1r rfl hv.1) (hq.parTail.blockNil hp h.inv h1r rfl hv.1) hc.2 hv.2
+    ((hk.imp (Q := fun x => Stmt.noWriteKBranches p x bs1) fun x hx => by
+      simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.2).block hp hm h.inv h1r rfl hc.1
+      (List.all_eq_true.1 hv.1.2))
+    (hq.parIter hp h.inv h1r rfl hc.1 hsv.1.2) hc.2 hv.2 hsv.2
   exact ⟨r', .ok h1 h2, hs.mono hm, hb.mono fun hn => hn.back hm⟩
 
 /-! ## The theorem -/
