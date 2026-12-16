@@ -270,7 +270,7 @@ mutual
 /-- The borrows a statement makes, each a view with a source that is not a view: one it binds, or
 assigns from a call that returns a view (#3136), and one a block of it makes and leaves, by
 itself or by a copy, in a variable of an enclosing block (#3132). A loop body's are followed
-through the copies the body makes as it runs again; a `par` that exports its bindings leaves
+through the copies the body makes as it runs again, where it may (`Block.backEdge`, #3448); a `par` that exports its bindings leaves
 them too. Each statement's are distinct, so nested blocks don't multiply them (#3149). `J` holds
 the join points in scope, whose bodies a `jump` carries its arguments' borrows into (#3144). -/
 def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
@@ -285,7 +285,9 @@ def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
   | .match_ _ arms => (Stmt.borrowsArms J arms).eraseDups
   | .loop l b =>
     let out := Block.borrowsOut (Block.jpCarry p J b ++ J) [] true b
-    (out ++ out.flatMap fun (w, y) => (Stmt.carries p J [w] (.loop l b)).map (·, y)).eraseDups
+    if Block.backEdge l b then
+      (out ++ out.flatMap fun (w, y) => (Stmt.carries p J [w] (.loop l b)).map (·, y)).eraseDups
+    else out.eraseDups
   | .jp _ ps b => (Block.borrowsOut (Block.jpCarry p J b ++ J) (ps.map (·.1)) true b).eraseDups
   | .par bs => (Stmt.borrowsBranches J (parExports bs) bs).eraseDups
   | _ => []
@@ -326,10 +328,14 @@ def Stmt.borrowBad (later : List String) (wrap : Bool) (pre : List String) (J : 
   | .match_ _ arms => Stmt.borrowBadArms later wrap pre J K arms
   | .loop l b =>
     let pre' := if wrap then pre else []
-    Block.borrowBadAt later true (blockJps b) pre' (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b ++
-      ((Stmt.borrows p Γ J (.loop l b)).filter fun (w, y) =>
-        !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) (later ++ jpsNames (blockJps b) ++ pre')
-          [w] y b).map (fun (w, y) => (y, w))
+    -- A body that leaves on every path runs once, as a block (#3448).
+    if Block.backEdge l b then
+      Block.borrowBadAt later true (blockJps b) pre' (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b ++
+        ((Stmt.borrows p Γ J (.loop l b)).filter fun (w, y) =>
+          !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) (later ++ jpsNames (blockJps b) ++ pre')
+            [w] y b).map (fun (w, y) => (y, w))
+    else
+      Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b
   | .jp _ _ b =>
     Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b
   | .par bs => Stmt.borrowBadBranches later wrap pre J K (parExports bs) bs

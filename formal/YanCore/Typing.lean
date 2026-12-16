@@ -1511,6 +1511,54 @@ def Stmt.topBindsBranches : List Block → List String
   | b :: bs => Block.topBinds b ++ Stmt.topBindsBranches bs
 end
 
+mutual
+/-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
+`jump` or `unreachable`, no `if` or `match` none of whose blocks may end, and no loop without a
+`break` of its own. -/
+def Stmt.mayEnd : Stmt → Bool
+  | .break_ _ _ | .continue_ _ | .ret _ | .fail _ | .become _ | .jump _ _ | .unreachable => false
+  | .if_ _ t e => Block.mayEnd t || Block.mayEnd e
+  | .match_ _ arms => Stmt.mayEndArms arms
+  | .loop l b => Block.exits l false b
+  | _ => true
+
+def Block.mayEnd : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.mayEnd s && Block.mayEnd ss
+
+def Stmt.mayEndArms : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.mayEnd b || Stmt.mayEndArms rest
+
+/-- The statement holds a `continue` (`cont`) or a `break` of the loop labelled `l`. -/
+def Stmt.exits (l : String) (cont : Bool) : Stmt → Bool
+  | .break_ k _ => !cont && k == l
+  | .continue_ k => cont && k == l
+  | .if_ _ t e => Block.exits l cont t || Block.exits l cont e
+  | .match_ _ arms => Stmt.exitsArms l cont arms
+  | .loop k b => k != l && Block.exits l cont b
+  | .jp _ _ b => Block.exits l cont b
+  | .par bs => Stmt.exitsBranches l cont bs
+  | _ => false
+
+def Block.exits (l : String) (cont : Bool) : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.exits l cont s || Block.exits l cont ss
+
+def Stmt.exitsArms (l : String) (cont : Bool) : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.exits l cont b || Stmt.exitsArms l cont rest
+
+def Stmt.exitsBranches (l : String) (cont : Bool) : List Block → Bool
+  | [] => false
+  | b :: bs => Block.exits l cont b || Stmt.exitsBranches l cont bs
+end
+
+/-- The body `b` of the loop labelled `l` may run again: it may reach its end or a `continue` of
+`l`. A body that leaves on every path has no back edge, so nothing it carries or borrows reaches
+the top of another iteration (#3448). -/
+def Block.backEdge (l : String) (b : Block) : Bool := Block.mayEnd b || Block.exits l true b
+
 /-- `D` grows by what `f` adds to it until nothing new comes, at most `n` times: the copies a loop
 body makes as it runs again. -/
 def growCarries (f : List String → List String) : Nat → List String → List String
@@ -1569,9 +1617,9 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
     (Block.carry p (Block.jpCarry p J t ++ J) [] true t).2 ++
       (Block.carry p (Block.jpCarry p J e ++ J) [] true e).2
   | .match_ a arms => Stmt.carryArms p J (Atom.names a) arms
-  | .loop _ b =>
+  | .loop l b =>
     let (A, O) := Block.carry p (Block.jpCarry p J b ++ J) [] true b
-    Carry.loop A O (Block.names b).length
+    Carry.loop A O (if Block.backEdge l b then (Block.names b).length else 0)
   | .jp _ ps b =>
     (Block.carry p (Block.jpCarry p J b ++ J) (ps.map (·.1)) true b).2.filter (·.1 ∉ ps.map (·.1))
   | .jump k as =>
@@ -1723,10 +1771,10 @@ def Stmt.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : S
       Block.jumpsKeep p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K) C y e
   | .match_ a arms =>
     Stmt.jumpsKeepArms p J K ((Atom.names a).any (· ∈ C)) C y arms
-  | .loop _ b =>
+  | .loop l b =>
     let J' := Block.jpCarry p J b ++ J
     Block.jumpsKeep p J' (Block.jpBad p J K b ++ K)
-      (loopCarries p J' b ((Block.names b).length + 1) C) y b
+      (if Block.backEdge l b then loopCarries p J' b ((Block.names b).length + 1) C else C) y b
   | .jp _ _ b =>
     Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b
   | .par bs => Stmt.jumpsKeepBranches p J K C y bs
