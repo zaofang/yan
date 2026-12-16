@@ -4021,4 +4021,43 @@ eat(sink t)";
         );
         assert_eq!(got, ["E414"]);
     }
+
+    #[test]
+    fn a_temporary_ends_with_its_statement() {
+        // A named binding that keeps a view of an elaborator temporary outlives it (4.5); a
+        // temporary that views one does not.
+        let body = "let h: Str = \"hel\"
+let _t1: Str = std.text.concat(let h, let \"lo\")
+let v: StrView = std.text.view(let _t1)
+show(cap io, let v)";
+        let f = found("", body);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].0, "E414");
+        assert!(f[0].2.contains("`v` would keep a view of this temporary"), "{f:?}");
+        let ok = body
+            .replace("let v: StrView", "let _t2: StrView")
+            .replace("let v)", "let _t2)");
+        assert!(codes("", &ok).is_empty());
+        let ret = "fn bad(let t: Str) -> StrView from t {
+    let _t1: Str = std.text.concat(let t, let \"x\")
+    let _t2: StrView = std.text.view(let _t1)
+    ret _t2
+}";
+        let f = found(ret, "");
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].2.contains("returned value would keep a view of this temporary"), "{f:?}");
+    }
+
+    #[test]
+    fn two_temporaries_lent_one_place_uniquely_overlap() {
+        let body = "var xs: List[i64] = std.list.new[i64]()
+let _t1: MutView[i64] = std.list.mut_view[i64](inout xs)
+let _t2: MutView[i64] = std.list.mut_view[i64](inout xs)
+let t: Tuple(MutView[i64], MutView[i64]) = (_t1, _t2)
+let _t3: MutView[i64] = t._0
+let n: i64 = std.mut_slices.len[i64](let _t3)";
+        let f = found("", body);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].2.contains("in the same statement"), "{f:?}");
+    }
 }
