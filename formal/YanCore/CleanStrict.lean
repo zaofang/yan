@@ -33,6 +33,9 @@ theorem jpsKeepSrc_armB {p : Prog} (hl : p.armLet a q = some (x, z)) (h : Block.
   exact h z (by simp [vnames])
 
 mutual
+theorem loopOk_of_nil (h : Block.vlets p b = []) : Block.loopOk p b = true := by
+  simp [Block.loopOk, Block.jpsKeep, h, vkeys, vsrcs]
+
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
   | .let_ .., h | .assign .., h | .assert _, h | .rhs _, h | .become _, h => by
     simpa only [Stmt.cleanStrict, Stmt.clean] using h
@@ -43,8 +46,8 @@ theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → 
   | .match_ a arms, h => by
     simp only [Stmt.cleanStrict, Stmt.clean] at h ⊢; exact arms_clean_of_strict a arms h
   | .loop l b, h => by
-    simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
-    exact ⟨block_clean_of_strict b h.1, h.2⟩
+    simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
+    exact ⟨block_clean_of_strict b h.1, loopOk_of_nil h.2⟩
   | .jp k ps b, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
     exact ⟨⟨h.1.1, block_clean_of_strict b h.1.2⟩, h.2⟩
@@ -89,7 +92,10 @@ theorem stmt_vsrcOk_of_strict : ∀ (s : Stmt) {later : List String},
       block_vsrcOk_of_strict e h.1.1.2 (List.all_eq_true.1 h.2)⟩
   | .match_ a arms, later, h => by
     simp only [Stmt.cleanStrict] at h; simp only [Stmt.vsrcOk]; exact arms_vsrcOk_of_strict a arms h
-  | .let_ .., _, _ | .assign .., _, _ | .loop .., _, _ | .break_ .., _, _ | .continue_ .., _, _
+  | .loop _ b, _, h => by
+    simp only [Stmt.cleanStrict, Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [Stmt.vsrcOk]; exact vsrcOk_block_nil b h.2
+  | .let_ .., _, _ | .assign .., _, _ | .break_ .., _, _ | .continue_ .., _, _
   | .jp .., _, _ | .jump .., _, _ | .ret .., _, _ | .fail .., _, _ | .become .., _, _
   | .par .., _, _ | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
 

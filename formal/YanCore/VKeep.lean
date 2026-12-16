@@ -81,7 +81,8 @@ theorem noWriteK_of_stmt : ∀ s : Stmt, Stmt.noWrite x s = true → Stmt.noWrit
   | .match_ _ arms, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_arms arms h
   | .jp _ ps b, h => by
     simp only [Stmt.noWrite, Stmt.noWriteK, Bool.and_eq_true] at h ⊢; exact ⟨h.1, noWriteK_of_block b h.2⟩
-  | .loop .., h | .par _, h | .let_ .., h | .become _, h | .assert _, h | .rhs _, h | .break_ .., h | .continue_ _, h | .jump .., h
+  | .loop _ b, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_block b h
+  | .par _, h | .let_ .., h | .become _, h | .assert _, h | .rhs _, h | .break_ .., h | .continue_ _, h | .jump .., h
   | .ret _, h | .fail _, h | .unreachable, h => by simpa only [Stmt.noWriteK] using h
 
 theorem noWriteK_of_block : ∀ b : Block, Block.noWrite x b = true → Block.noWriteK p x b = true
@@ -686,7 +687,8 @@ theorem vsrcOk_stmt_nil : ∀ (s : Stmt) {later : List String}, Stmt.vlets p s =
     exact ⟨vsrcOk_block_nil t h.1, vsrcOk_block_nil e h.2⟩
   | .match_ a arms, later, h => by
     simp only [Stmt.vlets] at h; simp only [Stmt.vsrcOk]; exact vsrcOk_arms_nil a arms h
-  | .let_ .., _, _ | .assign .., _, _ | .loop .., _, _ | .break_ .., _, _ | .continue_ .., _, _
+  | .loop _ b, later, h => by simp only [Stmt.vlets] at h; simp only [Stmt.vsrcOk]; exact vsrcOk_block_nil b h
+  | .let_ .., _, _ | .assign .., _, _ | .break_ .., _, _ | .continue_ .., _, _
   | .jp .., _, _ | .jump .., _, _ | .ret .., _, _ | .fail .., _, _ | .become .., _, _
   | .par .., _, _ | .assert .., _, _ | .unreachable, _, _ | .rhs .., _, _ => by simp only [Stmt.vsrcOk]
 
