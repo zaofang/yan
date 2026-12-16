@@ -52,8 +52,9 @@ def main (args : List String) : IO UInt32 := do
     | .ok m =>
       if m.clean then return 0
       let p := Prog.ofModule m
+      let S := Shapes.ofModule m
       for f in m.fns do
-        if !(f.clean p && (!f.copiesView p m.stdSum || f.cleanStrict p)) then
-          IO.eprintln s!"not clean: fn `{f.name}`{if f.copiesView p m.stdSum then " (copies a view: the strict rule)" else ""}"
+        if !(f.clean p && (!f.copiesView p S m.stdSum || f.cleanStrict p)) then
+          IO.eprintln s!"not clean: fn `{f.name}`{if f.copiesView p S m.stdSum then " (copies a view: the strict rule)" else ""}"
       return 1
   | _ => IO.eprintln usage; return 2

@@ -381,4 +381,27 @@ end
 
 end
 
+/-- `f` may copy a view where its rules for views within a frame do not follow the copy.
+`YanCore.Ref` records an entry only at a view `let`, a re-pointed variable and a `match` binder of
+the whole matched variable, and reads every other copy of a view (in a tuple, an `Option`, a
+record or sum, a join point parameter, a projection) as the string it held, while 4.5 has the copy
+borrow what the view borrows (RFC 0191 D4). That string is what a borrow reads while no source of
+it is written or moved, which is what E402 asks of every borrow a copy carries
+(`Fn.borrowErrors`, through items, patterns, jumps and loops). So `f` copies a view where E402
+finds a broken borrow, or where it makes a copy E402 does not follow (`Stmt.copies`), a join
+point body's reads of its parameters among them, which `jpKeeps` checks against every variable
+the function borrows (`Block.vlets`, `Block.loanSrcs`). Such a function keeps the strict rule
+(`Fn.cleanStrict`, #3133; #3562 step 4d). -/
+def Fn.copiesView (p : Prog) (S : Shapes) (std : String → Bool) (f : Fn) : Bool :=
+  Block.copies p std (f.viewFreeVar std) (vsrcs (Block.vlets p f.body) ++ Block.loanSrcs p f.body) f.body ||
+    !(f.borrowErrors p S).isEmpty
+
+/-- Every function is clean: the modules T2 covers. Closures passed on may capture by copy or by
+reference; one that captures by reference goes only to a parameter its callee keeps, in a call of
+a function of the module, and its by-reference captures are named once among the call's
+arguments (RFC 0121 D2, D3). Each rule is a check on syntax, so `Module.clean` is decidable. -/
+def Module.clean (m : Module) : Bool :=
+  let p := Prog.ofModule m
+  m.fns.all fun f => f.clean p && (!f.copiesView p (Shapes.ofModule m) m.stdSum || f.cleanStrict p)
+
 end YanCore

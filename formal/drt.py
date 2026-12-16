@@ -927,6 +927,27 @@ match o {
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    (
+        "tuple_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+let (a, n): Tuple(StrView, i64) = q
+show(cap io, let a)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_item_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+t = "bye"
+let (a, n): Tuple(StrView, i64) = q
+show(cap io, let a)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
@@ -1063,7 +1084,7 @@ def outlive_check(d: Path, yan: str, yancore: str) -> int:
 
 
 # Programs T2's premise must reject, as a copy of a view outlives the view's group there (#3133).
-# `Fn.copiesView` decides by type, so each form of copy is one probe: a copy out of a branch
+# Each form of copy is one probe: a copy out of a branch
 # (E402 too, as its source is written while the copy is in use, #3132), a `match` binding of a
 # view, a view a call returns assigned to an `inout` parameter, a view a fallible call returns
 # through `?` and through `try`, a view in a module's own sum named `Option`, which is not the
@@ -1237,11 +1258,9 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that copy a view (out of a branch, `let v: StrView = w`, or into an `Option`),
-# which T2's premise leaves to the strict rule (`Fn.copiesView`, #3133) until `YanCore.Ref` tracks
-# copies (#3134).
+# Accepted probes that T2's premise does not cover yet: each binds a view in a `par` branch or
+# rebinds a view's name in a nested block (#3134).
 COPIES = {
-    "option_after_last_use",
     "par_jump_exports_nothing",
     "par_export_bound_in_branch",
     "arm_binder_shadows_carried_view",
@@ -1264,6 +1283,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_copy_in_use.yir", 1))
     want.append((d / "borrow_sink_while_in_use.yir", 1))
     want.append((d / "borrow_arm_binder_read_after_write.yir", 1))
+    want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
