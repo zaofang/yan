@@ -724,11 +724,11 @@ mutual
 theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈ vnames (Stmt.vlets p s), NoOut p z
   | .let_ m pat t r, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc
-    have hv := hc.2
+    have hv := hc.1.2
     simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
     rcases hz with hz | hz
     rotate_left
-    · exact copyPairs_noOut hc.1 z hz
+    · exact copyPairs_noOut hc.1.1 z hz
     cases pat with
     | bind x =>
       simp only at hz
@@ -755,11 +755,11 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
     simp only [Stmt.clean, Bool.and_eq_true] at hc; exact vlets_nonnul_branches bs hc.1 z hz
   | .assign pl r, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc
-    have hv := hc.2
+    have hv := hc.1.2
     simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
     rcases hz with hz | hz
     rotate_left
-    · exact copyPairs_noOut hc.1 z hz
+    · exact copyPairs_noOut hc.1.1 z hz
     split at hz
     · rename_i hm
       obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz

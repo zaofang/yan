@@ -833,6 +833,12 @@ def Rhs.copyPairs (p : Prog) : Rhs → List (String × String)
 def Rhs.noWriteC (p : Prog) (x : String) (r : Rhs) : Bool :=
   Rhs.noWrite x r || (Rhs.copyPairs p r).any (·.1 == x)
 
+/-- No variable of `ns` is passed by copy or has its entry copied by `r` (`Rhs.copyPairs`): a
+statement that binds or writes `ns` after `r` neither writes over a copied view nor leaves one
+viewing a variable it then binds (#3134). -/
+def Rhs.copyFresh (p : Prog) (ns : List String) (r : Rhs) : Bool :=
+  (Rhs.copyPairs p r).all fun xy => !ns.contains xy.1 && !ns.contains xy.2
+
 mutual
 /-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
@@ -1212,8 +1218,8 @@ mutual
 /-- `io` lists, per parameter of the enclosing function, the name of an `inout` parameter; a
 `become` passes exactly these in place. -/
 def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
-  | .let_ _ pat ty r => r.clean p && vletOk p pat ty r
-  | .assign pl r => r.clean p && vassignOk p pl r
+  | .let_ _ pat ty r => r.clean p && vletOk p pat ty r && Rhs.copyFresh p (Pat.names pat) r
+  | .assign pl r => r.clean p && vassignOk p pl r && Rhs.copyFresh p [pl.root] r
   | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ a arms => Stmt.cleanArms p io a arms
@@ -1265,8 +1271,8 @@ def Block.jpsKeepStrict (p : Prog) (b : Block) : Bool :=
 
 mutual
 def Stmt.cleanStrict (p : Prog) (io : List (Option String)) : Stmt → Bool
-  | .let_ _ pat ty r => r.clean p && vletOk p pat ty r
-  | .assign pl r => r.clean p && vassignOk p pl r
+  | .let_ _ pat ty r => r.clean p && vletOk p pat ty r && Rhs.copyFresh p (Pat.names pat) r
+  | .assign pl r => r.clean p && vassignOk p pl r && Rhs.copyFresh p [pl.root] r
   | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.cleanStrict p io t && Block.cleanStrict p io e && Block.jpsKeepStrict p t &&
       Block.jpsKeepStrict p e
