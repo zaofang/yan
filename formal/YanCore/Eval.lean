@@ -27,6 +27,8 @@ inductive Value where
   | cap (name : String)
   /-- a closure: its lifted function and the values of its captures, in order -/
   | clos (fn : String) (caps : List Value)
+  /-- a `List[T]`: its items, in order -/
+  | list (items : List Value)
   deriving Inhabited
 
 /-- Abrupt completion of a statement. -/
@@ -204,6 +206,47 @@ def strOp (name : String) (args : List Value) : M Value :=
     | [.str s] => pure (.str s)
     | _ => unsupported s!"{name} arguments"
 
+/-! ### Lists
+
+A `List[T]` is its items. The reader names each std function on lists with its element type,
+`std.list.new[T]`, and reads `std.list.append[T](inout xs, let v)` as `xs =
+std.list.append[T](let xs, let v)` and `let x: T = xs[i]` as `let x: T = std.list.at[T](let xs, let
+i)` (`Parse.lean`), so every function on lists takes its arguments by `let` and returns a value. -/
+
+/-- The operation and the element type of a std function on lists the reader named
+`std.list.op[T]`. -/
+def listOp? (name : String) : Option (String × String) :=
+  if name.startsWith "std.list." && name.endsWith "]" then
+    match ((name.drop 9).dropRight 1).splitOn "[" with
+    | [op, e] => some (op, e)
+    | _ => none
+  else none
+
+/-- A std function on lists, applied: `new`, `append` (the list with one more item), `at` (an
+item; `bounds` panics outside the list) and `len`. -/
+def listFn (op : String) (args : List Value) : Option (M Value) :=
+  if op == "new" then
+    some (match args with
+      | [] => pure (.list [])
+      | _ => unsupported "std.list.new arguments")
+  else if op == "append" then
+    some (match args with
+      | [.list xs, v] => pure (.list (xs ++ [v]))
+      | _ => unsupported "std.list.append arguments")
+  else if op == "at" then
+    some (match args with
+      | [.list xs, .int i] =>
+        if i < 0 then panic "bounds" else
+        match xs[i.toNat]? with
+        | some v => pure v
+        | none => panic "bounds"
+      | _ => unsupported "list indexing arguments")
+  else if op == "len" then
+    some (match args with
+      | [.list xs] => pure (.int xs.length)
+      | _ => unsupported "std.list.len arguments")
+  else none
+
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=
   if name == "exclusive_check" then
     some (match args with
@@ -215,6 +258,9 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
     | _ => none
   else if strName name then some (strOp name args)
   else
+  match listOp? name with
+  | some (op, _) => listFn op args
+  | none =>
   match name.splitOn "_" |>.reverse with
   | [] => none
   | ty :: rest =>

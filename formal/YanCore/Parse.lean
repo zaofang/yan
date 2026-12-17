@@ -268,10 +268,42 @@ def place : P Place := do
     else break
   return ⟨root, steps.toList⟩
 
+/-- A std function on lists keeps its element type in its name, `std.list.new[T]`, which
+`intrinsic` reads (`listOp?`); the model takes an element type that is a name. Any other callee's
+type arguments are skipped. -/
 def callTail (callee : String) : P Call := do
-  if ← isSym "[" then skipGroup
+  let callee ← if ← isSym "[" then
+      if callee.startsWith "std.list." then do
+        advance
+        let t ← ty
+        sym "]"
+        match t with
+        | .named e [] => pure s!"{callee}[{e}]"
+        | _ => fail "not supported yet: a list whose element type has arguments"
+      else do skipGroup; pure callee
+    else pure callee
   sym "("
   return { callee, args := ← sepBy ")" arg }
+
+/-- `std.list.append[T](inout xs, let v)` as a statement, read as `xs = std.list.append[T](let xs,
+let v)`: every std function on lists then takes its arguments by `let` (`listFn`). -/
+def listAppend : P Stmt := do
+  let p ← path
+  if p != "std.list.append" then fail "not an append"
+  let c ← callTail p
+  match c.args with
+  | [.val .inout (.var xs), .val .let_ a] =>
+    if (match a with | .var y => y == xs | _ => false) then fail "not supported yet: a list appended to itself"
+    return .assign ⟨xs, []⟩ (.call { c with args := [.val .let_ (.var xs), .val .let_ a] })
+  | _ => fail "not supported yet: `std.list.append` arguments"
+
+/-- `let x: T = xs[i]` reads an item of a list: `std.list.at[T](let xs, let i)` (`listFn`). -/
+def listAt (t : Ty) : Rhs → Rhs
+  | .proj ⟨xs, [.index a]⟩ =>
+    match t with
+    | .named e [] => .call { callee := s!"std.list.at[{e}]", args := [.val .let_ (.var xs), .val .let_ a] }
+    | _ => .proj ⟨xs, [.index a]⟩
+  | r => r
 
 def call : P Call := do callTail (← path)
 
@@ -397,7 +429,7 @@ partial def stmt : P Stmt := do
   | some (.ident "let") | some (.ident "var") =>
     let m := (← next) == Tok.ident "var"
     let p ← pat; sym ":"; let t ← ty; sym "="
-    return .let_ m p t (← rhs)
+    return .let_ m p t (listAt t (← rhs))
   | some (.ident "if") =>
     advance
     let c ← atom; let t ← block
@@ -456,7 +488,9 @@ partial def stmt : P Stmt := do
       fail s!"not supported yet: `{k}`"
     match ← attempt (do let p ← place; sym "="; pure p) with
     | some p => return .assign p (← rhs)
-    | none => return .rhs (← rhs)
+    | none =>
+      if k == "std" then if let some a ← attempt listAppend then return a
+      return .rhs (← rhs)
   | _ => return .rhs (← rhs)
 end
 
@@ -590,6 +624,8 @@ def dArg (sc : Scope) : Arg → D Arg
   | a => pure a
 
 def dCall (sc : Scope) (c : Call) : D Call := do
+  if c.callee.startsWith "std.list." && c.args.any (fun | .val .inout _ => true | _ => false) then
+    throw s!"`{c.callee}` other than as `std.list.append[T](inout xs, let v)` statement"
   let args ← c.args.mapM (dArg sc)
   match sc.clos.lookup c.callee with
   | some (f, caps) => return { callee := f, args := caps.map (fun (k, x) => .val k (.var x)) ++ args }

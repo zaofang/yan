@@ -21,7 +21,8 @@ The rules, each a check on syntax, reported as E414:
   one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`);
 - an `inout` parameter that holds a view escapes the call: it is assigned only what borrows `let`
   or `inout` view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
-  or another parameter's own storage (R1433, #3716).
+  or another parameter's own storage (R1433, #3716); a list of views is assigned no view another
+  parameter lends, which its caller does not see it keep (R1433, #3162).
 
 The sources of a view are found once per function, by its bindings, without regard to their order
 (`Fn.viewSrcs`): a view parameter borrows itself, `std.text.view(let t)` borrows `t` when `t` is a
@@ -30,7 +31,8 @@ of the module that returns a view or a closure borrows what its arguments in the
 positions borrow and what the closures it takes at parameters of a closure type carry, and a copy
 of a view borrows what that view does. A closure borrows what its captures borrow, a tuple what
 its items that hold a view borrow, and a name a pattern binds, in a `let` or a `match` arm, borrows what the whole
-value borrows (RFC 0191 D4). A variable borrows what an assignment to a part of it borrows, beside
+value borrows (RFC 0191 D4). A list borrows what is appended to it, an item read from it what the
+list borrows, and a `let` or `inout` parameter of type `List[StrView]` borrows itself (#3162). A variable borrows what an assignment to a part of it borrows, beside
 what it held (`Fn.partBinds`, RFC 0174 D6). Anything else, a local `Str` among them, is a source that is not a
 parameter, written `""`, which no `from` names. -/
 
@@ -38,6 +40,11 @@ namespace YanCore
 
 /-- A view type. -/
 def isViewTy (t : Ty) : Bool := t == tyName "StrView"
+
+/-- A list type, `List[T]`. -/
+def isListTy : Ty → Bool
+  | .named "List" [_] => true
+  | _ => false
 
 /-- `Ty.holdsView` read through the module's records and sums: a record holds a view when one of
 its fields does, and a sum when a field of one of its variants does (RFC 0174 D6, one origin per
@@ -109,11 +116,12 @@ R1435 does not pass what it carries through a call, so a result borrows it only 
 def Param.lendsHolder (S : Shapes) (q : Param) : Bool :=
   q.conv == .let_ && !q.isCap && S.holdsFn q.ty && !q.ty.holdsFn && !S.holds q.ty
 
-/-- A parameter a result may borrow (4.5): a `let` or `inout` parameter of type `Str` or of view
-type. One passed `inout` lends, at the call's end, the caller's variable or what its view borrows
+/-- A parameter a result may borrow (4.5): a `let` or `inout` parameter of type `Str`, of view
+type or a list of views, whose items it lends (#3162). One passed `inout` lends, at the call's end, the caller's variable or what its view borrows
 (`next(self: inout) -> View[T] from self`, #3049). -/
 def Param.lends (q : Param) : Bool :=
-  (q.conv == .let_ || q.conv == .inout) && !q.isCap && (q.ty == tyName "Str" || isViewTy q.ty)
+  (q.conv == .let_ || q.conv == .inout) && !q.isCap &&
+    (q.ty == tyName "Str" || isViewTy q.ty || q.ty == .named "List" [tyName "StrView"])
 
 section
 variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty)) (S : Shapes)
@@ -160,6 +168,14 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
       | .val .let_ (.var y) :: _ => srcOf f S m y
       | _ => [localSrc]
     else
+      match listOp? c.callee with
+      -- a list holds what is appended to it, and an item read from it borrows what the list does
+      | some (op, _) =>
+        if op == "new" || op == "len" then [] else
+        c.args.flatMap fun
+          | .val _ (.var y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
+          | _ => []
+      | none =>
       match fns[c.callee]? with
       | some g =>
         if !g.ret.mayCarry then [localSrc] else
@@ -197,7 +213,7 @@ def Rhs.partCarries : Rhs → Bool
   | .atom _ => false
   | .call c | .prop c | .try_ c =>
     c.viaVar || c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" ||
-      (fns[c.callee]?).any (·.ret.mayCarry)
+      (listOp? c.callee).isSome || (fns[c.callee]?).any (·.ret.mayCarry)
   | _ => true
 
 /-- The assignments of `f` to a part of a variable that may carry a view, each with the variable
@@ -267,8 +283,9 @@ def Fn.viewErrors : List String :=
   let e4 := f.params.filterMap fun q =>
     if q.conv == .inout && S.holds q.ty &&
         ((srcs.lookup q.name).getD []).any (fun x =>
-          x == localSrc || f.params.any fun q' => q'.name == x && q'.name != q.name && !isViewTy q'.ty)
-    then some s!"stores in `{q.name}`, which the caller reads, a view of a local or of another parameter's own storage"
+          x == localSrc || f.params.any fun q' => q'.name == x && q'.name != q.name &&
+            (!isViewTy q'.ty || isListTy q.ty))
+    then some s!"stores in `{q.name}`, which the caller reads, a view of a local or of another parameter's own storage, or a view another parameter lends in a list"
     else none
   e1 ++ e2 ++ e3 ++ e4
 
@@ -487,7 +504,7 @@ takes it apart, and a `Some` of type `Option[StrView]` and one that takes it apa
 re-pointed variable and a `match` arm binder (`Prog.armLet`: of the whole matched variable, of its
 one item a tuple pattern binds, or of `Some`'s value, #3806 item 2), and reads every other copy of
 a view (in a tuple taken apart otherwise, an `Option` built or taken apart otherwise, a record or
-another sum, a part assigned, a join point parameter, a projection, a closure's capture) as the
+another sum, a list, a part assigned, a join point parameter, a projection, a closure's capture) as the
 string it held, while 4.5 has the copy borrow what the view borrows (RFC 0191 D4). That string is
 what a borrow reads while no source of it is written or moved, which is what E402 asks of every
 borrow a copy carries (`Fn.borrowErrors`, through items, patterns, assignments to parts, closures

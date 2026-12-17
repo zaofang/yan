@@ -27,6 +27,10 @@ Restrictions beyond 3.5, each a choice of this model:
 - a closure with an `inout` capture is passed only `inout` (RFC 0121 D3);
 - a tuple type `Tuple(..)` has at least one item, is built from atoms and taken apart only by a
   tuple pattern: a place does not project an item.
+- a list's element type is a name; the reader takes `std.list.new`, `std.list.len`,
+  `std.list.append[T](inout xs, let v)` as a statement and an item read `let x: T = xs[i]`, each a
+  std function on lists that takes its arguments by `let` (`listFn`); `std.list.get` is not
+  modelled.
 
 T2 covers the modules `Module.clean` also passes, which restricts further:
 - no parameter, join point parameter, variable passed `inout` or variable a closure argument
@@ -145,6 +149,8 @@ inductive VTy (S : Shapes) : Value → Ty → Prop
   the function type of the rest. -/
   | clos : S.fns[g]? = some f → LTy S cv ((f.params.take cv.length).map (·.ty)) →
       VTy S (.clos g cv) (.fn ((f.params.drop cv.length).map fun q => (q.conv, q.ty)) f.ret f.fails)
+  /-- a list, each item of its element type -/
+  | list : ETy S vs t → VTy S (.list vs) (.named "List" [t])
 
 /-- Fields, in declaration order, each of its declared type. -/
 inductive FTy (S : Shapes) : List (String × Value) → List (String × Ty) → Prop
@@ -155,6 +161,11 @@ inductive FTy (S : Shapes) : List (String × Value) → List (String × Ty) → 
 inductive LTy (S : Shapes) : List Value → List Ty → Prop
   | nil : LTy S [] []
   | cons : VTy S v t → LTy S vs ts → LTy S (v :: vs) (t :: ts)
+
+/-- Values, each of the one type `t`: the items of a list. -/
+inductive ETy (S : Shapes) : List Value → Ty → Prop
+  | nil : ETy S [] t
+  | cons : VTy S v t → ETy S vs t → ETy S (v :: vs) t
 
 end
 
@@ -177,12 +188,23 @@ def strSig (name : String) : List Ty × Ty :=
   else if name == "std.text.view" then ([tyName "Str"], tyName "StrView")
   else ([tyName "StrView"], tyName "Str")
 
+/-- Argument and result types of a std function on lists of `t` (`listFn`). -/
+def listSig (op : String) (t : Ty) : Option (List Ty × Ty) :=
+  if op == "new" then some ([], .named "List" [t])
+  else if op == "append" then some ([.named "List" [t], t], .named "List" [t])
+  else if op == "at" then some ([.named "List" [t], tyName "i64"], t)
+  else if op == "len" then some ([.named "List" [t]], tyName "i64")
+  else none
+
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
 `exclusive_check` has none. -/
 def intrinsicSig (name : String) : Option (List Ty × Ty) :=
   if name == "exclusive_check" then none
   else if name == "not_bool" then some ([tyName "bool"], tyName "bool")
   else if strName name then some (strSig name) else
+  match listOp? name with
+  | some (op, e) => listSig op (tyName e)
+  | none =>
   match name.splitOn "_" |>.reverse with
   | [] => none
   | ty :: rest =>
@@ -1922,11 +1944,19 @@ def Ty.holdsViewList : List Ty → Bool
   | t :: ts => Ty.holdsView t || Ty.holdsViewList ts
 end
 
-/-- A type whose values may hold a view, read without the module's shapes: one that holds a view
-(`Ty.holdsView`), or a record or sum of the module, which may (RFC 0174 D6). -/
+mutual
+/-- A type whose values may hold a view, read without the module's shapes: `StrView`, a record or
+sum of the module, which may (RFC 0174 D6), or a type with an argument that may, a list or a
+tuple of such records among them (#3162). A function type holds none. -/
 def Ty.mayHoldView : Ty → Bool
   | .named n [] => !builtinTy n || n == "StrView"
-  | t => t.holdsView
+  | .named "Fn" _ => false
+  | .named _ ts => Ty.mayHoldViewList ts
+
+def Ty.mayHoldViewList : List Ty → Bool
+  | [] => false
+  | t :: ts => Ty.mayHoldView t || Ty.mayHoldViewList ts
+end
 
 mutual
 /-- A type whose values hold a closure: a function type, or a type with an argument that holds
@@ -1961,10 +1991,12 @@ def Pat.viewNamesItems : List Pat → List Ty → List String
 end
 
 /-- The variables whose borrows a right-hand side's value holds as a part or takes a part of: a
-tuple's items, a record's or variant's fields, and the root of a projection, whose part has the
-whole's borrows (RFC 0191 D4). -/
+tuple's items, a record's or variant's fields, the root of a projection, whose part has the
+whole's borrows (RFC 0191 D4), and the arguments of a std function on lists: a list holds what is
+appended to it, and an item read from it has the list's borrows (#3162). -/
 def Rhs.items : Rhs → List String
   | .tuple xs => xs.flatMap Atom.names
+  | .call c => if (listOp? c.callee).isSome then c.args.flatMap Arg.names else []
   | .ctor _ fs => fs.flatMap (Atom.names ·.2)
   | .proj pl | .copy pl | .move pl => if pl.path.isEmpty then [] else [pl.root]
   | _ => []
@@ -2344,10 +2376,12 @@ def Rhs.mayCopy (p : Prog) (vf : String → Bool) (follow : Bool) : Rhs → Bool
   | _ => false
 
 /-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
-a function that is neither of the module nor a std view function. -/
+a function that is neither of the module nor a std view function. A std function on lists is
+not: its result carries its arguments' borrows (`Rhs.items`), and `YanCore.Ref` reads a view in a
+list as the string it held, a copy E402 follows (#3162). -/
 def Rhs.opaque (p : Prog) : Rhs → Bool
   | .call c | .prop c | .try_ c =>
-    c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone)
+    c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone && (listOp? c.callee).isNone)
   | _ => false
 
 mutual
