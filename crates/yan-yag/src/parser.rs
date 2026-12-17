@@ -92,6 +92,8 @@ struct Parser {
     comps: usize,
     nesting: usize,
     deadline: Option<Instant>,
+    /// Token ranges of the top-level constructs the module loop read, failed ones included (18.5).
+    tops: Vec<(usize, usize)>,
 }
 
 /// Parse a `.yag` file. The module is `None` only when the lexer stopped early.
@@ -110,6 +112,21 @@ pub(crate) fn parse_with_deadline(
     strict: bool,
     deadline: Option<Instant>,
 ) -> (Option<Module>, Vec<Issue>, Cst) {
+    let (m, issues, cst, _) = read(src, strict, deadline);
+    (m, issues, cst)
+}
+
+/// The lenient `parse` and the line range of each top-level construct it read, an item that
+/// failed to parse included (18.5).
+pub fn parse_tops(src: &str) -> (Option<Module>, Vec<Issue>, Vec<(u32, u32)>) {
+    let (m, issues, _, tops) = read(src, false, None);
+    (m, issues, tops)
+}
+
+/// A read: the module, its issues, its lossless tree and its top-level line ranges.
+type Read = (Option<Module>, Vec<Issue>, Cst, Vec<(u32, u32)>);
+
+fn read(src: &str, strict: bool, deadline: Option<Instant>) -> Read {
     let lexed = lex(src);
     let mut p = Parser {
         toks: lexed.tokens,
@@ -125,6 +142,7 @@ pub(crate) fn parse_with_deadline(
         comps: 0,
         nesting: 0,
         deadline,
+        tops: Vec::new(),
     };
     let m = (!lexed.fatal).then(|| {
         p.check_names();
@@ -140,7 +158,17 @@ pub(crate) fn parse_with_deadline(
         p.module(header)
     });
     let cst = syntax(src, &p.toks, &lexed.comments, &p.nodes);
-    (m, p.issues, cst)
+    let code = |t: &&Token| !matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof);
+    let tops = p
+        .tops
+        .iter()
+        .filter_map(|&(from, to)| {
+            let toks = p.toks[from..to].iter().filter(code);
+            let first = toks.clone().map(|t| t.span.line).min()?;
+            Some((first, toks.map(|t| t.span.end_line).max()?))
+        })
+        .collect();
+    (m, p.issues, cst, tops)
 }
 
 fn syntax(
@@ -621,45 +649,52 @@ impl Parser {
                 self.bump();
                 continue;
             }
-            if self.is_kw("import") || (self.is_kw("from") && self.toks[self.pos].line_start) {
-                let sp = self.span();
-                self.note("N01", sp, yan_diag::message("N01", &[]));
-                self.skip_line();
-                continue;
-            }
-            if !self.strict
-                && self.at_loose_ex()
-                && let Some(ItemKind::Func(FuncDef {
-                    body: Some(body), ..
-                })) = m.items.last_mut().map(|it| &mut it.kind)
-            {
-                let sp = self.span();
-                match self.contract() {
-                    Ok(c) => {
-                        self.note("N32", sp, yan_diag::message("N32", &[]));
-                        body.contracts.push(c);
-                    }
-                    Err(e) => self.recover(e),
-                }
-                continue;
-            }
-            if self.is_kw("pub") && matches!(self.tok_at(1), Tok::Name(n) if n == "use") {
-                match self.reexport() {
-                    Ok(r) => m.reexports.push(r),
-                    Err(e) => self.recover(e),
-                }
-                continue;
-            }
-            match self.item() {
-                Ok(it) => m.items.push(it),
-                Err(e) => self.recover(e),
-            }
-            m.items.append(&mut self.lifted);
+            let from = self.pos;
+            self.top(&mut m);
+            self.tops.push((from, self.pos));
         }
         if !self.strict {
             self.sums_from_aliases(&mut m);
         }
         m
+    }
+
+    /// One top-level construct of the module loop.
+    fn top(&mut self, m: &mut Module) {
+        if self.is_kw("import") || (self.is_kw("from") && self.toks[self.pos].line_start) {
+            let sp = self.span();
+            self.note("N01", sp, yan_diag::message("N01", &[]));
+            self.skip_line();
+            return;
+        }
+        if !self.strict
+            && self.at_loose_ex()
+            && let Some(ItemKind::Func(FuncDef {
+                body: Some(body), ..
+            })) = m.items.last_mut().map(|it| &mut it.kind)
+        {
+            let sp = self.span();
+            match self.contract() {
+                Ok(c) => {
+                    self.note("N32", sp, yan_diag::message("N32", &[]));
+                    body.contracts.push(c);
+                }
+                Err(e) => self.recover(e),
+            }
+            return;
+        }
+        if self.is_kw("pub") && matches!(self.tok_at(1), Tok::Name(n) if n == "use") {
+            match self.reexport() {
+                Ok(r) => m.reexports.push(r),
+                Err(e) => self.recover(e),
+            }
+            return;
+        }
+        match self.item() {
+            Ok(it) => m.items.push(it),
+            Err(e) => self.recover(e),
+        }
+        m.items.append(&mut self.lifted);
     }
 
     /// N13 and N24: `type S = A | B` over undeclared names, or over classes used nowhere else,
@@ -3368,6 +3403,7 @@ impl Parser {
             comps: 0,
             nesting: self.nesting,
             deadline: self.deadline,
+            tops: Vec::new(),
         };
         let r = sub.expr();
         self.issues.append(&mut sub.issues);

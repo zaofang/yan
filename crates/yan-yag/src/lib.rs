@@ -31,6 +31,71 @@ pub fn syntax(src: &str) -> yan_cst::Cst {
 pub use resugar::resugar;
 use yan_diag::{Applicability, Diagnostic, Severity};
 
+/// `yan fmt` of a `.yag` file (18.5): the canonical text with each top-level construct that holds
+/// an error kept byte for byte, and the file's diagnostics. The text is `None` when the lexer
+/// stopped early or an error lies outside every top-level construct.
+pub fn format(file: &str, src: &str) -> (Option<String>, Vec<Diagnostic>) {
+    let (m, issues, tops) = parser::parse_tops(src);
+    let errors: Vec<u32> = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Error)
+        .map(|i| i.span.line)
+        .collect();
+    let diags = diagnostics(file, src, false, issues);
+    let text = m.and_then(|m| {
+        if errors.is_empty() {
+            Some(print_source(&m, src))
+        } else {
+            keep_broken(src, &tops, &errors)
+        }
+    });
+    (text, diags)
+}
+
+const HOLE: &str = "yan_fmt_hole_";
+
+/// `src` formatted with the line ranges in `tops` that hold an error line as written: each is
+/// read as a placeholder function, and its printed form is replaced by the original lines.
+fn keep_broken(src: &str, tops: &[(u32, u32)], errors: &[u32]) -> Option<String> {
+    let mut broken = Vec::new();
+    for &line in errors {
+        let &r = tops.iter().find(|&&(a, b)| a <= line && line <= b)?;
+        if !broken.contains(&r) {
+            broken.push(r);
+        }
+    }
+    broken.sort_unstable();
+    let shares_a_line =
+        |t: &(u32, u32)| !broken.contains(t) && broken.iter().any(|b| t.0 <= b.1 && b.0 <= t.1);
+    if src.contains(HOLE) || tops.iter().any(shares_a_line) {
+        return None;
+    }
+    let lines: Vec<&str> = src.split_inclusive('\n').collect();
+    let mut held = String::new();
+    let mut next = 0;
+    for (k, &(a, b)) in broken.iter().enumerate() {
+        let (a, b) = (a as usize - 1, b as usize);
+        held.extend(lines.get(next..a)?.iter().copied());
+        held.push_str(&format!("def {HOLE}{k}():\n    pass\n"));
+        next = b;
+    }
+    held.extend(lines.get(next..)?.iter().copied());
+    let (m, issues) = parser::parse(&held, false);
+    if issues.iter().any(|i| i.severity == Severity::Error) {
+        return None;
+    }
+    let mut out = print_source(&m?, &held);
+    for (k, &(a, b)) in broken.iter().enumerate() {
+        let hole = format!("def {HOLE}{k}():\n    pass\n");
+        let at = out.find(&hole)?;
+        out.replace_range(
+            at..at + hole.len(),
+            &lines[a as usize - 1..b as usize].concat(),
+        );
+    }
+    Some(out)
+}
+
 /// Parse a `.yag` file. `strict` disables the lenient reader (14.4): its deviations become
 /// errors where 13 names one, and its notes are not reported.
 pub fn parse(file: &str, src: &str, strict: bool) -> (Option<ast::Module>, Vec<Diagnostic>) {
@@ -114,6 +179,27 @@ mod selftest {
         assert!(errors.is_empty(), "reparse failed:\n{once}\n{errors:?}");
         assert_eq!(print(&m2.unwrap()), once);
         once
+    }
+
+    /// 18.5 broken input: an item that fails to read, or that holds a rejected statement, keeps
+    /// its bytes, decorator and comments included, and the items around it are formatted (#3545).
+    #[test]
+    fn fmt_keeps_a_broken_item_as_written() {
+        let neat = |name: &str| format!("def {name}(y: int) -> int:\n    return y\n");
+        let messy = |name: &str| format!("def {name}( y:int )->int:\n    return y\n");
+        let broken = [
+            "@inline\ndef g() -> int  # c\n    return  1\n",
+            "def c(x: int) -> int:\n    try:\n        pass\n    except:\n        pass\n    return   x\n",
+        ];
+        for bad in broken {
+            let src = format!("{}\n\n\n{bad}\n# about b\n{}", messy("a"), messy("b"));
+            let (text, d) = format("t.yag", &src);
+            assert!(d.iter().any(|d| d.severity == Severity::Error));
+            let want = format!("{}\n{bad}\n# about b\n{}", neat("a"), neat("b"));
+            let text = text.expect("formats around the broken item");
+            assert_eq!(text, want);
+            assert_eq!(format("t.yag", &text).0.as_deref(), Some(want.as_str()));
+        }
     }
 
     /// A method call's span is its callee, `w.put`, as a function call's is its name, and a
