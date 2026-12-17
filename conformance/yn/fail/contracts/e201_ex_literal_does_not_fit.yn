@@ -1,7 +1,7 @@
 -- spec: 14.1, 14.2
 -- rows: R210
 -- note: `yan check` types an `ex` line of plain Yan as `yan test` does: an integer literal that does not fit `int` there is E201 (#3183)
--- expect: E201 at 7:6
+-- expect: E201 at 7:25
 
 fact(n: int) -> bigint =
   ex fact(25) == bigint(15511210043330985984000000)
