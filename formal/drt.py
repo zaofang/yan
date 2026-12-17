@@ -1402,6 +1402,47 @@ show(cap io, let u)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    # An assignment to a part of a variable gives the whole the part's borrows beside its own
+    # (RFC 0174 D6, #3562).
+    (
+        "part_assign_in_use",
+        True,
+        """var t: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let t)
+var h: Held = Held { value: w }
+h.value = v
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_pattern_in_use",
+        True,
+        """var t: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Held = Held { value: w }
+h.value = std.text.view(let t)
+t = "bye"
+let Held { value: u }: Held = h
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_after_last_use",
+        False,
+        """var t: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let t)
+var h: Held = Held { value: w }
+h.value = v
+let u: StrView = h.value
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
     (
         "option_in_use",
         True,
@@ -1633,6 +1674,41 @@ show(cap io, let w)""",
 var w: StrView = std.text.view(let z)
 stash(inout w)
 show(cap io, let w)""",
+    ),
+    # An assignment to a part of a value gives the whole the part's sources (RFC 0174 D6, #3562).
+    (
+        "part_assign_local_view_returned",
+        "E414",
+        """fn mkheld(let t: Str) -> Held from t {
+    let s: Str = std.text.concat(let "lo", let "cal-heap-string-long-enough")
+    let w: StrView = std.text.view(let s)
+    let v: StrView = std.text.view(let t)
+    var h: Held = Held { value: v }
+    h.value = w
+    ret h
+}
+""",
+        """let t: Str = "hello"
+let h: Held = mkheld(let t)
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_local_view_stored",
+        "E414",
+        """fn stashh(inout h: Held) -> Unit {
+    let s: Str = std.text.concat(let "lo", let "cal-heap-string-long-enough")
+    let v: StrView = std.text.view(let s)
+    h.value = v
+    ret ()
+}
+""",
+        """let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Held = Held { value: w }
+stashh(inout h)
+let u: StrView = h.value
+show(cap io, let u)""",
     ),
     (
         "inout_store_view_of_str_parameter",
@@ -2133,7 +2209,8 @@ def clean_check(d: Path, yancore: str) -> int:
     arm binder or a view passed by copy (`Stmt.vmade`), and an `inout` parameter of type `StrView`
     is a view variable (`Fn.viewParam`, #3134). A `let` of a name bound in a block that has
     ended, a `par` branch that jumps out included, makes a variable of a new name (`renameBinds`,
-    #3134)."""
+    #3134). An assignment to a part of a record gives the whole the part's loan, which E402
+    follows, so it copies nothing the strict rule must cover (#3562)."""
     want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
@@ -2141,6 +2218,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_sink_while_in_use.yir", 1))
     want.append((d / "borrow_arm_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
+    want.append((d / "borrow_part_assign_in_use.yir", 1))
     want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
     wrong = 0
     for f, rc in want:
@@ -2511,8 +2589,9 @@ class Gen:
     def holder(
         self, ind: str, ints: list[str], vs: list[str], depth: int, can_fail: bool
     ) -> list[str]:
-        """A view of a `Str` put in a tuple, an `Option` or a record and read back out by a
-        pattern, a `match` or a field (RFC 0191 D4): the holder carries the view's loan, so
+        """A view of a `Str` put in a tuple, an `Option` or a record, or assigned to a field of a
+        record, and read back out by a pattern, a `match` or a field (RFC 0191 D4, RFC 0174 D6):
+        the holder carries the view's loan, so
         writing the source while the holder is still to be read is E402 on both sides, and
         writing it after the last read is allowed (#3562)."""
         r = self.rng
@@ -2523,11 +2602,20 @@ class Gen:
         early = rewrite and r.random() < 0.1
         kw = "var" if rewrite else "let"
         lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
-        kind = r.choice(["tuple", "option", "record", "field"])
+        kind = r.choice(["tuple", "option", "record", "field", "part"])
         if kind == "tuple":
             lines.append(f"{ind}let {h}: Tuple(StrView, i64) = ({v}, {self.atom(ints)})")
         elif kind == "option":
             lines.append(f"{ind}let {h}: Option[StrView] = Some {{ value: {v} }}")
+        elif kind == "part":
+            # the whole takes the part's borrows beside its own (RFC 0174 D6, #3562)
+            c, w = self.fresh("c"), self.fresh("w")
+            lines += [
+                f'{ind}let {c}: Str = "{r.choice(WORDS)}"',
+                f"{ind}let {w}: StrView = std.text.view(let {c})",
+                f"{ind}var {h}: Held = Held {{ value: {w} }}",
+                f"{ind}{h}.value = {v}",
+            ]
         else:
             lines.append(f"{ind}let {h}: Held = Held {{ value: {v} }}")
         if depth > 0 and r.random() < 0.6:
@@ -2551,7 +2639,7 @@ class Gen:
             if kind == "tuple":
                 k = self.fresh("k")
                 lines.append(f"{ind}let ({u}, {k}): Tuple(StrView, i64) = {h}")
-            elif kind == "record":
+            elif kind == "record" or kind == "part" and r.random() < 0.5:
                 lines.append(f"{ind}let Held {{ value: {u} }}: Held = {h}")
             else:
                 lines.append(f"{ind}let {u}: StrView = {h}.value")
