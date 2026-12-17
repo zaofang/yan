@@ -207,6 +207,9 @@ def parExports (bs : List Block) : Bool := (Stmt.jumpsOutBranches bs).isEmpty
 
 def tyName (t : String) : Ty := .named t []
 
+/-- A function the parser lifted a closure's body to. -/
+def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
+
 mutual
 /-- The names a statement binds by `var` with type `StrView`: the variables an assignment may
 re-point. -/

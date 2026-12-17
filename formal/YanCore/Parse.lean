@@ -776,8 +776,6 @@ partial def rnStmt (nul : String → Bool) (r : Ren) : Stmt → RnM (Stmt × Ren
   | s => pure (s, r)
 end
 
-def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
-
 /-- The name a parameter is read as: an `inout` parameter of type `StrView` of a declared function
 (not a lifted closure) gets the function's name, `x%f`, as a `var` view does, so a name that
 marks it marks no variable of another function (#3134). -/

@@ -674,13 +674,21 @@ termination_by cs => cs.length
 
 def unkey (z : String) : String := ⟨unkeyData z.data⟩
 
+/-- An `inout` parameter of type `StrView` of a declared function (not a lifted closure). The
+reader gives it the function's name (`paramName`, `x%f`), as it does a `var` view. -/
+def Fn.viewParam (f : Fn) (q : Param) : Bool :=
+  !isClosureFn f.name && q.conv == .inout && q.ty == tyName "StrView"
+
 /-- `x` may hold a view `YanCore.Ref` re-points (4.5): some function of the program binds a
-variable of the name `x` carries (`unkey`) by `var` with type `StrView`. The reference semantics
-re-points the entry of such a variable when an assignment writes it whole from a view (#3562 step
-4b), and asks of its location: a location carries its variable's name. A parameter or an
-immutable `let` is never assigned a view, so neither marks its name. -/
+variable of the name `x` carries (`unkey`) by `var` with type `StrView`, or has a parameter of
+that name that `Fn.viewParam` marks. The reference semantics re-points the entry of such a
+variable when an assignment writes it whole from a view (#3562 step 4b), and a call passes such a
+parameter by copy with its argument's entry (#3134); it asks of its location: a location carries
+its variable's name. Any other parameter and an immutable `let` are never assigned a view, so they
+mark no name. -/
 def Prog.mv (p : Prog) (x : String) : Bool :=
-  p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any fun y => unkey y == unkey x) false
+  p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any (fun y => unkey y == unkey x) ||
+    f.params.any fun q => f.viewParam q && unkey q.name == unkey x) false
 
 /-- An `inout` parameter of view type whose name may hold a view (`Prog.mv`): an assignment in
 the frame re-points its entry, so a call that passes it a variable by copy (`YanCore.Ref.copies`)
