@@ -4841,29 +4841,27 @@ theorem renB_zip : ∀ (ps : List String) (args : List Value),
   | _ :: _, [] => rfl
   | x :: ps, a :: args => by simp [renB, List.zip_cons_cons] at *; exact renB_zip ps args
 
-/-- Join points a block may run: parameters with locations, clean bodies that make no views. -/
+/-- Join points a block may run: parameters with locations, clean bodies that make only views
+they bind and keep their sources to their end (`Block.jpOk`, #3806 item 6). -/
 def JpsOk (p : Prog) (io : List (Option String)) (jps : List (String × (List String × Block))) : Prop :=
-  jpsVlets p jps = [] ∧
-    ∀ k ps b, jps.lookup k = some (ps, b) → (∀ x ∈ ps, p.nul x = false) ∧ Block.clean p io b = true
+  ∀ k ps b, jps.lookup k = some (ps, b) →
+    (∀ x ∈ ps, p.nul x = false) ∧ Block.clean p io b = true ∧ Block.jpOk p b = true
 
 theorem jpsOk_block : ∀ b : Block, Block.clean p io b = true → JpsOk p io (blockJps b)
-  | [], _ => ⟨rfl, fun k ps b h => by simp [blockJps] at h⟩
+  | [], _ => fun k ps b h => by simp [blockJps] at h
   | s :: ss, hc => by
     simp only [Block.clean, Bool.and_eq_true] at hc
     have ih := jpsOk_block ss hc.1.2
     cases s with
     | jp n qs body =>
-      simp only [Stmt.clean, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
-        List.isEmpty_iff] at hc
-      refine ⟨?_, fun k ps b h => ?_⟩
-      · show jpsVlets p ((n, (qs.map (·.1), body)) :: blockJps ss) = []
-        simp only [jpsVlets, List.flatMap_cons, hc.1.1.2, List.nil_append]; exact ih.1
+      simp only [Stmt.clean, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hc
+      intro k ps b h
       simp only [blockJps, List.filterMap_cons, lookup_cons'] at h
       split at h
       · cases h
         exact ⟨fun x hx => by
-          obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact hc.1.1.1.1 q hq, hc.1.1.1.2⟩
-      · exact ih.2 k ps b h
+          obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hx; exact hc.1.1.1.1 q hq, hc.1.1.1.2, hc.1.1.2⟩
+      · exact ih k ps b h
     | _ => exact ih
 
 theorem selectArm_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) :
@@ -5119,17 +5117,23 @@ def MSeq (p : Prog) (jps : List (String × (List String × Block))) (st : St) (s
     (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names ss ++ jpsNames jps ++ later) ρ st G →
     Kept p ρ G (fun x => Block.noWriteK p x ss && jpsNoWriteK p x jps) → VKept p ρ G (QSeq p jps later ss) →
-    Block.clean p io ss = true → (∀ x ∈ vkeys (Block.vlets p ss), jpsNoWriteK p x jps = true) → JpsOk p io jps →
+    Block.clean p io ss = true → (∀ x ∈ vkeys (Block.vletsOut p ss), jpsNoWriteK p x jps = true) → JpsOk p io jps →
     Block.vsrcOk p later jps ss = true →
     ∃ r', Ref.ExecSeq p (jpsRen p ρ jps) G (Block.ren p ρ ss) r' ∧ Sim p (· ∈ later) ρ G r r' ∧
       BecOk p io (Bec fun x => Block.noWrite x ss && jpsNoWrite x jps) r
+
+/-- Where a join point run ends normally, each variable's view entry is the one it had before, or
+none: a join point body makes views only of the variables it binds, and they lose their entries
+when the body ends (`Ref.RunJp`, #3806 item 6). -/
+def DropsOnly (p : Prog) (ρ : String → String) (G : St) (r : Res Unit) : Prop :=
+  ∀ t, r = .ok () t → ∀ x, p.nul x = false → t.views[ρ x]? = none ∨ t.views[ρ x]? = G.views[ρ x]?
 
 def MJp (p : Prog) (jps : List (String × (List String × Block))) (st : St) (k : String)
     (args : List Value) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ jpsNames jps ++ later) ρ st G → Kept p ρ G (fun x => jpsNoWriteK p x jps) →
     VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsKeepSrc y jps) → JpsOk p io jps →
     ∃ r', Ref.RunJp p (jpsRen p ρ jps) G k args r' ∧ Sim p (· ∈ jpsNames jps ++ later) ρ G r r' ∧
-      BecOk p io (Bec (jpsNoWrite · jps)) r
+      BecOk p io (Bec (jpsNoWrite · jps)) r ∧ DropsOnly p ρ G r'
 
 def MStmt (p : Prog) (st : St) (s : Stmt) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Stmt.names s ++ later) ρ st G → Kept p ρ G (fun x => Stmt.noWriteK p x s) →
@@ -7252,7 +7256,7 @@ theorem Sim.okInv {r' : Res α} (hs : Sim p L ρ G (.ok a s) r') : ∃ t, r' = .
   | ok a' t => obtain ⟨rfl, hr⟩ := h1; exact ⟨t, rfl, hr, h2 trivial⟩
 
 theorem jpsKeep_of_nil (h : Block.vlets p b = []) : Block.jpsKeep p b = true := by
-  simp [Block.jpsKeep, h, vkeys]
+  simp [Block.jpsKeep, vletsOut_nil h, vkeys]
 
 theorem vlets_head : Stmt.vlets p s ⊆ Block.vlets p (s :: ss) := by
   simp only [Block.vlets]; exact List.subset_append_left _ _
@@ -7290,12 +7294,15 @@ theorem Kept.blockNil {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mo
   exact hk.step (Ls := []) hm hi (by have := (views_execBlock hr hp).all (vmade_srcs_block _); exact this.mono (by have h := vlets_ren_block hi.mvrn b; rwa [hv] at h))
     fun _ h => by simp [vkeys] at h
 
-/-- After join points that make no views. -/
-theorem Kept.runJp {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mono p ρ G G') (hi : Inv p L ρ G)
-    (hr : Ref.RunJp p (jpsRen p ρ jps) G k a r) (hG : r.st = G') (hj : jpsVlets p jps = []) : Kept p ρ G' P := by
-  subst hG
-  exact hk.step (Ls := []) hm hi (by have := (views_runJp hr hp).all (jpsVmade_srcs _); exact this.mono (by have h := jpsVlets_ren hi.mvrn jps; rwa [hj] at h))
-    fun _ h => by simp [vkeys] at h
+/-- Where each variable's view entry is the one it had, or none (`DropsOnly`). -/
+theorem Kept.sub (hk : Kept p ρ G P) (hm : Mono p ρ G G')
+    (hv : ∀ x, p.nul x = false → G'.views[ρ x]? = Option.none ∨ G'.views[ρ x]? = G.views[ρ x]?) : Kept p ρ G' P :=
+  fun x hx h => hk x hx (by
+    rcases h with h | h
+    · exact .inl (by rw [← hm.prho x hx]; exact h)
+    · rcases hv x hx with e | e
+      · rw [e] at h; cases h
+      · exact .inr (by rw [← e]; exact h))
 
 theorem VKept.nil (hq : VKept p ρ G Q) (hi : Inv p L ρ G) (hf : FStep ([] : List (String × String)) G G') :
     VKept p ρ G' Q :=
@@ -7310,11 +7317,13 @@ theorem VKept.blockNil {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : 
   subst hG
   exact hq.nil hi (by have := (views_execBlock hr hp).all (vmade_srcs_block _); exact this.mono (by have h := vlets_ren_block hi.mvrn b; rwa [hv] at h))
 
-/-- After join points that make no views. -/
-theorem VKept.runJp {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
-    (hr : Ref.RunJp p (jpsRen p ρ jps) G k a r) (hG : r.st = G') (hj : jpsVlets p jps = []) : VKept p ρ G' Q := by
-  subst hG
-  exact hq.nil hi (by have := (views_runJp hr hp).all (jpsVmade_srcs _); exact this.mono (by have h := jpsVlets_ren hi.mvrn jps; rwa [hj] at h))
+/-- Where each variable's view entry is the one it had, or none (`DropsOnly`). -/
+theorem VKept.sub (hq : VKept p ρ G Q)
+    (hv : ∀ x, p.nul x = false → G'.views[ρ x]? = none ∨ G'.views[ρ x]? = G.views[ρ x]?) : VKept p ρ G' Q :=
+  fun w y e hw hy he e1 => hq w y e hw hy (by
+    rcases hv w hw with h | h
+    · rw [h] at he; cases he
+    · rw [← h]; exact he) e1
 
 /-- After a statement, which makes the views of `s`. -/
 theorem VKept.stmt {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
@@ -7458,10 +7467,14 @@ theorem mem_vnext_of (hw : w ∈ C) (hr : w ∉ Stmt.rpk p s) : w ∈ Stmt.vnext
   simp only [Stmt.vnext, List.mem_append, List.mem_filter, Bool.not_eq_true']
   exact .inl ⟨hw, Bool.eq_false_iff.2 fun h => hr (List.contains_iff_mem.1 h)⟩
 
-theorem QSeq.skip (hv : Stmt.vlets p s = []) (h : QSeq p jps later (s :: ss) w y) : QSeq p jps later ss w y := by
+/-- Past a statement that re-points no view. -/
+theorem QSeq.skipR (hv : Stmt.rpk p s = []) (h : QSeq p jps later (s :: ss) w y) : QSeq p jps later ss w y := by
   obtain ⟨C, hw, h, hj⟩ := h
   simp only [Block.vkeeps, Bool.and_eq_true] at h
-  exact ⟨Stmt.vnext p C s, mem_vnext_of hw (by rw [rpk_nil hv]; simp), h.2, QSeq.stepJ hj⟩
+  exact ⟨Stmt.vnext p C s, mem_vnext_of hw (by rw [hv]; simp), h.2, QSeq.stepJ hj⟩
+
+theorem QSeq.skip (hv : Stmt.vlets p s = []) (h : QSeq p jps later (s :: ss) w y) : QSeq p jps later ss w y :=
+  h.skipR (rpk_nil hv)
 
 /-- Past a statement: a view that was there keeps its group, with the views the statement made from
 it; a view the statement made is checked by `Block.vsrcOk`, or joins the group of the view it was
@@ -7565,15 +7578,12 @@ theorem vsrcOk_tail (h : Block.vsrcOk p later jps (s :: ss) = true) : Block.vsrc
 theorem sim_execSeq_jp (h1 : s.isJp = true) (_ : YanCore.ExecSeq p jps st ss r) (ih : MSeq p jps st ss r) :
     MSeq p jps st (s :: ss) r := fun ρ G io later hp h hk hq hc hv hj hsv => by
   simp only [Block.clean, Bool.and_eq_true] at hc
-  have hsn : Stmt.vlets p s = [] := by
-    have hcs := hc.1.1
+  have hsn : Stmt.rpk p s = [] := by
     cases s with
-    | jp k ps b =>
-      simp only [Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at hcs
-      simpa only [Stmt.vlets] using hcs.2
+    | jp => rfl
     | _ => simp [Stmt.isJp] at h1
-  obtain ⟨r', h2, hs, hb⟩ := ih ρ G io later hp (h.mono msub) hk.seqTail (hq.imp fun _ _ _ h => h.skip hsn) hc.1.2
-    (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
+  obtain ⟨r', h2, hs, hb⟩ := ih ρ G io later hp (h.mono msub) hk.seqTail (hq.imp fun _ _ _ h => h.skipR hsn) hc.1.2
+    (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .jp (by rw [isJp_ren]; exact h1) h2, hs, hb.mono Bec.seqTail⟩
 
 theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok () s1))
@@ -7585,10 +7595,10 @@ theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok (
   obtain ⟨t, rfl, hr, hm⟩ := hs1.okInv
   have hk1 : Kept p ρ t (fun x => Block.noWriteK p x ss && jpsNoWriteK p x jps) :=
     hk.seqTail.stmt hp hm h.inv h2 rfl hc.1.1 fun w hw => by
-      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
+      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io later hp hr hk1
     ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
-    (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
+    (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .ok (by rw [isJp_ren]; exact h1) h2 h3, hs.mono hm,
     hb.mono Bec.seqTail⟩
 
@@ -7614,10 +7624,10 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.
   obtain ⟨t1, rfl, hr1, hm1⟩ := hs1.strong rfl
   have hk1 : Kept p ρ t1 (fun x => Block.noWriteK p x ss && jpsNoWriteK p x jps) :=
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
-      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
+      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
   have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
     (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
-  obtain ⟨r2, h3, hs2, -⟩ := ih2 ρ t1 io (Block.names ss ++ later) hp (hr1.mono msub) hk1.seqJps
+  obtain ⟨r2, h3, hs2, -, hd⟩ := ih2 ρ t1 io (Block.names ss ++ later) hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by
       simp only [List.mem_append, or_assoc] at hw ⊢
       rcases hw with hw | hw | hw
@@ -7625,8 +7635,8 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.
       · exact .inl hw
       · exact .inr (.inr hw))) hj
   obtain ⟨t2, rfl, hr2, hm2⟩ := hs2.okInv
-  obtain ⟨r', h4, hs, hb⟩ := ih3 ρ t2 io later hp (hr2.mono msub) (hk1.runJp hp hm2 hr1.inv h3 rfl hj.1)
-    (hq1.runJp hp hr1.inv h3 rfl hj.1) hc.1.2 (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
+  obtain ⟨r', h4, hs, hb⟩ := ih3 ρ t2 io later hp (hr2.mono msub) (hk1.sub hm2 (hd t2 rfl))
+    (hq1.sub (hd t2 rfl)) hc.1.2 (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .jumpOk (by rw [isJp_ren]; exact h1) h2 h3 h4,
     hs.mono (hm1.trans hm2), hb.mono Bec.seqTail⟩
 
@@ -7640,10 +7650,10 @@ theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (
   obtain ⟨t1, rfl, hr1, hm1⟩ := hs1.strong rfl
   have hk1 : Kept p ρ t1 (fun x => Block.noWriteK p x ss && jpsNoWriteK p x jps) :=
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
-      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
+      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
   have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
     (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
-  obtain ⟨r2, h3, hs2, hb⟩ := ih2 ρ t1 io later hp (hr1.mono msub) hk1.seqJps
+  obtain ⟨r2, h3, hs2, hb, -⟩ := ih2 ρ t1 io later hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hj
   cases r2 with
   | ok => exact hs2.1.elim
@@ -7653,7 +7663,7 @@ theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (
 
 theorem sim_runJp_unknown (h1 : jps.lookup k = none) : MJp p jps st k args (.err (.jump k args) st) :=
   fun ρ G io _ _ h _ _ _ => ⟨_, .unknown (by rw [lookup_jpsRen, h1]; rfl), Sim.err h Mono.refl,
-    BecOk.of_err fun _ _ _ e => by cases e⟩
+    BecOk.of_err (fun _ _ _ e => by cases e), fun _ e => by cases e⟩
 
 /-- A join point body's variables are among the join points'. -/
 theorem jpsNames_lookup : ∀ {jps : List (String × (List String × Block))} {x : String},
@@ -7698,11 +7708,97 @@ theorem VKept.jp (hq : VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsK
     · exact List.mem_append_left _ (jpsNames_lookup h1 hw)
     · exact hw⟩
 
+theorem dropViews_get {ks : List String} {t : St} {k : String} : (dropViews ks t).views[k]? = if k ∈ ks then none else t.views[k]? :=
+  eraseAll_get ks t.views k
+
+theorem dropViews_sub {ks : List String} {t : St} {k : String} {e : String × Nat × Nat} (h : (dropViews ks t).views[k]? = some e) : t.views[k]? = some e := by
+  rw [dropViews_get] at h; split at h
+  · cases h
+  · exact h
+
+theorem dropViews_some {ks : List String} {t : St} {k : String} (h : ((dropViews ks t).views[k]?).isSome) : (t.views[k]?).isSome := by
+  obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h; rw [dropViews_sub he]; rfl
+
+/-- Taking entries off keeps every clause, and a variable without an entry needs none read. -/
+theorem Inv.drop {ks : List String} (hi : Inv p L ρ t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
+    Inv p L' ρ (dropViews ks t) where
+  range := hi.range
+  inj := hi.inj
+  clean := hi.clean
+  pclean := ⟨hi.pclean.keys, hi.pclean.ptrs⟩
+  sync := hi.sync
+  pdisj := hi.pdisj
+  pinj := hi.pinj
+  pnodup := hi.pnodup
+  vclean k h := hi.vclean k (dropViews_some h)
+  vstr x hx h := hi.vstr x hx (dropViews_some h)
+  vsync x hx hl e he := by
+    rcases hL x hl hx with h | h
+    · exact hi.vsync x hx h e (dropViews_sub he)
+    · rw [h] at he; cases he
+  vfor x e hx he hf e' he' := hi.vfor x e hx (dropViews_sub he) hf e' (dropViews_sub he')
+  vlive x e hx hl he := by
+    rcases hL x hl hx with h | h
+    · exact hi.vlive x e hx h (dropViews_sub he)
+    · rw [h] at he; cases he
+  vsrc x e hx he := hi.vsrc x e hx (dropViews_sub he)
+  pview x z hx hz := by rw [dropViews_get, hi.pview x z hx hz]; split <;> rfl
+  mvk := hi.mvk
+  zmv := hi.zmv
+  vnself x e hx he := hi.vnself x e hx (dropViews_sub he)
+
+theorem Rel.drop {ks : List String} (hr : Rel p L ρ st t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
+    Rel p L' ρ st (dropViews ks t) :=
+  ⟨hr.out, hr.env, hr.nonul, hr.inv.drop hL⟩
+
+theorem Mono.drop {ks : List String} (hm : Mono p ρ G t) : Mono p ρ G (dropViews ks t) :=
+  ⟨hm.next, hm.grow, hm.keep, hm.pkeep, hm.prho, hm.wkeep⟩
+
+/-- After a join point body and the drop of the views it binds, each variable's view entry is the
+one it had before the body, or none: the body makes views only of variables it binds
+(`Block.jpOk`, #3806 item 6). -/
+theorem jpDrop_views (hi : Inv p L ρ G) (hf : FStep (Block.vlets p (Block.ren p ρ body)) G t)
+    (hc : Block.clean p io body = true) (hl : ∀ w ∈ vkeys (Block.vlets p body), w ∈ Block.locals body)
+    (hx : p.nul x = false) :
+    (dropViews (loopDrops p (Block.ren p ρ body)) t).views[ρ x]? = none ∨
+      (dropViews (loopDrops p (Block.ren p ρ body)) t).views[ρ x]? = G.views[ρ x]? := by
+  rw [dropViews_get]
+  split
+  · exact .inl rfl
+  · rename_i hn
+    by_cases e : t.views[ρ x]? = G.views[ρ x]?
+    · exact .inr e
+    · rcases hf.1.2 _ e with h | ⟨h, -⟩
+      · have h' := vkeys_mono (vlets_ren_block hi.mvrn body) h
+        rw [vkeys_map] at h'
+        obtain ⟨w, hw, e'⟩ := List.mem_map.1 h'
+        have hwn : p.nul w = false := (vlets_nonnul_block body hc w (vkeys_vnames hw)).1
+        rw [rn_of hwn] at e'
+        have := hi.inj w x hwn hx e'; subst this
+        exact (hn (List.mem_filter.2 ⟨by rw [locals_ren]; exact List.mem_map.2 ⟨w, hl w hw, rn_of hwn⟩,
+          decide_eq_true h⟩)).elim
+      · exact (h (hi.range x hx)).elim
+
+theorem Sim.dropOk {r r' : Res Unit} (hs : Sim p L ρ G r r') : Sim p L ρ G r (r'.dropOk ks) := by
+  obtain ⟨h1, h2⟩ := hs
+  cases r' with
+  | err => exact ⟨h1, h2⟩
+  | ok b t =>
+    cases r with
+    | err => exact h1.elim
+    | ok a s' => exact ⟨⟨h1.1, h1.2.drop fun _ hx _ => .inl hx⟩, fun h => (h2 h).drop⟩
+
+/-- The facts a join point's body runs under. -/
+theorem jpOk_parts {N : List String} (h : Block.jpOk p b = true) : Block.jpsKeep p b = true ∧
+    (∀ w ∈ vkeys (Block.vlets p b), w ∈ Block.locals b) ∧ Block.vsrcOk p N (blockJps b) b = true := by
+  simp only [Block.jpOk, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at h
+  exact ⟨h.1.1, h.1.2, vsrcOk_jp h.2⟩
+
 theorem sim_runJp_done (h1 : jps.lookup k = some (ps, body))
     (_ : YanCore.ExecBlock p (bindSt (ps.zip args) st) body r) (h3 : r.jump? = none)
     (ih : MBlock p (bindSt (ps.zip args) st) body r) : MJp p jps st k args r := fun ρ G io later hp h hk hq hj => by
-  obtain ⟨hn, hc⟩ := hj.2 k ps body h1
-  have hbv : Block.vlets p body = [] := List.subset_nil.1 (hj.1 ▸ jpsVlets_lookup h1)
+  obtain ⟨hn, hc, hok⟩ := hj k ps body h1
+  obtain ⟨hjk, hl, hsv⟩ := jpOk_parts (N := jpsNames jps ++ later) hok
   obtain ⟨hk1, hk2⟩ := hk.jp hq (fun _ hw => hw) h1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r', h2, hs, hb⟩ := ih ρ _ io (jpsNames jps ++ later) hp
@@ -7711,16 +7807,22 @@ theorem sim_runJp_done (h1 : jps.lookup k = some (ps, body))
       · exact List.mem_append_left _ (jpsNames_lookup h1 hx)
       · exact hx)
     (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) ((hq.jp h1).call (G' := bindT ((ps.map (rn p ρ)).zip args) G) h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc
-    (jpsKeep_of_nil hbv) (vsrcOk_block_nil body hbv)
-  exact ⟨r', .done (by rw [lookup_jpsRen, h1]; rfl) h2 (by rw [← hs.1.jump, h3]), hs.mono hm,
-    hb.mono (Bec.jp h1)⟩
+    hjk hsv
+  refine ⟨_, .done (by rw [lookup_jpsRen, h1]; rfl) h2 (by rw [← hs.1.jump, h3]), (hs.mono hm).dropOk,
+    hb.mono (Bec.jp h1), fun t e x hx => ?_⟩
+  cases r' with
+  | err => cases e
+  | ok u t0 =>
+    cases e
+    exact jpDrop_views (G := bindT ((ps.map (rn p ρ)).zip args) G) hr.inv
+      ((views_execBlock h2 hp).all (vmade_srcs_block _)) hc hl hx
 
 theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
     (_ : YanCore.ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s))
     (_ : YanCore.RunJp p jps s k' a' r) (ih1 : MBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s))
     (ih2 : MJp p jps s k' a' r) : MJp p jps st k args r := fun ρ G io later hp h hk hq hj => by
-  obtain ⟨hn, hc⟩ := hj.2 k ps body h1
-  have hbv : Block.vlets p body = [] := List.subset_nil.1 (hj.1 ▸ jpsVlets_lookup h1)
+  obtain ⟨hn, hc, hok⟩ := hj k ps body h1
+  obtain ⟨hjk, hl, hsv⟩ := jpOk_parts (N := jpsNames jps ++ later) hok
   obtain ⟨hk1, hk2⟩ := hk.jp hq (fun _ hw => hw) h1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ _ io (jpsNames jps ++ later) hp
@@ -7729,13 +7831,18 @@ theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
       · exact List.mem_append_left _ (jpsNames_lookup h1 hx)
       · exact hx)
     (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) ((hq.jp h1).call (G' := bindT ((ps.map (rn p ρ)).zip args) G) h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc
-    (jpsKeep_of_nil hbv) (vsrcOk_block_nil body hbv)
+    hjk hsv
   obtain ⟨t, rfl, hr1, hm1⟩ := hs1.strong rfl
-  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io later hp hr1
-    ((hk.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)).blockNil hp hm1 hr.inv h2 rfl hbv)
-    ((hq.call (G' := bindT ((ps.map (rn p ρ)).zip args) G) h.inv (VStep.of_vk ⟨rfl, rfl⟩)).blockNil hp hr.inv h2 rfl hbv) hj
-  exact ⟨r', .jump (by rw [lookup_jpsRen, h1]; rfl) h2 h3, hs.mono (hm.trans hm1),
-    hb⟩
+  have hd : ∀ x, p.nul x = false → (dropViews (loopDrops p (Block.ren p ρ body)) t).views[ρ x]? = none ∨
+      (dropViews (loopDrops p (Block.ren p ρ body)) t).views[ρ x]? = G.views[ρ x]? := fun x hx =>
+    jpDrop_views (G := bindT ((ps.map (rn p ρ)).zip args) G) hr.inv
+      ((views_execBlock h2 hp).all (vmade_srcs_block _)) hc hl hx
+  obtain ⟨r', h3, hs, hb, hd'⟩ := ih2 ρ _ io later hp (hr1.drop fun _ hx _ => .inl hx)
+    (hk.sub (hm.trans hm1).drop hd) (hq.sub hd) hj
+  refine ⟨r', .jump (by rw [lookup_jpsRen, h1]; rfl) h2 h3, hs.mono (hm.trans hm1).drop, hb, fun t' e x hx => ?_⟩
+  rcases hd' t' e x hx with h' | h'
+  · exact .inl h'
+  · rw [h']; exact hd x hx
 
 /-- What a simple statement writes is free for the code after it: no view still to be read
 points at it. -/
@@ -8602,52 +8709,6 @@ theorem loopNames_sub (h : x ∈ Block.names b ++ (Block.loopNames b ++ later)) 
   · exact .inr h
 
 /-! ## A loop's back edge: the views the body binds lose their entries (#3035) -/
-
-theorem dropViews_get {ks : List String} {t : St} {k : String} : (dropViews ks t).views[k]? = if k ∈ ks then none else t.views[k]? :=
-  eraseAll_get ks t.views k
-
-theorem dropViews_sub {ks : List String} {t : St} {k : String} {e : String × Nat × Nat} (h : (dropViews ks t).views[k]? = some e) : t.views[k]? = some e := by
-  rw [dropViews_get] at h; split at h
-  · cases h
-  · exact h
-
-theorem dropViews_some {ks : List String} {t : St} {k : String} (h : ((dropViews ks t).views[k]?).isSome) : (t.views[k]?).isSome := by
-  obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h; rw [dropViews_sub he]; rfl
-
-/-- Taking entries off keeps every clause, and a variable without an entry needs none read. -/
-theorem Inv.drop {ks : List String} (hi : Inv p L ρ t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
-    Inv p L' ρ (dropViews ks t) where
-  range := hi.range
-  inj := hi.inj
-  clean := hi.clean
-  pclean := ⟨hi.pclean.keys, hi.pclean.ptrs⟩
-  sync := hi.sync
-  pdisj := hi.pdisj
-  pinj := hi.pinj
-  pnodup := hi.pnodup
-  vclean k h := hi.vclean k (dropViews_some h)
-  vstr x hx h := hi.vstr x hx (dropViews_some h)
-  vsync x hx hl e he := by
-    rcases hL x hl hx with h | h
-    · exact hi.vsync x hx h e (dropViews_sub he)
-    · rw [h] at he; cases he
-  vfor x e hx he hf e' he' := hi.vfor x e hx (dropViews_sub he) hf e' (dropViews_sub he')
-  vlive x e hx hl he := by
-    rcases hL x hl hx with h | h
-    · exact hi.vlive x e hx h (dropViews_sub he)
-    · rw [h] at he; cases he
-  vsrc x e hx he := hi.vsrc x e hx (dropViews_sub he)
-  pview x z hx hz := by rw [dropViews_get, hi.pview x z hx hz]; split <;> rfl
-  mvk := hi.mvk
-  zmv := hi.zmv
-  vnself x e hx he := hi.vnself x e hx (dropViews_sub he)
-
-theorem Rel.drop {ks : List String} (hr : Rel p L ρ st t) (hL : ∀ x, L' x → p.nul x = false → L x ∨ (dropViews ks t).views[ρ x]? = none) :
-    Rel p L' ρ st (dropViews ks t) :=
-  ⟨hr.out, hr.env, hr.nonul, hr.inv.drop hL⟩
-
-theorem Mono.drop {ks : List String} (hm : Mono p ρ G t) : Mono p ρ G (dropViews ks t) :=
-  ⟨hm.next, hm.grow, hm.keep, hm.pkeep, hm.prho, hm.wkeep⟩
 
 /-- After the body and its back edge, no variable the body binds has a view entry: it had none
 before the body, which keeps none of them, and any the body made is taken off. -/

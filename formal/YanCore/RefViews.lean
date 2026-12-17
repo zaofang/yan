@@ -2666,19 +2666,45 @@ theorem vs_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jum
   fun hp => (((ih1 hp).mono seq_head (VSum.Le.refl _)).seq ((ih2 hp).rel.mono seq_jps (VSum.Le.refl _))).mono
     (List.Subset.refl _) (VSum.le_seq_l.trans seqSum_jump)
 
+/-- Dropping entries at views of `L` is a step that makes the views `L`. -/
+theorem FStepM.drop (hk : ∀ k ∈ ks, k ∈ vkeys L) : FStepM L Ms G (dropViews ks G) := by
+  refine ⟨⟨Nat.le_refl _, fun k h => .inl ?_⟩, fun _ _ _ _ _ _ _ _ _ k e _ he => .inl ?_⟩
+  · simp only [dropViews, eraseAll_get] at h
+    split at h
+    · exact hk k (by assumption)
+    · exact (h rfl).elim
+  · simp only [dropViews, eraseAll_get] at he
+    split at he
+    · cases he
+    · exact he
+
+/-- A join point body's views it binds, taken off where it ended normally (#3806 item 6). -/
+theorem loopDrops_vkeys : ∀ k ∈ loopDrops p body, k ∈ vkeys (Block.vlets p body) := fun _ hk =>
+  of_decide_eq_true (List.mem_filter.1 hk).2
+
+theorem FStepM.dropOk {r : Res Unit} (h : FStepM L Ms G r.st) (hk : ∀ k ∈ ks, k ∈ vkeys L) :
+    FStepM L Ms G (r.dropOk ks).st := by
+  cases r with
+  | ok => exact h.trans (FStepM.drop hk)
+  | err => exact h
+
 theorem vs_runJp_unknown (_ : jps.lookup k = none) : AJp p jps st k args (.err (.jump k args) st) :=
   fun _ => FStepM.refl
 
 theorem vs_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindT (ps.zip args) st) body r)
-    (_ : r.jump? = none) (ih : ABlock p (bindT (ps.zip args) st) body r) : AJp p jps st k args r :=
-  fun hp => (FStepM.of_vk ⟨rfl, rfl⟩).trans (((ih hp).toM (vsumB_le _)).mono (jpsVlets_lookup h1) (jpsVmade_lookup h1))
+    (_ : r.jump? = none) (ih : ABlock p (bindT (ps.zip args) st) body r) :
+    AJp p jps st k args (r.dropOk (loopDrops p body)) :=
+  fun hp => ((FStepM.of_vk ⟨rfl, rfl⟩).trans (((ih hp).toM (vsumB_le _)).mono (jpsVlets_lookup h1) (jpsVmade_lookup h1))).dropOk
+    fun _ hk => vkeys_mono (jpsVlets_lookup h1) (loopDrops_vkeys _ hk)
 
 theorem vs_runJp_jump (h1 : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
-    (ih1 : ABlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : AJp p jps s k' a' r) :
+    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s))
+    (_ : RunJp p jps (dropViews (loopDrops p body) s) k' a' r)
+    (ih1 : ABlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s))
+    (ih2 : AJp p jps (dropViews (loopDrops p body) s) k' a' r) :
     AJp p jps st k args r :=
-  fun hp => ((FStepM.of_vk ⟨rfl, rfl⟩).trans (((ih1 hp).toM (vsumB_le _)).mono (jpsVlets_lookup h1)
-    (jpsVmade_lookup h1))).trans (ih2 hp)
+  fun hp => (((FStepM.of_vk ⟨rfl, rfl⟩).trans (((ih1 hp).toM (vsumB_le _)).mono (jpsVlets_lookup h1)
+    (jpsVmade_lookup h1))).trans (FStepM.drop fun _ hk => vkeys_mono (jpsVlets_lookup h1) (loopDrops_vkeys _ hk))).trans (ih2 hp)
 
 /-- The entry a `let` of a direct call records: at the variable it binds, pointing at a variable
 of a `from` position or where that variable's entry points. -/
@@ -2947,18 +2973,6 @@ theorem vs_execStmt_simple (_ : s.compound = false) (_ : RetLive st s) : AStmt p
 
 theorem loopStep_eq (h : loopStep l r = r') : r'.st.views = r.st.views ∧ r'.st.next = r.st.next := by
   rw [← h]; exact loopStep_st l r
-
-/-- Dropping entries at views of `L` is a step that makes the views `L`. -/
-theorem FStepM.drop (hk : ∀ k ∈ ks, k ∈ vkeys L) : FStepM L Ms G (dropViews ks G) := by
-  refine ⟨⟨Nat.le_refl _, fun k h => .inl ?_⟩, fun _ _ _ _ _ _ _ _ _ k e _ he => .inl ?_⟩
-  · simp only [dropViews, eraseAll_get] at h
-    split at h
-    · exact hk k (by assumption)
-    · exact (h rfl).elim
-  · simp only [dropViews, eraseAll_get] at he
-    split at he
-    · cases he
-    · exact he
 
 /-- A loop whose body runs once makes its entries as its body does. -/
 theorem vsumB_le_loop : (Block.vsumB p body).Le (Stmt.vsum p (.loop l body)) := by

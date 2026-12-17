@@ -8,6 +8,26 @@ writes; a block that makes no views checks. -/
 
 namespace YanCore.Ref
 
+/-! The views a block's statements make, but for its join points' bodies (`Block.vletsOut`). -/
+
+theorem vletsOut_sub : ∀ {b : Block}, Block.vletsOut p b ⊆ Block.vlets p b
+  | [] => List.Subset.refl _
+  | s :: ss => by
+    simp only [Block.vletsOut, Block.vlets]
+    refine append_sub ?_ vletsOut_sub
+    split
+    · exact List.nil_subset _
+    · exact List.Subset.refl _
+
+theorem vletsOut_nil (h : Block.vlets p b = []) : Block.vletsOut p b = [] :=
+  List.subset_nil.1 (h ▸ vletsOut_sub)
+
+theorem vletsOut_head (h : s.isJp = false) : Stmt.vlets p s ⊆ Block.vletsOut p (s :: ss) := by
+  simp only [Block.vletsOut, h]; exact List.subset_append_left _ _
+
+theorem vletsOut_tail : Block.vletsOut p ss ⊆ Block.vletsOut p (s :: ss) := by
+  simp only [Block.vletsOut]; exact List.subset_append_right _ _
+
 /-! An arm that copies a view runs `Prog.armB`: the facts the static rules state of the arm are
 those they state of that block. -/
 
@@ -978,7 +998,8 @@ theorem parKeys_of_nil : ∀ {bs : List Block}, Stmt.vletsBranches p bs = [] →
   | [], _ => rfl
   | b :: bs, h => by
     simp only [Stmt.vletsBranches, List.append_eq_nil_iff] at h
-    simp only [Stmt.parKeys, Block.jpsKeep, h.1, vkeys, List.map_nil, List.all_nil, Bool.and_true, Bool.true_and]
+    simp only [Stmt.parKeys, Block.jpsKeep, vletsOut_nil h.1, h.1, vkeys, List.map_nil, List.all_nil, Bool.and_true,
+      Bool.true_and]
     exact parKeys_of_nil h.2
 
 /-- A body keeps none of the variables it binds. -/
@@ -1264,5 +1285,224 @@ theorem vsum_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
 end
 
 end Ren
+
+/-! ## Fewer names still to be read (#3806 item 6)
+
+`Block.vkeeps` and `Block.vsrcOk` read `later` only at the views they follow: the views of a group
+and the views the text makes. A check that passes where some of those are still to be read passes
+where fewer are. A join point body is checked with every view it makes still to be read
+(`Block.jpOk`), which covers any `later` its `jump`s give it. -/
+
+theorem any_anti {M L L' D : List String} (h : (M ++ L').any (· ∈ D) = true) (hL : ∀ x ∈ D, x ∈ L' → x ∈ L) :
+    (M ++ L).any (· ∈ D) = true := by
+  obtain ⟨x, hx, hd⟩ := List.any_eq_true.1 h
+  refine List.any_eq_true.2 ⟨x, ?_, hd⟩
+  rcases List.mem_append.1 hx with hx | hx
+  · exact List.mem_append_left _ hx
+  · exact List.mem_append_right _ (hL x (of_decide_eq_true hd) hx)
+
+theorem any_anti' {L L' D : List String} (h : L'.any (· ∈ D) = true) (hL : ∀ x ∈ D, x ∈ L' → x ∈ L) :
+    L.any (· ∈ D) = true := by
+  simpa using any_anti (M := []) (by simpa using h) hL
+
+theorem orAny_anti {M L L' C : List String} {k : Bool} (h : (!(M ++ L).any (· ∈ C) || k) = true)
+    (hL : ∀ x ∈ C, x ∈ L' → x ∈ L) : (!(M ++ L').any (· ∈ C) || k) = true := by
+  cases e : (M ++ L').any (· ∈ C)
+  · rfl
+  · simp only [any_anti e hL, Bool.not_true, Bool.false_or] at h; simp [h]
+
+theorem orContains_anti {M L L' : List String} {k : Bool} (h : (!(M ++ L).contains x || k) = true)
+    (hL : x ∈ L' → x ∈ L) : (!(M ++ L').contains x || k) = true := by
+  cases e : (M ++ L').contains x
+  · rfl
+  · have hm := List.contains_iff_mem.1 e
+    have : (M ++ L).contains x = true := List.contains_iff_mem.2 (by
+      rcases List.mem_append.1 hm with hm | hm
+      · exact List.mem_append_left _ hm
+      · exact List.mem_append_right _ (hL hm))
+    simp only [this, Bool.not_true, Bool.false_or] at h; simp [h]
+
+theorem ite_anti {c c' a b : Bool} (h : (if c = true then a else b) = true) (hc : c' = true → c = true)
+    (hab : a = true → b = true) : (if c' = true then a else b) = true := by
+  by_cases h' : c' = true
+  · rw [if_pos h']; rw [if_pos (hc h')] at h; exact h
+  · rw [if_neg h']
+    by_cases h'' : c = true
+    · rw [if_pos h''] at h; exact hab h
+    · rw [if_neg h''] at h; exact h
+
+theorem pre_anti {V M L L' : List String} (hL : ∀ x ∈ V, x ∈ L' → x ∈ L) : ∀ x ∈ V, x ∈ M ++ L' → x ∈ M ++ L :=
+  fun x hx hm => by
+    rcases List.mem_append.1 hm with hm | hm
+    · exact List.mem_append_left _ hm
+    · exact List.mem_append_right _ (hL x hx hm)
+
+theorem sub_anti {V V' L L' : List String} (hs : ∀ x ∈ V', x ∈ V) (hL : ∀ x ∈ V, x ∈ L' → x ∈ L) :
+    ∀ x ∈ V', x ∈ L' → x ∈ L := fun x hx => hL x (hs x hx)
+
+theorem vcar_sub : Stmt.vcar p C s ⊆ vkeys (Stmt.vlets p s) := by
+  unfold Stmt.vcar; split
+  · exact List.Subset.refl _
+  · exact List.nil_subset _
+
+theorem mem_vkeys_app {l l' : List (String × String)} : x ∈ vkeys (l ++ l') ↔ x ∈ vkeys l ∨ x ∈ vkeys l' := by
+  simp only [vkeys, List.map_append, List.mem_append]
+
+mutual
+theorem vkeep_anti : ∀ (s : Stmt) {L L' C : List String}, Stmt.vkeep p L C y s = true →
+    (∀ x ∈ C ++ vkeys (Stmt.vlets p s), x ∈ L' → x ∈ L) → Stmt.vkeep p L' C y s = true
+  | .if_ a t e, L, L', C, h, hL => by
+    have hC : ∀ x ∈ C, x ∈ L' → x ∈ L := sub_anti (fun x hx => List.mem_append_left _ hx) hL
+    have ht : ∀ x ∈ C ++ vkeys (Block.vlets p t), x ∈ L' → x ∈ L := sub_anti (fun x hx => by
+      rcases List.mem_append.1 hx with hx | hx
+      · exact List.mem_append_left _ hx
+      · exact List.mem_append_right _ (by simp only [Stmt.vlets, mem_vkeys_app]; exact .inl hx)) hL
+    have he : ∀ x ∈ C ++ vkeys (Block.vlets p e), x ∈ L' → x ∈ L := sub_anti (fun x hx => by
+      rcases List.mem_append.1 hx with hx | hx
+      · exact List.mem_append_left _ hx
+      · exact List.mem_append_right _ (by simp only [Stmt.vlets, mem_vkeys_app]; exact .inr hx)) hL
+    simp only [Stmt.vkeep, Bool.and_eq_true] at h ⊢
+    exact ⟨⟨vkeeps_anti t h.1.1 (pre_anti ht), orAny_anti h.1.2 hC⟩, ⟨vkeeps_anti e h.2.1 (pre_anti he), orAny_anti h.2.2 hC⟩⟩
+  | .match_ a arms, L, L', C, h, hL => by
+    simp only [Stmt.vkeep] at h ⊢
+    exact vkeepArms_anti a arms h (by simpa only [Stmt.vlets] using hL)
+  | .let_ .., L, L', C, h, hL | .assign .., L, L', C, h, hL | .loop .., L, L', C, h, hL
+  | .break_ .., L, L', C, h, hL | .continue_ .., L, L', C, h, hL | .jp .., L, L', C, h, hL
+  | .jump .., L, L', C, h, hL | .ret .., L, L', C, h, hL | .fail .., L, L', C, h, hL
+  | .become .., L, L', C, h, hL | .par .., L, L', C, h, hL | .assert .., L, L', C, h, hL
+  | .unreachable, L, L', C, h, hL | .rhs .., L, L', C, h, hL => by
+    rw [vkeep_simple (by intros; simp) (by intros; simp)] at h ⊢
+    exact ite_anti h (fun hc => any_anti' hc (sub_anti (fun x hx => by
+      rcases List.mem_append.1 hx with hx | hx
+      · exact List.mem_append_left _ hx
+      · exact List.mem_append_right _ (vcar_sub hx)) hL)) vleaf_of_keepsSrc
+
+theorem vkeeps_anti : ∀ (b : Block) {L L' C : List String}, Block.vkeeps p L C y b = true →
+    (∀ x ∈ C ++ vkeys (Block.vlets p b), x ∈ L' → x ∈ L) → Block.vkeeps p L' C y b = true
+  | [], _, _, _, _, _ => rfl
+  | t :: ts, L, L', C, h, hL => by
+    simp only [Block.vkeeps, Bool.and_eq_true] at h ⊢
+    refine ⟨vkeep_anti t h.1 (pre_anti (sub_anti (fun x hx => ?_) hL)), vkeeps_anti ts h.2 (sub_anti (fun x hx => ?_) hL)⟩
+    · rcases List.mem_append.1 hx with hx | hx
+      · exact List.mem_append_left _ hx
+      · exact List.mem_append_right _ (by simp only [Block.vlets, mem_vkeys_app]; exact .inl hx)
+    · rcases List.mem_append.1 hx with hx | hx
+      · rcases mem_vnext hx with hx | hx
+        · exact List.mem_append_left _ hx.1
+        · exact List.mem_append_right _ (by simp only [Block.vlets, mem_vkeys_app]; exact .inl (vcar_sub hx))
+      · exact List.mem_append_right _ (by simp only [Block.vlets, mem_vkeys_app]; exact .inr hx)
+
+theorem vkeepArms_anti : ∀ (a : Atom) (arms : List (Pat × Block)) {L L' C : List String},
+    Stmt.vkeepArms p L C y a arms = true → (∀ x ∈ C ++ vkeys (Stmt.vletsArms p a arms), x ∈ L' → x ∈ L) →
+    Stmt.vkeepArms p L' C y a arms = true
+  | _, [], _, _, _, _, _ => rfl
+  | a, (q, b) :: rest, L, L', C, h, hL => by
+    have hC : ∀ x ∈ C, x ∈ L' → x ∈ L := sub_anti (fun x hx => List.mem_append_left _ hx) hL
+    have hb : ∀ x ∈ vkeys (Block.vlets p b), x ∈ C ++ vkeys (Stmt.vletsArms p a ((q, b) :: rest)) := fun x hx =>
+      List.mem_append_right _ (by simp only [Stmt.vletsArms, mem_vkeys_app]; exact .inl (.inr hx))
+    have hr : ∀ x ∈ C ++ vkeys (Stmt.vletsArms p a rest), x ∈ L' → x ∈ L := sub_anti (fun x hx => by
+      rcases List.mem_append.1 hx with hx | hx
+      · exact List.mem_append_left _ hx
+      · exact List.mem_append_right _ (by simp only [Stmt.vletsArms, mem_vkeys_app]; exact .inr hx)) hL
+    simp only [Stmt.vkeepArms, Bool.and_eq_true] at h ⊢
+    refine ⟨⟨by rw [Bool.or_comm] at h ⊢; exact orAny_anti (M := Block.names b) h.1.1 hC, ?_, orAny_anti h.1.2.2 hC⟩,
+      vkeepArms_anti a rest h.2 hr⟩
+    have hm := h.1.2.1
+    cases hl : p.armLet a q with
+    | some xz =>
+      obtain ⟨x, z⟩ := xz
+      simp only [hl, Bool.and_eq_true] at hm ⊢
+      have hx : ∀ u ∈ C ++ Stmt.vcar p C (armStmt q z), u ∈ C ++ vkeys (Stmt.vletsArms p a ((q, b) :: rest)) := fun u hu => by
+        rcases List.mem_append.1 hu with hu | hu
+        · exact List.mem_append_left _ hu
+        · have := vcar_sub hu
+          rw [armStmt_vlets hl] at this
+          refine List.mem_append_right _ ?_
+          simp only [Stmt.vletsArms, mem_vkeys_app, hl, Option.toList_some]
+          exact .inl (.inl this)
+      refine ⟨ite_anti hm.1 (fun hc => any_anti hc (pre_anti (sub_anti hx hL))) vleaf_of_keepsSrc,
+        vkeeps_anti b hm.2 (pre_anti (sub_anti (fun u hu => ?_) hL))⟩
+      rcases List.mem_append.1 hu with hu | hu
+      · rcases mem_vnext hu with hu | hu
+        · exact List.mem_append_left _ hu.1
+        · exact hx u (List.mem_append_right _ hu)
+      · exact hb u hu
+    | none =>
+      simp only [hl] at hm ⊢
+      exact vkeeps_anti b hm (pre_anti (sub_anti (fun u hu => by
+        rcases List.mem_append.1 hu with hu | hu
+        · exact List.mem_append_left _ hu
+        · exact hb u hu) hL))
+end
+
+mutual
+theorem vsrcOk_stmt_anti : ∀ (s : Stmt) {L L' : List String}, Stmt.vsrcOk p L s = true →
+    (∀ x ∈ vkeys (Stmt.vlets p s), x ∈ L' → x ∈ L) → Stmt.vsrcOk p L' s = true
+  | .if_ _ t e, L, L', h, hL => by
+    simp only [Stmt.vsrcOk, Bool.and_eq_true] at h ⊢
+    exact ⟨vsrcOk_block_anti t h.1 (sub_anti (fun x hx => by simp only [Stmt.vlets, mem_vkeys_app]; exact .inl hx) hL),
+      vsrcOk_block_anti e h.2 (sub_anti (fun x hx => by simp only [Stmt.vlets, mem_vkeys_app]; exact .inr hx) hL)⟩
+  | .match_ a arms, L, L', h, hL => by
+    simp only [Stmt.vsrcOk] at h ⊢
+    exact vsrcOkArms_anti a arms h (by simpa only [Stmt.vlets] using hL)
+  | .loop _ b, L, L', h, hL => by
+    simp only [Stmt.vsrcOk] at h ⊢
+    exact vsrcOk_block_anti b h (pre_anti (by simpa only [Stmt.vlets] using hL))
+  | .par bs, L, L', h, hL => by
+    simp only [Stmt.vsrcOk] at h ⊢
+    exact vsrcOkBranches_anti bs h (by simpa only [Stmt.vlets] using hL)
+  | .let_ .., _, _, _, _ | .assign .., _, _, _, _ | .break_ .., _, _, _, _ | .continue_ .., _, _, _, _
+  | .jp .., _, _, _, _ | .jump .., _, _, _, _ | .ret .., _, _, _, _ | .fail .., _, _, _, _
+  | .become .., _, _, _, _ | .assert .., _, _, _, _ | .unreachable, _, _, _, _ | .rhs .., _, _, _, _ => rfl
+
+theorem vsrcOk_block_anti : ∀ (b : Block) {L L' : List String} {jps : List (String × (List String × Block))},
+    Block.vsrcOk p L jps b = true → (∀ x ∈ vkeys (Block.vlets p b), x ∈ L' → x ∈ L) → Block.vsrcOk p L' jps b = true
+  | [], _, _, _, _, _ => rfl
+  | s :: ss, L, L', jps, h, hL => by
+    have hs : ∀ x ∈ vkeys (Stmt.vlets p s), x ∈ L' → x ∈ L :=
+      sub_anti (fun x hx => by simp only [Block.vlets, mem_vkeys_app]; exact .inl hx) hL
+    have hss : ∀ x ∈ vkeys (Block.vlets p ss), x ∈ L' → x ∈ L :=
+      sub_anti (fun x hx => by simp only [Block.vlets, mem_vkeys_app]; exact .inr hx) hL
+    simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true] at h ⊢
+    refine ⟨⟨vsrcOk_stmt_anti s h.1.1 (pre_anti hs), vsrcOk_block_anti ss h.1.2 hss⟩, fun xu hxu => ?_⟩
+    have hk : xu.1 ∈ vkeys (Stmt.vlets p s) := (mem_vprod.1 ((vsum_le_stmt s).1 hxu)).1
+    have := h.2 xu hxu
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at this ⊢
+    rcases this with h1 | ⟨h1, h2⟩
+    · exact .inl h1
+    · refine .inr ⟨vkeeps_anti ss h1 (pre_anti (sub_anti (fun x hx => ?_) hL)),
+        Bool.or_eq_true_iff.1 (orContains_anti (Bool.or_eq_true_iff.2 h2) (hs _ hk))⟩
+      rcases List.mem_append.1 hx with hx | hx
+      · simp only [List.mem_singleton] at hx; subst hx
+        simp only [Block.vlets, mem_vkeys_app]; exact .inl hk
+      · simp only [Block.vlets, mem_vkeys_app]; exact .inr hx
+
+theorem vsrcOkArms_anti : ∀ (a : Atom) (arms : List (Pat × Block)) {L L' : List String},
+    Stmt.vsrcOkArms p L a arms = true → (∀ x ∈ vkeys (Stmt.vletsArms p a arms), x ∈ L' → x ∈ L) →
+    Stmt.vsrcOkArms p L' a arms = true
+  | _, [], _, _, _, _ => rfl
+  | a, (q, b) :: rest, L, L', h, hL => by
+    simp only [Stmt.vsrcOkArms, Bool.and_eq_true] at h ⊢
+    exact ⟨vsrcOk_block_anti b h.1 (sub_anti (fun x hx => by
+        simp only [Stmt.vletsArms, mem_vkeys_app]; exact .inl (.inr hx)) hL),
+      vsrcOkArms_anti a rest h.2 (sub_anti (fun x hx => by
+        simp only [Stmt.vletsArms, mem_vkeys_app]; exact .inr hx) hL)⟩
+
+theorem vsrcOkBranches_anti : ∀ (bs : List Block) {L L' : List String},
+    Stmt.vsrcOkBranches p L bs = true → (∀ x ∈ vkeys (Stmt.vletsBranches p bs), x ∈ L' → x ∈ L) →
+    Stmt.vsrcOkBranches p L' bs = true
+  | [], _, _, _, _ => rfl
+  | b :: bs, L, L', h, hL => by
+    have hb : ∀ x ∈ vkeys (Block.vlets p b), x ∈ L' → x ∈ L :=
+      sub_anti (fun x hx => by simp only [Stmt.vletsBranches, mem_vkeys_app]; exact .inl hx) hL
+    simp only [Stmt.vsrcOkBranches, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true] at h ⊢
+    refine ⟨⟨vsrcOk_block_anti b h.1.1 (pre_anti hb), h.1.2.imp_left fun h' x hx => ?_⟩,
+      vsrcOkBranches_anti bs h.2 (sub_anti (fun x hx => by simp only [Stmt.vletsBranches, mem_vkeys_app]; exact .inr hx) hL)⟩
+    simpa using orContains_anti (k := false) (by simpa using h' x hx) (hb x hx)
+end
+
+/-- A join point body checked with every view it makes still to be read checks with any `later`. -/
+theorem vsrcOk_jp (h : Block.vsrcOk p (vkeys (Block.vlets p b)) jps b = true) : Block.vsrcOk p L jps b = true :=
+  vsrcOk_block_anti b h fun _ hx _ => hx
 
 end YanCore.Ref

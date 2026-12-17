@@ -141,7 +141,12 @@ std.text.view(let t)` records x's entry, `slice_clamped` of a view composes its 
 `of_view`, `char_count` and `slice_clamped` read a view argument through the table, at the source's
 current value. `Fn.viewsClean` keeps a view and its source bound once, never written after the view
 is made (no assignment, `inout` or capture by reference, no rebinding by a pattern, join point or
-`become`), with no view made in a join point body or named by a parameter. A loop body
+`become`), with no view named by a parameter. A join point body makes views only of the
+variables it binds, and keeps their sources to its end, as if each were read after it
+(`Block.jpOk`, #3806 item 6): `YanCore.Ref` takes their entries off when the body ends normally or
+jumps, as a loop's back edge does (`Ref.RunJp`), so the code after the `jump` sees each entry it
+had or none (`DropsOnly`, `jpDrop_views`), and `Block.vsrcOk` checks the body with any later code
+once it checks it with its own views still to be read (`vsrcOk_jp`). A loop body
 may make views only by re-pointing a `var` of type `StrView` it writes no other way, while it
 writes and moves nothing they view (`Block.loopOk`, #3701 item 2): each run of the body then
 starts with the views the last one made, whose sources it keeps (`VKept.loopIter`). A `par`

@@ -500,14 +500,21 @@ theorem nr_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jum
 theorem nr_runJp_unknown (_ : jps.lookup k = none) : NJp p jps st k args (.err (.jump k args) st) :=
   RetAt.of_noRet rfl
 
+theorem RetAt.dropOk {r : Res Unit} (h : RetAt (p := p) L r) : RetAt (p := p) L (r.dropOk ks) := fun v t e hr he => by
+  cases r with
+  | ok => cases hr
+  | err e' s => exact h v t e hr he
+
 theorem nr_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindT (ps.zip args) st) body r)
-    (_ : r.jump? = none) (ih : NBlock p (bindT (ps.zip args) st) body r) : NJp p jps st k args r :=
-  ih.mono (jpsRets_lookup h1)
+    (_ : r.jump? = none) (ih : NBlock p (bindT (ps.zip args) st) body r) :
+    NJp p jps st k args (r.dropOk (loopDrops p body)) :=
+  (ih.mono (jpsRets_lookup h1)).dropOk
 
 theorem nr_runJp_jump (_ : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
-    (_ : NBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : NJp p jps s k' a' r) :
-    NJp p jps st k args r := ih2
+    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s))
+    (_ : RunJp p jps (dropViews (loopDrops p body) s) k' a' r)
+    (_ : NBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s))
+    (ih2 : NJp p jps (dropViews (loopDrops p body) s) k' a' r) : NJp p jps st k args r := ih2
 
 theorem nr_execStmt_let (_ : EvalRhs p st r r1) (ih : NRhs p st r r1) :
     NStmt p st (.let_ m pat t r)

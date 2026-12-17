@@ -660,6 +660,60 @@ if c {
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    # A join point body may make views of the variables it binds: it keeps their sources to its
+    # end, and `YanCore.Ref` takes their entries off when the body ends or jumps (`Block.jpOk`,
+    # #3806 item 6). A body that writes a source while a view it made is in use stays E402.
+    (
+        "jp_body_view_copy",
+        False,
+        """let s: Str = "hello"
+let v: StrView = std.text.view(let s)
+jp k(let r: i64) {
+    let w: StrView = v
+    show(cap io, let w)
+}
+let c: bool = true
+if c { jump k(1) } else { jump k(2) }""",
+    ),
+    (
+        "jp_body_view_tuple",
+        False,
+        """let s: Str = "hello"
+let v: StrView = std.text.view(let s)
+jp k(let r: i64) {
+    let q: Tuple(StrView, i64) = (v, r)
+    let (a, n): Tuple(StrView, i64) = q
+    show(cap io, let a)
+}
+let c: bool = true
+if c { jump k(1) } else { jump k(2) }""",
+    ),
+    (
+        "jp_body_view_match",
+        False,
+        """let s: Str = "hello"
+let v: StrView = std.text.view(let s)
+jp k(let r: i64) {
+    let q: Tuple(StrView, i64) = (v, r)
+    match q {
+        (a, _) => { show(cap io, let a) }
+    }
+}
+let c: bool = true
+if c { jump k(1) } else { jump k(2) }""",
+    ),
+    (
+        "jp_body_view_source_written",
+        True,
+        """var s: Str = "hello"
+jp k(let r: i64) {
+    let w: StrView = std.text.view(let s)
+    s = "bye"
+    show(cap io, let w)
+}
+let c: bool = true
+if c { jump k(1) } else { jump k(2) }""",
+    ),
     (
         "loop_view_before",
         True,
@@ -2827,7 +2881,9 @@ def clean_check(d: Path, yancore: str) -> int:
     on to a function of the module, whose captures E402 carries to the call's result and `inout`
     arguments (#3562). A view copied into a one-view tuple and taken apart by a `let`, or by a
     `match` arm whose pattern binds only the view item, keeps its entry; one read after its source
-    is written does not meet the premise (#3806 item 2)."""
+    is written does not meet the premise (#3806 item 2). A join point body that makes views of the
+    variables it binds and keeps their sources to its end meets it; one that writes a source while
+    such a view is in use does not (#3806 item 6)."""
     want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
@@ -2842,6 +2898,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
     want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
+    want.append((d / "borrow_jp_body_view_source_written.yir", 1))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)

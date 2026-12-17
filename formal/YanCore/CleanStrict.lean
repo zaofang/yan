@@ -17,7 +17,12 @@ theorem all_vkeys {l : List (String × String)} {P : String → Bool} (h : (vnam
   List.all_eq_true.2 fun x hx => List.all_eq_true.1 h x (vkeys_vnames hx)
 
 theorem jpsKeep_of_strict (h : Block.jpsKeepStrict p b = true) : Block.jpsKeep p b = true :=
-  List.all_eq_true.2 fun x hx => jpsNoWriteK_of (jpsNoWrite_of_keepSrc (List.all_eq_true.1 (all_vkeys h) x hx))
+  List.all_eq_true.2 fun x hx => jpsNoWriteK_of (jpsNoWrite_of_keepSrc
+    (List.all_eq_true.1 (all_vkeys h) x (vkeys_mono vletsOut_sub hx)))
+
+/-- A join point body that makes no view passes `Block.jpOk`. -/
+theorem jpOk_of_nil (h : Block.vlets p b = []) : Block.jpOk p b = true := by
+  simp [Block.jpOk, Block.jpsKeep, vletsOut_nil h, h, vkeys, vsrcOk_block_nil b h]
 
 theorem armClean_of_strict {p : Prog} (h : p.armCleanStrict a q b = true) : p.armClean a q b = true := by
   unfold Prog.armCleanStrict at h; unfold Prog.armClean; split
@@ -34,10 +39,10 @@ theorem jpsKeepSrc_armB {p : Prog} (hl : p.armLet a q = some (x, z)) (h : Block.
 
 mutual
 theorem loopOk_of_nil (h : Block.vlets p b = []) : Block.loopOk p b = true := by
-  simp [Block.loopOk, Block.jpsKeep, h, vkeys, vsrcs]
+  simp [Block.loopOk, Block.jpsKeep, vletsOut_nil h, h, vkeys, vsrcs]
 
 theorem loopOkL_of_nil (h : Block.vlets p b = []) : Block.loopOkL p l b = true := by
-  simp [Block.loopOkL, loopOk_of_nil h, Block.jpsKeep, h, vkeys]
+  simp [Block.loopOkL, loopOk_of_nil h, Block.jpsKeep, vletsOut_nil h, h, vkeys]
 
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
   | .let_ .., h | .assign .., h | .assert _, h | .rhs _, h | .become _, h => by
@@ -52,8 +57,8 @@ theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → 
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
     exact ⟨block_clean_of_strict b h.1, loopOkL_of_nil h.2⟩
   | .jp k ps b, h => by
-    simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
-    exact ⟨⟨h.1.1, block_clean_of_strict b h.1.2⟩, h.2⟩
+    simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
+    exact ⟨⟨h.1.1, block_clean_of_strict b h.1.2⟩, jpOk_of_nil h.2⟩
   | .par bs, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
     exact ⟨branches_clean_of_strict bs h.1, parKeys_of_nil h.2⟩

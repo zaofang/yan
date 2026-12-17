@@ -560,14 +560,21 @@ theorem nc_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jum
 theorem nc_runJp_unknown (_ : jps.lookup k = none) : CJp p jps st k args (.err (.jump k args) st) :=
   ContIn.of_noCont rfl
 
+theorem ContIn.dropOk {r : Res Unit} (h : ContIn E r) : ContIn E (r.dropOk ks) := fun l t hr => by
+  cases r with
+  | ok => cases hr
+  | err e s => exact h l t hr
+
 theorem nc_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindT (ps.zip args) st) body r)
-    (_ : r.jump? = none) (ih : CBlock p (bindT (ps.zip args) st) body r) : CJp p jps st k args r :=
-  ih.mono fun _ => jpsExits_lookup h1
+    (_ : r.jump? = none) (ih : CBlock p (bindT (ps.zip args) st) body r) :
+    CJp p jps st k args (r.dropOk (loopDrops p body)) :=
+  (ih.mono fun _ => jpsExits_lookup h1).dropOk
 
 theorem nc_runJp_jump (_ : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
-    (_ : CBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : CJp p jps s k' a' r) :
-    CJp p jps st k args r := ih2
+    (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s))
+    (_ : RunJp p jps (dropViews (loopDrops p body) s) k' a' r)
+    (_ : CBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s))
+    (ih2 : CJp p jps (dropViews (loopDrops p body) s) k' a' r) : CJp p jps st k args r := ih2
 
 theorem nc_execStmt_let (_ : EvalRhs p st r r1) (ih : CRhs p st r r1) :
     CStmt p st (.let_ m pat t r)
