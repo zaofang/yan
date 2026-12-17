@@ -149,6 +149,13 @@ def divRound (a b : Int) : Float :=
   let f := Float.scaleB (UInt64.toFloat q.toUInt64) (-k)
   if neg then -f else f
 
+/-- `a / 0` as IEEE division of the converted operands (3.4, R1395): +∞, −∞ or the canonical
+(positive quiet) NaN, never a panic. -/
+def divZero (a : Int) : Float :=
+  if a > 0 then Float.ofBits 0x7FF0000000000000
+  else if a < 0 then Float.ofBits 0xFFF0000000000000
+  else Float.ofBits 0x7FF8000000000000
+
 def floorDiv (a b : Int) : Int := Int.fdiv a b
 def floorMod (a b : Int) : Int := Int.fmod a b
 
@@ -221,7 +228,7 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
       | "mul_checked" => some (checked (a * b))
       | "floordiv" => some (if b == 0 then panic "div_zero" else checked (floorDiv a b))
       | "mod" => some (if b == 0 then panic "div_zero" else checked (floorMod a b))
-      | "div" => some (if b == 0 then panic "div_zero" else pure (.float (divRound a b)))
+      | "div" => some (pure (.float (if b == 0 then divZero a else divRound a b)))
       | "eq" => some (pure (.bool (a == b))) | "ne" => some (pure (.bool (a != b)))
       | "lt" => some (pure (.bool (a < b))) | "le" => some (pure (.bool (a <= b)))
       | "gt" => some (pure (.bool (a > b))) | "ge" => some (pure (.bool (a >= b)))
