@@ -79,6 +79,36 @@ diagnostics per module.
 - Decision: (c) (standing acceptance; recorded 2026-12-17).
 - Row: filled in when numbered
 
+### D3: a module that needs a module that does not parse stops with its errors
+
+Before this RFC a module stopped with the errors of a module whose front end stopped only when it
+named that module itself. A module the link reached through an item it copied was skipped
+silently, so the copy was elaborated without the item it calls, and the checker reported a type
+error at the copy (the third probe). The link now records each module it needs an item, impl or
+alias of and cannot load, directly or through what it copies, and the linking module stops with
+those modules' errors before it is elaborated. A module only the impl search could not read is
+D2's, and does not stop it.
+
+The rule is the one already in force for a named module, so no option beyond scope was weighed:
+the probe shows the follow-on is a wrong statement (`mid.g` has no type error), and rustc's error
+type exists to keep such statements out.
+
+- Decision: a needed module that does not load stops the linking module with its errors (standing
+  acceptance; recorded 2026-12-17).
+- Row: filled in when numbered
+
+### D4: `run` reports what `check FILE` reports, each error once
+
+`yan run FILE`, `yan build FILE` and `yan debug FILE` stop on the file's errors and on those of
+every module its link reads (D2, D3), as `yan check FILE` does, also when the file itself stops:
+the fourth probe's `run` hid the cause that `check FILE` showed. Each error is reported once: an
+error a module carries for another module, as in D3, gives way to that module's own report of it,
+in `check FILE`, in a check of the whole package and in `run`.
+
+- Decision: one set of errors for every command that builds a file, each error once (standing
+  acceptance; recorded 2026-12-17).
+- Row: filled in when numbered
+
 ## Spec changes
 
-10.2 (D1) and 19.1 (D2).
+10.2 (D1) and 19.1 (D2 to D4).

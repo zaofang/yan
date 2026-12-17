@@ -353,35 +353,47 @@ pub(crate) struct LinkError {
     pub at: Option<Span>,
 }
 
-/// The sibling modules `m` names in a path, which the driver checks before elaborating `m`.
-pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
-    let mut m = m.clone();
-    let env = PackageEnv {
-        this: String::new(),
-        modules: modules.to_vec(),
-        options: Vec::new(),
-        deps: Vec::new(),
-        load: &|_| None,
-    };
-    let mut l = Linker::new(&env);
-    l.items(&mut m.items);
-    l.used.into_iter().collect()
-}
-
 /// The modules a link of `m` reads: those it copies items or impls from, those it names in a
-/// path, and those the search for impls could not load, whose impls it could not see: the
-/// modules whose errors a build of `m` reports (#2785).
+/// path, and those it could not load, whose impls it could not search: the modules whose errors
+/// a build of `m` reports (#2785).
 pub fn linked(m: &j::Module, env: &PackageEnv) -> Vec<String> {
-    link_from(&mut m.clone(), env).1
+    link_from(&mut m.clone(), env).1.read
 }
 
 /// Copy into `m` the items of the sibling modules it references.
+#[cfg(test)]
 pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkError> {
     link_from(m, env).0
 }
 
-/// [`link`], with the modules it copied from or named.
-fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Vec<String>) {
+/// A module linked with the items of the modules it references, and what the link could not
+/// read (#2785).
+pub struct Linking {
+    /// The modules the link needs an item, impl or alias of and could not load, because their
+    /// front end stopped: the linked module stops with their errors rather than with follow-on
+    /// errors at its uses of them.
+    pub unread: Vec<String>,
+    pub(crate) linked: Result<(j::Module, Linked), LinkError>,
+}
+
+/// Link `m` with the modules it references, for [`crate::elaborate_linking`].
+pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
+    let mut copy = m.clone();
+    let (linked, reads) = link_from(&mut copy, env);
+    Linking {
+        unread: reads.unread,
+        linked: linked.map(|l| (copy, l)),
+    }
+}
+
+/// The modules a link read, and those it needed and could not load.
+struct Reads {
+    read: Vec<String>,
+    unread: Vec<String>,
+}
+
+/// [`link`], with the modules it read.
+fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Reads) {
     let mut l = Linker::new(env);
     let own: HashSet<&str> = m
         .items
@@ -426,16 +438,20 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
             pulled.push(l.pull_impl(&module, it));
         }
     }
-    let modules = l
-        .used
-        .iter()
-        .chain(&l.pulled_from)
-        .chain(&l.unscanned)
-        .filter(|n| **n != env.this)
-        .cloned()
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let modules = Reads {
+        read: l
+            .used
+            .iter()
+            .chain(&l.pulled_from)
+            .chain(&l.unread)
+            .chain(&l.unscanned)
+            .filter(|n| **n != env.this)
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        unread: l.unread.iter().cloned().collect(),
+    };
     if let Some(e) = l.error {
         return (Err(e), modules);
     }
@@ -509,6 +525,8 @@ struct Linker<'a> {
     pulled_from: std::collections::BTreeSet<String>,
     /// The impls copied in, by module and position among its items.
     impls_done: HashSet<(String, usize)>,
+    /// The modules the link needed an item, impl or alias of and could not load (#2785).
+    unread: std::collections::BTreeSet<String>,
     /// The modules the search for impls could not load: which impls they hold is unknown.
     unscanned: std::collections::BTreeSet<String>,
     /// Set while the impls due are searched for, so a module it cannot load is `unscanned`.
@@ -566,6 +584,7 @@ impl<'a> Linker<'a> {
             done: HashSet::new(),
             pulled_from: Default::default(),
             impls_done: HashSet::new(),
+            unread: Default::default(),
             unscanned: Default::default(),
             scanning: false,
             at: None,
@@ -602,16 +621,19 @@ impl<'a> Linker<'a> {
         }
     }
 
-    /// The HIR of `name`; a module of the environment that the search for impls cannot load is
-    /// recorded as unscanned.
+    /// The HIR of `name`; a module of the environment that does not load is recorded as one the
+    /// link could not read.
     fn module(&mut self, name: &str) -> Option<&j::Module> {
         if !self.mods.contains_key(name) {
             let m = (self.env.load)(name);
             self.mods.insert(name.to_owned(), m);
         }
-        if self.scanning && self.mods[name].is_none() && self.env.modules.iter().any(|m| m == name)
-        {
-            self.unscanned.insert(name.to_owned());
+        if self.mods[name].is_none() && self.env.modules.iter().any(|m| m == name) {
+            if self.scanning {
+                self.unscanned.insert(name.to_owned());
+            } else {
+                self.unread.insert(name.to_owned());
+            }
         }
         self.mods[name].as_ref()
     }

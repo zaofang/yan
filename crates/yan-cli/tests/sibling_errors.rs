@@ -174,3 +174,68 @@ fn check_reports_a_trait_module_that_does_not_parse_though_nothing_names_it() {
         "{text}"
     );
 }
+
+#[test]
+fn run_reports_a_trait_module_that_does_not_parse_beside_the_files_own_error() {
+    // `main` stops on the missing method, and `run` still reports why it is missing (#2785).
+    let (out, text) = package("run", &TRAITS_STOPPED);
+    assert!(!out.status.success(), "{text}");
+    let errors = errors_in(&text, &["src/main.yag", "src/traits.yag"]);
+    assert!(
+        errors.iter().any(|l| l.contains("src/traits.yag")),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_module_reached_through_another_that_does_not_parse_stops_the_run_with_its_errors() {
+    // `main` copies `mid.g`, which needs `sib.f`: `main` stops with `sib`'s errors, once each,
+    // and no follow-on error at `mid.g` (#2785).
+    let (out, text) = linked("run", "pub def f() -> int:\n    return (1\n");
+    assert!(!out.status.success(), "{text}");
+    let errors = errors_in(&text, &["src/sib.yag"]);
+    assert!(!errors.is_empty(), "{text}");
+    let mut unique = errors.clone();
+    unique.dedup();
+    assert_eq!(errors, unique, "{text}");
+}
+
+#[test]
+fn run_reports_a_linked_modules_errors_beside_the_files_own() {
+    // `run` reports what `check FILE` reports, also when the file itself has errors (#2785).
+    let main = "pub def main() uses io:\n    io.print(str(mid.g() + \"a\"))\n";
+    let files = [
+        ("src/main.yag", main),
+        ("src/mid.yag", MID),
+        ("src/sib.yag", BAD),
+    ];
+    let (out, text) = package("run", &files);
+    assert!(!out.status.success(), "{text}");
+    let errors = errors_in(&text, &["src/main.yag", "src/sib.yag"]);
+    assert!(errors.iter().any(|l| l.contains("src/main.yag")), "{text}");
+    assert!(errors.iter().any(|l| l.contains("src/sib.yag")), "{text}");
+}
+
+#[test]
+fn a_package_check_reports_each_error_of_a_module_that_does_not_parse_once() {
+    // `main` and `mid` both stop with `sib`'s errors, which `sib`'s own check reports too: a
+    // check of the package gives each once (#2785).
+    let files = [
+        ("src/main.yag", MAIN),
+        ("src/mid.yag", MID),
+        ("src/sib.yag", "pub def f() -> int:\n    return (1\n"),
+    ];
+    let (out, text) = package_with(&["check"], &files);
+    assert!(!out.status.success(), "{text}");
+    // An error is its code and place, the first two words of its line.
+    let mut places: Vec<Vec<&str>> = text
+        .lines()
+        .filter(|l| l.starts_with('E') && l.contains("src/sib.yag"))
+        .map(|l| l.split(' ').take(2).collect())
+        .collect();
+    assert!(!places.is_empty(), "{text}");
+    let n = places.len();
+    places.sort();
+    places.dedup();
+    assert_eq!(places.len(), n, "{text}");
+}
