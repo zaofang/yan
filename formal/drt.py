@@ -12,6 +12,8 @@ source only after its view's last use, outside a loop, must also meet T2's premi
 (`yancore clean`), and those that read a copy of a view after its source is written must not.
 The scope probes read a name a `par` whose branches jump out bound, which both checkers reject
 (`yan check` by E200), and both reject the outlive probes, whose view outlives its source.
+The mutable probes write a binding that is or is not mutable; each checker reports E403 exactly on
+those that write one that is not (4.1).
 A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
 fails the run as stale.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
@@ -198,6 +200,27 @@ fn held(let t: Str) -> Held from t {
     ret h
 }
 
+record Counter { count: i64 }
+
+record Tally { count: i64, name: StrView }
+
+record Nest { inner: Held, n: i64 }
+
+record Twin { a: StrView, b: StrView }
+
+fn tally(let counter: Counter, let v: StrView) -> Tally from v {
+    var h: Tally = Tally { count: 0, name: v }
+    h.count = counter.count
+    ret h
+}
+
+fn tally_named(let other: StrView, let v: StrView) -> Tally from v {
+    let counter: Tally = Tally { count: 3, name: other }
+    var h: Tally = Tally { count: 0, name: v }
+    h.count = counter.count
+    ret h
+}
+
 fn adder(let s: StrView) -> Fn(let i64) -> i64 from s {
     let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
         let n: i64 = std.str_slices.char_count(let s)
@@ -209,6 +232,18 @@ fn adder(let s: StrView) -> Fn(let i64) -> i64 from s {
 
 fn keep(let g: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
     ret g
+}
+
+record Slot { value: Fn(let i64) -> i64 }
+
+fn stow(let g: Fn(let i64) -> i64, inout b: Slot) -> Unit {
+    b.value = g
+    ret ()
+}
+
+fn apply(let g: Fn(let i64) -> i64, let i: i64) -> i64 {
+    let r: i64 = g(let i)
+    ret r
 }
 
 fn say(cap io: Io, let n: i64) -> Unit {
@@ -422,6 +457,38 @@ loop 'l {
     break 'l
 }
 ys = "c"
+show(cap io, let w)""",
+    ),
+    # A view copied and then re-pointed inside an `if` only carries the entry it copies (#3134).
+    (
+        "if_copy_then_repoint",
+        False,
+        """let xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+let c: bool = true
+if c {
+    w = v
+    v = std.text.view(let ys)
+}
+ys = "c"
+show(cap io, let w)""",
+    ),
+    # The copy still borrows the old source: writing it and then reading the copy is caught (#3134).
+    (
+        "if_copy_then_repoint_old_source_written",
+        True,
+        """var xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+let c: bool = true
+if c {
+    w = v
+    v = std.text.view(let ys)
+}
+xs = "c"
 show(cap io, let w)""",
     ),
     # A `continue` is a back edge: the next run copies the view of `ys` into `w` (#3448).
@@ -753,6 +820,21 @@ d = std.str_slices.slice_clamped(let d, let b, let None)
 d = std.str_slices.slice_clamped(let d, let b, let None)
 show(cap io, let d)""",
     ),
+    # 25 re-points of one view at a slice of itself in an `if` arm: the arm's summary
+    # (`Block.vsum`) keeps each pair once, where it once doubled per statement (#3804).
+    (
+        "self_slice_many_in_branch",
+        False,
+        """let s: Str = "abcdef"
+var d: StrView = std.text.view(let s)
+let b: Option[i64] = Some { value: 1 }
+let c: bool = true
+if c {
+"""
+        + "    d = std.str_slices.slice_clamped(let d, let b, let None)\n" * 25
+        + """}
+show(cap io, let d)""",
+    ),
     (
         "self_slice_source_written_after",
         False,
@@ -877,6 +959,20 @@ let v: StrView = w
 show(cap io, let v)""",
     ),
     (
+        "if_let_name_bound_again",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let c: bool = ge_i64(let 1, let 0)
+if c {
+    let v: StrView = std.text.view(let y)
+}
+y = "bye"
+let v: StrView = w
+show(cap io, let v)""",
+    ),
+    (
         "par_export_bound_in_branch",
         False,
         """var y: Str = "hello"
@@ -940,6 +1036,35 @@ y = "bye"
 let v: StrView = std.text.view(let y)
 match v {
     u => {
+        y = "bye"
+        show(cap io, let u)
+    }
+}""",
+    ),
+    # The binder keeps the entry it copied when the matched view is re-pointed inside the arm.
+    (
+        "arm_binder_kept_past_matched_repoint",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+var v: StrView = std.text.view(let y)
+match v {
+    u => {
+        v = std.text.view(let z)
+        show(cap io, let u)
+    }
+}
+show(cap io, let v)""",
+    ),
+    (
+        "arm_binder_read_after_write_past_repoint",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+var v: StrView = std.text.view(let y)
+match v {
+    u => {
+        v = std.text.view(let z)
         y = "bye"
         show(cap io, let u)
     }
@@ -1312,6 +1437,171 @@ show(cap io, let u)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    # An assignment to a part of a variable gives the whole the part's borrows beside its own
+    # (RFC 0174 D6, #3562).
+    (
+        "part_assign_in_use",
+        True,
+        """var t: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let t)
+var h: Held = Held { value: w }
+h.value = v
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_pattern_in_use",
+        True,
+        """var t: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Held = Held { value: w }
+h.value = std.text.view(let t)
+t = "bye"
+let Held { value: u }: Held = h
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_after_last_use",
+        False,
+        """var t: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let t)
+var h: Held = Held { value: w }
+h.value = v
+let u: StrView = h.value
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    # An assignment to the only field of a record that may carry a view replaces what the record
+    # carried, as `yan check` reads it: the old loan ends there (`Stmt.strong`, #3806 item 1). One
+    # in a branch, or to one of two view fields, keeps the old loan beside the new.
+    (
+        "part_assign_sole_view_field_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Held = Held { value: v0 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+h.value = w
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_view_field_beside_scalar_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Tally = Tally { count: 1, name: v0 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+h.name = w
+t = "bye"
+let u: StrView = h.name
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_nested_sole_view_field_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+let i0: Held = Held { value: v0 }
+var h: Nest = Nest { inner: i0, n: 1 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+h.inner.value = w
+t = "bye"
+let i: Held = h.inner
+let u: StrView = i.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_sole_record_field_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+let i0: Held = Held { value: v0 }
+var h: Nest = Nest { inner: i0, n: 1 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let i1: Held = Held { value: w }
+h.inner = i1
+t = "bye"
+let i: Held = h.inner
+let u: StrView = i.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_sole_view_field_in_branch",
+        True,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Held = Held { value: v0 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let c: bool = ge_i64(let 1, let 0)
+if c { h.value = w }
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_sole_view_field_from_itself",
+        True,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Held = Held { value: v0 }
+let u0: StrView = h.value
+h.value = std.str_slices.slice_clamped(let u0, let None, let None)
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_one_of_two_view_fields",
+        True,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Twin = Twin { a: v0, b: v0 }
+h.a = w
+t = "bye"
+let u: StrView = h.b
+show(cap io, let u)""",
+    ),
+    # A field of a parameter whose type holds no view, assigned to a part, adds no source to the
+    # whole (`Rhs.partCarries`, #3562).
+    (
+        "part_assign_scalar_field",
+        False,
+        """let t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let c: Counter = Counter { count: 3 }
+let h: Tally = tally(let c, let v)
+let u: StrView = h.name
+show(cap io, let u)
+let n: i64 = h.count
+say(cap io, let n)""",
+    ),
+    (
+        "part_assign_scalar_of_view_record",
+        False,
+        """let t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Str = "other"
+let w: StrView = std.text.view(let o)
+let h: Tally = tally_named(let w, let v)
+let n: i64 = h.count
+say(cap io, let n)""",
+    ),
     (
         "option_in_use",
         True,
@@ -1357,6 +1647,110 @@ let q: Tuple(StrView, i64) = (v, 1)
 t = "bye"
 let (a, n): Tuple(StrView, i64) = q
 show(cap io, let a)""",
+    ),
+    # A view copied into a one-view tuple and taken apart again by a `let` keeps the entry of the
+    # view it copies, wherever the view item sits, and `YanCore.Ref` reads the copy through it
+    # (`Pat.unpackPair?`, #3806 item 2); one read after its source is written stays E402. A tuple
+    # taken apart by a `match` arm that binds more than its view item, or a `Some`, is read as a
+    # string copy, and meets the premise as well.
+    (
+        "tuple_view_second_item_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(i64, StrView) = (1, v)
+let (n, a): Tuple(i64, StrView) = q
+show(cap io, let a)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_unpacked_view_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+let (a, n): Tuple(StrView, i64) = q
+t = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "tuple_match_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+match q {
+    (a, n) => { show(cap io, let a) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    # A `match` arm whose tuple pattern binds one name, an item of a one-view tuple, takes the
+    # tuple's entry at that name (`Prog.armLet`, `Pat.armTy`, #3806 item 2), wherever the view item
+    # sits; one read after its source is written stays E402.
+    (
+        "tuple_match_view_binder_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+match q {
+    (a, _) => { show(cap io, let a) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_match_view_binder_second_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(i64, StrView) = (1, v)
+match q {
+    (0, _) => { std.io.print(cap io, let "zero") }
+    (_, a) => { show(cap io, let a) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_match_view_binder_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+match q {
+    (a, _) => {
+        t = "bye"
+        show(cap io, let a)
+    }
+}""",
+    ),
+    (
+        "option_of_view_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+match o {
+    Some { value: u } => { show(cap io, let u) }
+    None => { }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "option_of_view_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+t = "bye"
+match o {
+    Some { value: u } => { show(cap io, let u) }
+    None => { }
+}""",
     ),
     (
         "closure_from_after_last_use",
@@ -1418,6 +1812,73 @@ let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
 let h: Fn(let i64) -> i64 = keep(let g)
 t = "bye"
 let r: i64 = h(let 1)
+say(cap io, let r)""",
+    ),
+    # A closure passed on to a function of the module carries its captures' borrows to the call's
+    # result and to the `inout` arguments the callee may store it in, so its source may be written
+    # once the closure is read for the last time (#3562).
+    (
+        "closure_kept_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let h: Fn(let i64) -> i64 = keep(let g)
+let r: i64 = h(let 1)
+say(cap io, let r)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_applied_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let r: i64 = apply(let g, let 1)
+t = "bye"
+say(cap io, let r)
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_stowed_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+stow(let g, inout b)
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
+say(cap io, let r)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_stowed_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+stow(let g, inout b)
+t = "bye"
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
 say(cap io, let r)""",
     ),
     (
@@ -1504,6 +1965,210 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
     return 1 if wrong else 0
 
 
+# Writes of a binding that is not mutable (E403, 4.1): each (name, E403 expected, extra functions,
+# body of `main`). Only a `var` of one name and an `inout` parameter are assigned, whole or in
+# part; a `let`, a pattern's or arm's binder, a join point parameter and a `let` or `sink`
+# parameter are not, and a `let` is not passed `inout`, where a `sink` parameter may be. A closure
+# writes through a capture by reference only a variable its maker may assign; it may keep a
+# capture of any other (`Fn.mutOk`, #3806 item 6).
+MUTABLE = [
+    (
+        "sink_param_assigned",
+        True,
+        """fn sink_set(sink t: Str) -> Unit {
+    t = "x"
+    ret ()
+}
+""",
+        """let s: Str = "a"
+sink_set(sink s)""",
+    ),
+    (
+        "sink_param_part_assigned",
+        True,
+        """record Count { n: i64 }
+
+fn sink_bump(sink c: Count) -> Unit {
+    c.n = 3
+    ret ()
+}
+""",
+        """let c: Count = Count { n: 1 }
+sink_bump(sink c)""",
+    ),
+    (
+        "let_param_assigned",
+        True,
+        """fn let_set(let t: Str) -> Unit {
+    t = "x"
+    ret ()
+}
+""",
+        """let s: Str = "a"
+let_set(let s)""",
+    ),
+    (
+        "let_assigned",
+        True,
+        "",
+        """let s: Str = "a"
+s = "b"
+std.io.print(cap io, let s)""",
+    ),
+    (
+        "arm_binder_assigned",
+        True,
+        "",
+        """let o: Option[i64] = Some { value: 1 }
+match o {
+    Some { value: x } => { x = 2 }
+    None => { }
+}""",
+    ),
+    (
+        "jp_param_assigned",
+        True,
+        "",
+        """jp k(let x: i64) {
+    x = 2
+    ret ()
+}
+jump k(1)""",
+    ),
+    (
+        "let_passed_inout",
+        True,
+        """fn bump(inout n: i64) -> Unit {
+    n = 3
+    ret ()
+}
+""",
+        """let n: i64 = 1
+bump(inout n)""",
+    ),
+    (
+        "let_captured_by_ref_written",
+        True,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> Unit = fn [inout n]() -> Unit {
+    n = 2
+    ret ()
+}
+f()""",
+    ),
+    (
+        "sink_captured_by_ref_written",
+        True,
+        """fn sink_cap(sink n: i64) -> Unit {
+    let f: Fn() -> Unit = fn [inout n]() -> Unit {
+        n = 2
+        ret ()
+    }
+    f()
+    ret ()
+}
+""",
+        "sink_cap(sink 1)",
+    ),
+    (
+        "sink_param_passed_inout",
+        False,
+        """fn sink_put(sink t: Str) -> Unit {
+    let z: Str = "z"
+    let v: StrView = std.text.view(let z)
+    put(let v, inout t)
+    ret ()
+}
+""",
+        """let s: Str = "a"
+sink_put(sink s)""",
+    ),
+    (
+        "sink_param_copied_to_var",
+        False,
+        """fn sink_var(sink t: Str) -> Unit {
+    var u: Str = t
+    u = "x"
+    ret ()
+}
+""",
+        """let s: Str = "a"
+sink_var(sink s)""",
+    ),
+    (
+        "let_captured_by_ref_kept",
+        False,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> i64 = fn [inout n]() -> i64 {
+    ret n
+}
+let m: i64 = f()""",
+    ),
+    (
+        "var_captured_by_ref_written",
+        False,
+        "",
+        """var n: i64 = 1
+let f: Fn() -> Unit = fn [inout n]() -> Unit {
+    n = 2
+    ret ()
+}
+f()""",
+    ),
+    (
+        "let_captured_by_ref_written_in_nested_closure",
+        True,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> Unit = fn [inout n]() -> Unit {
+    let g: Fn() -> Unit = fn [inout n]() -> Unit {
+        n = 2
+        ret ()
+    }
+    ret ()
+}
+f()""",
+    ),
+    (
+        "let_captured_by_ref_read_in_nested_closure",
+        False,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> i64 = fn [inout n]() -> i64 {
+    let g: Fn() -> i64 = fn [inout n]() -> i64 {
+        ret n
+    }
+    ret n
+}
+let m: i64 = f()""",
+    ),
+]
+
+
+def mutable_check(d: Path, yan: str, yancore: str) -> int:
+    """`yancore check` and `yan check` each report E403, and only E403, exactly on the `MUTABLE`
+    probes that write a binding that is not mutable, and accept the others (#3806 item 6)."""
+    wrong = 0
+    for name, bad, fns, body in MUTABLE:
+        f = probe(d, name, body, fns)
+        for tool, cmd, out, mark in [
+            ("yancore", yancore, "stderr", "error[E403]"),
+            ("yan", yan, "stdout", "E403 "),
+        ]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            lines = getattr(p, out).splitlines()
+            e403 = bool(lines) and all(ln.startswith(mark) for ln in lines)
+            if e403 != bad or p.returncode != (1 if bad else 0):
+                wrong += 1
+                want = "E403" if bad else "no error"
+                print(f"MUTABLE {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(MUTABLE) - wrong} mutable probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
+
+
 # Programs whose view outlives its source by a path neither E402 nor the scope rule names: each
 # (name, `yan check` code, extra items, body of `main`) both checkers reject, `yancore check` by
 # any error. Native code read freed memory on each before `yan check` rejected it.
@@ -1543,6 +2208,62 @@ show(cap io, let w)""",
 var w: StrView = std.text.view(let z)
 stash(inout w)
 show(cap io, let w)""",
+    ),
+    # An assignment to a part of a value gives the whole the part's sources (RFC 0174 D6, #3562).
+    (
+        "part_assign_local_view_returned",
+        "E414",
+        """fn mkheld(let t: Str) -> Held from t {
+    let s: Str = std.text.concat(let "lo", let "cal-heap-string-long-enough")
+    let w: StrView = std.text.view(let s)
+    let v: StrView = std.text.view(let t)
+    var h: Held = Held { value: v }
+    h.value = w
+    ret h
+}
+""",
+        """let t: Str = "hello"
+let h: Held = mkheld(let t)
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_local_view_stored",
+        "E414",
+        """fn stashh(inout h: Held) -> Unit {
+    let s: Str = std.text.concat(let "lo", let "cal-heap-string-long-enough")
+    let v: StrView = std.text.view(let s)
+    h.value = v
+    ret ()
+}
+""",
+        """let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Held = Held { value: w }
+stashh(inout h)
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    # A parameter assigned only in part still holds what the caller passed in its other parts,
+    # which a `from` naming the part's source does not cover (`Fn.viewSrcs`, #3562).
+    (
+        "part_assign_param_returned",
+        "E414",
+        """record Pair { a: StrView, b: StrView }
+
+fn update(inout h: Pair, let v: StrView) -> Pair from v {
+    h.a = v
+    ret h
+}
+""",
+        """let s: Str = "hello"
+let z: Str = "zz"
+let x: StrView = std.text.view(let s)
+let y: StrView = std.text.view(let z)
+var h: Pair = Pair { a: x, b: y }
+let r: Pair = update(inout h, let x)
+let u: StrView = r.b
+show(cap io, let u)""",
     ),
     (
         "inout_store_view_of_str_parameter",
@@ -1884,6 +2605,35 @@ match r {
     Err { error: e } => { jump k() }
 }""",
     ),
+    # A closure passed on beside one that captures by reference: the callee may store it in the
+    # captured variable, which the model's E402 does not follow, so the function keeps the strict
+    # rule (`Call.followsClos`, #3562). `yan check` reports E402 (`YAN_ONLY`, #3808).
+    (
+        "closure_stowed_through_ref_capture",
+        """\
+fn pass_on(inout h: Fn(let Fn(let i64) -> i64) -> Unit, let g: Fn(let i64) -> i64) -> Unit {
+    h(let g)
+    ret ()
+}
+""",
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+var h: Fn(let Fn(let i64) -> i64) -> Unit = fn [inout b](let k: Fn(let i64) -> i64) -> Unit {
+    b.value = k
+    ret ()
+}
+pass_on(inout h, let g)
+t = "bye"
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
+say(cap io, let r)""",
+    ),
     (
         "jump_arg_source_written_in_body",
         "",
@@ -1900,6 +2650,35 @@ if c { let v: StrView = std.text.view(let y)
 show(cap io, let w)""",
     ),
 ]
+
+
+# `NOT_CLEAN` probes `yan check` rejects with E402 where `yancore check` accepts, each with its
+# extra functions: the model keeps them off T2's premise instead (#3808). `yan check` follows a
+# value a call may store through a closure's by-reference capture into the captured variable.
+YAN_ONLY = ["closure_stowed_through_ref_capture"]
+
+
+def yan_only_check(d: Path, yan: str, yancore: str) -> int:
+    """`yan check` reports E402, and only E402, on each `YAN_ONLY` probe, and `yancore check`
+    accepts it (#3808)."""
+    wrong = 0
+    fns = {name: (f, body) for name, f, body in NOT_CLEAN}
+    for name in YAN_ONLY:
+        f = probe(d, name, fns[name][1], fns[name][0])
+        for tool, cmd, out, mark, rc in [
+            ("yan", yan, "stdout", "E402 ", 1),
+            ("yancore", yancore, "stderr", "", 0),
+        ]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            lines = getattr(p, out).splitlines()
+            ok = all(ln.startswith(mark) for ln in lines) and bool(lines) == bool(mark)
+            if p.returncode != rc or not ok:
+                wrong += 1
+                want = "E402" if mark else "no error"
+                print(f"YAN_ONLY {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(YAN_ONLY) - wrong} yan-only probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
 
 
 # Probes the Lean model still rejects where `yan` accepts, each with its pinned results. None now:
@@ -1944,22 +2723,11 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that T2's premise does not cover yet. Three pass a view `inout`, which the
-# premise counts as a copy (`Arg.mayCopy`, #3162). In the fourth a branch jumps out of a `par`, so
-# the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
-# (`renameBinds`); `Block.vlets` then gives that name the branch's source too. In the fifth a view
-# is copied and then re-pointed at another source, which the premise rejects without a loop too.
-COPIES = {
-    "par_jump_exports_nothing",
-    "inout_store_other_source_written",
-    "inout_view_from_repointed",
-    "inout_view_passed_between",
-    "loop_body_never_ends",
-}
-
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
 # no variable of another function (`Prog.mv`, #3701 item 4); a view of an `inout` parameter of
-# type `Str` borrows the caller's variable, whatever the function assigns it (#3049).
+# type `Str` borrows the caller's variable, whatever the function assigns it (#3049); a function
+# passes a view parameter it got by copy on through `become` (`Stmt.noWriteK`, #3134), and so a
+# `let` parameter of view type, alone or beside such a parameter (`Call.becLets`, #3134).
 CLEAN = [
     (
         "inout_from_after_assign",
@@ -1988,6 +2756,55 @@ show(cap io, let d)
 var n: i64 = 0
 bump(inout n)""",
     ),
+    (
+        "inout_view_passed_through_become",
+        """\
+fn passb(inout a: StrView, inout b: StrView) -> Unit {
+    a = b
+    ret ()
+}
+
+fn relay(inout a: StrView, inout b: StrView) -> Unit {
+    become passb(inout a, inout b)
+}
+""",
+        """let y: Str = "hello"
+let z: Str = "zz"
+var a: StrView = std.text.view(let y)
+var b: StrView = std.text.view(let z)
+relay(inout a, inout b)
+show(cap io, let a)""",
+    ),
+    (
+        "let_view_passed_through_become",
+        """\
+fn second(inout t: StrView, let u: StrView) -> Unit {
+    t = u
+    ret ()
+}
+
+fn first(inout t: StrView, let u: StrView) -> Unit {
+    become second(inout t, let u)
+}
+""",
+        """let y: Str = "hello"
+let z: Str = "zz"
+var a: StrView = std.text.view(let y)
+let b: StrView = std.text.view(let z)
+first(inout a, let b)
+show(cap io, let a)""",
+    ),
+    (
+        "let_view_become_show",
+        """\
+fn tell(cap io: Io, let u: StrView) -> Unit {
+    become show(cap io, let u)
+}
+""",
+        """let z: Str = "zz"
+let b: StrView = std.text.view(let z)
+tell(cap io, let b)""",
+    ),
 ]
 
 
@@ -2000,18 +2817,31 @@ def clean_check(d: Path, yancore: str) -> int:
     re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3), however
     often (#3701 item 6). A `var` view's name marks no variable of another function (#3701 item
     4). A `par` branch re-points a view only where the later branches keep its source (#3701 item
-    2). Probes in `COPIES` are left out."""
-    want = [
-        (d / f"borrow_{name}.yir", 0)
-        for name, bad, body in BORROW
-        if not bad and name not in COPIES
-    ]
+    2). A view copied and then re-pointed in a block, an `if` or `match` block or a loop body
+    that runs once carries only the entry it copied (`Stmt.vsum`, #3134), as does a view copy, an
+    arm binder or a view passed by copy (`Stmt.vmade`), and an `inout` parameter of type `StrView`
+    is a view variable (`Fn.viewParam`, #3134). A `let` of a name bound in a block that has
+    ended, a `par` branch that jumps out included, makes a variable of a new name (`renameBinds`,
+    #3134). An assignment to a part of a record gives the whole the part's loan, which E402
+    follows, so it copies nothing the strict rule must cover (#3562), and so does a closure passed
+    on to a function of the module, whose captures E402 carries to the call's result and `inout`
+    arguments (#3562). A view copied into a one-view tuple and taken apart by a `let`, or by a
+    `match` arm whose pattern binds only the view item, keeps its entry; one read after its source
+    is written does not meet the premise (#3806 item 2)."""
+    want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
     want.append((d / "borrow_sink_while_in_use.yir", 1))
     want.append((d / "borrow_arm_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
+    want.append((d / "borrow_tuple_unpacked_view_read_after_write.yir", 1))
+    want.append((d / "borrow_option_of_view_in_use.yir", 1))
+    want.append((d / "borrow_tuple_match_view_binder_read_after_write.yir", 1))
+    want.append((d / "borrow_part_assign_in_use.yir", 1))
+    want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
+    want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
+    want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
@@ -2381,8 +3211,9 @@ class Gen:
     def holder(
         self, ind: str, ints: list[str], vs: list[str], depth: int, can_fail: bool
     ) -> list[str]:
-        """A view of a `Str` put in a tuple, an `Option` or a record and read back out by a
-        pattern, a `match` or a field (RFC 0191 D4): the holder carries the view's loan, so
+        """A view of a `Str` put in a tuple, an `Option` or a record, or assigned to a field of a
+        record, and read back out by a pattern, a `match` or a field (RFC 0191 D4, RFC 0174 D6):
+        the holder carries the view's loan, so
         writing the source while the holder is still to be read is E402 on both sides, and
         writing it after the last read is allowed (#3562)."""
         r = self.rng
@@ -2393,11 +3224,20 @@ class Gen:
         early = rewrite and r.random() < 0.1
         kw = "var" if rewrite else "let"
         lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
-        kind = r.choice(["tuple", "option", "record", "field"])
+        kind = r.choice(["tuple", "option", "record", "field", "part"])
         if kind == "tuple":
             lines.append(f"{ind}let {h}: Tuple(StrView, i64) = ({v}, {self.atom(ints)})")
         elif kind == "option":
             lines.append(f"{ind}let {h}: Option[StrView] = Some {{ value: {v} }}")
+        elif kind == "part":
+            # the whole takes the part's borrows beside its own (RFC 0174 D6, #3562)
+            c, w = self.fresh("c"), self.fresh("w")
+            lines += [
+                f'{ind}let {c}: Str = "{r.choice(WORDS)}"',
+                f"{ind}let {w}: StrView = std.text.view(let {c})",
+                f"{ind}var {h}: Held = Held {{ value: {w} }}",
+                f"{ind}{h}.value = {v}",
+            ]
         else:
             lines.append(f"{ind}let {h}: Held = Held {{ value: {v} }}")
         if depth > 0 and r.random() < 0.6:
@@ -2421,7 +3261,7 @@ class Gen:
             if kind == "tuple":
                 k = self.fresh("k")
                 lines.append(f"{ind}let ({u}, {k}): Tuple(StrView, i64) = {h}")
-            elif kind == "record":
+            elif kind == "record" or kind == "part" and r.random() < 0.5:
                 lines.append(f"{ind}let Held {{ value: {u} }}: Held = {h}")
             else:
                 lines.append(f"{ind}let {u}: StrView = {h}.value")
@@ -2587,7 +3427,9 @@ def main() -> int:
             rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep, lags)
             rc |= borrow_check(probes, a.yan, a.yancore)
             rc |= scope_check(Path(d), a.yan, a.yancore)
+            rc |= mutable_check(Path(d), a.yan, a.yancore)
             rc |= outlive_check(Path(d), a.yan, a.yancore)
+            rc |= yan_only_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:

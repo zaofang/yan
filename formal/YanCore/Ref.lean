@@ -17,8 +17,7 @@ A direct call passes a variable that may hold a view (`Prog.mv`) to an `inout` p
 type that may too (`Param.viewIn`) by copy-in, copy-out, as `YanCore.Sem` does (`copies`): the
 parameter gets a location of the callee's frame and the variable's entry, and when the call ends
 normally or fails the variable takes the parameter's final value and re-points to its final entry
-(`copyEnd`, #3134). `Prog.mv` marks no such parameter yet, so a clean module passes nothing by
-copy yet.
+(`copyEnd`, #3134).
 
 A `become` passes the frame's `inout` locations on by position, which is the pointer reading only
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
@@ -26,7 +25,12 @@ for the `become` that `Module.typeOk` accepts: each `inout` argument is the func
 the function it becomes gets the parameter's value in a frame of its own, and when it ends
 normally or fails the parameter takes, as a copy, the final value of the parameter in its position
 (`passEnd`, `becomeCopies`), which is what `YanCore.Sem` hands back for it. So does any other
-`inout` parameter the frame got no location for.
+`inout` parameter the frame got no location for. The function it becomes gets no entry for it: it
+holds a copy there. The parameter drops its own entry when it takes the final value, so `Module.clean`
+reads such a `become` as a re-point of the parameter, as it reads a direct call that passes it by
+copy (`Stmt.noWriteK`, #3134). A `let` argument is passed as its value only, with no entry, so a
+`let` parameter of view type passed on that way keeps its own entry: `Module.clean` reads the
+`become` as leaving it (`Call.becLets`, #3134).
 
 A call through a closure variable passes the captures first, as `YanCore.Sem` does; an argument
 is passed as a pointer only where the lifted function declares its parameter `inout`
@@ -245,6 +249,17 @@ def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × L
 def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
   { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
+/-- The only string item of a value: a string itself, or a tuple's only item that is a string. A
+location with a view entry holds a value with one, the chars the entry covers: a view, or a
+one-view tuple a `let` copied the view into (#3806 item 2). -/
+def _root_.YanCore.Value.strItem : Value → Option String
+  | .str s => some s
+  | .tuple vs =>
+    match vs.filterMap (fun | .str s => some s | _ => none) with
+    | [s] => some s
+    | _ => none
+  | _ => none
+
 /-- What a view of `y` covers: `y`'s entry, or all of `y` when it has none. -/
 def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
   match st.views[y]? with
@@ -363,11 +378,37 @@ def viewEntry (p : Prog) (st : St) (c : Call) : Option (String × Nat × Nat) :=
         | _, _ => none
       | _ => none
 
+/-- The entry of `y` copied to `x` by a `let` of `pat` and `r` that copies a view into or out of a
+one-view tuple (#3806 item 2): where the value the `let` binds at `x` has the same only string item
+as `y`'s (`Value.strItem`), which is the view's chars. -/
+def holdEntry (p : Prog) (st : St) (pat : Pat) (r : Rhs) (x y : String) :
+    Option (String × (String × Nat × Nat)) :=
+  match simpleRhs p r st with
+  | .ok v _ =>
+    match matchPat p pat v with
+    | some bs =>
+      if ((bindEnv bs st.env)[x]?).bind Value.strItem == (st.env[y]?).bind Value.strItem then
+        st.views[y]?.map (x, ·)
+      else none
+    | none => none
+  | .err _ _ => none
+
 /-- The entry a `let` records, at the location it binds: a view a call makes, or the entry of the
-view a `let` of type `StrView` copies, which the copy shares (4.5, #3134). -/
+view a `let` of type `StrView` copies, which the copy shares (4.5, #3134). A `let` of a one-view
+tuple built from atoms copies the entry of the view at its view item to the tuple, and a tuple
+pattern of a variable copies the variable's entry to the name at that item (`Rhs.copySrcs`,
+`Pat.unpackPair?`, `holdEntry`, #3806 item 2). -/
 def letEntry (p : Prog) (st : St) (ty : Ty) : Pat → Rhs → Option (String × (String × Nat × Nat))
   | .bind x, .call c => (viewEntry p st c).map (x, ·)
   | .bind x, .atom (.var y) => if ty == tyName "StrView" then st.views[y]?.map (x, ·) else none
+  | .bind x, .tuple as =>
+    match Rhs.copySrcs ty (.tuple as) with
+    | [y] => holdEntry p st (.bind x) (.tuple as) x y
+    | _ => none
+  | .tuple ps, .atom (.var y) =>
+    match Pat.unpackPair? ty (.tuple ps) (.atom (.var y)) with
+    | some (x, _) => holdEntry p st (.tuple ps) (.atom (.var y)) x y
+    | none => none
   | _, _ => none
 
 /-- The entry a `let` of a direct call records, from the result's store: the entry the call handed
@@ -487,7 +528,7 @@ def copyOut (srcs : List String) (st : St) (kz : String × String) : St :=
     | none => st'
 
 /-- After a direct call that ended normally or failed (R765): each variable it passed by copy
-takes its parameter's final value and entry (`copyOut`). -/
+takes its parameter's final value, and its entry where `copyOut` keeps one. -/
 def copyEnd (srcs : List String) (cs : List (String × String)) : Res Value → Res Value
   | .ok v s => .ok v (cs.foldl (copyOut srcs) s)
   | .err (.fail v) s => .err (.fail v) (cs.foldl (copyOut srcs) s)
@@ -584,16 +625,17 @@ def RetLive (st : St) : Stmt → Prop
   | .ret (.var y) => ∀ e, st.views[y]? = some e → Live st y e
   | _ => True
 
-/-- An argument read through the table: a variable with an entry is the chars of its source. A
-variable whose source holds no string, which no clean run reaches, is read as it is. -/
+/-- An argument read through the table: a view, a variable holding a string with an entry, is the
+chars of its source. A variable whose source holds no string, which no clean run reaches, is read
+as it is, and so is a tuple a view was copied into, which only carries the entry (#3806 item 2). -/
 def viewArg (st : St) : Arg → Value → Value
-  | .val _ (.var y), v =>
+  | .val _ (.var y), .str t =>
     match st.views[y]? with
     | some (src, lo, hi) =>
       match st.env[src]? with
       | some (.str s) => .str (sub s lo hi)
-      | _ => v
-    | none => v
+      | _ => .str t
+    | none => .str t
   | _, v => v
 
 /-- The arguments a built-in takes: a std function on views reads its view arguments through the

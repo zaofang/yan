@@ -57,8 +57,9 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   of the old (`Ref.repoint`), so its old source is kept only until that assignment and its new one
   from there (`Stmt.noWriteK`, #3562 step 4b). It may view itself, as a slice of itself does: it then
   keeps its source, or its lack of one (#3701 item 3). Any other assignment to it writes it. A `match`
-  arm that binds the whole of the variable it matches to one name runs as a view `let` of that
-  variable and then its body (`Prog.armB`), so the binder shares the view's entry (step 4c).
+  arm that binds the whole of the variable it matches to one name, or one item of it by a tuple
+  pattern, runs as a view `let` of that variable by the arm's pattern and then its body
+  (`Prog.armB`), so the binder shares the view's entry (step 4c, #3806 item 2).
   `YanCore.Ref` reads any other copy of a view (a join point parameter, a part of a tuple, an
   `Option`, a record or sum) as the string it held, which is what a borrow reads while E402
   (`Fn.borrowErrors`, which follows a `jump`'s arguments into the join point's body) holds; a
@@ -66,11 +67,13 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   block, `Fn.cleanStrict` (#3133). Every
   module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). A loop body runs
   again with the views it made: one it binds loses its entry at the back edge (#3035), and it
-  re-points any other only where it keeps the source (`Block.loopOk`);
+  re-points any other only where it keeps the source (`Block.loopOk`); a body that runs once
+  (`Block.once`) never reaches the back edge and needs neither (`Block.loopOkL`, #3134);
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
-  `Fn.viewsClean`);
+  `Fn.viewsClean`); a `let` parameter of type `StrView` may also be passed on through a
+  `become`, which leaves its entry (`Call.becLets`, #3134);
 - views returned `from` a parameter (4.5): a `let` of a direct call of a function of the module
   that returns a view counts as a view of each variable the call passes in the callee's `from`
   positions (`Rhs.viewSrcs`, as `Fn.viewSrcs` reads such a call), so the rules for views within a
@@ -674,13 +677,21 @@ termination_by cs => cs.length
 
 def unkey (z : String) : String := ⟨unkeyData z.data⟩
 
+/-- An `inout` parameter of type `StrView` of a declared function (not a lifted closure). The
+reader gives it the function's name (`paramName`, `x%f`), as it does a `var` view. -/
+def Fn.viewParam (f : Fn) (q : Param) : Bool :=
+  !isClosureFn f.name && q.conv == .inout && q.ty == tyName "StrView"
+
 /-- `x` may hold a view `YanCore.Ref` re-points (4.5): some function of the program binds a
-variable of the name `x` carries (`unkey`) by `var` with type `StrView`. The reference semantics
-re-points the entry of such a variable when an assignment writes it whole from a view (#3562 step
-4b), and asks of its location: a location carries its variable's name. A parameter or an
-immutable `let` is never assigned a view, so neither marks its name. -/
+variable of the name `x` carries (`unkey`) by `var` with type `StrView`, or has a parameter of
+that name that `Fn.viewParam` marks. The reference semantics re-points the entry of such a
+variable when an assignment writes it whole from a view (#3562 step 4b), and a call passes such a
+parameter by copy with its argument's entry (#3134); it asks of its location: a location carries
+its variable's name. Any other parameter and an immutable `let` are never assigned a view, so they
+mark no name. -/
 def Prog.mv (p : Prog) (x : String) : Bool :=
-  p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any fun y => unkey y == unkey x) false
+  p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any (fun y => unkey y == unkey x) ||
+    f.params.any fun q => f.viewParam q && unkey q.name == unkey x) false
 
 /-- An `inout` parameter of view type whose name may hold a view (`Prog.mv`): an assignment in
 the frame re-points its entry, so a call that passes it a variable by copy (`YanCore.Ref.copies`)
@@ -688,20 +699,65 @@ passes the variable's entry too (#3134). -/
 def Param.viewIn (p : Prog) (q : Param) : Bool :=
   q.conv == .inout && q.ty == tyName "StrView" && p.mv q.name
 
+/-- The positions `i` of `ts`, from `n`, whose type is `StrView`. -/
+def viewItems : List Ty → Nat → List Nat
+  | [], _ => []
+  | t :: ts, n => (if t == tyName "StrView" then [n] else []) ++ viewItems ts (n + 1)
+
+/-- The position of the only item of type `StrView` of a tuple type: a one-view tuple, whose
+view `YanCore.Ref` copies in and out with its entry (#3806 item 2). -/
+def Ty.viewItem? : Ty → Option Nat
+  | .named "Tuple" ts =>
+    match viewItems ts 0 with
+    | [i] => some i
+    | _ => none
+  | _ => none
+
+/-- The view a tuple pattern of type `ty` copies out of the variable `y` it takes apart: the
+name at the view item of a one-view tuple (`Ty.viewItem?`), paired with `y`. `YanCore.Ref` copies
+`y`'s entry to it (#3806 item 2). -/
+def Pat.unpackPair? (ty : Ty) : Pat → Rhs → Option (String × String)
+  | .tuple ps, .atom (.var y) =>
+    match ty.viewItem? with
+    | some i =>
+      match ps[i]? with
+      | some (.bind x) => some (x, y)
+      | _ => none
+    | none => none
+  | _, _ => none
+
+/-- The type the view `let` an arm runs first (`Prog.armB`) gives its pattern: `StrView` for a
+binder of the whole, and for a tuple pattern a tuple whose items of type `StrView` are its
+binders (#3806 item 2). -/
+def Pat.armTy : Pat → Ty
+  | .tuple ps => .named "Tuple" (ps.map fun | .bind _ => tyName "StrView" | _ => tyName "Unit")
+  | _ => tyName "StrView"
+
 /-- A `match` arm that may copy a view: the arm binds the whole of the variable it matches to one
-name. The reference semantics runs it as a view `let` of type `StrView` of that variable followed
-by the arm's body (`Prog.armB`), so where the variable is a view the binder shares its entry (4.5,
-#3134, #3562 step 4c), and the rules for views within a frame read the binder as a view of the
-variable whatever its type. -/
+name, or takes it apart by a tuple pattern that binds one name, an item of the tuple. The
+reference semantics runs it as a view `let` of that variable by the arm's pattern (`Pat.armTy`)
+followed by the arm's body (`Prog.armB`), so where the variable is a view the binder shares its
+entry (4.5, #3134, #3562 step 4c), and where it is a one-view tuple whose view is that item the
+binder takes the tuple's entry (`Pat.unpackPair?`, #3806 item 2). The rules for views within a
+frame read the binder as a view of the variable whatever its type. A match does not give the
+matched variable's type, so a tuple pattern that binds more than one name stays a string copy. -/
 def Prog.armLet (p : Prog) : Atom → Pat → Option (String × String)
   | .var y, .bind x => if !p.nul x && !p.nul y then some (x, y) else none
+  | .var y, .tuple ps =>
+    match Pat.unpackPair? (Pat.armTy (.tuple ps)) (.tuple ps) (.atom (.var y)) with
+    | some (x, _) => if Pat.names (.tuple ps) == [x] && !p.nul x && !p.nul y then some (x, y) else none
+    | none => none
   | _, _ => none
+
+/-- The view `let` an arm that copies a view runs first (`Prog.armLet`): of the matched variable
+`y`, by the arm's pattern. -/
+def armStmt (q : Pat) (y : String) : Stmt := .let_ false q (Pat.armTy q) (.atom (.var y))
 
 /-- The block an arm runs: a view `let` of the matched variable first where the arm copies a view
 (`Prog.armLet`). -/
 def Prog.armB (p : Prog) (a : Atom) (q : Pat) (b : Block) : Block :=
   match p.armLet a q with
-  | some (x, y) => .let_ false (.bind x) (tyName "StrView") (.atom (.var y)) :: b
+  | some (_, y) => armStmt q y :: b
   | none => b
 
 def Call.noWrite (x : String) (c : Call) : Bool := !(c.args.flatMap Arg.writes).contains x
@@ -792,10 +848,46 @@ def Rhs.viewSrcs (p : Prog) (r : Rhs) : List String :=
         | none => []
     | _ => []
 
+/-- The variables a call passes to `let` parameters of type `Str` in `f`'s `from` clause
+(`Fn.strFrom`): `YanCore.Ref` may give such a parameter an entry at the variable itself (`viewOf`). -/
+def Fn.strVars (f : Fn) (args : List Arg) : List String :=
+  (f.params.zip args).filterMap fun (q, a) =>
+    if f.strFrom q then
+      match a with
+      | .val _ (.var y) => some y
+      | _ => none
+    else none
+
+/-- The variables of `Rhs.viewSrcs` at which `YanCore.Ref` may make an entry: the variable of a
+std function on views (`viewOf`), and those a direct call passes to a `let` parameter of type `Str`
+in the callee's `from` clause (`Fn.strVars`). An entry the right-hand side records from any other
+variable of `Rhs.viewSrcs` is a copy of that variable's own entry (`viewArgEnt`, #3134). -/
+def Rhs.madeSrcs (p : Prog) (r : Rhs) : List String :=
+  match r.viewSrc? with
+  | some y => [y]
+  | none =>
+    match r with
+    | .call c =>
+      if c.viaVar then []
+      else
+        match p.fns[c.callee]? with
+        | some f => if f.ret == tyName "StrView" then f.strVars c.args else []
+        | none => []
+    | _ => []
+
 /-- The variable a `let` of type `ty` copies whole, where the copy borrows what it copies (4.5,
-#3134): a variable, where `ty` is `StrView`. -/
+#3134): a variable, where `ty` is `StrView`; the variable at the view item of a one-view tuple
+`ty` built from atoms (`Ty.viewItem?`), which `YanCore.Ref` copies into the tuple with its entry
+(#3806 item 2). -/
 def Rhs.copySrcs (ty : Ty) : Rhs → List String
   | .atom (.var y) => if ty == tyName "StrView" then [y] else []
+  | .tuple as =>
+    match ty.viewItem? with
+    | some i =>
+      match as[i]? with
+      | some (.var y) => [y]
+      | _ => []
+    | none => []
   | _ => []
 
 /-- The variables a `let` makes a view of: those of `Rhs.viewSrcs`, and the variable a view copy
@@ -830,6 +922,18 @@ def Rhs.copyPairs (p : Prog) : Rhs → List (String × String)
     | none => []
   | _ => []
 
+/-- The sources of `Rhs.copyPairs` at which `YanCore.Ref` may make an entry: a variable passed to a
+`let` parameter of type `Str` in the callee's `from` clause (`Fn.strVars`), where the call passes
+some variable by copy. Every other entry `copyOut` hands back is a copy of the entry of a variable
+passed to a `let` parameter of view type or by copy (#3134). -/
+def Rhs.copyMade (p : Prog) : Rhs → List String
+  | .call c | .prop c | .try_ c =>
+    if c.viaVar then [] else
+    match p.fns[c.callee]? with
+    | some f => (c.copyKeys p f).flatMap fun _ => f.strVars c.args
+    | none => []
+  | _ => []
+
 /-- `r` passes no argument `inout` to a parameter that may hold a view (`Param.viewIn`), so it
 copies nothing (`Rhs.copyPairs`), whatever its variables are named. A contract passes nothing by
 copy (`Fn.clean`, #3134). -/
@@ -839,6 +943,16 @@ def Rhs.noCopy (p : Prog) : Rhs → Bool
       | some f => (f.params.zip c.args).all fun qa => !qa.1.viewIn p || qa.2.inoutVar?.isNone
       | none => true
   | _ => true
+
+/-- The variables a `become` passes `let` to a `let` parameter of view type of the function it
+becomes (`Param.viewLet`). `YanCore.Ref` gives that function the value only, in a frame of its own,
+with no entry, so the `become` leaves such a variable and its entry as they are (#3134). -/
+def Call.becLets (p : Prog) (c : Call) : List String :=
+  match p.fns[c.callee]? with
+  | some g => (g.params.zip c.args).filterMap fun
+      | (q, .val .let_ (.var w)) => if q.viewLet then some w else none
+      | _ => none
+  | none => []
 
 /-- `r` writes `x` only by a copy it re-points (`Rhs.copyPairs`), if at all. -/
 def Rhs.noWriteC (p : Prog) (x : String) (r : Rhs) : Bool :=
@@ -854,7 +968,12 @@ mutual
 /-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
 view `x` may be assigned while it has an entry. A loop body makes views only by such assignments
-(`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). -/
+(`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). A `become` writes
+every variable but one it passes by copy (`Rhs.copyPairs`) and one it passes `let` to a `let`
+parameter of view type (`Call.becLets`): the frame's location of the first takes, as a copy with no
+entry, the final value of the parameter in its position when the function it became ends
+(`YanCore.Ref.passEnd`), so it drops its entry as a re-point to a copy does, and the second is only
+read (#3134). -/
 def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .let_ _ pat _ r => !(Pat.names pat).contains x && Rhs.noWriteC p x r
   | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
@@ -865,6 +984,7 @@ def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .loop _ b => Block.noWriteK p x b
   | .jp _ ps b => ps.all (·.1 != x) && Block.noWriteK p x b
   | .par bs => Stmt.noWriteKBranches p x bs
+  | .become c => (Rhs.copyPairs p (.call c)).any (·.1 == x) || (Call.becLets p c).contains x
   | s => Stmt.noWrite x s
 
 def Block.noWriteK (p : Prog) (x : String) : Block → Bool
@@ -889,7 +1009,9 @@ mutual
 /-- The views a statement makes, nested blocks included: each view variable with each variable
 it views. -/
 def Stmt.vlets (p : Prog) : Stmt → List (String × String)
-  | .let_ _ pat ty r => (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => []) ++ Rhs.copyPairs p r
+  | .let_ _ pat ty r =>
+    (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => (Pat.unpackPair? ty pat r).toList) ++
+      Rhs.copyPairs p r
   | .assign pl r => (if pl.path.isEmpty && p.mv pl.root then (Rhs.letSrcs p (tyName "StrView") r).map (pl.root, ·) else []) ++
       Rhs.copyPairs p r
   | .assert r | .rhs r => Rhs.copyPairs p r
@@ -911,6 +1033,36 @@ def Stmt.vletsArms (p : Prog) (a : Atom) : List (Pat × Block) → List (String 
 def Stmt.vletsBranches (p : Prog) : List Block → List (String × String)
   | [] => []
   | b :: bs => Block.vlets p b ++ Stmt.vletsBranches p bs
+end
+
+mutual
+/-- The sources of the views a statement makes (`Stmt.vlets`) at which `YanCore.Ref` may make an
+entry (`Rhs.madeSrcs`, `Rhs.copyMade`). A view of any other source only carries a borrow: its new
+entry is always a copy of the source's own (a view copy, `letEntry`; an arm binder,
+`Prog.armLet`; a variable passed to a `let` parameter of view type or by copy, `viewArgEnt`), so it
+points where a view of the source already pointed (#3134). -/
+def Stmt.vmade (p : Prog) : Stmt → List String
+  | .let_ _ pat _ r => (match pat with | .bind _ => Rhs.madeSrcs p r | _ => []) ++ Rhs.copyMade p r
+  | .assign pl r => (if pl.path.isEmpty && p.mv pl.root then Rhs.madeSrcs p r else []) ++ Rhs.copyMade p r
+  | .assert r | .rhs r => Rhs.copyMade p r
+  | .if_ _ t e => Block.vmade p t ++ Block.vmade p e
+  | .match_ _ arms => Stmt.vmadeArms p arms
+  | .loop _ b => Block.vmade p b
+  | .jp _ _ b => Block.vmade p b
+  | .par bs => Stmt.vmadeBranches p bs
+  | _ => []
+
+def Block.vmade (p : Prog) : Block → List String
+  | [] => []
+  | s :: ss => Stmt.vmade p s ++ Block.vmade p ss
+
+def Stmt.vmadeArms (p : Prog) : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => Block.vmade p b ++ Stmt.vmadeArms p rest
+
+def Stmt.vmadeBranches (p : Prog) : List Block → List String
+  | [] => []
+  | b :: bs => Block.vmade p b ++ Stmt.vmadeBranches p bs
 end
 
 /-- The variables of some views: each view and what it views. -/
@@ -1049,11 +1201,13 @@ def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bo
 /-- What a statement after which no view of `C` is read needs, to write or move `y`: a statement
 that names no view of `C` may do either; one that reads one moves nothing of `y` and may write it
 only once that read is done, by binding or assigning, and a `let` may not bind, nor an assignment
-re-point, `y` to a view made from a view of `C`. A move ends `y` in 4.5, so a view of it read by the same call would dangle
+re-point, `y` to a view made from a view of `C`, nor take apart a view of `C` into `y`
+(`Pat.unpackPair?`, #3806 item 2). A move ends `y` in 4.5, so a view of it read by the same call would dangle
 (#3128). -/
 def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
   !(Stmt.names s).any (· ∈ C) || match s with
-    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r && (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C))
+    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r &&
+        (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C) && !(Pat.unpackPair? ty pat r).any (·.2 ∈ C))
     | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
         !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
     | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
@@ -1088,7 +1242,7 @@ def Stmt.vkeepArms (p : Prog) (later C : List String) (y : String) (a : Atom) : 
     (!(Pat.names q).contains y || !(Block.names b ++ later).any (· ∈ C)) &&
       ((match p.armLet a q with
         | some (x, z) =>
-          let s := Stmt.let_ false (.bind x) (tyName "StrView") (.atom (.var z))
+          let s := armStmt q z
           (if (Block.names b ++ (jpsNames (blockJps b) ++ later)).any (· ∈ C ++ Stmt.vcar p C s) then
             Stmt.keepsSrc y s else Stmt.vleaf p C y s) &&
             Block.vkeeps p (jpsNames (blockJps b) ++ later) (Stmt.vnext p C s) y b
@@ -1103,6 +1257,148 @@ def Block.vkeepsB (p : Prog) (later C : List String) (y : String) (b : Block) : 
     (!(Block.names b ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps b))
 
 mutual
+/-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
+`jump` or `unreachable`, no `if` or `match` none of whose blocks may end, and no loop without a
+`break` of its own. -/
+def Stmt.mayEnd : Stmt → Bool
+  | .break_ _ _ | .continue_ _ | .ret _ | .fail _ | .become _ | .jump _ _ | .unreachable => false
+  | .if_ _ t e => Block.mayEnd t || Block.mayEnd e
+  | .match_ _ arms => Stmt.mayEndArms arms
+  | .loop l b => Block.exits l false b
+  | _ => true
+
+def Block.mayEnd : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.mayEnd s && Block.mayEnd ss
+
+def Stmt.mayEndArms : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.mayEnd b || Stmt.mayEndArms rest
+
+/-- The statement holds a `continue` (`cont`) or a `break` of the loop labelled `l`. -/
+def Stmt.exits (l : String) (cont : Bool) : Stmt → Bool
+  | .break_ k _ => !cont && k == l
+  | .continue_ k => cont && k == l
+  | .if_ _ t e => Block.exits l cont t || Block.exits l cont e
+  | .match_ _ arms => Stmt.exitsArms l cont arms
+  | .loop k b => k != l && Block.exits l cont b
+  | .jp _ _ b => Block.exits l cont b
+  | .par bs => Stmt.exitsBranches l cont bs
+  | _ => false
+
+def Block.exits (l : String) (cont : Bool) : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.exits l cont s || Block.exits l cont ss
+
+def Stmt.exitsArms (l : String) (cont : Bool) : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.exits l cont b || Stmt.exitsArms l cont rest
+
+def Stmt.exitsBranches (l : String) (cont : Bool) : List Block → Bool
+  | [] => false
+  | b :: bs => Block.exits l cont b || Stmt.exitsBranches l cont bs
+end
+
+/-- The views the bodies of some join points make. -/
+def jpsVlets (p : Prog) (jps : List (String × (List String × Block))) : List (String × String) :=
+  jps.flatMap fun j => Block.vlets p j.2.2
+
+/-- The sources at which the bodies of some join points may make an entry. -/
+def jpsVmade (p : Prog) (jps : List (String × (List String × Block))) : List String :=
+  jps.flatMap fun j => Block.vmade p j.2.2
+
+/-- The pairs of a name of `ks` with a name of `ms`. -/
+def vprod (ks ms : List String) : List (String × String) := ks.flatMap fun k => ms.map (k, ·)
+
+/-- `C` after `R`: `(k, u)` for each `(k, m)` of `C` and `(m, u)` of `R`. -/
+def vcomp (C R : List (String × String)) : List (String × String) :=
+  C.flatMap fun km => (R.filter fun mu => mu.1 == km.2).map fun mu => (km.1, mu.2)
+
+/-- Where a run of some text may leave the entry of a view it makes (#3134): `made` pairs a view
+with a source at which the run may make its entry (`Stmt.vmade`), and `copy` pairs a view with a
+variable whose entry, as the run found it, the run may copy to it. -/
+structure VSum where
+  made : List (String × String)
+  copy : List (String × String)
+
+namespace VSum
+
+/-- A run that makes no entry. -/
+def nil : VSum := ⟨[], []⟩
+
+/-- A run that makes the views `L`, with any source of `Ms` at any view of `L`, and the entry of
+any source of `L` copied to any view of `L`. -/
+def prod (L : List (String × String)) (Ms : List String) : VSum :=
+  ⟨vprod (vkeys L) Ms, vprod (vkeys L) (vsrcs L)⟩
+
+/-- `a` with each pair once. `union` and `seq` keep their pairs this way: kept with repeats, the
+lists of a block's summary double with each statement that copies a view (#3804). -/
+def norm (a : VSum) : VSum := ⟨a.made.eraseDups, a.copy.eraseDups⟩
+
+/-- One run or the other. -/
+def union (a b : VSum) : VSum := norm ⟨a.made ++ b.made, a.copy ++ b.copy⟩
+
+/-- A run of `a` then one of `b`: an entry `b` copies may be one `a` made or copied. -/
+def seq (a b : VSum) : VSum :=
+  norm ⟨a.made ++ b.made ++ vcomp b.copy a.made, a.copy ++ b.copy ++ vcomp b.copy a.copy⟩
+
+end VSum
+
+/-- A statement that never ends normally and never jumps. -/
+def Stmt.leaves : Stmt → Bool
+  | .break_ _ _ | .ret _ | .fail _ | .unreachable => true
+  | _ => false
+
+/-- The block's last statement never ends normally and never jumps (`Stmt.leaves`). -/
+def Block.endsLeaving : Block → Bool
+  | [] => false
+  | [s] => Stmt.leaves s
+  | _ :: ss => Block.endsLeaving ss
+
+/-- The body `b` of the loop labelled `l` runs once: its last statement leaves and nothing in it
+continues `l`, so a run of it never ends normally or with a `continue` of `l`. Unlike
+`Block.backEdge` it does not take a `jump` as leaving: a join point's body that ends normally
+goes on after the `jump`. -/
+def Block.once (l : String) (b : Block) : Bool := !Block.exits l true b && Block.endsLeaving b
+
+mutual
+/-- Where a run of a statement may leave the entries of the views it makes (`VSum`), in order: a
+block composes its statements (`Block.vsum`), an `if` or `match` joins its blocks, and a loop whose
+body runs once (`Block.once`) is its body. A block whose join points make views, a loop that may
+run again and a `par` give every source of the views they make at every view (`VSum.prod`); so
+does a simple statement. A join point runs where a `jump` reaches it, not where it stands. -/
+def Stmt.vsum (p : Prog) : Stmt → VSum
+  | .if_ _ t e =>
+    (if (jpsVlets p (blockJps t)).isEmpty then Block.vsum p t else VSum.prod (Block.vlets p t) (Block.vmade p t)).union
+      (if (jpsVlets p (blockJps e)).isEmpty then Block.vsum p e else VSum.prod (Block.vlets p e) (Block.vmade p e))
+  | .match_ a arms => Stmt.vsumArms p a arms
+  | .loop l b =>
+    if Block.once l b && (jpsVlets p (blockJps b)).isEmpty then Block.vsum p b
+    else VSum.prod (Block.vlets p b) (Block.vmade p b)
+  | .jp _ _ _ => VSum.nil
+  | s => VSum.prod (Stmt.vlets p s) (Stmt.vmade p s)
+
+def Block.vsum (p : Prog) : Block → VSum
+  | [] => VSum.nil
+  | s :: ss => (Stmt.vsum p s).seq (Block.vsum p ss)
+
+/-- Each arm runs its block (`Prog.armB`): an arm binder first, where it copies a view. -/
+def Stmt.vsumArms (p : Prog) (a : Atom) : List (Pat × Block) → VSum
+  | [] => VSum.nil
+  | (q, b) :: rest =>
+    (if (jpsVlets p (blockJps b)).isEmpty then
+      (match p.armLet a q with
+        | some (_, y) =>
+          (VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y))).seq (Block.vsum p b)
+        | none => Block.vsum p b)
+    else VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b))).union (Stmt.vsumArms p a rest)
+end
+
+/-- A block's run under its own join points: in order where they make no views. -/
+def Block.vsumB (p : Prog) (b : Block) : VSum :=
+  if (jpsVlets p (blockJps b)).isEmpty then Block.vsum p b else VSum.prod (Block.vlets p b) (Block.vmade p b)
+
+mutual
 /-- Each view a statement makes in a branch keeps its source while it is still to be read. -/
 def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .if_ _ t e => Block.vsrcOk p later (blockJps t) t && Block.vsrcOk p later (blockJps e) e
@@ -1111,28 +1407,28 @@ def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .par bs => Stmt.vsrcOkBranches p later bs
   | _ => true
 
-/-- Each view a statement of the block makes keeps what it views while the view is still to be
-read: by the rest of the block (`Block.vkeeps`), by the block's join points `jps`, or by `later`.
-A view re-pointed at a slice of itself keeps nothing new: no entry points at the location that
-holds it (`Ref.repoint`, #3701 items 3 and 6). -/
+/-- Each view a statement of the block makes keeps each source at which it may make the view's
+entry (`(Stmt.vsum p s).made`) while the view is still to be read: by the rest of the block
+(`Block.vkeeps`), by the block's join points `jps`, or by `later`. The pairs come in order, so a
+view that a compound statement copies before it re-points the copied view at a new source is not
+paired with that source (#3134). A view that only carries a borrow, such as a view copy or a view
+returned `from` a view passed by copy, points where a view of its source pointed, so it joins that
+view's group (`Stmt.vcar`) and needs nothing of the source itself (#3134). A view re-pointed at a
+slice of itself keeps nothing new: no entry points at the location that holds it (`Ref.repoint`,
+#3701 items 3 and 6). -/
 def Block.vsrcOk (p : Prog) (later : List String) (jps : List (String × (List String × Block))) : Block → Bool
   | [] => true
   | s :: ss =>
     Stmt.vsrcOk p (Block.names ss ++ jpsNames jps ++ later) s && Block.vsrcOk p later jps ss &&
-      (vkeys (Stmt.vlets p s)).all fun x => (vsrcs (Stmt.vlets p s)).all fun u => u == x ||
-        Block.vkeeps p (jpsNames jps ++ later) [x] u ss &&
-          (!(Block.names ss ++ jpsNames jps ++ later).contains x || jpsKeepSrc u jps)
+      (Stmt.vsum p s).made.all fun xu => xu.2 == xu.1 ||
+        Block.vkeeps p (jpsNames jps ++ later) [xu.1] xu.2 ss &&
+          (!(Block.names ss ++ jpsNames jps ++ later).contains xu.1 || jpsKeepSrc xu.2 jps)
 
+/-- Each arm checks as a block. An arm binder (`Prog.armLet`) only carries the matched variable's
+borrow, so it asks nothing of that variable (#3134). -/
 def Stmt.vsrcOkArms (p : Prog) (later : List String) (a : Atom) : List (Pat × Block) → Bool
   | [] => true
-  | (q, b) :: rest =>
-    Block.vsrcOk p later (blockJps b) b &&
-      (match p.armLet a q with
-        | some (x, z) => z == x ||
-          Block.vkeeps p (jpsNames (blockJps b) ++ later) [x] z b &&
-            (!(Block.names b ++ jpsNames (blockJps b) ++ later).contains x || jpsKeepSrc z (blockJps b))
-        | none => true) &&
-      Stmt.vsrcOkArms p later a rest
+  | (_, b) :: rest => Block.vsrcOk p later (blockJps b) b && Stmt.vsrcOkArms p later a rest
 
 /-- `par` runs its branches in order. Each branch is checked as a block with the later branches
 still to run; a view a branch makes that is still to be read after the branch keeps what its
@@ -1151,7 +1447,7 @@ end
 def vletOk (p : Prog) (pat : Pat) (ty : Ty) (r : Rhs) : Bool :=
   match pat with
   | .bind x => (Rhs.letSrcs p ty r).all fun y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
-  | _ => true
+  | _ => (Pat.unpackPair? ty pat r).all fun (x, y) => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
 
 /-- An assignment the reference semantics re-points (`Stmt.vlets`: it writes whole a variable that
 may hold a view) makes a view, of a variable or by a view call, as a view `let` does (`vletOk`):
@@ -1177,6 +1473,12 @@ def Block.loopOk (p : Prog) (b : Block) : Bool :=
     ((vkeys (Block.vlets p b)).all (· ∈ Block.locals b) ||
       (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b)
 
+/-- The body `b` of the loop labelled `l` checks as `Block.loopOk`, unless it runs once
+(`Block.once`): it then never reaches the back edge, and only its join points write none of its
+views (#3134). -/
+def Block.loopOkL (p : Prog) (l : String) (b : Block) : Bool :=
+  Block.jpsKeep p b && (Block.once l b || Block.loopOk p b)
+
 /-- A view a `par` branch makes is not written by a later branch but by a re-point
 (`Stmt.noWriteK`), and the branch's join points write none of its views (#3701 item 2). -/
 def Stmt.parKeys (p : Prog) : List Block → Bool
@@ -1191,7 +1493,7 @@ def Fn.keeps (f : Fn) (x : String) : Bool :=
 
 /-- `f` keeps its parameter `x` but for re-pointing it (`Block.noWriteK`): its contracts write
 `x` nowhere, and its body writes `x` only whole, to a view of a variable, or by passing it by
-copy. A call passes an `inout` parameter that may hold a view (`Param.viewIn`) its argument's entry
+copy, to a call or through a `become`. A call passes an `inout` parameter that may hold a view (`Param.viewIn`) its argument's entry
 (`YanCore.Ref.viewBinds`), so the parameter is a view from the frame's entry, which the body may
 re-point as it may a `var` view it makes (#3134). -/
 def Fn.keepsV (p : Prog) (f : Fn) (x : String) : Bool :=
@@ -1226,13 +1528,13 @@ def Rhs.clean (p : Prog) : Rhs → Bool
 `let` is clean (`vletOk`) and the arm's body does not write the binder. -/
 def Prog.armClean (p : Prog) (a : Atom) (q : Pat) (b : Block) : Bool :=
   match p.armLet a q with
-  | some (x, z) => vletOk p (.bind x) (tyName "StrView") (.atom (.var z)) && Block.noWriteK p x b
+  | some (x, z) => vletOk p q q.armTy (.atom (.var z)) && Block.noWriteK p x b
   | none => true
 
 /-- What the view `let` an arm runs first adds to `Block.cleanStrict` of the arm. -/
 def Prog.armCleanStrict (p : Prog) (a : Atom) (q : Pat) (b : Block) : Bool :=
   match p.armLet a q with
-  | some (x, z) => vletOk p (.bind x) (tyName "StrView") (.atom (.var z)) &&
+  | some (x, z) => vletOk p q q.armTy (.atom (.var z)) &&
       [x, z].all fun w => Block.noWrite w b && Block.noMove w b
   | none => true
 
@@ -1245,7 +1547,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ a arms => Stmt.cleanArms p io a arms
-  | .loop _ b => Block.clean p io b && Block.loopOk p b
+  | .loop l b => Block.clean p io b && Block.loopOkL p l b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs && Stmt.parKeys p bs
@@ -1276,12 +1578,13 @@ view or what it views. An `inout` parameter that may hold a view (`Prog.mv`) is 
 call passes it by copy, and the function keeps it but for re-pointing it (`Fn.keepsV`, #3134). A parameter a direct call passes as a view of its argument
 (`Fn.borrows`: a `let` parameter of view type, or of type `Str` in the `from` clause) is kept:
 nothing in the function writes it, so a view it returns `from` that parameter covers the
-caller's argument (4.5). -/
+caller's argument (4.5). A `let` parameter of view type may also be passed on through a `become`
+(`Call.becLets`), which leaves its entry as it is: it is kept as `Fn.keepsV` reads it (#3134). -/
 def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
   Block.jpsKeep p f.body &&
     (Block.vlets p f.body).all (fun xy => f.params.all fun q => q.name != xy.1 || q.viewIn p) &&
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
-    f.params.all (fun q => !f.borrows q || f.keeps q.name) &&
+    f.params.all (fun q => !f.borrows q || f.keeps q.name || q.viewLet && f.keepsV p q.name) &&
     f.params.all fun q => ((q.conv != .inout || !p.mv q.name) || q.viewIn p) && (!q.viewIn p || f.keepsV p q.name)
 
 /-! ### The rule up to #3043
@@ -1365,76 +1668,159 @@ def Fn.viewFreeVar (std : String → Bool) (f : Fn) (x : String) : Bool :=
   let bs := f.params.map (fun q => (q.name, some q.ty)) ++ Block.binds f.body
   bs.any (·.1 == x) && bs.all fun (y, t) => y != x || (t.map (Ty.viewFree std)).getD false
 
-/-- A direct call of a function of the module: E402 follows what it stores in its `inout`
-arguments (`Rhs.inoutCarry`), and `YanCore.Ref` passes them as the caller's locations, so a view
-the callee stores there is the caller's entry. -/
-def Call.known (p : Prog) (c : Call) : Bool := !c.viaVar && (p.fns[c.callee]?).isSome
-
-/-- An argument that may copy a variable that can hold a view: a closure capturing one, or one
-passed `inout` to a call that is not `Call.known`, where the callee may store a view E402 does not
-follow (#3134). Making a closure copies none: a direct call of it passes its captures as arguments
-(RFC 0121). -/
-def Arg.mayCopy (vf : String → Bool) (known : Bool) : Arg → Bool
-  | .clos _ caps => caps.any fun c => !vf c.2
-  | a => !known && a.inoutVar?.any fun x => !vf x
-
-def Rhs.mayCopy (p : Prog) (vf : String → Bool) : Rhs → Bool
-  | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf (c.known p))
-  | _ => false
-
-/-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
-a function that is neither of the module nor a std view function. -/
-def Rhs.opaque (p : Prog) : Rhs → Bool
-  | .call c | .prop c | .try_ c =>
-    c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone)
-  | _ => false
-
-mutual
-/-- The statement may copy a view where neither `Block.vsrcOk` nor E402 (`Fn.borrowErrors`)
-follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
-of a call whose sources are unknown (`Rhs.opaque`); an assignment to a part of a variable that may
-hold one, or of such a call to one, or an `inout` argument of one to a call that is not
-`Call.known`; a `break` of one; or a closure capturing one. -/
-def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
-  | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy p vf r
-  | .assign pl r => (!vf pl.root && (!pl.path.isEmpty || Rhs.opaque p r)) || Rhs.mayCopy p vf r
-  | .assert r | .rhs r => Rhs.mayCopy p vf r
-  | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
-  | .match_ _ arms => Stmt.copiesArms p std vf arms
-  | .loop _ b | .jp _ _ b => Block.copies p std vf b
-  | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
-  | .become c => c.args.any (Arg.mayCopy vf (c.known p))
-  | .par bs => Stmt.copiesBranches p std vf bs
-  | _ => false
-
-def Block.copies (p : Prog) (std vf : String → Bool) : Block → Bool
-  | [] => false
-  | s :: ss => Stmt.copies p std vf s || Block.copies p std vf ss
-
-def Stmt.copiesArms (p : Prog) (std vf : String → Bool) : List (Pat × Block) → Bool
-  | [] => false
-  | (_, b) :: rest => Block.copies p std vf b || Stmt.copiesArms p std vf rest
-
-def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → Bool
-  | [] => false
-  | b :: bs => Block.copies p std vf b || Stmt.copiesBranches p std vf bs
-end
-
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
   f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" &&
     f.requires.all (fun r => r.clean p && Rhs.noCopy p r) &&
     f.ensures.all (fun r => r.clean p && Rhs.noCopy p r) && Block.clean p f.inouts f.body && f.viewsClean p &&
     Block.vsrcOk p f.ensNames (blockJps f.body) f.body
 
+/-! ### Mutable places (E403, 4.1)
+
+Only a `var` of one name and an `inout` parameter may be assigned, whole or in part. A `let`, a
+pattern's or an arm's binder, a join point parameter, and a `let`, `sink` or capability parameter
+may not. A `let` (binding, pattern, arm or join point parameter, or parameter) is not passed
+`inout` either; a `sink` parameter is owned and may be. A closure that captures a variable by
+reference writes it only where the function that makes it may assign it: the function the reader
+lifts the closure to keeps (`Block.noWrite`) a capture of any other variable. A call of such a
+closure in the function that makes it passes the captures first (`Call.ownArgs`), which are checked
+where it is made. -/
+
+mutual
+/-- The variables a statement binds that no assignment may write: all but a `var` of one name. -/
+def Stmt.fixedBinds : Stmt → List String
+  | .let_ true (.bind _) _ _ => []
+  | .let_ _ pat _ _ => Pat.names pat
+  | .if_ _ t e => Block.fixedBinds t ++ Block.fixedBinds e
+  | .match_ _ arms => Stmt.fixedBindsArms arms
+  | .loop _ b => Block.fixedBinds b
+  | .jp _ ps b => ps.map (·.1) ++ Block.fixedBinds b
+  | .par bs => Stmt.fixedBindsBranches bs
+  | _ => []
+
+def Block.fixedBinds : Block → List String
+  | [] => []
+  | s :: ss => Stmt.fixedBinds s ++ Block.fixedBinds ss
+
+def Stmt.fixedBindsArms : List (Pat × Block) → List String
+  | [] => []
+  | (q, b) :: rest => Pat.names q ++ Block.fixedBinds b ++ Stmt.fixedBindsArms rest
+
+def Stmt.fixedBindsBranches : List Block → List String
+  | [] => []
+  | b :: bs => Block.fixedBinds b ++ Stmt.fixedBindsBranches bs
+end
+
+/-- The variables of `f` no assignment may write: every parameter but an `inout` one, and every
+binder but a `var` of one name. -/
+def Fn.fixed (f : Fn) : List String :=
+  (f.params.filter (·.conv != .inout)).map (·.name) ++ Block.fixedBinds f.body
+
+/-- The variables of `f` no call may pass `inout`: its `let` parameters and every binder but a
+`var` of one name. -/
+def Fn.lets (f : Fn) : List String :=
+  (f.params.filter fun q => q.conv == .let_ && !q.isCap).map (·.name) ++ Block.fixedBinds f.body
+
+
+mutual
+/-- The closures a statement makes, each with its captures. -/
+def Stmt.closureCaps : Stmt → List (String × List (Conv × String))
+  | .let_ _ _ _ (.closure g caps) => [(g, caps)]
+  | .if_ _ t e => Block.closureCaps t ++ Block.closureCaps e
+  | .match_ _ arms => Stmt.closureCapsArms arms
+  | .loop _ b | .jp _ _ b => Block.closureCaps b
+  | .par bs => Stmt.closureCapsBranches bs
+  | _ => []
+
+def Block.closureCaps : Block → List (String × List (Conv × String))
+  | [] => []
+  | s :: ss => Stmt.closureCaps s ++ Block.closureCaps ss
+
+def Stmt.closureCapsArms : List (Pat × Block) → List (String × List (Conv × String))
+  | [] => []
+  | (_, b) :: rest => Block.closureCaps b ++ Stmt.closureCapsArms rest
+
+def Stmt.closureCapsBranches : List Block → List (String × List (Conv × String))
+  | [] => []
+  | b :: bs => Block.closureCaps b ++ Stmt.closureCapsBranches bs
+end
+
+/-- The closures a block makes, each with its number of captures. -/
+def Block.closures (b : Block) : List (String × Nat) :=
+  (Block.closureCaps b).map fun (g, caps) => (g, caps.length)
+
+/-- A closure of `g` capturing `caps`: a variable of `fixed` captured by reference is one the
+function `g` keeps (its capture parameters come first), and so does every closure `g` makes that
+captures it by reference in turn, as yan check reads a nested closure's body in its maker's
+bindings. Out of fuel, no variable of `fixed` is captured by reference. -/
+def capsMutOkN (p : Prog) : Nat → List String → String → List (Conv × String) → Bool
+  | 0, fixed, _, caps => caps.all fun (k, x) => k != .inout || x ∉ fixed
+  | n + 1, fixed, g, caps =>
+    match p.fns[g]? with
+    | some gf => (caps.zip gf.params).all fun ((k, x), q) => k != .inout || x ∉ fixed ||
+        (Block.noWrite q.name gf.body &&
+          (Block.closureCaps gf.body).all fun (h, cs) => capsMutOkN p n [q.name] h cs)
+    | none => caps.all fun (k, x) => k != .inout || x ∉ fixed
+
+def capsMutOk (p : Prog) (fixed : List String) (g : String) (caps : List (Conv × String)) : Bool :=
+  capsMutOkN p (p.fns.size + 1) fixed g caps
+
+def Arg.mutOk (p : Prog) (fixed lets : List String) : Arg → Bool
+  | .val .inout (.var x) => x ∉ lets
+  | .clos g caps => capsMutOk p fixed g caps
+  | _ => true
+
+
+/-- The arguments a call passes, less the captures the reader passes first in a call of a closure
+the function makes (`cl` counts each one's captures), which `capsMutOk` checks where it is made. -/
+def Call.ownArgs (cl : List (String × Nat)) (c : Call) : List Arg :=
+  if c.viaVar then c.args else c.args.drop ((cl.lookup c.callee).getD 0)
+
+def Rhs.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Rhs → Bool
+  | .call c | .prop c | .try_ c => (c.ownArgs cl).all (Arg.mutOk p fixed lets)
+  | .closure g caps => capsMutOk p fixed g caps
+  | _ => true
+
+mutual
+/-- Every assignment writes a variable outside `fixed`, every call passes `inout` none of
+`lets`, and every closure writes through a capture by reference only a variable outside `fixed`
+(E403). -/
+def Stmt.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Stmt → Bool
+  | .let_ _ _ _ r | .assert r | .rhs r => Rhs.mutOk p cl fixed lets r
+  | .assign pl r => pl.root ∉ fixed && Rhs.mutOk p cl fixed lets r
+  | .if_ _ t e => Block.mutOk p cl fixed lets t && Block.mutOk p cl fixed lets e
+  | .match_ _ arms => Stmt.mutOkArms p cl fixed lets arms
+  | .loop _ b | .jp _ _ b => Block.mutOk p cl fixed lets b
+  | .become c => (c.ownArgs cl).all (Arg.mutOk p fixed lets)
+  | .par bs => Stmt.mutOkBranches p cl fixed lets bs
+  | _ => true
+
+def Block.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.mutOk p cl fixed lets s && Block.mutOk p cl fixed lets ss
+
+def Stmt.mutOkArms (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) :
+    List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.mutOk p cl fixed lets b && Stmt.mutOkArms p cl fixed lets rest
+
+def Stmt.mutOkBranches (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) :
+    List Block → Bool
+  | [] => true
+  | b :: bs => Block.mutOk p cl fixed lets b && Stmt.mutOkBranches p cl fixed lets bs
+end
+
+/-- `f` writes only what it may (E403). -/
+def Fn.mutOk (p : Prog) (f : Fn) : Bool := Block.mutOk p (Block.closures f.body) f.fixed f.lets f.body
+
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
-field or has a name starting with NUL, every function checks and names its parameters once, and
-`main` takes only capabilities and unit values. -/
+field or has a name starting with NUL, every function checks, names its parameters once and
+writes only what it may (`Fn.mutOk`, E403), and `main` takes only capabilities and unit values. -/
 def Module.typeOk (m : Module) : Bool :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
   m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup &&
     sh.name.data.head? != some '\x00') &&
-  m.fns.all (fun f => fnOk p S (gamma S f) f && decide (f.params.map (·.name)).Nodup) &&
+  m.fns.all (fun f => fnOk p S (gamma S f) f && (decide (f.params.map (·.name)).Nodup && f.mutOk p)) &&
   match p.fns["main"]? with
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false
@@ -1541,8 +1927,9 @@ def Rhs.carried (p : Prog) : Rhs → List String
   | _ => []
 
 /-- What a direct call of a function of the module carries to its `inout` arguments that may hold
-a view: the borrows of its other `let` and `inout` arguments that may hold one, which the callee
-may store there. It goes by the signature, as the caller sees the call (4.5, R1433, #3162, #3049). -/
+a view: the borrows of its other `let` and `inout` arguments that may hold one, and of the
+captures of each closure it passes on, which the callee may store there. It goes by the
+signature, as the caller sees the call (4.5, R1433, #3162, #3049, #3562). -/
 def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
   | .prop c | .try_ c | .call c =>
     if c.viaVar then [] else
@@ -1555,6 +1942,9 @@ def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
             qs.flatMap fun
               | (q', .val c' (.var x)) =>
                 if (c' == .let_ || c' == .inout) && q'.ty.mayCarry && x != w then [(x, w)] else []
+              | (q', .clos _ cs) =>
+                if q'.ty.mayCarry then (cs.map (·.2)).filterMap fun x => if x != w then some (x, w) else none
+                else []
               | _ => []
           else []
         | _ => []
@@ -1586,48 +1976,6 @@ def Stmt.topBindsBranches : List Block → List String
   | b :: bs => Block.topBinds b ++ Stmt.topBindsBranches bs
 end
 
-mutual
-/-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
-`jump` or `unreachable`, no `if` or `match` none of whose blocks may end, and no loop without a
-`break` of its own. -/
-def Stmt.mayEnd : Stmt → Bool
-  | .break_ _ _ | .continue_ _ | .ret _ | .fail _ | .become _ | .jump _ _ | .unreachable => false
-  | .if_ _ t e => Block.mayEnd t || Block.mayEnd e
-  | .match_ _ arms => Stmt.mayEndArms arms
-  | .loop l b => Block.exits l false b
-  | _ => true
-
-def Block.mayEnd : Block → Bool
-  | [] => true
-  | s :: ss => Stmt.mayEnd s && Block.mayEnd ss
-
-def Stmt.mayEndArms : List (Pat × Block) → Bool
-  | [] => false
-  | (_, b) :: rest => Block.mayEnd b || Stmt.mayEndArms rest
-
-/-- The statement holds a `continue` (`cont`) or a `break` of the loop labelled `l`. -/
-def Stmt.exits (l : String) (cont : Bool) : Stmt → Bool
-  | .break_ k _ => !cont && k == l
-  | .continue_ k => cont && k == l
-  | .if_ _ t e => Block.exits l cont t || Block.exits l cont e
-  | .match_ _ arms => Stmt.exitsArms l cont arms
-  | .loop k b => k != l && Block.exits l cont b
-  | .jp _ _ b => Block.exits l cont b
-  | .par bs => Stmt.exitsBranches l cont bs
-  | _ => false
-
-def Block.exits (l : String) (cont : Bool) : Block → Bool
-  | [] => false
-  | s :: ss => Stmt.exits l cont s || Block.exits l cont ss
-
-def Stmt.exitsArms (l : String) (cont : Bool) : List (Pat × Block) → Bool
-  | [] => false
-  | (_, b) :: rest => Block.exits l cont b || Stmt.exitsArms l cont rest
-
-def Stmt.exitsBranches (l : String) (cont : Bool) : List Block → Bool
-  | [] => false
-  | b :: bs => Block.exits l cont b || Stmt.exitsBranches l cont bs
-end
 
 /-- The body `b` of the loop labelled `l` may run again: it may reach its end or a `continue` of
 `l`. A body that leaves on every path has no back edge, so nothing it carries or borrows reaches
@@ -1682,7 +2030,7 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++
       (if t.mayCarry then r.items else [])).eraseDups.map (·, w) ++
       Rhs.inoutCarry p r
-  | .assign ⟨w, []⟩ r =>
+  | .assign ⟨w, _⟩ r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w) ++
       Rhs.inoutCarry p r
   | .let_ _ q t r =>
@@ -1890,6 +2238,80 @@ def Block.jpBad (p : Prog) (J : JpCarry) (K : JpBad) : Block → JpBad
         !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
           (jpsNames (blockJps b)) [q] y b).map (q, ·)) :: Block.jpBad p J K ss
   | _ :: ss => Block.jpBad p J K ss
+end
+
+/-! ### Copies of a view that E402 follows -/
+
+/-- A direct call of a function of the module: E402 follows what it stores in its `inout`
+arguments (`Rhs.inoutCarry`), and `YanCore.Ref` passes them as the caller's locations, so a view
+the callee stores there is the caller's entry. -/
+def Call.known (p : Prog) (c : Call) : Bool := !c.viaVar && (p.fns[c.callee]?).isSome
+
+/-- A call that E402 follows a closure passed on through: a direct call of a function of the
+module that fails with nothing that may carry a view and passes no closure that captures by
+reference. A closure it is passed then reaches only the call's result (`Rhs.carried`) and its
+`inout` arguments that may carry a view (`Rhs.inoutCarry`), each read by the callee's signature,
+and E402 carries the closure's captures to both. A closure that captures by reference would let
+the callee store it, or a view, in a captured variable, which neither reads (#3562). -/
+def Call.followsClos (p : Prog) (c : Call) : Bool :=
+  !c.viaVar && c.args.all (·.refCaps.isEmpty) && match p.fns[c.callee]? with
+    | some f => f.fails.all (!·.mayCarry)
+    | none => false
+
+/-- An argument that may copy a variable that can hold a view: a closure capturing one, where
+`follow` does not say that E402 follows the closure (`Call.followsClos`, in a `let`, an
+assignment or a call statement), or one passed `inout` to a call that is not `Call.known`, where
+the callee may store a view E402 does not follow (#3134). Making a closure copies none: a direct
+call of it passes its captures as arguments (RFC 0121). -/
+def Arg.mayCopy (vf : String → Bool) (known follow : Bool) : Arg → Bool
+  | .clos _ caps => !follow && caps.any fun c => !vf c.2
+  | a => !known && a.inoutVar?.any fun x => !vf x
+
+def Rhs.mayCopy (p : Prog) (vf : String → Bool) (follow : Bool) : Rhs → Bool
+  | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf (c.known p) (follow && c.followsClos p))
+  | _ => false
+
+/-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
+a function that is neither of the module nor a std view function. -/
+def Rhs.opaque (p : Prog) : Rhs → Bool
+  | .call c | .prop c | .try_ c =>
+    c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone)
+  | _ => false
+
+mutual
+/-- The statement may copy a view where neither `Block.vsrcOk` nor E402 (`Fn.borrowErrors`)
+follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
+of a call whose sources are unknown (`Rhs.opaque`); an assignment of such a call to a variable
+that may hold one, whole or a part of it, or an `inout` argument of one to a call that is not
+`Call.known`; a `break` of one; or a closure capturing one passed on in an `assert`, a `become` or
+a call that is not `Call.followsClos`. An assignment to a part of a variable copies nothing E402
+does not follow: the whole takes the part's borrows beside its own (`Stmt.carry`, #3562), and
+neither does a closure passed on in a `let`, an assignment or a call statement of a call that is
+`Call.followsClos` (#3562). -/
+def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
+  | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy p vf true r
+  | .assign pl r => (!vf pl.root && Rhs.opaque p r) || Rhs.mayCopy p vf true r
+  | .rhs r => Rhs.mayCopy p vf true r
+  | .assert r => Rhs.mayCopy p vf false r
+  | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
+  | .match_ _ arms => Stmt.copiesArms p std vf arms
+  | .loop _ b | .jp _ _ b => Block.copies p std vf b
+  | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
+  | .become c => c.args.any (Arg.mayCopy vf (c.known p) false)
+  | .par bs => Stmt.copiesBranches p std vf bs
+  | _ => false
+
+def Block.copies (p : Prog) (std vf : String → Bool) : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.copies p std vf s || Block.copies p std vf ss
+
+def Stmt.copiesArms (p : Prog) (std vf : String → Bool) : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.copies p std vf b || Stmt.copiesArms p std vf rest
+
+def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → Bool
+  | [] => false
+  | b :: bs => Block.copies p std vf b || Stmt.copiesBranches p std vf bs
 end
 
 end YanCore

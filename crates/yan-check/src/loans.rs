@@ -240,6 +240,9 @@ enum Ve {
 
 type State = HashMap<Bid, Val>;
 
+/// Each loan an `inout` capture makes, with the place it captures (`Graph::by_ref`).
+type ByRef = BTreeMap<Lid, Pl>;
+
 fn eval(e: &Ve, st: &State) -> Val {
     match e {
         Ve::Var(b, sel) => {
@@ -309,6 +312,9 @@ struct Node {
     /// Stores at a path in a binding: through known fields they replace that part, and from
     /// the first element step on they add to it.
     weak: Vec<(Bid, Vec<Step>, Ve)>,
+    /// Closures the node's call may run, with what it may pass them: each by-reference
+    /// capture (`Graph::by_ref`) the first holds takes what the second holds.
+    calls: Vec<(Ve, Ve)>,
     /// Bindings whose scope ends here.
     dead: Vec<Bid>,
     /// What a `ret` or `become` returns, the statement and the value returned.
@@ -386,6 +392,9 @@ struct Graph<'g, 'm> {
     /// Loans that lend a unique view again (D4.4): each borrows only what that view holds,
     /// which the value holds too, so it can conflict but outlives nothing.
     relent: HashSet<Lid>,
+    /// The loans a closure's `inout` captures make, each on the place it captures, where that
+    /// place can hold a loan: a call that may run the closure may store there (4.5, #3808).
+    by_ref: ByRef,
     /// Each store into an `inout` parameter: its node, the parameter, the value stored and
     /// where that value is written.
     into: Vec<(usize, Bid, Ve, Span)>,
@@ -452,6 +461,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             binds: Vec::new(),
             loans: Vec::new(),
             relent: HashSet::new(),
+            by_ref: ByRef::new(),
             into: Vec::new(),
             scopes: vec![Vec::new()],
             loops: Vec::new(),
@@ -531,7 +541,7 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
         gr.block(&c.body, Some(entry), &mut types);
         gr.seal();
-        let ins = origins(&gr.nodes, start);
+        let ins = origins(&gr.nodes, &gr.by_ref, start);
         let mut reached = HashSet::new();
         for (n, st) in gr.nodes.iter().zip(&ins) {
             if let Some((ve, ..)) = &n.ret {
@@ -902,12 +912,15 @@ impl<'g, 'm> Graph<'g, 'm> {
                     }
                 }
                 let k = self.nodes[n].weak.len();
+                let j = self.nodes[n].calls.len();
                 let v = self.call(n, call, types);
                 // The failing edge leaves the function after the call, with its effects.
                 let effects = self.nodes[n].weak[k..].to_vec();
+                let runs = self.nodes[n].calls[j..].to_vec();
                 let e = self.node(call.span, Some(n));
                 self.nodes[e].before = true;
                 self.nodes[e].weak = effects;
+                self.nodes[e].calls = runs;
                 let f = self.node(call.span, Some(e));
                 self.nodes[f].exit = true;
                 v
@@ -951,12 +964,12 @@ impl<'g, 'm> Graph<'g, 'm> {
                         Conv::Inout => {
                             self.inout_caps.insert(b);
                             self.access(n, b, Vec::new(), Kind::Lend(Mode::Unique), *at);
-                            held.push(Ve::Loan(self.loan(
-                                n,
-                                self.pl(b, Vec::new()),
-                                Mode::Unique,
-                                *at,
-                            )));
+                            let place = self.pl(b, Vec::new());
+                            let l = self.loan(n, place.clone(), Mode::Unique, *at);
+                            if self.binds[b].carries {
+                                self.by_ref.insert(l, place);
+                            }
+                            held.push(Ve::Loan(l));
                         }
                         Conv::Sink if !self.binds[b].copy => {
                             self.access(n, b, Vec::new(), Kind::Move, *at)
@@ -1031,11 +1044,13 @@ impl<'g, 'm> Graph<'g, 'm> {
         // sources through (R1435) were given.
         let mut passes = None;
         let mut sinks = None;
+        let mut runs = Vec::new();
         if c.path.len() == 1
             && let Some(b) = self.lookup(&c.path[0])
         {
             self.access(n, b, Vec::new(), Kind::Read, c.span);
             held.push(Ve::Var(b, vec![None]));
+            runs.push(Ve::Var(b, vec![None]));
             passes = self.binds[b].passes.clone();
             sinks = self.binds[b].sinks.clone();
         }
@@ -1220,6 +1235,24 @@ impl<'g, 'm> Graph<'g, 'm> {
                     self.weak(n, b, path, Ve::Union(others));
                 }
             }
+        }
+        // A closure the call may run, the callee or one passed to it, may store in what it
+        // captures by reference what the call passes it, the closures' own captures included
+        // (4.5, #3808): each such place takes what the call's arguments hold, as an `inout`
+        // argument does. A call may run any closure an argument holds, whatever its convention.
+        runs.extend(
+            (values.iter())
+                .filter(|&&(_, v, _)| self.binds[v].carries)
+                .map(|(_, v, sel)| Ve::Var(*v, sel.clone())),
+        );
+        if !runs.is_empty() {
+            let mut given = runs.clone();
+            given.extend(
+                (values.iter()).filter_map(|(_, v, _)| reloans.get(v).map(|&l| Ve::Loan(l))),
+            );
+            self.nodes[n]
+                .calls
+                .push((Ve::Union(runs), Ve::Union(given)));
         }
         // `std.arena.ref.set` stores its second argument in the first's slot.
         if yan_std::registry::id(&c.path.join("."))
@@ -1942,7 +1975,7 @@ fn passes_into(g: &Globals<'_>, tps: &HashSet<String>, p: &Type, to: &Type) -> b
         || (tps.iter()).any(|n| yields(p, n) && own::mentions(to, &HashSet::from([n.clone()])))
 }
 
-fn origins(nodes: &[Node], start: State) -> Vec<State> {
+fn origins(nodes: &[Node], by_ref: &ByRef, start: State) -> Vec<State> {
     let mut ins: Vec<Option<State>> = vec![None; nodes.len()];
     ins[0] = Some(start);
     let mut work: VecDeque<usize> = VecDeque::from([0]);
@@ -1951,7 +1984,7 @@ fn origins(nodes: &[Node], start: State) -> Vec<State> {
     while let Some(n) = work.pop_front() {
         queued[n] = false;
         let inn = ins[n].clone().expect("reached");
-        let out = transfer(&nodes[n], &inn);
+        let out = transfer(&nodes[n], by_ref, &inn);
         for &s in &nodes[n].succ {
             let st = if nodes[s].before { &inn } else { &out };
             let next = match &ins[s] {
@@ -1976,7 +2009,7 @@ fn keeps_views(g: &Globals<'_>, t: &Type) -> bool {
     views::holds_view(g, t) && !g.ctors.is_view(t)
 }
 
-fn transfer(n: &Node, st: &State) -> State {
+fn transfer(n: &Node, by_ref: &ByRef, st: &State) -> State {
     let mut out = st.clone();
     let strong: Vec<_> = (n.defs.iter())
         .map(|(b, e)| {
@@ -1987,12 +2020,27 @@ fn transfer(n: &Node, st: &State) -> State {
             }
         })
         .collect();
-    let weak: Vec<_> = (n.weak.iter())
-        .map(|(b, path, e)| (*b, path, eval(e, st)))
+    let mut weak: Vec<_> = (n.weak.iter())
+        .map(|(b, path, e)| (*b, path.as_slice(), eval(e, st)))
         .collect();
+    // A closure the call runs stores what it is given in the places it captures by reference.
+    // A closure that captures by reference is never stored (E406), so what lands there holds
+    // no such capture.
+    if !by_ref.is_empty() {
+        let refs: BTreeSet<Lid> = by_ref.keys().copied().collect();
+        for (runs, given) in &n.calls {
+            let mut v = None;
+            for l in eval(runs, st).flat() {
+                if let Some(place) = by_ref.get(&l) {
+                    let v = v.get_or_insert_with(|| eval(given, st).without(&refs));
+                    weak.push((place.root, place.path.as_slice(), v.clone()));
+                }
+            }
+        }
+    }
     // A call's `inout` stores land before its result is assigned, which replaces them.
     for (b, path, v) in weak {
-        let j = match path.as_slice() {
+        let j = match path {
             [] => out.get(&b).map_or_else(|| v.clone(), |o| o.join(&v)),
             _ => out
                 .get(&b)
@@ -2126,11 +2174,11 @@ pub(crate) fn check(
         found.push(("E414", at, yan_diag::message(key, &[]), None));
     }
     gr.seal();
-    let ins = origins(&gr.nodes, start);
+    let ins = origins(&gr.nodes, &gr.by_ref, start);
     let live = live_out(&gr.nodes);
     gr.carry(&ins, &live);
     let outs: Vec<State> = (gr.nodes.iter().zip(&ins))
-        .map(|(n, s)| transfer(n, s))
+        .map(|(n, s)| transfer(n, &gr.by_ref, s))
         .collect();
     // A returned closure that captures a view its `from` does not name: E406 at the capture.
     // The closure is the returned expression itself, where lowering puts the value returned;
@@ -4236,5 +4284,145 @@ fn go(cap fs: Fs, let xs: MutView[i64]) -> i64 {
 }
 ";
         assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
+    }
+
+    /// The items of #3808's program beside [`FNS`]: a closure stored through another's
+    /// by-reference capture.
+    const STOW: &str = "fn say(cap io: Io, let n: i64) -> Unit {
+    ret ()
+}
+
+record Slot { value: Fn(let i64) -> i64 }
+
+fn pass_on(inout h: Fn(let Fn(let i64) -> i64) -> Unit, let g: Fn(let i64) -> i64) -> Unit {
+    h(let g)
+    ret ()
+}
+";
+
+    /// #3808's `main`, with `CALL` passing `g` to `h` and `LATE` after the last read of `b`.
+    const STOWED: &str = "var t: Str = \"hello\"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+var h: Fn(let Fn(let i64) -> i64) -> Unit = fn [inout b](let k: Fn(let i64) -> i64) -> Unit {
+    b.value = k
+    ret ()
+}
+CALL
+EARLY
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
+say(cap io, let r)
+LATE";
+
+    fn stowed(call: &str, early: bool) -> Vec<(String, u32, String)> {
+        let (early, late) = if early {
+            ("t = \"bye\"", "")
+        } else {
+            ("", "t = \"bye\"")
+        };
+        let body = (STOWED.replace("CALL", call).replace("EARLY", early)).replace("LATE", late);
+        found(STOW, &body)
+    }
+
+    #[test]
+    fn a_closure_stored_through_a_by_reference_capture_keeps_its_views() {
+        // #3808: `pass_on` runs `h`, which stores `g` in `b`, so `b` holds `g`'s view of `t`.
+        let f = stowed("pass_on(inout h, let g)", true);
+        assert_eq!(
+            f.iter().map(|(c, ..)| c.as_str()).collect::<Vec<_>>(),
+            ["E402"]
+        );
+        assert!(
+            f[0].2
+                .contains("`t` is assigned while the view `b` of it is live"),
+            "{f:?}"
+        );
+        // Written after the last read of `b`, `t` is free.
+        assert!(stowed("pass_on(inout h, let g)", false).is_empty());
+    }
+
+    #[test]
+    fn a_closure_called_directly_stores_through_its_by_reference_captures() {
+        // `h` called directly, or passed by `let`, may store `g` in `b` as well.
+        for call in ["h(let g)", "pass_on(inout h, let g)"] {
+            let codes: Vec<_> = stowed(call, true).into_iter().map(|(c, ..)| c).collect();
+            assert_eq!(codes, ["E402"], "{call}");
+            assert!(stowed(call, false).is_empty(), "{call}");
+        }
+        // What it captures by `let` too, and what it is given in a view it captures `inout`.
+        let own = "let z: Str = \"zz\"
+var d: StrView = std.text.view(let z)
+var t: Str = \"hello\"
+let v: StrView = std.text.view(let t)
+var h: Fn() -> Unit = fn [let v inout d]() -> Unit {
+    d = v
+    ret ()
+}
+h()
+t = \"bye\"
+show(cap io, let d)";
+        assert_eq!(codes("", own), ["E402"]);
+        let given = own
+            .replace("fn [let v inout d]()", "fn [inout d](let x: StrView)")
+            .replace("Fn() -> Unit", "Fn(let StrView) -> Unit")
+            .replace("d = v", "d = x")
+            .replace("h()", "h(let v)");
+        assert_eq!(codes("", &given), ["E402"]);
+    }
+
+    #[test]
+    fn a_by_reference_capture_takes_only_what_it_can_hold() {
+        // An `i64` holds no view, and a closure stores nothing in itself or in another of its
+        // by-reference captures that the call writes.
+        let count = "var t: Str = \"hello\"
+let v: StrView = std.text.view(let t)
+var n: i64 = 0
+var h: Fn(let StrView) -> Unit = fn [inout n](let x: StrView) -> Unit {
+    n = std.str_slices.char_count(let x)
+    ret ()
+}
+h(let v)
+t = \"bye\"
+let m: i64 = n";
+        assert!(codes("", count).is_empty());
+        let other = STOWED
+            .replace("fn [inout b]", "fn [inout b inout c]")
+            .replace(
+                "var b: Slot = Slot { value: z }",
+                "var b: Slot = Slot { value: z }
+let z2: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var c: Slot = Slot { value: z2 }",
+            )
+            .replace("CALL", "pass_on(inout h, let g)")
+            .replace(
+                "EARLY",
+                "let z3: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+c = Slot { value: z3 }",
+            )
+            .replace("LATE", "");
+        assert!(found(STOW, &other).is_empty());
+    }
+
+    #[test]
+    fn a_by_reference_capture_of_an_inout_parameter_leaves_with_what_it_was_given() {
+        // The caller reads `d` after the call, so a view of a local stored there is E414.
+        let items = "fn stash(inout d: StrView) -> Unit {
+    let s: Str = std.text.concat(let \"lo\", let \"cal-heap-string-long-enough\")
+    let v: StrView = std.text.view(let s)
+    var h: Fn(let StrView) -> Unit = fn [inout d](let x: StrView) -> Unit {
+        d = x
+        ret ()
+    }
+    h(let v)
+    ret ()
+}
+";
+        assert_eq!(codes(items, "let z: i64 = 0"), ["E414"]);
     }
 }

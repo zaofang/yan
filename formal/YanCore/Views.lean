@@ -30,7 +30,8 @@ of the module that returns a view or a closure borrows what its arguments in the
 positions borrow and what the closures it takes at parameters of a closure type carry, and a copy
 of a view borrows what that view does. A closure borrows what its captures borrow, a tuple what
 its items that hold a view borrow, and a name a pattern binds, in a `let` or a `match` arm, borrows what the whole
-value borrows (RFC 0191 D4). Anything else, a local `Str` among them, is a source that is not a
+value borrows (RFC 0191 D4). A variable borrows what an assignment to a part of it borrows, beside
+what it held (`Fn.partBinds`, RFC 0174 D6). Anything else, a local `Str` among them, is a source that is not a
 parameter, written `""`, which no `from` names. -/
 
 namespace YanCore
@@ -181,14 +182,47 @@ def srcsStep (bs : List (String × Rhs)) (m : List (String × List String)) : Li
     let new := (rhsSrcs fns f Γ S m r).filter (· ∉ old)
     (x, old ++ new.eraseDups) :: acc.filter (·.1 != x)) m
 
-/-- What each bound variable of `f` borrows: the least solution of its bindings. A round adds at
-least one source to some variable until none changes, and there are at most as many sources as
-parameters plus one, so the fuel suffices. -/
+/-- A right-hand side assigned to a part of a variable may carry a view: a variable whose type,
+read through the module's records and sums, holds a view or a closure, a copy, move or projection
+whose own type holds one (a part of unknown type counts), a call that may return one, or a value
+made of parts, whose items `rhsSrcs` reads by type. A literal, a variable or a part of one whose type holds neither, or a call of a function that
+returns nothing that carries a view, adds no source to the whole. -/
+def Rhs.partCarries : Rhs → Bool
+  | .atom (.var y) | .copy ⟨y, []⟩ | .move ⟨y, []⟩ | .proj ⟨y, []⟩ =>
+    (Γ.lookup y).any fun t => S.holds t || S.holdsFn t
+  | .copy ⟨y, ps⟩ | .move ⟨y, ps⟩ | .proj ⟨y, ps⟩ =>
+    match (Γ.lookup y).bind ((f.ctx ⟨fns, {}⟩ S Γ).pathTy · ps) with
+    | some t => S.holds t || S.holdsFn t
+    | none => true
+  | .atom _ => false
+  | .call c | .prop c | .try_ c =>
+    c.viaVar || c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" ||
+      (fns[c.callee]?).any (·.ret.mayCarry)
+  | _ => true
+
+/-- The assignments of `f` to a part of a variable that may carry a view, each with the variable
+it writes: the whole holds what the part does as well as what it held, one set of sources for the
+whole (RFC 0174 D6). -/
+def Fn.partBinds : List (String × Rhs) :=
+  (blockStmts f.body).filterMap fun
+    | .assign ⟨x, _ :: _⟩ r => if Rhs.partCarries fns f Γ S r then some (x, r) else none
+    | _ => none
+
+/-- What each bound variable of `f` borrows: the least solution of its bindings, assignments to
+a part of it included (`Fn.partBinds`), from what it held before them. A whole binding replaces
+what a variable held, but an `inout` parameter the function assigns may still hold what the caller
+lent, and a variable bound only in part keeps the rest of what it held unbound (`srcOf`), a
+parameter as itself: a `from` names it only where it lends, and the `inout` check reads it as what
+the caller passed. A round adds at least one source to some variable until none changes, and there
+are at most as many sources as parameters plus one, so the fuel suffices. -/
 def Fn.viewSrcs : List (String × List String) :=
-  let bs := blockBinds f.body
-  -- an `inout` parameter the function assigns may still hold what the caller lent
+  let whole := blockBinds f.body
+  let bs := whole ++ f.partBinds fns Γ S
   let init := (bs.map (·.1)).eraseDups.map fun x =>
-    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && q.lends) then [x] else [])
+    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && q.lends) then [x]
+      else if whole.any (·.1 == x) then []
+      else if f.params.any (·.name == x) then (srcOf f S [] x).map fun _ => x
+      else srcOf f S [] x)
   let rec go : Nat → List (String × List String) → List (String × List String)
     | 0, m => m
     | n + 1, m =>
@@ -261,20 +295,24 @@ read later too. A borrow a loop leaves in a variable reaches the top of the next
 body keeps its source from its start (#3143), and a `jump` lends its arguments' borrows to the
 join point's parameters (#3144), so the body keeps their sources while it reads them. A tuple carries its items' borrows, and a `let` that takes a
 value apart gives each name it binds to a part that may hold a view the whole's borrows (RFC 0191
-D4). The check assumes the module is well typed: a variable is read only in its scope. -/
+D4). An assignment to a part of a variable gives the whole the part's borrows beside the ones it
+holds (RFC 0174 D6, #3562), unless it writes every part that may carry a view, as one to the only
+view field of a record does: then it replaces them, as an assignment to the whole does
+(`Stmt.strong`, #3806 item 1). The check assumes the module is well typed: a variable is read only in
+its scope. -/
 
 section
 variable (p : Prog) (Γ : List (String × Ty))
 
 mutual
 /-- The borrows a statement makes, each a view with a source that is not a view: one it binds, or
-assigns from a call that returns a view (#3136), and one a block of it makes and leaves, by
+assigns, whole or to a part, from a call that returns a view (#3136, #3562), and one a block of it makes and leaves, by
 itself or by a copy, in a variable of an enclosing block (#3132). A loop body's are followed
 through the copies the body makes as it runs again, where it may (`Block.backEdge`, #3448); a `par` that exports its bindings leaves
 them too. Each statement's are distinct, so nested blocks don't multiply them (#3149). `J` holds
 the join points in scope, whose bodies a `jump` carries its arguments' borrows into (#3144). -/
 def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
-  | .let_ _ (.bind x) _ r | .assign ⟨x, []⟩ r =>
+  | .let_ _ (.bind x) _ r | .assign ⟨x, _⟩ r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
   | .let_ _ q t r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).flatMap fun y =>
@@ -378,10 +416,61 @@ end
 
 end
 
+/-- An assignment through the fields `ps` of a value of type `t` writes every part of it that may
+carry a view: each step is a field of a record that is the only one of its fields whose type may
+hold a view or a closure (`Shapes.holds`, `Shapes.holdsFn`). -/
+def Shapes.soleCarrier (S : Shapes) : Ty → List Step → Bool
+  | _, [] => true
+  | .named n [], .field f :: ps =>
+    match S[n]? with
+    | some sh =>
+      sh.sum.isNone && !builtinTy n &&
+        match sh.fields.filter fun (_, t) => S.holds t || S.holdsFn t with
+        | [(g, t)] => g == f && S.soleCarrier t ps
+        | _ => false
+    | none => false
+  | _, _ => false
+
+section
+variable (S : Shapes) (Γ : List (String × Ty))
+
+mutual
+/-- The statement as E402 reads it: an assignment to a part of a variable that writes every part
+of it that may carry a view (`Shapes.soleCarrier`, a record with a single view field among them)
+replaces what the variable carried, as an assignment to the whole does (`Stmt.carriesNext`), so the
+old loan ends there (#3806 item 1). Any other assignment to a part adds the part's borrows to the
+whole's, one set for the record (RFC 0174 D6). -/
+def Stmt.strong : Stmt → Stmt
+  | .assign ⟨w, ps⟩ r =>
+    if !ps.isEmpty && (Γ.lookup w).any (S.soleCarrier · ps) then .assign ⟨w, []⟩ r else .assign ⟨w, ps⟩ r
+  | .if_ a t e => .if_ a (Block.strong t) (Block.strong e)
+  | .match_ a arms => .match_ a (Stmt.strongArms arms)
+  | .loop l b => .loop l (Block.strong b)
+  | .jp k ps b => .jp k ps (Block.strong b)
+  | .par bs => .par (Stmt.strongBranches bs)
+  | s => s
+
+def Block.strong : Block → Block
+  | [] => []
+  | s :: ss => Stmt.strong s :: Block.strong ss
+
+def Stmt.strongArms : List (Pat × Block) → List (Pat × Block)
+  | [] => []
+  | (q, b) :: rest => (q, Block.strong b) :: Stmt.strongArms rest
+
+def Stmt.strongBranches : List Block → List Block
+  | [] => []
+  | b :: bs => Block.strong b :: Stmt.strongBranches bs
+end
+
+end
+
 /-- The E402 problems of `f`, each a line of text. -/
 def Fn.borrowErrors (p : Prog) (S : Shapes) (f : Fn) : List String :=
-  (Block.borrowBadAt p (gamma S f) [] false (blockJps f.body) [] (Block.jpCarry p [] f.body)
-    (Block.jpBad p [] [] f.body) f.body).eraseDups.map fun (y, x) =>
+  let Γ := gamma S f
+  let b := Block.strong S Γ f.body
+  (Block.borrowBadAt p Γ [] false (blockJps b) [] (Block.jpCarry p [] b)
+    (Block.jpBad p [] [] b) b).eraseDups.map fun (y, x) =>
     s!"writes or moves `{y}` while `{x}`, a view of it, is in use"
 
 /-- E402 (4.5 with 4.3): sources written or moved while a view of them is in use. -/
@@ -393,12 +482,15 @@ def Module.borrowErrors (m : Module) : List (String × String) :=
 def Module.borrowOk (m : Module) : Bool := m.borrowErrors.isEmpty
 
 /-- `f` may copy a view where its rules for views within a frame do not follow the copy.
-`YanCore.Ref` records an entry only at a view `let`, a re-pointed variable and a `match` binder of
-the whole matched variable, and reads every other copy of a view (in a tuple, an `Option`, a
-record or sum, a join point parameter, a projection) as the string it held, while 4.5 has the copy
-borrow what the view borrows (RFC 0191 D4). That string is what a borrow reads while no source of
-it is written or moved, which is what E402 asks of every borrow a copy carries
-(`Fn.borrowErrors`, through items, patterns, loops and jumps, into the join point's body). So
+`YanCore.Ref` records an entry only at a view `let` (a `let` of a one-view tuple, and one that
+takes it apart, among them), a re-pointed variable and a `match` arm binder (`Prog.armLet`: of the
+whole matched variable, or of its one item a tuple pattern binds, #3806 item 2), and reads every
+other copy of a view (in a tuple taken apart otherwise, an `Option`, a
+record or sum, a part assigned, a join point parameter, a projection, a closure's capture) as the
+string it held, while 4.5 has the copy borrow what the view borrows (RFC 0191 D4). That string is
+what a borrow reads while no source of it is written or moved, which is what E402 asks of every
+borrow a copy carries (`Fn.borrowErrors`, through items, patterns, assignments to parts, closures
+passed on to a function of the module, loops and jumps, into the join point's body). So
 `f` copies a view where E402 finds a broken borrow, or where it makes a copy E402 does not follow
 (`Stmt.copies`). Such a function keeps the strict rule (`Fn.cleanStrict`, #3133; #3562 step 4d). -/
 def Fn.copiesView (p : Prog) (S : Shapes) (std : String → Bool) (f : Fn) : Bool :=
