@@ -26,8 +26,8 @@ theorem vsrcOkArms_cons {p : Prog} : Stmt.vsrcOkArms p later a ((q, b) :: rest) 
     (Block.vsrcOk p later (blockJps b) (p.armB a q b) && Stmt.vsrcOkArms p later a rest) := by
   simp only [Stmt.vsrcOkArms]
   unfold Prog.armB; split
-  · simp [Block.vsrcOk, Stmt.vsrcOk, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs, Rhs.copyPairs, vkeys,
-      vsrcs, Bool.and_assoc]
+  · simp [Block.vsrcOk, Stmt.vsrcOk, Stmt.vlets, Stmt.vmade, Rhs.madeSrcs, Rhs.copyMade, Rhs.letSrcs, Rhs.viewSrcs,
+      Rhs.viewSrc?, Rhs.copySrcs, Rhs.copyPairs, vkeys]
   · simp
 
 theorem clean_armB {p : Prog} (a : Atom) (q : Pat) (b : Block) :

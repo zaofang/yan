@@ -1947,16 +1947,17 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 # Accepted probes that T2's premise does not cover yet. In the first a branch jumps out of a `par`,
 # so the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
 # (`renameBinds`); `Block.vlets` then gives that name the branch's source too. In the second a view
-# returned `from` a view passed `inout` by copy counts as a view of the caller's variable
-# (`Rhs.viewSrcs`), which is then re-pointed while the view is in use; `YanCore.Ref` gives the view
-# the source of the variable's entry, as it gives a copy, so this is the third's gap. In the third
-# a view is copied and then re-pointed at another source, which the premise rejects without a loop
-# too. Since `Prog.mv` marks an `inout` parameter of type `StrView` (`Fn.viewParam`, #3134), a call
+# is copied and then re-pointed at another source inside a body that runs once; the copy only
+# carries, but `Block.vsrcOk` reads the loop as one statement whose made sources (`Stmt.vmade`)
+# include the new source, crossed with every key it makes, the copy's key among them. A view copy,
+# an arm binder or a view passed by copy only carries the entry it copies (`Stmt.vmade`, #3134), so
+# a view returned `from` a view passed `inout` by copy and then re-pointed
+# (`inout_view_from_repointed`), and the same copy and re-point outside a loop, meet the premise.
+# Since `Prog.mv` marks an `inout` parameter of type `StrView` (`Fn.viewParam`, #3134), a call
 # that passes a view `inout` by copy meets the premise (`inout_store_other_source_written`,
 # `inout_view_passed_between`).
 COPIES = {
     "par_jump_exports_nothing",
-    "inout_view_from_repointed",
     "loop_body_never_ends",
 }
 

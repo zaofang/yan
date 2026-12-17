@@ -801,6 +801,33 @@ def Rhs.viewSrcs (p : Prog) (r : Rhs) : List String :=
         | none => []
     | _ => []
 
+/-- The variables a call passes to `let` parameters of type `Str` in `f`'s `from` clause
+(`Fn.strFrom`): `YanCore.Ref` may give such a parameter an entry at the variable itself (`viewOf`). -/
+def Fn.strVars (f : Fn) (args : List Arg) : List String :=
+  (f.params.zip args).filterMap fun (q, a) =>
+    if f.strFrom q then
+      match a with
+      | .val _ (.var y) => some y
+      | _ => none
+    else none
+
+/-- The variables of `Rhs.viewSrcs` at which `YanCore.Ref` may make an entry: the variable of a
+std function on views (`viewOf`), and those a direct call passes to a `let` parameter of type `Str`
+in the callee's `from` clause (`Fn.strVars`). An entry the right-hand side records from any other
+variable of `Rhs.viewSrcs` is a copy of that variable's own entry (`viewArgEnt`, #3134). -/
+def Rhs.madeSrcs (p : Prog) (r : Rhs) : List String :=
+  match r.viewSrc? with
+  | some y => [y]
+  | none =>
+    match r with
+    | .call c =>
+      if c.viaVar then []
+      else
+        match p.fns[c.callee]? with
+        | some f => if f.ret == tyName "StrView" then f.strVars c.args else []
+        | none => []
+    | _ => []
+
 /-- The variable a `let` of type `ty` copies whole, where the copy borrows what it copies (4.5,
 #3134): a variable, where `ty` is `StrView`. -/
 def Rhs.copySrcs (ty : Ty) : Rhs → List String
@@ -836,6 +863,18 @@ def Rhs.copyPairs (p : Prog) : Rhs → List (String × String)
     if c.viaVar then [] else
     match p.fns[c.callee]? with
     | some f => (c.copyKeys p f).flatMap fun w => (c.entSrcs p f).map (w, ·)
+    | none => []
+  | _ => []
+
+/-- The sources of `Rhs.copyPairs` at which `YanCore.Ref` may make an entry: a variable passed to a
+`let` parameter of type `Str` in the callee's `from` clause (`Fn.strVars`), where the call passes
+some variable by copy. Every other entry `copyOut` hands back is a copy of the entry of a variable
+passed to a `let` parameter of view type or by copy (#3134). -/
+def Rhs.copyMade (p : Prog) : Rhs → List String
+  | .call c | .prop c | .try_ c =>
+    if c.viaVar then [] else
+    match p.fns[c.callee]? with
+    | some f => (c.copyKeys p f).flatMap fun _ => f.strVars c.args
     | none => []
   | _ => []
 
@@ -936,6 +975,36 @@ def Stmt.vletsArms (p : Prog) (a : Atom) : List (Pat × Block) → List (String 
 def Stmt.vletsBranches (p : Prog) : List Block → List (String × String)
   | [] => []
   | b :: bs => Block.vlets p b ++ Stmt.vletsBranches p bs
+end
+
+mutual
+/-- The sources of the views a statement makes (`Stmt.vlets`) at which `YanCore.Ref` may make an
+entry (`Rhs.madeSrcs`, `Rhs.copyMade`). A view of any other source only carries a borrow: its new
+entry is always a copy of the source's own (a view copy, `letEntry`; an arm binder,
+`Prog.armLet`; a variable passed to a `let` parameter of view type or by copy, `viewArgEnt`), so it
+points where a view of the source already pointed (#3134). -/
+def Stmt.vmade (p : Prog) : Stmt → List String
+  | .let_ _ pat _ r => (match pat with | .bind _ => Rhs.madeSrcs p r | _ => []) ++ Rhs.copyMade p r
+  | .assign pl r => (if pl.path.isEmpty && p.mv pl.root then Rhs.madeSrcs p r else []) ++ Rhs.copyMade p r
+  | .assert r | .rhs r => Rhs.copyMade p r
+  | .if_ _ t e => Block.vmade p t ++ Block.vmade p e
+  | .match_ _ arms => Stmt.vmadeArms p arms
+  | .loop _ b => Block.vmade p b
+  | .jp _ _ b => Block.vmade p b
+  | .par bs => Stmt.vmadeBranches p bs
+  | _ => []
+
+def Block.vmade (p : Prog) : Block → List String
+  | [] => []
+  | s :: ss => Stmt.vmade p s ++ Block.vmade p ss
+
+def Stmt.vmadeArms (p : Prog) : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => Block.vmade p b ++ Stmt.vmadeArms p rest
+
+def Stmt.vmadeBranches (p : Prog) : List Block → List String
+  | [] => []
+  | b :: bs => Block.vmade p b ++ Stmt.vmadeBranches p bs
 end
 
 /-- The variables of some views: each view and what it views. -/
@@ -1136,28 +1205,26 @@ def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .par bs => Stmt.vsrcOkBranches p later bs
   | _ => true
 
-/-- Each view a statement of the block makes keeps what it views while the view is still to be
-read: by the rest of the block (`Block.vkeeps`), by the block's join points `jps`, or by `later`.
-A view re-pointed at a slice of itself keeps nothing new: no entry points at the location that
-holds it (`Ref.repoint`, #3701 items 3 and 6). -/
+/-- Each view a statement of the block makes keeps each source at which it may make an entry
+(`Stmt.vmade`) while the view is still to be read: by the rest of the block (`Block.vkeeps`), by
+the block's join points `jps`, or by `later`. A view that only carries a borrow, such as a view
+copy or a view returned `from` a view passed by copy, points where a view of its source pointed,
+so it joins that view's group (`Stmt.vcar`) and needs nothing of the source itself (#3134). A view
+re-pointed at a slice of itself keeps nothing new: no entry points at the location that holds it
+(`Ref.repoint`, #3701 items 3 and 6). -/
 def Block.vsrcOk (p : Prog) (later : List String) (jps : List (String × (List String × Block))) : Block → Bool
   | [] => true
   | s :: ss =>
     Stmt.vsrcOk p (Block.names ss ++ jpsNames jps ++ later) s && Block.vsrcOk p later jps ss &&
-      (vkeys (Stmt.vlets p s)).all fun x => (vsrcs (Stmt.vlets p s)).all fun u => u == x ||
+      (vkeys (Stmt.vlets p s)).all fun x => (Stmt.vmade p s).all fun u => u == x ||
         Block.vkeeps p (jpsNames jps ++ later) [x] u ss &&
           (!(Block.names ss ++ jpsNames jps ++ later).contains x || jpsKeepSrc u jps)
 
+/-- Each arm checks as a block. An arm binder (`Prog.armLet`) only carries the matched variable's
+borrow, so it asks nothing of that variable (#3134). -/
 def Stmt.vsrcOkArms (p : Prog) (later : List String) (a : Atom) : List (Pat × Block) → Bool
   | [] => true
-  | (q, b) :: rest =>
-    Block.vsrcOk p later (blockJps b) b &&
-      (match p.armLet a q with
-        | some (x, z) => z == x ||
-          Block.vkeeps p (jpsNames (blockJps b) ++ later) [x] z b &&
-            (!(Block.names b ++ jpsNames (blockJps b) ++ later).contains x || jpsKeepSrc z (blockJps b))
-        | none => true) &&
-      Stmt.vsrcOkArms p later a rest
+  | (_, b) :: rest => Block.vsrcOk p later (blockJps b) b && Stmt.vsrcOkArms p later a rest
 
 /-- `par` runs its branches in order. Each branch is checked as a block with the later branches
 still to run; a view a branch makes that is still to be read after the branch keeps what its

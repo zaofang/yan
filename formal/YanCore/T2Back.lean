@@ -467,7 +467,7 @@ theorem back_invokeLoop_body (_ : TgtFree p f tgt)
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ _ f.ensNames rfl hp hrt ((hK.imp fun x hx => Fn.keepsV_body hx).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
-    exact (views_execBlock h2r hp).mono (vlets_ren_block hrt.inv.mvrn _)
+    exact ((views_execBlock h2r hp).all (vmade_srcs_block _)).mono (vlets_ren_block hrt.inv.mvrn _)
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r0, h3, hcr, hrs, hco⟩ := ih3 saved rb.st G rb.sig rfl hp hf hmv ht.conv ht.nodup hsig hout
     (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf hmv ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2 (hmt.trans b)⟩)
@@ -981,7 +981,7 @@ theorem back_loopIter_again (h1r : ExecBlock p G body r1) (h2 : loopStep l r1 = 
   rw [h2] at hl
   obtain ⟨t, e, hr, hm⟩ := hl.okInv'
   have hG : r1.st = s := by rw [← loopStep_st_eq l r1, h2]; rfl
-  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t body0 io later rfl hp (hr.loopDrop hk h.inv (hG ▸ views_execBlock h1r hp))
+  obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t body0 io later rfl hp (hr.loopDrop hk h.inv (hG ▸ (views_execBlock h1r hp).all (vmade_srcs_block _)))
     (hk.loopIter hp hm h.inv h1r hG hc hv) (hq.loopIter hp hk h.inv h1r hG hc hv) hc hv hsv
   exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb⟩
 
