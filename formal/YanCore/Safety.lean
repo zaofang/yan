@@ -758,6 +758,81 @@ theorem strOp_ok (hv : VTys S vs (strSig name).1) : IntrOk S (strOp name vs) (st
     obtain ⟨x, rfl⟩ := vty_strView hv1
     exact intrOk_pure .str
 
+/-- A value of a list type is a list of values of its element type. -/
+theorem vty_list (h : VTy S v (.named "List" [t])) : ∃ xs, v = .list xs ∧ ETy S xs t := by
+  generalize hT : Ty.named "List" [t] = T at h
+  cases h
+  case list hl =>
+    simp only [Ty.named.injEq, List.cons.injEq, and_true, true_and] at hT; subst hT
+    exact ⟨_, rfl, hl⟩
+  all_goals simp_all [tyName, Ty.fn]
+
+theorem ety_append : ETy S xs t → VTy S v t → ETy S (xs ++ [v]) t
+  | .nil, h => .cons h .nil
+  | .cons h1 h2, h => .cons h1 (ety_append h2 h)
+
+theorem ety_get : ∀ {xs : List Value} {i : Nat}, ETy S xs t → xs[i]? = some v → VTy S v t
+  | [], _, _, h => by simp at h
+  | _ :: _, 0, .cons h1 _, h => by simp at h; subst h; exact h1
+  | _ :: _, _ + 1, .cons _ h2, h => ety_get h2 (by simpa using h)
+
+/-- A std function on lists, given values of its argument types, returns a value of its result
+type or panics. -/
+theorem listFn_ok (h : listSig op t = some (ts, r)) (hv : VTys S vs ts) :
+    ∃ act, listFn op vs = some act ∧ IntrOk S act r := by
+  unfold listSig at h
+  unfold listFn
+  by_cases h1 : (op == "new") = true
+  · simp only [h1, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    match vs, hv with
+    | [], _ => exact ⟨_, rfl, intrOk_pure (.list .nil)⟩
+  simp only [h1, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h2 : (op == "append") = true
+  · simp only [h2, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    exact ⟨_, rfl, intrOk_pure (.list (ety_append hxs hv2))⟩
+  simp only [h2, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h3 : (op == "at") = true
+  · simp only [h3, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    obtain ⟨i, rfl⟩ := vty_int hv2 (by decide)
+    refine ⟨_, rfl, ?_⟩
+    dsimp only
+    refine intrOk_ite intrOk_panic ?_
+    split
+    · rename_i w hw; exact intrOk_pure (ety_get hxs hw)
+    · exact intrOk_panic
+  simp only [h3, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h4 : (op == "len") = true
+  · simp only [h4, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨xs, rfl, _⟩ := vty_list hv1
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h4, if_false, Bool.false_eq_true] at h
+  cases h
+
+theorem listFn_none (h : listSig op t = none) : listFn op vs = none := by
+  unfold listSig at h
+  unfold listFn
+  split at h
+  · cases h
+  rename_i h1; rw [if_neg h1]
+  split at h
+  · cases h
+  rename_i h2; rw [if_neg h2]
+  split at h
+  · cases h
+  rename_i h3; rw [if_neg h3]
+  split at h
+  · cases h
+  rename_i h4; rw [if_neg h4]
+
 theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) :
     ∃ act, intrinsic name vs = some act ∧ IntrOk S act r := by
   unfold intrinsicSig at h
@@ -781,6 +856,13 @@ theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) 
     rw [if_pos hs]; exact ⟨_, rfl, hok⟩
   rename_i hs
   rw [if_neg hs]
+  cases hl : listOp? name with
+  | some ol =>
+    obtain ⟨op, e⟩ := ol
+    simp only [hl] at h ⊢
+    exact listFn_ok h hv
+  | none =>
+  simp only [hl] at h ⊢
   generalize (name.splitOn "_").reverse = L at h ⊢
   cases L with
   | nil => cases h
@@ -839,6 +921,13 @@ theorem intrinsic_none (hx : ¬(name == "exclusive_check") = true) (h : intrinsi
   rename_i hs
   unfold intrinsic
   rw [if_neg hx, if_neg hn, if_neg hs]
+  cases hl : listOp? name with
+  | some ol =>
+    obtain ⟨op, e⟩ := ol
+    simp only [hl] at h ⊢
+    exact listFn_none h
+  | none =>
+  simp only [hl] at h ⊢
   generalize (name.splitOn "_").reverse = L at h ⊢
   cases L with
   | nil => rfl

@@ -14,6 +14,10 @@ The scope probes read a name a `par` whose branches jump out bound, which both c
 (`yan check` by E200), and both reject the outlive probes, whose view outlives its source.
 The mutable probes write a binding that is or is not mutable; each checker reports E403 exactly on
 those that write one that is not (4.1).
+The list probes hold a view in a `List[StrView]` (or a list of records holding views): both
+checkers report E402 where its source is written while the list or an item read from it is in use,
+and E414 (outlive probes) where a list holding a view of a local is returned or stored through an
+`inout` parameter, or a view another parameter lends is stored in an `inout` list (#3162).
 A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
 fails the run as stale.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
@@ -254,6 +258,32 @@ fn say(cap io: Io, let n: i64) -> Unit {
         std.io.print(cap io, let "short")
     }
     ret ()
+}
+
+fn listof(let t: Str) -> List[StrView] from t {
+    let v: StrView = std.text.view(let t)
+    var xs: List[StrView] = std.list.new[StrView]()
+    std.list.append[StrView](inout xs, let v)
+    ret xs
+}
+
+fn head(let xs: List[StrView]) -> StrView from xs {
+    let u: StrView = xs[0]
+    ret u
+}
+
+fn dup(inout ys: List[StrView]) -> Unit {
+    let w: StrView = ys[0]
+    std.list.append[StrView](inout ys, let w)
+    ret ()
+}
+
+fn heldlist(let t: Str) -> List[Held] from t {
+    let v: StrView = std.text.view(let t)
+    let h: Held = Held { value: v }
+    var hs: List[Held] = std.list.new[Held]()
+    std.list.append[Held](inout hs, let h)
+    ret hs
 }
 """
 
@@ -2030,6 +2060,183 @@ t = "bye"
 let r: i64 = h(let 1)
 say(cap io, let r)""",
     ),
+    # A list holds the views appended to it and an item read from it holds the list's, so the
+    # list or the item borrows the view's source until its last use, through `inout` append,
+    # indexing, a `from` result and an `inout` call that stores an item of the list itself
+    # (#3162). A list of records holding views carries them too, though its type names no view.
+    (
+        "list_append_in_use",
+        True,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+t = "bye"
+let n: i64 = std.list.len[StrView](let xs)""",
+    ),
+    (
+        "list_append_after_last_use",
+        False,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+let n: i64 = std.list.len[StrView](let xs)
+say(cap io, let n)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    # A list's length borrows nothing from its items (#3162).
+    (
+        "list_len_assigned_then_write",
+        False,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+var n: i64 = 0
+n = std.list.len[StrView](let xs)
+t = "bye"
+let c: bool = eq_i64(let n, let 1)""",
+    ),
+    (
+        "list_item_in_use",
+        True,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+let u: StrView = xs[0]
+t = "bye"
+show(cap io, let u)""",
+    ),
+    (
+        "list_item_after_last_use",
+        False,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+let u: StrView = xs[0]
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "list_item_out_of_range",
+        False,
+        """let t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+let u: StrView = xs[1]
+show(cap io, let u)""",
+    ),
+    (
+        "list_from_in_use",
+        True,
+        """var t: Str = "hello"
+let ys: List[StrView] = listof(let t)
+t = "bye"
+let u: StrView = ys[0]
+show(cap io, let u)""",
+    ),
+    (
+        "list_from_after_last_use",
+        False,
+        """var t: Str = "hello"
+let ys: List[StrView] = listof(let t)
+let u: StrView = ys[0]
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "list_head_in_use",
+        True,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+let u: StrView = head(let xs)
+t = "bye"
+show(cap io, let u)""",
+    ),
+    (
+        "list_head_after_last_use",
+        False,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+let u: StrView = head(let xs)
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "list_dup_in_use",
+        True,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+dup(inout xs)
+t = "bye"
+let u: StrView = xs[1]
+show(cap io, let u)""",
+    ),
+    (
+        "list_dup_after_last_use",
+        False,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+dup(inout xs)
+let u: StrView = xs[1]
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "list_loop_in_use",
+        True,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 2)
+    if c { break 'l }
+    let v: StrView = std.text.view(let t)
+    std.list.append[StrView](inout xs, let v)
+    t = "again"
+    i = add_checked_i64(let i, let 1)
+}
+let u: StrView = xs[0]
+show(cap io, let u)""",
+    ),
+    (
+        "list_held_in_use",
+        True,
+        """var t: Str = "hello"
+let hs: List[Held] = heldlist(let t)
+t = "bye"
+let h: Held = hs[0]
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "list_held_after_last_use",
+        False,
+        """var t: Str = "hello"
+let hs: List[Held] = heldlist(let t)
+let h: Held = hs[0]
+let u: StrView = h.value
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
@@ -2327,6 +2534,25 @@ var a: StrView = std.text.view(let y)
 let w: StrView = either(inout a, let z, let false)
 show(cap io, let w)""",
     ),
+    # A returned `inout` list of records holding views still holds the items the caller lent,
+    # though a `from` could not name the list (#3162).
+    (
+        "inout_held_list_returned_unnamed",
+        "E414",
+        """fn dupret(inout ys: List[Held], let t: Str) -> List[Held] from t {
+    let w: Held = ys[0]
+    std.list.append[Held](inout ys, let w)
+    ret ys
+}
+""",
+        """var s: Str = "hello"
+let t: Str = "x"
+var ys: List[Held] = std.list.new[Held]()
+let h: Held = held(let s)
+std.list.append[Held](inout ys, let h)
+let zs: List[Held] = dupret(inout ys, let t)
+let n: i64 = std.list.len[Held](let zs)""",
+    ),
     # What a function stores through an `inout` parameter outlives the call (R1433, #3162, #3716).
     (
         "inout_store_local_view",
@@ -2597,6 +2823,101 @@ fn leak() -> Holder {
 let f: Fn(let i64) -> i64 = k.value
 let r: i64 = f(let 1)
 say(cap io, let r)""",
+    ),
+    # A list holding a view of a local is returned, or stored through an `inout` list parameter
+    # where the caller reads it, as is a view of another parameter's storage or one another
+    # parameter lends, which the caller does not see the list keep (R1433, #3162).
+    (
+        "list_returned_without_from",
+        "E414",
+        """fn mklocal() -> List[StrView] {
+    let s: Str = "abc"
+    let v: StrView = std.text.view(let s)
+    var xs: List[StrView] = std.list.new[StrView]()
+    std.list.append[StrView](inout xs, let v)
+    ret xs
+}
+""",
+        """let ys: List[StrView] = mklocal()
+let u: StrView = ys[0]
+show(cap io, let u)""",
+    ),
+    (
+        "list_returned_from_local",
+        "E414",
+        """fn mkfrom(let t: Str) -> List[StrView] from t {
+    let s: Str = "abc"
+    let v: StrView = std.text.view(let s)
+    var xs: List[StrView] = std.list.new[StrView]()
+    std.list.append[StrView](inout xs, let v)
+    ret xs
+}
+""",
+        """let t: Str = "hello"
+let ys: List[StrView] = mkfrom(let t)
+let u: StrView = ys[0]
+show(cap io, let u)""",
+    ),
+    (
+        "list_item_returned_local",
+        "E414",
+        """fn firstlocal(let t: Str) -> StrView from t {
+    let s: Str = "abc"
+    let v: StrView = std.text.view(let s)
+    var xs: List[StrView] = std.list.new[StrView]()
+    std.list.append[StrView](inout xs, let v)
+    let u: StrView = xs[0]
+    ret u
+}
+""",
+        """let t: Str = "hello"
+let u: StrView = firstlocal(let t)
+show(cap io, let u)""",
+    ),
+    (
+        "list_inout_stores_local",
+        "E414",
+        """fn stashlocal(inout ys: List[StrView]) -> Unit {
+    let s: Str = "abc"
+    let v: StrView = std.text.view(let s)
+    std.list.append[StrView](inout ys, let v)
+    ret ()
+}
+""",
+        """var xs: List[StrView] = std.list.new[StrView]()
+stashlocal(inout xs)
+let u: StrView = xs[0]
+show(cap io, let u)""",
+    ),
+    (
+        "list_inout_stores_param_storage",
+        "E414",
+        """fn stashstr(inout ys: List[StrView], let s: Str) -> Unit {
+    let v: StrView = std.text.view(let s)
+    std.list.append[StrView](inout ys, let v)
+    ret ()
+}
+""",
+        """let t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+stashstr(inout xs, let t)
+let u: StrView = xs[0]
+show(cap io, let u)""",
+    ),
+    (
+        "list_inout_stores_param_view",
+        "E414",
+        """fn stashview(inout ys: List[StrView], let a: StrView) -> Unit {
+    std.list.append[StrView](inout ys, let a)
+    ret ()
+}
+""",
+        """let t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+stashview(inout xs, let v)
+let u: StrView = xs[0]
+show(cap io, let u)""",
     ),
 ]
 
@@ -2963,7 +3284,9 @@ def clean_check(d: Path, yancore: str) -> int:
     `match` arm whose pattern binds only the view item, keeps its entry; one read after its source
     is written does not meet the premise (#3806 item 2). A join point body that makes views of the
     variables it binds and keeps their sources to its end meets it; one that writes a source while
-    such a view is in use does not (#3806 item 6)."""
+    such a view is in use does not (#3806 item 6). A view appended to a list, or an item read from
+    one, is a copy E402 follows: a probe that writes its source after the list's last use meets the
+    premise, and one that writes it while the list or the item is in use does not (#3162)."""
     want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
@@ -2982,6 +3305,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
     want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
     want.append((d / "borrow_jp_body_view_source_written.yir", 1))
+    want.append((d / "borrow_list_append_in_use.yir", 1))
+    want.append((d / "borrow_list_item_in_use.yir", 1))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
