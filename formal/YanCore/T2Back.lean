@@ -21,7 +21,7 @@ variable {p : Prog} {ρ : String → String} {L L' : String → Prop} {st G G1 G
 def BInvoke (p : Prog) (tgt : List (Option String)) (f : Fn) (args : List Value) (G : St)
     (r' : Res Value) : Prop :=
   ∀ saved st, Good p → f.clean p = true → TgtOk f args tgt G → Clean G → PClean G (G.next + 1) →
-    EntOk f args tgt G → VEntOk f args tgt G → st.out = G.out → TgtFree p f tgt → EntMv p G →
+    EntOk f args tgt G → VEntOk p f args tgt G → st.out = G.out → TgtFree p f tgt → EntMv p G →
     ∃ r, YanCore.InvokeLoop p saved f args st r ∧ CallRel saved (f.params.map (·.name)) tgt G r r' ∧
       RetSync G.next tgt r' ∧ CopyOuts p f tgt G r r'
 
@@ -337,20 +337,23 @@ theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = fa
     BCall p G c (copyEnd ((viewBinds p s.next f c.args s).map (·.2.1)) (copies p s.next c f)
       (r.setRview (retEntry p f c.args s r.st.rview))) := fun ρ st c0 later he hp h hk hq hc => by
   subst he
-  rw [copies_clean (hp.fns _ _ h3), copyEnd_nil]
   have h1' : evalArgs p (c0.args.map (Arg.ren p ρ)) G = .ok vs s := h1
   rcases evalArgs_ren hp h c0.args with ⟨v, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h1'
   · cases h1'
     have h2' : builtin c0 vs = none := by rwa [builtin_ren (c := c0) hv] at h2
     have h3' : p.fns[c0.callee]? = some f := by rwa [Call.ren_callee (c := c0) hv] at h3
-    rw [targets_eq hp hc hv h3'] at ih
-    obtain ⟨ht, hpc, hen, hve⟩ := call_pre hp h hc hv h3' hk hq (fun y hy => List.mem_append_left _ hy) e1
+    rw [targets_ptr h.inv hc hv h3'] at ih
+    have hkC : Kept p ρ G (fun x => Rhs.noWriteC p x (.call c0)) :=
+      hk.imp fun x hx => by simp [Rhs.noWriteC, Rhs.noWrite, hx]
+    obtain ⟨ht, hpc, hen, hve, hvb⟩ := call_pre hp h hc hv h3' hkC hq (fun y hy => List.mem_append_left _ hy) e1
       fun y hy => List.mem_append_left _ hy
     obtain ⟨hmv, hem⟩ := call_mv hp h.inv hc hv h3' ht.conv
-    obtain ⟨r0, h4, hr, hrs, -⟩ := ih st.env st hp (hp.fns _ _ h3') ht h.inv.clean hpc hen hve h.out hmv hem
-    exact ⟨_, .fn e1 hv h2' h3' h4, ((call_sim hp h hc hv h3' hk hq (fun _ hw => hw) e1 hr
-      (callSt_vcall (views_invokeLoop h4r hp (hp.fns _ _ h3')))).setRview _).monoL msub, callRes_noBec hr.noBec,
-      fun _ => retOk_fn (Fn.clean_nodup (hp.fns _ _ h3')) hve hrs⟩
+    obtain ⟨r0, h4, hr, hrs, hco⟩ := ih st.env st hp (hp.fns _ _ h3') ht h.inv.clean hpc hen hve h.out hmv hem
+    have hvc := callSt_vcall (views_invokeLoop h4r hp (hp.fns _ _ h3'))
+    refine ⟨_, .fn e1 hv h2' h3' h4, (call_simC hp h hc hv h3' hkC hq (fun _ hw => hw) e1 hvb (hr.setRview _)
+        (hco.setRview _) (by rw [Res.setRview_st]; exact hvc)).monoL msub, callRes_noBec hr.noBec,
+      fun _ => RetOk.copyEnd (retOk_fn (Fn.clean_nodup (hp.fns _ _ h3')) hve hrs) ?_⟩
+    exact retEntry_notCopy hp h hc hv h3' hvb
   · cases h1'
 
 theorem back_callFn_closNone (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = true)
