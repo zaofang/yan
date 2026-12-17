@@ -1272,12 +1272,16 @@ any source of `L` copied to any view of `L`. -/
 def prod (L : List (String × String)) (Ms : List String) : VSum :=
   ⟨vprod (vkeys L) Ms, vprod (vkeys L) (vsrcs L)⟩
 
+/-- `a` with each pair once. `union` and `seq` keep their pairs this way: kept with repeats, the
+lists of a block's summary double with each statement that copies a view (#3804). -/
+def norm (a : VSum) : VSum := ⟨a.made.eraseDups, a.copy.eraseDups⟩
+
 /-- One run or the other. -/
-def union (a b : VSum) : VSum := ⟨a.made ++ b.made, a.copy ++ b.copy⟩
+def union (a b : VSum) : VSum := norm ⟨a.made ++ b.made, a.copy ++ b.copy⟩
 
 /-- A run of `a` then one of `b`: an entry `b` copies may be one `a` made or copied. -/
 def seq (a b : VSum) : VSum :=
-  ⟨a.made ++ b.made ++ vcomp b.copy a.made, a.copy ++ b.copy ++ vcomp b.copy a.copy⟩
+  norm ⟨a.made ++ b.made ++ vcomp b.copy a.made, a.copy ++ b.copy ++ vcomp b.copy a.copy⟩
 
 end VSum
 

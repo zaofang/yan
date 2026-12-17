@@ -785,6 +785,21 @@ d = std.str_slices.slice_clamped(let d, let b, let None)
 d = std.str_slices.slice_clamped(let d, let b, let None)
 show(cap io, let d)""",
     ),
+    # 25 re-points of one view at a slice of itself in an `if` arm: the arm's summary
+    # (`Block.vsum`) keeps each pair once, where it once doubled per statement (#3804).
+    (
+        "self_slice_many_in_branch",
+        False,
+        """let s: Str = "abcdef"
+var d: StrView = std.text.view(let s)
+let b: Option[i64] = Some { value: 1 }
+let c: bool = true
+if c {
+"""
+        + "    d = std.str_slices.slice_clamped(let d, let b, let None)\n" * 25
+        + """}
+show(cap io, let d)""",
+    ),
     (
         "self_slice_source_written_after",
         False,

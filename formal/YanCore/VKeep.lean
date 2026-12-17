@@ -1012,7 +1012,8 @@ theorem vsum_map_mono {a b : VSum} (h : a.Le b) : (a.map (rn2 p ρ)).Le (b.map (
 
 theorem vsum_union_map {a a' b b' : VSum} (h1 : a'.Le (a.map (rn2 p ρ))) (h2 : b'.Le (b.map (rn2 p ρ))) :
     (a'.union b').Le ((a.union b).map (rn2 p ρ)) := by
-  simp only [VSum.Le, VSum.union, VSum.map, List.map_append]; exact ⟨append_sub h1.1 h2.1, append_sub h1.2 h2.2⟩
+  refine VSum.union_le_raw.trans (VSum.Le.trans ?_ (vsum_map_mono VSum.raw_le_union))
+  simp only [VSum.Le, VSum.map, List.map_append]; exact ⟨append_sub h1.1 h2.1, append_sub h1.2 h2.2⟩
 
 /-- Every name of `a` is a variable, not a nullary variant. -/
 def VNamed (p : Prog) (a : VSum) : Prop := ∀ xy, xy ∈ a.made ∨ xy ∈ a.copy → p.nul xy.1 = false ∧ p.nul xy.2 = false
@@ -1033,7 +1034,8 @@ theorem vcomp_map (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ
 theorem vsum_seq_map (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y)
     {a a' b b' : VSum} (ha : VNamed p a) (hb : VNamed p b)
     (h1 : a'.Le (a.map (rn2 p ρ))) (h2 : b'.Le (b.map (rn2 p ρ))) : (a'.seq b').Le ((a.seq b).map (rn2 p ρ)) := by
-  simp only [VSum.Le, VSum.seq, VSum.map, List.map_append]
+  refine VSum.seq_le_raw.trans (VSum.Le.trans ?_ (vsum_map_mono VSum.raw_le_seq))
+  simp only [VSum.Le, VSum.map, List.map_append]
   refine ⟨append_sub (append_sub h1.1 h2.1) ((vcomp_mono h2.2 h1.1).trans (vcomp_map hI ?_ ?_)),
     append_sub (append_sub h1.2 h2.2) ((vcomp_mono h2.2 h1.2).trans (vcomp_map hI ?_ ?_))⟩
   · exact fun xy h => (hb xy (.inr h)).2

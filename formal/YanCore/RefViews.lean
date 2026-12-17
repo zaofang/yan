@@ -1386,6 +1386,16 @@ theorem vcomp_nil_l (R : List (String × String)) : vcomp [] R = [] := rfl
 theorem vcomp_nil_r (C : List (String × String)) : vcomp C [] = [] := by
   simp [vcomp]
 
+/-- Erasing repeats keeps every element (Lean core has no such lemma). -/
+theorem mem_eraseDups [BEq α] [LawfulBEq α] {a : α} {l : List α} : a ∈ l.eraseDups ↔ a ∈ l := by
+  match l with
+  | [] => simp
+  | b :: bs =>
+    have : (bs.filter fun c => !c == b).length < bs.length + 1 := Nat.lt_add_one_of_le (List.length_filter_le _ bs)
+    rw [List.eraseDups_cons, List.mem_cons, List.mem_cons, mem_eraseDups, List.mem_filter]
+    by_cases h : a = b <;> simp [h]
+termination_by l.length
+
 end YanCore.Ref
 
 namespace YanCore.VSum
@@ -1404,29 +1414,51 @@ theorem Le.trans {a b c : VSum} (h1 : a.Le b) (h2 : b.Le c) : a.Le c := ⟨h1.1.
 
 theorem nil_le (a : VSum) : nil.Le a := ⟨List.nil_subset _, List.nil_subset _⟩
 
-theorem le_union_l {a b : VSum} : a.Le (a.union b) := ⟨List.subset_append_left _ _, List.subset_append_left _ _⟩
+/-- Erasing repeats keeps every pair (`norm`): the facts below are about the pairs, so each holds
+of `union` and `seq` as of the lists they erase repeats from. -/
+theorem le_norm (a : VSum) : a.Le a.norm := ⟨fun _ h => mem_eraseDups.2 h, fun _ h => mem_eraseDups.2 h⟩
 
-theorem le_union_r {a b : VSum} : b.Le (a.union b) := ⟨List.subset_append_right _ _, List.subset_append_right _ _⟩
+theorem norm_le (a : VSum) : a.norm.Le a := ⟨fun _ h => mem_eraseDups.1 h, fun _ h => mem_eraseDups.1 h⟩
+
+/-- The pairs of a run of `a` then one of `b`, before repeats are erased. -/
+theorem seq_le_raw {a b : VSum} :
+    (a.seq b).Le ⟨a.made ++ b.made ++ vcomp b.copy a.made, a.copy ++ b.copy ++ vcomp b.copy a.copy⟩ := norm_le _
+
+theorem raw_le_seq {a b : VSum} :
+    VSum.Le ⟨a.made ++ b.made ++ vcomp b.copy a.made, a.copy ++ b.copy ++ vcomp b.copy a.copy⟩ (a.seq b) := le_norm _
+
+theorem union_le_raw {a b : VSum} : (a.union b).Le ⟨a.made ++ b.made, a.copy ++ b.copy⟩ := norm_le _
+
+theorem raw_le_union {a b : VSum} : VSum.Le ⟨a.made ++ b.made, a.copy ++ b.copy⟩ (a.union b) := le_norm _
+
+theorem le_union_l {a b : VSum} : a.Le (a.union b) :=
+  Le.trans ⟨List.subset_append_left _ _, List.subset_append_left _ _⟩ raw_le_union
+
+theorem le_union_r {a b : VSum} : b.Le (a.union b) :=
+  Le.trans ⟨List.subset_append_right _ _, List.subset_append_right _ _⟩ raw_le_union
 
 theorem union_le {a b c : VSum} (h1 : a.Le c) (h2 : b.Le c) : (a.union b).Le c :=
-  ⟨List.append_subset.2 ⟨h1.1, h2.1⟩, List.append_subset.2 ⟨h1.2, h2.2⟩⟩
+  union_le_raw.trans ⟨List.append_subset.2 ⟨h1.1, h2.1⟩, List.append_subset.2 ⟨h1.2, h2.2⟩⟩
 
 theorem le_seq_l {a b : VSum} : a.Le (a.seq b) :=
-  ⟨(List.subset_append_left _ _).trans (List.subset_append_left _ _),
-    (List.subset_append_left _ _).trans (List.subset_append_left _ _)⟩
+  Le.trans ⟨(List.subset_append_left _ _).trans (List.subset_append_left _ _),
+    (List.subset_append_left _ _).trans (List.subset_append_left _ _)⟩ raw_le_seq
 
 theorem le_seq_r {a b : VSum} : b.Le (a.seq b) :=
-  ⟨(List.subset_append_right _ _).trans (List.subset_append_left _ _),
-    (List.subset_append_right _ _).trans (List.subset_append_left _ _)⟩
+  Le.trans ⟨(List.subset_append_right _ _).trans (List.subset_append_left _ _),
+    (List.subset_append_right _ _).trans (List.subset_append_left _ _)⟩ raw_le_seq
 
 theorem seq_mono {a a' b b' : VSum} (ha : a.Le a') (hb : b.Le b') : (a.seq b).Le (a'.seq b') :=
-  ⟨append_sub (append_sub ha.1 hb.1) (vcomp_mono hb.2 ha.1), append_sub (append_sub ha.2 hb.2) (vcomp_mono hb.2 ha.2)⟩
+  seq_le_raw.trans (Le.trans ⟨append_sub (append_sub ha.1 hb.1) (vcomp_mono hb.2 ha.1),
+    append_sub (append_sub ha.2 hb.2) (vcomp_mono hb.2 ha.2)⟩ raw_le_seq)
 
 theorem seq_nil (a : VSum) : (a.seq nil).Le a := by
-  simp only [Le, seq, nil, vcomp_nil_l, List.append_nil]; exact ⟨List.Subset.refl _, List.Subset.refl _⟩
+  refine seq_le_raw.trans ?_
+  simp only [Le, nil, vcomp_nil_l, List.append_nil]; exact ⟨List.Subset.refl _, List.Subset.refl _⟩
 
 theorem nil_seq (a : VSum) : (nil.seq a).Le a := by
-  simp only [Le, seq, nil, vcomp_nil_r, List.append_nil, List.nil_append]
+  refine seq_le_raw.trans ?_
+  simp only [Le, nil, vcomp_nil_r, List.append_nil, List.nil_append]
   exact ⟨List.Subset.refl _, List.Subset.refl _⟩
 
 theorem prod_mono {L L' : List (String × String)} {Ms Ms' : List String} (hl : L ⊆ L') (hm : Ms ⊆ Ms') :
@@ -1436,7 +1468,7 @@ theorem prod_mono {L L' : List (String × String)} {Ms Ms' : List String} (hl : 
 
 /-- A run that may make anything of `L` and `Ms`, twice, may make nothing more. -/
 theorem prod_seq (L : List (String × String)) (Ms : List String) : ((prod L Ms).seq (prod L Ms)).Le (prod L Ms) := by
-  refine ⟨List.append_subset.2 ⟨List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩, ?_⟩,
+  refine seq_le_raw.trans ⟨List.append_subset.2 ⟨List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩, ?_⟩,
     List.append_subset.2 ⟨List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩, ?_⟩⟩ <;>
   · rintro ⟨k, u⟩ h
     obtain ⟨m, h1, h2⟩ := mem_vcomp.1 h
@@ -1486,6 +1518,8 @@ theorem FStepR.mono (h : FStepR L S G G') (hl : L ⊆ L') (hS : S.Le S') : FStep
 /-- A run of text, then a run of more text: an entry the second copies is one the first found,
 made or copied. -/
 theorem FStepR.seq (h1 : FStepR L S1 G G') (h2 : FStepR L S2 G' G'') : FStepR L (S1.seq S2) G G'' := by
+  refine FStepR.mono (S := ⟨S1.made ++ S2.made ++ vcomp S2.copy S1.made, S1.copy ++ S2.copy ++ vcomp S2.copy S1.copy⟩)
+    ?_ (List.Subset.refl _) VSum.raw_le_seq
   refine ⟨h1.1.trans h2.1, fun n hn hc k e hk he => ?_⟩
   have hc1 : ∀ kk ∈ S1.copy, Keyed kk.2 n := fun kk h =>
     hc kk (List.mem_append_left _ (List.mem_append_left _ h))
