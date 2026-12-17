@@ -49,7 +49,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   view, or a view made from it, is still to be read by a later statement, a join point of an
   enclosing block or an `ensures` clause, and may be written after that last read
   (`Block.vsrcOk`, `Block.vkeeps`, #3074); no loop, join point or `par` body makes a view, and no
-  view is a parameter (`Fn.viewsClean`). A `let` or `var` of type `StrView` of a variable is a
+  view is a parameter but an `inout` one of type `StrView`, which a call passes by copy and the
+  function keeps but for re-pointing it (`Fn.viewsClean`, `Param.viewIn`, #3134). A `let` or `var` of type `StrView` of a variable is a
   view `let` of that variable (`Rhs.copySrcs`): the copy shares the view's entry (#3134). A
   variable that may hold a view (`Prog.mv`), reassigned whole to a view of a variable, meets the
   checks of a view `let` (`vassignOk`); the reference semantics then records its new entry in place
@@ -1269,16 +1270,19 @@ end
 def Fn.inouts (f : Fn) : List (Option String) :=
   f.params.map fun q => if q.conv == .inout then some q.name else none
 
-/-- The views a function makes are of its own: no view variable is a parameter, and no `ensures`
-clause writes a view or what it views. A parameter a direct call passes as a view of its argument
+/-- The views a function makes are of its own: no view variable is a parameter but an `inout`
+parameter of type `StrView` that may hold a view (`Param.viewIn`), and no `ensures` clause writes a
+view or what it views. An `inout` parameter that may hold a view (`Prog.mv`) is such a parameter: a
+call passes it by copy, and the function keeps it but for re-pointing it (`Fn.keepsV`, #3134). A parameter a direct call passes as a view of its argument
 (`Fn.borrows`: a `let` parameter of view type, or of type `Str` in the `from` clause) is kept:
 nothing in the function writes it, so a view it returns `from` that parameter covers the
 caller's argument (4.5). -/
 def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
-  Block.jpsKeep p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
+  Block.jpsKeep p f.body &&
+    (Block.vlets p f.body).all (fun xy => f.params.all fun q => q.name != xy.1 || q.viewIn p) &&
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
     f.params.all (fun q => !f.borrows q || f.keeps q.name) &&
-    f.params.all fun q => (q.conv != .inout || !p.mv q.name) && (!q.viewIn p || f.keepsV p q.name)
+    f.params.all fun q => ((q.conv != .inout || !p.mv q.name) || q.viewIn p) && (!q.viewIn p || f.keepsV p q.name)
 
 /-! ### The rule up to #3043
 

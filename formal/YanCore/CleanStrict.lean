@@ -160,14 +160,18 @@ theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true)
     List.all_eq_true.2 fun r hr => by rw [List.all_eq_true.1 h.1.1.1.2 r hr, hc r]; rfl
   have hen : (f.ensures.all fun r => r.clean p && Rhs.noCopy p r) = true :=
     List.all_eq_true.2 fun r hr => by rw [List.all_eq_true.1 h.1.1.2 r hr, hc r]; rfl
-  have hio : (f.params.all fun q => (q.conv != .inout || !p.mv q.name) && (!q.viewIn p || f.keepsV p q.name)) = true :=
+  have hio : (f.params.all fun q => ((q.conv != .inout || !p.mv q.name) || q.viewIn p) &&
+      (!q.viewIn p || f.keepsV p q.name)) = true :=
     List.all_eq_true.2 fun q hq => by
       have h2 := List.all_eq_true.1 h.2.2 q hq
       have hvi : Param.viewIn p q = false := by
         unfold Param.viewIn
         revert h2; cases q.conv <;> cases p.mv q.name <;> intro h2 <;> first | rfl | exact absurd h2 (by decide) | simp
       rw [h2, hvi]; rfl
-  exact ⟨⟨⟨⟨⟨h.1.1.1.1, hrq⟩, hen⟩, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, h.2.1.1.1.2⟩, h.2.1.1.2⟩, h.2.1.2⟩, hio⟩⟩,
+  have hvl : ((Block.vlets p f.body).all fun xy => f.params.all fun q => q.name != xy.1 || q.viewIn p) = true :=
+    List.all_eq_true.2 fun xy hxy => List.all_eq_true.2 fun q hq => by
+      rw [List.all_eq_true.1 (List.all_eq_true.1 h.2.1.1.1.2 xy hxy) q hq]; rfl
+  exact ⟨⟨⟨⟨⟨h.1.1.1.1, hrq⟩, hen⟩, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, hvl⟩, h.2.1.1.2⟩, h.2.1.2⟩, hio⟩⟩,
     block_vsrcOk_of_strict _ h.1.2 (List.all_eq_true.1 h.2.1.1.1.1)⟩
 
 theorem foldl_insert_fn : ∀ (l : List Fn) (init : Std.HashMap String Fn) {n : String} {g : Fn},
