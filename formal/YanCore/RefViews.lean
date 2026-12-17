@@ -1,4 +1,4 @@
-import YanCore.Ref
+import YanCore.RefCont
 
 /-! Views in the reference semantics (formal core, phase 2, T2, 4.5).
 
@@ -62,75 +62,11 @@ theorem Keyed.nul (hp : Good p) (h : Keyed z n) : p.nul z = false := by
 theorem rn_nul (h : p.nul x = true) : rn p ρ x = x := by simp [rn, h]
 theorem rn_of (h : p.nul x = false) : rn p ρ x = ρ x := by simp [rn, h]
 
-theorem lookup_cons' (k x : String) (b : β) (l : List (String × β)) :
-    ((k, b) :: l).lookup x = if x = k then some b else l.lookup x := by
-  simp only [List.lookup]
-  cases h : x == k <;> simp_all
-
 theorem lookup_none : ∀ {l : List (String × β)} {x : String}, x ∉ l.map Prod.fst → l.lookup x = none
   | [], _, _ => rfl
   | (k, b) :: l, x, h => by
     simp only [List.map_cons, List.mem_cons, not_or] at h
     rw [lookup_cons', if_neg h.1, lookup_none h.2]
-
-
-/-- A signal no rule catches. -/
-def _root_.YanCore.Sig.weak : Sig → Bool
-  | .panic _ | .unsupported _ | .outOfFuel => true
-  | _ => false
-
-/-- Both results come from states that agree on the output, and change nothing else. -/
-def ROut (r r' : Res α) (s t : St) : Prop :=
-  (∃ a o, r = .ok a { s with out := o } ∧ r' = .ok a { t with out := o }) ∨
-    (∃ e o, e.weak = true ∧ r = .err e { s with out := o } ∧ r' = .err e { t with out := o })
-
-/-- An action whose result and output depend on the output alone. -/
-def OutOnly (m : M α) : Prop := ∀ s t : St, s.out = t.out → ROut (m s) (m t) s t
-
-theorem OutOnly.pure (a : α) : OutOnly (Pure.pure a : M α) := fun s t h =>
-  .inl ⟨a, s.out, by simp, by simp [h]⟩
-
-theorem OutOnly.throw (e : Sig) (he : e.weak = true) : OutOnly (MonadExcept.throw e : M α) :=
-  fun s t h => .inr ⟨e, s.out, he, by simp, by simp [h]⟩
-
-theorem OutOnly.ite {c : Prop} [Decidable c] {a b : M α} (ha : OutOnly a) (hb : OutOnly b) :
-    OutOnly (if c then a else b) := by split <;> assumption
-
-theorem OutOnly.print (x : String) :
-    OutOnly (α := Value) (do
-      modify fun st : St => { st with out := st.out.push x }
-      return .unit) := fun s t h =>
-  .inl ⟨.unit, s.out.push x, by simp, by simp [h]⟩
-
-theorem strOp_outOnly : OutOnly (strOp name vs) := by
-  unfold strOp
-  repeat' split
-  all_goals (try dsimp only)
-  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
-
-theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
-  unfold intrinsic at h
-  dsimp only at h
-  by_cases hs : strName name = true
-  · repeat' split at h
-    all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
-    all_goals subst h
-    all_goals first | exact strOp_outOnly | (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
-  repeat' split at h
-  all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
-  all_goals subst h
-  all_goals (try dsimp only)
-  all_goals (repeat' (first | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
-
-theorem builtin_outOnly (h : builtin c vs = some act) : OutOnly act := by
-  unfold builtin at h
-  split at h
-  · simp only [Option.some.injEq] at h; subst h
-    split
-    · exact OutOnly.print _
-    · exact OutOnly.throw _ rfl
-  · exact intrinsic_outOnly h
-
 
 theorem lookup_mem : ∀ {l : List (String × β)} {x : String} {b : β}, l.lookup x = some b → (x, b) ∈ l
   | [], _, _, h => by cases h

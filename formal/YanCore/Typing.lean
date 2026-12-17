@@ -1722,6 +1722,23 @@ def Stmt.exitsBranches (l : String) (cont : Bool) : List Block → Bool
   | b :: bs => Block.exits l cont b || Stmt.exitsBranches l cont bs
 end
 
+/-- A statement that never ends normally and never jumps. -/
+def Stmt.leaves : Stmt → Bool
+  | .break_ _ _ | .ret _ | .fail _ | .unreachable => true
+  | _ => false
+
+/-- The block's last statement never ends normally and never jumps (`Stmt.leaves`). -/
+def Block.endsLeaving : Block → Bool
+  | [] => false
+  | [s] => Stmt.leaves s
+  | _ :: ss => Block.endsLeaving ss
+
+/-- The body `b` of the loop labelled `l` runs once: its last statement leaves and nothing in it
+continues `l`, so a run of it never ends normally or with a `continue` of `l`. Unlike
+`Block.backEdge` it does not take a `jump` as leaving: a join point's body that ends normally
+goes on after the `jump`. -/
+def Block.once (l : String) (b : Block) : Bool := !Block.exits l true b && Block.endsLeaving b
+
 /-- The body `b` of the loop labelled `l` may run again: it may reach its end or a `continue` of
 `l`. A body that leaves on every path has no back edge, so nothing it carries or borrows reaches
 the top of another iteration (#3448). -/
